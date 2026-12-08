@@ -209,6 +209,53 @@ import Testing
         }
     }
 
+    /// A document opened from its TEI with no `@n` is numbered as the app's reader numbers it
+    /// (`resolvedDocumentNumber`, #1902, S36d): by its first head that begins with a number. A document
+    /// titled from its head is cited by that number, where its id spells another; a note whose own head
+    /// names nothing is titled by it, in History and the reader alike, where it had no number; and the
+    /// reader's entry and the section's row number and label both by it, as the index would.
+    @Test func aDocumentWithNoPrintedNumberIsNumberedByItsHeadAsTheAppsReaderNumbersIt() async throws {
+        let fixture = try await UserDataFixture()
+        defer { withExtendedLifetime(fixture) {} }
+        let tei = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <TEI xmlns="http://www.tei-c.org/ns/1.0">
+              <teiHeader><fileDesc><titleStmt><title>Test</title></titleStmt></fileDesc></teiHeader>
+              <text><body><div type="chapter" xml:id="ch1"><head>Nicaragua</head>
+                <div type="document" xml:id="d1"><head>7. The Minister in Nicaragua to the Secretary of State</head><p>Printed with no number of its own.</p></div>
+                <div type="document" subtype="editorial-note" xml:id="d2"><head>Editorial Note</head><p>A note.</p><head>8. The Mosquito Reserve</head><p>Its second part.</p></div>
+              </div></body></text>
+            </TEI>
+            """
+        let directory = fixture.server.files.volumesDirectory
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(tei.utf8).write(to: directory.appendingPathComponent("frus1894Nicaragua.xml"))
+        let volume = try await fixture.server.reader.volume("frus1894Nicaragua")
+        let printed = try #require(volume.documents["d1"])
+        let note = try #require(volume.documents["d2"])
+        #expect(printed.printedNumber == nil && note.printedNumber == nil, "no @n")
+        #expect(readersNumber(of: printed) == "7" && readersNumber(of: note) == "8", "the first head that begins with a number")
+        #expect(parsedTitle(of: printed) == "7. The Minister in Nicaragua to the Secretary of State", "titled from its head")
+        #expect(parsedTitle(of: note) == "Editorial Note 8", "a head that names nothing, numbered by the next")
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            #expect(try await Self.visit(owner, "d1", volume: "frus1894Nicaragua").visit?.title == "7. The Minister in Nicaragua to the Secretary of State")
+            #expect(try await Self.visit(owner, "d2", volume: "frus1894Nicaragua").visit?.title == "Editorial Note 8")
+            let detail = try decode(DocumentDetail.self, try await owner.get("/api/v1/volumes/frus1894Nicaragua/documents/d2"))
+            #expect(detail.document.displayTitle == "Editorial Note 8", "the reader heads it alike")
+            #expect(detail.document.documentNumber == "8" && detail.document.header == "Document 8" && !detail.document.inIndex)
+            let first = try decode(DocumentDetail.self, try await owner.get("/api/v1/volumes/frus1894Nicaragua/documents/d1"))
+            #expect(first.document.documentNumber == "7" && first.document.header == "Document 7", "not the 1 its id spells")
+            let section = try decode(VolumeSectionPage.self, try await owner.get("/api/v1/volumes/frus1894Nicaragua/sections/ch1"))
+            #expect(section.documents.map(\.documentNumber) == ["7", "8"] && section.documents.map(\.header) == ["Document 7", "Document 8"])
+            #expect(section.documents.map(\.displayTitle) == ["7. The Minister in Nicaragua to the Secretary of State", "Editorial Note 8"])
+            // Cited from the TEI by its head's number, not the 1 its id spells.
+            let cited = try decode(DocumentCitation.self, try await owner.get(CitationRouteTests.uri("frus1894Nicaragua", document: "d1")))
+            #expect(cited.numberSource == "tei" && cited.documentNumber == "7" && cited.documentLabel == "Doc 7")
+            #expect(cited.plainText.hasSuffix("Document 7."), "\(cited.plainText)")
+        }
+    }
+
     /// A visit is recorded under the reader's title of its document, a search with what the server's
     /// run of it gives and the scope's signature the kit writes, each stamped with the project the user
     /// works in; a re-run of the anchored query, in either spelling of its quotation marks, refreshes

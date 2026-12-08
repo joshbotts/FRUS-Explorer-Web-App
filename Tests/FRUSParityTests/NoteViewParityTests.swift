@@ -11,8 +11,9 @@
 // its summary preview and history control, and its sections' open states; the editor's rules
 // for a summary inserted, a tag made, the formatting bar's toggles and its link; and, since
 // FRUS-Explorer#1941, its questions before work is lost, Discard Changes? and Delete Note?, and when
-// each is asked (web/src/research/noteEditorRules.ts). A pin move that changes one fails here until
-// the web follows it. The server's mirrors of the app's model code are NotesAndSummariesParityTests'.
+// each is asked (web/src/research/noteEditorRules.ts), and from S36d the browser's ways out, which ask
+// by the same rule, and a new note's project, the one the user works in. A pin move that changes one
+// fails here until the web follows it. The server's mirrors of the app's model code are NotesAndSummariesParityTests'.
 
 @testable import FRUSCoreKit
 import FRUSLightTestSupport
@@ -517,6 +518,10 @@ import Testing
             "Snapshot(bodyText: bodyText, richText: richText, projectIds: Set(projectIds), userTagIds: Set(userTagIds), selectedSummaryIds: Set(selectedSummaryIds))",
             "var hasChanges: Bool { let now = current guard now.bodyText == opening.bodyText, now.projectIds == opening.projectIds, now.userTagIds == opening.userTagIds, now.selectedSummaryIds == opening.selectedSummaryIds else { return true } return !now.bodyText.isEmpty && now.richText != opening.richText }",
             "func setPlainBody(_ text: String) { bodyText = text richText = nil }",
+            // A new note starts under the project the user works in, in what it opened with as in its draft (S36d).
+            "let startingProjects = note?.projectIds ?? activeProjectId.map { [$0] } ?? []",
+            "projectIds: Set(startingProjects),",
+            "} else if let pid = activeProjectId { projectIds = [pid] }",
         ], file: "ResearchNoteEditorViewModel.swift")
         let view = try sources.app("ResearchNoteEditor/ResearchNoteEditorView.swift")
         Self.expect(view, holds: [
@@ -547,7 +552,13 @@ import Testing
             "function discard() { if (busy) return; if (changed) ask('discard'); else leave('discarded'); }",
             #"<Modal className="note-editor" labelledBy={headingId} onCancel={discard} onEscape={discard} onClose={closedByTheBrowser}>"#,
             "onClick={() => !busy && ask('delete')}",
-            "<DiscardChanges key={question.key} isNewNote={!editing} onClose={(discarded) => (discarded ? leave('discarded') : keep())} />",
+            "<DiscardChanges key={question.key} isNewNote={!editing} onClose={answered} />",
+            "function answered(discarded: boolean) { const move = held.current; held.current = null; move?.settle(!discarded); if (!discarded) keep(); else if (move && !move.samePage) { letGo(false); setQuestion(null); } else leave('discarded'); }",
+            // The browser's ways out ask by the same rule, and go at once with nothing to lose; a new note starts under
+            // the project the user works in, in its opening as in its draft (S36d).
+            "if (held.current || busy || question?.kind === 'delete') return true; if (!changed) { letGo(samePage); return false; }",
+            "const projectIds = activeProjectId ? [activeProjectId] : [];",
+            "setDraft((earlier) => earlier && { ...earlier, projectIds }); setOpening((earlier) => earlier && { ...earlier, projectIds });",
             "<DeleteNote key={question.key} note={note} onClose={(deleted) => (deleted ? leave('deleted') : keep())} />",
             "<p id={messageId}>{isNewNote ? copy.noteEditor.discardMessageNew : copy.noteEditor.discardMessageEdit}</p>",
             "closeAtOnce(() => leave('saved'));",

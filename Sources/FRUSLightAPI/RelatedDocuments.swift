@@ -438,24 +438,3 @@ struct ServedManifest: VolumeManifestLookup {
     func entry(forVolumeId id: String) -> VolumeManifestEntry? { resources.volume(id) }
 }
 
-/// The document subject index, `document-subject-index.json`, decoded the first time Related Documents or
-/// Suggested Next ranks, as the app's `DocumentSubjectStore.shared` decodes it on first use: none for a file
-/// missing or malformed, and the shared-subjects axis then contributes nothing, as the app's does.
-final class DocumentSubjectIndexFile: @unchecked Sendable {
-    /// The file's name among the app's data files.
-    static let name = "document-subject-index.json"
-
-    private let lock = NSLock()
-    private var held: DocumentSubjectIndex??
-
-    /// The index in `directory`, decoded once.
-    func index(in directory: URL) -> DocumentSubjectIndex? {
-        lock.lock()
-        defer { lock.unlock() }
-        if let held { return held }
-        let url = directory.appendingPathComponent(Self.name)
-        let index = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(DocumentSubjectIndex.self, from: $0) }
-        held = .some(index)
-        return index
-    }
-}

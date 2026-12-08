@@ -498,9 +498,14 @@ import Testing
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Catalog.swift"), holds: [
             "let extracted = IndexingPipeline.extractHeader(from: ast.nodes) let isEditorialNote = ast.isShapedAsEditorialNote",
             "guard !extracted.isEmpty || isEditorialNote else { return nil }",
-            "return displayTitle(header: extracted, documentNumber: ast.printedNumber, isEditorialNote: isEditorialNote, documentId: ast.documentId)",
+            "return displayTitle(header: extracted, documentNumber: readersNumber(of: ast), isEditorialNote: isEditorialNote, documentId: ast.documentId)",
+            // Its number is the app's `resolvedDocumentNumber`, above, which a document cited from its TEI takes too (S36d).
+            "func readersNumber(of ast: FRUSDocumentAST) -> String? { ast.printedNumber ?? IndexingPipeline.extractDocumentNumber(from: ast.nodes) }",
             "if let title = parsedTitle(of: ast) { document.displayTitle = title }",
         ], file: "Catalog.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Citation.swift"), holds: [
+            "number = given(readersNumber(of: parsed.ast))",
+        ], file: "Citation.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/History.swift"), holds: [
             "if let title = parsedTitle(of: ast) { return title }",
             "return ReadingHistoryTitle.documentTitle(stored: label == documentId ? nil : label,",

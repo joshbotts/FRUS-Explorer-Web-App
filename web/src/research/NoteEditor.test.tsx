@@ -1,8 +1,19 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  createBrowserHistory,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  type RouterHistory,
+  RouterProvider,
+} from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { NoteRun, UserTag } from '../api/types';
+import type { NoteRun, ProjectList, UserTag } from '../api/types';
 import { noteQuery } from '../api/userData';
 import { resetPreferences } from '../settings/preferences';
 import { berlin, documentPaths, me, note, renderWithClient, revisit, sent, summary } from '../test/notes';
@@ -741,5 +752,344 @@ describe('the note editor', () => {
     expect(await within(dialog).findByText('This note’s formatting cannot be shown here. It is kept until the note’s text is changed here.')).toBeTruthy();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Format' }));
     expect(within(dialog).queryByText(/It is kept until/)).toBeNull();
+  });
+});
+
+/**
+ * The editor as a page shows it, at /doc, in a router whose other page is /elsewhere, over a memory history unless the
+ * test gives the browser's.
+ */
+function onAPage(editor: ReactNode, history: RouterHistory = createMemoryHistory({ initialEntries: ['/doc'] })) {
+  const root = createRootRoute({ component: Outlet });
+  const routeTree = root.addChildren([
+    createRoute({
+      getParentRoute: () => root,
+      path: '/doc',
+      validateSearch: (search: Record<string, unknown>): { rail?: string } => (typeof search.rail === 'string' ? { rail: search.rail } : {}),
+      component: () => editor,
+    }),
+    createRoute({ getParentRoute: () => root, path: '/elsewhere', component: () => <p>Elsewhere</p> }),
+  ]);
+  const router = createRouter({ routeTree, history });
+  // A move resets the page's scroll, which jsdom does not do.
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  renderWithClient(<RouterProvider router={router} />);
+  return router;
+}
+
+const editing = { id: noteId, volumeId: 'frus1961-63v06', documentId: 'd1' };
+
+describe('the browser’s ways out of the note editor (S36d)', () => {
+  it('asks Discard Changes? before the router leaves a note holding changes: Keep Editing stays, and Discard Changes goes on, the page taking the editor', async () => {
+    plainMode();
+    server({ [notePath]: note({ id: noteId, bodyText: 'Kennedy writes warmly.' }) });
+    const onClose = vi.fn();
+    const router = onAPage(<NoteEditor volumeId="frus1961-63v06" documentId="d1" note={editing} onClose={onClose} />);
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Note' });
+    await userEvent.type(await within(dialog).findByRole('textbox', { name: 'Research note body' }), ' More.');
+    // Back, Forward or a link of the app's, which the router moves for: held on the question, in the app's words.
+    void router.navigate({ href: '/elsewhere' });
+    let question = await screen.findByRole('alertdialog', { name: 'Discard Changes?' });
+    expect(question.textContent).toContain('Your changes to this note have not been saved.');
+    expect(document.activeElement).toBe(within(question).getByRole('button', { name: 'Keep Editing' }));
+    await userEvent.click(within(question).getByRole('button', { name: 'Keep Editing' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(router.state.location.pathname).toBe('/doc');
+    const body = within(dialog).getByRole('textbox', { name: 'Research note body' });
+    expect((body as HTMLTextAreaElement).value).toBe('Kennedy writes warmly. More.');
+    expect(onClose).not.toHaveBeenCalled();
+    // Focus back in the text, where the move was asked from, before the next.
+    await waitFor(() => expect(document.activeElement).toBe(body));
+    // Escape is Keep Editing there too.
+    void router.navigate({ href: '/elsewhere' });
+    await screen.findByRole('alertdialog', { name: 'Discard Changes?' });
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(router.state.location.pathname).toBe('/doc');
+    // Discard Changes lets the move go on, and the page takes the editor with it, calling nothing, so that the caller's
+    // focus does not take the page it goes to from its heading.
+    const moved = router.navigate({ href: '/elsewhere' });
+    question = await screen.findByRole('alertdialog', { name: 'Discard Changes?' });
+    await userEvent.click(within(question).getByRole('button', { name: 'Discard Changes' }));
+    await act(() => moved);
+    expect(screen.getByText('Elsewhere')).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/elsewhere');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('asks of a new note’s text in its own words, and holds one move at a time', async () => {
+    plainMode();
+    server();
+    const onClose = vi.fn();
+    const router = onAPage(<NoteEditor volumeId="frus1961-63v06" documentId="d1" onClose={onClose} />);
+    const dialog = await screen.findByRole('dialog', { name: 'New Research Note' });
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Research note body' }), 'Unsaved');
+    void router.navigate({ href: '/elsewhere' });
+    const question = await screen.findByRole('alertdialog', { name: 'Discard Changes?' });
+    expect(question.textContent).toContain('This note has not been saved.');
+    // Another move while the question is up stays where it is, asking nothing more.
+    void router.navigate({ href: '/elsewhere' });
+    await act(async () => {});
+    expect(screen.getAllByRole('alertdialog')).toEqual([question]);
+    expect(router.state.location.pathname).toBe('/doc');
+    await userEvent.click(within(question).getByRole('button', { name: 'Keep Editing' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(router.state.location.pathname).toBe('/doc');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('lets the router leave at once a note with nothing to lose, the page taking the editor', async () => {
+    plainMode();
+    server({ [notePath]: note({ id: noteId, bodyText: 'Kennedy writes warmly.' }) });
+    const onClose = vi.fn();
+    const router = onAPage(<NoteEditor volumeId="frus1961-63v06" documentId="d1" note={editing} onClose={onClose} />);
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Note' });
+    const body = await within(dialog).findByRole('textbox', { name: 'Research note body' });
+    // Typed and taken back, as Discard counts it, is nothing to lose.
+    await userEvent.type(body, '!');
+    await userEvent.type(body, '{Backspace}');
+    await act(() => router.navigate({ href: '/elsewhere' }));
+    expect(screen.getByText('Elsewhere')).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing of a move that only replaces the address’s search in place, as the reader’s rail makes', async () => {
+    plainMode();
+    server();
+    const onClose = vi.fn();
+    const router = onAPage(<NoteEditor volumeId="frus1961-63v06" documentId="d1" onClose={onClose} />);
+    const dialog = await screen.findByRole('dialog', { name: 'New Research Note' });
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Research note body' }), 'Unsaved');
+    await act(() => router.navigate({ href: '/doc?rail=research', replace: true }));
+    expect(router.state.location.search).toEqual({ rail: 'research' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'New Research Note' })).toBe(dialog);
+    expect(onClose).not.toHaveBeenCalled();
+    // The same page pushed again is a move all the same; Discard Changes lets it go on, and the editor, which the page
+    // keeps, leaves on its own.
+    const moved = router.navigate({ href: '/doc' });
+    const question = await screen.findByRole('alertdialog', { name: 'Discard Changes?' });
+    await userEvent.click(within(question).getByRole('button', { name: 'Discard Changes' }));
+    await act(() => moved);
+    expect(onClose).toHaveBeenCalledWith('discarded');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a move that stays on the page go at once from a note with nothing to lose, the editor leaving on its own', async () => {
+    plainMode();
+    server();
+    const onClose = vi.fn();
+    const router = onAPage(<NoteEditor volumeId="frus1961-63v06" documentId="d1" onClose={onClose} />);
+    await screen.findByRole('dialog', { name: 'New Research Note' });
+    await act(() => router.navigate({ href: '/doc?rail=cite' }));
+    expect(router.state.location.search).toEqual({ rail: 'cite' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith('discarded'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the page while Delete Note? is up, which a move does not replace', async () => {
+    plainMode();
+    server({ [notePath]: note({ id: noteId, bodyText: 'Kennedy writes warmly.' }) });
+    const onClose = vi.fn();
+    const router = onAPage(<NoteEditor volumeId="frus1961-63v06" documentId="d1" note={editing} onClose={onClose} />);
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Note' });
+    await userEvent.type(await within(dialog).findByRole('textbox', { name: 'Research note body' }), ' More.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    const question = await screen.findByRole('alertdialog', { name: 'Delete Note?' });
+    void router.navigate({ href: '/elsewhere' });
+    await act(async () => {});
+    expect(router.state.location.pathname).toBe('/doc');
+    expect(screen.getAllByRole('alertdialog')).toEqual([question]);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('keeps the page while a save is on its way, as Discard does', async () => {
+    plainMode();
+    const saving: { answer?: (value: unknown) => void } = {};
+    server({
+      [notePath]: note({ id: noteId, bodyText: 'Kennedy writes warmly.' }),
+      [`PUT ${notePath}`]: () => new Promise((resolve) => (saving.answer = resolve)),
+    });
+    const onClose = vi.fn();
+    const router = onAPage(<NoteEditor volumeId="frus1961-63v06" documentId="d1" note={editing} onClose={onClose} />);
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Note' });
+    await userEvent.type(await within(dialog).findByRole('textbox', { name: 'Research note body' }), ' More.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    void router.navigate({ href: '/elsewhere' });
+    await act(async () => {});
+    expect(router.state.location.pathname).toBe('/doc');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await act(async () => saving.answer?.(note({ id: noteId, bodyText: 'Kennedy writes warmly. More.' })));
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith('saved'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('has the browser ask its own question before a reload or a close while the note holds changes, and nothing otherwise', async () => {
+    plainMode();
+    server();
+    window.history.replaceState(null, '', '/doc');
+    const history = createBrowserHistory();
+    /** A reload's or a close's `beforeunload`, which the browser asks of when the page refuses it. */
+    const asked = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    try {
+      onAPage(<NoteEditor volumeId="frus1961-63v06" documentId="d1" onClose={vi.fn()} />, history);
+      const dialog = await screen.findByRole('dialog', { name: 'New Research Note' });
+      const body = within(dialog).getByRole('textbox', { name: 'Research note body' });
+      expect(asked()).toBe(false);
+      await userEvent.type(body, 'Unsaved');
+      expect(asked()).toBe(true);
+      await userEvent.clear(body);
+      expect(asked()).toBe(false);
+      await userEvent.type(body, 'Unsaved');
+      // Discarded, it has nothing left to lose.
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Discard' }));
+      await userEvent.click(within(await screen.findByRole('alertdialog', { name: 'Discard Changes?' })).getByRole('button', { name: 'Discard Changes' }));
+      expect(asked()).toBe(false);
+    } finally {
+      cleanup();
+      history.destroy();
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
+  it('steps a Back back at once while it asks, so that another then stays where it is, and takes it again on Discard Changes', async () => {
+    plainMode();
+    server();
+    window.history.replaceState(null, '', '/elsewhere');
+    const history = createBrowserHistory();
+    /** Once the browser has moved `count` times: a Back and the editor's step back are two. */
+    const moves = (count: number) =>
+      new Promise<void>((done) => {
+        let left = count;
+        const moved = () => {
+          if (--left > 0) return;
+          window.removeEventListener('popstate', moved);
+          done();
+        };
+        window.addEventListener('popstate', moved);
+      });
+    const onClose = vi.fn();
+    try {
+      const router = onAPage(<NoteEditor volumeId="frus1961-63v06" documentId="d1" onClose={onClose} />, history);
+      await screen.findByText('Elsewhere');
+      await act(() => router.navigate({ href: '/doc' }));
+      const dialog = await screen.findByRole('dialog', { name: 'New Research Note' });
+      const body = within(dialog).getByRole('textbox', { name: 'Research note body' });
+      await userEvent.type(body, 'Unsaved');
+      // Back, which the browser has made before the editor hears of it: stepped back while it asks.
+      let moved = moves(2);
+      window.history.back();
+      await act(() => moved);
+      const question = await screen.findByRole('alertdialog', { name: 'Discard Changes?' });
+      expect(window.location.pathname).toBe('/doc');
+      // Another while the question is up is stepped back too, asking nothing more and reloading nothing.
+      moved = moves(2);
+      window.history.back();
+      await act(() => moved);
+      expect(window.location.pathname).toBe('/doc');
+      expect(router.state.location.pathname).toBe('/doc');
+      expect(screen.getAllByRole('alertdialog')).toEqual([question]);
+      await userEvent.click(within(question).getByRole('button', { name: 'Keep Editing' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect((body as HTMLTextAreaElement).value).toBe('Unsaved');
+      // Back again asks again; Discard Changes takes it again, and the page takes the editor.
+      moved = moves(2);
+      window.history.back();
+      await act(() => moved);
+      await userEvent.click(within(await screen.findByRole('alertdialog', { name: 'Discard Changes?' })).getByRole('button', { name: 'Discard Changes' }));
+      expect(await screen.findByText('Elsewhere')).toBeTruthy();
+      expect(window.location.pathname).toBe('/elsewhere');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(onClose).not.toHaveBeenCalled();
+    } finally {
+      cleanup();
+      history.destroy();
+      window.history.replaceState(null, '', '/');
+    }
+  });
+});
+
+describe('a new note’s project (S36d)', () => {
+  const grain = { id: 'P0000000-0000-4000-8000-000000000000', name: 'Grain diplomacy' };
+  const workingInGrain: ProjectList = { total: 1, items: [grain], activeProjectId: grain.id };
+
+  it('starts filed under the project the reader works in, as the app’s, which leaving does not count as a change, and is saved there', async () => {
+    plainMode();
+    const fetch = server({ '/api/v1/me/projects': workingInGrain, [`POST ${documentPaths.notes}`]: note({ id: noteId }) });
+    let onClose = newNote();
+    let dialog = await screen.findByRole('dialog', { name: 'New Research Note' });
+    expect(await within(dialog).findByRole('checkbox', { name: 'Grain diplomacy' })).toHaveProperty('checked', true);
+    // As it opened: Discard asks nothing.
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Discard' }));
+    expect(onClose).toHaveBeenCalledWith('discarded');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    cleanup();
+
+    // Taken off the project, it holds a change; written and saved on it, it is filed there.
+    onClose = newNote();
+    dialog = await screen.findByRole('dialog', { name: 'New Research Note' });
+    const grainBox = await within(dialog).findByRole('checkbox', { name: 'Grain diplomacy' });
+    await userEvent.click(grainBox);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Discard' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog', { name: 'Discard Changes?' })).getByRole('button', { name: 'Keep Editing' }));
+    await userEvent.click(grainBox);
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Research note body' }), 'Grain sales.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith('saved'));
+    expect(changes(fetch, 'POST')).toEqual([
+      [documentPaths.notes, { bodyText: 'Grain sales.', runs: null, userTagIds: [], projectIds: [grain.id], selectedSummaryIds: [] }],
+    ]);
+  });
+
+  it('is filed there once the projects come, however late, open to write in at once', async () => {
+    plainMode();
+    const projects: { answer?: (value: unknown) => void } = {};
+    server({ '/api/v1/me/projects': () => new Promise((resolve) => (projects.answer = resolve)) });
+    const onClose = newNote();
+    const dialog = await screen.findByRole('dialog', { name: 'New Research Note' });
+    const body = within(dialog).getByRole('textbox', { name: 'Research note body' });
+    expect(document.activeElement).toBe(body);
+    await userEvent.type(body, 'Early');
+    await waitFor(() => expect(projects.answer).toBeDefined());
+    await act(async () => projects.answer?.(workingInGrain));
+    expect(await within(dialog).findByRole('checkbox', { name: 'Grain diplomacy' })).toHaveProperty('checked', true);
+    expect((body as HTMLTextAreaElement).value).toBe('Early');
+    // The text typed is the change, not the project it started on.
+    await userEvent.clear(body);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Discard' }));
+    expect(onClose).toHaveBeenCalledWith('discarded');
+  });
+
+  it('starts on none in Global Context, and an edit keeps the note’s own projects', async () => {
+    plainMode();
+    server({ '/api/v1/me/projects': { total: 1, items: [grain] }, [notePath]: note({ id: noteId, projectIds: [] }) });
+    newNote();
+    let dialog = await screen.findByRole('dialog', { name: 'New Research Note' });
+    expect(await within(dialog).findByRole('checkbox', { name: 'Grain diplomacy' })).toHaveProperty('checked', false);
+    cleanup();
+    // An edit read before the projects come, which a new note's filing would act on, keeps the note's own.
+    const projects: { answer?: (value: unknown) => void } = {};
+    server({
+      '/api/v1/me/projects': () => new Promise((resolve) => (projects.answer = resolve)),
+      [notePath]: note({ id: noteId, bodyText: 'Kept as it was.', projectIds: [] }),
+    });
+    const onClose = editNote();
+    dialog = await screen.findByRole('dialog', { name: 'Edit Note' });
+    const body = await within(dialog).findByRole('textbox', { name: 'Research note body' });
+    await waitFor(() => expect((body as HTMLTextAreaElement).value).toBe('Kept as it was.'));
+    await waitFor(() => expect(projects.answer).toBeDefined());
+    await act(async () => projects.answer?.(workingInGrain));
+    expect(await within(dialog).findByRole('checkbox', { name: 'Grain diplomacy' })).toHaveProperty('checked', false);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Discard' }));
+    expect(onClose).toHaveBeenCalledWith('discarded');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 });
