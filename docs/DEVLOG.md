@@ -84,7 +84,69 @@ Not started: `PLAN.md`'s row S32b. The session that does it replaces this line, 
 
 ## Session 36d: the note editor's gaps and #1902's calls
 
-Not started: `PLAN.md`'s row S36d. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+8 December 2026 · branch `claude/s36d-editor-gaps-447065` · [#202](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/202) · upstream `efd73ecb`, unchanged
+
+Phase 5's row S36d, in wave 1 beside S32a's pin move and S36a's remote backup: the note editor's two gaps, which L19 left (web [#161](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/161)), and FRUS-Explorer#1902's two calls, which S24e's pin move left for a pull request of its own (COORDINATION, What a pin move leaves for a session of its own). No upstream pull request, no pin move and no migration, and no change to `Package.swift`, the lockfile, the image or `compose.yaml`. The worktree was cut from `main` at `43fe071`, #199's merge. `main` gained #200 during the row, records alone in other lines, and was not merged (rule 8).
+
+**The browser's ways out** (`web/src/research/NoteEditor.tsx`). While the editor is open it holds a blocker on the router's history (`router.history.block`), which asks by the rule Discard asks by (`holdsChanges`, the app's `hasChanges`):
+- **Back, Forward and the app's own moves to another page** open the editor's Discard Changes? while the note holds what Save would write that it did not open with, in the app's words for a new note or for an edit, Keep Editing first. Keep Editing keeps the reader on the note's page, and Discard Changes lets the move go on, the note as it is stored.
+- **A Back or Forward is stepped back at once.** The browser has taken it before a page hears of it, so the blocker steps it back while it asks, and Discard Changes takes it again, past the blocker (`history.go(_:ignoreBlocker:)`, by the entries' indexes). A move of the app's own waits on the question.
+- **One move at a time:** another Back, Forward or move while the question is up stays where it is, and the question answers the first.
+- **A move to another page or document takes the editor with the page,** as the reader's, the rail's and the review sheet's own resets close it, and the new page's heading then takes the focus, as any new page's does. The editor calls its caller's close only for a move that stays on the page, which leaves it open.
+- **A reload or the tab's close** asks the browser's own question, through `beforeunload`, which the blocker sets only while the note holds changes. A page cannot word that question, so the browser's words stand. Staying keeps the note as it was.
+- **With nothing to lose,** each goes at once. While a save is on its way, or Delete Note? is up, the page stays.
+- **The reader's own changes in place,** the rail it opens and the address it settles on, replace the address on the same page and ask nothing.
+- **The editor closed another way,** a move it held goes on.
+- **Unit tests that render the editor alone** have no router, and the blocker then asks nothing (`useRouter({ warn: false })`).
+
+**A new note's project.** A new note starts filed under the project the user works in, as the app's `startingProjects` files it. The project is in what the editor opened with as in its draft, so Discard asks nothing of a note left so, Save files it there, and taking it off counts as a change. In Global Context the note starts in none, and an edit keeps its note's own projects. The project is set once the projects have been read, since the editor has no box to tick before then. The text is open to type in at once.
+
+**#1902's two calls** (`Sources/FRUSLightAPI/`):
+- **The reader's number.** `readersNumber(of:)`, in `Catalog.swift`, is `ast.printedNumber ?? IndexingPipeline.extractDocumentNumber(from: ast.nodes)`, the number the app's `DocumentViewModel.load` resolves for its reader. A document with no `@n` takes the number its first numbered head begins with, as the kit's indexer numbers it. It numbers:
+  - History's title of a document opened from its TEI (`parsedTitle(of:)`), so a note whose first head is the generic Editorial Note takes "Editorial Note 8" from a later head;
+  - that document's citation (`Citation.swift`), "Document 7." with `numberSource` `tei`;
+  - the reader's entry and a section's row for a document the index does not hold, their number and their label, "Document 7", as the index would number them.
+- **One decode of the subject index.** `ServerResources.documentSubjectIndex` is the kit's `IndexingResources.documentSubjects()`, which decodes the bundled file once, on first use. Search's subject filters, Related Documents, Project Home's leads, Corpus Analytics and People read it. The server's own `DocumentSubjectIndexFile` is gone.
+
+**Decided here, each the web's own:**
+- **The browser words the question for a reload or a close,** since no page can.
+- **A move while a save is on its way, or while Delete Note? is up, is refused,** not queued: the page stays, and the save or the delete closes the editor.
+- **A second move while one is held is refused,** and the question answers the first.
+- **A move in place asks nothing:** a replace of the address on the same page, which only the reader's own state makes.
+- **COORDINATION's note on S24e's move** still names #1902's calls as left. It is a shared record, so it is left for the Hardening track's last row, S36c (PLAN, How phase 5's sessions run beside each other, rule 4).
+
+**The done-when, shown:**
+- **Playwright** (`web/e2e/notes-exits.spec.ts`, new, four tests), on Chromium, with axe at the questions:
+  - a new note with text asks Discard Changes? before Forward, and Keep Editing stays, with the text and the address. It asks before Back; Forward while it asks stays, the question up; and Discard Changes takes the Back to the volume's contents, its heading in focus, with no note made. A new note with nothing in it goes with Forward at once, the history's entries as they were, the document's heading in focus;
+  - a reload asks the browser's own question, and staying keeps the note and its text; once discarded, a new note with nothing in it reloads at once;
+  - an edit left as it opened goes at once with the header's Research link, which the page follows, as the editor's modal dialog keeps the reader's pointer and keys from the page behind it, Research's heading in focus. Changed, it asks in the app's words for an edit; Keep Editing stays, and Discard Changes goes on with the note as it was saved;
+  - a new note opened while the user works in a project, chosen in the header's picker, has the project ticked, Discard asks nothing, and Save files the note there.
+- **Swift:**
+  - `ProjectHistoryTests.aDocumentWithNoPrintedNumberIsNumberedByItsHeadAsTheAppsReaderNumbersIt` writes a TEI file of one chapter, whose d1 has no `@n` and a head beginning "7.", and whose d2 is an editorial note with a later head beginning "8.". It finds their History titles, the reader's titles, entries and labels, the chapter's rows and d1's citation numbered as the app's reader numbers them.
+  - `RelatedDocumentsTests.searchAndRelatedDocumentsReadOneDecodeOfTheSubjectIndex(searchFirst:)` reads the index through search's name and then through Related Documents', or the other way round, with the file deleted between the two reads, so the second read can only be the first's decode.
+
+**Tests:**
+- **`NoteEditor.test.tsx`,** twelve new:
+  - nine on the ways out, under a router of the test's own: the router's move held on the question; a new note's words and one move at a time; a clean note let go with the page; a move in place; a move on the page, which closes the editor; Delete Note? kept; a save on its way; `beforeunload` with and without changes; and, on a browser history, a Back stepped back while it asks, a second stepped back too, and a Back taken again on Discard Changes;
+  - three on a new note's project: ticked and saved there; the projects coming late; Global Context, and an edit whose projects come after its note.
+- **`NotesSection.test.tsx`:** the move to another document answers the editor's question before the rail closes it.
+- **`NoteViewParityTests`:** the Discard Changes? line re-taken, with its answer, the ways out's rule, and the app's `startingProjects` beside the web's line for it.
+- **`ProjectHistoryParityTests`:** the title's and the citation's lines, and `readersNumber(of:)`.
+- **The two Swift tests above.**
+
+**The runs,** on the owner's Mac under the heavy lock, beside S32a's and S36a's sessions:
+- **Swift:** `scripts/swift --postgres test`, CI's swift job, passes every target with the one named skip, the backup attribute Linux does not keep: 5,651 tests in 21 targets, in 27 minutes. The touched suites ran first, in 72 seconds.
+- **The browser app:** `scripts/npm run typecheck` and `run lint` are clean, and `scripts/npm test` passes 888 tests in 92 files. The editor's two files then passed three runs in a row, 50 tests each, after the first run found a race in a new test: the next move went out before Keep Editing's focus came back, and the test now waits for it.
+- **The image and the smoke test:** `frus-light:s36d`, built with the release's build arguments, passed `scripts/compose-smoke --e2e`: 118 browser tests at the root and 118 under the path, 13 skipped in each as gated, in 17 minutes.
+
+**The cold review,** by a fresh subagent given the row's task and the diff, and none of this session's reasoning, read only, found five problems and no Swift bug. All five were taken:
+1. **A second Back or Forward while the first was held** measured its step from the first's entry, so Back then Forward reloaded the page, over the question, and Back twice left the history out of step with the page. Unit tests on a memory history never see a Back. Now a Back or Forward is stepped back at once, while it asks, and taken again on Discard Changes, and a browser history's test holds it.
+2. **Focus after a move to another document** went where the editor's caller put it back for a close in place, the new document's frame or the rail's toggle, not the new page's heading. Now the page takes the editor, as it did before the row, and Playwright finds the heading in focus.
+3. **The reader's entry and a section's row** of a document with no `@n` kept the number its id spells, where its title and its citation took its head's. They take the reader's number too.
+4. **A move while Delete Note? was up** replaced that question with Discard Changes?. Now the page stays.
+5. **The test of an edit's projects** passed whenever the projects came before the note. It now holds the projects back.
+
+**Next:** in the Hardening track, S36b, the 20-user load test and check 12, in wave 4, then S36c, the track's last row, which writes its shared records, COORDINATION's note on #1902's calls among them. Wave 2's S32b, S34a and S35a follow S32a's pin move.
 
 ## Session 36a: remote backup and the restore drill
 

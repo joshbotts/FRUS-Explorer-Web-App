@@ -169,8 +169,9 @@ enum CitationRoutes {
         guard let volume = resources.volume(volumeId) else { throw APIProblem.volumeNotFound(volumeId) }
 
         // The index's row and number first, as the Mac's citation popover takes them; for a row
-        // with no number, or no row, the TEI's printed number, as the reader takes it. The reader
-        // cites without search, so a stack that cannot be had leaves the TEI.
+        // with no number, or no row, the number the reader takes from the TEI, its printed number
+        // or else its first numbered head (`readersNumber(of:)`). The reader cites without search,
+        // so a stack that cannot be had leaves the TEI.
         var entry: DocumentBrowserEntry?
         if let served = try? await provider.servedIfReady() {
             entry = try await served.pipeline.document(forDocumentId: documentId, inVolume: volumeId)
@@ -184,7 +185,7 @@ enum CitationRoutes {
         if number == nil {
             do {
                 let parsed = try await reader.document(volume: volumeId, document: documentId)
-                number = given(parsed.ast.printedNumber)
+                number = given(readersNumber(of: parsed.ast))
                 if number != nil { numberSource = "tei" }
                 // The formatters read the number and the volume, never the header; the records
                 // take the id for a title when the header is empty, as the kit's exporters do.

@@ -80,8 +80,6 @@ SPEC gives the detail of each.
 - **Some sentences are the kit's, written for a device:** "you have not downloaded" in Beyond your library, "Downloaded" in the semantic map's export, and "on this device" in the map's export, an Archives Visit packet's coverage report, the analytics' corpus caveat, the archival scope lines and the method appendix. The web asked the app for a server's wording after 1.1 ([FRUS-Explorer#2197](https://github.com/joshbotts/FRUS-Explorer/issues/2197)).
 - **The cross-reference graph** has no control for its timeline's range. A graph of more than 40 nodes labels only its central document, its clusters and the selection's neighbours.
 - **NARA and Zotero have been tested only against stand-ins,** and a series' scope note is not shown ([FRUS-Explorer#1970](https://github.com/joshbotts/FRUS-Explorer/issues/1970)).
-- **The note editor's two gaps** (L19, [#161](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/161)): the browser's Back, reload and close ask nothing before work is lost, and a new note starts on no project.
-- **Two of the kit's calls wait for a follow-up** ([FRUS-Explorer#1902](https://github.com/joshbotts/FRUS-Explorer/pull/1902)): a document's number taken from its head, and one decode of the subject index.
 - **On an Import server,** a curator's corrections wait for its next export.
 - **Import mode's first comparison with its TEI folder** parses again every volume indexed before index version 75: about 4 to 5 minutes for the full corpus ([FRUS-Explorer#1909](https://github.com/joshbotts/FRUS-Explorer/issues/1909)).
 - **A Standalone server seeded from an export** keeps a volume it holds no file for at the version it was indexed at, until that volume is downloaded again.
@@ -101,8 +99,7 @@ SPEC gives the detail of each.
 1. **Phase 5, the app's 1.1 and hardening** ([`docs/PLAN.md`](docs/PLAN.md), Phase 5):
    - the pin moves to the app's index version 78 and the JSON export's format 8 now, and again at `1.1-release`;
    - 1.1's Collections, working corpora, the map's own sets, Series Maps, page links and Zotero sends, with the names lenses;
-   - remote backup, the upgrade drill, an accessibility audit and a 20-user load test, with checks 11 and 12 as its exit;
-   - the web's own follow-ups: the server's uses of #1902's two calls, and the note editor's two gaps (S36d).
+   - remote backup, the upgrade drill, an accessibility audit and a 20-user load test, with checks 11 and 12 as its exit.
 2. **The app's fixes to this project's issues:**
    - [FRUS-Explorer#1923](https://github.com/joshbotts/FRUS-Explorer/issues/1923) to [#1926](https://github.com/joshbotts/FRUS-Explorer/issues/1926), [#1970](https://github.com/joshbotts/FRUS-Explorer/issues/1970), [#1971](https://github.com/joshbotts/FRUS-Explorer/issues/1971), [#1973](https://github.com/joshbotts/FRUS-Explorer/issues/1973) to [#1978](https://github.com/joshbotts/FRUS-Explorer/issues/1978), [#1986](https://github.com/joshbotts/FRUS-Explorer/issues/1986), [#1989](https://github.com/joshbotts/FRUS-Explorer/issues/1989), [#2010](https://github.com/joshbotts/FRUS-Explorer/issues/2010) and [#2015](https://github.com/joshbotts/FRUS-Explorer/issues/2015), all closed in `v2`;
    - the web takes them at S32a's pin move, from the hand-overs filed in `docs/prep/`;
