@@ -344,6 +344,74 @@ On the session's host: Ubuntu 24.04, x86-64, 4 vCPUs, 15 GB, GCC 13.3, CMake 3.2
 
 Five things follow for the sessions. Two rows need nothing upstream and can start at once: the encoder, since the kit's prompt and quantization are public and the model's digest is in a bundled file, and the web's tagger, since it is the web's own. The kernel half of check 9 needs no encoder and no Mac but for its golden lists, since both sides run the kit over the same files. A test that needs the model cannot run in the swift job, so the encoder's tests stand on a stand-in and the real model runs in `image.yml`'s verify. Every semantic row after S26b reads a file the image already ships, so none changes the image but S27b. And a pin move past a new generation of vectors, should the app make one, changes the llama.cpp commit, the model, the shards' address and the map together: the digests bind them, and the server refuses a set that does not agree.
 
+## Phase 5
+
+8 December 2026 · the app's `v2` at `8795fd3c`, 127 merges past the pin `efd73ecb`
+
+Phase 5 was planned from five read-only assessments of what the app changed since the pin, each reading the hand-overs the app's sessions wrote for this repository and checking them against `main` at `0e1990d`. Nothing was built: Docker was not running, and the watch's build at `v2` stops before the web's own code (below), so every break named here was read, not seen.
+
+### Where the app stands
+
+- **Version 1.1.** `v2` reads 1.1 (1864), TestFlight's third early build, tagged `build-57` at `d9037ea8`, at index version 77. The index is at **78** since #2180 (L105); 76 came with #2019 (L26) and 77 with #2112 (L72). The FTS generation is still 4, and `IndexingResources.indexResourceNames` is unchanged. The JSON export is at **format 8** since #2053 (L43), and TestFlight's 1.1 (1863) already writes it. The corpus is still 553 volumes: the Office's next volume waits for the update after 1.1 (the app's decisions 499 and 507), and R10c (#2172) took in one correction, `frus1917-72PubDip`.
+- **What is left of 1.1.** The app's plan of record from 5 December (`Planning/Plan-Of-Record-2026-12-05.md`) holds Copy-5, the copy's rollout to the other exports (the plates, a collection's generated blocks, the trip packet, the query method appendix and the provenance lines, all kit text), Copy-6m, the screens' main paths (Search, the reader, Collections and the first run, "maybe" shared code), and 1.1's copy pass; then R11, the freeze and the release candidate, about 15 to 17 December by its own arithmetic, R12, the device pass, and R13, the submission, about 18 to 22 December, tagged `1.1-release`, after which "the web edition's pin". No row after L105 may bump the index or add a stored property without the owner's word.
+- **Hand-overs.** The app's sessions now leave one for this repository on every pull request that touches shared code: a section of the pull request's description, a comment on it ("FRUS Explorer Light: what Lnn changes in the shared code"), or, for this project's issues, a note on the issue for filing here. 82 of the 127 merges touch shared code or leave one; the other 45 touch only the app, its plans, its CI or its website. The fifteen issue notes are filed beside this file: `upstream-zotero-send-progress.md`, `upstream-zotero-backoff-before-next.md`, `upstream-zotero-wait-status.md`, `upstream-zotero-retry-after-date.md` (#1923 to #1926), `upstream-nara-scope-note.md` (#1970), `upstream-chronology-magnifier-months.md` (#1971), `upstream-series-caveat-locale.md` (#1973), `upstream-export-decimal-file-guard.md` (#1974), `upstream-dateline-year-rule.md` (#1975), `upstream-source-explorer-year.md` (#1976), `upstream-citation-printed-numbers.md` (#1977), `upstream-volume-document-order.md` (#1978), `upstream-slice-undated.md` (#1986), `upstream-duplicate-shown-row.md` (#1989) and `upstream-slice-reveal.md` (#2010). #1972 stays open: the app left out its kit reason on the owner's word of 26 November, for this repository to say what it wants, now or after names.
+- **The watch.** Issue #176 reports the kits failing to build at `v2`: `missing required module 'CSQLite'`, compiling `SourceExplorerExportGeneratorCore`, which #2025 made depend on FRUSCoreKit. This repository's `Package.swift` must give it the same dependency. Nothing is wrong upstream.
+
+### What a pin move to `v2` must absorb
+
+- **Compiling:**
+  - `Package.swift`: FRUSCoreKit for `SourceExplorerExportGeneratorCore`. The series maps' generator targets stay out: they are a maintainers' tool, and their tests import CryptoKit unguarded.
+  - `ReaderLinks.swift:190`: `.romanPage` (#2036), `.pageAnchor`, and `PageLink.destination` no longer optional, with `.unopenedPage` (#2112); both `ReaderLinkParityTests` are rewritten.
+  - `ZoteroSend.swift:138`: `.unavailable` (#2179), and `ZoteroSendStopped` caught before the generic catch, which would report it as a network error (#2056).
+  - `SourceExplorerCheck.swift:81`: `DocumentYearExtractor.extract(fromXML:named:volumeId:)`, now async (#2025, #2180).
+  - Nine analytics calls L118 changed (#2186: `counted:`, `SeriesCatalog`, `IndexedVolumes`), at `ArchivalAnalytics.swift:572` and `:790`, `ArchivalFlows.swift:418`, `ArchivalNetwork.swift:516`, `ArchivalLibrary.swift:195` and `AboutSeries.swift:625`, `:723`, `:811` and `:1096`, with #1973's `locale:`; and `seriesCoverage:` in four more, or a server holding every volume still says it does not hold the whole series.
+  - Five `WordCloudScope` switches (`.workingCorpus`, #2095); `CrossReferenceGraph.swift:374–380` (`edges:`, `canvasHeight:`, `axisEndX`, #2182); and #2058's four Collections sites with the three renamed presets.
+- **The index and the format:**
+  - `Compatibility.supportedIndexVersion` to 78; `Tests/FRUSParity/IndexSchema.swift`'s new tables and columns (`term_mentions`, `division_start_pages`, `page_break_holders`, `document_order`, `dateline_apparent_typo`, `cited_page_id`, `page_resolution`); `export-v78-schema.sql` in place of v75's.
+  - Format 8. Today a format-8 file is refused with 400 `UNSUPPORTED_FORMAT_VERSION` (`MacImport.swift:124–145`). Format 8 adds, on a collection, its citation style, opening, wording (`labelsJSON`), related documents by default, the break between documents and Word's page numbers; on an entry, its date line and headnote default; on a summary, its writer's name; and a 24th record type, a collection's saved template (#2092). The parity tests (`UserStoreParityTests` at 24 types and 269 properties, `ImportParityTests` over the kit's version-8 fixture, `ExportParityTests`) hold the whole of it, so following it is one migration on both stores, the import, the export (with #2053's J45: headnote drafts always exported), the collection file's headnotes both ways (#2055) and #2029's snapshot, duplicate and append order.
+- **Mirrors.** 234 held lines break at `v2` in 23 parity test files, 206 gone and 28 moved: about 125 Collections (about 70 of them #2058's two-step settings), 24 that go once the server calls Copy-1b's builders (#2181) instead of mirroring them, as rule 4 requires once they are public, 16 L119's volume titles (#2188), 15 L118's wiring, and the rest one to seven a file. 52 of the 2,279 app keys the web names are gone and five changed. Three app-only pull requests break holds without a hand-over (#2048, #2110, #2140).
+- **Behaviour:** the server stops refusing a slice with no dated volume (#1986, #2030); a footnote's central-file class counts towards a visit's seed (`ArchiveVisits.swift:857`, `isInPacketChannel`, #2054); the graph lays archival nodes out (`graphRules.ts`, #2182); the semantic map figure's new short plate says its method is in the image's metadata, which the web's figures do not write (#2191); the kit offers a fourth body depth, Selected passages, which the web cannot yet fill (#2069); and `scripts/compose-smoke:1447` and `:1451` expect the heading L34 replaced with `<h2 class="doc-lead">` (#2038, which left no hand-over).
+- **Records:** the README's Known gaps lose #1970, #1986, #1989, #2015 (closed by L107, #2173) and #1923 to #1926; golden files from a three-volume export at 78, which needs a Mac build of the pin, since `build-57` is at 77; `project.yml`'s 1.1 (1864) in their provenance.
+- **For users:** a Standalone server indexes every volume again at its first start on the new image; Import refuses any export below 78; the web's JSON exports become format 8, which FRUS Explorer 1.0 refuses.
+- **Nothing to do:** the semantic vectors, the model, `fixtures/semantic` and `resources/language`; R10c's manifest and annotations index, and the four series map files (4.95 MB), which arrive with the Resources folder the image copies whole (`docker/Dockerfile:57`).
+
+### What 1.1 has that the web does not
+
+| Area | What | Size |
+| --- | --- | --- |
+| Collections | Step 1, Documents: the six presets as `documents`, Opening, Citation style, Wording and See also (#2053, #2058) | M–L |
+| Collections | Step 2, Apparatus: nine blocks, three new (Documents Cited, Not Included; Abbreviations & Terms; Archival Files Cited), the three changed, the line of coverage, and the data each reads (#2059, #2061, #2063, #2065, #2066) | M |
+| Collections | A document's and a section's settings: date line, the section's headnote default, the writer's chip, Write Your Own, Title override (#2099, #2144, #2178) | M |
+| Collections | Selected passages, the fourth body depth, with the marks of what is left out and files made from highlights (#2069, #2102, #2192) | M |
+| Collections | The page and the PDF: Letter or A4, the break between documents, Word's page numbers, and Gotenberg's paper size, tagged PDF, outline and page-number footer (#2062, #2093, #2194) | M |
+| Collections | Saved templates, Same Settings for Others…, and Export… from the lists (#2049, #2092) | M |
+| Collections | The preview's links: within the collection in place, outside it in a new tab (#2101, #2194) | S |
+| Analysis | Working corpora combined, in common, subtracted and a part saved, and a corpus as a word cloud's scope (#2095, #2100) | M |
+| Analysis | The semantic map scoped to a tag, a collection, a corpus or a saved search, framed on it, small scopes ringed, Show Cluster in Browse (#2123, #2127–#2129) | M |
+| Analysis | A Chronology range and the cross-reference graph saved as a working corpus, or as a visit's seeds (#2037, #2051) | S–M |
+| Analysis | Series Maps: the series' Timeline, then its Cross-References, from the four bundled files, with the president's term as a scope (#2126, #2152, #2163, #2170) | M+ and M+ |
+| Reader | Page links at 78: Contents, roman pages and the unopened page's sentence; Source Explorer's roll note; Lookup's keyboard for printed numbers (#2035, #2036, #2112, #2180) | M |
+| Services | Zotero sends that stop and finish: jobs on the queue, their waits said, their progress kept in the user store (#1923, #1925, #2056) | M |
+| Copy | "All indexed volumes" for the analytics' scope; every screen naming a volume by its citation's title, about 33 reads (#2187, #2188) | in the pin move |
+
+Not followed, by the assessments' recommendation: the word cloud in a collection's exports (#2068), which needs a PNG the web never sends; Show Parts, the Mac's pointing (#2060, #2147); the Mac's and iPad's own windows, lists, keyboard and VoiceOver rows; and the time zone fixes for pickers the web keeps as ISO days.
+
+### What the remaining copy rows will move
+
+`web/src/copy.ts` holds about 3,056 pieces with words, about 2,220 of them an app or kit string at the pin, and the server 515 `appWords` calls under four scans. Copy-5 and the copy pass are kit text, which reaches the web by compiling, but they move every export the web pins (`ArchivePacketTests.swift:178`, `scripts/compose-smoke:1480`, `SemanticMapToolsRouteTests.swift:106`, the golden export rows) and retire "Scope: Whole corpus"; the app's decision 633 puts each figure's method into the figure file's metadata, which becomes the host's work for every web figure. Copy-6m, if it lands in 1.1, rewords Search, the reader, Collections and the first run, up to about 837 mirrored pieces: a call into the kit if it assembles its strings there, as Copy-1b did, and a large re-mirror if it assembles them in the app's views.
+
+### Where the hand-overs and the code differ
+
+- #2036's says the `.page` arm needs no change; #2112 then made the destination non-optional and added `.unopenedPage`.
+- #2175's misses `CitationCheckTests:39–40` and `CitationLookupAPIParityTests:123`, now 553 volumes and none excused; #2188's names none of its 16 held lines, nor `displayTitle` missing from Lookup's JSON.
+- #1978's and #2019's leave out `packetPointers` and the filter at `ArchiveVisits.swift:857`; #2054's leaves out the filter too.
+- #1973's asks only for `locale:`, but #2186 changed the same call; Copy-1b's gives `indexedVolumeCount:`, which L118 replaced the same day, breaking nine web calls.
+- #2029 says FRUSCoreKit alone, but changed app code the web mirrors (append order, Duplicate's stamps, the snapshot, the Zotero send's records); #2055 says no held string went, but changed `export.native.hint`; #2147's three held lines moved file.
+- #2093 says the web needs nothing, but Gotenberg 8's `generateTaggedPdf` and `generateDocumentOutline` reach #2093's tags and #2194's outline; #2062's leaves out the PDF geometry hold and that the web's paper size is Gotenberg's fields.
+- #2051 and #2103 say nothing to take, but break three held lines; #2152's "nothing stops compiling" is true for Swift, not for its mirror suite.
+- L51's and L68's suggested `try?` around `citedReferences(forDocuments:)` would fall back to pageless references after an error; the app returns nil only without a store, and `?? []` after a throw.
+- `SourceExplorer.swift:517` calls `centralFilesClass(parsed:note:)` without #2112's `volumeYear:`; whether the app's Source Explorer reads the stored class instead is not verified.
+
 ## Files
 
 | File | What it holds |
