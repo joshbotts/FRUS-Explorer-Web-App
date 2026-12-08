@@ -104,13 +104,17 @@ export function DocumentRow({
   onConfigure: () => void;
 }) {
   const navigate = useNavigate();
-  const title = entry.header ?? entry.documentId;
+  // The row's first line: a title of the author's, else the indexed header, else the raw id, with the volume's
+  // heading under a title of the author's, as the app's row has it since FRUS-Explorer#2038.
+  const override = entry.titleOverride?.trim() || undefined;
+  const title = override ?? entry.header ?? entry.documentId;
   const line = [entry.header ? entry.documentId : undefined, entry.volumeTitle ?? entry.volumeId, entry.dateISO].filter(Boolean).join(' · ');
   const chips = entryChips(entry, collection);
   return (
     <div className="entry document-entry" role="group" aria-label={copy.collectionEditor.documentLabel(title)}>
       <div className="entry-body">
         <p className="entry-title">{title}</p>
+        {override && entry.header && <p className="meta entry-heading">{entry.header}</p>}
         <p className="meta">{line}</p>
         {entry.isDuplicate && <p className="badge-line">{copy.collectionEditor.duplicate}</p>}
         {chips.length > 0 && (

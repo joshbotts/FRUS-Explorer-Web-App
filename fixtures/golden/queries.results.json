@@ -1,22 +1,22 @@
 {
   "format" : 1,
   "provenance" : {
-    "appBuild" : 1861,
-    "indexVersion" : 75,
+    "appBuild" : 1864,
+    "indexVersion" : 78,
     "inputs" : {
       "fixtures/parity/queries.jsonl#records" : "f75bc7b9e75cf052af539d4c10a9fabef152f0d7f3ff750a4816d18ae0e04189",
       "fixtures/tei/SHA256SUMS" : "41609437167f6e54228471ac8f6638d3fe3db6d55045dbcd242b006c7301ae87",
       "fixtures/tei/frus1894Nicaragua.xml" : "c36aa079477928672a8f9cb98b37757a428452824ce15500db62e0636dd2c4cc",
       "fixtures/tei/frus1961-63v06.xml" : "48d571c05cad26e51d645c7a5fe7d5ea8b1d42e3f9a2c78ae97bf59a0e5c6f3f",
       "fixtures/tei/frus1969-76ve09p1.xml" : "6f88c7c3078d374797db1cbf2ec2999e92c489170d4ce5df0cdcc5c22a612df8",
-      "research_provenance.app_build" : "1861",
-      "research_provenance.app_version" : "1.0",
+      "research_provenance.app_build" : "1864",
+      "research_provenance.app_version" : "1.1",
       "research_provenance.current_fts_schema_version" : "4",
-      "research_provenance.current_index_version" : "75",
+      "research_provenance.current_index_version" : "78",
       "research_provenance.documentation" : "https://github.com/joshbotts/FRUS-Explorer/blob/v2/Docs/Agentic-Analysis-Guide.md",
-      "research_provenance.exported_at" : "2026-11-22T15:52:28Z",
+      "research_provenance.exported_at" : "2026-12-08T16:20:26Z",
       "research_provenance.installed_fts_schema_version" : "4",
-      "research_provenance.installed_index_version" : "75",
+      "research_provenance.installed_index_version" : "78",
       "research_provenance.my_writing_included" : "0",
       "research_provenance.semantic_provenance_digest" : "89481b1869da1880c599a6923df9a90bef19fc402c3db5a370ead2809b7e6101"
     },
@@ -27,9 +27,9 @@
       "sqlite" : "3.54.0",
       "timeZone" : "America/New_York"
     },
-    "sourceDigest" : "e3d96d5fd38989d4569e27656b876608bbdf0de0ae4f6e9d293fc2037cf60100",
+    "sourceDigest" : "9d2d5a97d4f10c190336f4b3324a414271ab462123169fe812f06436aedf0b84",
     "tool" : "tools/mac-golden results",
-    "upstreamCommit" : "efd73ecb0ced989eb9531576a6bc1c1f4e97560b"
+    "upstreamCommit" : "8795fd3cb9149e18e919db52cc4ebc7961b229ea"
   },
   "queries" : [
     {

@@ -2445,7 +2445,7 @@ export const copy = {
     moveDown: 'Move Down',
     openDocument: 'Open Document',
     duplicate: 'Also in collection',
-    documentLabel: (header: string) => `Document ${header}`,
+    documentLabel: (title: string) => `Document ${title}`,
     excerptLabel: (documentId: string, text: string) => `Excerpt from ${documentId}: ${text}`,
     generatedUnsupported: 'Unsupported block',
     generatedUnsupportedDetail: 'Update FRUS Explorer to resolve this block.',

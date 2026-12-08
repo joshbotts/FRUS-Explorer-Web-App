@@ -15,6 +15,7 @@
 // the web follows it. The server's mirrors of the app's model code are NotesAndSummariesParityTests'.
 
 @testable import FRUSCoreKit
+import FRUSLightCore
 import FRUSLightTestSupport
 import Foundation
 import Testing
@@ -94,10 +95,12 @@ import Testing
     }
 
     /// Expects `source` no longer to hold each of `retired`, so that a line the app keeps again goes back among the
-    /// holds, and each to name a row that follows.
+    /// holds, and each to name a row that follows; a line retired to S32b names a change `FormatAllowance` holds.
     static func expect(_ source: String, retired lines: [Retired], file: String) {
         for retired in lines {
             #expect(laterRows.contains(retired.row), "\(file): \(retired.row) is not a row after S32a")
+            #expect(retired.row != "S32b" || FormatAllowance.heldChanges[retired.change] != nil,
+                    "\(file): S32b holds only the changes FormatAllowance names, not \(retired.change)")
             #expect(!source.contains(flattened(retired.line)),
                     "\(file) holds \(retired.line) again: hold it rather than retire it to \(retired.row)")
         }

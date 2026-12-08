@@ -38,6 +38,7 @@ import Testing
         let rail = try Self.app("DocumentView/ResearchRailView.swift")
         let bar = try Self.app("DocumentView/FloatingSelectionBar.swift")
         let editor = try Self.app("Collections/CollectionEditorView.swift")
+        let preview = try Self.app("Collections/CollectionPreviewView.swift")
         let data = try Self.app("Collections/CollectionEntryData.swift")
         let rows = try Self.app("Collections/CollectionEntryRows.swift")
         let composition = try Self.app("Collections/CollectionCompositionRows.swift")
@@ -137,8 +138,6 @@ import Testing
             (rows, "CollectionEntryRows", "collection.section.configure", "Section defaults", "collectionEditor", "sectionDefaults: 'Section defaults'"),
             (rows, "CollectionEntryRows", "collection.section.inspect.help", "Set export defaults for every document in this section",
              "collectionEditor", "sectionDefaultsHelp: 'Set export defaults for every document in this section'"),
-            (rows, "CollectionEntryRows", "collection.section.bodyDepth.default", "Default", "collectionEditor", "sectionBodyDefault: 'Default'"),
-            (rows, "CollectionEntryRows", "collection.section.bodyDepth.label", "Section body", "collectionEditor", "sectionBody: 'Section body'"),
             (rows, "CollectionEntryRows", "collection.section.delete.confirm.title", "Delete Section?", "collectionEditor",
              "deleteSectionTitle: 'Delete Section?'"),
             (rows, "CollectionEntryRows", "collection.section.delete.confirm.action", "Delete Section", "collectionEditor",
@@ -237,12 +236,12 @@ import Testing
              "thematicIndex: 'Thematic Index'"),
             (addDocuments, "CollectionAddDocumentsSheet", "collection.addDocs.addedToast.one", "Added 1 document", "collectionEditor",
              "addedOne: 'Added 1 document'"),
-            (editor, "CollectionEditorView", "collection.editor.name.header", "Name", "collectionSettings", "nameHeader: 'Name'"),
+            (preview, "CollectionPreviewView", "collection.editor.name.header", "Name", "collectionSettings", "nameHeader: 'Name'"),
             (editor, "CollectionEditorView", "collection.editor.name.placeholder", "Collection Name", "collectionSettings",
              "namePlaceholder: 'Collection Name'"),
             (editor, "CollectionEditorView", "collection.editor.name.accessibility", "Collection name", "collectionSettings",
              "nameLabel: 'Collection name'"),
-            (editor, "CollectionEditorView", "collection.editor.note.header", "Note", "collectionSettings", "noteHeader: 'Note'"),
+            (preview, "CollectionPreviewView", "collection.editor.note.header", "Note", "collectionSettings", "noteHeader: 'Note'"),
             (editor, "CollectionEditorView", "collection.editor.note.placeholder", "Optional note about this collection…", "collectionSettings",
              "notePlaceholder: 'Optional note about this collection…'"),
             (editor, "CollectionEditorView", "collection.editor.note.accessibility", "Collection note", "collectionSettings",
@@ -250,7 +249,7 @@ import Testing
             (editor, "CollectionEditorView", "collection.editor.note.add", "Add a note", "collectionSettings", "addNote: 'Add a note'"),
             (editor, "CollectionEditorView", "collection.editor.note.add.accessibility", "Add a collection note", "collectionSettings",
              "addNoteLabel: 'Add a collection note'"),
-            (editor, "CollectionEditorView", "collection.frontmatter.header", "Title Page & Introduction", "collectionSettings",
+            (preview, "CollectionPreviewView", "collection.frontmatter.header", "Title Page & Introduction", "collectionSettings",
              "frontMatterHeader: 'Title Page & Introduction'"),
             (editor, "CollectionEditorView", "collection.frontmatter.footer",
              "Rendered on the exported title page; the introduction opens the body, after the table of contents and before the first document. Leave blank to keep the plain document layout.",
@@ -266,77 +265,32 @@ import Testing
              "authorLabel: 'Author line'"),
             (editor, "CollectionEditorView", "collection.frontmatter.introduction.label", "Introduction", "collectionSettings",
              "introduction: 'Introduction'"),
-            (editor, "CollectionEditorView", "collection.frontmatter.colophon.toggle", "Include colophon", "collectionSettings",
+            (composition, "CollectionCompositionRows", "collection.frontmatter.colophon.toggle", "Include colophon", "collectionSettings",
              "colophon: 'Include colophon'"),
-            (editor, "CollectionEditorView", "collection.frontmatter.projectProvenance.toggle", "Stamp active project on export",
+            (composition, "CollectionCompositionRows", "collection.frontmatter.projectProvenance.toggle", "Stamp active project on export",
              "collectionSettings", "projectProvenance: 'Stamp active project on export'"),
-            (editor, "CollectionEditorView", "collection.frontmatter.methodAppendix.toggle", "Append the query log", "collectionSettings",
+            (composition, "CollectionCompositionRows", "collection.frontmatter.methodAppendix.toggle", "Append the query log", "collectionSettings",
              "methodAppendix: 'Append the query log'"),
-            (editor, "CollectionEditorView", "collection.frontmatter.methodAppendix.subtitle",
+            (composition, "CollectionCompositionRows", "collection.frontmatter.methodAppendix.subtitle",
              "Every search you ran under the active project, with its scope and result count.", "collectionSettings",
              "methodAppendixDetail: 'Every search you ran under the active project, with its scope and result count.'"),
-            (composition, "CollectionCompositionRows", "composition.presets.header", "Start from a template — optional", "collectionSettings",
-             "presetsHeader: 'Start from a template — optional'"),
             (composition, "CollectionCompositionRows", "composition.presets.active", "Active", "collectionSettings", "presetActive: 'Active'"),
-            (composition, "CollectionCompositionRows", "composition.presets.applyHint",
-             "Applies this composition. Everything stays editable afterward.", "collectionSettings",
-             "presetHint: 'Applies this composition. Everything stays editable afterward.'"),
             // The six templates, named for what they do since FRUS-Explorer#1952 (L25, the app's decision 139).
             (exporter, "CollectionExporter", "collection.preset.fullTextAsPrinted", "Full text as printed", "collectionSettings",
              "name: 'Full text as printed'"),
-            (exporter, "CollectionExporter", "collection.preset.fullTextAsPrinted.subtitle", "Footnotes · source notes · bibliography · archives",
-             "collectionSettings", "subtitle: 'Footnotes · source notes · bibliography · archives'"),
             (exporter, "CollectionExporter", "collection.preset.fullTextWithAnnotations", "Full text with your annotations", "collectionSettings",
              "name: 'Full text with your annotations'"),
-            (exporter, "CollectionExporter", "collection.preset.fullTextWithAnnotations.subtitle",
-             "Notes · highlights · headnotes · chronology · persons", "collectionSettings",
-             "subtitle: 'Notes · highlights · headnotes · chronology · persons'"),
-            (exporter, "CollectionExporter", "collection.preset.summariesWithOverview", "Summaries with overview", "collectionSettings",
-             "name: 'Summaries with overview'"),
-            (exporter, "CollectionExporter", "collection.preset.summariesWithOverview.subtitle",
-             "AI summaries · notes · word cloud · chronology · themes", "collectionSettings",
-             "subtitle: 'AI summaries · notes · word cloud · chronology · themes'"),
             (exporter, "CollectionExporter", "collection.preset.citationsWithNotes", "Citations with your notes", "collectionSettings",
              "name: 'Citations with your notes'"),
-            (exporter, "CollectionExporter", "collection.preset.citationsWithNotes.subtitle", "Citation list · notes · bibliography · themes",
-             "collectionSettings", "subtitle: 'Citation list · notes · bibliography · themes'"),
-            (exporter, "CollectionExporter", "collection.preset.citationsWithArchivalSources", "Citations with archival sources",
-             "collectionSettings", "name: 'Citations with archival sources'"),
-            (exporter, "CollectionExporter", "collection.preset.citationsWithArchivalSources.subtitle",
-             "Citation list · source notes · archives · persons", "collectionSettings",
-             "subtitle: 'Citation list · source notes · archives · persons'"),
-            (exporter, "CollectionExporter", "collection.preset.everythingIncluded", "Everything included", "collectionSettings",
-             "name: 'Everything included'"),
-            (exporter, "CollectionExporter", "collection.preset.everythingIncluded.subtitle", "Full text · all options · all five sections",
-             "collectionSettings", "subtitle: 'Full text · all options · all five sections'"),
             (composition, "CollectionCompositionRows", "composition.group.documentContent", "Document content", "collectionSettings",
              "documentContent: 'Document content'"),
-            (composition, "CollectionCompositionRows", "composition.group.documentContent.help", "How much of each source to include.",
-             "collectionSettings", "documentContentHelp: 'How much of each source to include.'"),
-            (composition, "CollectionCompositionRows", "composition.bodyDepth", "Body depth", "collectionSettings", "bodyDepth: 'Body depth'"),
             (exporter, "CollectionExporter", "export.bodyDepth.full", "Full document", "collectionSettings", "full: 'Full document'"),
             (exporter, "CollectionExporter", "export.bodyDepth.summaryOnly", "Summary only", "collectionSettings", "summaryOnly: 'Summary only'"),
             (exporter, "CollectionExporter", "export.bodyDepth.index", "Index / outline", "collectionSettings", "index: 'Index / outline'"),
-            (composition, "CollectionCompositionRows", "composition.summaryPrompt", "Summary prompt", "collectionSettings",
-             "summaryPrompt: 'Summary prompt'"),
             (composition, "CollectionCompositionRows", "composition.summaryPrompt.none", "Select…", "collectionSettings",
              "summaryPromptNone: 'Select…'"),
-            (composition, "CollectionCompositionRows", "composition.includeFootnotes", "Footnotes", "collectionSettings", "footnotes: 'Footnotes'"),
-            (composition, "CollectionCompositionRows", "composition.includeSourceNote", "Archival source note", "collectionSettings",
-             "sourceNote: 'Archival source note'"),
             (composition, "CollectionCompositionRows", "composition.group.annotations", "Your annotations", "collectionSettings",
              "annotations: 'Your annotations'"),
-            (composition, "CollectionCompositionRows", "composition.group.annotations.help",
-             "Notes, highlights & headnotes — linked to each source.", "collectionSettings",
-             "annotationsHelp: 'Notes, highlights & headnotes — linked to each source.'"),
-            (composition, "CollectionCompositionRows", "composition.includeNotes", "Research notes", "collectionSettings", "notes: 'Research notes'"),
-            (composition, "CollectionCompositionRows", "composition.applyHighlights", "Highlights in body", "collectionSettings",
-             "highlights: 'Highlights in body'"),
-            (composition, "CollectionCompositionRows", "composition.defaultHeadnote", "Headnotes", "collectionSettings", "headnotes: 'Headnotes'"),
-            (composition, "CollectionCompositionRows", "composition.group.analysis", "Analysis & apparatus", "collectionSettings",
-             "analysis: 'Analysis & apparatus'"),
-            (composition, "CollectionCompositionRows", "composition.group.analysis.help", "Generated overviews and the contents-list style.",
-             "collectionSettings", "analysisHelp: 'Generated overviews and the contents-list style.'"),
             (composition, "CollectionCompositionRows", "composition.includeWordCloud", "Word-cloud overview", "collectionSettings",
              "wordCloud: 'Word-cloud overview'"),
             (composition, "CollectionCompositionRows", "composition.tocStyle", "Contents list", "collectionSettings", "tocStyle: 'Contents list'"),
@@ -362,16 +316,8 @@ import Testing
              "yourAnnotations: 'Your Annotations'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.noNotes", "No research notes", "collectionInspector",
              "noNotes: 'No research notes'"),
-            (inspector, "CollectionEntryInspector", "collection.inspector.note.include", "Include this research note when notes apply",
-             "collectionInspector", "noteInclude: 'Include this research note when notes apply'"),
-            (inspector, "CollectionEntryInspector", "collection.inspector.note.selectionCaption",
-             "Checked notes are included when research notes apply to this document. Unselecting every note turns notes off for it.",
-             "collectionInspector",
-             "noteCaption: 'Checked notes are included when research notes apply to this document. Unselecting every note turns notes off for it.'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.highlight.one", "1 highlight", "collectionInspector",
              "count === 1 ? '1 highlight'"),
-            (inspector, "CollectionEntryInspector", "collection.inspector.highlight.include", "Include this passage when highlights apply",
-             "collectionInspector", "highlightInclude: 'Include this passage when highlights apply'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.excerpt.inserted", "Inserted", "collectionInspector",
              "inserted: 'Inserted'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.excerpt.insert", "Insert as Excerpt", "collectionInspector",
@@ -379,54 +325,18 @@ import Testing
             (inspector, "CollectionEntryInspector", "collection.inspector.excerpt.noText",
              "No stored passage text — open the document and re-create this highlight to excerpt it.", "collectionInspector",
              "noText: 'No stored passage text — open the document and re-create this highlight to excerpt it.'"),
-            (inspector, "CollectionEntryInspector", "collection.inspector.highlight.selectionCaption",
-             "Checked passages are included when highlights apply to this document. Unselecting every passage turns highlights off for it.",
-             "collectionInspector",
-             "highlightCaption: 'Checked passages are included when highlights apply to this document. Unselecting every passage turns highlights off for it.'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.summary", "AI summary", "collectionInspector", "summary: 'AI summary'"),
-            (inspector, "CollectionEntryInspector", "collection.inspector.override.resolvesOn", "Default → On", "collectionInspector",
-             "resolvesOn: 'Default → On'"),
-            (inspector, "CollectionEntryInspector", "collection.inspector.override.resolvesOff", "Default → Off", "collectionInspector",
-             "resolvesOff: 'Default → Off'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.override.prompt.none", "None", "collectionInspector", "promptNone: 'None'"),
-            (inspector, "CollectionEntryInspector", "collection.inspector.override.default", "Default", "collectionInspector", "default: 'Default'"),
-            (inspector, "CollectionEntryInspector", "collection.inspector.override.on", "On", "collectionInspector", "on: 'On'"),
-            (inspector, "CollectionEntryInspector", "collection.inspector.override.off", "Off", "collectionInspector", "off: 'Off'"),
-            (inspector, "CollectionEntryInspector", "collection.inspector.override.highlights", "Highlights", "collectionInspector",
-             "highlights: 'Highlights'"),
-            (inspector, "CollectionEntryInspector", "collection.inspector.override.notes", "Research notes", "collectionInspector",
-             "notes: 'Research notes'"),
-            (inspector, "CollectionEntryInspector", "collection.inspector.override.sourceNote", "Source note", "collectionInspector",
-             "sourceNote: 'Source note'"),
-            (inspector, "CollectionEntryInspector", "collection.inspector.override.footnotes", "Footnotes", "collectionInspector",
-             "footnotes: 'Footnotes'"),
-            (inspector, "CollectionEntryInspector", "collection.inspector.override.prompt", "Summary prompt", "collectionInspector",
-             "prompt: 'Summary prompt'"),
-            (inspector, "CollectionEntryInspector", "collection.inspector.override.related", "Related documents", "collectionInspector",
-             "related: 'Related documents'"),
-            (inspector, "CollectionEntryInspector", "collection.entry.bodyDepth.default", "Default", "collectionInspector",
-             "bodyDepthDefault: 'Default'"),
-            (inspector, "CollectionEntryInspector", "collection.entry.bodyDepth.label", "Body depth", "collectionInspector",
-             "bodyDepth: 'Body depth'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.overrides", "Export Overrides", "collectionInspector",
              "overrides: 'Export Overrides'"),
-            (inspector, "CollectionEntryInspector", "collection.inspector.overrides.caption",
-             "Default follows the section’s setting when its heading sets one, else the collection’s composition.", "collectionInspector",
-             "overridesCaption: 'Default follows the section’s setting when its heading sets one, else the collection’s composition.'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.sectionDefaults", "Section Defaults", "collectionInspector",
              "sectionDefaults: 'Section Defaults'"),
-            (inspector, "CollectionEntryInspector", "collection.inspector.sectionDefaults.caption",
-             "Documents in this section use these settings unless they set their own. Default falls through to the collection’s composition.",
-             "collectionInspector",
-             "sectionDefaultsCaption: 'Documents in this section use these settings unless they set their own. Default falls through to the collection’s composition.'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.excerpts", "Excerpts in This Collection", "collectionInspector",
              "excerpts: 'Excerpts in This Collection'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.excerpts.caption",
              "Reorder or delete excerpts in the collection list. Insert new ones from the highlight rows above.", "collectionInspector",
              "excerptsCaption: 'Reorder or delete excerpts in the collection list. Insert new ones from the highlight rows above.'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.headnote", "Headnote", "collectionInspector", "headnote: 'Headnote'"),
-            (inspector, "CollectionEntryInspector", "collection.inspector.headnote.toggle", "Show a summary above the document",
-             "collectionInspector", "headnoteToggle: 'Show a summary above the document'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.provenance", "Provenance", "collectionInspector",
              "provenance: 'Provenance'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.noSource", "No archival source note indexed", "collectionInspector",
@@ -487,6 +397,109 @@ import Testing
             #expect(NoteViewParityTests.writes(word.source, word.key, word.value), "\(word.file) writes \(word.key) as \(word.value)")
             #expect(blocks[word.block]?.contains(word.web) == true, "copy.ts's \(word.block) block holds \(word.web)")
         }
+        // The Collections settings' words 1.0 wrote, which the app's two steps (FRUS-Explorer#2058), its document's and
+        // section's settings and its EditableContent review (#2154) no longer write: the web's 1.0-shaped sheet keeps
+        // them, over the kit's new presets and recipe, until the row named takes the app's settings and holds its words.
+        let retiredWords: [(row: String, change: String, source: String, file: String, key: String, value: String, block: String,
+                            web: String)] = [
+            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.presets.header", "Start from a template — optional", "collectionSettings",
+             "presetsHeader: 'Start from a template — optional'"),
+            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.presets.applyHint",
+             "Applies this composition. Everything stays editable afterward.", "collectionSettings",
+             "presetHint: 'Applies this composition. Everything stays editable afterward.'"),
+            ("S33a", "FRUS-Explorer#2058", exporter, "CollectionExporter", "collection.preset.fullTextAsPrinted.subtitle", "Footnotes · source notes · bibliography · archives",
+             "collectionSettings", "subtitle: 'Footnotes · source notes · bibliography · archives'"),
+            ("S33a", "FRUS-Explorer#2058", exporter, "CollectionExporter", "collection.preset.fullTextWithAnnotations.subtitle",
+             "Notes · highlights · headnotes · chronology · persons", "collectionSettings",
+             "subtitle: 'Notes · highlights · headnotes · chronology · persons'"),
+            ("S33a", "FRUS-Explorer#2058", exporter, "CollectionExporter", "collection.preset.summariesWithOverview", "Summaries with overview", "collectionSettings",
+             "name: 'Summaries with overview'"),
+            ("S33a", "FRUS-Explorer#2058", exporter, "CollectionExporter", "collection.preset.summariesWithOverview.subtitle",
+             "AI summaries · notes · word cloud · chronology · themes", "collectionSettings",
+             "subtitle: 'AI summaries · notes · word cloud · chronology · themes'"),
+            ("S33a", "FRUS-Explorer#2058", exporter, "CollectionExporter", "collection.preset.citationsWithNotes.subtitle", "Citation list · notes · bibliography · themes",
+             "collectionSettings", "subtitle: 'Citation list · notes · bibliography · themes'"),
+            ("S33a", "FRUS-Explorer#2058", exporter, "CollectionExporter", "collection.preset.citationsWithArchivalSources", "Citations with archival sources",
+             "collectionSettings", "name: 'Citations with archival sources'"),
+            ("S33a", "FRUS-Explorer#2058", exporter, "CollectionExporter", "collection.preset.citationsWithArchivalSources.subtitle",
+             "Citation list · source notes · archives · persons", "collectionSettings",
+             "subtitle: 'Citation list · source notes · archives · persons'"),
+            ("S33a", "FRUS-Explorer#2058", exporter, "CollectionExporter", "collection.preset.everythingIncluded", "Everything included", "collectionSettings",
+             "name: 'Everything included'"),
+            ("S33a", "FRUS-Explorer#2058", exporter, "CollectionExporter", "collection.preset.everythingIncluded.subtitle", "Full text · all options · all five sections",
+             "collectionSettings", "subtitle: 'Full text · all options · all five sections'"),
+            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.group.documentContent.help", "How much of each source to include.",
+             "collectionSettings", "documentContentHelp: 'How much of each source to include.'"),
+            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.bodyDepth", "Body depth", "collectionSettings", "bodyDepth: 'Body depth'"),
+            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.summaryPrompt", "Summary prompt", "collectionSettings",
+             "summaryPrompt: 'Summary prompt'"),
+            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.includeFootnotes", "Footnotes", "collectionSettings", "footnotes: 'Footnotes'"),
+            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.includeSourceNote", "Archival source note", "collectionSettings",
+             "sourceNote: 'Archival source note'"),
+            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.group.annotations.help",
+             "Notes, highlights & headnotes — linked to each source.", "collectionSettings",
+             "annotationsHelp: 'Notes, highlights & headnotes — linked to each source.'"),
+            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.includeNotes", "Research notes", "collectionSettings", "notes: 'Research notes'"),
+            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.applyHighlights", "Highlights in body", "collectionSettings",
+             "highlights: 'Highlights in body'"),
+            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.defaultHeadnote", "Headnotes", "collectionSettings", "headnotes: 'Headnotes'"),
+            ("S33b", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.group.analysis", "Analysis & apparatus", "collectionSettings",
+             "analysis: 'Analysis & apparatus'"),
+            ("S33b", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.group.analysis.help", "Generated overviews and the contents-list style.",
+             "collectionSettings", "analysisHelp: 'Generated overviews and the contents-list style.'"),
+            ("S33c", "FRUS-Explorer#2058", rows, "CollectionEntryRows", "collection.section.bodyDepth.default", "Default", "collectionEditor", "sectionBodyDefault: 'Default'"),
+            ("S33c", "FRUS-Explorer#2058", rows, "CollectionEntryRows", "collection.section.bodyDepth.label", "Section body", "collectionEditor", "sectionBody: 'Section body'"),
+            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.note.include", "Include this research note when notes apply",
+             "collectionInspector", "noteInclude: 'Include this research note when notes apply'"),
+            ("S33c", "FRUS-Explorer#2154", inspector, "CollectionEntryInspector", "collection.inspector.note.selectionCaption",
+             "Checked notes are included when research notes apply to this document. Unselecting every note turns notes off for it.",
+             "collectionInspector",
+             "noteCaption: 'Checked notes are included when research notes apply to this document. Unselecting every note turns notes off for it.'"),
+            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.highlight.include", "Include this passage when highlights apply",
+             "collectionInspector", "highlightInclude: 'Include this passage when highlights apply'"),
+            ("S33c", "FRUS-Explorer#2154", inspector, "CollectionEntryInspector", "collection.inspector.highlight.selectionCaption",
+             "Checked passages are included when highlights apply to this document. Unselecting every passage turns highlights off for it.",
+             "collectionInspector",
+             "highlightCaption: 'Checked passages are included when highlights apply to this document. Unselecting every passage turns highlights off for it.'"),
+            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.resolvesOn", "Default → On", "collectionInspector",
+             "resolvesOn: 'Default → On'"),
+            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.resolvesOff", "Default → Off", "collectionInspector",
+             "resolvesOff: 'Default → Off'"),
+            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.default", "Default", "collectionInspector", "default: 'Default'"),
+            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.on", "On", "collectionInspector", "on: 'On'"),
+            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.off", "Off", "collectionInspector", "off: 'Off'"),
+            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.highlights", "Highlights", "collectionInspector",
+             "highlights: 'Highlights'"),
+            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.notes", "Research notes", "collectionInspector",
+             "notes: 'Research notes'"),
+            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.sourceNote", "Source note", "collectionInspector",
+             "sourceNote: 'Source note'"),
+            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.footnotes", "Footnotes", "collectionInspector",
+             "footnotes: 'Footnotes'"),
+            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.prompt", "Summary prompt", "collectionInspector",
+             "prompt: 'Summary prompt'"),
+            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.related", "Related documents", "collectionInspector",
+             "related: 'Related documents'"),
+            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.entry.bodyDepth.default", "Default", "collectionInspector",
+             "bodyDepthDefault: 'Default'"),
+            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.entry.bodyDepth.label", "Body depth", "collectionInspector",
+             "bodyDepth: 'Body depth'"),
+            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.overrides.caption",
+             "Default follows the section’s setting when its heading sets one, else the collection’s composition.", "collectionInspector",
+             "overridesCaption: 'Default follows the section’s setting when its heading sets one, else the collection’s composition.'"),
+            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.sectionDefaults.caption",
+             "Documents in this section use these settings unless they set their own. Default falls through to the collection’s composition.",
+             "collectionInspector",
+             "sectionDefaultsCaption: 'Documents in this section use these settings unless they set their own. Default falls through to the collection’s composition.'"),
+            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.headnote.toggle", "Show a summary above the document",
+             "collectionInspector", "headnoteToggle: 'Show a summary above the document'"),
+        ]
+        for word in retiredWords {
+            #expect(NoteViewParityTests.laterRows.contains(word.row), "\(word.key): \(word.row) is not a row after S32a")
+            #expect(!NoteViewParityTests.writes(word.source, word.key, word.value),
+                    "\(word.file) writes \(word.key) as \(word.value) again: hold it rather than retire it to \(word.row)")
+            #expect(blocks[word.block]?.contains(word.web) == true, "copy.ts's \(word.block) block keeps \(word.web) until \(word.row)")
+        }
         // The words with a count or a name in them, as the app formats them and copy.ts's functions say them.
         let mac = try Self.app("Collections/MacCollectionManagerView.swift")
         let formats: [(source: String, file: String, line: String, block: String, web: String)] = [
@@ -521,8 +534,8 @@ import Testing
              "collectionEditor", "hidden: (count: number) => `${count} hidden`"),
             (rows, "CollectionEntryRows", #"String(localized: "collection.section.delete.confirm.message %lld", defaultValue: "Deletes this heading and the %lld entries it contains."), Int64(sectionEntryCount))"#,
              "collectionEditor", "deleteSectionMessage: (count: number) => `Deletes this heading and the ${count} entries it contains.`"),
-            (rows, "CollectionEntryRows", #"defaultValue: "Document \(documentHeader ?? entry.documentId)")"#,
-             "collectionEditor", "documentLabel: (header: string) => `Document ${header}`"),
+            (rows, "CollectionEntryRows", #"defaultValue: "Document \(primaryLine)")"#,
+             "collectionEditor", "documentLabel: (title: string) => `Document ${title}`"),
             (rows, "CollectionEntryRows", #"defaultValue: "Excerpt from \(entry.documentId): \(entry.text ?? "")")"#,
              "collectionEditor", "excerptLabel: (documentId: string, text: string) => `Excerpt from ${documentId}: ${text}`"),
             (rows, "CollectionEntryRows", #"defaultValue: "Lists \(count) document\(count == 1 ? "" : "s").")"#,
@@ -596,7 +609,6 @@ import Testing
         let data = try Self.app("Collections/CollectionEntryData.swift")
         NoteViewParityTests.expect(data, holds: [
             // ordering
-            "let highest = ((collection.documentEntries ?? []) + outline).map(\\.sortOrder).max() return (highest ?? -1) + 1",
             "if a.sortOrder != b.sortOrder { return a.sortOrder < b.sortOrder }", "case (nil, nil): return a.id.uuidString < b.id.uuidString",
             "for (index, entry) in outline.enumerated() { entry.sortOrder = index }",
             // appendBlock
@@ -607,6 +619,11 @@ import Testing
             "if entry.entryKind == .heading, !run.isEmpty {",
             #"let aDate = documentDates["\(a.volumeId)/\(a.documentId)"] ?? volumeDateMap[a.volumeId] ?? "9999""#,
             "return entries.map { $0.entryKind == .document ? (docs.next() ?? $0) : $0 }",
+        ], file: "CollectionEntryData.swift")
+        // An added entry lands before the back matter since FRUS-Explorer#2029 (L29), which the server follows with S32b.
+        NoteViewParityTests.expect(data, retired: [
+            .init(row: "S32b", change: "FRUS-Explorer#2029",
+                  line: "let highest = ((collection.documentEntries ?? []) + outline).map(\\.sortOrder).max() return (highest ?? -1) + 1"),
         ], file: "CollectionEntryData.swift")
         let editor = try Self.app("Collections/CollectionEditorView.swift")
         NoteViewParityTests.expect(editor, holds: [
@@ -621,11 +638,6 @@ import Testing
             // the move
             "let to = newOffset >= visible.count ? sortedEntries.count : visible[newOffset]",
             "guard let reordered = CollectionOutline.applyingMove( sortedEntries, fromIndex: from, toOffset: to) else { return } sortedEntries = reordered finishOutlineMutation()",
-            // the apparatus and the presets
-            "entry.entryKind = .generated entry.generatedBlockType = type.rawValue",
-            "case .frontMatter: sortedEntries.insert(entry, at: 0) case .backMatter: sortedEntries.append(entry) } reindexEntries()",
-            "preset.applyFields(to: collection) let present = Set(sortedEntries.compactMap { $0.entryKind == .generated ? $0.generatedBlockType : nil })",
-            "for block in preset.apparatusBlocks(notAlreadyIn: present) { addGeneratedEntry(type: block) }",
             // Sort by Date's tail
             "withinSections: withinSections) reindexEntries()",
             // the commits and recordEdit: the name, and the Rename alert's, where a name left empty keeps the old (#1831)
@@ -636,6 +648,17 @@ import Testing
             "guard collection[keyPath: keyPath] != isOn else { return false }",
             "if let projectId = appState.activeProjectId, !collection.projectIds.contains(projectId) { collection.projectIds.append(projectId) }",
             "let trimmed = plain.trimmingCharacters(in: .whitespacesAndNewlines) if trimmed.isEmpty { collection.introductionText = nil collection.introductionRichText = nil",
+        ], file: "CollectionEditorView.swift")
+        // The apparatus and the presets, which the app's two steps (FRUS-Explorer#2058, L44) apply through the kit's
+        // divided recipe; the server's 1.0-shaped sheet applies them as 1.0 did until S33a and S33b.
+        NoteViewParityTests.expect(editor, retired: [
+            .init(row: "S33b", change: "FRUS-Explorer#2058", line: "entry.entryKind = .generated entry.generatedBlockType = type.rawValue"),
+            .init(row: "S33b", change: "FRUS-Explorer#2058",
+                  line: "case .frontMatter: sortedEntries.insert(entry, at: 0) case .backMatter: sortedEntries.append(entry) } reindexEntries()"),
+            .init(row: "S33a", change: "FRUS-Explorer#2058",
+                  line: "preset.applyFields(to: collection) let present = Set(sortedEntries.compactMap { $0.entryKind == .generated ? $0.generatedBlockType : nil })"),
+            .init(row: "S33a", change: "FRUS-Explorer#2058",
+                  line: "for block in preset.apparatusBlocks(notAlreadyIn: present) { addGeneratedEntry(type: block) }"),
         ], file: "CollectionEditorView.swift")
         // The list's Rename Collection alert saves what `rename` commits, and no more: no `recordEdit()`, so
         // the collection stays in the projects it was in (#1831). The server's mirrors, beside the app's.
@@ -659,8 +682,11 @@ import Testing
         #expect(CollectionEditing.rename("\tBonn ", to: &named) && named.name == "Bonn")
         #expect(CollectionEditing.name("  ", to: &named) && named.name == "", "the editor's Name writes an empty one")
         let discovery = try Self.app("Collections/CollectionAddDocumentsSheet.swift")
+        NoteViewParityTests.expect(discovery, retired: [
+            .init(row: "S32b", change: "FRUS-Explorer#2029",
+                  line: "var next = CollectionEntryOrdering.nextSortOrder(in: collection, outline: sortedEntries) for ref in refs {"),
+        ], file: "CollectionAddDocumentsSheet.swift")
         NoteViewParityTests.expect(discovery, holds: [
-            "var next = CollectionEntryOrdering.nextSortOrder(in: collection, outline: sortedEntries) for ref in refs {",
             "let nextOrder = CollectionEntryOrdering.nextSortOrder(in: collection)",
             "for entry in entries where entry.entryKind == .document { counts[documentKey(volumeId: entry.volumeId, documentId: entry.documentId), default: 0] += 1 } return Set(counts.filter { $0.value > 1 }.keys)",
         ], file: "CollectionAddDocumentsSheet.swift")
@@ -668,11 +694,15 @@ import Testing
             "guard !existing.contains(where: { $0.entryKind == .document && $0.documentId == entry.documentId && $0.volumeId == entry.volumeId }) else {",
             "CollectionExcerpts.appendToCollection(excerpt, collection: collection, modelContext: modelContext)",
         ], file: "CollectionPickerSheet.swift")
-        NoteViewParityTests.expect(try Self.app("Collections/CollectionExcerpts.swift"), holds: [
+        let excerpts = try Self.app("Collections/CollectionExcerpts.swift")
+        NoteViewParityTests.expect(excerpts, retired: [
+            .init(row: "S32b", change: "FRUS-Explorer#2029",
+                  line: "var next = CollectionEntryOrdering.nextSortOrder(in: collection, outline: sortedEntries) for capture in captures {"),
+        ], file: "CollectionExcerpts.swift")
+        NoteViewParityTests.expect(excerpts, holds: [
             "guard !highlight.selectedText.isEmpty else { return nil }",
             "renderingVersion: highlight.renderingVersion.isEmpty ? nil : highlight.renderingVersion, colorTag: highlight.colorTag)",
             "entry.entryKind = .excerpt entry.text = capture.text entry.excerptStart = capture.start entry.excerptEnd = capture.end entry.excerptRenderingVersion = capture.renderingVersion entry.excerptColorTag = capture.colorTag",
-            "var next = CollectionEntryOrdering.nextSortOrder(in: collection, outline: sortedEntries) for capture in captures {",
         ], file: "CollectionExcerpts.swift")
         let model = try Self.app("Models/Collection.swift")
         NoteViewParityTests.expect(model, holds: [
@@ -681,35 +711,44 @@ import Testing
             // the document count and SmartCollectionRule
             "(documentEntries ?? []).count { $0.entryKind == .document }", "savedSearchId == nil",
             "case .document, .heading, .prose, .excerpt: return true case .generated, .unrecognized: return false",
-            // the duplicate: what it copies, the two stamps among what it does not
+            // the duplicate: what it copies
             #"let base = name.isEmpty ? String(localized: "collection.untitled.name", defaultValue: "Untitled Collection") : name"#,
             "copy.subtitle = subtitle copy.authorLine = authorLine copy.introductionText = introductionText copy.introductionRichText = introductionRichText copy.includeColophon = includeColophon",
             "copy.savedSearchId = savedSearchId",
-            "copy.summaryPromptId = summaryPromptId context.insert(copy)",
             "for entry in (documentEntries ?? []).sorted(by: { $0.sortOrder < $1.sortOrder }) {",
             "GeneratedSummary.duplicateHeadnoteDraft(from: entry, to: e, in: context)",
         ], file: "Collection.swift")
-        #expect(!model.contains("copy.includeProjectProvenance") && !model.contains("copy.includeMethodAppendix"),
-                "the app's copy leaves the two export stamps at their defaults")
-        NoteViewParityTests.expect(try Self.app("Models/GeneratedSummary.swift"), holds: [
+        // Since FRUS-Explorer#2029 (L29) the app's copy keeps every setting, the two export stamps and format 8's facts
+        // among them, which the server's follows with S32b; until then it leaves the stamps at their defaults, as 1.0's did.
+        #expect(model.contains("copy.includeProjectProvenance = includeProjectProvenance")
+                    && model.contains("copy.includeMethodAppendix = includeMethodAppendix"),
+                "the app's copy keeps the two export stamps")
+        NoteViewParityTests.expect(model, retired: [
+            .init(row: "S32b", change: "FRUS-Explorer#2029", line: "copy.summaryPromptId = summaryPromptId context.insert(copy)"),
+        ], file: "Collection.swift")
+        let summaries = try Self.app("Models/GeneratedSummary.swift")
+        NoteViewParityTests.expect(summaries, holds: [
             "predicate: #Predicate { $0.id == sid && $0.isHeadnoteDraft }))) ?? [] for draft in drafts { context.delete(draft) }",
-            "authorship: draft.authorship ?? .aiGenerated, isHeadnoteDraft: true) context.insert(copyDraft) copyEntry.headnoteSummaryId = copyDraft.id",
         ], file: "GeneratedSummary.swift")
-        NoteViewParityTests.expect(try Self.app("Collections/CollectionExporter+App.swift"), holds: [
-            "collection.defaultBodyDepth = r.bodyDepth.rawValue collection.effectiveIncludeFootnotes = r.footnotes collection.effectiveIncludeSourceNote = r.sourceNote collection.includeNotes = r.notes collection.defaultIncludeHeadnote = r.headnotes collection.applyHighlights = r.highlights collection.includeWordCloud = r.wordCloud collection.tocStyle = r.toc.rawValue",
-            "return collection.defaultBodyDepth == r.bodyDepth.rawValue && collection.effectiveIncludeFootnotes == r.footnotes",
+        // A duplicate's headnote draft keeps its writer since FRUS-Explorer#2029, a format 8 field, S32b's.
+        NoteViewParityTests.expect(summaries, retired: [
+            .init(row: "S32b", change: "FRUS-Explorer#2029",
+                  line: "authorship: draft.authorship ?? .aiGenerated, isHeadnoteDraft: true) context.insert(copyDraft) copyEntry.headnoteSummaryId = copyDraft.id"),
+        ], file: "GeneratedSummary.swift")
+        // A template's recipe as 1.0 applied and matched it, which the kit divides into its documents and its apparatus
+        // since FRUS-Explorer#2058 (L44); the server's 1.0-shaped sheet keeps 1.0's until S33a.
+        NoteViewParityTests.expect(try Self.app("Collections/CollectionExporter+App.swift"), retired: [
+            .init(row: "S33a", change: "FRUS-Explorer#2058",
+                  line: "collection.defaultBodyDepth = r.bodyDepth.rawValue collection.effectiveIncludeFootnotes = r.footnotes collection.effectiveIncludeSourceNote = r.sourceNote collection.includeNotes = r.notes collection.defaultIncludeHeadnote = r.headnotes collection.applyHighlights = r.highlights collection.includeWordCloud = r.wordCloud collection.tocStyle = r.toc.rawValue"),
+            .init(row: "S33a", change: "FRUS-Explorer#2058",
+                  line: "return collection.defaultBodyDepth == r.bodyDepth.rawValue && collection.effectiveIncludeFootnotes == r.footnotes"),
         ], file: "CollectionExporter+App.swift")
-        NoteViewParityTests.expect(try Self.app("Collections/CollectionEntryInspector.swift"), holds: [
+        let inspector = try Self.app("Collections/CollectionEntryInspector.swift")
+        NoteViewParityTests.expect(inspector, holds: [
             // the selections
-            "var selected = entry.selectedHighlightIds.isEmpty ? allIds : entry.selectedHighlightIds",
             "if Set(selected).isSuperset(of: allIds) { entry.selectedHighlightIds = [] } else if selected.isEmpty { entry.selectedHighlightIds = [] entry.applyHighlightsOverride = false } else { entry.selectedHighlightIds = selected }",
-            "entry.selectedHighlightIds.isEmpty || entry.selectedHighlightIds.contains(id)",
             "} else if let legacy = entry.researchNoteId { selected = [legacy] } else { selected = allIds } // Clear the legacy link once we start writing the array (single source of truth). entry.researchNoteId = nil",
             "if !entry.selectedNoteIds.isEmpty { return entry.selectedNoteIds.contains(id) } if let legacy = entry.researchNoteId { return legacy == id } return true",
-            // the resolved defaults
-            "highlights: section { $0.applyHighlightsOverride } ?? collection.applyHighlights,",
-            "sourceNote: section { $0.includeSourceNoteOverride } ?? collection.effectiveIncludeSourceNote,",
-            "related: section { $0.includeRelatedDocuments } ?? false,", "headnote: collection.defaultIncludeHeadnote",
             // the title override, the notes' rows, the highlights' order and the summary shown
             "set: { entry.titleOverride = $0.isEmpty ? nil : $0 }),",
             "let trimmed = note.bodyText.prefix(60).trimmingCharacters(in: .whitespacesAndNewlines)",
@@ -717,7 +756,18 @@ import Testing
             ".sorted { ($0.createdAt ?? .distantPast) < ($1.createdAt ?? .distantPast) }",
             ".filter { !$0.responseText.isEmpty && !$0.isHeadnoteDraft }",
             "let shown = collectionPromptId.flatMap { pid in summaries.first { $0.promptId == pid } } ?? summaries.first",
-            #"return "\(vol) — \(entry.documentId)""#,
+        ], file: "CollectionEntryInspector.swift")
+        // A document's settings as 1.0 resolved and named them: the highlights it selects, which the passages a document
+        // prints from read since FRUS-Explorer#2069 (S33d's); and the defaults a section gives it and the title override's
+        // placeholder, which its section's sheet (#2058) and its citation style and date line (#2053) change (S33c's).
+        NoteViewParityTests.expect(inspector, retired: [
+            .init(row: "S33d", change: "FRUS-Explorer#2069", line: "var selected = entry.selectedHighlightIds.isEmpty ? allIds : entry.selectedHighlightIds"),
+            .init(row: "S33d", change: "FRUS-Explorer#2069", line: "entry.selectedHighlightIds.isEmpty || entry.selectedHighlightIds.contains(id)"),
+            .init(row: "S33c", change: "FRUS-Explorer#2058", line: "highlights: section { $0.applyHighlightsOverride } ?? collection.applyHighlights,"),
+            .init(row: "S33c", change: "FRUS-Explorer#2058", line: "sourceNote: section { $0.includeSourceNoteOverride } ?? collection.effectiveIncludeSourceNote,"),
+            .init(row: "S33c", change: "FRUS-Explorer#2058", line: "related: section { $0.includeRelatedDocuments } ?? false,"),
+            .init(row: "S33c", change: "FRUS-Explorer#2053", line: "headnote: collection.defaultIncludeHeadnote"),
+            .init(row: "S33c", change: "FRUS-Explorer#2053", line: #"return "\(vol) — \(entry.documentId)""#),
         ], file: "CollectionEntryInspector.swift")
         NoteViewParityTests.expect(try Self.app("Citation/ZoteroJSONExporter+App.swift"), holds: ["return (tags: tagNames.sorted(), notes: noteBodies)"],
                                    file: "ZoteroJSONExporter+App.swift")
@@ -758,10 +808,16 @@ import Testing
             // the web leaves out until it has a word cloud (S24i); Create Static Snapshot, a smart collection's;
             // and Delete last, which asks.
             #"Button { renameText = collection.name renaming = collection } label: { Label(String(localized: "common.rename", defaultValue: "Rename"), systemImage: "pencil") } Button { _ = collection.duplicate(in: modelContext) try? modelContext.save() } label: {"#,
-            "Divider() Button { appState.openWordCloud(.collection(id: collection.id), from: sceneID) } label: {",
-            #"systemImage: "camera") } } Divider() Button(role: .destructive) { pendingDeletionId = collection.id } label: { Label(CollectionDeletion.action, systemImage: "trash") } }"#,
             // The question every delete asks: `CollectionDeletion`'s title, its Delete and Cancel, and its message.
             #"confirmationDialog(CollectionDeletion.title(for: collections), isPresented: isPresented, titleVisibility: .visible, presenting: collections) { doomed in Button(CollectionDeletion.action, role: .destructive) { onDelete(doomed) } Button(String(localized: "common.cancel", defaultValue: "Cancel"), role: .cancel) {} } message: { doomed in Text(CollectionDeletion.message(count: doomed.count)) }"#,
+        ], file: "CollectionListView.swift")
+        // The menu's tail as 1.0 drew it, which Export… from the lists (FRUS-Explorer#2049, L35) rearranged; the web's row
+        // keeps 1.0's until S33f.
+        NoteViewParityTests.expect(try Self.app("Collections/CollectionListView.swift"), retired: [
+            .init(row: "S33f", change: "FRUS-Explorer#2049",
+                  line: "Divider() Button { appState.openWordCloud(.collection(id: collection.id), from: sceneID) } label: {"),
+            .init(row: "S33f", change: "FRUS-Explorer#2049",
+                  line: #"systemImage: "camera") } } Divider() Button(role: .destructive) { pendingDeletionId = collection.id } label: { Label(CollectionDeletion.action, systemImage: "trash") } }"#),
         ], file: "CollectionListView.swift")
         NoteViewParityTests.expect(model, holds: [
             // The title names one collection as its row does, and the message is for one.
@@ -799,12 +855,18 @@ import Testing
             "if let raw = entry.bodyDepthOverride, let depth = CollectionBodyDepth(rawValue: raw) {",
             "if entry.includeNotesOverride == false {",
             "if !entry.selectedNoteIds.isEmpty { return entry.selectedNoteIds.count } if entry.researchNoteId != nil { return 1 } return availableNoteCount",
-            "if entry.applyHighlightsOverride == false {", "entry.includeHeadnote ?? entry.collection?.defaultIncludeHeadnote ?? false",
-            "if entry.includeRelatedDocuments == true {",
+            "if entry.applyHighlightsOverride == false {", "if entry.includeRelatedDocuments == true {",
+        ], file: "CollectionEntryRows.swift")
+        // A row's headnote as 1.0 resolved it, which a section's headnote default joins (FRUS-Explorer#2053), S33c's.
+        NoteViewParityTests.expect(try Self.app("Collections/CollectionEntryRows.swift"), retired: [
+            .init(row: "S33c", change: "FRUS-Explorer#2053", line: "entry.includeHeadnote ?? entry.collection?.defaultIncludeHeadnote ?? false"),
         ], file: "CollectionEntryRows.swift")
         NoteViewParityTests.expect(try Self.app("Collections/CollectionCompositionRows.swift"), holds: [
             "return available.contains(current) ? available : available + [current]",
-            ".disabled(bodyDepth.wrappedValue != .full)", "if bodyDepth.wrappedValue == .summaryOnly {",
+            "if bodyDepth.wrappedValue == .summaryOnly {",
+        ], file: "CollectionCompositionRows.swift")
+        NoteViewParityTests.expect(try Self.app("Collections/CollectionCompositionRows.swift"), retired: [
+            .init(row: "S33a", change: "FRUS-Explorer#2058", line: ".disabled(bodyDepth.wrappedValue != .full)"),
         ], file: "CollectionCompositionRows.swift")
         NoteViewParityTests.expect(try Self.app("Collections/CollectionPickerSheet.swift"), holds: [
             "if let at = place[id(item)] { known.append((at, item)) } else { new.append(item) }",
@@ -853,11 +915,15 @@ import Testing
             "case .document: if hasHeadnoteDraft { return .documentHeadnote } return hasDocumentSettings(entry) ? .documentSettings : nil",
             "case .excerpt, .generated, .unrecognized: return nil",
             "entry.bodyDepthOverride != nil || entry.applyHighlightsOverride != nil || entry.includeNotesOverride != nil || entry.includeSourceNoteOverride != nil || entry.includeFootnotesOverride != nil || entry.summaryPromptIdOverride != nil || entry.includeRelatedDocuments != nil",
-            #"let title = entry.titleOverride?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" return !title.isEmpty || hasSectionDefaults(entry) || entry.includeHeadnote != nil || entry.headnoteSummaryId != nil || !entry.selectedNoteIds.isEmpty || entry.researchNoteId != nil || !entry.selectedHighlightIds.isEmpty"#,
             "let hasDraft = entry.entryKind == .document && GeneratedSummary.headnoteDraftExists(for: entry, in: context) return holding(entry, hasHeadnoteDraft: hasDraft)",
             // The dialog: the title by what the row holds, its destructive action, then Cancel, and the message.
             "content.confirmationDialog(CollectionEntryDeletion.title(for: pending?.holding ?? .noteBlockText), isPresented: isPresented, titleVisibility: .visible, presenting: pending) { deletion in Button(CollectionEntryDeletion.action(for: deletion.holding), role: .destructive) { delete(deletion.entryId) } Button(String(localized: \"common.cancel\", defaultValue: \"Cancel\"), role: .cancel) {} } message: { deletion in Text(CollectionEntryDeletion.message(for: deletion.holding)) }",
             "case .documentHeadnote, .documentSettings: String(localized: \"collection.entry.delete.confirm.title.document\", defaultValue: \"Remove Document?\")",
+        ], file: "CollectionEntryRows.swift")
+        // A document's settings as 1.0 counted them, which its date line joins (FRUS-Explorer#2053), S33c's.
+        NoteViewParityTests.expect(rows, retired: [
+            .init(row: "S33c", change: "FRUS-Explorer#2053",
+                  line: #"let title = entry.titleOverride?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" return !title.isEmpty || hasSectionDefaults(entry) || entry.includeHeadnote != nil || entry.headnoteSummaryId != nil || !entry.selectedNoteIds.isEmpty || entry.researchNoteId != nil || !entry.selectedHighlightIds.isEmpty"#),
         ], file: "CollectionEntryRows.swift")
         NoteViewParityTests.expect(try Self.app("Models/GeneratedSummary.swift"), holds: [
             "guard let sid = entry.headnoteSummaryId else { return false } let count = (try? context.fetchCount(FetchDescriptor<GeneratedSummary>( predicate: #Predicate { $0.id == sid && $0.isHeadnoteDraft }))) ?? 0 return count > 0",
@@ -943,7 +1009,16 @@ import Testing
         let cancel = try #require(screen.range(of: "{copy.collectionEditor.entryDeleteCancel}"))
         let action = try #require(screen.range(of: "{copy.collectionEditor.entryDeleteAction[holding]}"))
         #expect(cancel.lowerBound < action.lowerBound, "Cancel first, as the web's questions have it")
+        // A document's row leads with a title of the author's, else the indexed header, else the raw id, with the
+        // volume's heading under a title of the author's (FRUS-Explorer#2038, L34), as the web's row does.
+        NoteViewParityTests.expect(rows, holds: [
+            "private var primaryLine: String { titleOverride ?? documentHeader ?? entry.documentId }",
+            #"let title = entry.titleOverride?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" return title.isEmpty ? nil : title"#,
+            "if titleOverride != nil, let header = documentHeader, !header.isEmpty {",
+        ], file: "CollectionEntryRows.swift")
         NoteViewParityTests.expect(try Self.web("collections/EntryRows.tsx"), holds: [
+            "const override = entry.titleOverride?.trim() || undefined; const title = override ?? entry.header ?? entry.documentId;",
+            #"{override && entry.header && <p className="meta entry-heading">{entry.header}</p>}"#,
             "{ kind: 'item', label: copy.collectionEditor.deleteHeadingOnly, onSelect: () => actions.onRemove?.(), destructive: true },",
             "const pending = saver.pending; saver.flush(); onRemove(pending ? typed.current : undefined);",
         ], file: "EntryRows.tsx")

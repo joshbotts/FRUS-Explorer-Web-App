@@ -391,11 +391,13 @@ test('asks before a row’s delete takes the reader’s work, in the app’s wor
   await expect(headingQuestion).toHaveCount(0);
   await expect(contents.getByRole('button', { name: `Actions: ${d2Header}` })).toBeFocused();
 
-  // A document at its defaults goes at once; one with a title of the reader's asks Remove Document?.
+  // A document at its defaults goes at once; one with a title of the reader's, which its row leads with, asks Remove
+  // Document?.
   await chooseDelete(d2Header);
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
-  await expect(contents.getByRole('button', { name: `Actions: ${d1Header}` })).toBeFocused();
-  await chooseDelete(d1Header);
+  await expect(contents.getByRole('button', { name: 'Actions: The first telegram' })).toBeFocused();
+  await expect(contents.getByRole('group', { name: 'Document The first telegram' })).toContainText(d1Header);
+  await chooseDelete('The first telegram');
   const documentQuestion = page.getByRole('alertdialog', { name: 'Remove Document?' });
   await expect(documentQuestion).toContainText(
     'Its settings in this collection go with it, on your other devices too once they sync. The document, and your notes and highlights on it, stay.',

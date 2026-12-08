@@ -274,7 +274,7 @@ import Testing
     /// A file brought back into the account it came from takes a copy of each headnote draft its entries
     /// name, the web's own, so that the headnote it shares with its source is not lost by a save or a delete
     /// of either. Since L58 the kit's file carries a headnote as its text and names no draft
-    /// (FRUS-Explorer#2055), which the web's file writes from S32b (`FormatAllowance.fileHeadnotesHeld`), so the
+    /// (FRUS-Explorer#2055), which the web's file writes from S32b (`FormatAllowance.heldChanges`), so the
     /// file here is one from before L58, which names it.
     @Test func anImportCopiesTheHeadnoteDraftsItsEntriesName() async throws {
         let fixture = try await UserDataFixture(volumes: [Self.volume])
@@ -288,7 +288,8 @@ import Testing
             let written = try await CollectionTests.detail(owner, .put, "\(path)/entries/\(letters.entryIds[0])/headnote", #"{"text": "Mine."}"#)
             let original = try #require(written.entries[0].headnoteSummaryId)
             var exported = try NativeCollectionSerializer.decode(Data(buffer: try await Self.native(owner, berlin.id).body))
-            #expect(FormatAllowance.fileHeadnotesHeld && exported.entries[0].headnoteSummaryId == nil && exported.entries[0].headnote == nil,
+            #expect(FormatAllowance.heldChanges["FRUS-Explorer#2055"] != nil
+                    && exported.entries[0].headnoteSummaryId == nil && exported.entries[0].headnote == nil,
                     "until S32b the web's file carries no headnote, and the kit's no longer names a draft")
             // A file from before L58 names the draft.
             exported.entries[0].headnoteSummaryId = UUID(uuidString: original)
