@@ -94,6 +94,36 @@ Not started: `PLAN.md`'s row S36a. The session that does it replaces this line, 
 
 Not started: `PLAN.md`'s row S32a. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
 
+## Phase 5's decisions: Copy-6m's sentences in the kit
+
+8 December 2026 · branch `claude/phase-5-copy-6m-decision` · [#200](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/200) · upstream `efd73ecb`, unchanged
+
+The owner decided [FRUS-Explorer#2196](https://github.com/joshbotts/FRUS-Explorer/issues/2196), the first of phase 5's three asks, on the issue the afternoon it was filed, a day before Copy-6m comes off hold, and asked for the decision to be recorded here. This session changes records only: nothing under `web/`, `Sources/`, `Tests/`, `fixtures/`, `scripts/`, `docker/` or `.github/`.
+
+**The decision** (`PLAN.md`, Answered on 8 December, for phase 5): yes, scoped.
+
+- **Where:** when Copy-6m moves the string assembly out of the views on Search, the reader, Collections and the first run, it puts the functions in FRUSCoreKit, as Copy-1b did for four analytics views. They are public functions that take values and return finished text, each key and value kept, and the views keep their titles, their arguments and their old names as forwarders.
+- **What:** the sentences built from counts, states or conditions, about 146 places among the four paths' 1,600 or so strings. Plain labels stay in the views unless a proof needs them, and a screen whose text needs the app's types is left to the app's census of visible text.
+- **In what order:** the move first, every proof byte for byte the same, and the rewording after. The hand-over lists the moved and the reworded apart.
+- **Not a gate on 1.1:** if the move threatens the freeze, Copy-6m moves what it can and lists the rest.
+- **For the web:** the hand-over comes on Copy-6m's pull request after its merge, in #2196's form, and nothing is ported before it. S37a takes it with the pin move. Until Copy-6m merges, no web session opens a pull request on those four paths' views. That hold is the recommendation's own addition, kept by the owner, since such a pull request would very likely conflict with Copy-6m.
+
+**Records**
+
+- **`docs/PLAN.md`:**
+  - S37a's row;
+  - rule 6 of How phase 5's sessions run beside each other;
+  - the answers' line on #2196, and a paragraph for its decision;
+  - the mitigation of the risk that the app moves again before 1.1.
+- **`docs/COORDINATION.md` §5:** phase 5's asks, and Copy-6m's hold beside the freeze's.
+- **`docs/prep/README.md`:** What is left of 1.1, and What the remaining copy rows will move.
+
+**Results**
+
+- No code changed. The pull request is records only, so CI's `swift`, `web` and `compose` jobs are skipped.
+
+**Next:** wave 1 goes on, S32a, S36a and S36d. Wave 2, S32b, S34a and S35a, follows once S32a merges.
+
 ## Phase 5's plan: the app's 1.1 and the hardening, on five tracks
 
 8 December 2026 · branch `claude/phase-5-upstream-assessment-374113` · [#199](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/199) · upstream `efd73ecb`, unchanged
