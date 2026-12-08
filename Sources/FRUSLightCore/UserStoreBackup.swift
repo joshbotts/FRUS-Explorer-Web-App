@@ -42,17 +42,26 @@ public struct UserStoreBackupFile: Sendable, Equatable {
     /// `-3` and so on after the time where that name was taken, and `-before-migration-<n>` or
     /// `-before-restore` before `.db` for a copy. Nil for any other name.
     public init?(_ url: URL) {
-        let pattern = /^app-([0-9]{8}T[0-9]{6}Z)(?:-([0-9]+))?(-before-migration-[0-9]+|-before-restore)?\.db$/
-        guard let match = url.lastPathComponent.wholeMatch(of: pattern),
-              let takenAt = UserStoreBackup.date(fromStamp: String(match.1)) else { return nil }
+        guard let parsed = Self.parse(url.lastPathComponent) else { return nil }
         self.url = url
-        self.takenAt = takenAt
-        sequence = match.2.flatMap { Int($0) } ?? 1
-        switch match.3 {
-        case nil: kind = .daily
-        case "-before-restore": kind = .beforeRestore
-        default: kind = .beforeMigration
+        takenAt = parsed.takenAt
+        sequence = parsed.sequence
+        kind = parsed.kind
+    }
+
+    /// What a name the server gives says, as a remote's listing names a backup too (PLAN's S36a); nil for any
+    /// other name.
+    static func parse(_ name: String) -> (takenAt: Date, sequence: Int, kind: UserStoreBackupKind)? {
+        let pattern = /^app-([0-9]{8}T[0-9]{6}Z)(?:-([0-9]+))?(-before-migration-[0-9]+|-before-restore)?\.db$/
+        guard let match = name.wholeMatch(of: pattern), let takenAt = UserStoreBackup.date(fromStamp: String(match.1)) else {
+            return nil
         }
+        let kind: UserStoreBackupKind = switch match.3 {
+        case nil: .daily
+        case "-before-restore": .beforeRestore
+        default: .beforeMigration
+        }
+        return (takenAt, match.2.flatMap { Int($0) } ?? 1, kind)
     }
 
     /// Whether this was taken after `other`.

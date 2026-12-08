@@ -54,6 +54,16 @@ export interface BackupVersion {
   bytes: number;
   migration?: number;
   copied?: boolean;
+  /** Whether the remote has taken it (S36a); absent where there is no remote, and for a copy before a migration or a restore. */
+  sent?: boolean;
+}
+
+/** The remote each daily backup is also sent to (S36a), `FRUS_BACKUP_REMOTE`, and what it has taken. */
+export interface BackupRemote {
+  name: string;
+  newest?: { name: string; bytes: number; sentAt: string };
+  /** The newest send that failed, until a send succeeds. */
+  failure?: { name: string; at: string; reason: string };
 }
 
 /** `GET /api/v1/admin/status`. */
@@ -69,7 +79,16 @@ export interface AdminStatus {
   catalogueVolumes: number;
   store: { kind: 'sqlite' | 'postgreSQL'; migration: number; latestMigration: number };
   /** Absent for a PostgreSQL store, whose backups are its database service's. */
-  backups?: { daily: number; kept: number; newest?: BackupVersion; hour: string; timeZone: string; copiedToHost: boolean };
+  backups?: {
+    daily: number;
+    kept: number;
+    newest?: BackupVersion;
+    hour: string;
+    timeZone: string;
+    copiedToHost: boolean;
+    /** Absent where no remote is named. */
+    remote?: BackupRemote;
+  };
   keys: { keyFileId: string; stored: number };
   jobs: { queued: number; running?: AdminJob };
 }
@@ -79,6 +98,8 @@ export interface AdminBackups {
   backups: BackupVersion[];
   backedUp: boolean;
   copiedToHost: boolean;
+  /** Absent where no remote is named. */
+  remote?: BackupRemote;
 }
 
 export type Role = 'reader' | 'curator' | 'admin';

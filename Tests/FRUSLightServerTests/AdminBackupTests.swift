@@ -102,6 +102,58 @@ struct RolesResolver: UserResolver {
         }
     }
 
+    /// Status and Backups name the remote each daily backup is sent to (PLAN's S36a), the newest it took and the
+    /// newest send that failed, and whether it took each daily backup, as the server recorded its sends; with no
+    /// remote, and with a PostgreSQL store, whose backups the server never takes, they name none.
+    @Test func statusAndBackupsNameTheRemoteAndWhatItTook() async throws {
+        let fixture = try await UserDataFixture(backupRemote: "test:frus-backups")
+        defer { withExtendedLifetime(fixture) {} }
+        let remote = FolderRemote(folder: fixture.server.files.root.appendingPathComponent("remote"))
+        let backups = UserStoreBackups(files: fixture.server.files, copyDirectory: nil, remote: remote,
+                                       schedule: BackupSchedule(hour: 3, timeZone: TimeZone(identifier: "UTC")!))
+        try fixture.rows.addNote("N1")
+        guard case .taken(let first, .none) = try await backups.backUp(at: Self.hour) else {
+            Issue.record("the first backup")
+            return
+        }
+        #expect(try await backups.send(at: Self.hour, asked: true) == [.sent(first)])
+        try fixture.rows.addNote("N2")
+        remote.fail("rclone: couldn't connect: connection refused")
+        let nextDay = Self.hour.addingTimeInterval(24 * 3_600)
+        guard case .taken(let second, .none) = try await backups.backUp(at: nextDay) else {
+            Issue.record("the second backup")
+            return
+        }
+        #expect(try await backups.send(at: nextDay, asked: true) == [.failed(second, "rclone: couldn't connect: connection refused")])
+        let sent = BackupRemoteRecord.Sent(name: first.name, bytes: Int64(try Data(contentsOf: first.url).count),
+                                           sentAt: Self.hour.formatted(.iso8601))
+        let failure = BackupRemoteRecord.Failure(name: second.name, at: nextDay.formatted(.iso8601),
+                                                 reason: "rclone: couldn't connect: connection refused")
+        let expected = BackupRemoteStatus(BackupRemoteRecord(remote: "test:frus-backups", sent: [sent], failure: failure))
+        try await fixture.app.test(.router) { client in
+            let browser = Browser(client: client)
+            let status = try decode(AdminStatus.self, try await browser.get("/api/v1/admin/status"))
+            #expect(status.backups?.remote == expected && status.backups?.daily == 2)
+            let listed = try decode(AdminBackups.self, try await browser.get("/api/v1/admin/backups"))
+            #expect(listed.remote == expected)
+            #expect(listed.backups.map(\.name) == [second.name, first.name] && listed.backups.map(\.sent) == [false, true])
+        }
+
+        for other in [try await UserDataFixture(),
+                      try await UserDataFixture(userStore: .postgreSQL(try PostgreSQLConfiguration(url: "postgres://frus@db/frus")),
+                                                backupRemote: "test:frus-backups")] {
+            defer { withExtendedLifetime(other) {} }
+            try await Self.backedUp(other)
+            try await other.app.test(.router) { client in
+                let browser = Browser(client: client)
+                let status = try decode(AdminStatus.self, try await browser.get("/api/v1/admin/status"))
+                #expect(status.backups?.remote == nil)
+                let listed = try decode(AdminBackups.self, try await browser.get("/api/v1/admin/backups"))
+                #expect(listed.remote == nil && listed.backups.allSatisfy { $0.sent == nil })
+            }
+        }
+    }
+
     /// It holds every user's data, so it is refused as the user's own is.
     @Test func itIsRefusedWhileUserDataIsOffAndToAnotherHost() async throws {
         let off = try await UserDataFixture(userData: false)

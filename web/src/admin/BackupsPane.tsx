@@ -1,7 +1,8 @@
 // Administration ▸ Backups (PLAN's S20d): when the server backs up its user store, the backups and copies
 // it keeps, as the archive's manifest lists them, each its kind, when it was taken, its size, its
 // migration and whether the host's folder holds it too; and the newest, to download, S14b's archive. A
-// PostgreSQL store's backups are its database service's, which the pane says.
+// PostgreSQL store's backups are its database service's, which the pane says. From PLAN's S36a, where a
+// remote is named, the remote, whether it has taken each daily backup, and the newest send that failed.
 import { useQuery } from '@tanstack/react-query';
 import { backupsQuery, statusQuery } from '../api/admin';
 import { servedPath } from '../api/base';
@@ -24,9 +25,16 @@ export function BackupsScreen() {
     body = <p>{words.service}</p>;
   } else {
     const list = backups.data.backups;
+    const remote = backups.data.remote;
     body = (
       <>
         <p className="note">{schedule ? words.lead(schedule.hour, schedule.timeZone) : words.leadPlain}</p>
+        {remote && <p className="note">{words.remote(remote.name)}</p>}
+        {remote?.failure && (
+          <p className="error">
+            {copy.admin.sendFailed(remote.failure.name, copy.admin.time(remote.failure.at), remote.failure.reason)}
+          </p>
+        )}
         {backups.isError && <ReadFailure error={backups.error} stale />}
         {list.some((backup) => backup.kind === 'daily') && (
           <p>
@@ -53,6 +61,7 @@ export function BackupsScreen() {
                   <th scope="col">{words.size}</th>
                   <th scope="col">{words.migration}</th>
                   {backups.data.copiedToHost && <th scope="col">{words.onHost}</th>}
+                  {remote && <th scope="col">{words.sent}</th>}
                 </tr>
               </thead>
               <tbody>
@@ -64,6 +73,7 @@ export function BackupsScreen() {
                     <td>{copy.admin.bytes(backup.bytes)}</td>
                     <td>{backup.migration ?? ''}</td>
                     {backups.data.copiedToHost && <td>{backup.copied ? copy.admin.yes : copy.admin.no}</td>}
+                    {remote && <td>{backup.sent === undefined ? '' : backup.sent ? copy.admin.yes : copy.admin.no}</td>}
                   </tr>
                 ))}
               </tbody>

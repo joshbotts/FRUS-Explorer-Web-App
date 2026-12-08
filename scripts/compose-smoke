@@ -1797,6 +1797,99 @@ cmp -s "$work/before.json" "$work/after.json" \
   || fail "the restored store's research differs: $(diff "$work/before.json" "$work/after.json" | head -20)"
 echo "   $backup, also in the host folder and through the API with its SHA-256; refused beside the server; the store removed, restored and its research read back whole"
 
+echo "== admin: backups sent to a remote, MinIO, and restored from it"
+# The server is made again with FRUS_BACKUP_REMOTE naming a bucket of a MinIO server in this project (PLAN's S36a),
+# pgsty/silo, the community fork MinIO's own images gave way to, pinned by its digest: an S3 store that rclone's
+# RCLONE_CONFIG_<NAME>_* settings name, in an override file, with a root key made for this run. The look at the start
+# sends the remote the backups the volume keeps. Then, with the server stopped and every copy on this machine removed,
+# the volume's and the host folder's, frus-light restore lists the bucket's and takes the backup from it. Last,
+# docs/INSTALL.md's drill: the remote under a name of its own in a config file mounted as a Compose secret is, which
+# RCLONE_CONFIG names, and the backup named by its place there, restored again over the store, which it keeps; and the
+# research is read back whole.
+minio_image=pgsty/silo:RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329
+minio_key=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+remote=minio:frus-backups/smoke
+cat > "$work/remote.yaml" <<YAML
+services:
+  minio:
+    image: $minio_image
+    command: [server, /data]
+    environment:
+      MINIO_ROOT_USER: frus-smoke
+      MINIO_ROOT_PASSWORD: $minio_key
+    tmpfs:
+      - /data
+  frus:
+    environment:
+      FRUS_BACKUP_REMOTE: $remote
+      RCLONE_CONFIG_MINIO_TYPE: s3
+      RCLONE_CONFIG_MINIO_PROVIDER: Minio
+      RCLONE_CONFIG_MINIO_ENDPOINT: http://minio:9000
+      RCLONE_CONFIG_MINIO_ACCESS_KEY_ID: frus-smoke
+      RCLONE_CONFIG_MINIO_SECRET_ACCESS_KEY: $minio_key
+YAML
+remote_compose() { docker compose -f compose.yaml -f "$work/remote.yaml" "$@"; }
+remote_compose up -d minio > /dev/null 2>&1 || fail "MinIO did not start"
+made=""
+for _ in $(seq 1 120); do
+  if remote_compose exec -T minio mc alias set smoke http://127.0.0.1:9000 frus-smoke "$minio_key" > /dev/null 2>&1 \
+    && remote_compose exec -T minio mc mb --ignore-existing smoke/frus-backups > /dev/null 2>&1; then
+    made=1
+    break
+  fi
+  sleep 0.5
+done
+[ -n "$made" ] || fail "MinIO's bucket could not be made: $(remote_compose logs --no-color minio 2>&1 | tail -5)"
+FRUS_PUBLIC_URL=http://localhost:8080/frus-explorer/ remote_compose up -d frus > /dev/null 2>&1 || fail "the server did not start with a remote"
+wait_for_200 "$base/readyz" 60 || fail "/readyz did not reach 200 with a remote"
+# frus-light backup waits for the look at the start, and sends what it has not sent.
+sent=$(remote_compose exec -T frus frus-light backup 2>&1) || fail "frus-light backup with a remote failed: $sent"
+listed=$(remote_compose exec -T minio mc ls smoke/frus-backups/smoke/ 2>&1) || fail "the bucket could not be listed: $listed"
+case "$listed" in *" $backup"*) ;; *) fail "the bucket does not list $backup: $listed" ;; esac
+curl -s --max-time 30 -H "Host: localhost:8080" -o "$work/remote-backups.json" "$under/api/v1/admin/backups"
+python3 - "$work/remote-backups.json" "$remote" "$backup" <<'PY' || fail "Administration's Backups does not show $backup sent to $remote: $(head -c 600 "$work/remote-backups.json")"
+import json, sys
+answer = json.load(open(sys.argv[1]))
+remote, backup = sys.argv[2], sys.argv[3]
+assert answer["remote"]["name"] == remote and "failure" not in answer["remote"], answer.get("remote")
+assert any(each["name"] == backup and each.get("sent") is True for each in answer["backups"]), answer["backups"]
+PY
+remote_compose stop frus > /dev/null 2>&1
+remote_compose run --rm --no-deps --entrypoint rm frus -f /data/app/app.db /data/app/app.db-wal /data/app/app.db-shm \
+  "/data/backups/$backup" "/backups/$backup" > /dev/null 2>&1 || fail "the store and its copies could not be removed"
+[ ! -e "$work/backups/$backup" ] || fail "$backup is still in the host folder"
+choices=$(remote_compose run --rm --no-deps frus restore 2>&1 > /dev/null || true)
+case "$choices" in *"  $backup  $remote"*) ;; *) fail "frus-light restore does not list $backup in the bucket: $choices" ;; esac
+restored=$(remote_compose run --rm --no-deps frus restore "$backup" 2> "$work/remote-restore.txt") \
+  || fail "the restore from the bucket failed: $(cat "$work/remote-restore.txt")"
+case "$restored" in *"Restored $backup from $remote, at migration "*) ;; *) fail "the restore from the bucket said: $restored" ;; esac
+cat > "$work/rclone.conf" <<CONF
+[drill]
+type = s3
+provider = Minio
+endpoint = http://minio:9000
+access_key_id = frus-smoke
+secret_access_key = $minio_key
+CONF
+chmod 0644 "$work/rclone.conf"  # for the server's user, UID 10001, on Linux
+drill=drill:frus-backups/smoke
+drilled=$(remote_compose run --rm --no-deps -e "FRUS_BACKUP_REMOTE=$drill" -e RCLONE_CONFIG=/run/secrets/rclone_conf \
+  -v "$work/rclone.conf:/run/secrets/rclone_conf:ro" frus restore "$drill/$backup" 2> "$work/drill.txt") \
+  || fail "the drill's restore failed: $(cat "$work/drill.txt")"
+case "$drilled" in
+  *"Kept the store it replaces as /data/backups/app-"*"-before-restore.db."*"Restored $backup from $drill, at migration "*) ;;
+  *) fail "the drill's restore said: $drilled" ;;
+esac
+# The server as it was before this step, with no remote, in a container made again, which the health check reads.
+FRUS_PUBLIC_URL=http://localhost:8080/frus-explorer/ docker compose up -d frus > /dev/null 2>&1 || fail "the server did not start again"
+container=$(docker compose ps -q frus)
+wait_for_200 "$base/readyz" 60 || fail "/readyz did not reach 200 after the restore from the bucket"
+research > "$work/after-remote.json"
+cmp -s "$work/before.json" "$work/after-remote.json" \
+  || fail "the research restored from the bucket differs: $(diff "$work/before.json" "$work/after-remote.json" | head -20)"
+remote_compose rm -s -f minio > /dev/null 2>&1 || true
+echo "   $backup sent to $remote at the start and listed in the bucket; with every copy on this machine removed, listed by frus-light restore and restored from the bucket; restored again as the drill, through a config file, keeping the store; and its research read back whole"
+
 echo "== install: health check under the path"
 wait_healthy
 echo "   healthy"

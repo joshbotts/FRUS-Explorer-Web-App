@@ -266,6 +266,61 @@ import Testing
         #expect(UserStoreRestore.locate("/backups/\(name)", files: files, copyDirectory: copies) == URL(fileURLWithPath: "/backups/\(name)"))
     }
 
+    /// The restore drill (PLAN's S36a): with the volume's backups gone, a backup the remote keeps is fetched beside the
+    /// store, checked there and put in place, and the store it replaces is kept, as a file's restore keeps it.
+    @Test func aRemotesBackupIsFetchedAndRestoredAsAFileIs() async throws {
+        let directory = try TemporaryDirectory()
+        let files = try await Self.store(in: directory, tags: ["In the backup"])
+        let backup = try await Self.backUp(files)
+        let remote = FolderRemote(folder: directory.url.appendingPathComponent("remote"))
+        try await remote.send(backup)
+        try FileManager.default.removeItem(at: backup)
+        try Self.tag(files, ["Since the backup"])
+
+        let report = try await UserStoreRestore.restore(.remote(backup.lastPathComponent, from: remote), files: files,
+                                                        copyDirectory: nil, now: Self.now)
+        #expect(report.backup == nil && "\(report.source)" == "\(backup.lastPathComponent) from test:frus-backups")
+        #expect(report.migration == UserStoreMigrations.all.count)
+        #expect(try Self.tags(files.userStore) == ["In the backup"])
+        let kept = try #require(report.kept)
+        #expect(try Self.tags(kept) == ["In the backup", "Since the backup"], "the store it replaced")
+        #expect(try Self.besideTheStore(files) == ["app.db"], "nothing fetched or staged is left beside it")
+        #expect(!FileManager.default.fileExists(atPath: backup.path), "and the backup is not put back in the volume's folder")
+    }
+
+    /// A name the remote does not hold, a remote that cannot be reached, and a file there that is no store: each is
+    /// refused, named as it was asked for, and the store left as it was.
+    @Test func whatTheRemoteCannotGiveIsRefusedAndTheStoreLeftAsItWas() async throws {
+        let directory = try TemporaryDirectory()
+        let files = try await Self.store(in: directory, tags: ["Kept"])
+        let before = try StoreDump(files.userStore)
+        let remote = FolderRemote(folder: directory.url.appendingPathComponent("remote"))
+        try FileManager.default.createDirectory(at: remote.folder, withIntermediateDirectories: true)
+        let damaged = "app-20261026T030000Z.db"
+        try Data("not a store".utf8).write(to: remote.folder.appendingPathComponent(damaged))
+        func refusal(_ name: String) async -> UserStoreRestore.Refusal? {
+            do {
+                _ = try await UserStoreRestore.restore(.remote(name, from: remote), files: files, copyDirectory: nil, now: Self.now)
+                Issue.record("\(name) was restored")
+            } catch let refusal as UserStoreRestore.Refusal {
+                return refusal
+            } catch {
+                Issue.record("\(name): \(error)")
+            }
+            return nil
+        }
+        #expect(await refusal("app-20261025T030000Z.db") == .notInRemote("app-20261025T030000Z.db", remote: "test:frus-backups"))
+        let notAStore = await refusal(damaged)
+        #expect(notAStore?.description.hasPrefix("\(damaged) is not a backup of the user store") == true, "\(String(describing: notAStore))")
+        remote.fail("rclone: couldn't connect: connection refused")
+        #expect(await refusal(damaged) == .remote(damaged, remote: "test:frus-backups", "rclone: couldn't connect: connection refused"))
+        #expect(await refusal(damaged)?.description
+                == "\(damaged) could not be fetched from test:frus-backups: rclone: couldn't connect: connection refused")
+        #expect(try StoreDump(files.userStore) == before)
+        #expect(try Self.besideTheStore(files).filter { $0.contains(".restoring") }.isEmpty, "nothing fetched or staged is left beside it")
+        #expect(UserStoreBackup.files(in: files.backupsDirectory).allSatisfy { $0.kind == .daily }, "and nothing was kept, since nothing was replaced")
+    }
+
     /// Runs `tool` and gives what it wrote.
     static func run(_ tool: String, _ arguments: [String]) throws -> String {
         let process = Process()

@@ -53,6 +53,8 @@ public struct AdminStatus: Codable, Equatable, Sendable, ResponseEncodable {
         public var timeZone: String
         /// Whether each is also copied to a folder on the host, `FRUS_BACKUP_COPY_DIR`.
         public var copiedToHost: Bool
+        /// The remote each is also sent to, `FRUS_BACKUP_REMOTE` (PLAN's S36a); absent where there is none.
+        public var remote: BackupRemoteStatus?
     }
 
     public struct Keys: Codable, Equatable, Sendable {
@@ -77,6 +79,25 @@ public struct AdminBackups: Codable, Equatable, Sendable, ResponseEncodable {
     /// Whether the store is app.db, which the server backs up; false for a PostgreSQL store.
     public var backedUp: Bool
     public var copiedToHost: Bool
+    /// The remote each daily backup is also sent to (PLAN's S36a); absent where there is none.
+    public var remote: BackupRemoteStatus?
+}
+
+/// The remote each daily backup is also sent to (PLAN's S36a), `FRUS_BACKUP_REMOTE`, and what it has taken, as
+/// the server recorded its sends.
+public struct BackupRemoteStatus: Codable, Equatable, Sendable {
+    /// The remote, as `FRUS_BACKUP_REMOTE` names it.
+    public var name: String
+    /// The newest backup it took; absent before the first.
+    public var newest: BackupRemoteRecord.Sent?
+    /// The newest send that failed, until a send succeeds.
+    public var failure: BackupRemoteRecord.Failure?
+
+    init(_ record: BackupRemoteRecord) {
+        name = record.remote
+        newest = record.sent.first
+        failure = record.failure
+    }
 }
 
 enum AdminStatusRoutes {
@@ -90,18 +111,21 @@ enum AdminStatusRoutes {
             let served = await state.status()
             let configuration = state.configuration
             let (directory, copies) = (services.backupsDirectory, services.backupCopyDirectory)
-            // Off the cooperative pool: the store's reads, and the backups' folder with the newest's migration.
-            let (migration, stored, kept) = try await Blocking.run {
+            let (remote, record) = (services.backupRemote, services.backupRemoteRecord)
+            // Off the cooperative pool: the store's reads, and the backups' folder with the newest's migration, and
+            // the remote's record.
+            let (migration, stored, kept, sent) = try await Blocking.run {
                 (try store.schemaVersion(), try store.secretCounts().values.reduce(0, +),
                  directory.map { (UserStoreBackup.files(in: $0).filter { $0.kind == .daily }.count,
-                                  BackupManifest.newestDaily(in: $0, copyDirectory: copies)) })
+                                  BackupManifest.newestDaily(in: $0, copyDirectory: copies)) },
+                 remote.map { BackupRemoteRecord.read(record, remote: $0) })
             }
             var backups: AdminStatus.Backups?
             if let kept {
                 let schedule = BackupSchedule(hour: configuration.backupHour)
                 backups = .init(daily: kept.0, kept: UserStoreBackups.kept, newest: kept.1,
                                 hour: String(format: "%02d:00", schedule.hour), timeZone: schedule.timeZone.identifier,
-                                copiedToHost: copies != nil)
+                                copiedToHost: copies != nil, remote: sent.map(BackupRemoteStatus.init))
             }
             let jobs = await services.jobs.jobs()
             let status = AdminStatus(
@@ -119,13 +143,18 @@ enum AdminStatusRoutes {
         admin.get("backups") { request, _ -> EditedResponse<AdminBackups> in
             try FormQuery(request.uri.query).refuseUnknown([])
             let copies = services.backupCopyDirectory
+            let (remote, record) = (services.backupRemote, services.backupRemoteRecord)
             var backups: [BackupManifest.Version] = []
+            var sent: BackupRemoteRecord?
             if let directory = services.backupsDirectory {
-                backups = try await Blocking.run { BackupManifest.versions(in: directory, copyDirectory: copies) }
+                (backups, sent) = try await Blocking.run {
+                    let sent = remote.map { BackupRemoteRecord.read(record, remote: $0) }
+                    return (BackupManifest.versions(in: directory, copyDirectory: copies, remote: sent), sent)
+                }
             }
             return EditedResponse(headers: [.cacheControl: "no-store"],
                                   response: AdminBackups(backups: backups, backedUp: services.backupsDirectory != nil,
-                                                         copiedToHost: copies != nil))
+                                                         copiedToHost: copies != nil, remote: sent.map(BackupRemoteStatus.init)))
         }
 
         admin.post("index/reset") { request, context -> EditedResponse<AdminJob> in

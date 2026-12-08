@@ -2,7 +2,7 @@
 # FRUS Explorer Light: the image (docs/SPEC.md, Deployment > Image).
 # Phase 1 builds the server, with the app's data files beside it since session 8 and the browser
 # app since session 9; since PLAN's S27b the image holds search by meaning's encoder and its model,
-# and since S26c every semantic vector, the 553 shards. rclone (runtime options) arrives later.
+# and since S26c every semantic vector, the 553 shards; since S36a, rclone, which sends each backup to FRUS_BACKUP_REMOTE.
 #   docker build -f docker/Dockerfile -t frus-explorer-light .
 
 ARG SWIFT_IMAGE=swift:6.4-noble
@@ -28,6 +28,14 @@ ARG MODEL_SHA256=2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b0913
 ARG VECTORS_REPOSITORY=joshbotts/frus-semantic-vectors
 ARG VECTORS_COMMIT=9be645e9c0d6c5beb6aef998416fd3304de52761
 ARG VECTORS_BASE_COMMIT=9be645e9c0d6c5beb6aef998416fd3304de52761
+# rclone (PLAN's S36a), which sends each backup to FRUS_BACKUP_REMOTE and fetches one back for a restore: rclone's own
+# build for each architecture, from its GitHub release, held to the SHA-256 the release's SHA256SUMS gives it. rclone
+# signs that file with its release key, whose signature was checked on 8 December 2026 (DSA key
+# FBF737ECE9F8AB18604BD2AC93935E02FF3B54FA, from rclone.org/KEYS), and these lines copy its sums: a new version
+# moves all three, after checking the signature again.
+ARG RCLONE_VERSION=1.76.0
+ARG RCLONE_SHA256_AMD64=b00f00b3266c3764413afe599d3ec316f6f43b3e0ea8a0bc1d186d2133e46df7
+ARG RCLONE_SHA256_ARM64=ee169016675e23a69d77240565133ff7dbc9b33d16fa8f7053d4af39f1eaeb78
 
 # Server stage: a release build with the Swift runtime linked in, so the runtime image
 # needs no Swift toolchain. It uses SwiftPM's native build system, which SwiftPM marks
@@ -162,6 +170,34 @@ RUN --mount=type=bind,from=vectors-source,target=/given \
     VECTORS_MANIFEST=/vectors/bundled-manifest.json fetch-vectors /vectors/mirror --layout /out; \
     rm -rf /vectors/mirror
 
+# rclone stage (PLAN's S36a): rclone's release zip for the target's architecture, held to the SHA-256 above, so that a
+# build with any other file fails, and its binary alone taken from it, unmodified; NOTICE carries its licence. The
+# binary and its folder have fixed times and modes, so that the runtime's layer of it is byte-identical from build to
+# build.
+FROM --platform=$BUILDPLATFORM ${RUNTIME_IMAGE} AS rclone
+ARG TARGETARCH
+ARG RCLONE_VERSION
+ARG RCLONE_SHA256_AMD64
+ARG RCLONE_SHA256_ARM64
+RUN apt-get update -qq \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ca-certificates curl unzip \
+ && rm -rf /var/lib/apt/lists/*
+RUN set -eu; \
+    case "$TARGETARCH" in \
+      amd64) sum=$RCLONE_SHA256_AMD64 ;; \
+      arm64) sum=$RCLONE_SHA256_ARM64 ;; \
+      *) echo "rclone has no sum here for $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    name=rclone-v$RCLONE_VERSION-linux-$TARGETARCH; \
+    curl --fail --silent --show-error --location --max-redirs 1 --proto '=https' --proto-redir '=https' --retry 3 \
+      --output "/tmp/$name.zip" "https://github.com/rclone/rclone/releases/download/v$RCLONE_VERSION/$name.zip"; \
+    echo "$sum  /tmp/$name.zip" | sha256sum --check --strict; \
+    unzip -q "/tmp/$name.zip" "$name/rclone" -d /tmp; \
+    install -D -m 0755 "/tmp/$name/rclone" /out/usr/local/bin/rclone; \
+    rm -rf "/tmp/$name" "/tmp/$name.zip"; \
+    find /out -type d -exec chmod 0755 {} +; \
+    find /out -exec touch --no-dereference --date='2026-11-06 00:00:00 UTC' {} +
+
 # Language stage (PLAN's S29d): the language family's clouds and references, which scripts/make-language counts
 # with the web's tagger from the corpus and the repository keeps under resources/language, made readable by the
 # server's user whatever the checkout's umask was, in a stage of their own, so that a new count rebuilds neither
@@ -208,6 +244,9 @@ COPY --link --from=model /out/ /
 # /usr/share/frus-light/semantic/shards.
 COPY --link --from=vectors /out/base/ /
 COPY --link --from=vectors /out/repack/ /
+# rclone (PLAN's S36a), in a layer of its own, byte-identical from build to build, which the server runs to send each
+# backup to FRUS_BACKUP_REMOTE and to fetch one back for a restore: at the server's default, /usr/local/bin/rclone.
+COPY --link --from=rclone /out/ /
 COPY --from=build /out/frus-light /usr/local/bin/frus-light
 COPY LICENSE NOTICE /usr/share/doc/frus-light/
 # The encoder, which the server starts at the first search by meaning, at its default, with the licences

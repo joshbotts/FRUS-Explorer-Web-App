@@ -17,6 +17,9 @@
 #                    make it writable by UID 10001 first: sudo chown 10001:10001 backups
 #   FRUS_BACKUP_HOUR hour of the daily backup, 0 to 23, 3 by default
 #   TZ               time zone of that hour, such as America/New_York, UTC by default
+#   FRUS_BACKUP_REMOTE an rclone remote that also gets each daily backup, such as s3:frus-backups, which
+#                    rclone's own settings in a compose.override.yaml set up (docs/INSTALL.md, Send the
+#                    backups to a remote); none by default, and then no backup leaves this machine
 #   FRUS_HOST_PORT   port on this machine's 127.0.0.1, 8080 by default
 #   FRUS_PUBLIC_URL  the address people open, http://localhost:<port> by default; behind a reverse
 #                    proxy, its address, which may end in a path such as /frus-explorer/. A change to
@@ -53,6 +56,7 @@ services:
       FRUS_USER_DATA: ${FRUS_USER_DATA:-on}
       FRUS_BACKUP_COPY_DIR: /backups  # the backups folder above
       FRUS_BACKUP_HOUR: ${FRUS_BACKUP_HOUR:-3}
+      FRUS_BACKUP_REMOTE: ${FRUS_BACKUP_REMOTE:-}  # none: no backup leaves this machine
       TZ: ${TZ:-UTC}
       FRUS_PDF_URL: http://pdf:3000   # the optional pdf service below, offered while it answers
       FRUS_NARA_API_KEY: ${FRUS_NARA_API_KEY:-}
