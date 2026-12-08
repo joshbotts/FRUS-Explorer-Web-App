@@ -69,6 +69,10 @@ public struct ServerConfiguration: Sendable, Equatable {
     /// A folder each finished backup is also copied to (`FRUS_BACKUP_COPY_DIR`), such as the host
     /// folder Compose mounts at `/backups`, which outlives the volume; none by default.
     public var backupCopyDirectory: URL?
+    /// The rclone remote each finished backup is also sent to (`FRUS_BACKUP_REMOTE`, PLAN's S36a), such as
+    /// `s3:frus-backups`, set up by rclone's own `RCLONE_CONFIG_<NAME>_*` variables or a config file; none by
+    /// default, and then nothing leaves the server.
+    public var backupRemote: String?
     /// In `header` mode, the header the proxy names the user in (`FRUS_AUTH_HEADER`).
     public var authHeader: String
     /// In `header` mode, the proxies a request may come from (`FRUS_TRUSTED_PROXIES`); a request
@@ -100,6 +104,9 @@ public struct ServerConfiguration: Sendable, Equatable {
     /// The semantic vectors' shards, a shard a volume (PLAN's S26c): the image's read-only folder, all 553, by the
     /// owner's answer of 23 November; a test names a folder of its own. It has no variable.
     public var semanticShards: URL
+    /// The rclone binary the backups' remote is reached through (PLAN's S36a), the image's; a test names a
+    /// stand-in. It has no variable.
+    public var rcloneBinary: URL
 
     /// The path the server answers under, `FRUS_PUBLIC_URL`'s: the root unless it ends in a path.
     public var basePath: BasePath {
@@ -123,6 +130,13 @@ public struct ServerConfiguration: Sendable, Equatable {
     public static let imageEncoderModel = URL(fileURLWithPath: "/usr/share/frus-light/model/embeddinggemma-2-Q8_0.gguf")
     /// Where the image puts the semantic vectors' shards, in two layers of their own (PLAN's S26c).
     public static let imageSemanticShards = URL(fileURLWithPath: "/usr/share/frus-light/semantic/shards", isDirectory: true)
+    /// Where the image puts rclone (PLAN's S36a).
+    public static let imageRcloneBinary = URL(fileURLWithPath: "/usr/local/bin/rclone")
+
+    /// The remote the backups are sent to, `FRUS_BACKUP_REMOTE`, reached through `rcloneBinary`; nil for none.
+    public var rcloneRemote: RcloneRemote? {
+        backupRemote.map { RcloneRemote(name: $0, binary: rcloneBinary) }
+    }
 
     public init(
         mode: Mode = .import, auth: Auth = .none, dataDirectory: URL = URL(fileURLWithPath: "/data"),
@@ -133,11 +147,12 @@ public struct ServerConfiguration: Sendable, Equatable {
         languageDirectory: URL = ServerConfiguration.imageLanguageDirectory,
         webDirectory: URL = ServerConfiguration.imageWebDirectory, requiresWebDirectory: Bool = false,
         userData: Bool = true, userStore: UserStoreChoice = .sqlite, backupHour: Int = 3,
-        backupCopyDirectory: URL? = nil, authHeader: String = "X-Forwarded-User",
+        backupCopyDirectory: URL? = nil, backupRemote: String? = nil, authHeader: String = "X-Forwarded-User",
         trustedProxies: [AddressRange] = [], adminUsers: Set<String> = [], secretKeyFile: URL? = nil,
         naraAPIKey: String? = nil, servicesMirror: URL? = nil, encoder: Bool = true,
         encoderBinary: URL = ServerConfiguration.imageEncoderBinary, encoderModel: URL = ServerConfiguration.imageEncoderModel,
-        semanticShards: URL = ServerConfiguration.imageSemanticShards
+        semanticShards: URL = ServerConfiguration.imageSemanticShards,
+        rcloneBinary: URL = ServerConfiguration.imageRcloneBinary
     ) {
         self.mode = mode
         self.auth = auth
@@ -158,6 +173,7 @@ public struct ServerConfiguration: Sendable, Equatable {
         self.userStore = userStore
         self.backupHour = backupHour
         self.backupCopyDirectory = backupCopyDirectory
+        self.backupRemote = backupRemote
         self.authHeader = authHeader
         self.trustedProxies = trustedProxies
         self.adminUsers = adminUsers
@@ -168,6 +184,7 @@ public struct ServerConfiguration: Sendable, Equatable {
         self.encoderBinary = encoderBinary
         self.encoderModel = encoderModel
         self.semanticShards = semanticShards
+        self.rcloneBinary = rcloneBinary
     }
 
     /// Reads the configuration, reporting every problem at once.
@@ -336,6 +353,12 @@ public struct ServerConfiguration: Sendable, Equatable {
         if let raw = value("FRUS_BACKUP_COPY_DIR") {
             config.backupCopyDirectory = URL(fileURLWithPath: raw, isDirectory: true)
         }
+        // Not echoed: a connection string, which this refuses, would hold the remote's keys.
+        if let raw = value("FRUS_BACKUP_REMOTE") {
+            if Self.isRemotePath(raw) { config.backupRemote = raw } else {
+                problems.append("FRUS_BACKUP_REMOTE must be an rclone remote's name and a path in it, such as s3:frus-backups, with the remote's settings in RCLONE_CONFIG_<NAME>_* variables or a config file: not a folder, which is FRUS_BACKUP_COPY_DIR's, and not a connection string, whose settings the log would show")
+            }
+        }
         // Read when the server starts, not here: a command that needs no stored key runs without it.
         if let raw = value("FRUS_SECRET_KEY_FILE") {
             if raw.hasPrefix("/") { config.secretKeyFile = URL(fileURLWithPath: raw) } else {
@@ -380,8 +403,30 @@ public struct ServerConfiguration: Sendable, Equatable {
             config.requiresWebDirectory = true
         }
 
+        // The remote receives app.db's backups, which the server takes only of app.db, and sends them out.
+        if config.backupRemote != nil, config.userStore != .sqlite {
+            problems.append("FRUS_BACKUP_REMOTE receives app.db's backups, and FRUS_USER_STORE names a PostgreSQL store, which its database service backs up: name no remote")
+        }
+        if config.backupRemote != nil, config.offline {
+            problems.append("FRUS_BACKUP_REMOTE sends each backup out of the server, which FRUS_OFFLINE=true forbids: name no remote, or set FRUS_OFFLINE=false")
+        }
+
         if !problems.isEmpty { throw ConfigurationError(problems: problems) }
         return config
+    }
+
+    /// Whether `raw` names an rclone remote and a path in it, `<name>:<path>`: a name of letters, digits and
+    /// `_ - . + @`, which starts with a letter, a digit or `_`, as a remote set up by its own variables or a
+    /// config file has; and a path with no control character, which may be empty. So not an on-the-fly remote,
+    /// `:s3,…:`, nor a connection string, `s3,access_key_id=…:`, whose settings would be in the value, nor a folder.
+    static func isRemotePath(_ raw: String) -> Bool {
+        guard let colon = raw.firstIndex(of: ":") else { return false }
+        let name = raw[..<colon]
+        let path = raw[raw.index(after: colon)...]
+        let letters = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_")
+        guard let first = name.first, letters.contains(first), name.allSatisfy({ letters.contains($0) || "-.+@".contains($0) })
+        else { return false }
+        return !path.unicodeScalars.contains { $0.properties.generalCategory == .control }
     }
 
     /// The password in `file`, without the line break that ends it, or nil when it cannot be read or

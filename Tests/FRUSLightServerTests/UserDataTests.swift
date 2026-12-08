@@ -29,19 +29,20 @@ struct UserDataFixture {
     /// user by default, or with `auth`, `trustedProxies` and `adminUsers`, the one a proxy names (S14e)
     /// or a local account's session (S20b), whose passwords `passwords` hashes, the cheapest by
     /// default, by the clock `now`; `userStore`, the store the configuration names, whichever the
-    /// fixture holds.
+    /// fixture holds; `backupRemote`, the remote it names for the backups (PLAN's S36a).
     init(publicURL: String = "http://localhost:8080", userData: Bool = true, volumes: [String] = [],
          indexed: Bool = false, edits: String? = nil, importLimit: Int = UserDataServices.importBodyLimit,
          resolver: (any UserResolver)? = nil, auth: ServerConfiguration.Auth = .none,
          trustedProxies: [AddressRange] = [], adminUsers: Set<String> = [],
          userStore: ServerConfiguration.UserStoreChoice = .sqlite, passwords: PasswordHasher = PasswordHasher(.leastCost),
-         now: @escaping @Sendable () -> Date = { UserDataFixture.now }) async throws {
+         backupRemote: String? = nil, now: @escaping @Sendable () -> Date = { UserDataFixture.now }) async throws {
         server = try await indexed ? servingSyntheticExport(volumes: volumes, edits: edits) : ServerFixture(volumes: volumes)
         let url = server.files.userStore
         store = try await SQLiteUserStore(url: url, backupsDirectory: server.files.backupsDirectory)
         rows = try UserStoreRows(url)
         configuration = ServerConfiguration(auth: auth, dataDirectory: server.files.root, publicURL: publicURL, userData: userData,
-                                            userStore: userStore, trustedProxies: trustedProxies, adminUsers: adminUsers)
+                                            userStore: userStore, backupRemote: backupRemote, trustedProxies: trustedProxies,
+                                            adminUsers: adminUsers)
         // As a server's start: the queue over the store, each job a row of it (S20d).
         jobs = try await InProcessJobQueue.open(store: store)
         // As a server's start: the stored keys' vault, over a key file made beside the store (S20c).

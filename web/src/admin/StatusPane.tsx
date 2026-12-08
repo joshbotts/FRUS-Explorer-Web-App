@@ -102,6 +102,30 @@ function StatusBody({ status }: { status: AdminStatus }) {
               <dd>{backups.newest ? `${backups.newest.name}, ${copy.admin.time(backups.newest.takenAt)}` : words.backupsNone}</dd>
               <dt>{words.backupsHost}</dt>
               <dd>{backups.copiedToHost ? copy.admin.yes : copy.admin.no}</dd>
+              <dt>{words.backupsRemote}</dt>
+              <dd>{backups.remote ? <code>{backups.remote.name}</code> : copy.admin.no}</dd>
+              {backups.remote && (
+                <>
+                  <dt>{words.backupsSent}</dt>
+                  <dd>
+                    {backups.remote.newest
+                      ? `${backups.remote.newest.name}, ${copy.admin.time(backups.remote.newest.sentAt)}`
+                      : words.backupsSentNone}
+                  </dd>
+                </>
+              )}
+              {backups.remote?.failure && (
+                <>
+                  <dt>{words.backupsSendFailed}</dt>
+                  <dd className="error">
+                    {copy.admin.sendFailed(
+                      backups.remote.failure.name,
+                      copy.admin.time(backups.remote.failure.at),
+                      backups.remote.failure.reason,
+                    )}
+                  </dd>
+                </>
+              )}
             </>
           )}
           <dt>{words.keyFile}</dt>

@@ -1,6 +1,7 @@
 // `frus-light backup` and `frus-light restore` (PLAN's S14b): a backup of the user store now, in the
 // running container, and a restore of one, with the server stopped. Both are app.db's: a PostgreSQL
-// store (S14d) is backed up and restored by its database service.
+// store (S14d) is backed up and restored by its database service. From PLAN's S36a the backup is also
+// sent to the remote FRUS_BACKUP_REMOTE names, and a restore lists and takes the remote's too.
 //   docker compose exec frus frus-light backup
 //   docker compose run --rm frus restore <backup>
 
@@ -9,7 +10,8 @@ import Foundation
 
 enum StoreCommands {
     /// Takes a backup now, as the daily one is taken, unless the store has not changed since the
-    /// newest. Exits 0 when there is one of the store as it is.
+    /// newest, and sends the remote each it has not taken. Exits 0 when there is one of the store as it
+    /// is and the remote, where there is one, has taken every backup.
     static func backup(_ configuration: ServerConfiguration) async -> Int32 {
         guard configuration.userStore == .sqlite else { return fail(postgreSQLStore) }
         let files = DataDirectory(root: configuration.dataDirectory)
@@ -21,7 +23,8 @@ enum StoreCommands {
             let lock = try FileLock(files.serverLock)
             guard try lock.lock(.shared, wait: false) else { return fail("a restore of app.db is under way") }
             defer { lock.unlock() }
-            let backups = UserStoreBackups(files: files, copyDirectory: configuration.backupCopyDirectory,
+            let remote = configuration.rcloneRemote
+            let backups = UserStoreBackups(files: files, copyDirectory: configuration.backupCopyDirectory, remote: remote,
                                            schedule: BackupSchedule(hour: configuration.backupHour))
             switch try await backups.backUp(at: Date()) {
             case .notDue:
@@ -39,25 +42,67 @@ enum StoreCommands {
                     printError("It could not be copied to \(configuration.backupCopyDirectory?.path ?? ""): \(reason)")
                 }
             }
-            return 0
+            guard let remote else { return 0 }
+            let sends: [UserStoreBackups.Send]
+            do {
+                sends = try await backups.send(at: Date(), asked: true)
+            } catch {
+                return fail("what \(remote.name) has taken could not be recorded: \(error)")
+            }
+            var status: Int32 = 0
+            for send in sends {
+                switch send {
+                case .sent(let backup):
+                    print("Sent \(backup.name) to \(remote.name).")
+                case .failed(let backup, let reason):
+                    printError("frus-light: \(backup.name) could not be sent to \(remote.name), and stays in \(files.backupsDirectory.path): \(reason)")
+                    status = 1
+                }
+            }
+            return status
         } catch {
             return fail("the backup failed: \(error)")
         }
     }
 
-    /// Restores the backup `argument` names, or with none lists those there are.
+    /// Restores the backup `argument` names, or with none lists those there are: the volume's, the
+    /// host folder's and the remote's.
     static func restore(_ argument: String?, _ configuration: ServerConfiguration) async -> Int32 {
         guard configuration.userStore == .sqlite else { return fail(postgreSQLStore) }
         let files = DataDirectory(root: configuration.dataDirectory)
         let copies = configuration.backupCopyDirectory
+        let remote = configuration.rcloneRemote
         guard let argument else {
-            printError("usage: frus-light restore <backup>, a name below or a path, with the server stopped")
+            printError("usage: frus-light restore <backup>, a name below or a path"
+                + (remote.map { ", or \($0.place(of: "<name>")) for the remote's copy" } ?? "") + ", with the server stopped")
             let choices = UserStoreRestore.choices(files: files, copyDirectory: copies)
-            if choices.isEmpty { printError("There are no backups in \(files.backupsDirectory.path)\(copies.map { " or \($0.path)" } ?? "").") }
+            var remoteChoices: [RemoteBackup] = []
+            if let remote {
+                do {
+                    remoteChoices = try await remote.backups()
+                } catch {
+                    printError("The backups in \(remote.name) could not be listed: \(error)")
+                }
+            }
+            if choices.isEmpty, remoteChoices.isEmpty {
+                let places = [files.backupsDirectory.path] + (copies.map { [$0.path] } ?? []) + (remote.map { [$0.name] } ?? [])
+                let named = places.count > 1 ? places.dropLast().joined(separator: ", ") + " or " + places[places.count - 1] : places[0]
+                printError("There are no backups in \(named).")
+            }
             for choice in choices { printError("  \(choice.name)  \(choice.url.deletingLastPathComponent().path)") }
+            for choice in remoteChoices { printError("  \(choice.name)  \(remote?.name ?? "")") }
             return 2
         }
-        let source = UserStoreRestore.locate(argument, files: files, copyDirectory: copies)
+        let located = UserStoreRestore.locate(argument, files: files, copyDirectory: copies)
+        // A backup named by its place in the remote is the remote's, where there is one, as a drill takes the remote's
+        // copy of one this machine keeps too; and so is a name neither folder holds.
+        let source: UserStoreRestore.Source = if let remote, let name = remote.backup(at: argument) {
+            .remote(name, from: remote)
+        } else if let remote, !argument.contains("/"), !FileManager.default.fileExists(atPath: located.path) {
+            .remote(argument, from: remote)
+        } else {
+            .file(located)
+        }
         do {
             let report = try await UserStoreRestore.restore(source, files: files, copyDirectory: copies)
             if let kept = report.kept {
@@ -73,7 +118,7 @@ enum StoreCommands {
             let next = report.migration < UserStoreMigrations.all.count
                 ? " The next start migrates it from \(report.migration) to \(UserStoreMigrations.all.count), after a copy of it."
                 : ""
-            print("Restored \(source.path), at migration \(report.migration), as \(files.userStore.path).\(next) Start the server again: docker compose start frus")
+            print("Restored \(source), at migration \(report.migration), as \(files.userStore.path).\(next) Start the server again: docker compose start frus")
             if let (line, isProblem) = keyFileLine(for: report.secrets, configuration, files: files) {
                 if isProblem { printError(line) } else { print(line) }
             }

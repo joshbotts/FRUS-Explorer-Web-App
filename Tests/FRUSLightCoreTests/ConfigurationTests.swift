@@ -79,6 +79,39 @@ import Testing
         }
     }
 
+    /// The remote each backup is also sent to (PLAN's S36a): an rclone remote's name and a path, none by default; not
+    /// a folder, nor a connection string, whose keys the refusal never repeats; and app.db's alone, which a server
+    /// that sends nothing out cannot send.
+    @Test func theBackupsRemote() throws {
+        let defaults = try ServerConfiguration.fromEnvironment([:])
+        #expect(defaults.backupRemote == nil && defaults.rcloneRemote == nil)
+        #expect(defaults.rcloneBinary.path == "/usr/local/bin/rclone")
+        for remote in ["s3:frus-backups", "minio:frus-backups/smoke", "azureblob:research/app", "gcs:frus", "sftp:", "my_nas.1:/srv/backups"] {
+            let config = try ServerConfiguration.fromEnvironment(["FRUS_BACKUP_REMOTE": remote])
+            #expect(config.backupRemote == remote && config.rcloneRemote?.name == remote, "\(remote)")
+        }
+        let key = "AKIAIOSFODNN7EXAMPLE"
+        for remote in ["/backups", "backups", ":s3,access_key_id=\(key):frus", "s3,access_key_id=\(key):frus", "-s3:frus", "s3 x:frus", "s3:frus\nx"] {
+            do {
+                _ = try ServerConfiguration.fromEnvironment(["FRUS_BACKUP_REMOTE": remote])
+                Issue.record("\(remote) was taken")
+            } catch let error as ConfigurationError {
+                #expect(!error.description.contains(key) && error.description.contains("FRUS_BACKUP_REMOTE"), "\(error)")
+            }
+        }
+        let postgres = ["FRUS_BACKUP_REMOTE": "s3:frus-backups", "FRUS_USER_STORE": "postgres://frus:s%40cret@db.example.org/research"]
+        #expect {
+            _ = try ServerConfiguration.fromEnvironment(postgres)
+        } throws: { error in
+            (error as? ConfigurationError)?.problems == [
+                "FRUS_BACKUP_REMOTE receives app.db's backups, and FRUS_USER_STORE names a PostgreSQL store, which its database service backs up: name no remote",
+            ]
+        }
+        #expect(throws: ConfigurationError.self) {
+            try ServerConfiguration.fromEnvironment(["FRUS_BACKUP_REMOTE": "s3:frus-backups", "FRUS_OFFLINE": "true"])
+        }
+    }
+
     @Test func userDataIsOnUnlessTurnedOff() throws {
         #expect(try ServerConfiguration.fromEnvironment([:]).userData)
         #expect(try ServerConfiguration.fromEnvironment(["FRUS_USER_DATA": "on"]).userData)
