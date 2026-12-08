@@ -39,11 +39,14 @@ export function validateCatalogueSearch(raw: Record<string, unknown>): Catalogue
   };
 }
 
-/** Whether a volume's title or id holds the filter's text, ignoring case, as the app's filter matches. */
-export function matchesFilter(volume: Pick<Volume, 'title' | 'volumeId'>, text: string): boolean {
+/**
+ * Whether a volume's title or id holds the filter's text, ignoring case, as the app's filter matches: the
+ * title it shows, or the manifest's where that differs (`titleMatchText`, L119).
+ */
+export function matchesFilter(volume: Pick<Volume, 'titleMatchText' | 'volumeId'>, text: string): boolean {
   const needle = text.trim().toLocaleLowerCase('en-US');
   if (!needle) return true;
-  return volume.title.toLocaleLowerCase('en-US').includes(needle) || volume.volumeId.toLocaleLowerCase('en-US').includes(needle);
+  return volume.titleMatchText.toLocaleLowerCase('en-US').includes(needle) || volume.volumeId.toLocaleLowerCase('en-US').includes(needle);
 }
 
 export function CatalogueScreen() {
@@ -153,7 +156,7 @@ export function CatalogueScreen() {
               {shown.map((volume) => (
                 <li key={volume.volumeId} className="volume-row">
                   <Link to="/browse/$volumeId" params={{ volumeId: volume.volumeId }}>
-                    {volume.title}
+                    {volume.displayTitle}
                   </Link>
                   <p className="meta">
                     {volume.volumeId}

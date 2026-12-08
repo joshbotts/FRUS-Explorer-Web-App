@@ -20,7 +20,7 @@ import Testing
 @Suite struct SourceExplorerParityTests {
     /// The done-when's first part: check 8 passes over the fixtures' source notes, through the API.
     @Test func checkEightPassesThroughTheAPI() async throws {
-        let notes = try SourceExplorerCheck.notes(teiDirectory: Repository.layout.tei, volumes: ParityFixtures.volumes)
+        let notes = try await SourceExplorerCheck.notes(teiDirectory: Repository.layout.tei, volumes: ParityFixtures.volumes)
         let comparator = try SourceExplorerCheck.Comparator(resources: ServedFixture.resources)
         let result = try await ServedFixture.run { client, _ in
             await SourceExplorerCheck.run(notes: notes, comparator: comparator) { path in

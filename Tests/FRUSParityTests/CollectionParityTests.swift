@@ -733,10 +733,12 @@ import Testing
         NoteViewParityTests.expect(kit, holds: [
             "summariesAvailable ? allCases : allCases.filter { $0 != .summaryOnly }",
         ], file: "CollectionExporter.swift")
-        #expect(CollectionPreset.allCases.filter { $0.recipe.bodyDepth == .summaryOnly } == [.summariesWithOverview],
-                "Summaries with overview is the one template that composes summaries, which the server offers only where some are stored")
+        // L44 (FRUS-Explorer#2058) gave each template its documents and a suggested apparatus, and renamed three: the
+        // server's 1.0-shaped sheet reads the two steps until S33a and S33b (CollectionEditing.swift).
+        #expect(CollectionPreset.allCases.filter { $0.documents.bodyDepth == .summaryOnly } == [.summaries],
+                "Summaries is the one template that composes summaries, which the server offers only where some are stored")
         #expect(CollectionRoutes.offeredPresets(summariesAvailable: false)
-                == [.fullTextAsPrinted, .fullTextWithAnnotations, .citationsWithNotes, .citationsWithArchivalSources, .everythingIncluded])
+                == [.fullTextAsPrinted, .fullTextWithAnnotations, .citationsWithNotes, .citationsWithSourceNotes, .fullTextWithEverything])
         #expect(CollectionRoutes.offeredPresets(summariesAvailable: true) == CollectionPreset.allCases)
     }
 

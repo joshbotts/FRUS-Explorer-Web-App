@@ -350,7 +350,7 @@ enum PeopleRoutes {
             guard ref.utf8.count <= 256 else { throw APIProblem.invalidParameter("ref", "\(given.prefix(64))… is not a subject's ref.") }
             let (documents, profiles) = try await Blocking.run { (resources.documentSubjectIndex, resources.subjectProfiles.profiles) }
             let ids = SubjectPivot.coveringVolumes(ref: ref, excluding: "", documents: documents, profiles: profiles)
-            return SubjectVolumes(ref: ref, volumes: ids.map { SubjectVolumes.Volume(volumeId: $0, title: resources.volume($0)?.title) })
+            return SubjectVolumes(ref: ref, volumes: ids.map { SubjectVolumes.Volume(volumeId: $0, title: resources.volume($0)?.displayTitle) })
         }
     }
 

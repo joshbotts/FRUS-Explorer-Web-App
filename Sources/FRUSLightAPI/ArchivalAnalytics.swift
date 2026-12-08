@@ -230,14 +230,14 @@ enum ArchivalAnalyticsRoutes {
             try query.refuseUnknown(collectionsParameters)
             let ask = try collectionsAsk(query, resources: resources)
             let data = try await collections(ask.scope, resources: resources)
-            return ArchivalAnalyticsView(ask: ask, data: data, resources: resources, indexedVolumeCount: 0).collectionsAnswer()
+            return ArchivalAnalyticsView(ask: ask, data: data, resources: resources).collectionsAnswer()
         }
         router.get("/api/v1/analytics/archives/units") { request, _ -> ArchivalUnitsAnswer in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(collectionsParameters)
             let ask = try collectionsAsk(query, resources: resources)
             let data = try await collections(ask.scope, resources: resources)
-            return ArchivalAllUnits(view: ArchivalAnalyticsView(ask: ask, data: data, resources: resources, indexedVolumeCount: 0)).answer()
+            return ArchivalAllUnits(view: ArchivalAnalyticsView(ask: ask, data: data, resources: resources)).answer()
         }
         ArchivalNetworkRoutes.add(to: router, provider: provider, resources: resources)
         ArchivalFlowsRoutes.add(to: router, provider: provider, resources: resources)
@@ -425,7 +425,8 @@ enum ArchivalAnalyticsRoutes {
 
     /// The Collections derivation for a scope, as `loadCollections()` builds it, once for the scope and kept: the kit's
     /// `make` over the authority's collections, the usage index, the scope's coverage, the external citations and the
-    /// two label tables, each the app's store's file decoded by the kit.
+    /// two label tables, each the app's store's file decoded by the kit, and the authority's count and day, as the app's
+    /// `make` passes `CollectionAuthorityStore.seriesCount` (row L118), which a named collections' Volumes ranking names.
     static func collections(_ scope: ArchivalScope, resources: ServerResources) async throws -> ArchivalCollectionsData {
         let bundle = resources.bundledAnalytics
         let key = SeriesScopeKey(scope.volumeIds)
@@ -433,13 +434,15 @@ enum ArchivalAnalyticsRoutes {
             try await Blocking.run {
                 let directory = resources.directory
                 let coverage = ArchivalVolumeCoverage.map(from: resources.manifest, limitedTo: key.set)
+                let usage = bundle.usage.value(in: directory)
                 return ArchivalCollectionsData.make(
                     authority: resources.collectionAuthority?.collections ?? [],
-                    usage: bundle.usage.value(in: directory),
+                    usage: usage,
                     coverage: coverage,
                     external: resources.sourceExplorer(\.externalCitations),
                     labels: bundle.decimalLabels.value(in: directory),
-                    subjectNumericLabels: bundle.subjectNumericLabels.value(in: directory))
+                    subjectNumericLabels: bundle.subjectNumericLabels.value(in: directory),
+                    authorityCount: ArchivalNetworkRoutes.seriesCount(resources, usage: usage))
             }
         }
     }
@@ -453,13 +456,11 @@ enum ArchivalAnalyticsRoutes {
         func nothing(_ what: String) -> APIProblem {
             APIProblem(.notFound, code: "NOTHING_TO_EXPORT", detail: "\(what) holds nothing to export.")
         }
-        // A statement's indexed count, which no bundled chart's export waits on an index for.
-        let indexedVolumeCount = (try? await provider.servedIfReady())?.indexedVolumeIds.count ?? 0
         switch chart {
         case .ranking, .units:
             let ask = try collectionsAsk(query, resources: resources)
             let data = try await collections(ask.scope, resources: resources)
-            let view = ArchivalAnalyticsView(ask: ask, data: data, resources: resources, indexedVolumeCount: indexedVolumeCount)
+            let view = ArchivalAnalyticsView(ask: ask, data: data, resources: resources)
             if chart == .units {
                 let units = ArchivalAllUnits(view: view)
                 guard !units.ranking.rows.isEmpty else { throw nothing(units.title) }
@@ -469,15 +470,16 @@ enum ArchivalAnalyticsRoutes {
             guard let table = view.rankingInspector(ranking, title: view.rankingTitle) else { throw nothing(view.rankingTitle) }
             return (table, view.rankingProvenance(ranking))
         case .network:
-            return try await ArchivalNetworkRoutes.export(query: query, resources: resources, indexedVolumeCount: indexedVolumeCount)
+            return try await ArchivalNetworkRoutes.export(query: query, resources: resources)
         case .flows:
-            return try await ArchivalFlowsRoutes.export(query: query, resources: resources, indexedVolumeCount: indexedVolumeCount)
+            return try await ArchivalFlowsRoutes.export(query: query, resources: resources)
         case .composition, .bands, .collections:
             let served = try await provider.served()
             let profile = try await ArchivalLibraryRoutes.profile(served: served, resources: resources)
             withExtendedLifetime(served) {}
             let view = ArchivalLibraryView(profile: profile, indexedVolumeCount: served.indexedVolumeIds.count,
-                                           corpusVolumeCount: resources.manifest.count)
+                                           corpusVolumeCount: resources.manifest.count,
+                                           indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds))
             let (table, provenance) = view.export(chart)
             guard !profile.isEmpty, !table.rows.isEmpty else { throw nothing(table.title) }
             return (table, provenance)
@@ -496,8 +498,6 @@ struct ArchivalAnalyticsView {
     let ask: ArchivalCollectionsAsk
     let data: ArchivalCollectionsData
     let resources: ServerResources
-    /// The served index's volumes, which the statement counts, or 0 with none served.
-    let indexedVolumeCount: Int
 
     var band: ArchivalEraBand { ask.band }
     var unitLens: ArchivalUnitLens { ask.lens }
@@ -573,9 +573,8 @@ struct ArchivalAnalyticsView {
             band: band, lens: unitLens, weight: weight,
             hiddenUmbrella: ranking.hiddenUmbrellaValue, unitsReached: ranking.unitsReached,
             bandVolumeCount: ranking.bandVolumeCount,
-            indexedVolumeCount: indexedVolumeCount,
             noteCount: ranking.bandNoteCount, shownValue: ranking.shownValue,
-            scopeLabel: scopeLabel)
+            scopeLabel: scopeLabel, counted: ranking.seriesCount, locale: SearchItem.locale)
     }
 
     /// Whether a row opens anything: a named collection's record where the authority holds it, a class's documents.
@@ -790,10 +789,11 @@ struct ArchivalAllUnits {
         return ArchivalAnalyticsExport.ranking(
             band: view.band, lens: view.unitLens, weight: view.weight,
             hiddenUmbrella: ranking.hiddenUmbrellaValue, unitsReached: ranking.unitsReached,
-            bandVolumeCount: ranking.bandVolumeCount, indexedVolumeCount: view.indexedVolumeCount,
+            bandVolumeCount: ranking.bandVolumeCount,
             noteCount: ranking.bandNoteCount, shownValue: ranking.shownValue,
             rowCapApplied: false, scopeLabel: view.scopeLabel,
-            glossesWritten: ranking.rows.contains { $0.gloss != nil })
+            glossesWritten: ranking.rows.contains { $0.gloss != nil },
+            counted: ranking.seriesCount, locale: SearchItem.locale)
     }
 
     func answer() -> ArchivalUnitsAnswer {

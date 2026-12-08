@@ -700,7 +700,7 @@ enum CloudRules {
         case .subseries(let subseriesId):
             subseriesId
         case .volume(let volumeId, _):
-            resources.volume(volumeId)?.title ?? volumeId
+            resources.volume(volumeId)?.displayTitle ?? volumeId
         }
     }
 
@@ -817,7 +817,7 @@ enum WordCloudRoutes {
         let entries = resources.manifest
         let subseries = CloudRules.subseriesList(entries).map { id in
             CloudSubseries(id: id, volumes: entries.filter { $0.subseries == id }.map {
-                CloudSubseries.Volume(id: $0.volumeId, title: $0.title.isEmpty ? $0.volumeId : $0.title)
+                CloudSubseries.Volume(id: $0.volumeId, title: $0.displayTitle.isEmpty ? $0.volumeId : $0.displayTitle)
             })
         }
         let made = (try? resources.familyClouds.core.value(in: resources.languageDirectory).get()).map { file in
@@ -934,10 +934,10 @@ enum WordCloudRoutes {
             return plain(subseriesId, .volumes(volumeIds))
         case .volume(let volumeId):
             guard resources.volume(volumeId) != nil else { throw APIProblem.volumeNotFound(volumeId) }
-            return plain(resources.volume(volumeId)?.title ?? volumeId, .volumes([volumeId]))
+            return plain(resources.volume(volumeId)?.displayTitle ?? volumeId, .volumes([volumeId]))
         case .document(let volumeId, let documentId):
             guard resources.volume(volumeId) != nil else { throw APIProblem.volumeNotFound(volumeId) }
-            let title = resources.volume(volumeId)?.title ?? volumeId
+            let title = resources.volume(volumeId)?.displayTitle ?? volumeId
             return plain(title, .keys([WordCloudDocumentKey(volumeId: volumeId, documentId: documentId)]))
         case .collection(let id):
             let (user, store) = try owner(CollectionRoutes.notFound(id.uuidString))
@@ -967,6 +967,10 @@ enum WordCloudRoutes {
             let record = try await VolumeScopeRoutes.scope(id.uuidString, of: user, in: store)
             return CloudResolution(scope: scope, title: record.name, documents: .volumes(record.volumeIds), owner: user,
                                    members: record.volumeIds)
+        case .workingCorpus:
+            // A working corpus as a cloud's scope, the kit's since L65 (#2095), which this server does not count until
+            // S34a: refused as the signature was before the kit read it.
+            throw APIProblem.invalidParameter("scope", "names a working corpus, which this server does not count a cloud of yet")
         case .subjectCategory(let category, let subcategory):
             // The subjects by volume the scope bars read; none without the subject data, an explicitly empty cloud.
             let resolved = try await Blocking.run { CorpusAnalyticsRoutes.detectedTopics(resources) ?? [:] }
@@ -990,7 +994,7 @@ enum WordCloudRoutes {
         case .corpus: .corpus
         case .subseries(let id): .subseries(id)
         case .volume(let volumeId): resources.volume(volumeId).map { .volume(volumeId: $0.volumeId, subseries: $0.subseries) }
-        case .document, .collection, .userTag, .savedSearch, .customScope, .subjectCategory, .dateRange: nil
+        case .document, .collection, .userTag, .savedSearch, .customScope, .workingCorpus, .subjectCategory, .dateRange: nil
         }
     }
 

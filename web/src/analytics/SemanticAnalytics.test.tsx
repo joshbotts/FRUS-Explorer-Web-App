@@ -382,7 +382,7 @@ describe('the map’s tools (S28e)', () => {
     from: 'frus1961-63v06',
     to: 'frus1969-76v12',
     gridExtent: 30_000,
-    scale: { minYear: 1862, maxYear: 1988, undatedCount: 0 },
+    scale: { minYear: 1862, maxYear: 1988, undatedCount: 0, hasDatedYears: true },
     ticks: [{ year: 1875, y: -24_000 }, { year: 1925, y: -2_000 }, { year: 1975, y: 20_000 }],
     caveat: 'Left to right is how far each document leans from frus1961-63v06 toward frus1969-76v12. The reading is approximate.',
   };

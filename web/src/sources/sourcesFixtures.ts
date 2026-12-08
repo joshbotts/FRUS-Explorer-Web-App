@@ -224,6 +224,7 @@ export const sources = {
     "rawSourceNote": "Source: Kennedy Library, National Security Files, Countries Series, USSR, Khrushchev Correspondence. Secret; Niact; Verbatim Text. Repeated to Moscow. Another copy is in Department of State, Central Files, 761.13/5-1661. A copy of the Russian-language text is ibid., Presidential Correspondence: Lot 66 D 204.",
     "unprinted": {
       "footer": "Archival units this document’s footnotes cite for material FRUS did not print. Each is a separate claim from the source note above, which records where this document itself was drawn from, even when the two name the same unit.",
+      "packetCount": 2,
       "rows": [
         {
           "clause": "Department of State, Central Files, 711.11-KE/5-1661",

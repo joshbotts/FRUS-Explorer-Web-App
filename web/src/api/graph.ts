@@ -89,6 +89,8 @@ export interface GraphTimeline {
   positions: Record<string, GraphPoint>;
   ticks: { x: number; label: string }[];
   axisY: number;
+  /** Where the axis's line ends: 32 points past the last date, short of the Undated band however many columns it takes. */
+  axisEndX: number;
   hasParkedNodes: boolean;
   /** The dated nodes' earliest and latest dates, for the brush, or none when they span no time. */
   fullRange?: { from: number; to: number };

@@ -75,7 +75,7 @@ import Testing
     }
 
     static func envelope(_ plans: [ArchiveVisitPlanExport]) -> ResearchDataEnvelope {
-        ResearchDataEnvelope(formatVersion: ResearchDataEnvelope.currentFormatVersion, exportedAt: Self.date("2026-11-03T00:00:00Z"),
+        ResearchDataEnvelope(formatVersion: FormatAllowance.writtenVersion, exportedAt: Self.date("2026-11-03T00:00:00Z"),
                              notes: [], tags: [], tagAssignments: [], highlights: [], collections: [], prompts: [], projects: [],
                              summaries: [], archiveVisits: plans)
     }
@@ -215,7 +215,7 @@ import Testing
     /// and `decimal|737.00/1-161`, a key none of the app's four forms writes, an orphan with its exclusion kept.
     @Test func anImportedMacPlanDerivesAsItsExportSays() async throws {
         let built = try await FixtureIndex.value()
-        let envelope = ImportFixtures.everyType(formatVersion: ResearchDataEnvelope.currentFormatVersion)
+        let envelope = ImportFixtures.everyType(formatVersion: FormatAllowance.writtenVersion)
         let plan = try #require(envelope.archiveVisits.first)
         let kit = try await Self.kit(plan, over: built)
         #expect(kit.overlay.orphanKeys.contains("decimal|737.00/1-161") && kit.overlay.excludedKeys.contains("decimal|737.00/1-161"))

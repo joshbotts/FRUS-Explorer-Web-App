@@ -21,7 +21,7 @@ export function VolumeScreen() {
   const data = volume.data;
   // The catalogue, when it has been read, already names the volume.
   const listed = queryClient.getQueryData(volumesQuery.queryKey)?.items.find((item) => item.volumeId === volumeId);
-  const title = data?.title ?? listed?.title ?? volumeId;
+  const title = data?.displayTitle ?? listed?.displayTitle ?? volumeId;
   useDocumentTitle(title);
   useHeadingReady(!volume.isPending || listed !== undefined);
   // The page a page link was to, when it opened this page since no document on it can be named

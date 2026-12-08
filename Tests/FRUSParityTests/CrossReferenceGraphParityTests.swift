@@ -142,13 +142,15 @@ import Testing
         lines.append("extended " + section { if case .extended = $0.kind { true } else { false } })
         if layout == .timeline && eligible {
             let width = ask.width
+            // The canvas's height and the clustered edges since FRUS-Explorer#2182, and where the axis ends.
             let clustered = CrossReferenceGraphDisplay.dateClusteredDisplay(
-                nodes: nodes, edges: edges, dateValues: values, canvasWidth: width, expandedKeys: Set(ask.expandedDates),
-                domain: ask.domain)
+                nodes: nodes, edges: edges, dateValues: values, canvasWidth: width, canvasHeight: ask.height,
+                expandedKeys: Set(ask.expandedDates), domain: ask.domain)
             let merged = values.merging(clustered.clusterDateValues) { base, _ in base }
-            let laid = CrossReferenceGraphDisplay.timelineLayout(nodes: clustered.nodes, dateValues: merged, centralKey: central,
-                                                                 canvasWidth: width, canvasHeight: ask.height, domain: ask.domain)
-            lines.append("timeline \(number(width)) \(number(ask.height)) axis \(number(laid.axisY)) parked \(laid.hasParkedNodes)")
+            let laid = CrossReferenceGraphDisplay.timelineLayout(nodes: clustered.nodes, edges: clustered.edges, dateValues: merged,
+                                                                 centralKey: central, canvasWidth: width, canvasHeight: ask.height,
+                                                                 domain: ask.domain)
+            lines.append("timeline \(number(width)) \(number(ask.height)) axis \(number(laid.axisY)) to \(number(laid.axisEndX)) parked \(laid.hasParkedNodes)")
             lines.append("visible " + clustered.nodes.map(\.id).joined(separator: " "))
             lines += clustered.nodes.filter(\.isDateCluster).map { node in
                 "cluster " + nodeLine(node, label: nil, value: clustered.clusterDateValues[node.id], count: nil, opens: false)
@@ -244,7 +246,7 @@ import Testing
         lines.append("outbound " + graph.referenceList.outbound.joined(separator: " "))
         lines.append("extended " + graph.referenceList.extended.joined(separator: " "))
         if let timeline = graph.timeline {
-            lines.append("timeline \(number(timeline.width)) \(number(timeline.height)) axis \(number(timeline.axisY)) parked \(timeline.hasParkedNodes)")
+            lines.append("timeline \(number(timeline.width)) \(number(timeline.height)) axis \(number(timeline.axisY)) to \(number(timeline.axisEndX)) parked \(timeline.hasParkedNodes)")
             lines.append("visible " + timeline.visible.joined(separator: " "))
             lines += timeline.dateClusters.map { "cluster " + nodeLine($0) }
             lines += (timeline.edges ?? []).map { "timeline " + edgeLine($0) }
@@ -339,7 +341,7 @@ import Testing
                 guard CrossReferenceGraphDisplay.isTimelineEligible(centralKey: document.compositeString, dateValues: values,
                                                                     nodes: nodes) else { continue }
                 let clustered = CrossReferenceGraphDisplay.dateClusteredDisplay(nodes: nodes, edges: edges, dateValues: values,
-                                                                               canvasWidth: 960, expandedKeys: [])
+                                                                               canvasWidth: 960, canvasHeight: 560, expandedKeys: [])
                 if !foundDateCluster, let dated = clustered.nodes.first(where: \.isDateCluster) {
                     asks.append((document, Ask(degree: degree, expandedDates: [dated.id])))
                     foundDateCluster = true

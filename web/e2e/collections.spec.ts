@@ -473,7 +473,7 @@ test('offers the app’s templates, Summaries with overview once a document of t
   await expect(contents.getByRole('group', { name: `Document ${d1Header}` }).getByRole('listitem')).toHaveCount(0);
   const overview = await collection(page, id);
   expect([overview.defaultBodyDepth, overview.defaultIncludeHeadnote, overview.includeWordCloud]).toEqual(['summaryOnly', false, true]);
-  expect(overview.presets.filter((preset) => preset.active).map((preset) => preset.id)).toEqual(['summariesWithOverview']);
+  expect(overview.presets.filter((preset) => preset.active).map((preset) => preset.id)).toEqual(['summaries']);
 });
 
 test('freezes an excerpt from the selection bar, adds the document from the rail, and configures it and its section, by pointer', async ({ page }) => {

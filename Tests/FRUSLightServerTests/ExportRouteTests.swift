@@ -17,12 +17,13 @@ import Testing
 @Suite struct ExportRouteTests {
     static let path = "/api/v1/me/export"
 
-    /// The envelope's keys, as the kit's `CodingKeys` spell them, beside which the web adds its one.
+    /// The envelope's keys, as the kit's `CodingKeys` spell them, beside which the web adds its one. The kit writes
+    /// `collectionTemplates`, version 8's, at every version, an empty list in the web's until S32b (`FormatAllowance`).
     static let envelopeKeys: Set<String> = [
         "formatVersion", "exportedAt", "exportedForProjectName", "exportedForProjectResearchQuestion", "notes", "tags",
         "tagAssignments", "highlights", "collections", "prompts", "projects", "summaries", "readingHistory", "searchHistory",
         "exportHistory", "archiveVisits", "savedSearches", "workingCorpora", "customVolumeScopes", "classificationOverrides",
-        "personClusterOverrides", "annotationReviews", "projectLeads", "syncedPreferences",
+        "personClusterOverrides", "annotationReviews", "projectLeads", "syncedPreferences", "collectionTemplates",
     ]
 
     /// The store, with ImportRouteTests' export imported into it.
@@ -65,7 +66,7 @@ import Testing
             #expect(try Self.key(response).formatVersion == 1)
 
             let exported = try MacImport.envelope(of: Data(buffer: response.body))
-            #expect(exported.formatVersion == ResearchDataEnvelope.currentFormatVersion)
+            #expect(exported.formatVersion == FormatAllowance.writtenVersion, "the version the web writes until S32b")
             #expect(exported.exportedAt == UserDataFixture.now, "when it was made, at the kit's whole seconds")
             #expect(exported.notes == file.notes && exported.highlights == file.highlights && exported.tags == file.tags)
             #expect(exported.tagAssignments == file.tagAssignments && exported.prompts == file.prompts)

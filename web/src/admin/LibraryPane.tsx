@@ -89,7 +89,7 @@ function Library({ library }: { library: AdminLibrary }) {
     return library.volumes.filter(
       (volume) =>
         (shown === 'all' || volume.status === shown || (shown === 'queued' && volume.status === 'downloading')) &&
-        (!wanted || volume.volumeId.toLowerCase().includes(wanted) || volume.title.toLowerCase().includes(wanted)),
+        (!wanted || volume.volumeId.toLowerCase().includes(wanted) || volume.titleMatchText.toLowerCase().includes(wanted)),
     );
   }, [library.volumes, filter, shown]);
 

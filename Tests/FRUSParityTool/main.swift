@@ -19,7 +19,6 @@
 //   frus-parity check-highlights <export.json> --tei <dir> [--samples <out.json>] [--repo <root>]
 //   frus-parity check-source-explorer --api <url> [<volume>...] [--tei <dir>] [--resources <dir>] [--undated <n>] [--app-questions] [--parallel <n>] [--out <report.json>] [--repo <root>]
 //   frus-parity apply-corrections <db> --corrections <file.json> [--resources <dir>] [--repo <root>]
-//   frus-parity compare-order <library.db> <index.db>
 //   frus-parity check-citations --api <url> --index <db> [--per-volume <n>] [--resources <dir>] [--out <report.json>] [--repo <root>]
 //   frus-parity embed --api <url> [--fixture <json>] [--shards <dir>] [--out <report.json>] [--repo <root>]
 //   frus-parity language-report [--golden <tags.json>] [--model <file>] [--out <report.json>] [--no-speed] [--repo <root>]
@@ -58,7 +57,6 @@ let usage = """
            frus-parity check-highlights <export.json> --tei <dir> [--samples <out.json>] [--repo <root>]
            frus-parity check-source-explorer --api <url> [<volume>...] [--tei <dir>] [--resources <dir>] [--undated <n>] [--app-questions] [--parallel <n>] [--out <report.json>] [--repo <root>]
            frus-parity apply-corrections <db> --corrections <file.json> [--resources <dir>] [--repo <root>]
-           frus-parity compare-order <library.db> <index.db>
            frus-parity check-citations --api <url> --index <db> [--per-volume <n>] [--resources <dir>] [--out <report.json>] [--repo <root>]
            frus-parity embed --api <url> [--fixture <json>] [--shards <dir>] [--out <report.json>] [--repo <root>]
            frus-parity language-report [--golden <tags.json>] [--model <file>] [--out <report.json>] [--no-speed] [--repo <root>]
@@ -670,7 +668,7 @@ func checkSourceExplorer(_ arguments: Arguments) async throws {
         guard let count = Int(value), (1...32).contains(count) else { throw UsageError("--parallel takes 1 to 32") }
         return count
     } ?? 1
-    let notes = try SourceExplorerCheck.notes(teiDirectory: tei, volumes: volumes)
+    let notes = try await SourceExplorerCheck.notes(teiDirectory: tei, volumes: volumes)
     let comparator = try SourceExplorerCheck.Comparator(resources: resources)
     let get = httpGet(base)
     FileHandle.standardError.write(Data("check 8: \(notes.count) source notes of \(volumes.count) volumes, \(parallel) asked at a time\n".utf8))
@@ -736,18 +734,6 @@ func applyCorrections(_ arguments: Arguments) async throws {
     print("gave \(database.lastPathComponent) \(corrections.classifications.count) classification correction(s), "
           + "\(applied.classificationsChanged) of them changing a document, and \(applied.personCorrections) person correction(s): "
           + "\(applied.rollupsBefore) rollups before, \(applied.rollupsAfter) after")
-}
-
-/// Check 2 at full scale (PLAN's S25b): the order of each volume's documents, which the app lists by rowid, in a
-/// library the app kept over many index versions, against an index of the same files made in one pass
-/// (`LibraryOrder`): reported, since a library's order is its history of indexing passes, and refused only where
-/// the two hold other documents.
-func compareOrder(_ arguments: Arguments) throws {
-    guard arguments.positional.count == 2 else { throw UsageError("compare-order takes a library's database and an index's") }
-    let result = try LibraryOrder.compare(library: URL(fileURLWithPath: arguments.positional[0]),
-                                          index: URL(fileURLWithPath: arguments.positional[1]))
-    print(result.summary())
-    guard result.holdsTheSameDocuments else { fail("the two hold other documents in \(result.differentDocuments.count) volumes") }
 }
 
 /// A GET, or a POST of a form body, against a server's base URL, for checks whose routes take a form, as Citation
@@ -1001,8 +987,6 @@ do {
         try await checkSourceExplorer(Arguments(arguments.dropFirst(), flags: ["--app-questions"], options: ["--api", "--tei", "--resources", "--undated", "--parallel", "--out", "--repo"]))
     case "apply-corrections":
         try await applyCorrections(Arguments(arguments.dropFirst(), options: ["--corrections", "--resources", "--repo"]))
-    case "compare-order":
-        try compareOrder(Arguments(arguments.dropFirst()))
     case "check-citations":
         try await checkCitations(Arguments(arguments.dropFirst(), options: ["--api", "--index", "--per-volume", "--resources", "--out", "--repo"]))
     case "embed":

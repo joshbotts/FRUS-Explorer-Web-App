@@ -491,6 +491,8 @@ private func body(_ response: TestResponse) -> String { String(buffer: response.
             let lot = try decode(NARASearchAnswer.self, try await browser.send(
                 .post, "/api/v1/nara/search", #"{"route": "lotVariants", "lot": "63 D 351", "recordGroup": "59"}"#))
             #expect(lot.results.map(\.naId) == ["4567"] && lot.results.first?.recordGroupNumber == "59", "\(lot)")
+            // The series' scope and content note, which the kit reads from the live answer since FRUS-Explorer#1970.
+            #expect(lot.results.first?.scopeNote == "Subject files.", "\(lot)")
             #expect(ServiceStub.requests(with: "stub-nara-ok-live").count == 1)
         }
     }

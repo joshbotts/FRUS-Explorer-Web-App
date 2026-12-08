@@ -463,7 +463,7 @@ enum CollectionEntryRoutes {
                 // The inspector's binding: an emptied field is none.
                 if let title = body.titleOverride { edited.titleOverride = title.isEmpty ? nil : title }
                 if let depth = body.bodyDepthOverride {
-                    if let depth, CollectionBodyDepth(rawValue: depth) == nil {
+                    if let depth, CollectionRoutes.takenBodyDepth(depth) == nil {
                         throw CollectionRoutes.invalidField("bodyDepthOverride", "\(depth) is no body depth: full, summaryOnly or index.")
                     }
                     // Offered by the kit's rule, as the collection's own is; an override the entry holds stands.
@@ -665,7 +665,7 @@ enum CollectionEntryRoutes {
         let headnote = try await self.headnote(of: index, in: collection, for: user, in: store, stored: summaries)
         return EntryInspector(
             entryId: entry.id.uuidString, kind: CollectionEntryKind.document.rawValue, sectionTitle: nil,
-            documentId: entry.documentId, volumeId: entry.volumeId, header: facts?.header, volumeTitle: volume?.title,
+            documentId: entry.documentId, volumeId: entry.volumeId, header: facts?.header, volumeTitle: volume?.displayTitle,
             derivedTitle: derivedTitle(entry, volume: volume, printed: facts?.documentNumber),
             notes: notes.compactMap { note in
                 guard let id = UUID(uuidString: note.id) else { return nil }
@@ -732,7 +732,7 @@ enum CollectionEntryRoutes {
             let citation = HistoryAtStateCitationFormatter().format(document: metadata, volume: FRUSVolumeMetadata(volume))
             if !citation.isEmpty { return citation }
         }
-        return "\(volume?.title ?? entry.volumeId) — \(entry.documentId)"
+        return "\(volume?.displayTitle ?? entry.volumeId) — \(entry.documentId)"
     }
 
     /// A note's row in the inspector: its first 60 characters, trimmed, or "Untitled Note".

@@ -41,18 +41,24 @@ export type CollectionEntryKind = 'document' | 'heading' | 'prose' | 'excerpt' |
 export const generatedBlockTypes = ['bibliography', 'chronology', 'archivalSources', 'personsIndex', 'thematicIndex'] as const;
 export type GeneratedBlockType = (typeof generatedBlockTypes)[number];
 
-/** The body depths, in the kit's order (`CollectionBodyDepth.allCases`). */
+/**
+ * The body depths the server takes, in the kit's order (`CollectionBodyDepth.allCases`): all but Selected passages,
+ * which the server does not offer until S33d (FRUS-Explorer#2069).
+ */
 export const bodyDepths = ['full', 'summaryOnly', 'index'] as const;
 export type BodyDepth = (typeof bodyDepths)[number];
 
-/** The six templates, in the kit's order (`CollectionPreset.allCases`), named for what they do since FRUS-Explorer#1952. */
+/**
+ * The six templates, in the kit's order (`CollectionPreset.allCases`), named for what they do since FRUS-Explorer#1952,
+ * and three renamed by L44 (FRUS-Explorer#2058): `summaries`, `citationsWithSourceNotes` and `fullTextWithEverything`.
+ */
 export type PresetId =
   | 'fullTextAsPrinted'
   | 'fullTextWithAnnotations'
-  | 'summariesWithOverview'
+  | 'summaries'
   | 'citationsWithNotes'
-  | 'citationsWithArchivalSources'
-  | 'everythingIncluded';
+  | 'citationsWithSourceNotes'
+  | 'fullTextWithEverything';
 
 /** The contents list's two styles (`CollectionToCStyle.allCases`). */
 export const tocStyles = ['citation', 'headerAndDateline'] as const;

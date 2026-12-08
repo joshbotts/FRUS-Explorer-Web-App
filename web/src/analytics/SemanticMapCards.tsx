@@ -316,7 +316,7 @@ export function AxisCard({
 }: {
   slice?: { from: string; to: string };
   /** The slice's years and its undated documents. */
-  scale?: { minYear: number; maxYear: number; undatedCount: number };
+  scale?: { minYear: number; maxYear: number; undatedCount: number; hasDatedYears: boolean };
   pole?: string;
   notice?: string;
   /** Whether the slice is being laid out. */
@@ -335,7 +335,11 @@ export function AxisCard({
       {slice ? (
         <>
           <p className="semantic-card-ids">{words.axis.poles(slice.from, slice.to)}</p>
-          {scale && <p className="visually-hidden">{words.axis.scale(scale.minYear, scale.maxYear, scale.undatedCount)}</p>}
+          {scale && (
+            <p className="visually-hidden">
+              {scale.hasDatedYears ? words.axis.scale(scale.minYear, scale.maxYear, scale.undatedCount) : words.axis.undatedScale(scale.undatedCount)}
+            </p>
+          )}
           <button type="button" onClick={onClear}>
             {words.axis.back}
           </button>

@@ -1,18 +1,19 @@
--- Schema of a FRUS Explorer research export: index version 75, FTS schema 4, app 1.0 build 1861, the
--- App Store build, from FRUS-Explorer's tag 1.0-release (08e8bac8). Taken from the owner's three-volume
--- export of 22 November 2026 (sqlite_master, in creation order).
--- Its library was emptied with Erase Everything…, which keeps the database file, so the partial index
--- idx_document_cache_user_tag_ids comes last among the indexes, where a new database makes it earlier,
--- and volume_structures has index version 75's two columns where the upgrade's ALTER TABLE ... ADD COLUMN
--- statements put them (FRUSCoreKit/Search/IndexingPipeline.swift, setupDatabase(_:)), after the line
--- that closed the table, where a new database names them on lines of their own.
+-- Schema of a FRUS Explorer research export: index version 78, FTS schema 4, app 1.1 build 1864, from
+-- FRUS-Explorer's v2 at 8795fd3c, S32a's pin. Taken from the owner's three-volume export of 8 December 2026
+-- (sqlite_master, in creation order).
+-- Its library was emptied with Erase Everything…, which keeps the database file, so it was upgraded in place:
+-- the columns index versions 76 to 78 added are where the upgrade's ALTER TABLE ... ADD COLUMN statements put
+-- them (FRUSCoreKit/Search/IndexingPipeline.swift, setupDatabase(_:)), cross_references' cited_page_id and
+-- page_resolution after the line that closed the table and document_cache's document_order and
+-- dateline_apparent_typo after its last column, where a new database names each on a line of its own; and
+-- the three tables they added, term_mentions, division_start_pages and page_break_holders, come after
+-- volume_structures and user_content's own tables, and their four indexes after every other index, where a
+-- new database makes each beside its kin. The partial index idx_document_cache_user_tag_ids comes last of
+-- the others, as at 75.
 -- Schema only: no rows. SQLite internals and FTS5 shadow tables are left out; FTS5 creates those.
--- Index version 74 (builds 1787 and 1812) had the same statements in the same order but volume_structures,
--- without file_blob_sha1 and file_size_bytes (FRUS-Explorer#1948).
--- The owner's full export of the same day is not the source: its library, upgraded in place from an
--- earlier index version, holds the same objects in another order, with cross_references' is_broken and
--- external_citations' note_label appended last, and person_mentions without its UNIQUE constraint, as the
--- full export from 1.0 (1812) did. That is the library's history, not the version's schema.
+-- Index version 75 (build 1861, the fixture this one replaces) had the same statements in the same order
+-- but those columns, tables and indexes: the export's views, its provenance table and the full-text tables'
+-- statements are the same text.
 
 CREATE TABLE cross_references (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -21,7 +22,7 @@ CREATE TABLE cross_references (
     target_volume_id TEXT,
     target_document_id TEXT NOT NULL,
     is_broken INTEGER NOT NULL DEFAULT 0
-, reference_type TEXT, context TEXT);
+, reference_type TEXT, context TEXT, cited_page_id TEXT, page_resolution TEXT);
 
 CREATE TABLE page_ranges (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -58,7 +59,7 @@ CREATE TABLE document_cache (
     note_text TEXT,
     is_editorial_note INTEGER NOT NULL DEFAULT 0,
     is_front_matter   INTEGER NOT NULL DEFAULT 0,
-    despatch_serial   TEXT,
+    despatch_serial   TEXT, document_order INTEGER, dateline_apparent_typo INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (volume_id, document_id)
 );
 
@@ -208,6 +209,35 @@ CREATE TABLE volume_structures (
     structure_json TEXT NOT NULL
 , file_blob_sha1 TEXT, file_size_bytes INTEGER);
 
+CREATE TABLE term_mentions (
+    volume_id   TEXT NOT NULL,
+    document_id TEXT NOT NULL,
+    term_ref    TEXT NOT NULL,
+    parts       INTEGER NOT NULL,
+    PRIMARY KEY (volume_id, document_id, term_ref)
+);
+
+CREATE TABLE division_start_pages (
+    volume_id        TEXT NOT NULL,
+    division_id      TEXT NOT NULL,
+    division_order   INTEGER NOT NULL,
+    page_number_type TEXT NOT NULL,
+    page_number_int  INTEGER,
+    page_number_raw  TEXT NOT NULL,
+    PRIMARY KEY (volume_id, division_id)
+);
+
+CREATE TABLE page_break_holders (
+    volume_id        TEXT NOT NULL,
+    break_order      INTEGER NOT NULL,
+    page_id          TEXT NOT NULL,
+    holder_id        TEXT NOT NULL,
+    page_number_type TEXT NOT NULL,
+    page_number_int  INTEGER,
+    page_number_raw  TEXT NOT NULL,
+    PRIMARY KEY (volume_id, break_order)
+);
+
 CREATE INDEX idx_crossref_source ON cross_references(source_volume_id, source_document_id);
 
 CREATE INDEX idx_crossref_target ON cross_references(target_document_id);
@@ -279,6 +309,17 @@ CREATE INDEX idx_vol_src_lot_norm ON volume_sources(lot_file_norm);
 
 CREATE INDEX idx_document_cache_user_tag_ids
 ON document_cache(volume_id, document_id) WHERE user_tag_ids IS NOT NULL;
+
+CREATE INDEX idx_term_mentions_ref ON term_mentions(volume_id, term_ref);
+
+CREATE INDEX idx_division_start_pages_page
+ON division_start_pages(volume_id, page_number_type, page_number_int);
+
+CREATE INDEX idx_page_break_holders_page
+ON page_break_holders(volume_id, page_number_type, page_number_int);
+
+CREATE INDEX idx_page_break_holders_id
+ON page_break_holders(volume_id, page_id);
 
 CREATE VIRTUAL TABLE frus_documents USING fts5(
     document_id UNINDEXED,
@@ -353,4 +394,3 @@ FROM cross_references
 WHERE is_broken = 0;
 
 CREATE TABLE research_provenance (key TEXT PRIMARY KEY, value TEXT);
-

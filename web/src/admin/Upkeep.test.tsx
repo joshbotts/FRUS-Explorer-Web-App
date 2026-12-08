@@ -23,6 +23,7 @@ const alice: Me = { ...me, userId: 'alice', displayName: 'Alice', auth: 'local' 
 
 const volume = (fields: Partial<LibraryVolume> & Pick<LibraryVolume, 'volumeId' | 'status'>): LibraryVolume => ({
   title: `Foreign Relations, ${fields.volumeId}`,
+  titleMatchText: `Foreign Relations, ${fields.volumeId}`,
   subseries: '1969-76',
   catalogueBytes: 1_890_303,
   downloaded: false,

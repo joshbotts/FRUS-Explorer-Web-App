@@ -156,12 +156,20 @@ enum RefusalCase: String, CaseIterable, Sendable {
         #expect(Set(differences.compactMap(\.volume)) == ["frus1894Nicaragua"])
     }
 
+    /// A volume's documents are read by their place in it, `document_order`, since index version 76
+    /// (FRUS-Explorer#1978): the same places under other rowids are the same index, and another place is a
+    /// difference in the rows, which hold it, and in their order.
     @Test func documentOrderWithinAVolumeIsGated() throws {
         let base = try summarize(ParityExport())
-        var export = ParityExport()
-        export.reversedDocuments = "frus1894Nicaragua"
-        let differences = IndexSummaryComparison.differences(golden: base, candidate: try summarize(export))
+        var reinserted = ParityExport()
+        reinserted.reversedDocuments = "frus1894Nicaragua"
+        #expect(IndexSummaryComparison.differences(golden: base, candidate: try summarize(reinserted)).isEmpty)
+        var moved = ParityExport()
+        moved.edits = ["UPDATE document_cache SET document_order = 2 - document_order WHERE volume_id = 'frus1894Nicaragua'"]
+        let differences = IndexSummaryComparison.differences(golden: base, candidate: try summarize(moved))
         #expect(differences == [
+            SummaryDifference(item: "document_cache", detail: "9 rows each, content differs"),
+            SummaryDifference(item: "document_cache", volume: "frus1894Nicaragua", detail: "3 rows each, content differs"),
             SummaryDifference(item: "document_cache.sequence", detail: "9 rows each, content differs"),
             SummaryDifference(item: "document_cache.sequence", volume: "frus1894Nicaragua", detail: "3 rows each, content differs"),
         ])

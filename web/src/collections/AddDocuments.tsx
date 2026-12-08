@@ -267,7 +267,7 @@ function BrowseTab({ row }: { row: Row }) {
         >
           {words.back}
         </button>
-        <h3>{volume.title}</h3>
+        <h3>{volume.displayTitle}</h3>
         {!volume.indexed ? (
           <p className="note">{words.notIndexed}</p>
         ) : documents.isError ? (
@@ -277,7 +277,7 @@ function BrowseTab({ row }: { row: Row }) {
         ) : !documents.data ? (
           <p role="status">{words.loading}</p>
         ) : (
-          <ul className="pick-list" aria-label={volume.title}>
+          <ul className="pick-list" aria-label={volume.displayTitle}>
             {documents.data.items.map((item) =>
               row({ volumeId: item.volumeId, documentId: item.documentId, title: item.displayTitle, line: [item.documentId, item.dateISO].filter(Boolean).join(' · ') }),
             )}

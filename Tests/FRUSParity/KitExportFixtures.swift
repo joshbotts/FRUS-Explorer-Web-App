@@ -1,4 +1,4 @@
-// The kit's own research exports, one of each format version from 1 to 7, which its suites decode
+// The kit's own research exports, one of each format version from 1 to 8, which its suites decode
 // (`ResearchDataFixtures`, in the app's test folder for FRUSCoreKit): one record of every type each
 // version carried, in that version's shape, with fixed ids. The import's tests read them from the
 // submodule's source, since a test target of the kit's is no library this package can link.

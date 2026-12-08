@@ -89,7 +89,8 @@ enum ArchivalLibraryRoutes {
             let served = try await provider.served()
             let profile = try await profile(served: served, resources: resources)
             let answer = ArchivalLibraryView(profile: profile, indexedVolumeCount: served.indexedVolumeIds.count,
-                                             corpusVolumeCount: resources.manifest.count).answer()
+                                             corpusVolumeCount: resources.manifest.count,
+                                             indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds)).answer()
             withExtendedLifetime(served) {}
             return answer
         }
@@ -127,6 +128,9 @@ struct ArchivalLibraryView {
     let indexedVolumeCount: Int
     /// The series' volumes (`corpusVolumeCount`).
     let corpusVolumeCount: Int
+    /// The served index's volumes set against the series as the library last checked it (`indexedVolumes`, row L118),
+    /// which the statements read.
+    let indexedVolumes: AnalyticsProvenance.IndexedVolumes
 
     static func percentString(_ value: Int, of total: Int) -> String {
         guard total > 0 else { return "0%" }
@@ -194,8 +198,7 @@ struct ArchivalLibraryView {
     func provenance(title: String, axisLabel: String) -> AnalyticsProvenance {
         ArchivalAnalyticsExport.library(
             title: title, axisLabel: axisLabel,
-            profile: profile, indexedVolumeCount: indexedVolumeCount,
-            corpusVolumeCount: corpusVolumeCount)
+            profile: profile, indexedVolumes: indexedVolumes, locale: SearchItem.locale)
     }
 
     /// A card's table and statement, as its export control makes them.

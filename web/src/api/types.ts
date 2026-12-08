@@ -50,7 +50,12 @@ export interface Volume {
   volumeId: string;
   filename: string;
   subseries: string;
+  /** The manifest's title. */
   title: string;
+  /** The title every screen names the volume by, its citation's (L119). */
+  displayTitle: string;
+  /** What a list's filter matches against: the shown title, then the manifest's on a line of its own where it differs. */
+  titleMatchText: string;
   dateRange: DateRange;
   publicationDate?: string;
   status: 'published' | 'partiallyPublished' | 'planned';
@@ -546,6 +551,8 @@ export interface CitationLookupMatch {
   requiresDownload: boolean;
   awaitingIndex: boolean;
   volumeManifestEntry: VolumeManifestEntry | null;
+  /** The title the result row names the volume by, its citation's (L119), or null with no entry. */
+  displayTitle: string | null;
   sharedPageTotal: number | null;
   volumeIsBestGuess: boolean;
   isBestGuess: boolean;

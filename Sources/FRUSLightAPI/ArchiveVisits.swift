@@ -14,8 +14,9 @@
 // index's source notes and footnote citations and the six bundled files the packet reads (`TripPacketIndexes`), computed
 // once for what it reads of a plan and kept while the index is served, for two minutes at most, the stored state read again
 // over it at each answer (`overlay(for:over:)`); its sections, their order and the words the server writes are the app's view's, mirrored and held
-// to its source by `ArchiveVisitMirrorParityTests`. A duplicated plan's targets are created anew, as the app's are, so a
-// target several rows answer for, none under its own key, can show another of them in the copy (FRUS-Explorer#1989).
+// to its source by `ArchiveVisitMirrorParityTests`. A duplicated plan's stored targets keep their creation dates, as the
+// app's do since FRUS-Explorer#1989, so a target several rows answer for, none under its own key, shows the same row in the
+// copy as in its source.
 //
 // PLAN's S30d adds the ways in and the packet's writes: Add to an Archives Visit, the app's plan picker, adds documents
 // to a plan by the kit's one add (`addingSeeds`, its halves turned on and never off), or makes one with them, New then
@@ -854,7 +855,7 @@ enum ArchiveVisitRoutes {
         var facts: [String: SeedFacts] = [:]
         for seed in seeds {
             let key = "\(seed.volumeId)/\(seed.documentId)"
-            let relevant = (citations[key] ?? []).filter { $0.anchor != "centralFileClass" }
+            let relevant = (citations[key] ?? []).filter(\.isInPacketChannel)
             facts[key] = SeedFacts(header: await dataSource.documentHeader(volumeId: seed.volumeId, documentId: seed.documentId),
                                    volumeTitle: dataSource.volumeTitle(volumeId: seed.volumeId),
                                    hasSourceNote: noteKeys.contains(key), referenceCount: relevant.count)

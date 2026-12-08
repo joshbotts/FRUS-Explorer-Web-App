@@ -163,9 +163,9 @@ import Testing
             // Source Explorer: the Source Note's three-way add, an option with nothing behind it absent.
             (Self.explorer, #"if hasSourceNote { Button { presentPlanPicker(volumeId: volumeId, documentId: docId, includeSource: true, includeExternalRefs: false)"#,
              Self.sourcesScreen, #"if (sources.hasSourceNote) entries.push({ kind: 'item', label: words.addVisitSource, onSelect: () => present(true, false) });"#),
-            (Self.explorer, #"if !unprintedPointers.isEmpty { Button { presentPlanPicker(volumeId: volumeId, documentId: docId, includeSource: false, includeExternalRefs: true)"#,
+            (Self.explorer, #"if !packetPointers.isEmpty { Button { presentPlanPicker(volumeId: volumeId, documentId: docId, includeSource: false, includeExternalRefs: true)"#,
              Self.sourcesScreen, #"if (references > 0) entries.push({ kind: 'item', label: words.addVisitRefs(references), onSelect: () => present(false, true) });"#),
-            (Self.explorer, #"if hasSourceNote && !unprintedPointers.isEmpty { Button { presentPlanPicker(volumeId: volumeId, documentId: docId, includeSource: true, includeExternalRefs: true)"#,
+            (Self.explorer, #"if hasSourceNote && !packetPointers.isEmpty { Button { presentPlanPicker(volumeId: volumeId, documentId: docId, includeSource: true, includeExternalRefs: true)"#,
              Self.sourcesScreen, #"if (sources.hasSourceNote && references > 0) entries.push({ kind: 'item', label: words.addVisitBoth, onSelect: () => present(true, true) });"#),
             (Self.explorer, #"documents: [(volumeId: volumeId, documentId: documentId)],"#,
              Self.sourcesScreen, #"documents: [{ volumeId: sources.volumeId, documentId: sources.documentId }],"#),

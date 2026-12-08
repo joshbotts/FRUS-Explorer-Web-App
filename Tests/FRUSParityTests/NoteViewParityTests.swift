@@ -75,6 +75,34 @@ import Testing
         }
     }
 
+    /// The rows of PLAN's phase 5 after S32a's pin move, each of which takes app changes the web follows later.
+    static let laterRows: Set<String> = [
+        "S32b", "S33a", "S33b", "S33c", "S33d", "S33e", "S33f", "S33g", "S34a", "S34b", "S34c", "S34d", "S34e", "S34f",
+        "S35a", "S35b", "S37a",
+    ]
+
+    /// A line of the app's that the web mirrors as the app wrote it before S32a's pin, which the app at the pin no longer
+    /// holds, since its change is one a later row of PLAN's phase 5 follows: the web keeps 1.0's behaviour or words until
+    /// `row` takes `change`, and that row deletes the entry and holds the app's new lines.
+    struct Retired: Sendable {
+        /// The row that follows the change.
+        let row: String
+        /// The app's pull request, or its row, that made it.
+        let change: String
+        /// The line as the app wrote it before, as it was held.
+        let line: String
+    }
+
+    /// Expects `source` no longer to hold each of `retired`, so that a line the app keeps again goes back among the
+    /// holds, and each to name a row that follows.
+    static func expect(_ source: String, retired lines: [Retired], file: String) {
+        for retired in lines {
+            #expect(laterRows.contains(retired.row), "\(file): \(retired.row) is not a row after S32a")
+            #expect(!source.contains(flattened(retired.line)),
+                    "\(file) holds \(retired.line) again: hold it rather than retire it to \(retired.row)")
+        }
+    }
+
     /// The app's words the browser app takes, each where the app's source writes it, under its key,
     /// and in copy.ts's block under the key the UI reads.
     @Test func theAppsWordsAreTheWebs() throws {

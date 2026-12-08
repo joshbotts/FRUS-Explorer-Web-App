@@ -202,8 +202,11 @@ enum ReaderLinkRoutes {
                     // volume it holds, the document its page ranges place on the page, of several the
                     // one the footnote around the link names (`citing`); else the document the
                     // bundled page map names there; else, for a volume it does not hold, the volume,
-                    // as a link to the whole volume opens it. A page of a volume it holds that
-                    // neither names leads nowhere.
+                    // as a link to the whole volume opens it. Since the kit's L39 and L72 a page of a
+                    // volume it holds that no document holds opens the division that begins on it, or
+                    // else the one that prints it, and one that nothing opens is `.unopenedPage`, the
+                    // volume's page in Browse, which says so: here it still leads nowhere, as it did
+                    // before, until S35a gives it Browse's sentence.
                     let pageVolume = otherVolume ?? volumeId
                     target.kind = "page"
                     target.page = page
@@ -211,14 +214,20 @@ enum ReaderLinkRoutes {
                     let held = (served?.corpus.documentsByVolume[pageVolume] ?? 0) > 0
                     switch await PageLink.destination(page: page, volumeId: pageVolume, citing: citing, onDevice: held,
                                                       store: served?.pages, map: { resources.citedPages }) {
-                    case .document(let landingVolume, let landingDocument)?:
+                    case .document(let landingVolume, let landingDocument):
                         try await land(&target, volumeId: landingVolume, documentId: landingDocument, anchor: nil,
                                        from: (volumeId, documentId), state: state, reader: reader, resources: resources)
-                    case .volume(let landingVolume, _)?:
+                    case .volume(let landingVolume, _):
                         await openVolume(landingVolume, into: &target, state: state, reader: reader, resources: resources)
-                    case nil:
+                    case .unopenedPage:
                         target.volume = await describe(pageVolume, state: state, reader: reader, resources: resources)
                     }
+                case .romanPage, .pageAnchor:
+                    // A page of the front matter (`#pg_III`, L39) and a break named by its id alone
+                    // (`#pg-seq-299-chart-1`, #2075, L72), which the kit's grammar read as `.unresolved`
+                    // until those rows, and this server still does, until S35a sends them where the kit's
+                    // `PageLink` does.
+                    target.kind = "unresolved"
                 case .volume(let otherVolume):
                     // A whole volume (joshbotts/FRUS-Explorer#1603).
                     target.kind = "volume"
@@ -283,7 +292,7 @@ enum ReaderLinkRoutes {
                                  resources: ServerResources) async -> ReaderLinkTarget.DestinationVolume? {
         guard let entry = resources.volume(volumeId) else { return nil }
         let indexed = (await state.index?.documentsByVolume[volumeId] ?? 0) > 0
-        return .init(title: entry.title,
+        return .init(title: entry.displayTitle,
                      teiAvailable: ReaderService.teiFile(for: volumeId, in: reader.volumesDirectory) != nil,
                      indexed: indexed)
     }

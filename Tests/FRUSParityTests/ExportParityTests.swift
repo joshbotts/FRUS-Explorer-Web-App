@@ -37,10 +37,11 @@ import Testing
     static let options = ResearchExport.Options(includeGeneratedSummaries: true, includingInstanceWide: true,
                                                 exportedAt: Date(timeIntervalSince1970: 1_792_886_400))  // 2026-10-25
 
-    /// The files the done-when is held over: the kit's own of each version, envelopes it writes with
-    /// every type at 7 and at 6, and the browser suite's.
+    /// The files the done-when is held over: the kit's own of each version the web reads (`FormatAllowance`, 1 to 7
+    /// until S32b), envelopes it writes with every type at 7 and at 6, and the browser suite's.
     static func files() throws -> [(name: String, version: Int, data: Data)] {
-        try KitExportFixtures.files(layout: layout).map { ("the kit's version \($0.version)", $0.version, Data($0.json.utf8)) }
+        try KitExportFixtures.files(layout: layout).filter { MacImport.formatVersions.contains($0.version) }
+            .map { ("the kit's version \($0.version)", $0.version, Data($0.json.utf8)) }
             + [("every type at 7", 7, try ImportFixtures.file(ImportFixtures.everyType(formatVersion: 7))),
                ("every type at 6", 6, try ImportFixtures.file(ImportFixtures.everyType(formatVersion: 6))),
                ("the browser suite's", 7, try Data(contentsOf: layout.root.appendingPathComponent(ImportFixtures.browserSuitePath)))]
@@ -60,7 +61,8 @@ import Testing
     @Test func theExportOfAnImportedMacFileIsTheFileWithTheWebsKey() async throws {
         let macFiles: [(String, ResearchDataEnvelope)] = [
             ("every type at 7", ImportFixtures.everyType(formatVersion: 7)),
-            ("the kit's version 7", try MacImport.envelope(of: Data(try #require(try KitExportFixtures.files(layout: Self.layout).last).json.utf8))),
+            ("the kit's version 7", try MacImport.envelope(of: Data(try #require(try KitExportFixtures.files(layout: Self.layout)
+                .first { $0.version == FormatAllowance.writtenVersion }).json.utf8))),
             ("the browser suite's", try MacImport.envelope(of: try Data(contentsOf: Self.layout.root.appendingPathComponent(ImportFixtures.browserSuitePath)))),
         ]
         for (name, envelope) in macFiles {

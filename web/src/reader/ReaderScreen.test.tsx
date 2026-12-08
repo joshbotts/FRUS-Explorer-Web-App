@@ -65,6 +65,8 @@ describe('ReaderScreen', () => {
       filename: 'frus1961-63v14.xml',
       subseries: '1961-63',
       title: 'Foreign Relations of the United States, 1961–1963, Volume XIV, Berlin Crisis, 1961–1962',
+      displayTitle: 'Foreign Relations of the United States, 1961–1963, Volume XIV, Berlin Crisis, 1961–1962',
+      titleMatchText: 'Foreign Relations of the United States, 1961–1963, Volume XIV, Berlin Crisis, 1961–1962',
       dateRange: {},
       status: 'published',
       editors: [],
@@ -87,7 +89,7 @@ describe('ReaderScreen', () => {
       volume: { title: v14.title, teiAvailable: false, indexed: false },
       url: 'https://history.state.gov/historicaldocuments/frus1961-63v14',
     };
-    const v15: Volume = { ...v14, volumeId: 'frus1961-63v15', title: 'Volume XV', teiAvailable: true };
+    const v15: Volume = { ...v14, volumeId: 'frus1961-63v15', title: 'Volume XV', displayTitle: 'Volume XV', titleMatchText: 'Volume XV', teiAvailable: true };
     stubServer({
       '/readyz': ready,
       '/api/v1/volumes': { total: 0, limit: 1000, offset: 0, items: [], coverage },

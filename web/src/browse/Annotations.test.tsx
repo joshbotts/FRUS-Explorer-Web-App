@@ -19,6 +19,8 @@ function volume(volumeId: string, title: string, fields: Partial<Volume> = {}): 
     filename: `${volumeId}.xml`,
     subseries: '1961-63',
     title,
+    displayTitle: title,
+    titleMatchText: title,
     dateRange: {},
     status: 'published',
     editors: [],

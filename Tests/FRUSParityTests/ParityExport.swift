@@ -1,6 +1,7 @@
 // A synthetic export of the three fixture volumes, from the pinned build at its index version, with
 // a row in every corpus table, and switches for storing the same rows differently and for each way
-// the summary must refuse one.
+// the summary must refuse one. Each document holds its place in its volume, `document_order`, 0 to
+// n−1 as the app writes it (FRUS-Explorer#1978), whatever order its row is inserted in.
 
 import FRUSLightCore
 import FRUSLightTestSupport
@@ -27,7 +28,7 @@ struct ParityExport {
     /// The order they are indexed in, which sets every rowid.
     var volumeOrder = ParityFixtures.volumes
     var rollupNumbering = RollupNumbering.sequential
-    /// A volume whose documents are inserted last first: the same rows in another order.
+    /// A volume whose documents are inserted last first: the same rows, each in its place, under other rowids.
     var reversedDocuments: String?
     /// Writes each volume's structure JSON with every object's keys in reverse order.
     var reversesJSONKeys = false
@@ -128,13 +129,15 @@ struct ParityExport {
         for (index, doc) in volume == reversedDocuments ? documents.reversed() : documents {
             try insert("document_cache",
                        ["volume_id", "document_id", "document_number", "header", "dateline", "source_note", "body_text",
-                        "subject_tag_ids", "is_editorial_note", "is_front_matter", "despatch_serial"],
+                        "subject_tag_ids", "is_editorial_note", "is_front_matter", "despatch_serial", "document_order",
+                        "dateline_apparent_typo"],
                        [.text(volume), .text(doc.id), text(doc.number), .text(doc.header),
                         doc.frontMatter ? .null : .text("Washington, \(year)"),
                         doc.frontMatter ? .null : .text("Source: Department of State, Central Files."),
                         .text(doc.body), doc.frontMatter ? .null : .text("s\(index + 1)"),
                         .integer(doc.header.contains("Editorial") ? 1 : 0), .integer(doc.frontMatter ? 1 : 0),
-                        index == 0 ? .text("No. \(index + 17)") : .null])
+                        index == 0 ? .text("No. \(index + 17)") : .null, .integer(Int64(index)),
+                        .integer(index == 1 ? 1 : 0)])
             try insert("document_dates", ["volume_id", "document_id", "date_iso", "date_iso_max", "date_precision", "date_certainty"],
                        doc.frontMatter ? [.text(volume), .text(doc.id), .null, .null, .null, .null]
                            : [.text(volume), .text(doc.id), .text("\(year)-0\(index + 1)-15"), .text("\(year)-0\(index + 1)-15"),
@@ -149,6 +152,8 @@ struct ParityExport {
                         .text("modern"), .text("Source: National Archives, RG 59, Central Files."), .text("Secret")])
             try insert("document_subjects", ["volume_id", "document_id", "bucket"], [.text(volume), .text(doc.id), .integer(Int64(3 + index * 4))])
             try insert("document_subject_refs", ["volume_id", "document_id", "subject"], [.text(volume), .text(doc.id), .integer(Int64(101 + index))])
+            try insert("term_mentions", ["volume_id", "document_id", "term_ref", "parts"],
+                       [.text(volume), .text(doc.id), .text(index == 0 ? "t1" : "t2"), .integer(Int64(1 + index))])
         }
         try insert("external_citations",
                    ["volume_id", "document_id", "note_ordinal", "note_label", "citation_index", "anchor", "repository",
@@ -172,6 +177,12 @@ struct ParityExport {
         try insert("cross_references",
                    ["source_volume_id", "source_document_id", "target_volume_id", "target_document_id", "is_broken", "reference_type", "context"],
                    [.text(volume), .text("d3"), .null, .text("pg_12"), .integer(1), .null, .null])
+        // A page reference the app resolved to the document that holds the page (decision 190).
+        try insert("cross_references",
+                   ["source_volume_id", "source_document_id", "target_volume_id", "target_document_id", "is_broken", "reference_type",
+                    "context", "cited_page_id", "page_resolution"],
+                   [.text(volume), .text("d2"), .null, .text("d1"), .integer(0), .text("footnote"), .text("See page 1."),
+                    .text("pg_1"), .text("one")])
         let pages: [(String, String, String, Int64?, String, Int64)] = [
             ("d1", "ch1", "arabic", 1, "1", 1), ("d1", "ch1", "arabic", 2, "2", 0), ("d2", "ch1", "arabic", 2, "2", 1),
             ("d2", "ch1", "arabic", 3, "3", 0), ("d3", "front", "roman", nil, "iii", 1),
@@ -182,6 +193,15 @@ struct ParityExport {
                        [.text(volume), .text(page.0), .text(page.1), .text(page.2), page.3.map(SQLiteValue.integer) ?? .null,
                         .text(page.4), .integer(page.5)])
         }
+        for (order, division) in ["front", "ch1"].enumerated() {
+            try insert("division_start_pages",
+                       ["volume_id", "division_id", "division_order", "page_number_type", "page_number_int", "page_number_raw"],
+                       order == 0 ? [.text(volume), .text(division), .integer(0), .text("roman"), .null, .text("iii")]
+                           : [.text(volume), .text(division), .integer(1), .text("arabic"), .integer(1), .text("1")])
+        }
+        try insert("page_break_holders",
+                   ["volume_id", "break_order", "page_id", "holder_id", "page_number_type", "page_number_int", "page_number_raw"],
+                   [.text(volume), .integer(0), .text("pg_iv"), .text("front"), .text("roman"), .null, .text("iv")])
         for (index, person) in Self.persons[volume]!.enumerated() {
             try insert("persons", ["volume_id", "ref", "name", "description", "role", "start_year", "end_year"],
                        [.text(volume), .text(person.ref), .text(person.name), .text("\(person.name), a figure in \(volume)."),

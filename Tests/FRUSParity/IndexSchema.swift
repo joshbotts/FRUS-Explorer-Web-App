@@ -1,13 +1,16 @@
-// What the index summary hashes in an index-75 database, table by table, and how it classifies
+// What the index summary hashes in an index-78 database, table by table, and how it classifies
 // every other object, so that nothing in the file goes unhashed or unexplained.
 //
-// Verified against Tests/FRUSLightTestSupport/Fixtures/export-v75-schema.sql, the schema of the
-// owner's three-volume export from FRUS Explorer 1.0 (1861), the tag 1.0-release (index version 75),
-// whose tables index version 74 held but volume_structures' two columns (S12d's pin move). The owner's
-// full export from the same build has two tables' columns in another order, where its library's
-// upgrades appended them, so the column check refuses it, and a library summary reads it (S25b, below).
-// A pin move that changes a table fails the column check in `IndexSummarizer`, rather than leaving a new
-// column out of every hash.
+// Verified against Tests/FRUSLightTestSupport/Fixtures/export-v78-schema.sql, the schema of the
+// owner's three-volume export from FRUS Explorer 1.1 (1864), FRUS-Explorer 8795fd3c (index version 78),
+// S32a's pin move. Index versions 76 to 78 added two columns to cross_references (cited_page_id and
+// page_resolution, decision 190), two to document_cache (document_order, #1978, and dateline_apparent_typo,
+// #2071) and three tables (term_mentions, decision 172; division_start_pages, decision 178;
+// page_break_holders, #2075). Index version 75 (S12d's pin move) had added volume_structures' two columns.
+// The owner's full export from 1.0 had two tables' columns in another order, where its library's upgrades
+// appended them, so the column check refuses it, and a library summary reads it (S25b, below). A pin move
+// that changes a table fails the column check in `IndexSummarizer`, rather than leaving a new column out of
+// every hash.
 
 /// One table of the corpus index and how its rows are hashed.
 struct CorpusTable: Sendable {
@@ -32,20 +35,19 @@ struct CorpusTable: Sendable {
     /// dropped since, which an index made today never has. The set hash then takes only those rows, and
     /// the others are hashed for information as `<name>.dropped`.
     var heldRows: String?
-    /// Whether the kit writes the table by upsert (`ON CONFLICT … DO UPDATE`), which keeps a row's rowid when
-    /// its volume is indexed again, where it deletes and writes again the other tables a volume's pass
-    /// stores. In a library indexed over many versions and corrections, a row an index version began to hold,
-    /// or a file's later version added, then comes after the rows its volume already had: the rows' order is
-    /// that library's history of indexing passes, which a library summary hashes for information
-    /// (`LibraryOrder` reports it, volume by volume).
-    var upserted = false
+    /// What the app orders a volume's rows by, after the volume column, where the sequence hash reads them: rowid,
+    /// unless the table stores an order of its own. `document_cache` stores `document_order` since index version 76
+    /// (FRUS-Explorer#1978), which every pass writes and its upsert sets, where the upsert keeps a row's rowid when its
+    /// volume is indexed again: a library indexed over many versions and corrections then lists a volume as an index
+    /// made today does, and its rowids, the history of its passes, decide nothing.
+    var readOrder = ["rowid"]
 
     enum SequenceRule: Sendable {
         /// No stable order to hash: the rows come from a Swift `Set`, or the table has no rowid.
         case none
-        /// The app reads the rows in rowid order, so their order within a volume must match.
+        /// The app reads the rows in this order (`readOrder`), so their order within a volume must match.
         case gating([String])
-        /// Reported only: nothing reads the rows in rowid order.
+        /// Reported only: nothing reads the rows in this order.
         case information([String])
     }
 
@@ -70,7 +72,7 @@ struct CorpusTable: Sendable {
         return "SELECT \(columns.joined(separator: ", ")) FROM \(name) WHERE NOT (\(heldRows)) ORDER BY \(order.joined(separator: ", "))"
     }
 
-    /// The sequence hash: the rows of each volume in rowid order.
+    /// The sequence hash: the rows of each volume in the order the app reads them (`readOrder`).
     var sequenceSQL: String? {
         let columns: [String]
         switch sequence {
@@ -78,7 +80,7 @@ struct CorpusTable: Sendable {
         case .gating(let c), .information(let c): columns = c
         }
         guard let volumeColumn else { return nil }
-        return "SELECT \(columns.joined(separator: ", ")) FROM \(name) ORDER BY \(volumeColumn), rowid"
+        return "SELECT \(columns.joined(separator: ", ")) FROM \(name) ORDER BY \(([volumeColumn] + readOrder).joined(separator: ", "))"
     }
 
     /// The position of the volume column in the set hash's result, for per-volume digests. A
@@ -100,25 +102,29 @@ enum IndexSchema {
 
     static let surrogate = "a surrogate id, numbered in insertion order"
 
-    // Sequence rules. The app reads three tables in rowid order, so their order within a volume
+    // Sequence rules. The app reads three tables in an order of their own, so their order within a volume
     // is part of what it shows:
-    // - document_cache: a volume's document list (FRUSCoreKit/Search/IndexingPipeline.swift:2789-2794,
-    //   `documents(forVolume:)`, ORDER BY rowid);
-    // - page_ranges: citation page spans (PageSpanResolver.swift:342-347, `arabicPageRowsSQL`,
+    // - document_cache: a volume's document list (FRUSCoreKit/Search/IndexingPipeline.swift:3763-3768,
+    //   `documents(forVolume:)`, ORDER BY document_order, rowid since index version 76, #1978), which the
+    //   sequence hash reads in that order (`readOrder`): rowid order breaks a tie, and orders a library's rows
+    //   before its volumes' next pass writes document_order;
+    // - page_ranges: citation page spans (PageSpanResolver.swift:483-488, `arabicPageRowsSQL`,
     //   ORDER BY rowid);
-    // - cross_references: a document's edges (CrossReferenceStore.swift:627-643, `outboundEdges`,
+    // - cross_references: a document's edges (CrossReferenceStore.swift:737-746, `outboundEdges`,
     //   no ORDER BY, so rowid order within the index's key).
-    // person_mentions and person_list_sources are written from Swift Sets (IndexingPipeline.swift:4985
-    // and 4937), so their rowid order is not stable between runs: set hashes only.
+    // person_mentions and person_list_sources are written from Swift Sets (IndexingPipeline.swift:7254
+    // and 7347), so their rowid order is not stable between runs: set hashes only. The three tables index
+    // versions 76 and 77 added are read by their own order columns or by key (PageSpanResolver.swift:497-524,
+    // PersonMentionStore.swift:1171-1177), and each pass writes them in one order: for information.
     static let corpusTables: [CorpusTable] = [
         CorpusTable(
             name: "cross_references",
             columns: ["id", "source_volume_id", "source_document_id", "target_volume_id", "target_document_id",
-                      "is_broken", "reference_type", "context"],
+                      "is_broken", "reference_type", "context", "cited_page_id", "page_resolution"],
             volumeColumn: "source_volume_id",
             leftOut: ["id": surrogate],
             sequence: .gating(["source_volume_id", "source_document_id", "target_volume_id", "target_document_id",
-                               "is_broken", "reference_type", "context"])),
+                               "is_broken", "reference_type", "context", "cited_page_id", "page_resolution"])),
         CorpusTable(
             name: "page_ranges",
             columns: ["id", "volume_id", "document_id", "section_id", "page_number_type", "page_number_int",
@@ -135,10 +141,10 @@ enum IndexSchema {
             name: "document_cache",
             columns: ["volume_id", "document_id", "document_number", "header", "dateline", "source_note", "body_text",
                       "subject_tag_ids", "user_tag_ids", "summary_text", "note_text", "is_editorial_note",
-                      "is_front_matter", "despatch_serial"],
+                      "is_front_matter", "despatch_serial", "document_order", "dateline_apparent_typo"],
             key: ["volume_id", "document_id"],
             sequence: .gating(["volume_id", "document_id"]),
-            upserted: true),
+            readOrder: ["document_order", "rowid"]),
         CorpusTable(
             name: "document_revisions",
             columns: ["volume_id", "document_id", "content_hash", "body_hash", "changed_at", "change_kind",
@@ -188,6 +194,27 @@ enum IndexSchema {
             columns: ["volume_id", "ref", "term", "definition"],
             key: ["volume_id", "ref"],
             sequence: .information(["volume_id", "ref"])),
+        // Index version 76 (decision 172): which document links which term of its volume's list, with the
+        // parts of the document that link it (decision 188). No id column: the key is the row.
+        CorpusTable(
+            name: "term_mentions",
+            columns: ["volume_id", "document_id", "term_ref", "parts"],
+            key: ["volume_id", "document_id", "term_ref"],
+            sequence: .information(["volume_id", "document_id", "term_ref"])),
+        // Index version 76 (F7, decision 178): the page each division begins on, other than a document's.
+        CorpusTable(
+            name: "division_start_pages",
+            columns: ["volume_id", "division_id", "division_order", "page_number_type", "page_number_int",
+                      "page_number_raw"],
+            key: ["volume_id", "division_id"],
+            sequence: .information(["volume_id", "division_id"])),
+        // Index version 77 (#2075): what holds each page break the page index cannot name by its number.
+        CorpusTable(
+            name: "page_break_holders",
+            columns: ["volume_id", "break_order", "page_id", "holder_id", "page_number_type", "page_number_int",
+                      "page_number_raw"],
+            key: ["volume_id", "break_order"],
+            sequence: .information(["volume_id", "break_order"])),
         CorpusTable(
             name: "document_sources",
             columns: ["volume_id", "document_id", "repository", "record_group", "lot_file", "lot_file_norm",
@@ -277,13 +304,13 @@ enum IndexSchema {
     // what its upgrades left, not in what it indexes: a column an upgrade added comes last in its table
     // (`cross_references.is_broken` and `external_citations.note_label` in the owner's full exports), a
     // constraint a later version declares is missing (`person_mentions`' `UNIQUE`), and `document_revisions`
-    // keeps rows for documents the corpus later dropped and the history of corrections it saw; and since the
-    // kit upserts `document_cache`, keeping a row's rowid, a volume's documents come in the order of the
-    // library's indexing passes (`upserted`, `LibraryOrder`). A library summary reads the index such a library
-    // holds: every hash already selects its columns by name, so their places change nothing; the schema is
-    // gated by each table's columns and every other statement's text, and the stored text of the tables,
-    // their constraints, the dropped documents' rows, the history and that order are information. S25b's
-    // check 2 at full scale.
+    // keeps rows for documents the corpus later dropped and the history of corrections it saw. A library
+    // summary reads the index such a library holds: every hash already selects its columns by name, so their
+    // places change nothing; the schema is gated by each table's columns and every other statement's text, and
+    // the stored text of the tables, their constraints, the dropped documents' rows and the history are
+    // information. S25b's check 2 at full scale. The order of a volume's documents, which S25b found to be the
+    // library's history of indexing passes (the kit's upsert keeps a row's rowid), gates as an index's does since
+    // index version 76, by `document_order` (`readOrder`, FRUS-Explorer#1978).
 
     /// A revision row of a document the index holds.
     static let heldRevision = """

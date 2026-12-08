@@ -491,7 +491,7 @@ actor SemanticMapReading {
 
     /// The app's `selectionHeadline`: the volume's title from the catalogue and the document's id, the ids where it has none.
     nonisolated func headline(volumeId: String, documentId: String) -> String {
-        guard let title = resources.volume(volumeId)?.title, !title.isEmpty else { return "\(volumeId) · \(documentId)" }
+        guard let title = resources.volume(volumeId)?.displayTitle, !title.isEmpty else { return "\(volumeId) · \(documentId)" }
         return "\(title) · \(documentId)"
     }
 
@@ -518,7 +518,7 @@ actor SemanticMapReading {
         var answer = SemanticMapRequestAnswer(lens: lens.rawValue, scopeLabel: request.scopeLabel)
         if let key = request.focusDocumentKey {
             let volume = SemanticMapReveal.documentKey(key)?.volumeID ?? String(key.split(separator: "/", maxSplits: 1).first ?? "")
-            let title = resources.volume(volume)?.title
+            let title = resources.volume(volume)?.displayTitle
             var reveal = SemanticMapRequestAnswer.Reveal(key: key, revealed: false, volumeTitle: (title?.isEmpty == false ? title : nil) ?? volume)
             if let parts = SemanticMapReveal.documentKey(key) {
                 let served = await served()

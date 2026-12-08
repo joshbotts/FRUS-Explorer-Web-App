@@ -152,11 +152,19 @@ enum ImportServer {
         }
     }
 
-    /// Each of the kit's own files, one of each version from 1 to 7 with a record of every type it
-    /// carried, imports whole: every record of every type held as the file has it.
+    /// Each of the kit's own files of a version the web reads, one of each from 1 to 7 with a record of every type it
+    /// carried, imports whole: every record of every type held as the file has it. The kit's file of version 8, which
+    /// `FormatAllowance` holds back until S32b, is refused as a version the server does not read.
     @Test func theKitsOwnFileOfEachVersionImportsWhole() async throws {
-        let files = try KitExportFixtures.files(layout: Self.layout)
+        let every = try KitExportFixtures.files(layout: Self.layout)
+        #expect(every.map(\.version) == Array(1...FormatAllowance.heldVersion))
+        let files = every.filter { MacImport.formatVersions.contains($0.version) }
         #expect(files.map(\.version) == Array(MacImport.formatVersions))
+        for held in every where !MacImport.formatVersions.contains(held.version) {
+            #expect(throws: MacImportError.unsupportedVersion(held.version), "version \(held.version), S32b's") {
+                try MacImport.envelope(of: Data(held.json.utf8))
+            }
+        }
         for (version, json) in files {
             let directory = try TemporaryDirectory()
             let outcome = try await ImportCheck.run(Data(json.utf8), in: directory.url)

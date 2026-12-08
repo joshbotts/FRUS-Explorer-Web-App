@@ -306,7 +306,7 @@ function AnnotationList({ layer, from, list, error }: { layer: string; from?: st
               return (
                 <li key={entry.volumeId} className="volume-row">
                   <Link to="/browse/$volumeId" params={{ volumeId: entry.volumeId }}>
-                    {volume.title}
+                    {volume.displayTitle}
                   </Link>
                   <p className="meta">
                     {entry.volumeId}

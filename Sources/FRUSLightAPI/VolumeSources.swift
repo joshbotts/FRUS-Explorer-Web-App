@@ -158,7 +158,7 @@ enum VolumeSourcesRoutes {
             if let authority {
                 row.collection = .init(id: authority.id, volumeCount: authority.volumeIds.count)
             } else if let crossVolume, crossVolume.volumeIds.count > 1 {
-                row.crossVolume = crossVolume.volumeIds.map { .init(volumeId: $0, title: resources.volume($0)?.title) }
+                row.crossVolume = crossVolume.volumeIds.map { .init(volumeId: $0, title: resources.volume($0)?.displayTitle) }
             }
             return row
         }

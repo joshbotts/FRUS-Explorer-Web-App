@@ -46,10 +46,14 @@ export function nodeRadius(node: GraphNode): number {
   return radius(node.kind, node.connectionCount ?? 1, node.count ?? 0);
 }
 
-/** Whether the network takes the force-directed layout (`rerunLayout`): more than 21 nodes, or any further out. */
+/**
+ * Whether the network takes the force-directed layout (`rerunLayout`): more than 21 nodes, any further out, or
+ * any archival, which the three columns place none of (FRUS-Explorer#2182).
+ */
 export function usesForceLayout(nodes: readonly GraphNode[]): boolean {
   const hasExtended = nodes.some((node) => node.kind === 'extended');
-  return nodes.length > 21 || hasExtended;
+  const hasArchival = nodes.some(terminatesWalk);
+  return nodes.length > 21 || hasExtended || hasArchival;
 }
 
 /**

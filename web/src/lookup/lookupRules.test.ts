@@ -12,6 +12,7 @@ const match: CitationLookupMatch = {
   requiresDownload: false,
   awaitingIndex: false,
   volumeManifestEntry: null,
+  displayTitle: null,
   sharedPageTotal: null,
   volumeIsBestGuess: false,
   isBestGuess: false,

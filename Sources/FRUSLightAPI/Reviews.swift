@@ -770,7 +770,7 @@ enum AdminUpdateRoutes {
                 mode: state.configuration.mode.rawValue,
                 totals: .init(changedDocuments: totals.changedDocuments, volumes: totals.volumes, annotatedDocuments: totals.annotatedDocuments),
                 volumes: summaries.map {
-                    AdminUpdates.Volume(volumeId: $0.volumeId, title: resources.volume($0.volumeId)?.title ?? $0.volumeId,
+                    AdminUpdates.Volume(volumeId: $0.volumeId, title: resources.volume($0.volumeId)?.displayTitle ?? $0.volumeId,
                                         changedDocuments: $0.changedDocuments, annotatedDocuments: $0.annotatedDocuments,
                                         body: $0.body, apparatus: $0.apparatus, vanished: $0.vanished)
                 },

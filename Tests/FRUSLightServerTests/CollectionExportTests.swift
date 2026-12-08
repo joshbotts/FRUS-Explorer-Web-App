@@ -204,7 +204,7 @@ import Testing
             let missing = try await Self.export(owner, brief.id, "html")
             #expect(missing.status == .conflict && problemCode(missing) == "SUMMARY_PROMPT_MISSING")
             #expect(try decode(APIProblem.Body.self, missing).detail
-                == "Choose a summarization prompt in the collection’s Composition section to export summaries.")
+                == "Choose a summary prompt in the collection’s settings, under Documents, to export summaries.")
 
             _ = try await CollectionTests.detail(owner, .patch, path, #"{"summaryPromptId": "\#(prompt)"}"#)
             let unwritten = try await Self.export(owner, brief.id, "docx")

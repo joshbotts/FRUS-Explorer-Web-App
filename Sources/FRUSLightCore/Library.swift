@@ -419,6 +419,18 @@ public struct LibraryFolderError: Error, CustomStringConvertible {
     }
 }
 
+/// GitHub's listing of the corpus's volumes as the library last read it (row L118, PLAN's S32a): what the app keeps of
+/// its own last read, `ManifestStore.diffResult` and `listingReadAt`, for `AppState.seriesCatalog`.
+public struct SeriesListingRead: Sendable, Equatable {
+    /// The catalogue's volumes the listing named (`ManifestDiffResult.known`).
+    public let knownVolumeIds: Set<String>
+    /// The published volumes it named, catalogued or not: its files of 20,000 bytes or more
+    /// (`ManifestDiffResult.listedVolumeIds`).
+    public let publishedVolumeIds: Set<String>
+    /// When the library read it: when GitHub answered its last request, with the listing or with 304 for one unchanged.
+    public let readAt: Date
+}
+
 /// A Standalone server's library of volumes (PLAN's S21c): the files in its volumes folder, their states
 /// in the user store's `library_volumes`, and the downloads that write them, as jobs of the server's
 /// queue. The kit's corrections check reads it as it reads the app's `DownloadManager`
@@ -458,6 +470,8 @@ public final class VolumeLibrary: DownloadedVolumeFiles, Sendable {
     let now: @Sendable () -> Date
     let log: @Sendable (String) -> Void
     private let lastListing = Mutex<CachedListing?>(nil)
+    /// The listing as the library last read it whole, for an analytics export's claim of the series (PLAN's S32a).
+    private let listingRead = Mutex<SeriesListingRead?>(nil)
     /// Told the volumes a download job fetched once the job ends, however it ends, with any: the
     /// library's indexing queues their pass there (PLAN's S21d). Set once, at the server's start.
     private let downloadsEnd = Mutex<(@Sendable ([String]) async -> Void)?>(nil)
@@ -863,8 +877,10 @@ public final class VolumeLibrary: DownloadedVolumeFiles, Sendable {
         let time = now()
         let cached = lastListing.withLock { $0 }
         let body: Data
+        let readAt: Date
         if !fresh, let cached, time.timeIntervalSince(cached.at) < Self.listingReuse, time >= cached.at {
             body = cached.body
+            readAt = cached.at
         } else {
             var headers = ["User-Agent": Self.userAgent, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"]
             if let etag = cached?.etag { headers["If-None-Match"] = etag }
@@ -891,6 +907,7 @@ public final class VolumeLibrary: DownloadedVolumeFiles, Sendable {
             }
             let etag = answer.status == 200 ? answer.headers["etag"].flatMap { $0.isEmpty ? nil : $0 } : cached?.etag
             lastListing.withLock { $0 = CachedListing(etag: etag, body: body, at: time) }
+            readAt = time
         }
         let listed: [GitHubLiveEntry]
         do {
@@ -903,8 +920,20 @@ public final class VolumeLibrary: DownloadedVolumeFiles, Sendable {
         // first of each is kept.
         var names = Set<String>()
         let live = listed.filter { names.insert($0.name).inserted }
-        return ManifestDiffResult.diff(bundled: catalogue, live: live)
+        let diff = ManifestDiffResult.diff(bundled: catalogue, live: live)
+        listingRead.withLock {
+            $0 = SeriesListingRead(knownVolumeIds: Set(diff.known.map(\.volumeId)),
+                                   publishedVolumeIds: diff.listedVolumeIds, readAt: readAt)
+        }
+        return diff
     }
+
+    /// GitHub's listing as the library last read it, or nil until a read succeeds: always in Import mode and under
+    /// `FRUS_OFFLINE`, where the library asks nothing, and in Standalone mode until a download or a check for
+    /// corrections reads it. What an analytics export's claim of the series is checked against (row L118, PLAN's
+    /// S32a), as the app checks it against the listing its `ManifestStore` last read, which it keeps in memory only,
+    /// as this is.
+    public var seriesListing: SeriesListingRead? { listingRead.withLock { $0 } }
 
     /// The sentence for GitHub's rate limit: how many requests an hour it allows this server, and when its
     /// count starts again, from its `X-RateLimit-…` headers.

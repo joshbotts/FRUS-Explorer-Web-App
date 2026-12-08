@@ -1436,15 +1436,16 @@ case "$offered" in *'"available":true'*) ;; *) fail "the server does not offer P
 networks=$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' "$(docker compose ps -q pdf)")
 [ "$networks" = "${COMPOSE_PROJECT_NAME}_pdf " ] || fail "the pdf service is on the networks $networks"
 [ "$(docker network inspect --format '{{.Internal}}' "${COMPOSE_PROJECT_NAME}_pdf")" = true ] || fail "the pdf network is not internal"
-# The titles the HTML export gives the collection's documents, each its section's heading, are the
-# PDF's to hold: it prints that page.
+# The titles the HTML export gives the collection's documents, each its section's lead heading, are the
+# PDF's to hold: it prints that page. Since FRUS-Explorer#2038 the lead is `<hN class="doc-lead">`, at the
+# level the document's plan gives it, and its section may carry an aria-label.
 answer=$(export_as html "$work/collection.html")
 [ "$answer" = "200 text/html; charset=utf-8" ] || fail "the collection's HTML answered $answer"
 titles=()
 while IFS= read -r title; do titles+=(--contains "$title"); done < <(python3 - "$work/collection.html" <<'PY'
 import html, re, sys
 page = open(sys.argv[1], encoding='utf-8').read()
-for heading in re.findall(r'<section id="doc-[^"]*">\s*<h2>(.*?)</h2>', page, re.S):
+for _, heading in re.findall(r'<section id="doc-[^"]*"[^>]*>\s*<h([1-6]) class="doc-lead"[^>]*>(.*?)</h\1>', page, re.S):
     print(' '.join(html.unescape(re.sub(r'<[^>]+>', '', heading)).split()))
 PY
 )

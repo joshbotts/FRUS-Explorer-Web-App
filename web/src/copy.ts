@@ -2115,7 +2115,7 @@ export const copy = {
     infoBody:
       'A target is one archival unit under one claim. Drawn from: the document was published from this file — its own source note. Pointed at: the document’s footnotes cite this, unprinted. One document can seed several targets, each prioritized on its own; the two counts are never added because they answer different questions. A row is stored only once you give it a tier, a note, or an exclusion — the rest derives from the document seeds each time, so it always reflects the index this server serves.',
     infoSparsity:
-      'Footnote references to unprinted material exist on only about 4% of documents corpus-wide (measured over the full index: 13,750 of 316,839), so a thin pointed-at list is expected — sparse data, not a failed scan.',
+      'Footnote references to unprinted material exist on only about 11% of documents corpus-wide (measured over the full index: 35,749 of 321,749), so a thin pointed-at list is expected — sparse data, not a failed scan.',
     measuredSparsity: (withReferences: number, indexed: number) =>
       `On this server: ${withReferences.toLocaleString('en-US')} of ${indexed.toLocaleString('en-US')} indexed documents carry such references.`,
     more: 'More',
@@ -2189,7 +2189,7 @@ export const copy = {
     remove: 'Remove',
     removeSeed: (title: string) => `Remove ${title}`,
     documentsFooter:
-      'Each document contributes through two switches: its own source note (drawn from) and its footnotes’ citations to unprinted material (pointed at). References beyond FRUS exist on only about 4% of documents — where a half is absent, the control acts as a caption instead of a dead switch.',
+      'Each document contributes through two kinds of annotation: its own source note (drawn from) and its footnotes’ citations to unprinted material (pointed at). References beyond FRUS exist on only about 11% of documents, and the control discloses when only one annotation type can provide Archives Visits research targets.',
 
     // The tiers' sheet.
     tiersTitle: 'Priority Tiers',
@@ -2598,19 +2598,21 @@ export const copy = {
     presetsHeader: 'Start from a template — optional',
     presetActive: 'Active',
     presetHint: 'Applies this composition. Everything stays editable afterward.',
+    // The templates' 1.0 words, under L44's ids (FRUS-Explorer#2058): the sheet still applies each template's documents
+    // and its suggested apparatus at once, as 1.0's did, until S33a and S33b divide it into the app's two steps.
     presets: {
       fullTextAsPrinted: { name: 'Full text as printed', subtitle: 'Footnotes · source notes · bibliography · archives' },
       fullTextWithAnnotations: {
         name: 'Full text with your annotations',
         subtitle: 'Notes · highlights · headnotes · chronology · persons',
       },
-      summariesWithOverview: { name: 'Summaries with overview', subtitle: 'AI summaries · notes · word cloud · chronology · themes' },
+      summaries: { name: 'Summaries with overview', subtitle: 'AI summaries · notes · word cloud · chronology · themes' },
       citationsWithNotes: { name: 'Citations with your notes', subtitle: 'Citation list · notes · bibliography · themes' },
-      citationsWithArchivalSources: {
+      citationsWithSourceNotes: {
         name: 'Citations with archival sources',
         subtitle: 'Citation list · source notes · archives · persons',
       },
-      everythingIncluded: { name: 'Everything included', subtitle: 'Full text · all options · all five sections' },
+      fullTextWithEverything: { name: 'Everything included', subtitle: 'Full text · all options · all five sections' },
     },
     documentContent: 'Document content',
     documentContentHelp: 'How much of each source to include.',
@@ -3058,6 +3060,9 @@ export const copy = {
       laid: (from: string, to: string) => `Laid out from ${from} to ${to}.`,
       scale: (minYear: number, maxYear: number, undated: number) =>
         `Up the side, the years ${minYear} to ${maxYear}${undated > 0 ? `, and ${undated.toLocaleString('en-US')} ${undated === 1 ? 'document' : 'documents'} of undated volumes below them` : ''}.`,
+      // A slice no volume's year can place, which the bundled catalogue never gives (FRUS-Explorer#1986).
+      undatedScale: (undated: number) =>
+        `No volume on the slice has a coverage year, so its ${undated.toLocaleString('en-US')} ${undated === 1 ? 'document is' : 'documents are'} in the undated row at the bottom.`,
     },
     nearest: {
       loading: 'Finding nearest documents…',

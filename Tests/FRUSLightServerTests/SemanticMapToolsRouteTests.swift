@@ -110,19 +110,25 @@ import Testing
         }
     }
 
-    @Test func aSliceIsRefusedBeforeItIsLaidOutWhenNoVolumeHasAYear() throws {
-        // FRUS-Explorer#1986: the layout's year span overflows with no dated volume, so the server never calls it so.
+    @Test func aSliceWithNoVolumeDatedIsLaidOutInTheGutterWithNoYears() throws {
+        // FRUS-Explorer#1986, which the kit fixed in #2030: with no dated volume every document goes to the gutter, and
+        // the side names no year, where the layout's year span once overflowed and the server refused the slice.
         let directory = RepositoryFiles.resources
         func at(_ name: String) -> URL { directory.appendingPathComponent(name) }
         let tiers = try SemanticBundledTiers(indexAt: at("semantic-vectors-index.json"), binaryAt: at("semantic-vectors-binary.bin"))
         let map = try SemanticBundledMap(indexAt: at("semantic-map-index.json"), binaryAt: at("semantic-map.bin"), vectorIndex: tiers.index)
         let plane = SemanticMapReading.Plane(map: try Self.files(map), index: tiers.index, positions: [], mapped: [])
-        guard case .failure(let refused) = SemanticMapTools.laidOut(from: "frus1961-63v06", to: "frus1969-76ve09p1", plane: plane,
-                                                                    corpus: tiers.corpus, yearForVolume: { _ in nil }) else {
-            Issue.record("a slice was laid out with no volume dated")
+        guard case .success(.slice(let slice)) = SemanticMapTools.laidOut(from: "frus1961-63v06", to: "frus1969-76ve09p1", plane: plane,
+                                                                          corpus: tiers.corpus, yearForVolume: { _ in nil }) else {
+            Issue.record("no slice was laid out with no volume dated")
             return
         }
-        #expect(refused.code == "SLICE_UNAVAILABLE" && refused.detail == SemanticMapTools.undatedWords)
+        let scale = slice.layout.scale
+        #expect(!scale.hasDatedYears && scale.minYear == 0 && scale.maxYear == 0)
+        #expect(scale.undatedCount == slice.layout.positions.count && scale.undatedCount > 0)
+        let gutter = Int16(clamping: Int(SemanticMapSlice.gutterY * Float(SemanticAxis.sliceExtent)))
+        #expect(slice.layout.positions.allSatisfy { $0.y == gutter }, "every document in the gutter")
+        #expect(SemanticMapSlice.tickYears(for: scale).isEmpty, "no year on the side")
         // A pair refused is refused before the years are asked.
         guard case .success(.refused(.sameVolume)) = SemanticMapTools.laidOut(
             from: "frus1961-63v06", to: "frus1961-63v06", plane: plane, corpus: tiers.corpus, yearForVolume: { _ in nil }) else {

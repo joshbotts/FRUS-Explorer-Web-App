@@ -333,6 +333,7 @@ function sources(fields: Record<string, unknown> = {}) {
         { id: 'f2', title: 'fn 2 · Ibid.', spokenTitle: 'Footnote 2, Ibid.', inherited: true, source: 'lotFile' },
       ],
       footer: 'Footnotes that point at material FRUS did not print.',
+      packetCount: 2,
     },
     ...fields,
   };

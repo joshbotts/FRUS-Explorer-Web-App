@@ -37,7 +37,14 @@ public struct Volume: Codable, Equatable, Sendable {
     public var volumeId: String
     public var filename: String
     public var subseries: String
+    /// The manifest's title, the TEI's complete title.
     public var title: String
+    /// The title every screen names the volume by (`VolumeManifestEntry.displayTitle`, L119): the title its full
+    /// citation names, which says what eight manifest titles leave out.
+    public var displayTitle: String
+    /// What a list's filter matches typed text against (`VolumeManifestEntry.titleMatchText`, L119): the shown
+    /// title, then the manifest's on a line of its own where the shown one does not contain it.
+    public var titleMatchText: String
     public var dateRange: DateRange
     public var publicationDate: String?
     public var status: String
@@ -112,6 +119,8 @@ public struct Volume: Codable, Equatable, Sendable {
         filename = entry.filename
         subseries = entry.subseries
         title = entry.title
+        displayTitle = entry.displayTitle
+        titleMatchText = entry.titleMatchText
         dateRange = entry.dateRange
         publicationDate = entry.publicationDate
         status = entry.status.rawValue
@@ -206,7 +215,7 @@ enum CatalogRoutes {
                 SectionDocument($0, readable: browseOpens?.contains($0.documentId))
             }
             return VolumeSectionPage(
-                volumeId: volumeId, volumeTitle: entry.title,
+                volumeId: volumeId, volumeTitle: entry.displayTitle,
                 section: Volume.Section(section, indexed: contents.indexed, rows: contents.rows, browseOpens: browseOpens),
                 path: path.map { .init(sectionId: $0.sectionId, title: $0.title) },
                 ownText: ownText, documents: documents, structureSource: contents.source)

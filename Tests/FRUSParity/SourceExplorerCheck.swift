@@ -73,12 +73,15 @@ public enum SourceExplorerCheck {
     }
 
     /// Every document's source note in `volumes`, read from their TEI in `directory` as the generator's run reads
-    /// them, in each volume's order.
-    public static func notes(teiDirectory directory: URL, volumes: [String]) throws -> [Note] {
+    /// them, in each volume's order: each document's year from the kit's parse of its volume, as Source Explorer
+    /// reads it, since FRUS-Explorer#2025.
+    public static func notes(teiDirectory directory: URL, volumes: [String]) async throws -> [Note] {
         var notes: [Note] = []
         for volumeId in volumes {
-            let data = try Data(contentsOf: directory.appendingPathComponent("\(volumeId).xml"))
-            let years = DocumentYearExtractor.extract(fromXML: data)
+            let file = directory.appendingPathComponent("\(volumeId).xml")
+            let data = try Data(contentsOf: file)
+            let years = try await DocumentYearExtractor.extract(fromXML: data, named: file.lastPathComponent,
+                                                                volumeId: volumeId)
             for note in DocumentNoteExtractor.extract(fromXML: data) {
                 notes.append(Note(volumeId: volumeId, documentId: note.documentId, note: note.note,
                                   year: note.documentId.isEmpty ? nil : years[note.documentId]))

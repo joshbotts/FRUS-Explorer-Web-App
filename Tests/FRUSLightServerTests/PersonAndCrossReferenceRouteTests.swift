@@ -120,7 +120,8 @@ import Testing
         ] {
             let statement = CrossReferenceAnalyticsView.crossRefProvenance(
                 figureTitle: "Most-Referenced Documents", axisLabel: "Ranked by inbound references", extra: [], excludedBrokenCount: excluded,
-                scopeLabel: nil, indexedVolumeCount: 3, start: 1861, end: 1992, date: Date())
+                scopeLabel: nil, indexedVolumes: resources.indexedVolumes(["frus1894Nicaragua", "frus1961-63v06", "frus1969-76ve09p1"]),
+                start: 1861, end: 1992, date: Date())
             #expect(statement.extraCaveats.first == sentence, "\(statement.extraCaveats.first ?? "")")
         }
     }

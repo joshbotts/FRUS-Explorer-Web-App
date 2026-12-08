@@ -382,7 +382,7 @@ enum RelatedDocumentsRoutes {
     static func beyondLibrary(_ leads: SemanticOffIndexLeads, resources: ServerResources,
                               served: Set<String>) -> RelatedDocuments.BeyondLibrary? {
         guard leads.documentCount > 0 else { return nil }
-        func title(_ volumeId: String) -> String { resources.volume(volumeId)?.title ?? volumeId }
+        func title(_ volumeId: String) -> String { resources.volume(volumeId)?.displayTitle ?? volumeId }
         return RelatedDocuments.BeyondLibrary(
             caption: RelatedDocumentsCounts.offIndexCaption(documents: leads.documentCount, volumes: leads.volumes.count,
                                                             isCapped: leads.isCapped, locale: locale),

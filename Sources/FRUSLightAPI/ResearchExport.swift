@@ -119,7 +119,8 @@ public enum ResearchExport {
         }
     }
 
-    /// The envelope of `rows`, at the kit's format version, as the app's exporter makes it.
+    /// The envelope of `rows`, at the format version the web writes (`FormatAllowance`: 7 until S32b), as the app's
+    /// exporter makes it.
     public static func envelope(_ rows: ResearchRows, _ options: Options) throws -> ResearchDataEnvelope {
         let highlights = try records(rows, "highlights", highlight)
         var links: [UUID: [UUID]] = [:]
@@ -134,7 +135,7 @@ public enum ResearchExport {
         let header = options.projectId.flatMap { id in projects.first { $0.id == id } }
 
         var envelope = ResearchDataEnvelope(
-            formatVersion: ResearchDataEnvelope.currentFormatVersion, exportedAt: options.exportedAt,
+            formatVersion: FormatAllowance.writtenVersion, exportedAt: options.exportedAt,
             exportedForProjectName: header?.name, exportedForProjectResearchQuestion: header?.researchQuestion,
             notes: notes, tags: try records(rows, "tags", tag), tagAssignments: try records(rows, "tag_assignments", assignment),
             highlights: highlights, collections: collections, prompts: try records(rows, "prompts", prompt), projects: projects,

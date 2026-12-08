@@ -282,7 +282,7 @@ enum ArchivalNetworkRoutes {
 
     /// The neighbourhood's table and statement (`exportNeighbourhood(_:)`), refused for an empty network, where the
     /// app offers no export.
-    static func export(query: FormQuery, resources: ServerResources, indexedVolumeCount: Int) async throws -> (ChartInspectorData, AnalyticsProvenance) {
+    static func export(query: FormQuery, resources: ServerResources) async throws -> (ChartInspectorData, AnalyticsProvenance) {
         let collections = try await authority(resources)
         guard let ask = try ask(query, collections: collections, resources: resources) else {
             throw APIProblem(.notFound, code: "NOTHING_TO_EXPORT", detail: "No network is drawn.")
@@ -292,7 +292,13 @@ enum ArchivalNetworkRoutes {
             throw APIProblem(.notFound, code: "NOTHING_TO_EXPORT", detail: "The network around \(ask.focus.name) holds nothing to export.")
         }
         let view = ArchivalNetworkView(ask: ask, graph: graph, usage: resources.bundledAnalytics.usage.value(in: resources.directory))
-        return (view.neighbourhoodTable, view.neighbourhoodProvenance(indexedVolumeCount: indexedVolumeCount))
+        return (view.neighbourhoodTable, view.neighbourhoodProvenance(counted: seriesCount(resources, usage: view.usage)))
+    }
+
+    /// `CollectionAuthorityStore.seriesCount`: the authority's count and day, where the usage index counted the same
+    /// volumes on the same day (row L118), which the statement's corpus line names.
+    static func seriesCount(_ resources: ServerResources, usage: CollectionUsageIndex?) -> AnalyticsProvenance.SeriesCount? {
+        resources.collectionAuthority?.seriesCount(countedWith: usage?.seriesCount)
     }
 }
 
@@ -512,11 +518,11 @@ struct ArchivalNetworkView {
             rowCells: graph.nodes.map(ArchivalNetworkBuilder.exportCells(for:)))
     }
 
-    func neighbourhoodProvenance(indexedVolumeCount: Int) -> AnalyticsProvenance {
+    func neighbourhoodProvenance(counted: AnalyticsProvenance.SeriesCount?) -> AnalyticsProvenance {
         ArchivalAnalyticsExport.network(
             focusName: graph.focusLabel, measure: measure, drawn: graph.nodes.count,
             aboveThreshold: graph.nodesAboveThreshold, partnersTotal: graph.partnersTotal,
-            indexedVolumeCount: indexedVolumeCount)
+            counted: counted, locale: SearchItem.locale)
     }
 
     // The canvas.

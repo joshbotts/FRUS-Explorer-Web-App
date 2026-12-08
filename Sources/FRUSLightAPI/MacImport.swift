@@ -107,8 +107,9 @@ public enum MacImportError: Error, Equatable, CustomStringConvertible {
 /// The import, public for the parity harness, which imports an export it is given as the route's job does
 /// (`frus-parity import-check`).
 public enum MacImport {
-    /// The format versions an import reads, the kit's.
-    static let formatVersions = ResearchImportFile.supportedFormatVersions
+    /// The format versions an import reads: the kit's, up to the one the web writes, 1 to 7 until S32b
+    /// (`FormatAllowance`), so that a file of the kit's version 8 is refused as one the server does not read.
+    static let formatVersions = FormatAllowance.readVersions
 
     /// The model types, each with its table, in the user store's order: the kit's 23, `ResearchImportPlan.ModelType`,
     /// whose names are the app's.
@@ -458,9 +459,10 @@ public enum MacImport {
     // summary, are read as the kit reads a record of the current version that leaves them out (`resolvedForImport`),
     // so that no default here is the web's own.
 
-    /// A record as a file of the current version gives it, by the kit's reading of what it leaves out.
+    /// A record as a file of the version the web writes gives it (`FormatAllowance`), by the kit's reading of what it
+    /// leaves out.
     private static func resolved<Record: ResearchImportRecord>(_ record: Record) -> Record {
-        record.resolvedForImport(fromFormatVersion: ResearchDataEnvelope.currentFormatVersion)
+        record.resolvedForImport(fromFormatVersion: FormatAllowance.writtenVersion)
     }
 
     static func note(_ note: ResearchNoteExport) -> ImportRow {

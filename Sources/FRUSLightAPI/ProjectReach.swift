@@ -35,7 +35,7 @@ struct ProjectReachAnswer: Codable, Equatable, Sendable, ResponseEncodable {
 
     init(_ reach: ProjectReach, resources: ServerResources) {
         volumes = reach.volumes.map {
-            .init(volumeId: $0.volumeID, title: resources.volume($0.volumeID)?.title ?? $0.volumeID, documentCount: $0.documentCount,
+            .init(volumeId: $0.volumeID, title: resources.volume($0.volumeID)?.displayTitle ?? $0.volumeID, documentCount: $0.documentCount,
                   reachingSeeds: $0.reachingSeeds)
         }
         documentCount = reach.documentCount

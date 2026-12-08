@@ -338,6 +338,9 @@ public struct SourceExplorerAnswer: Codable, Equatable, Sendable, ResponseEncoda
     public struct Unprinted: Codable, Equatable, Sendable {
         public var rows: [UnprintedRow]
         public var footer: String
+        /// How many of the rows an Archives Visit's packet takes (`SourceExplorerResolution.packetPointers`): all but
+        /// the Central Foreign Policy File's, which Add unprinted references counts and offers (FRUS-Explorer#2054).
+        public var packetCount: Int
     }
 
     /// One pointer's row (`UnprintedPointer.rowText`), and the record it opens, when it resolved to one.
@@ -522,7 +525,8 @@ enum SourceExplorerRoutes {
             collection: resolution.authorityRecord.map(Self.row),
             unprinted: resolution.unprintedPointers.isEmpty ? nil : SourceExplorerAnswer.Unprinted(
                 rows: resolution.unprintedPointers.map(Self.row),
-                footer: SourceExplorerResolution.UnprintedPointer.sectionFooter),
+                footer: SourceExplorerResolution.UnprintedPointer.sectionFooter,
+                packetCount: resolution.packetPointers.count),
             offline: panels.offline(parsed, provenance: provenance))
     }
 

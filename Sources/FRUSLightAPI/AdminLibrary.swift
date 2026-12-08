@@ -45,7 +45,10 @@ public struct AdminLibrary: Codable, Equatable, Sendable, ResponseEncodable {
 
     public struct Volume: Codable, Equatable, Sendable {
         public var volumeId: String
+        /// The title the app's screens name it by (`VolumeManifestEntry.displayTitle`, L119).
         public var title: String
+        /// What the list's filter matches typed text against (`VolumeManifestEntry.titleMatchText`, L119).
+        public var titleMatchText: String
         public var subseries: String
         /// The catalogue's length of its file, in bytes.
         public var catalogueBytes: Int
@@ -171,7 +174,8 @@ enum AdminLibraryRoutes {
                 // What the row says of a file, while the file is there.
                 let file = isDownloaded ? row : nil
                 return AdminLibrary.Volume(
-                    volumeId: entry.volumeId, title: entry.title, subseries: entry.subseries, catalogueBytes: entry.sizeBytes,
+                    volumeId: entry.volumeId, title: entry.displayTitle, titleMatchText: entry.titleMatchText, subseries: entry.subseries,
+                    catalogueBytes: entry.sizeBytes,
                     status: status, downloaded: isDownloaded, indexed: isIndexed,
                     sideloaded: file?.sideloaded ?? false || (isDownloaded && entry.provenance == .sideloaded),
                     catalogued: entry.provenance != .sideloaded,
@@ -211,7 +215,7 @@ enum AdminLibraryRoutes {
             let body = AdminLibrary.Corrections(
                 checkedAt: UserStoreDate.text(Date()),
                 volumes: found.map { volume in
-                    AdminLibrary.Corrections.Changed(volumeId: volume.id, title: volume.entry.title, sideloaded: volume.isSideloaded,
+                    AdminLibrary.Corrections.Changed(volumeId: volume.id, title: volume.entry.displayTitle, sideloaded: volume.isSideloaded,
                                                      indexed: (indexed[volume.id] ?? 0) > 0)
                 })
             return EditedResponse(headers: [.cacheControl: "no-store"], response: body)

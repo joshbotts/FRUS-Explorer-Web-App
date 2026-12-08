@@ -40,7 +40,8 @@ import Testing
             #expect(byDefault.styles.map(\.shortName) == ["history.state.gov", "Chicago", "Turabian"])
             for style in ["chicago", "turabian"] {
                 let cited = try decode(DocumentCitation.self, try await client.execute(uri: Self.uri(query: "style=\(style)"), method: .get))
-                #expect(cited.style == style && cited.plainText == Self.plain[style], "\(style)")
+                #expect(cited.style == style)
+                #expect(cited.plainText == Self.plain[style], "\(style)")
             }
         }
     }
