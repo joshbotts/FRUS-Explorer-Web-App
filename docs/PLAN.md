@@ -21,7 +21,7 @@ What this changes from the previous plan:
 
 The first deployable milestone is phase 1 in Compose: a real Mac export, searchable and readable at `http://localhost:8080` after `docker compose up`. Work proceeds in cloud sessions, each sized to one pull request with green CI, in two tracks: core parity, which needs the owner's Mac to verify, and server plus packaging, which does not.
 
-**Where the plan stands, 26 November 2026.** Phase 0 ended on 5 October, when checks 2–4 passed on Linux over the three fixture volumes. Phase 1, the Compose install serving a Mac export read-only, was signed off on 13 October, and its features followed by 23 October. Phase 2, the research layer with its daily backup and a shared deployment's three asks, was signed off on 29 October (Phase 2, below). Phase 3, the library, the archives and local accounts, was planned on 29 October from the app's code at `fb542514` (Phase 3, below), with an arrangement for the sessions that run beside each other; its first row is S20a. On 7 November, before any of its rows started, the pin moved to `fe9325b2`, `v2`'s head, 49 commits past `fb542514`, at index version 74 (Where the rows stand), and on 10 November S21b's pin move took it to `68bffcf6`, past phase 3's first upstream batch and the app's third TestFlight build, 1.0 (1812), the first shipped build at index version 74, and on 11 November S23c's took it to `4c252c33`, past the second batch, the third's first and S21d's live read-only opens, and on 13 November S24e's to `39859a51`, past the rest of the third batch, with S21b's follow-up's fix to the reader's lists before it and the batch's follow-ups after it, and on 14 November a move of its own to `6b6932aa`, past a fix to the kit's tests, and another the same day to `b124a59b`, past the kit members S22d's and S21f's follow-ups read, made public, and a third to `f011ab04`, past those S21g's follow-up and the analytics rows read, made public with three of the app's rules moved into the kit, each at the same build and index version, and on 22 November S12d's to `08e8bac8`, the tag `1.0-release`, FRUS Explorer 1.0 (1861), the build the app released on the App Store, at index version 75, and a move of its own the same day to `4556c4d5`, `v2`'s head, past the three pull requests of this project's six issues, and on 24 November S26b's to `0b839bde`, `v2`'s head, past phase 4's first upstream batch, and S27c's the same day to `efd73ecb`, `v2`'s head, past the second, each at the same build and index version. The owner published the first release, `1.0-1861.1`, on 22 November, before phase 5, and follows `:1.0-1861` on their own install; `edge` follows `main`. Phase 3 was signed off on 23 November (S25b, Where the rows stand): checks 2, 7 and 8 on the full corpus, over the owner's Standalone install, and the owner's use of it with an account of their own. Phase 4, semantic and language, was planned on 23 November (Phase 4, below): 26 rows on four tracks, seven of them upstream pull requests, from the app's code at `4556c4d5`. Its first rows are S27b, the encoder, and S29c, the web's tagger, with S26a and S29a upstream. The owner answered its open questions the same day (Answered on 23 November, for phase 4, below): three sessions at once, the Manually Annotated Sub-Corpus for the tagger, the model and every vector in the image with the encoder on, updated by pin moves, and check 9 in two halves; so wave 1 is S26a and S29a with S27b, and S29c when a slot frees. The first upstream batch merged on 23 November, after Mac checks 35 to 37, and S26b's pin move took it; the second merged on 24 November, after Mac checks 38 to 41, with #1983, S26b's follow-up, after Mac check 42, and S27c's pin move took it, so S27d, S28c, S29e and S30c can start, S26d having merged too (Where phase 4's rows stand). By 25 November every row of phase 4 but its sign-off was done, the Semantic, Map, Language and Visits tracks, the last S30d's packet and ways in. Phase 4 was signed off on 26 November (S31, Where phase 4's rows stand): check 9 at full scale, on the owner's Standalone install, whose image holds every shard and the model, every one of a hundred questions embedded at a cosine of 0.999 or more against the app's own encoder and all 600 rows' nearest the Mac's, and the owner's use of search by meaning, the map and a live cloud there. Phase 5, hardening, is next, once it is planned.
+**Where the plan stands, 8 December 2026.** Phase 0 ended on 5 October, when checks 2–4 passed on Linux over the three fixture volumes. Phase 1, the Compose install serving a Mac export read-only, was signed off on 13 October, and its features followed by 23 October. Phase 2, the research layer with its daily backup and a shared deployment's three asks, was signed off on 29 October (Phase 2, below). Phase 3, the library, the archives and local accounts, was planned on 29 October from the app's code at `fb542514` (Phase 3, below), with an arrangement for the sessions that run beside each other; its first row is S20a. On 7 November, before any of its rows started, the pin moved to `fe9325b2`, `v2`'s head, 49 commits past `fb542514`, at index version 74 (Where the rows stand), and on 10 November S21b's pin move took it to `68bffcf6`, past phase 3's first upstream batch and the app's third TestFlight build, 1.0 (1812), the first shipped build at index version 74, and on 11 November S23c's took it to `4c252c33`, past the second batch, the third's first and S21d's live read-only opens, and on 13 November S24e's to `39859a51`, past the rest of the third batch, with S21b's follow-up's fix to the reader's lists before it and the batch's follow-ups after it, and on 14 November a move of its own to `6b6932aa`, past a fix to the kit's tests, and another the same day to `b124a59b`, past the kit members S22d's and S21f's follow-ups read, made public, and a third to `f011ab04`, past those S21g's follow-up and the analytics rows read, made public with three of the app's rules moved into the kit, each at the same build and index version, and on 22 November S12d's to `08e8bac8`, the tag `1.0-release`, FRUS Explorer 1.0 (1861), the build the app released on the App Store, at index version 75, and a move of its own the same day to `4556c4d5`, `v2`'s head, past the three pull requests of this project's six issues, and on 24 November S26b's to `0b839bde`, `v2`'s head, past phase 4's first upstream batch, and S27c's the same day to `efd73ecb`, `v2`'s head, past the second, each at the same build and index version. The owner published the first release, `1.0-1861.1`, on 22 November, before phase 5, and follows `:1.0-1861` on their own install; `edge` follows `main`. Phase 3 was signed off on 23 November (S25b, Where the rows stand): checks 2, 7 and 8 on the full corpus, over the owner's Standalone install, and the owner's use of it with an account of their own. Phase 4, semantic and language, was planned on 23 November (Phase 4, below): 26 rows on four tracks, seven of them upstream pull requests, from the app's code at `4556c4d5`. Its first rows are S27b, the encoder, and S29c, the web's tagger, with S26a and S29a upstream. The owner answered its open questions the same day (Answered on 23 November, for phase 4, below): three sessions at once, the Manually Annotated Sub-Corpus for the tagger, the model and every vector in the image with the encoder on, updated by pin moves, and check 9 in two halves; so wave 1 is S26a and S29a with S27b, and S29c when a slot frees. The first upstream batch merged on 23 November, after Mac checks 35 to 37, and S26b's pin move took it; the second merged on 24 November, after Mac checks 38 to 41, with #1983, S26b's follow-up, after Mac check 42, and S27c's pin move took it, so S27d, S28c, S29e and S30c can start, S26d having merged too (Where phase 4's rows stand). By 25 November every row of phase 4 but its sign-off was done, the Semantic, Map, Language and Visits tracks, the last S30d's packet and ways in. Phase 4 was signed off on 26 November (S31, Where phase 4's rows stand): check 9 at full scale, on the owner's Standalone install, whose image holds every shard and the model, every one of a hundred questions embedded at a cosine of 0.999 or more against the app's own encoder and all 600 rows' nearest the Mac's, and the owner's use of search by meaning, the map and a live cloud there. Phase 5 was planned on 8 December (Phase 5, below), from the app's `v2` at `8795fd3c`, 127 merges past the pin, at index version 78 and the JSON export's format 8: it brings the web to the app's 1.1 by two pin moves, the second at `1.1-release`, beside SPEC's hardening, in 23 rows on five tracks. The owner answered its eight questions the same day (Answered on 8 December, for phase 5, below): the pin moves twice, the web follows all of 1.1 with Series Maps last, the Word Cloud's names lenses join the phase as a row of their own, three sessions run at once, check 12 runs on the owner's Mac in a container held to 4 CPUs and 8 GB, remote backup is tested against MinIO, three asks go to the app's sessions, and the web's own text follows the app's voice guide; so wave 1 is S32a, the catch-up pin move, with S36a and S36d.
 
 ## Before the first session
 
@@ -183,7 +183,7 @@ S12d was done on 22 November, in phase 3, from the pin later moves had taken to 
 
 Before writing the S1, S2, S3 and S4 prompts, read `docs/prep/README.md`. A dry run on 3 October found what each of those sessions needs beyond this table, and recorded the Linux changes for S1, S3 and S6.
 
-After phase 1, sessions follow the spec's phases 2–5. Phase 2, below, added user data and its daily backup, and was signed off on 29 October. Phase 3 adds Standalone indexing and local accounts, for sharing beyond localhost behind the reverse proxy whose recipes S14f wrote; its rows were planned on 29 October (Phase 3, below). Phase 4 adds the semantic and language features, the vectors, search by meaning, the map, a tagger of the web's own and Archives Visits; its rows were planned on 23 November (Phase 4, below). AWS returns as phase 6.
+After phase 1, sessions follow the spec's phases 2–5. Phase 2, below, added user data and its daily backup, and was signed off on 29 October. Phase 3 adds Standalone indexing and local accounts, for sharing beyond localhost behind the reverse proxy whose recipes S14f wrote; its rows were planned on 29 October (Phase 3, below). Phase 4 adds the semantic and language features, the vectors, search by meaning, the map, a tagger of the web's own and Archives Visits; its rows were planned on 23 November (Phase 4, below). Phase 5 brings the web to the app's 1.1, beside the hardening; its rows were planned on 8 December (Phase 5, below). AWS returns as phase 6.
 
 ### Phase 2
 
@@ -750,6 +750,180 @@ S30d was done on 25 November at `efd73ecb`, S27c's pin, with no upstream pull re
 
 S31 was done on 26 November at `efd73ecb`, S27c's pin, with no upstream pull request, no pin move and no migration, in wave 10, alone: phase 4's sign-off. The owner's checkpoints came first, asked directly in one round: the session moved the owner's Standalone install to `main`'s build after S30d, `sha-cde2b70`, once `image.yml` had published it, with the pdf profile, ready a second later with nothing indexed again, the model verified and 553 of 553 shards checked; and it fetched the app's model and the 553 shards from the app's own sources, outside the repository, to make check 9's two full-scale golden files on the owner's Mac. Check 9 passes at full scale. The encoder's half: the hundred queries, the app's 90 typed queries and check 3's first ten, embedded on the Mac by the app's own `SemanticQueryEncoder` on Metal (`tools/mac-golden embed`, `fixtures/golden/semantic/embeddings.json`), whose vectors for the app's 25 are its own fixture's at 0.9999997, and through the server's own path by the install's own image, in a twin of the install by its digest, since the install's accounts keep Administration to a signed-in admin: every cosine 0.999 or more, the least 0.999801 and the mean 0.999928. The kernel's half: 600 corpus rows, the first 600 of the kit's benchmark's stride, one in every 524, each row's ten nearest by the kit's two stages over all 553 shards, on the Mac through the app's own store (`tools/mac-golden corpus-neighbours`, `…/corpus-neighbours.json`) and on Linux, in `frus-parity`'s release build, through the server's store over the shards copied out of the install's running container: all 600 lists the Mac's, in rows, order and score bits. Reported and not gated, the two encoders' ten nearest share 95.1 in 100, 97.8 for the topical questions and 90.0 for the null controls, parting at the lists' tails, where the app's ladder, measured over corpus rows, puts it near 98. Both files are committed, and the Compose smoke test holds every image CI builds to them, over its own shards and encoder. The language family's record stands: the tagger's agreement with the Mac's, 99.95, 95.88 and 94.30% of the words, classes and lemmas (S29c), its four files in the install's image at the committed provenance's digests, and S29d's three runs to the same bytes, which nothing at `efd73ecb` makes stale. What the rows left to time was timed on the install, release build: a question by meaning in 0.21 s once the encoder runs, 0.91 s with its start; WholeMatch over "president"'s 115,537 results in 5.4 s; an axis in 0.13 s and a lasso in 5 ms; Distinctive on frus1915 in 1.1 s; Collocates over "treaty" in 3.6 s, 1.9 s again; and a Related list with its chips in 0.93 s, 0.17 s again. The owner signed off in this row's session, at about 03:57Z on 26 November, in answer to the question that asked them first to search by meaning, read the map and draw a live cloud on the Standalone install: "phase 4 looks good. i sign off." Then the owner printed a collection as PDF there, the Gotenberg checkpoint's look, and found its footnotes printed over every page, the kit's print CSS for the HTML export showing the popovers but leaving them fixed; the owner chose to wait for the app's Collections overhaul, and the session filed it upstream, [FRUS-Explorer#2015](https://github.com/joshbotts/FRUS-Explorer/issues/2015). A cold review's findings were taken (the log's entry, Session 31). As the phase's last row it wrote the shared records: SPEC's check 9 row, its Check 9 at full scale and the delivery plan's S27 and S28 groups and phase 4's sign-off; the README's status, parity line, phase table and Next; the install guide's Semantic and Upgrading lines; and COORDINATION §1's golden files and §5's pin-move line and What phase 4's sign-off leaves upstream. Next: phase 5, hardening, once it is planned; beside it, the web's follow-ups the README names.
 
+### Phase 5
+
+Phase 5 brings the web edition to the app's version 1.1 and does SPEC's hardening beside it. The app has moved 127 merges past the pin since phase 4's last move, to index version 78 and the JSON export's format 8, with the Collections overhaul, working corpora combined and divided, the semantic map scoped to a reader's own sets, the series' Timeline and Cross-References, and fixes to fifteen issues this project filed. Its plan of record from 5 December leaves only copy before 1.1's freeze, about 15 to 17 December, and its submission, tagged `1.1-release`, about 18 to 22 December. The hardening is SPEC's: remote backup beside the restore drill, the upgrade path, an accessibility audit and a 20-user load test. Its exit: checks 11 and 12 pass, the owner's installs come through the upgrade to index 78 with their data, and the owner publishes the web's 1.1 release after the app's. The rows were planned on 8 December from `v2` at `8795fd3c` by five read-only assessments of the app's hand-overs against `main` (`docs/prep/README.md`, Phase 5). None of its rows is an upstream pull request: the app's sessions now move what the web needs into the kit themselves, and leave a hand-over on each pull request. The owner answered the plan's eight questions the same day, and the rows read as answered (Answered on 8 December, for phase 5, below): with them the Word Cloud's People, Places and Organizations lenses, which SPEC gives this phase, join it as a row of their own, S34f.
+
+```mermaid
+flowchart TB
+  subgraph pin["Pin track"]
+    direction TB
+    S32a["S32a The catch-up pin move, to index 78"] --> S32b["S32b Format 8 and the collection data"]
+    T11(["The app tags 1.1-release"]) --> S37a["S37a The pin move to 1.1-release"]
+  end
+  subgraph coll["Collections track"]
+    direction TB
+    S33a["S33a Step 1, Documents"] --> S33b["S33b Step 2, Apparatus"] --> S33c["S33c A document's and a section's settings"] --> S33d["S33d Selected passages"] --> S33e["S33e The page and the PDF"] --> S33f["S33f Templates and the lists"]
+    S33g["S33g The preview's links"]
+  end
+  subgraph ana["Analysis track"]
+    direction TB
+    S34a["S34a Working corpora combined and divided"] --> S34b["S34b The map's own sets"] --> S34c["S34c Saving from Chronology and the graph"] --> S34d["S34d Series Maps: the Timeline"] --> S34e["S34e Series Maps: Cross-References"] --> S34f["S34f The names lenses"]
+  end
+  subgraph svc["Reader and services"]
+    direction TB
+    S35a["S35a Page links, roll notes and Lookup at 78"]
+    S35b["S35b Zotero sends that stop and finish"]
+  end
+  subgraph hard["Hardening track"]
+    direction TB
+    S36a["S36a Remote backup and the restore drill"]
+    S36d["S36d The note editor's gaps and #1902's calls"]
+    S36b["S36b The load test and check 12"]
+    S36c["S36c The accessibility audit and check 11"]
+  end
+  S32a --> S33g
+  S32a --> S34a
+  S32a --> S35a
+  S32b --> S33a
+  S32b --> S35b
+  M78(["Three-volume export at 78"]) --> S32a
+  S33f --> S36c
+  S34f --> S36c
+  S36c --> S37b["S37b Phase 5 sign-off"]
+  S36b --> S37b
+  S37a --> S37b
+  S36a --> S37b
+  UP(["The upgrade drill on the owner's installs"]) --> S37b
+```
+
+**Why the pin moves twice.** Every feature row stands on the app's code past the pin, and the remaining copy rows change text, not what the code does. So S32a moves the pin now, to `v2`'s head when it starts, at index 78, and S37a moves it again to `1.1-release`, for the copy alone, before the release. The cost is the held lines the copy rows move again: Copy-5 is kit text, which the web compiles, and it moves the exports the web pins; Copy-6m, if it lands in 1.1, rewords mirrored screens (`docs/prep/README.md`, What the remaining copy rows will move). The owner chose the two moves on 8 December over one at `1.1-release`, which would have put the hardening rows first and every feature row after the freeze, and to which three of the five assessments leaned, for one re-take and an `edge` never ahead of the App Store's build (Answered on 8 December, for phase 5).
+
+| Session | Track | Delivers | Done when |
+| --- | --- | --- | --- |
+| S32a | Pin | The pin move to `v2`'s head when it starts, at or past `8795fd3c`, index version 78. `Package.swift` gives `SourceExplorerExportGeneratorCore` FRUSCoreKit (the watch's issue #176). The compile breaks the assessments read: `ReaderLinks.swift`'s switch (`.romanPage`, `.pageAnchor`, a destination no longer optional), `ZoteroSend.swift`'s `.unavailable` and its catch of `ZoteroSendStopped`, `SourceExplorerCheck.swift`'s async year, L118's nine analytics calls with the server's own series coverage, the five `WordCloudScope` switches, the graph's call and #2058's Collections sites. `Compatibility`, `IndexSchema` and `export-v78-schema.sql`. Copy-1b's builders in place of the server's analytics provenance (rule 4); L119's titles on every screen, Lookup's JSON included; #2182's small-graph layout; the undated slice laid out; a visit seed's class rows counted; the semantic map figure's plate left off until the figures carry their method; Selected passages not offered until S33d; the smoke test's heading. The mirrors re-taken, 234 lines in 23 files, but for the Collections settings' holds, each retired by name to S33a, S33b or S33c with the 1.0-shaped sheet working over the new API. The web keeps writing format 7 and refusing format 8 until S32b, under an allowance that names S32b's holds and nothing else. The fifteen hand-overs' web steps; INSTALL (a Standalone server indexes again; Import refuses below 78); the Known gaps | CI passes at the new pin, every kit suite counted and only the named skips; checks 2–4 pass against golden files remade from the owner's three-volume export at 78; every change in them is one an upstream pull request names |
+| S32b | Pin | Format 8 and the collection data, after S32a. Migration 10 on both stores: a collection's citation style, opening, wording, related documents by default, document break and Word page numbers; an entry's date line and headnote default; a summary's writer; `collection_templates`. The import and export of each, with J45's headnote drafts, the collection file's headnotes both ways (#2055) and #2029's copies; the allowance emptied | The kit's version-8 fixture imports whole; `UserStoreParityTests` passes at 24 types and 269 properties; a file holding a template and every new fact goes from the app to the web and back unchanged; `scripts/swift --postgres test` passes |
+| S33a | Collections | Step 1, Documents, after S32b: the six presets as the kit's `documents`, Opening, Citation style, Wording's ten labels and See also, as the app's `CollectionCompositionRows` words them | Step 1's held lines hold, and a Chicago choice made in the browser reaches the PDF's notes |
+| S33b | Collections | Step 2, Apparatus, after S33a: nine blocks, with Documents Cited, Not Included, Abbreviations & Terms and Archival Files Cited, and the data each reads (`citedReferences` as the app reads it, `printedPages`, the administration profiles, a collection-only `ArchivalIndexes`); the Note on the Text where it has something to say; the line of coverage | Step 2's held lines hold, and each block toggles and prints byte for byte as the kit renders it over the same source |
+| S33c | Collections | A document's and a section's settings, after S33b: the section's sheet, the date line, the section's headnote default, the writer's chip, Write Your Own and Title override | The inspector's held lines hold, and a date line prints under its title |
+| S33d | Collections | Selected passages, after S33c: the fourth depth offered, the passages chosen in the inspector, the marks of what is left out, Highlights in body wherever the depth prints text, and collection files made from the reader's highlights | The depth's held lines hold, and a collection of passages exports as the kit renders it, in each format |
+| S33e | Collections | The page and the PDF, after S33d: the document break and Word's page numbers (S32b's columns), Letter or A4 on the export sheet, kept per browser and sent with the request, and Gotenberg's paper size, `generateTaggedPdf`, `generateDocumentOutline` and a page-number footer, on Gotenberg 8 | A4 and Letter print at their sizes with an outline and numbered pages, held by a test of the fields sent |
+| S33f | Collections | Saved templates, Same Settings for Others…, and Export… from the lists with the format remembered, after S33e | A template saved on the web reaches the JSON export and the app's import |
+| S33g | Collections | The preview's links, after S32a: a link into the collection scrolls in place and one outside it opens a new tab, by a script the server adds to the preview outside the bytes the export test compares | Playwright follows both kinds in the preview |
+| S34a | Analysis | Working corpora combined, in common, subtracted and a part saved, by the kit's `WorkingCorpusDerivation`, with its refusals and statements; and a working corpus as a word cloud's scope, after S32a | Both stores' tests match the kit's fixtures, refusals included; a corpus's cloud is the kit's count over its indexed documents |
+| S34b | Analysis | The semantic map scoped to a tag, a collection, a working corpus or a saved search, framed by `SemanticMapFraming`, a small scope's documents ringed, and Show Cluster in Browse, after S34a | Each kind scopes with the kit's line, and a gone record reads as gone; the camera is the kit's |
+| S34c | Analysis | A Chronology range saved as a working corpus (`ChronologyRangeSave`, cut at a whole day over 7,500), and the cross-reference graph saved as a corpus or as a visit's seeds, after S34b | The cut lands on a whole day and an over-budget first day is refused; a saved graph holds exactly the nodes drawn |
+| S34d | Analysis | Series Maps' Timeline, after S34c: the four bundled files loaded beside the map, the counts the kit's, drawn on a canvas, with its headers, provenance, table and the president's term as a scope; the page becomes Series Maps | The counts are the kit's, and Kennedy's term holds 10,374 documents in 31 volumes; Playwright and axe pass |
+| S34e | Analysis | Series Maps' Cross-References, after S34d: the links drawn in WebGL2, their states, labels placed by the kit, the most cited, and the graph's card | The link states and label places are the kit's, and a frame keeps S28b's budget |
+| S34f | Analysis | The Word Cloud's People, Places and Organizations lenses, after S34e, by the owner's choice of 8 December. The web's tagger learns names from the Manually Annotated Sub-Corpus's hand-checked person, location and organization annotations, the text and licence its model already comes from, and gives the kit's seam each name, joined, with its `WordCloudNameType`, so that its `NaturalLanguageHealth` recognizes names and the lens bar draws all nine. The language family is counted again with the three lenses, its identity and the self-test's digest moved (S29d's run). The TEI's own markup is measured beside the model and is not the lens: in the three fixture volumes it marks 445 to 1,961 persons a volume, places mostly in datelines, and one organization in all three | The three lenses draw from the family and live, by the kit's rules; the names' agreement with the Mac's, from golden names the session makes on the owner's Mac, is reported, and the owner accepts it as they accepted S29c's; every family file is held to the new identity |
+| S35a | Reader | Page links at 78, after S32a: a Contents line opens its division, roman pages and the unopened page's sentence; Source Explorer's roll note before 1906; Lookup's keyboard for printed numbers | `ReaderLinkParityTests` hold every page link in the three fixtures to the app's `PageLink`; Playwright goes from Contents to a Preface and an Index |
+| S35b | Services | Zotero sends that stop and finish, after S32b: sends as jobs on S20d's queue, their waits said, their progress kept per user in the user store (migration 11) and given back to the kit to finish | A stand-in that fails a later batch and loses an answer is finished with only the rest sent, on both stores |
+| S36a | Hardening | Remote backup, which needs no pin move: `FRUS_BACKUP_REMOTE`, an rclone remote that receives each day's backup, as SPEC's Configuration gives it, and the restore drill from a remote copy. Tested against MinIO, as the owner chose on 8 December; an install sends its backups away only when its admin names a remote | The Compose smoke test backs up to a MinIO container and restores from it |
+| S36b | Hardening | The 20-user load test and check 12: a harness of twenty readers searching, reading and writing at once, with the full corpus at index 78, on the owner's Mac in a container held to 4 CPUs and 8 GB, as the owner chose on 8 December, beside the Standalone install's corpus. Apple silicon's cores are faster than a typical 4-vCPU server's, and the report says so | Keyword search's p95 1.5 s or less, a warm render 300 ms or less and a facet section 3 s or less; no request fails under the twenty |
+| S36c | Hardening | The accessibility audit and check 11, after the feature rows: every screen by keyboard alone, axe over each with no serious violation, and Playwright's search, open, highlight, note, collect and export | Check 11 passes, and the audit's findings are fixed or filed |
+| S36d | Hardening | The note editor's two gaps (L19: leaving with unsaved work, and a new note's project) and #1902's two calls, which need no pin move | Each gap is closed and held by a test |
+| S37a | Pin | The pin move to `1.1-release`, once the app tags it: Copy-5, Copy-6m and the copy pass, the exports' pins and the held lines they move, and each figure's method in its file's metadata if the app's decision 633 lands | As S32a's, with golden files from S32a's export if the indexing path is unchanged, by the owner's choice (COORDINATION §5) |
+| S37b | Sign-off | Phase 5's sign-off: checks 11 and 12, the upgrade drill on the owner's installs, and the release's checks 2–5 on the owner's full export from 1.1 | The owner signs off, and publishes the web's `1.1-<build>.1` after the app's 1.1 reaches the App Store |
+
+#### How phase 5's sessions run beside each other
+
+Phase 4's arrangement stands (How phase 4's sessions run beside each other, above), with three sessions at once, as the owner chose on 8 December. What changes:
+
+1. **Five tracks.** Pin, Collections, Analysis, Reader and services, and Hardening. The pin moves go first, and the hardening rows that need no pin move, S36a and S36d, run beside S32a.
+2. **The Collections track runs in order.** Its rows share `copy.ts`, `collections.ts`, `CollectionSettings.tsx` and the Collections parity tests, so each starts once the one before it merges; S33g alone touches only the preview's route.
+3. **Migrations.** Migration 10 is S32b's and migration 11 S35b's. No other row is planned to need one.
+4. **The records.** Each row's log entry and done paragraph have their stubs. The shared records are written by the two pin moves and by each track's last row: S33f, S34f, S35b, S36c and S37b.
+5. **The web's own text** follows the app's voice guide, `.claude/rules/copy.md` at the pin, by reference, as the owner chose on 8 December, with the web's two exceptions: a server where the app says a device, and the product's own name. No row rewrites text it does not otherwise touch; each writes its new text, and the text it changes, by the guide. Text the web mirrors stays the app's word for word.
+
+**The waves,** the steady state, not a barrier:
+
+| Wave | Pin | Collections | Analysis | Reader and services | Hardening |
+| --- | --- | --- | --- | --- | --- |
+| 1 | S32a | | | | S36a, S36d |
+| 2 | S32b | | S34a | S35a | |
+| 3 | | S33a | S34b | S35b | |
+| 4 | | S33b | S34c | | S36b |
+| 5 | | S33c, S33g | S34d | | |
+| 6 | | S33d | S34e | | |
+| 7 | | S33e | S34f | | |
+| 8 | | S33f | | | S36c |
+| 9 | S37a, once the app tags `1.1-release` | | | | |
+| 10 | S37b | | | | |
+
+#### Where phase 5's rows stand
+
+S32a has not started.
+
+S32b has not started.
+
+S33a has not started.
+
+S33b has not started.
+
+S33c has not started.
+
+S33d has not started.
+
+S33e has not started.
+
+S33f has not started.
+
+S33g has not started.
+
+S34a has not started.
+
+S34b has not started.
+
+S34c has not started.
+
+S34d has not started.
+
+S34e has not started.
+
+S34f has not started.
+
+S35a has not started.
+
+S35b has not started.
+
+S36a has not started.
+
+S36b has not started.
+
+S36c has not started.
+
+S36d has not started.
+
+S37a has not started.
+
+S37b has not started.
+
+#### Open questions for phase 5
+
+Each had the plan's recommendation first. The owner answered all eight on 8 December (Answered on 8 December, for phase 5, below).
+
+1. **When the pin moves.** Now and again at `1.1-release` (recommended: the feature rows start this week, and the second move is copy alone); or once, at `1.1-release`, with the hardening rows first and every feature row after the freeze, re-taking the held lines once.
+2. **How much of 1.1 the web follows.** Everything in the table above, Series Maps last (recommended); everything but Series Maps; or Collections and working corpora only, the rest after phase 5.
+3. **The People, Places and Organizations lenses,** which need a tagger that recognizes names. After phase 5 (recommended); in phase 5, as a row of its own with its training text chosen as the tagger's was; or not at all.
+4. **Sessions at once.** Three (recommended), as phase 4; or four.
+5. **Check 12's host.** A container limited to 4 CPUs and 8 GB on the owner's Mac (recommended); a 4-vCPU Linux host the owner provides; or GitHub's 4-vCPU runner.
+6. **Remote backup.** Tested against MinIO in CI, and on the owner's install only if they choose a remote (recommended); or after phase 5.
+7. **Asks of the app's sessions.** File three (recommended): that Copy-6m assemble its strings in the kit as Copy-1b did; a host's own words for "on this device" in the kit's exports, after 1.1; and #1972's answer, that the web needs nothing from it for 1.1. Or only the first; or none.
+8. **The web's own text.** Follow the app's voice guide (`.claude/rules/copy.md`) by reference, with the web's exceptions, a server rather than a device and the product's name (recommended); or leave the web's own text as it is.
+
+Answered on 8 December, for phase 5, by the owner, in two rounds, each question with its options and their consequences:
+
+- **The pin moves twice,** now and again at `1.1-release`, as recommended: S32a this week, so that the feature rows start at once, and S37a for the copy alone. From S32a's merge until the app's 1.1 reaches the App Store, `edge` refuses FRUS Explorer 1.0's exports, which `:1.0-1861` still reads.
+- **All of 1.1, Series Maps last,** as recommended: the Collections track's seven rows, the analysis track's with Series Maps' Timeline and Cross-References at its end, the reader's page links and Zotero's sends.
+- **The names lenses in phase 5, as a row of their own,** where the plan had left them for after it: S34f, after S34e on the analysis track, in wave 7, before S36c's audit. It adds a step for the owner, who accepts the names' agreement with the Mac's as they accepted the tagger's (Owner checkpoints). The TEI's own markup cannot be the lens, since in the three fixture volumes it marks one organization, and places mostly in datelines.
+- **Three sessions at once,** as recommended, so the waves stand at ten.
+- **Check 12 on the owner's Mac,** as recommended: a container held to 4 CPUs and 8 GB, beside the Standalone install's corpus (S36b), its report saying that the Mac's cores flatter a 4-vCPU server's.
+- **Remote backup tested against MinIO,** as recommended, and used on an install only when its admin names a remote (S36a).
+- **The three asks of the app's sessions,** as recommended, filed by the planning session the same day: [FRUS-Explorer#2196](https://github.com/joshbotts/FRUS-Explorer/issues/2196), that Copy-6m build the strings it rewords in the kit, as Copy-1b did, which helps only if it is decided before Copy-6m starts, held until 9 December; [#2197](https://github.com/joshbotts/FRUS-Explorer/issues/2197), after 1.1, a host's place in the kit's device sentences, as a server's wording keyed beside the device's; and a comment on [#1972](https://github.com/joshbotts/FRUS-Explorer/issues/1972), that the web needs nothing from it, since S34f teaches the web's tagger names.
+- **The app's voice guide for the web's own text,** by reference, with the web's two exceptions, as recommended (How phase 5's sessions run beside each other, rule 5).
+
+The plan settles these by the assessments' recommendations unless the owner says otherwise: #2188's titles and Copy-1b's builders go into S32a; the semantic map figure's plate stays off until the figures carry their method; Selected passages waits for S33d; Gotenberg stays on version 8, whose flag names the tags and outline need; the paper size is kept per browser; a collection's exports print no word cloud, and Show Parts is the Mac's; Zotero sends become jobs; the map keeps its name until S34d; the map's line for a set says nothing of unindexed volumes until the kit has a host's words; the series maps' generator is not compiled; and `frus-parity compare-order` retires, since the index now stores each document's place.
+
 ## Docker Compose install
 
 Phase 1 ships as one image and one Compose file. Everything the server keeps lives in a named volume at `/data`, and a folder of TEI volumes is mounted read-only. Session 5 built both; the repository's `compose.yaml` is the working version of the sketch below. It adds hardening and settings, and puts Gotenberg behind a `pdf` profile, off by default.
@@ -840,7 +1014,7 @@ These are us-east-1 list prices from memory; AWS pricing pages were unreachable 
 
 ## Owner checkpoints
 
-Sixty-six steps need the owner, because a cloud session has no Mac and no Xcode, and sessions never publish; twelve are phase 2's, twenty-five phase 3's and thirteen phase 4's, the owner having dropped one of phase 4's on 23 November. Sessions keep working on the other track while each one waits.
+Seventy-three steps need the owner, because a cloud session has no Mac and no Xcode, and sessions never publish; twelve are phase 2's, twenty-five phase 3's, thirteen phase 4's, the owner having dropped one of phase 4's on 23 November, and seven phase 5's. Sessions keep working on the other track while each one waits.
 
 | Checkpoint | When | What the owner does | Status |
 | --- | --- | --- | --- |
@@ -899,6 +1073,13 @@ Sixty-six steps need the owner, because a cloud session has no Mac and no Xcode,
 | Every vector and the model | Before S31 | Run your Standalone install on an image from after S26c's and S27b's merges, which holds every vector, 162 MB, and the search model, 310 MB, with the encoder on, by your answers of 23 November: there is nothing to download or set | Done 26 November: S31 moved the Standalone install to `main`'s build after S30d, `sha-cde2b70`, on the owner's word, with `main`'s Compose file and the pdf profile, the `.env` and Compose file it replaced kept beside them: ready a second after it started, nothing indexed again, the model verified at the bundled index's digest and 553 of 553 shards checked |
 | A web visit in the Mac | After S30d | Import a JSON export that holds a plan made on the web into the Mac app, and find its targets, tiers, notes and packet as the web showed them | Dropped 23 November, on the owner's word: tests suffice (S30d) |
 | Phase 4 sign-off | After S31 | Search by meaning, read the map and draw a live cloud on your install, and confirm check 9 | Done 26 November, on check 9 at full scale over the Standalone install (S31): the owner, asked first to search by meaning, read the map and draw a live cloud there, signed off, "phase 4 looks good. i sign off." |
+| Settings, phase 5 | Before wave 1 | Answer phase 5's eight open questions (Phase 5, Open questions for phase 5): when the pin moves, how much of 1.1 the web follows, the names lenses, sessions at once, check 12's host, remote backup, the asks of the app's sessions and the web's own text | Done 8 December: two pin moves; all of 1.1, Series Maps last; the names lenses in phase 5, as S34f, where the plan had left them for after it; three at once; check 12 on the owner's Mac; remote backup tested against MinIO; the three asks; the app's voice guide for the web's own text |
+| Three-volume export at 78 | For S32a | On the Mac account that keeps the three fixture volumes, build the app at S32a's pin (TestFlight's `build-57` is at index 77), choose Erase Everything…, download the three volumes and export the research database; then let S32a's session run `scripts/make-golden`, which also fetches the model and the 553 shards into its cache | To do |
+| The upgrade drill | After S32b | Move your Standalone install to an image from after S32b and let it index every volume again at 78, then import an export from 1.1 at 78 on an Import install; your accounts, notes and collections are kept through both | To do |
+| Check 12's host | Before S36b | Let S36b's session run the load test on your Mac, as you chose on 8 December, in a container held to 4 CPUs and 8 GB beside your Standalone install's corpus at 78, approving its commands | To do |
+| The names' agreement | After S34f's golden names | Read how far the web's names agree with the Mac's over the three fixture volumes, from golden names S34f's session makes on your Mac, and accept them or send the row back, as you accepted the tagger's on 24 November | To do |
+| A full export from 1.1 | For S37b | Your full export from the app's 1.1 at index 78, made without the writing, for the release's checks 2–5 | To do |
+| Phase 5 sign-off | After S37b | Use your installs at 1.1, confirm checks 11 and 12, and publish the web's `1.1-<build>.1` once the app's 1.1 is on the App Store | To do |
 
 The Mac checks are cheap on purpose: an upstream pull request for this project changes nothing on Apple platforms, and the check proves it. S1's changes were all `#if canImport` guards, so the Apple build compiled exactly what it compiled before. S3's also moves files into `FRUSCoreKit/` and declarations out of Apple-only files, keeping every old name, so Mac check 2 adds a symbol diff, which must show only the names the pull request expects. S6's move the indexer and search the same way, so Mac check 3 takes Mac check 2's form, once for each of S6's two pull requests. S13b's is the first to change how the app's code runs rather than where it sits: the exact-word filter reads bytes, with the same answers, so Mac check 8's symbol diff shows the names it adds, and the results it must keep are the ones the pull request measured over the full corpus. Phase 2 has two firsts of its own: S16a's is the first to change what the app writes for its users, so Mac check 10 exports and decodes again, and S18b's the first to change how one of the app's own features is put together, so Mac check 14 runs the collection UI suites too. Phase 4's are dearer than phase 3's, which mostly moved files unchanged: S26a, S27a, S28a and S30b put code bound to `AppState`, a view or SwiftData behind a host's values, and S29a changes the walk every word cloud is counted by, so Mac checks 35, 36 and 38 to 41 run the features as well as the suites.
 
@@ -941,6 +1122,12 @@ The largest risk was session 6, done on 5 October. The indexer was one 12,724-li
 | Seven upstream pull requests that refactor | Phase 3's ten mostly moved Foundation-only files unchanged; S26a, S27a, S28a and S30b put code bound to `AppState`, a 3,492-line view or SwiftData behind values, and S29a changes the tokenizer's walk | Two batches, each with the suites that pin the behaviour moved into the kits' counts; Mac checks that run the features; and `WordCloudMultiLensParityTests` and `WordCloudPrintedFormParityTests`, which the app's guide says make a change to the walk safe |
 | Counts and searches on a shared server | A live cloud of the corpus is minutes of one core, and the encoder serves one query at a time | Long counts are jobs, one at a time, kept by scope and settings; the encoder's queries queue behind one child, at 40 to 90 ms each on this plan's host; `FRUS_ENCODER` is on by default, by the owner's answer of 23 November, and an admin turns it off on a server it would crowd |
 | The usage limit | Phase 4's planning session met the owner's five-hour limit with six surveys running at once, and three of them stopped | The waves never ask for more than three sessions, by the owner's answer of 23 November; a session reads its row and its group's prep notes, not the app again; the surveys' findings are in `docs/prep/README.md` with file and line |
+| The app moves again before 1.1 | Copy-5, Copy-6m and the copy pass land after S32a, and move held lines and the exports the web pins; Copy-6m, if it lands in 1.1, may reword up to about 837 mirrored pieces | S37a re-takes them once, at `1.1-release`, where each moved line fails its parity test by name; the first of phase 5's three asks would have Copy-6m build its strings in the kit, which the web compiles |
+| `edge` ahead of the App Store | From S32a the image serves index 78, and from S32b it writes format 8, which FRUS Explorer 1.0 refuses; an Import server on `edge` refuses 1.0's exports until 1.1 reaches the App Store | Releases stay at `:1.0-1861` until S37b; INSTALL says which tag reads which build's exports; the owner's installs move by the upgrade drill |
+| 1.1's date | The app's plan of record puts the submission at about 18 to 22 December, and a release can slip, or a correction reopen the freeze | Only S37a and S37b wait on the tag; every other row stands on S32a's pin, and S37a moves to the tag whenever it comes |
+| Every volume indexed again | Each Standalone server indexes all 553 volumes again at its first start on S32a's image, and Import refuses an export below 78 | INSTALL's upgrade section says so before the image ships; the upgrade drill on the owner's installs, after a backup, before the sign-off |
+| A names model that is not Apple's | The web's People, Places and Organizations will differ from the Mac's for the same scope, and a poor model would draw clouds of the wrong names | The names' agreement with the Mac's golden names is reported, and the owner accepts it before S34f merges, as with S29c's tagger; the TEI's marked persons check People |
+| A load test on a Mac | Apple silicon's cores are faster than a typical 4-vCPU server's, so check 12 on the owner's Mac flatters a server | The container is held to 4 CPUs and 8 GB, the report says so, and the harness is committed, so a Linux host can run it again |
 
 Open questions for the owner:
 
