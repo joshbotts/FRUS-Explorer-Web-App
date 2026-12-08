@@ -74,7 +74,10 @@ enum ZoteroRoutes {
                 return try await CollectionExportRoutes.resolveDocuments(collection, smartRefs: refs, research: research, served: served,
                                                                          resources: resources, parses: parses)
             }
-            let items = documents.sorted { $0.sortOrder < $1.sortOrder }.compactMap(\.zoteroItem)
+            // The records the RIS file prints, under the options it is written with: each document's research notes go
+            // only where they print (`ZoteroCollectionExporter.records(for:options:)`, FRUS-Explorer#2029).
+            let items = ZoteroCollectionExporter.records(for: documents.map { .document($0) },
+                                                         options: CollectionExportFormat.zoteroJSON.exportOptions(for: collection))
             guard !items.isEmpty else {
                 throw APIProblem(.conflict, code: "NOTHING_TO_EXPORT", detail: "This collection has no documents to send.")
             }

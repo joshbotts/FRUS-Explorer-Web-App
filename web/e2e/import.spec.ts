@@ -184,7 +184,8 @@ test('imports the kit’s export of every type, imports it again and keeps it, t
   await collections.getByRole('link', { name: 'Briefing book', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Briefing book');
   const contents = page.getByRole('list', { name: 'Contents' });
-  await expect(contents.getByRole('group', { name: 'Document d3' })).toBeVisible();
+  // The document's row is named by the author's title, as the app's is since FRUS-Explorer#2038.
+  await expect(contents.getByRole('group', { name: "Document The planners' memorandum" })).toBeVisible();
   await expect(contents.getByRole('textbox', { name: 'Section heading' })).toHaveValue('Planning');
   await expect(contents.locator('.prose-text')).toHaveText('A bold note.');
   await expect(contents.getByRole('group', { name: 'Excerpt from d3: Kept verbatim' })).toBeVisible();

@@ -304,7 +304,7 @@ function BrowseTab({ row }: { row: Row }) {
           {listed.map((item) => (
             <li key={item.volumeId}>
               <button type="button" data-volume={item.volumeId} onClick={() => setVolumeId(item.volumeId)}>
-                {item.title}
+                {item.displayTitle}
               </button>
               <span className="meta"> {item.volumeId}</span>
             </li>

@@ -19,3 +19,11 @@ What the engine does now:
    - `CitationLookupAPIParityTests` follows the kit.
    - Re-run `frus-parity check-citations` over the full corpus. The 8 of 1,659 documents not found first by their own citation at S25b should be 0: each is a printed number this change reads (1190b, 935a, 663a, the supplement's two, and the appendices C, G and A).
    - Record it in SPEC's check 7 paragraph and the session's DEVLOG entry.
+
+## Taken
+
+By S32a's pin move, at index version 78 (the log's entry, Session 32a, which stands for any follow-up entry the steps name), steps 1 and 2, and step 3 but its run:
+- The server is unchanged, as step 2 found.
+- The browser's Document field takes the full keyboard, as the app's field has since this change (`.numbersAndPunctuation`), and keeps `inputMode="numeric"` for the page (`web/src/lookup/LookupScreen.tsx`): the keyboard PLAN's S35a names.
+- `CitationLookupAPIParityTests` and `CitationCheckTests` follow the kit, every fixture volume found first by its own citation, none excused (#2175).
+- Check 7's run over the full corpus is still to come (COORDINATION §5).

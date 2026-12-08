@@ -17,7 +17,7 @@
 //   frus-parity import-check <export.json> [--keep <dir>]
 //   frus-parity export-check <export.json> [--out <export.json>]
 //   frus-parity check-highlights <export.json> --tei <dir> [--samples <out.json>] [--repo <root>]
-//   frus-parity check-source-explorer --api <url> [<volume>...] [--tei <dir>] [--resources <dir>] [--undated <n>] [--app-questions] [--parallel <n>] [--out <report.json>] [--repo <root>]
+//   frus-parity check-source-explorer --api <url> [<volume>...] [--tei <dir>] [--resources <dir>] [--parallel <n>] [--out <report.json>] [--repo <root>]
 //   frus-parity apply-corrections <db> --corrections <file.json> [--resources <dir>] [--repo <root>]
 //   frus-parity check-citations --api <url> --index <db> [--per-volume <n>] [--resources <dir>] [--out <report.json>] [--repo <root>]
 //   frus-parity embed --api <url> [--fixture <json>] [--shards <dir>] [--out <report.json>] [--repo <root>]
@@ -55,7 +55,7 @@ let usage = """
            frus-parity import-check <export.json> [--keep <dir>]
            frus-parity export-check <export.json> [--out <export.json>]
            frus-parity check-highlights <export.json> --tei <dir> [--samples <out.json>] [--repo <root>]
-           frus-parity check-source-explorer --api <url> [<volume>...] [--tei <dir>] [--resources <dir>] [--undated <n>] [--app-questions] [--parallel <n>] [--out <report.json>] [--repo <root>]
+           frus-parity check-source-explorer --api <url> [<volume>...] [--tei <dir>] [--resources <dir>] [--parallel <n>] [--out <report.json>] [--repo <root>]
            frus-parity apply-corrections <db> --corrections <file.json> [--resources <dir>] [--repo <root>]
            frus-parity check-citations --api <url> --index <db> [--per-volume <n>] [--resources <dir>] [--out <report.json>] [--repo <root>]
            frus-parity embed --api <url> [--fixture <json>] [--shards <dir>] [--out <report.json>] [--repo <root>]
@@ -643,11 +643,9 @@ struct SourceExplorerReport: Encodable {
 /// Check 8 against a running server (PLAN's S22d): every source note of the volumes named, or of the three
 /// fixture volumes, read from their TEI as the Source Explorer export generator reads it, resolved through the
 /// server's API, and each record held to the generator's over the bundled files in --resources, the pinned
-/// commit's by default (`SourceExplorerCheck`), or to its record for the year both of the app's views read where the
-/// export reads another, or with the kit's reading of a Decimal File-form number where the export's core reads a case,
-/// each such record counted and listed as the app's question (S25b), only with `--app-questions`: without it, such a
-/// record fails the check, as over the fixtures, which hold none. The server must index the same volumes and read the
-/// same files. `--parallel` asks that many answers at once; `--out` writes every finding.
+/// commit's by default (`SourceExplorerCheck`), with the API's year held first to the export's, the one rule both of
+/// the app's views read since FRUS-Explorer#2025. The server must index the same volumes and read the same files.
+/// `--parallel` asks that many answers at once; `--out` writes every finding.
 func checkSourceExplorer(_ arguments: Arguments) async throws {
     guard let api = arguments.options["--api"], let base = URL(string: api) else {
         throw UsageError("check-source-explorer takes --api <url>")
@@ -658,11 +656,6 @@ func checkSourceExplorer(_ arguments: Arguments) async throws {
         ?? layout.upstream.appendingPathComponent(ParityIndex.resourcesPath)
     let volumes = arguments.positional.isEmpty ? ParityFixtures.volumes : arguments.positional
     guard Set(volumes).count == volumes.count else { throw UsageError("a volume is named twice") }
-    // How many records the export alone may date, their datelines giving no year: pinned when named.
-    let undated = try arguments.options["--undated"].map { value -> Int in
-        guard let count = Int(value), count >= 0 else { throw UsageError("--undated takes a count") }
-        return count
-    }
     // How many answers to ask for at once, for the full corpus's quarter of a million notes (S25b).
     let parallel = try arguments.options["--parallel"].map { value -> Int in
         guard let count = Int(value), (1...32).contains(count) else { throw UsageError("--parallel takes 1 to 32") }
@@ -679,23 +672,9 @@ func checkSourceExplorer(_ arguments: Arguments) async throws {
         guard done - reported >= 10_000 || done == notes.count - sofar.withoutId else { return }
         reported = done
         let seconds = (clock.now - started).components.seconds
-        FileHandle.standardError.write(Data("check 8: \(done) asked in \(seconds) s, \(sofar.differences.count) differ, \(sofar.yearDisagreements.count) for the views' year\n".utf8))
+        FileHandle.standardError.write(Data("check 8: \(done) asked in \(seconds) s, \(sofar.differences.count) differ\n".utf8))
     }) { path in try await get(path) }
-    // Without --app-questions a record the export reads otherwise than the app's views fails the check, as over the
-    // fixtures, which hold none: the rules that hold such records are the full corpus's (S25b).
-    var verdict = result.summary(volumes: volumes.count)
-    var failed = !result.passes
-    if result.passes, !arguments.flags.contains("--app-questions"), !result.yearDisagreements.isEmpty || !result.decimalFormFiles.isEmpty {
-        verdict = "check 8 fails: \(result.yearDisagreements.count) records for the year the app's views read where the export reads another, "
-            + "and \(result.decimalFormFiles.count) for a Decimal File-form number the export's core reads as a case, which only "
-            + "--app-questions holds: " + (result.yearDisagreements.map(\.key) + result.decimalFormFiles).prefix(20).joined(separator: ", ")
-        failed = true
-    }
-    if !failed, let undated, result.undatedByDateline.count != undated {
-        verdict = "check 8 fails: \(result.undatedByDateline.count) records dated by the export alone, not \(undated): "
-            + result.undatedByDateline.joined(separator: ", ")
-        failed = true
-    }
+    let verdict = result.summary(volumes: volumes.count)
     // Every finding, for the record, under the verdict the run gives: the full corpus's differ by the thousand where a rule
     // is wrong.
     if let out = arguments.options["--out"] {
@@ -706,14 +685,7 @@ func checkSourceExplorer(_ arguments: Arguments) async throws {
         print("wrote \(out)")
     }
     for difference in result.differences.prefix(50) { print("differs  \(difference)") }
-    for question in result.exportYearQuestions.prefix(50) {
-        print("app question  \(question.key): \(question.kind.rawValue), the views' year \(question.viewsYear.map(String.init) ?? "none"), "
-              + "the export's \(question.exportYear.map(String.init) ?? "none"), which resolves \(question.resolvesOtherwise.joined(separator: ", ")) otherwise")
-    }
-    for key in result.decimalFormFiles.prefix(20) {
-        print("app question  \(key): a 1906–1910 file number in the Decimal File's form, which the export's core reads as a Numerical File case")
-    }
-    if failed { fail(verdict) }
+    if !result.passes { fail(verdict) }
     print(verdict)
 }
 
@@ -984,7 +956,7 @@ do {
     case "check-highlights":
         try await checkHighlights(Arguments(arguments.dropFirst(), options: ["--tei", "--samples", "--repo"]))
     case "check-source-explorer":
-        try await checkSourceExplorer(Arguments(arguments.dropFirst(), flags: ["--app-questions"], options: ["--api", "--tei", "--resources", "--undated", "--parallel", "--out", "--repo"]))
+        try await checkSourceExplorer(Arguments(arguments.dropFirst(), options: ["--api", "--tei", "--resources", "--parallel", "--out", "--repo"]))
     case "apply-corrections":
         try await applyCorrections(Arguments(arguments.dropFirst(), options: ["--corrections", "--resources", "--repo"]))
     case "check-citations":

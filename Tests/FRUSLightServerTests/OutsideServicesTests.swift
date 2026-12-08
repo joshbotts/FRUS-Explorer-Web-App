@@ -335,7 +335,8 @@ private func body(_ response: TestResponse) -> String { String(buffer: response.
         #expect(ZoteroAPIError.missingCredentials.errorDescription == "Connect a Zotero account in Settings first.")
         #expect(ZoteroRoutes.problem(.missingCredentials).detail == "Connect a Zotero account in Settings ▸ Keys first.")
         // The rest name no place, and pass unchanged.
-        for error in [ZoteroAPIError.invalidKey, .insufficientPermissions, .network("x"), .http(500), .decoding, .rateLimited(retryAfter: 1)] {
+        for error in [ZoteroAPIError.invalidKey, .insufficientPermissions, .network("x"), .http(500), .decoding, .rateLimited(retryAfter: 1),
+                      .unavailable(retryAfter: 1)] {
             #expect(ZoteroRoutes.problem(error).detail == error.errorDescription)
         }
         for error in [NARACatalogError.rateLimited, .decodingError, .unexpectedResponse(statusCode: 502), .networkError(underlying: URLError(.timedOut))] {

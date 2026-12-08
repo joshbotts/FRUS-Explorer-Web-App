@@ -184,6 +184,52 @@ import Testing
         }
     }
 
+    /// What a file brings that a later row prints (PLAN's S32a) is stored as the file has it, and printed as before the
+    /// pin: a block of the four S33b prints not at all, as a build that does not know a block's type prints it, and
+    /// Selected passages, S33d's, as Full, as a build before L46 reads a depth it does not know.
+    @Test func whatALaterRowPrintsIsStoredAndPrintedAsBefore() async throws {
+        let fixture = try await UserDataFixture(volumes: [Self.volume])
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let berlin = try await CollectionTests.made(owner, "Berlin")
+            let path = "\(Self.base)/\(berlin.id)"
+            _ = try await CollectionTests.edit(owner, "\(path)/documents", try CollectionTests.documents(["d1"]))
+            _ = try await CollectionTests.edit(owner, "\(path)/blocks", #"{"generatedBlockType": "bibliography"}"#)
+            let whole = String(buffer: try await owner.get("\(path)/preview").body)
+
+            var file = try Self.file(try await Self.native(owner, berlin.id))
+            #expect(file.entries.map(\.kind) == ["document", "generated"])
+            file.entries[0].bodyDepthOverride = "selectedPassages"
+            for type in ["documentsCited", "noteOnTheText"] {
+                var block = file.entries[1]
+                block.generatedBlockType = type
+                file.entries.append(block)
+            }
+            let response = try await Self.importing(owner, try NativeCollectionSerializer.encode(file))
+            #expect(response.status == .created, "\(String(buffer: response.body))")
+            let imported = try decode(CollectionDetail.self, response)
+            #expect(imported.entries.map { $0.generatedBlockType ?? $0.kind } == ["document", "bibliography", "documentsCited", "noteOnTheText"])
+            #expect(imported.entries[0].bodyDepthOverride == "selectedPassages", "stored as the file has it")
+
+            let document = "<section id=\"doc-\(Self.volume)-d1\""
+            func section(_ page: String) -> Substring? {
+                guard let start = page.range(of: document),
+                      let end = page.range(of: "</section>", range: start.upperBound..<page.endIndex) else { return nil }
+                return page[start.lowerBound..<end.upperBound]
+            }
+            let held = String(buffer: try await owner.get("\(Self.base)/\(imported.id)/preview").body)
+            #expect(held.contains("generated-bibliography") && !held.contains("generated-documentsCited"))
+            #expect(!held.contains("generated-noteOnTheText"))
+            let printed = try #require(section(held))
+            #expect(printed == section(whole) && printed.contains("Allow me to congratulate you"), "Selected passages print as Full")
+            let exported = String(buffer: try await CollectionExportTests.export(owner, imported.id, "html").body)
+            let wholeExport = String(buffer: try await CollectionExportTests.export(owner, berlin.id, "html").body)
+            #expect(exported.contains("generated-bibliography") && !exported.contains("generated-documentsCited"))
+            #expect(section(exported) != nil && section(exported) == section(wholeExport), "and so in an export")
+        }
+    }
+
     /// A smart collection, linked to a saved search from Collection settings, takes its saved search's
     /// results: in the preview, capped, with no volume named as missing; counted for its bar; in each
     /// export, whose history counts them; and a snapshot freezes them as a collection of their documents,

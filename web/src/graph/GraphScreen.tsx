@@ -391,8 +391,9 @@ function drawnGraph(graph: DocumentGraph, size: { width: number; height: number 
     });
     return { nodes, edges: timeline.edges ?? graph.edges, positions: timeline.positions };
   }
-  // The three columns place the central document and its direct references alone, as the app's do: what a layout
-  // leaves unplaced is not drawn, so the keyboard does not reach it.
+  // The three columns place the central document and its direct references alone, as the app's do, and a graph with
+  // a node further out or an archival node takes the force layout (FRUS-Explorer#2182): what a layout leaves unplaced
+  // is not drawn, so the keyboard does not reach it.
   const positions = networkLayout(graph.nodes, graph.edges, graph.centralKey, size.width, size.height);
   return { nodes: graph.nodes.filter((node) => positions[node.id] !== undefined), edges: graph.edges, positions };
 }

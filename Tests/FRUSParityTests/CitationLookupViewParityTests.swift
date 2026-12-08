@@ -129,7 +129,8 @@ import Testing
         }
 
         NoteViewParityTests.expect(view, holds: [
-            "if let entry = match.volumeManifestEntry { // Manifest-only result Text(entry.title)",
+            // The volume as its citation names it since L119 (FRUS-Explorer#2188), which the server sends as `displayTitle`.
+            "if let entry = match.volumeManifestEntry { // Manifest-only result Text(entry.displayTitle)",
             "Text(entry.volumeId) .font(.caption)",
             "} else { Text(match.documentId) .font(.headline) Text(match.volumeId)",
             "if let note = match.correctionNote {",
@@ -160,13 +161,16 @@ import Testing
         ], file: "lookupRules.ts")
         NoteViewParityTests.expect(try sources.web("lookup/LookupScreen.tsx"), holds: [
             "const modes: CitationLookupMode[] = ['paste', 'structured', 'batch'];",
-            "const title = entry ? plainTitle(entry.title) : match.documentId;",
+            "const title = entry ? plainTitle(match.displayTitle ?? entry.title) : match.documentId;",
             "const volumeId = entry?.volumeId ?? match.volumeId;",
             "{match.correctionNote && <p className=\"match-note\">{match.correctionNote}</p>}",
             "<span className=\"batch-marker\">{row.marker ?? row.index}</span>",
             "{form.mode !== 'batch' && <ParsedFields fields={shownFields(form)} />}",
         ], file: "LookupScreen.tsx")
         #expect(try sources.web("lookup/lookupState.ts").contains("needsWorkFirst: true };"))
+        NoteViewParityTests.expect(try SearchSetParityTests.server("Sources/FRUSLightAPI/CitationLookup.swift"), holds: [
+            "displayTitle = match.volumeManifestEntry?.displayTitle",
+        ], file: "CitationLookup.swift")
 
         // The kit's order of the modes, and the rule that Batch alone shows no Parsed Fields.
         let models = NoteViewParityTests.flattened(try String(contentsOf: Self.kit("Citation/CitationModels.swift"), encoding: .utf8))

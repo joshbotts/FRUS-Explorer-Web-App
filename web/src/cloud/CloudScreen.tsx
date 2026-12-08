@@ -1,5 +1,5 @@
 // The Word Cloud (PLAN's S24i, S29e), at /cloud: the app's `WordCloudView` in Frequency mode. Its scope bar is the app's
-// (`WordCloudScopeBar`): Entire Corpus, each subseries, each volume under its subseries, the reader's collections, tags,
+// (`WordCloudScopeBar`): All Indexed Volumes, each subseries, each volume under its subseries, the reader's collections, tags,
 // saved searches and volume scopes, By Subject and Date Range, with a document's own scope from the reader's rail; its
 // lens bar the app's nine lenses, the entity lenses saying, in the server's words, why its tagger draws none of them.
 // Since S29e the server counts every scope live from the served index's text, under the reader's own settings, and
@@ -333,7 +333,7 @@ interface ReaderRecords {
 }
 
 /**
- * The scope bar (`WordCloudScopeBar`): Entire Corpus, each subseries, each volume under its subseries, the reader's
+ * The scope bar (`WordCloudScopeBar`): All Indexed Volumes, each subseries, each volume under its subseries, the reader's
  * collections, tags, saved searches and volume scopes, By Subject's sub-categories under their categories, and Date Range,
  * whose two days follow it, as the app's two date pickers do.
  */

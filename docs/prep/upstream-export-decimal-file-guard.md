@@ -11,3 +11,10 @@ Measured on the regenerated export (a control of the unchanged generator at `bbe
    - Keep the rule as a tripwire that fails if one comes back, or remove it.
    - Record the count either way.
 3. **Records:** SPEC's check 8 paragraph says the generator now agrees. A DEVLOG follow-up entry goes above Session 25b's.
+
+## Taken
+
+By S32a's pin move, at index version 78 (the log's entry, Session 32a, which stands for any follow-up entry the steps name), steps 1 and 3, and step 2 but its run:
+- Check 8's third rule is gone, with S25b's two year rules, and not kept as a tripwire: the check holds every record to the generator's, so a case the export's core read where the kit reads none would be a difference (SPEC, Check 8 through the API).
+- `SourceExplorerNumericalFileTests` holds the route's answer for a 1906–1910 file number in the Decimal File's form (`723.2515/110`) to the generator's record: no rolls, and the Numerical File's coverage gap.
+- The full corpus's run, which should find no such record, is still to come (COORDINATION §5, what S32a's move leaves).

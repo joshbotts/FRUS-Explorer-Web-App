@@ -14,3 +14,7 @@ Measured over the 301,070 datelines a full v76 index stores (a harness over a fu
    - Of S25b's 156 records of kind `anotherYear`, the 27 the rule misread should now read the right year; record how many remain.
    - Eleven records whose dateline and attribute agreed on a slip now read the editors' year in both the views and the export, so neither side reports them; their `document_dates` year is still the slip's, which Search and Chronology read.
    - Record the counts in SPEC's check 8 paragraph and in a DEVLOG entry above Session 25b's.
+
+## Taken
+
+By S32a's pin move, at index version 78 (the log's entry, Session 32a, which stands for any follow-up entry the steps name), steps 1 and 2: nothing in the server changes. `KitViewsYear`, check 8's reading of the views' year, is gone with the year rules, since the export and both views read one year (#1976), and so is `--app-questions`. Step 3's full-corpus run is still to come (COORDINATION §5): it runs without the flag, and a record whose year the server reads otherwise is a difference.

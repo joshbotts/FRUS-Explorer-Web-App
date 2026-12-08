@@ -15,11 +15,14 @@ export const d1Text = 'Allow me to congratulate you on the occasion of your elec
 
 /**
  * frus1961-63v06 d1 in Chicago style, as the kit's formatter writes it from the manifest's entry
- * for the volume. A pin move that changes the entry or the formatter changes this, as it would a
- * golden file; Tests/FRUSLightServerTests/CitationAndWebClientTests.swift holds the same text.
+ * for the volume and the synthetic export's row: since FRUS-Explorer#2053, the note the Chicago
+ * Manual of Style gives, which opens with the document's heading. A pin move that changes the entry
+ * or the formatter changes this, as it would a golden file;
+ * Tests/FRUSLightServerTests/CitationAndWebClientTests.swift holds the same note cited with no
+ * index, which begins at the volume.
  */
 export const d1Chicago =
-  'Foreign Relations of the United States, 1961–1963, Volume VI, Kennedy-Khrushchev Exchanges, edited by Charles S. Sampson (Washington, D.C.: Government Printing Office, 1996), Document 1.';
+  'Telegram From the Embassy in the Soviet Union, in Foreign Relations of the United States, 1961–1963, ed. Glenn W. LaFantasie, vol. 6, Kennedy-Khrushchev Exchanges, ed. Charles S. Sampson (Government Printing Office, 1996), doc. 1.';
 
 /**
  * frus1961-63v06 d1's BibTeX and RIS records, as the kit's exporters write them for the synthetic

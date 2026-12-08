@@ -48,14 +48,12 @@ struct CollectionResearch: Sendable {
     /// and whose searches its method appendix lists: none in Global Context, or for an id that names
     /// no project, as the app's `activeProject` is none then.
     var activeProject: ProjectExport?
-    /// The user's summary prompts, which Summary only's must be one of, as the app fetches its prompt.
-    var promptIds: Set<UUID>
 
     static func read(for user: String, in store: any UserDataStore) throws -> CollectionResearch {
-        let (notes, rows, active, prompts) = try (
+        let (notes, rows, active) = try (
             store.notes(for: user),
             store.researchRows(for: user, tables: ["highlights", "summaries", "tags", "tag_assignments", "projects"]),
-            store.activeProjectId(of: user), store.prompts(for: user))
+            store.activeProjectId(of: user))
         do {
             var research = CollectionResearch(
                 notes: notes.compactMap { note in
@@ -71,8 +69,7 @@ struct CollectionResearch: Sendable {
                 assignments: try ResearchExport.records(rows, "tag_assignments", ResearchExport.assignment),
                 activeProject: try active.flatMap { id in
                     try ResearchExport.records(rows, "projects", ResearchExport.project).first { $0.id.uuidString == UserSearchText.uuidString(id) }
-                },
-                promptIds: Set(prompts.keys.compactMap(UUID.init(uuidString:))))
+                })
             for highlight in try ResearchExport.records(rows, "highlights", ResearchExport.highlight) {
                 research.highlights["\(highlight.volumeId)/\(highlight.documentId)", default: []].append(highlight)
             }
@@ -181,24 +178,24 @@ struct CollectionContentSource: CollectionContentDataSource {
     /// Nothing to fetch: a figure the folder lacks prints its placeholder.
     func fetchAbsentFigureImages(_ images: [FigureImageName]) async {}
 
-    /// The summaries the app's `resolveSummaries` takes, those stored, where it can write the rest: the
-    /// prompt must still be the user's, as the app fetches it first, failing the export as the app's
-    /// does (`ExportError.renderingFailed`); and each document must have one stored under it, since this
-    /// server writes none, the documents with none refused together (`SummariesNotStored`) with the
-    /// app's reason, where the app would generate them with Apple Intelligence. Without it the app
-    /// refuses every Summary only export, stored summaries and all. Each answer is the summary's record,
-    /// whose format the document prints, a structured summary as its fields, as the kit asks since #1824.
+    /// The summaries the app's `resolveSummaries` takes: each document once, its summary stored under the
+    /// prompt read first, which prints on any device since FRUS-Explorer#2049 (L35); and, since this server
+    /// writes none, the documents with none refused together (`SummariesNotStored`) with the app's reason,
+    /// where the app would write them with Apple Intelligence, which it asks for, and the prompt's record,
+    /// only then. Each answer is the summary's record, whose format the document prints, a structured
+    /// summary as its fields, as the kit asks since #1824.
     func generateSummaries(for documents: [CollectionExportDocument], promptId: UUID,
                            bodyTexts: [String: String]) async throws -> [String: GeneratedSummaryExport] {
-        guard research.promptIds.contains(promptId) else { throw ExportError.renderingFailed }
         var result: [String: GeneratedSummaryExport] = [:]
         var missing: [CollectionExportDocument] = []
+        var seen = Set<String>()
         for document in documents {
             let key = "\(document.volumeId)/\(document.documentId)"
+            guard seen.insert(key).inserted else { continue }
             if let stored = summary(volumeId: document.volumeId, documentId: document.documentId, promptId: promptId),
                !stored.responseText.isEmpty {
                 result[key] = stored
-            } else if !missing.contains(where: { $0.volumeId == document.volumeId && $0.documentId == document.documentId }) {
+            } else {
                 missing.append(document)
             }
         }

@@ -288,6 +288,13 @@ import Testing
             #expect(bibliography.collection.entries.map(\.sortOrder) == Array(0..<bibliography.collection.entries.count))
             let unknown = try await owner.send(.post, "\(path)/blocks", #"{"generatedBlockType": "index"}"#)
             #expect(unknown.status == .badRequest && problemCode(unknown) == "INVALID_FIELD")
+            // The pin's other four blocks are S33b's, which prints them (PLAN's S32a): the Add menu offers 1.0's five.
+            for type in ["documentsCited", "abbreviations", "archivalFilesCited", "noteOnTheText"] {
+                let later = try await owner.send(.post, "\(path)/blocks", #"{"generatedBlockType": "\#(type)"}"#)
+                let detail = try decode(APIProblem.Body.self, later).detail
+                #expect(later.status == .badRequest && problemCode(later) == "INVALID_FIELD", "\(type)")
+                #expect(detail.hasSuffix("is no apparatus block: bibliography, chronology, archivalSources, personsIndex, thematicIndex."), "\(detail)")
+            }
 
             // A smart collection takes no document, block or passage by hand, and keeps its apparatus.
             try fixture.rows.run("UPDATE collections SET saved_search_id = '\(Self.stranger)'")

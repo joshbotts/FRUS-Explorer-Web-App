@@ -347,9 +347,9 @@ export const copy = {
     emptyDetail: 'A working corpus is a fixed set of documents captured from a result set — use “Save as Working Corpus” on Search results.',
     listFooter: 'A corpus is captured from a result set, in Search results, and kept on this server for you. There is nothing to create here.',
     untitled: 'Untitled Corpus',
-    rowCount: (count: number) => `${count.toLocaleString('en-US')} documents`,
+    rowCount: (count: number) => `${count.toLocaleString('en-US')} ${count === 1 ? 'document' : 'documents'}`,
     capturedFrom: (query: string) => `captured from “${query}”`,
-    rowLabel: (name: string, count: number) => `${name}, ${count.toLocaleString('en-US')} documents`,
+    rowLabel: (name: string, count: number) => `${name}, ${count.toLocaleString('en-US')} ${count === 1 ? 'document' : 'documents'}`,
     rowHelp: 'Browse this corpus’s documents, grouped by volume',
     unavailableTitle: 'Corpus Unavailable',
     unavailableDetail: 'This corpus no longer exists — it may have been deleted.',
@@ -384,8 +384,8 @@ export const copy = {
     untitled: 'Untitled Scope',
     rowEmpty: 'No volumes yet',
     rowCaption: (count: number, edited?: string) =>
-      `${count.toLocaleString('en-US')} volumes${edited ? ` · edited ${edited}` : ''}`,
-    rowLabel: (name: string, count: number) => `${name}, ${count.toLocaleString('en-US')} volumes`,
+      `${count.toLocaleString('en-US')} ${count === 1 ? 'volume' : 'volumes'}${edited ? ` · edited ${edited}` : ''}`,
+    rowLabel: (name: string, count: number) => `${name}, ${count.toLocaleString('en-US')} ${count === 1 ? 'volume' : 'volumes'}`,
     edit: (name: string) => `Edit ${name}`,
     editHelp: 'Rename this scope or change its volumes',
     drillCaption: (count: number) => `${count.toLocaleString('en-US')} volumes in this scope, by volume number.`,
@@ -495,7 +495,8 @@ export const copy = {
     noResultsDetail: 'Check the spelling or try a new search.',
     corrections: 'Corrections',
     correctionsHelp: 'Review and undo the merge and separate corrections made on this server',
-    mentionCountSpoken: (count: number) => `${count} mentions`,
+    mentionCountSpokenOne: (count: string) => `${count} mention`,
+    mentionCountSpokenMany: (count: string) => `${count} mentions`,
     possibleDuplicate: 'Possible duplicate',
     candidateHelp: 'May be the same as another person — open to review',
     taggingCaption: (volumes: string) =>
@@ -1511,7 +1512,9 @@ export const copy = {
     /** The button's name for a screen reader in its three states: a count of none, a count, and none known. */
     neighboursZero:
       'Archival Neighbors — no documents in your indexed volumes cite this collection; indexing more volumes may surface some',
-    neighboursCount: (count: number) => `Archival Neighbors — ${count} indexed documents`,
+    /** The count's two forms (`CountCopy.phrase`, L110), the number grouped. */
+    neighboursCountOne: (count: string) => `Archival Neighbors, ${count} indexed document`,
+    neighboursCountMany: (count: string) => `Archival Neighbors, ${count} indexed documents`,
     collection: (count: number) => `Collection · cited in ${count.toLocaleString('en-US')} volumes`,
     collectionHint: 'Opens the collection’s cross-volume detail',
     crossVolume: (count: number) => `Cited in ${count.toLocaleString('en-US')} volumes`,
@@ -1674,7 +1677,7 @@ export const copy = {
       ],
       [
         'Navigating the graph',
-        'Click a node to see its details; Recenter redraws the graph around that document, and Back returns to the one before. Drag to pan and scroll to zoom. From the keyboard, the arrow keys move from node to node, and Enter shows a document’s details or expands a cluster. The reference list beside the graph lists every document it draws.\n\nTeal nodes are archival material the editors pointed to in a footnote but did not print. There is no document behind one, so the walk ends there (unless you track the cited record down yourself in the archives).\n\nThis graph draws three kinds of archival citation: State Department lot files, collections in the presidential libraries, and the central files cited by decimal number, such as 681.8229/8–2950 — the usual practice in the earlier volumes, and still most archival footnotes in the volumes covering the 1950s. A central-file node is labeled by the number alone, with no subject beside it. A citation that was read but could not be matched is left off rather than drawn as a guess.',
+        'Click a node to see its details; Recenter redraws the graph around that document, and Back returns to the one before. Drag to pan and scroll to zoom. From the keyboard, the arrow keys move from node to node, and Enter shows a document’s details or expands a cluster. The reference list beside the graph lists every document it draws.\n\nTeal nodes are archival material the editors pointed to in a footnote but did not print. There is no document behind one, so the walk ends there (unless you track the cited record down yourself in the archives).\n\nThis graph draws three kinds of archival citation: State Department lot files, collections in the presidential libraries, and the central files cited by decimal number, such as 681.8229/8–2950 — the usual practice in the earlier volumes, and still most archival footnotes in the volumes covering the 1950s — or, from February 1963, by Subject-Numeric file, such as POL 27 VIET S. A central-file node is labeled by the number or code alone, with no subject beside it. A citation that was read but could not be matched is left off rather than drawn as a guess.',
       ],
       [
         'Volumes this server does not hold',
@@ -3018,8 +3021,18 @@ export const copy = {
     },
     tile: 'On the Map',
     tileHelp: 'Show where this document sits on the semantic map, among the documents whose language is most like it',
-    summary: (regions: number, documents: number, between: number) =>
-      `Semantic map: ${regions.toLocaleString('en-US')} regions covering ${documents.toLocaleString('en-US')} documents. ${between.toLocaleString('en-US')} more sit between regions and are not listed. Position shows similarity, not time — distances between far-apart regions are not meaningful.`,
+    // The region list's header, the three sentences of the app's `spokenSummary`: its counts in the singular for one, and
+    // what a point's position means, on the map or on the slice drawn, whose two ends it names (FRUS-Explorer#2185).
+    summary: (regions: number, documents: number, between: number, slice?: { from: string; to: string }) =>
+      [
+        `Semantic map: ${regions.toLocaleString('en-US')} ${regions === 1 ? 'region' : 'regions'} covering ${documents.toLocaleString('en-US')} ${documents === 1 ? 'document' : 'documents'}.`,
+        between === 1
+          ? `${between.toLocaleString('en-US')} more sits between regions and is not listed.`
+          : `${between.toLocaleString('en-US')} more sit between regions and are not listed.`,
+        slice
+          ? `On this slice, left to right is how far each document leans from ${slice.from} toward ${slice.to}. Up and down is the volume’s coverage midpoint, not each document’s own date.`
+          : 'Position shows similarity, not time; distances between far-apart regions are not meaningful.',
+      ].join(' '),
     table: 'Semantic map regions',
     columns: { region: 'Region', terms: 'Terms', documents: 'Documents' },
     // S28e: the lasso, a region's save, the two-pole axis and its slice, Nearest in language and the export.
@@ -3178,7 +3191,7 @@ export const copy = {
     termPlaceholder: 'Term…',
     search: 'Search',
     promptTitle: 'Enter a Term',
-    promptDetail: 'Type a keyword and click Search to chart its frequency across the FRUS corpus.',
+    promptDetail: 'Type a keyword and click Search to chart its frequency across the volumes you’ve indexed.',
     unavailableTitle: 'Analytics Unavailable',
     unavailableDetail: 'The search index is not available. Index at least one volume to enable analytics.',
     errorTitle: 'Error',
@@ -3186,6 +3199,9 @@ export const copy = {
     scope: 'Analysis scope',
     scopeHelp: 'Restrict the analysis to a subseries or a single volume, or chart the whole corpus.',
     wholeCorpus: 'Whole corpus',
+    /** From S32a, the scope with nothing narrowed over the volumes indexed, where the app's bar says so (`wholeScope: .indexed`). */
+    scopeHelpIndexed: 'Restrict the analysis to a subseries or a single volume, or chart all the volumes you’ve indexed.',
+    allIndexed: 'All indexed volumes',
     bySubseries: 'By Subseries',
     byVolumeIn: (subseries: string) => `By Volume — ${subseries}`,
     customScopes: 'My Volume Scopes',
@@ -3260,7 +3276,7 @@ export const copy = {
     wordCloud: 'Word Cloud for this range',
     wordCloudHelp: 'Build a word cloud from the documents in the displayed date range',
     promptTitle: 'Choose a Date Range',
-    promptDetail: 'Pick a start and end date, then click Show to browse every corpus document from that period.',
+    promptDetail: 'Pick a start and end date, then click Show to browse every indexed document from that period.',
     emptyTitle: 'No Documents',
     emptyDetail: 'No indexed documents fall within this date range. Try widening it or indexing more volumes.',
     errorTitle: 'Error',

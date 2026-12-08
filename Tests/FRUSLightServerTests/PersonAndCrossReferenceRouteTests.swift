@@ -20,7 +20,7 @@ import Testing
         defer { withExtendedLifetime(fixture) {} }
         try await fixture.app.test(.router) { client in
             let people = try decode(PersonAnalyticsAnswer.self, try await client.execute(uri: "/api/v1/analytics/people", method: .get))
-            #expect(people.years.start == 1861 && !people.years.isCustom && people.scope.label == "Whole corpus")
+            #expect(people.years.start == 1861 && !people.years.isCustom && people.scope.label == "All indexed volumes")
             #expect(people.ranking.heading == "Most-Mentioned People" && people.comparison.people.isEmpty && people.relationship == nil)
             #expect(people.ranking.subtitle.contains("1861–\(people.years.end)."), "\(people.ranking.subtitle)")
             #expect(people.comparison.prompt.hasPrefix("Add up to 5 people") && people.comparison.table.rows.isEmpty)
@@ -76,7 +76,7 @@ import Testing
 
             let references = try decode(CrossReferenceAnalyticsAnswer.self, try await client.execute(
                 uri: "/api/v1/analytics/cross-references?outDegree=true", method: .get))
-            #expect(references.scope.label == "Whole corpus" && !references.years.isCustom && references.emptyTitle == "No Data")
+            #expect(references.scope.label == "All indexed volumes" && !references.years.isCustom && references.emptyTitle == "No Data")
             #expect(references.distribution.showsOutDegree && references.resolvedCaption.hasPrefix("The most-referenced, degree, and PageRank charts"))
             #expect((references.excludedBrokenCaption != nil) == (references.excludedBrokenCount > 0))
             #expect(references.matrix.subtitle.hasPrefix("Citations between the 15 volumes"))

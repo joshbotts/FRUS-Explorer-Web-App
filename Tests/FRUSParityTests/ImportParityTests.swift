@@ -295,9 +295,16 @@ enum ImportServer {
             #expect(items.map(\.parentId) == named, "\(name)")
             return items.count
         }
+        // The web's file at 7 holds none of format 8's facts (`FormatAllowance.heldProperties`), and the kit's plan gives
+        // the two the app's model keeps without an optional, See also and Word's page numbers, their default, false.
+        #expect(export.collections.allSatisfy {
+            $0.citationStyle == nil && $0.defaultIncludeRelatedDocuments == nil && $0.pageNumbersInWord == nil
+        })
         let bare = export.collections.map { collection in
             var collection = collection
             collection.entries = []
+            collection.defaultIncludeRelatedDocuments = false
+            collection.pageNumbersInWord = false
             return collection
         }
         let plans = export.archiveVisits.map { visit in
@@ -485,8 +492,9 @@ enum ImportServer {
     }
 
     /// Every headnote draft the app makes carries the headnote prompt, which tells a draft apart in a
-    /// file before version 7: the inspector's draft stamps it, and a collection's duplicate copies the
-    /// source draft's.
+    /// file before version 7: the inspector's draft stamps it, a collection's duplicate copies the
+    /// source draft's, and since L58 (FRUS-Explorer#2055) a collection file's import makes its own from
+    /// each headnote the file carries, which the kit's reader stamps.
     @Test func everyHeadnoteDraftCarriesTheHeadnotePrompt() throws {
         let inspector = try Self.read("Collections/CollectionEntryInspector.swift")
         // The id is the kit's since FRUS-Explorer#1951, which the inspector forwards to and the server takes.
@@ -494,11 +502,18 @@ enum ImportServer {
         #expect(inspector.contains("promptId: Self.headnoteDraftPromptId, responseText: text,"))
         let summary = try Self.read("Models/GeneratedSummary.swift")
         #expect(summary.contains("promptId: draft.promptId,"), "a duplicate's draft keeps the prompt of the draft it copies")
+        let native = NoteViewParityTests.flattened(try Self.read("Collections/NativeCollectionFormat+App.swift"))
+        #expect(native.contains("let draftsById = Dictionary(imported.headnoteDrafts.map { ($0.id, $0) },"))
+        #expect(native.contains("documentId: draft.documentId, volumeId: draft.volumeId, promptId: draft.promptId,"))
+        let reader = try String(contentsOf: Repository.layout.upstream.appendingPathComponent(
+            "FRUSCoreKit/Collections/NativeCollectionFormat.swift"), encoding: .utf8)
+        #expect(reader.contains("promptId: GeneratedSummaryExport.headnoteDraftPromptId, responseText: text,"),
+                "the kit's reader stamps each headnote's draft")
         var sites = 0
         for file in try FileManager.default.subpathsOfDirectory(atPath: Self.app.path) where file.hasSuffix(".swift") {
             sites += try Self.read(file).components(separatedBy: "isHeadnoteDraft: true").count - 1
         }
-        #expect(sites == 2, "a third place that makes a draft would need its prompt checked")
+        #expect(sites == 3, "a fourth place that makes a draft would need its prompt checked")
         #expect(OwnSummary.promptId != GeneratedSummaryExport.headnoteDraftPromptId.uuidString)
     }
 

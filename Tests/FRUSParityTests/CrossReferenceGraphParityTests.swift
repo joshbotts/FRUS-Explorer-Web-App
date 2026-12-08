@@ -414,7 +414,8 @@ import Testing
     }
 
     /// The server's mirror of the app's view model, the order it calls the kit in and the view's few rules
-    /// the answer carries, as the app's source writes them.
+    /// the answer carries, as the app's source writes them; and the browser app's network layout and timeline axis,
+    /// as the view model chooses the one and the view draws the other.
     @Test func theMirrorsAreTheApps() throws {
         let model = try ProjectHistoryParityTests.app("CrossReference/CrossReferenceGraphViewModel.swift")
         NoteViewParityTests.expect(model, holds: [
@@ -432,8 +433,16 @@ import Testing
             "if layoutMode == .timeline && timelineEligible {",
             "let layoutDates = nodeDateValues.merging(clustered.clusterDateValues) { base, _ in base }",
             "return graph.inboundEdges.count { missing.contains($0.sourceVolumeId) }",
-            "let clustered = CrossReferenceGraphDisplay.dateClusteredDisplay( nodes: sourceNodes, edges: sourceEdges, dateValues: nodeDateValues, canvasWidth: Double(canvasSize.width), expandedKeys: expandedDateClusterKeys, domain: timelineBrushRange )",
-            "nodes: displayNodes, dateValues: layoutDates, centralKey: centralKey, canvasWidth: Double(canvasSize.width), canvasHeight: Double(canvasSize.height), domain: timelineBrushRange )",
+            // FRUS-Explorer#2182: the date clusters asked at the canvas's height and the layout given the clustered
+            // display's edges, so the Undated band takes as many columns as it holds nodes; and the axis ends where
+            // the layout ends it.
+            "let clustered = CrossReferenceGraphDisplay.dateClusteredDisplay( nodes: sourceNodes, edges: sourceEdges, dateValues: nodeDateValues, canvasWidth: Double(canvasSize.width), canvasHeight: Double(canvasSize.height), expandedKeys: expandedDateClusterKeys, domain: timelineBrushRange )",
+            "nodes: displayNodes, edges: displayEdges, dateValues: layoutDates, centralKey: centralKey, canvasWidth: Double(canvasSize.width), canvasHeight: Double(canvasSize.height), domain: timelineBrushRange )",
+            "timelineAxisEndX = CGFloat(result.axisEndX)",
+            // The network's layout: by force for more than 21 nodes, a node further out or, since FRUS-Explorer#2182,
+            // an archival node, which the three columns place none of.
+            "let hasExtended = displayNodes.contains { if case .extended = $0.kind { true } else { false } }",
+            #"let hasArchival = displayNodes.contains(where: \.terminatesWalk) let useForce = displayNodes.count > 21 || hasExtended || hasArchival"#,
             "let values = nodeDateValues.values guard let lower = values.min(), let upper = values.max(), upper > lower else { return nil }",
             // FRUS-Explorer#1914: asked of the nodes the graph is built of, as the server asks it of `nodes`.
             "CrossReferenceGraphDisplay.isTimelineEligible(centralKey: centralKey, dateValues: nodeDateValues, nodes: baseDisplayNodes.isEmpty ? displayNodes : baseDisplayNodes)",
@@ -457,7 +466,10 @@ import Testing
             "let (nodes, edges) = CrossReferenceGraphDisplay.attachingUnits(units, to: built.nodes, edges: built.edges)",
             "let layout = request.chosenLayout ?? (eligible ? .timeline : .network)",
             "if layout == .timeline && eligible {",
+            "let clustered = CrossReferenceGraphDisplay.dateClusteredDisplay( nodes: nodes, edges: edges, dateValues: dateValues, canvasWidth: width, canvasHeight: request.height, expandedKeys: Set(request.expandedDateClusters), domain: request.domain)",
             "let layoutDates = dateValues.merging(clustered.clusterDateValues) { base, _ in base }",
+            "let result = CrossReferenceGraphDisplay.timelineLayout( nodes: clustered.nodes, edges: clustered.edges, dateValues: layoutDates, centralKey: centralKey, canvasWidth: width, canvasHeight: request.height, domain: request.domain)",
+            "axisY: result.axisY, axisEndX: result.axisEndX, hasParkedNodes: result.hasParkedNodes,",
             "undownloadedCitingCount: loaded.inboundEdges.count { missing.contains($0.sourceVolumeId) }",
             "guard let meta = metadata, meta.citedPage == nil, meta.header != nil else { return false }",
             "nodes.filter { !$0.isCentral && belongs($0) }.sorted(by: CrossReferenceGraphDisplay.precedesInReferenceList).map(\\.id)",
@@ -475,6 +487,18 @@ import Testing
             #"String(localized: "graph.node.docNumber %@", defaultValue: "Doc. %@"), num"#,
             "} else if let header = node.metadata?.header { let trimmed = header.trimmingCharacters(in: .whitespaces) return GraphNodeLabels.shortLabel(trimmed, limit: 20) } return \"\"",
         ], file: "CrossReferenceGraphView.swift")
+        // The browser app's network layout, the view model's choice of it (FRUS-Explorer#2182), and the timeline's axis
+        // line, the view's, from 40 points in to where the layout ends it.
+        NoteViewParityTests.expect(try ProjectHistoryParityTests.web("graph/graphRules.ts"), holds: [
+            "const hasExtended = nodes.some((node) => node.kind === 'extended');",
+            "const hasArchival = nodes.some(terminatesWalk); return nodes.length > 21 || hasExtended || hasArchival;",
+        ], file: "graphRules.ts")
+        NoteViewParityTests.expect(view, holds: [
+            "axis.move(to: CGPoint(x: 40, y: axisY)) axis.addLine(to: CGPoint(x: max(snapshot.axisEndX, 40), y: axisY))",
+        ], file: "CrossReferenceGraphView.swift")
+        NoteViewParityTests.expect(try ProjectHistoryParityTests.web("graph/GraphCanvas.tsx"), holds: [
+            "decor('decor:axis-start', 40, timeline.axisY, 'axis-end'); decor('decor:axis-end', Math.max(timeline.axisEndX, 40), timeline.axisY, 'axis-end');",
+        ], file: "GraphCanvas.tsx")
         NoteViewParityTests.expect(server, holds: [
             #"text = "\(count) docs""#, #"text = "\(count) docs · \(periodLabel)""#,
             "if let page = node.metadata?.citedPage {", #"text = "p. \(page)""#,

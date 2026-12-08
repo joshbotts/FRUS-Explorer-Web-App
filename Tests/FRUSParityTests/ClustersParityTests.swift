@@ -61,7 +61,8 @@ import Testing
                 let (a, b) = (dates["\(volume)/\($0)"] ?? earliest ?? "9999", dates["\(volume)/\($1)"] ?? earliest ?? "9999")
                 return a != b ? a < b : $0 < $1
             }
-            sections.append(Section(volumeId: volume, title: kit.catalogue[volume]?.title, indexed: indexed, documents: ordered.map {
+            // A volume named by its citation's title, as every screen names it since FRUS-Explorer#2188.
+            sections.append(Section(volumeId: volume, title: kit.catalogue[volume]?.displayTitle, indexed: indexed, documents: ordered.map {
                 .init(volumeId: volume, documentId: $0, displayTitle: titles[$0], dateISO: dates["\(volume)/\($0)"])
             }))
         }
@@ -157,7 +158,7 @@ import Testing
                 // A served volume's documents open, titled and dated from the index; another's are named.
                 for section in sections {
                     #expect(section.indexed == Self.served.contains(section.volumeId))
-                    #expect(section.title == kit.catalogue[section.volumeId]?.title)
+                    #expect(section.title == kit.catalogue[section.volumeId]?.displayTitle)
                     if !section.indexed { #expect(section.documents.allSatisfy { $0.displayTitle == nil && $0.dateISO == nil }) }
                 }
                 if id != 3 && id != 122 { #expect(sections.contains { $0.indexed && $0.documents.contains { $0.displayTitle != nil } }) }

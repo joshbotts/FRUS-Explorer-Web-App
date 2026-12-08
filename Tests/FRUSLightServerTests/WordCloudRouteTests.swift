@@ -35,7 +35,7 @@ import Testing
             #expect(!context.subjects.isEmpty && context.subjects.allSatisfy { !$0.subcategories.isEmpty }, "By Subject's categories that narrow")
             #expect(context.dateRange.from < context.dateRange.to && context.dateRange.to.hasSuffix("-12-31"), "the corpus's last year")
             let first = try await Self.cloud(client)
-            #expect(first.scope == .init(signature: "corpus", title: "Entire Corpus") && first.lens.id == "allTerms", "the corpus, under the bar's first lens")
+            #expect(first.scope == .init(signature: "corpus", title: "All Indexed Volumes") && first.lens.id == "allTerms", "the corpus, under the bar's first lens")
             #expect(first.state == "terms" && first.terms.count == 50 && first.analyzeWithin == nil && first.source == "family")
             let volume = try await Self.cloud(client, "?scope=vol:frus1961-63v06&lens=sentiment")
             #expect(volume.scope.signature == "vol:frus1961-63v06" && volume.scope.title.hasPrefix("Foreign Relations of the United States, 1961–1963, Volume VI"))
@@ -345,8 +345,8 @@ import Testing
             let secret = try #require(UUID(uuidString: collection))
             let named = CloudResolution(scope: .collection(id: secret), title: "Treaty talks", documents: .keys([]), owner: "owner", members: nil)
             #expect(WordCloudLive.subject(named, lens: .topics) == "Collection \(secret.uuidString) · Topics (nouns)")
-            let corpus = CloudResolution(scope: .corpus, title: "Entire Corpus", documents: .corpus, owner: nil, members: nil)
-            #expect(WordCloudLive.subject(corpus, lens: .allTerms) == "Entire Corpus · All terms")
+            let corpus = CloudResolution(scope: .corpus, title: "All Indexed Volumes", documents: .corpus, owner: nil, members: nil)
+            #expect(WordCloudLive.subject(corpus, lens: .allTerms) == "All Indexed Volumes · All terms")
             // A lens with nothing of the document's words: read, and its own words for nothing found.
             let concepts = try await Self.cloud(client, Self.query("doc:frus1894Nicaragua/d1", "concepts"))
             #expect(concepts.state == "noTerms" && concepts.documentCount == 1 && concepts.message == CloudRules.message(state: "noTerms", lens: .concepts))
@@ -384,7 +384,7 @@ import Testing
             #expect(counted.source == "live" && counted.state == "terms" && counted.documentCount == 3 && counted.job == nil)
             #expect(!counted.terms.contains { $0.term == "treaty" } && counted.account?.contains("under your settings") == true)
             let jobs = try decode(AdminJobList.self, try await owner.get("/api/v1/admin/jobs"))
-            #expect(jobs.jobs.contains { $0.id == job.id && $0.kind == "wordCloud" && $0.subject == "Entire Corpus · All terms" && $0.requestedBy == "owner" })
+            #expect(jobs.jobs.contains { $0.id == job.id && $0.kind == "wordCloud" && $0.subject == "All Indexed Volumes · All terms" && $0.requestedBy == "owner" })
 
             // A volume the index holds, counted within the request; one it holds none of, its family's list filtered.
             let volume = try await Self.cloud(client, Self.query("vol:frus1961-63v06"))
@@ -475,7 +475,7 @@ import Testing
             let counted = try await Self.cloud(client, Self.query("corpus", "topics"))
             #expect(counted.state == "terms" && counted.documentCount == 3)
             let jobs = try decode(AdminJobList.self, try await owner.get("/api/v1/admin/jobs")).jobs.filter { $0.kind == "wordCloud" }
-            #expect(jobs.map(\.subject) == ["Entire Corpus · Topics (nouns)", "Entire Corpus · All terms"] && jobs.map(\.state) == ["succeeded", "cancelled"])
+            #expect(jobs.map(\.subject) == ["All Indexed Volumes · Topics (nouns)", "All Indexed Volumes · All terms"] && jobs.map(\.state) == ["succeeded", "cancelled"])
         }
     }
 

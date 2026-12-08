@@ -41,3 +41,9 @@ record's decision 236). The API, as merged, in `FRUSCoreKit/Zotero/`:
    answer records the partial send, and a resume sends only the rest. The kit's own stand-in, which honours
    write tokens as Zotero documents them, is in `FRUSExplorerTests/FRUSCoreKit/ZoteroSendResumeTests.swift`.
 5. **Records:** a DEVLOG follow-up entry above Session 22e's.
+
+## Taken
+
+By S32a's pin move, at index version 78 (the log's entry, Session 32a, which stands for any follow-up entry the steps name), steps 1 and 2:
+- `ZoteroRoutes.send` catches `ZoteroSendStopped` before the generic catch and says the stop as its cause: a `ZoteroAPIError` as the route's own catch says one, a cancellation as a cancellation, and anything else as unreachable, as before.
+- Steps 3 and 4, the progress kept per user and the send finished from it, with a stand-in that fails a later batch, are PLAN's S35b, after S32b, with migration 11. Until then the README's Known gaps say a send that stops part way is reported by its cause and sent whole again.

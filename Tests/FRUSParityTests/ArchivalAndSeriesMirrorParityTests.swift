@@ -2,8 +2,9 @@
 // the app's source at the pin, line beside line: `ArchivalAnalyticsView`'s defaults, weights, denominator, families,
 // caveats, scope and Your Library; `ArchivalAllUnitsSheet`; `ArchivalNetworkView`'s threshold, measure, first focus,
 // picker, "Show only this group", dock, cards, labels and export; `ArchivalFlowsView`'s build, cards, caveats, picker,
-// export and diagram; the four dashboards', `TopCollectionsCard`'s and `SeriesScopeBar`'s rules; the browser's
-// canvases, colours and controls; and every word the server writes and copy.ts holds, under the app's key.
+// export and diagram; the four dashboards', `TopCollectionsCard`'s and `SeriesScopeBar`'s rules; since
+// FRUS-Explorer#2186, what each export's statement says its figures counted, and when; the browser's canvases, colours
+// and controls; and every word the server writes and copy.ts holds, under the app's key.
 
 import FRUSLightCore
 import FRUSLightTestSupport
@@ -27,6 +28,10 @@ import Testing
     static let parties = "SeriesAnalytics/PoliticalParty+Color.swift"
     static let custodians = "Analytics/ArchivalRepositoryCategory+Color.swift"
     static let guide = "Onboarding/IndexingEducationView.swift"
+    /// The authority's count and day, and the device's volumes set against the series, which the statements name
+    /// (row L118, FRUS-Explorer#2186).
+    static let authorityStore = "SourceExplorer/CollectionAuthorityStore.swift"
+    static let provenanceApp = "Analytics/Export/AnalyticsProvenance+App.swift"
     /// The kit's own file and tests: the axes' words, and the estimate of the canvas's font the server's measure is.
     static let axes = "kit:FRUSCoreKit/Analytics/Archival/ArchivalAnalyticsAxes.swift"
     static let labelTests = "kit:FRUSExplorerTests/FRUSCoreKit/PersonAnalyticsTests.swift"
@@ -37,6 +42,7 @@ import Testing
     static let libraryServer = "Sources/FRUSLightAPI/ArchivalLibrary.swift"
     static let seriesServer = "Sources/FRUSLightAPI/AboutSeries.swift"
     static let bundleServer = "Sources/FRUSLightAPI/BundledAnalytics.swift"
+    static let resourcesServer = "Sources/FRUSLightAPI/ServerResources.swift"
     static let rules = "web:analytics/archivalRules.ts"
     static let canvas = "web:analytics/ArchivalNetworkCanvas.tsx"
     static let archivalScreen = "web:analytics/ArchivalAnalyticsScreen.tsx"
@@ -114,8 +120,10 @@ import Testing
              Self.archivalServer, #"rowCells: ranking.rows.map { [$0.label, $0.category.displayName, "\($0.value)"] })"#),
             (Self.view, #"guard !ranking.rows.isEmpty else { return nil } return ChartInspectorData(id: "archival.ranking","#,
              Self.archivalServer, #"guard !ranking.rows.isEmpty else { return nil } return ChartInspectorData(id: "archival.ranking","#),
-            (Self.view, #"hiddenUmbrella: ranking.hiddenUmbrellaValue, unitsReached: ranking.unitsReached, bandVolumeCount: ranking.bandVolumeCount, indexedVolumeCount: appState?.indexedVolumeIds.count ?? 0, noteCount: ranking.bandNoteCount, shownValue: ranking.shownValue, scopeLabel: scopeLabel)"#,
-             Self.archivalServer, #"hiddenUmbrella: ranking.hiddenUmbrellaValue, unitsReached: ranking.unitsReached, bandVolumeCount: ranking.bandVolumeCount, indexedVolumeCount: indexedVolumeCount, noteCount: ranking.bandNoteCount, shownValue: ranking.shownValue, scopeLabel: scopeLabel)"#),
+            // The statement names the count and the day of the file the ranking was read from, and no count of the
+            // device's (FRUS-Explorer#2186).
+            (Self.view, #"hiddenUmbrella: ranking.hiddenUmbrellaValue, unitsReached: ranking.unitsReached, bandVolumeCount: ranking.bandVolumeCount, noteCount: ranking.bandNoteCount, shownValue: ranking.shownValue, scopeLabel: scopeLabel, counted: ranking.seriesCount)"#,
+             Self.archivalServer, #"hiddenUmbrella: ranking.hiddenUmbrellaValue, unitsReached: ranking.unitsReached, bandVolumeCount: ranking.bandVolumeCount, noteCount: ranking.bandNoteCount, shownValue: ranking.shownValue, scopeLabel: scopeLabel, counted: ranking.seriesCount, locale: SearchItem.locale)"#),
             (Self.view, #"ArchivalCounts.rankingCaption(bandTitle: band.title, bandVolumeCount: ranking.bandVolumeCount, unitsReached: ranking.unitsReached, lens: unitLens, measuresPrintedMaterial: weight.measuresPrintedMaterial)"#,
              Self.archivalServer, #"ArchivalCounts.rankingCaption(bandTitle: band.title, bandVolumeCount: ranking.bandVolumeCount, unitsReached: ranking.unitsReached, lens: unitLens, measuresPrintedMaterial: weight.measuresPrintedMaterial)"#),
             (Self.view, #"ArchivalCounts.rankingAccessibilityValue(row.value, weight: weight, custodian: row.category.displayName)"#,
@@ -135,17 +143,33 @@ import Testing
             (Self.view, #"if unitLens == .namedCollections { Button {"#,
              Self.archivalServer, #"umbrella: unitLens == .namedCollections"#),
             (Self.view, #"ArchivalCollectionsData.make(authority: CollectionAuthorityStore.shared?.collections ?? [], usage: CollectionUsageIndexStore.shared, coverage: coverage)"#,
-             Self.archivalServer, #"ArchivalCollectionsData.make(authority: resources.collectionAuthority?.collections ?? [], usage: bundle.usage.value(in: directory), coverage: coverage,"#),
-            (Self.make, #"external: ExternalCitationIndex? = ExternalCitationIndexStore.shared, labels: DecimalClassLabelTable? = DecimalClassLabelStore.shared)"#,
+             Self.archivalServer, #"let usage = bundle.usage.value(in: directory) return ArchivalCollectionsData.make(authority: resources.collectionAuthority?.collections ?? [], usage: usage, coverage: coverage,"#),
+            (Self.make, #"external: ExternalCitationIndex? = ExternalCitationIndexStore.shared, labels: DecimalClassLabelTable? = DecimalClassLabelStore.shared,"#,
              Self.archivalServer, #"external: resources.sourceExplorer(\.externalCitations), labels: bundle.decimalLabels.value(in: directory),"#),
-            (Self.make, #"readingSubjectNumericLabels: { SubjectNumericLabelStore.shared })"#,
-             Self.archivalServer, #"subjectNumericLabels: bundle.subjectNumericLabels.value(in: directory))"#),
+            (Self.make, #"readingSubjectNumericLabels: { SubjectNumericLabelStore.shared },"#,
+             Self.archivalServer, #"subjectNumericLabels: bundle.subjectNumericLabels.value(in: directory),"#),
+            // The authority's count and day, where the usage index counted the same volumes on the same day, which a
+            // ranking of the named collections' Volumes and the network's statement name (FRUS-Explorer#2186).
+            (Self.make, #"authorityCount: AnalyticsProvenance.SeriesCount? = CollectionAuthorityStore.seriesCount)"#,
+             Self.archivalServer, #"authorityCount: ArchivalNetworkRoutes.seriesCount(resources, usage: usage))"#),
+            (Self.authorityStore, #"shared?.seriesCount(countedWith: CollectionUsageIndexStore.shared?.seriesCount)"#,
+             Self.networkServer, #"resources.collectionAuthority?.seriesCount(countedWith: usage?.seriesCount)"#),
             (Self.view, #"return ArchivalVolumeCoverage.map(from: store.diffResult?.known ?? store.bundledEntries, limitedTo: scope.map(Set.init))"#,
              Self.archivalServer, #"let coverage = ArchivalVolumeCoverage.map(from: resources.manifest, limitedTo: key.set)"#),
             (Self.view, #"return Set(entries.map(\.volumeId))"#,
              Self.archivalServer, #"Set(resources.manifest.map(\.volumeId))"#),
             (Self.view, #"return (store.diffResult?.known ?? store.bundledEntries).count"#,
-             Self.libraryServer, #"corpusVolumeCount: resources.manifest.count).answer()"#),
+             Self.libraryServer, #"corpusVolumeCount: resources.manifest.count,"#),
+            // The served index's volumes set against the series as the library last read GitHub's listing, which the
+            // library's statements read, as the app's set the device's against its own last read (FRUS-Explorer#2186).
+            (Self.view, #"appState?.indexedVolumes ?? AnalyticsProvenance.IndexedVolumes(indexedVolumeIds: [], catalog: .init(offeredVolumeIds: [], listing: nil))"#,
+             Self.libraryServer, #"indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds)).answer()"#),
+            (Self.provenanceApp, #"let source = manifestStore.diffResult?.known ?? manifestStore.bundledEntries return Set(source.filter { $0.sizeBytes >= 20_000 }.map(\.volumeId))"#,
+             Self.resourcesServer, #"let source = read.map { read in manifest.filter { read.knownVolumeIds.contains($0.volumeId) } } ?? manifest let catalog = AnalyticsProvenance.SeriesCatalog(offeredVolumeIds: Set(source.filter { $0.sizeBytes >= 20_000 }.map(\.volumeId)), listing: read?.listing)"#),
+            (Self.provenanceApp, #"return AnalyticsProvenance.SeriesCatalog.Listing(publishedVolumeIds: diff.listedVolumeIds, readAt: readAt)"#,
+             Self.resourcesServer, #"AnalyticsProvenance.SeriesCatalog.Listing(publishedVolumeIds: publishedVolumeIds, readAt: readAt)"#),
+            (Self.provenanceApp, #"AnalyticsProvenance.IndexedVolumes(indexedVolumeIds: indexedVolumeIds, catalog: seriesCatalog)"#,
+             Self.resourcesServer, #"return AnalyticsProvenance.IndexedVolumes(indexedVolumeIds: indexedVolumeIds, catalog: catalog)"#),
             (Self.view, #"let ids = profile.volumes.map(\.volumeId) .filter { scopableVolumeIds.contains($0) } guard !ids.isEmpty else { return } setScope(ids.sorted(), label: profile.president)"#,
              Self.archivalServer, #"let ids = profile.volumes.map(\.volumeId) .filter { scopable.contains($0) }"#),
             (Self.view, #"setScope(ids.sorted(), label: profile.president)"#,
@@ -156,8 +180,16 @@ import Testing
              Self.archivalServer, #"return ArchivalScope(volumeIds: ids, label: subseries)"#),
             (Self.chrome, #"setScope([volumeId], label: volumeTitle(volumeId))"#,
              Self.archivalServer, #"return ArchivalScope(volumeIds: [volume], label: CorpusAnalyticsRoutes.volumeTitle(volume, resources: resources))"#),
-            (Self.view, #"volumeTitle: { appState?.manifestStore.entry(forVolumeId: $0)?.title ?? $0 },"#,
+            // Each volume named by its citation's title, the entry's `displayTitle` (FRUS-Explorer#2188), which
+            // `CorpusAnalyticsRoutes.volumeTitle` reads.
+            (Self.view, #"volumeTitle: { appState?.manifestStore.entry(forVolumeId: $0)?.displayTitle ?? $0 },"#,
              Self.archivalServer, #"CorpusAnalyticsRoutes.volumeTitle($0, resources: resources)"#),
+            // The scope with nothing narrowed is the series' bundled data, "Whole corpus" on this page, where the pages
+            // over the indexed volumes say "All indexed volumes" (FRUS-Explorer#2187).
+            (Self.view, #"wholeScope: .series,"#,
+             Self.archivalServer, #"? appWords("analytics.scope.wholeCorpus", "Whole corpus")"#),
+            (Self.chrome, #"case .series: String(localized: "analytics.scope.wholeCorpus", defaultValue: "Whole corpus")"#,
+             Self.archivalScreen, #"const groups = scopeGroups(asContext, resolved, 'series');"#),
             (Self.chrome, #"let indexed = profileVolumeIds.intersection(indexedVolumeIds)"#,
              Self.archivalServer, #"let count = profile.intersection(scopable).count"#),
             (Self.view, #"indexedVolumeIds: scopableVolumeIds,"#,
@@ -180,8 +212,8 @@ import Testing
              Self.libraryServer, #"rowCells: profile.bands.flatMap { band in band.categories.map { [band.band.title, $0.category.displayName, "\($0.documentCount)"] } })"#),
             (Self.view, #"[$0.record.name, $0.record.repository ?? ArchivalRepositoryCategory.from($0.record).displayName, "\($0.documentCount)"]"#,
              Self.libraryServer, #"[$0.record.name, $0.record.repository ?? ArchivalRepositoryCategory.from($0.record).displayName, "\($0.documentCount)"]"#),
-            (Self.view, #"profile: profile, indexedVolumeCount: appState?.indexedVolumeIds.count ?? 0, corpusVolumeCount: corpusVolumeCount)"#,
-             Self.libraryServer, #"profile: profile, indexedVolumeCount: indexedVolumeCount, corpusVolumeCount: corpusVolumeCount)"#),
+            (Self.view, #"profile: profile, indexedVolumes: indexedVolumes)"#,
+             Self.libraryServer, #"profile: profile, indexedVolumes: indexedVolumes, locale: SearchItem.locale)"#),
             (Self.view, #"Int64(profile.centralFileNoteCount), Int64(profile.unresolvedCollectionNoteCount)),"#,
              Self.libraryServer, #"Int64(profile.centralFileNoteCount), Int64(profile.unresolvedCollectionNoteCount)),"#),
             (Self.view, #"Int64(indexed), Int64(max(total - indexed, 0))))"#,
@@ -194,8 +226,8 @@ import Testing
              Self.archivalServer, #"view.data.ranking(band: view.band, lens: view.unitLens, weight: view.weight, hidingUmbrella: view.hidesUmbrella, limit: .max)"#),
             (Self.units, #"let reading = row.gloss.map { gloss -> String in ArchivalCounts.exportReading(gloss: gloss, alternates: row.glossAlternates.count) } return [[row.label, reading].compactMap { $0 }.joined(separator: " — "), row.category.displayName, "\(row.value)"]"#,
              Self.archivalServer, #"let reading = row.gloss.map { gloss -> String in ArchivalCounts.exportReading(gloss: gloss, alternates: row.glossAlternates.count) } return [[row.label, reading].compactMap { $0 }.joined(separator: " — "), row.category.displayName, "\(row.value)"]"#),
-            (Self.units, #"glossesWritten: ranking.rows.contains { $0.gloss != nil })"#,
-             Self.archivalServer, #"rowCapApplied: false, scopeLabel: view.scopeLabel, glossesWritten: ranking.rows.contains { $0.gloss != nil })"#),
+            (Self.units, #"glossesWritten: ranking.rows.contains { $0.gloss != nil }, counted: ranking.seriesCount)"#,
+             Self.archivalServer, #"rowCapApplied: false, scopeLabel: view.scopeLabel, glossesWritten: ranking.rows.contains { $0.gloss != nil }, counted: ranking.seriesCount, locale: SearchItem.locale)"#),
             (Self.units, #"weight.title.lowercased(), hidingUmbrella && lens == .namedCollections"#,
              Self.archivalServer, #"view.weight.title.lowercased(), view.hidesUmbrella && view.unitLens == .namedCollections"#),
             (Self.units, #"lens.title, band.title),"#,
@@ -265,8 +297,11 @@ import Testing
              Self.networkServer, #"kind, node.category.displayName,"#),
             (Self.network, #"rowCells: graph.nodes.map(ArchivalNetworkBuilder.exportCells(for:)))"#,
              Self.networkServer, #"rowCells: graph.nodes.map(ArchivalNetworkBuilder.exportCells(for:)))"#),
-            (Self.network, #"focusName: graph.focusLabel, measure: measure, drawn: graph.nodes.count, aboveThreshold: graph.nodesAboveThreshold, partnersTotal: graph.partnersTotal, indexedVolumeCount: indexedVolumeCount)))"#,
-             Self.networkServer, #"focusName: graph.focusLabel, measure: measure, drawn: graph.nodes.count, aboveThreshold: graph.nodesAboveThreshold, partnersTotal: graph.partnersTotal, indexedVolumeCount: indexedVolumeCount)"#),
+            // The statement names the authority's count and day, and no count of the device's (FRUS-Explorer#2186).
+            (Self.network, #"focusName: graph.focusLabel, measure: measure, drawn: graph.nodes.count, aboveThreshold: graph.nodesAboveThreshold, partnersTotal: graph.partnersTotal, counted: CollectionAuthorityStore.seriesCount)))"#,
+             Self.networkServer, #"focusName: graph.focusLabel, measure: measure, drawn: graph.nodes.count, aboveThreshold: graph.nodesAboveThreshold, partnersTotal: graph.partnersTotal, counted: counted, locale: SearchItem.locale)"#),
+            (Self.network, #"counted: CollectionAuthorityStore.seriesCount)))"#,
+             Self.networkServer, #"view.neighbourhoodProvenance(counted: seriesCount(resources, usage: view.usage))"#),
             (Self.network, #"ArchivalNetworkBuilder.graph(focus: inputs.focus, in: inputs.collections, usage: inputs.usage, measure: inputs.measure, minimumRelativeStrength: inputs.threshold, expansion: inputs.expansion)"#,
              Self.networkServer, #"ArchivalNetworkBuilder.graph(focus: ask.focus, in: collections, usage: usage, measure: measure, minimumRelativeStrength: ask.threshold, expansion: ask.expansion)"#),
             (Self.network, #""\(focus?.id ?? "")|\(measure.rawValue)|\(expansion.rawValue)|\(minimumStrength)""#,
@@ -354,8 +389,10 @@ import Testing
              Self.flowsServer, #"rows = data.topPairs.map { [$0.source.label, $0.target.label, "\($0.source.count)"] }"#),
             (Self.flows, #"focus.name, direction.title)"#,
              Self.flowsServer, #"focus.name, direction.title)"#),
-            (Self.flows, #"provenance: ArchivalAnalyticsExport.flows(title: title, axisLabel: axis, data: data, indexedVolumeCount: indexedVolumeCount)))"#,
-             Self.flowsServer, #"ArchivalAnalyticsExport.flows(title: title, axisLabel: axis, data: data, indexedVolumeCount: indexedVolumeCount))"#),
+            // The statement names the count and the day of the layer's own file, which the kit reads from the flows
+            // (`ArchivalFlowsData.seriesCount`), and no count of the device's (FRUS-Explorer#2186).
+            (Self.flows, #"provenance: ArchivalAnalyticsExport.flows(title: title, axisLabel: axis, data: data)))"#,
+             Self.flowsServer, #"ArchivalAnalyticsExport.flows(title: title, axisLabel: axis, data: data, locale: SearchItem.locale))"#),
             (Self.flows, #"pair.source.label, pair.target.label, Int64(pair.source.count)))"#,
              Self.flowsServer, #"pair.source.label, pair.target.label, Int64(pair.source.count)))"#),
         ])
@@ -391,8 +428,12 @@ import Testing
              Self.seriesServer, #"ChartInspectorAdapters.perYearTable(buckets)"#),
             (Self.production, #"inspector: ChartInspectorAdapters.cumulativeTable(points),"#,
              Self.seriesServer, #"ChartInspectorAdapters.cumulativeTable(cumulative)"#),
-            (Self.production, #"scopeLabel: scope.label, yearRange: yearStart...yearEnd, volumeCount: entries.count),"#,
-             Self.seriesServer, #"scopeLabel: ask.scope.label, yearRange: ask.start...ask.end, volumeCount: entries.count)"#),
+            // The corpus line claims the whole series only with the reader's day of the listing's last read, and names
+            // the volumes the figures count otherwise (FRUS-Explorer#2186).
+            (Self.production, #"scopeLabel: scope.label, yearRange: yearStart...yearEnd, catalog: seriesCatalog),"#,
+             Self.seriesServer, #"scopeLabel: ask.scope.label, yearRange: ask.start...ask.end, catalog: resources.seriesCatalog, locale: SearchItem.locale, timeZone: timeZone)"#),
+            (Self.production, #"AnalyticsProvenance.SeriesCatalog(offeredVolumeIds: Set(entries.map(\.volumeId)), listing: appState?.seriesListing)"#,
+             Self.resourcesServer, #"AnalyticsProvenance.SeriesCatalog(offeredVolumeIds: Set(manifest.map(\.volumeId)), listing: listing.read()?.listing)"#),
             (Self.production, #".chartForegroundStyleScale(domain: CoverageEra.ordered.map(\.label))"#,
              Self.seriesServer, #"let eras = CoverageEra.ordered.map(\.label)"#),
             (Self.production, #"Int64(data.total)),"#,
@@ -417,8 +458,12 @@ import Testing
              Self.seriesServer, #"ChartInspectorAdapters.regionTotalsTable(data.regionTotals)"#),
             (Self.geography, #"ChartInspectorAdapters.topCountriesTable(data.topCountries, displayName: { displayName(forSlug: $0) })"#,
              Self.seriesServer, #"ChartInspectorAdapters.topCountriesTable(data.topCountries, displayName: { displayName(forSlug: $0) })"#),
-            (Self.geography, #"scopeLabel: scope.label, yearRange: nil, volumeCount: entries.count),"#,
-             Self.seriesServer, #"scopeLabel: ask.scope.label, yearRange: years ? ask.start...ask.end : nil, volumeCount: entries.count)"#),
+            (Self.geography, #"scopeLabel: scope.label, yearRange: yearStart...yearEnd, catalog: seriesCatalog),"#,
+             Self.seriesServer, #"scopeLabel: ask.scope.label, yearRange: years ? ask.start...ask.end : nil, catalog: resources.seriesCatalog, locale: SearchItem.locale, timeZone: timeZone)"#),
+            (Self.geography, #"scopeLabel: scope.label, yearRange: nil, catalog: seriesCatalog),"#,
+             Self.seriesServer, #"scopeLabel: ask.scope.label, yearRange: years ? ask.start...ask.end : nil, catalog: resources.seriesCatalog, locale: SearchItem.locale, timeZone: timeZone)"#),
+            (Self.geography, #"AnalyticsProvenance.SeriesCatalog(offeredVolumeIds: Set(entries.map(\.volumeId)), listing: appState?.seriesListing)"#,
+             Self.resourcesServer, #"AnalyticsProvenance.SeriesCatalog(offeredVolumeIds: Set(manifest.map(\.volumeId)), listing: listing.read()?.listing)"#),
             (Self.geography, #"if entries.isEmpty || placeRegions.isEmpty {"#,
              Self.seriesServer, #"let empty = entries.isEmpty || resources.bundledAnalytics.placeRegions(in: resources.directory).isEmpty"#),
             (Self.geography, #"Int64(data.volumesWithAnyRegion), Int64(data.totalVolumes)))"#,
@@ -435,8 +480,10 @@ import Testing
              Self.seriesServer, #"!hiddenCategories.contains(category) && hiddenCategories.count == SourceProvenanceCategory.ordered.count - 1"#),
             (Self.sourcing, #"Int64(SourceProvenanceCategory.ordered.count - hiddenCategories.count)))"#,
              Self.seriesServer, #"let shown = Int64(SourceProvenanceCategory.ordered.count - hiddenCategories.count)"#),
-            (Self.sourcing, #"volumeCount: data.volumesCovered, noteCount: data.totalSourceNotes, hiddenCategories: hiddenCategories.map(\.displayName), generated: data.generated)"#,
-             Self.seriesServer, #"volumeCount: data.volumesCovered, noteCount: data.totalSourceNotes, hiddenCategories: hiddenCategories.map(\.displayName), generated: data.generated)"#),
+            // The corpus line names the file's own count and day, once, where an Artifact line named its day again
+            // (FRUS-Explorer#2186), and the hidden categories are listed in the server's US English (#1973).
+            (Self.sourcing, #"counted: data.seriesCount, noteCount: data.totalSourceNotes, hiddenCategories: hiddenCategories.map(\.displayName))"#,
+             Self.seriesServer, #"counted: data.seriesCount, noteCount: data.totalSourceNotes, hiddenCategories: hiddenCategories.map(\.displayName), locale: SearchItem.locale)"#),
             (Self.sourcing, #"let shares = data.shareByDecade(in: domain, excluding: hiddenCategories)"#,
              Self.seriesServer, #"let shares = data.shareByDecade(in: domain, excluding: hiddenCategories)"#),
             (Self.sourcing, #"yearRange: domain.lowerBound...domain.upperBound),"#,
@@ -503,8 +550,9 @@ import Testing
              Self.seriesServer, #"ChartInspectorAdapters.administrationDocumentsTable(visible)"#),
             (Self.administrations, #"inspector: ChartInspectorAdapters.administrationVolumesPerYearTable(profiles),"#,
              Self.seriesServer, #"ChartInspectorAdapters.administrationVolumesPerYearTable(perYear)"#),
-            (Self.administrations, #"scopeLabel: scope.label, yearRange: yearStart...yearEnd, volumeCount: data.volumesCovered, includesEditorialNotes: includeEditorialNotes),"#,
-             Self.seriesServer, #"scopeLabel: ask.scope.label, yearRange: yearStart...yearEnd, volumeCount: data.volumesCovered, includesEditorialNotes: includeEditorialNotes)"#),
+            // The corpus line names the file's own count and day (FRUS-Explorer#2186).
+            (Self.administrations, #"scopeLabel: scope.label, yearRange: yearStart...yearEnd, counted: data.seriesCount, includesEditorialNotes: includeEditorialNotes),"#,
+             Self.seriesServer, #"scopeLabel: ask.scope.label, yearRange: yearStart...yearEnd, counted: data.seriesCount, includesEditorialNotes: includeEditorialNotes, locale: SearchItem.locale)"#),
             (Self.administrations, #"fullName.split(separator: " ").last.map(String.init) ?? fullName"#,
              Self.seriesServer, #"fullName.split(separator: " ").last.map(String.init) ?? fullName"#),
             (Self.administrations, #"iso.count >= 4 ? String(iso.prefix(4)) : iso"#,
@@ -543,8 +591,9 @@ import Testing
              Self.seriesServer, #""\(grouped($0.documentCount)) documents""#),
             (Self.administrations, #"Text(row.proportion, format: FloatingPointFormatStyle<Double>.Percent.percent.precision(.fractionLength(0)))"#,
              Self.seriesServer, #"$0.proportion.formatted(.percent.precision(.fractionLength(0)).locale(SearchItem.locale))"#),
-            (Self.administrations, #"appState?.manifestStore.entry(forVolumeId: volumeId)?.title ?? volumeId"#,
-             Self.seriesServer, #"resources.volume(volumeId)?.title ?? volumeId"#),
+            // Each volume named by its citation's title, the entry's `displayTitle` (FRUS-Explorer#2188).
+            (Self.administrations, #"appState?.manifestStore.entry(forVolumeId: volumeId)?.displayTitle ?? volumeId"#,
+             Self.seriesServer, #"resources.volume(volumeId)?.displayTitle ?? volumeId"#),
             (Self.administrations, #"if let label = scope.label { Text(String(format: String(localized: "series.admin.caveats.scope %@","#,
              Self.seriesServer, #"if let label = ask.scope.label { lines.append(String(format: appWords("series.admin.caveats.scope %@","#),
             (Self.administrations, #"Int64(data.volumesCovered)))"#,

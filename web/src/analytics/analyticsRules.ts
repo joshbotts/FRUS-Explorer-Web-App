@@ -100,13 +100,26 @@ export function scopeValue(scope: AnalyticsScope | undefined): string {
 }
 
 /**
- * The scope menu's choices, as `AnalyticsScopeBar.scopeMenuItems` offers them: Whole corpus; By Subseries, each
+ * What the scope with nothing narrowed counts, which names it (`AnalyticsScopeBar.WholeScope`, FRUS-Explorer#2187): the
+ * volumes indexed, on Corpus, Person and Cross-Reference Analytics, and the series, from the data bundled with the app,
+ * on Archival Analytics and the semantic map.
+ */
+export type WholeScope = 'indexed' | 'series';
+
+/** The scope with nothing narrowed, as the menu's first item names it (`wholeLabel`): All indexed volumes, or Whole corpus. */
+export function wholeLabel(whole: WholeScope): string {
+  return whole === 'indexed' ? words.allIndexed : words.wholeCorpus;
+}
+
+/**
+ * The scope menu's choices, as `AnalyticsScopeBar.scopeMenuItems` offers them: the scope with nothing narrowed, named
+ * for what the host counts (`whole`, the volumes indexed unless a host says the series); By Subseries, each
  * indexed subseries; By Volume, each subseries's indexed volumes; My Volume Scopes, the user's, sorted by name,
  * each with its indexed count or disabled when none is indexed; and By Subject, each category's
  * sub-categories with their counts, a sub-category none of whose volumes is indexed disabled.
  */
-export function scopeGroups(context: AnalyticsContext, scopes: VolumeScope[] | undefined): ScopeGroup[] {
-  const groups: ScopeGroup[] = [{ label: '', options: [{ value: 'whole', label: words.wholeCorpus }] }];
+export function scopeGroups(context: AnalyticsContext, scopes: VolumeScope[] | undefined, whole: WholeScope = 'indexed'): ScopeGroup[] {
+  const groups: ScopeGroup[] = [{ label: '', options: [{ value: 'whole', label: wholeLabel(whole) }] }];
   if (context.subseries.length > 0) {
     groups.push({
       label: words.bySubseries,

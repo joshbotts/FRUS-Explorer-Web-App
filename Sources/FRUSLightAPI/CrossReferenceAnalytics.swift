@@ -5,12 +5,13 @@
 // `resolvedInDegrees`, `resolvedOutDegrees`, `volumeLevelConnections`, `resolvedCitationEdges`), in the order the
 // view's `loadAll()` asks them; the stats are the kit's `CrossReferenceStats` and `PageRank` (FRUS-Explorer#1891), the
 // tables the kit's `AnalyticsChartTables`, the volume labels the kit's `VolumeLabels` and the method block the kit's
-// `AnalyticsProvenance`, all compiled from the submodule. What the view and its label files decide between them is
-// app code, mirrored here under its names and held to the app's source by `PersonAndCrossReferenceMirrorParityTests`:
-// the three limits, `effectiveYearRange`, a row's label (`CrossReferenceTargetLabel`), the matrix's column codes and
-// row labels (`matrixColumnCodes`, `HeatMatrixColumnAxis`, `HeatMatrixRowAxis`), the cells' words, the export's
-// statement with its caveats, and the words. Each answer is computed once for its index, years and scope and kept
-// (`ServedIndex.crossReferenceAnalytics`).
+// `AnalyticsProvenance`, built with the matrix's and the landmarks' caveats by the kit's `CrossReferenceAnalyticsExport`
+// as the view's exports build it since FRUS-Explorer#2181, all compiled from the submodule. What the view and its label
+// files decide between them is app code, mirrored here under its names and held to the app's source by
+// `PersonAndCrossReferenceMirrorParityTests`: the three limits, `effectiveYearRange`, a row's label
+// (`CrossReferenceTargetLabel`), the matrix's column codes and row labels (`matrixColumnCodes`, `HeatMatrixColumnAxis`,
+// `HeatMatrixRowAxis`), the cells' words, and the words. Each answer is computed once for its index, years and scope
+// and kept (`ServedIndex.crossReferenceAnalytics`).
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -379,10 +380,11 @@ struct CrossReferenceAnalyticsView {
         CrossReferenceAnalyticsExport.matrixCaveats(volumeLimit: Self.matrixVolumeLimit)
     }
 
-    /// The scope chip's name for the scope (`AnalyticsScopeBar.currentLabel`).
+    /// The scope chip's name for the scope (`AnalyticsScopeBar.currentLabel`), the scope with nothing narrowed named for
+    /// the volumes indexed, as the view's bar names it (`wholeScope: .indexed`, FRUS-Explorer#2187).
     var scopeLabel: String {
         ask.scope.volumeIds == nil
-            ? appWords("analytics.scope.wholeCorpus", "Whole corpus")
+            ? appWords("analytics.scope.indexed", "All indexed volumes")
             : (ask.scope.label ?? appWords("analytics.scope.custom", "Selected volumes"))
     }
 

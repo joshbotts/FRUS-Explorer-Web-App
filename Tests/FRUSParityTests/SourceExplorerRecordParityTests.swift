@@ -28,7 +28,8 @@ import Testing
         let citations: ExternalCitationIndex
         let volumeSources: VolumeSourcesIndex
         let presidentialLibraries: PresidentialLibraryIndex
-        /// `ManifestStore.entry(forVolumeId:)`'s bundled entries.
+        /// `ManifestStore.entry(forVolumeId:)`'s bundled entries, whose `displayTitle` every view names a volume by
+        /// (L119, FRUS-Explorer#2188).
         let manifest: [String: VolumeManifestEntry]
 
         static func load() throws -> Stores {
@@ -54,7 +55,7 @@ import Testing
         var view = ArchivalCollectionAnswer(
             id: record.id, name: record.name, repository: record.repository, recordGroup: record.recordGroup,
             lotFileNorm: record.lotFileNorm, aliases: record.aliases, documentCount: 0, volumeCount: 0,
-            volumes: record.volumeIds.map { .init(volumeId: $0, title: stores.manifest[$0]?.title) },
+            volumes: record.volumeIds.map { .init(volumeId: $0, title: stores.manifest[$0]?.displayTitle) },
             children: record.children.map { .init(name: $0.name, decimalClass: $0.decimalClass, volumeCount: $0.volumeIds.count) },
             previewRowCap: CollectionRelations.previewRowCap)
         // `showsCatalogLink`, and the section's link and NAID.
@@ -92,7 +93,7 @@ import Testing
         let total = stores.citations.referenceCount(forCollectionId: record.id)
         if total > 0 {
             view.pointers = .init(total: total, volumes: stores.citations.volumeCounts(forCollectionId: record.id).map {
-                .init(volumeId: $0.volumeId, title: stores.manifest[$0.volumeId]?.title, count: $0.count)
+                .init(volumeId: $0.volumeId, title: stores.manifest[$0.volumeId]?.displayTitle, count: $0.count)
             })
         }
         return view
@@ -209,7 +210,7 @@ import Testing
                 #expect(row.collection?.id == authority?.id && row.collection?.volumeCount == authority?.volumeIds.count, "\(entry.rawText)")
                 let volumesCiting = authority == nil ? crossVolume.flatMap { $0.volumeIds.count > 1 ? $0.volumeIds : nil } : nil
                 #expect(row.crossVolume?.map(\.volumeId) == volumesCiting, "\(entry.rawText)")
-                #expect((row.crossVolume ?? []).allSatisfy { $0.title == stores.manifest[$0.volumeId]?.title })
+                #expect((row.crossVolume ?? []).allSatisfy { $0.title == stores.manifest[$0.volumeId]?.displayTitle })
                 #expect(row.dividedSeriesCount == divided, "\(entry.rawText)")
                 // The button: a row with a lot, a class or a CIA job has one; the record its fallback reads is the row's
                 // authority record; and a count above none is the neighbours' total for the row. A job number is a key

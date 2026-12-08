@@ -132,7 +132,8 @@ public struct RelatedDocuments: Codable, Equatable, Sendable, ResponseEncodable 
     public struct Document: Codable, Equatable, Sendable {
         public var volumeId: String
         public var documentId: String
-        /// The volume's title in the catalogue, or its id.
+        /// The volume's title as its citation names it, the catalogue entry's `displayTitle` (L119, FRUS-Explorer#2188), or
+        /// its id.
         public var volumeTitle: String
         /// The calibrated cosine, on the ranked rows' scale.
         public var score: Double
@@ -147,7 +148,7 @@ public struct RelatedDocuments: Codable, Equatable, Sendable, ResponseEncodable 
 
     public struct Volume: Codable, Equatable, Sendable {
         public var volumeId: String
-        /// Its title in the catalogue, or its id.
+        /// Its title as its citation names it, the catalogue entry's `displayTitle` (L119, FRUS-Explorer#2188), or its id.
         public var title: String
         public var count: Int
         /// Its count in the kit's words (`RelatedDocumentsCounts.offIndexVolumeCount`).
@@ -378,7 +379,8 @@ enum RelatedDocumentsRoutes {
     /// Beyond your library as the app's section shows it (`offIndexSection`), shown only when the scan found a
     /// document (`offIndexLeads.documentCount > 0`): the kit's sentence, the documents it named, the first
     /// `offIndexVolumeDisplayLimit` volumes each with its count in the kit's words, and the kit's line for the rest; each
-    /// document named says whether `served`, the volumes this server serves, holds it.
+    /// document named says whether `served`, the volumes this server serves, holds it. Each volume is named as its citation
+    /// names it, the entry's `displayTitle`, as the app's section names it since FRUS-Explorer#2188 (L119).
     static func beyondLibrary(_ leads: SemanticOffIndexLeads, resources: ServerResources,
                               served: Set<String>) -> RelatedDocuments.BeyondLibrary? {
         guard leads.documentCount > 0 else { return nil }

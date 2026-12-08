@@ -477,7 +477,11 @@ import Testing
             "CustomVolumeScope": "sortBy: [\(sorted)createdAt)]", "DocumentClassificationOverride": "sortBy: [\(sorted)createdAt)]",
             "PersonClusterOverride": "sortBy: [\(sorted)createdAt)]", "AnnotationReview": "sortBy: [\(sorted)reviewedAt)]",
             "ProjectLeadEntry": "sortBy: [\(sorted)firstSurfacedAt)]", "SyncedPreferences": "sortBy: [\(sorted)createdAt)]",
+            // Format 8's templates (L47, FRUS-Explorer#2092), the type the web holds back until S32b, whose list its file
+            // at 7 carries empty.
+            "CollectionTemplate": "sortBy: [\(sorted)createdAt)]",
         ], "\(fetches)")
+        #expect(FormatAllowance.heldTypes == [.collectionTemplate])
         for line in [
             // Each record once since #1792, the copy last modified, of a record stored as several under
             // one id; a collection and a plan with every copy's children, one of each. The store keeps
@@ -485,7 +489,6 @@ import Testing
             "let notes = ResearchNote.oneCopyEach(try modelContext.fetch(FetchDescriptor<ResearchNote>()))",
             "let savedSearches = SavedSearch.oneCopyEach(try modelContext.fetch(FetchDescriptor<SavedSearch>(sortBy: [SortDescriptor(\\.createdAt)])))",
             "let collections = DuplicateCopies.oneEach(collectionCopies, id: \\.id, lastModified: \\.lastModified)",
-            "let summaries = includeGeneratedSummaries ? DuplicateCopies.oneEach(try modelContext.fetch(FetchDescriptor<GeneratedSummary>()), id: \\.id, lastModified: \\.lastModified) : []",
             #"let highlightsByNoteId = Dictionary(grouping: highlights, by: \.noteId)"#,
             "let activeProject = activeProjectId.flatMap { id in projects.first { $0.id == id } }",
             "exportedForProjectName: activeProject?.name, exportedForProjectResearchQuestion: activeProject?.researchQuestion,",
@@ -503,6 +506,13 @@ import Testing
         ] {
             #expect(exporter.contains(line), "ResearchDataExporter.swift holds \(line)")
         }
+        // J45 (FRUS-Explorer#2053): since format 8 a collection's headnote drafts travel whatever the switch says, which
+        // S32b follows; until then the web's export carries summaries, drafts among them, only with the switch.
+        #expect(exporter.contains("let storedSummaries = try modelContext.fetch(FetchDescriptor<GeneratedSummary>())"))
+        NoteViewParityTests.expect(exporter, retired: [
+            .init(row: "S32b", change: "FRUS-Explorer#2053",
+                  line: "let summaries = includeGeneratedSummaries ? DuplicateCopies.oneEach(try modelContext.fetch(FetchDescriptor<GeneratedSummary>()), id: \\.id, lastModified: \\.lastModified) : []"),
+        ], file: "ResearchDataExporter.swift")
         let savedSearch = try source("Models/SavedSearch.swift")
         for line in [
             // The watermark's getter reads the kit's decoder, which the export calls since S17c's pin move.

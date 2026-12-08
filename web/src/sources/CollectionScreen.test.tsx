@@ -229,6 +229,7 @@ describe('the record’s and the outline’s rules', () => {
     expect(neighboursLabel(0)).toBe(
       'Archival Neighbors — no documents in your indexed volumes cite this collection; indexing more volumes may surface some',
     );
-    expect(neighboursLabel(1234)).toBe('Archival Neighbors — 1234 indexed documents');
+    expect(neighboursLabel(1)).toBe('Archival Neighbors, 1 indexed document');
+    expect(neighboursLabel(1234)).toBe('Archival Neighbors, 1,234 indexed documents');
   });
 });

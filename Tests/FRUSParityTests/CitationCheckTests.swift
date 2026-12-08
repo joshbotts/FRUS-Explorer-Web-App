@@ -34,10 +34,11 @@ import Testing
         #expect(result.volumes == 3 && result.documents == 9)
         #expect(result.batchRows == 553 * 6)
         // The kit's own expectations, as its `ownCitationsAreNeverBestGuesses` has them: every volume first as
-        // itself, bar the two whose titles cannot tell them from a sibling's, and never by a best guess.
+        // itself, the two whose titles could not tell them from a sibling's included since a full citation names its
+        // volume in full (FRUS-Explorer#2175), and never by a best guess.
         for form in ["history.state.gov", "Chicago", "Turabian"].flatMap({ [$0, $0 + " (plain)"] }) {
-            #expect(result.ownCitationsFirst[form] == 551, "\(form)")
-            #expect(result.ownCitationsNotFirst[form] == ["frus1877app", "frus1894app2"], "\(form)")
+            #expect(result.ownCitationsFirst[form] == 553, "\(form)")
+            #expect(result.ownCitationsNotFirst[form] == nil, "\(form)")
         }
         #expect(result.ownCitationsGuessed.isEmpty, "\(result.ownCitationsGuessed)")
         #expect(result.citationsNotFindingTheirDocument.isEmpty, "\(result.citationsNotFindingTheirDocument)")

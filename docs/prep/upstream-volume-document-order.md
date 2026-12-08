@@ -22,3 +22,10 @@ Index version 76 also stores, in the same re-index (plan of record row L26):
    - `frus-parity compare-order` then reports the same order for every volume of a library upgraded at the new version; keep it as a report or retire it.
    - Run check 2 at full scale against a full export made at the new version.
 3. **Records:** SPEC's "Check 2 at full scale" paragraph, and a DEVLOG entry above Session 25b's.
+
+## Taken
+
+By S32a's pin move, at index version 78 (the log's entry, Session 32a, which stands for any follow-up entry the steps name), steps 1 and 3, and step 2 but its run:
+- Golden files from the owner's three-volume export at 78, from FRUS Explorer 1.1 (1864); the schema fixture `export-v78-schema.sql`, with the new column and the three tables versions 76 to 78 added; the server refusing an export below 78 (`Compatibility`); and a Standalone server indexing its volumes again once (`docs/INSTALL.md`). Browse follows through `documents(forVolume:)`, unchanged.
+- `IndexSchema`'s `document_cache` sequence reads by `document_order`, then rowid (`readOrder`), and its `upserted` exception is gone; `frus-parity compare-order` (`LibraryOrder`) is retired, since a library summary now gates the order.
+- SPEC's Check 2 at full scale says so. The run at full scale against a full export at 78 is still to come: the owner's full export is at 77, which a server at 78 refuses (COORDINATION §5).

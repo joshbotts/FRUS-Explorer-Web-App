@@ -9,3 +9,7 @@ What changed in the kit: `ZoteroAPIClient.retryAfterSeconds(_:responseDate:local
 1. **The pin move:** move to a `v2` commit at or past `4fa33ba3`. Nothing in the server's code changes.
 2. **Tests (optional):** S22e's Zotero stand-in can answer a 429 with a date `Retry-After`. The send waits the seconds the date gives.
 3. **Records:** the pin move's DEVLOG entry names it.
+
+## Taken
+
+By S32a's pin move, at index version 78 (the log's entry, Session 32a, which stands for any follow-up entry the steps name), steps 1 and 3: nothing in the server changes. The optional test is not written.

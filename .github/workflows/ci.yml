@@ -167,7 +167,7 @@ jobs:
       # of which upstream disables where Darwin is missing, with a reason that begins "Linux: ":
       # FTS5StoreTests' backup-exclusion test; and since S32a's pin, ManifestFetchFailureTests' truncated
       # header, which Linux's XMLParser.parse() passes, and ThreeBlocksGapTests' Chronology heading, whose
-      # date the container's en_001 locale writes day first (FRUS-Explorer's pull request of S32a).
+      # date the container's en_001 locale writes day first (FRUS-Explorer#2198).
       # Swift Testing's skips are counted in the results it writes to a file of its own (--xunit-output),
       # where each is a <skipped> element under its test's suite and function, a disabled suite's once
       # for each of its tests. The log can lose lines: on 13 October a run on main lost about 240, the

@@ -107,7 +107,7 @@ public struct CorpusAnalyticsAnswer: Codable, Equatable, Sendable, ResponseEncod
 
     /// The scope the chart counts, as the scope chip names it.
     public struct Scope: Codable, Equatable, Sendable {
-        /// The chip's name for it: Whole corpus, or the scope's label.
+        /// The chip's name for it: All indexed volumes, or the scope's label.
         public var label: String
         /// The volumes it holds, or nil for the whole corpus.
         public var volumeIds: [String]?
@@ -978,10 +978,11 @@ struct CorpusAnalyticsView {
                      baseLabel, Int64(indexed), Int64(total))
     }
 
-    /// The scope chip's name for the scope (`AnalyticsScopeBar.currentLabel`).
+    /// The scope chip's name for the scope (`AnalyticsScopeBar.currentLabel`), the scope with nothing narrowed named for
+    /// the volumes indexed, as the view's bar names it (`wholeScope: .indexed`, FRUS-Explorer#2187).
     var scopeLabel: String {
         ask.scope.volumeIds == nil
-            ? appWords("analytics.scope.wholeCorpus", "Whole corpus")
+            ? appWords("analytics.scope.indexed", "All indexed volumes")
             : (ask.scope.label ?? appWords("analytics.scope.custom", "Selected volumes"))
     }
 

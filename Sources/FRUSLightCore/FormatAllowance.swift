@@ -3,9 +3,10 @@
 // (FRUS-Explorer#2092, L47), and nine fields to a collection, an entry and a summary (#2053, L43, and L48), and the
 // user store keeps no table or column of them until S32b's migration 10. So the web writes format 7, which its records
 // fill, and reads 1 to 7, refusing a file of 8 as one of a version it does not read, rather than dropping what the file
-// holds of 8's without a word. It names, too, the two app changes S32b follows with format 8 (`heldChanges`): a
-// collection file's headnote (FRUS-Explorer#2055) and what a collection's copies keep (#2029), which the parity suites
-// retire to S32b by these names. S32b empties it, and the tests that read it follow.
+// holds of 8's without a word. It names, too, the three app changes S32b follows with format 8 (`heldChanges`): the
+// headnote drafts a research export carries (J45, FRUS-Explorer#2053), a collection file's headnote (#2055) and what a
+// collection's copies keep (#2029), which the parity suites retire to S32b by these names. S32b empties it, and the
+// tests that read it follow.
 
 import FRUSCoreKit
 
@@ -45,6 +46,10 @@ public enum FormatAllowance {
     /// The app's changes S32b follows with format 8, beyond the format itself, each by its pull request, with what the
     /// web does until then. The parity suites retire a held line to S32b only under one of these names.
     public static let heldChanges: [String: String] = [
+        // L43's J45: the app's export carries a collection's headnote drafts whatever its summaries switch says, since a
+        // draft is the author's own headnote.
+        "FRUS-Explorer#2053": "A research export carries a collection's headnote drafts only with the AI's summaries, "
+            + "as 1.0's does.",
         // L58: the kit's file writes a document's headnote as its text, with its writer's name, a held field, and no
         // longer its draft's id.
         "FRUS-Explorer#2055": "A collection's .fruscollection file carries no headnote, and an import reads one only by "

@@ -1,8 +1,9 @@
 // What the server and the browser app mirror of Person and Cross-Reference Analytics' views (PLAN's S24g), held to the
 // app's source at the pin, line beside line: `PersonAnalyticsView`'s caps, years, trajectory and relationship rules and
-// export statement, `PersonAnalyticsCopy`, the co-mention graph's label limit, spokes and legend, and
-// `CrossReferenceAnalyticsView`'s limits, years, sequence, row labels and statement, with `RankingChartLabels.swift`'s
-// matrix labels; and every word the server writes and copy.ts holds, under the app's key.
+// its call to the kit's export statement (FRUS-Explorer#2181), `PersonAnalyticsCopy`, the co-mention graph's label
+// limit, spokes and legend, and `CrossReferenceAnalyticsView`'s limits, years, sequence, row labels and its call to the
+// kit's statement, with `RankingChartLabels.swift`'s matrix labels; and every word the server writes and copy.ts holds,
+// under the app's key.
 
 import FRUSLightCore
 import Foundation
@@ -109,12 +110,15 @@ import Testing
                 let base = PersonRelationshipMath.points(timeline: relationshipTimeline, range: yearRange)
                 return byDecade ? PersonRelationshipMath.bucketByDecade(base) : base
                 """),
-            (p, "guard byDecade, isNormalized else { return [] }", s, "guard byDecade, isNormalized else { return [] }"),
-            (p, "indexedVolumeCount: appState.indexedVolumeIds.count, yearRange: yearRangeStart...yearRangeEnd,",
-             s, "indexedVolumeCount: indexedVolumeCount, yearRange: start...end,"),
-            (p, "appliesDocumentDating: false, valueMode: valueMode, extraCaveats: [", s, "appliesDocumentDating: false, valueMode: valueMode, extraCaveats: ["),
-            (p, "] + extra, // PV-1", s, "] + extra, sources: [.frusText, .ohPeopleRegister],"),
-            (p, "sources: [.frusText, .ohPeopleRegister]", s, "sources: [.frusText, .ohPeopleRegister]"),
+            // The statement and the decade shares' caveat: the server calls the kit's `PersonAnalyticsExport` since
+            // FRUS-Explorer#2181, over the volumes indexed set against the series (#2186).
+            (p, "PersonAnalyticsExport.decadeShareCaveat(byDecade: byDecade, isNormalized: isNormalized)",
+             s, "PersonAnalyticsExport.decadeShareCaveat(byDecade: byDecade, isNormalized: isNormalized)"),
+            (p, "PersonAnalyticsExport.provenance( figureTitle: figureTitle, periodGrain: periodGrain, valueMode: valueMode, scopeLabel: scopeLabel, indexedVolumes: appState.indexedVolumes, yearRange: yearRangeStart...yearRangeEnd, extra: extra)",
+             s, "PersonAnalyticsExport.provenance( figureTitle: figureTitle, periodGrain: periodGrain, valueMode: valueMode, scopeLabel: scopeLabel, indexedVolumes: indexedVolumes, yearRange: start...end, extra: extra)"),
+            (p, "indexedVolumes: appState.indexedVolumes,", s, "indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds),"),
+            // The scope with nothing narrowed, named for the volumes indexed (FRUS-Explorer#2187).
+            (p, "wholeScope: .indexed,", s, #"? appWords("analytics.scope.indexed", "All indexed volumes")"#),
             // The statements each export writes: the ranking's, the trajectories' with the decade caveat on the CSV alone,
             // and the relationship's.
             (p, "personProvenance(figureTitle: title, periodGrain: nil, valueMode: nil)", s, "statement(answer.ranking.heading, nil, nil, [])"),
@@ -207,19 +211,26 @@ import Testing
             (x, "influenceBar(fraction: maxLandmarkScore > 0 ? row.score / maxLandmarkScore : 0)", s, "fraction: maxLandmarkScore > 0 ? row.score / maxLandmarkScore : 0)"),
             (x, "Text(row.score, format: .number.precision(.significantDigits(2)))", s, "row.score.formatted(.number.precision(.significantDigits(2)).locale(SearchItem.locale))"),
             (x, "volumeId.hasPrefix(\"frus\") ? String(volumeId.dropFirst(4)) : volumeId", s, "volumeId.hasPrefix(\"frus\") ? String(volumeId.dropFirst(4)) : volumeId"),
-            (x, "appState.manifestStore.entry(forVolumeId: volumeId)?.title ?? volumeId", s, "CorpusAnalyticsRoutes.volumeTitle(volumeId, resources: resources)"),
+            // A volume by the title its citation names (FRUS-Explorer#2188).
+            (x, "appState.manifestStore.entry(forVolumeId: volumeId)?.displayTitle ?? volumeId", s, "CorpusAnalyticsRoutes.volumeTitle(volumeId, resources: resources)"),
             (x, "} else if matrixVolumes.count < 2 {", s, "empty: volumes.count < 2"),
             (x, "labels.codes[target] ?? shortVolumeLabel(target)", s, "codes[id] ?? shortVolumeLabel(id)"),
             (x, "labels.rows[source] ?? HeatMatrixRowAxis.label(volumeId: source, entry: nil)", s, "rows[id] ?? HeatMatrixRowAxis.label(volumeId: id, entry: nil)"),
             (x, "let columns = entries.map { HeatMatrixColumnAxis.column(volumeId: $0.id, entry: $0.entry) }",
              s, "matrixColumnCodes(entries.map { HeatMatrixColumnAxis.column(volumeId: $0.id, entry: $0.entry) })"),
             (x, "if excludedBrokenCount > 0 {", s, "excludedBrokenCaption: excluded > 0"),
-            // The statement every export carries.
-            (x, "appliesDocumentDating: false, valueMode: nil, extraCaveats: [excluded, sameVolume] + extra",
-             s, "appliesDocumentDating: false, valueMode: nil, extraCaveats: [excluded, sameVolume] + extra"),
-            (x, "Int64(Self.matrixVolumeLimit)),", s, "Int64(Self.matrixVolumeLimit)),"),
+            // The statement every export carries, the matrix's caveats and the landmarks' score caveat: the server calls the
+            // kit's `CrossReferenceAnalyticsExport` since FRUS-Explorer#2181, over the volumes indexed (#2186).
+            (x, "CrossReferenceAnalyticsExport.provenance( figureTitle: figureTitle, axisLabel: axisLabel, excludedCount: excludedBrokenCount, scopeLabel: scopeLabel, indexedVolumes: appState.indexedVolumes, yearRange: yearRangeStart...yearRangeEnd, extra: extra)",
+             s, "CrossReferenceAnalyticsExport.provenance( figureTitle: figureTitle, axisLabel: axisLabel, excludedCount: excludedBrokenCount, scopeLabel: scopeLabel, indexedVolumes: indexedVolumes, yearRange: start...end, extra: extra, locale: SearchItem.locale)"),
+            (x, "indexedVolumes: appState.indexedVolumes,", s, "indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds), date: now)"),
+            (x, "CrossReferenceAnalyticsExport.matrixCaveats(volumeLimit: Self.matrixVolumeLimit)",
+             s, "CrossReferenceAnalyticsExport.matrixCaveats(volumeLimit: Self.matrixVolumeLimit)"),
+            (x, "extra: [CrossReferenceAnalyticsExport.pageRankCaveat]))", s, "[CrossReferenceAnalyticsExport.pageRankCaveat]))"),
             (x, "axisLabel: String(localized: \"crossRefAnalytics.export.axis.matrix\", defaultValue: \"Cross-volume citation counts\"), extra: matrixCaveats))",
              s, "appWords(\"crossRefAnalytics.export.axis.matrix\", \"Cross-volume citation counts\"), CrossReferenceAnalyticsView.matrixCaveats))"),
+            // The scope with nothing narrowed, named for the volumes indexed (FRUS-Explorer#2187).
+            (x, "wholeScope: .indexed,", s, #"? appWords("analytics.scope.indexed", "All indexed volumes")"#),
             // The heat matrix's labels (`RankingChartLabels.swift`).
             (l, #"if let numeral = firstVolumeNumeral(in: c.title) { return "\(years) \(numeral)" }"#, s, #"if let numeral = firstVolumeNumeral(in: c.title) { return "\(years) \(numeral)" }"#),
             (l, #"if let word = matrixTopicWords(c.topic).first { return "\(years) \(String(word.prefix(6)))" }"#,
@@ -242,12 +253,13 @@ import Testing
              s, #"let tokens = topic .replacingOccurrences(of: "…", with: " ") .components(separatedBy: CharacterSet.alphanumerics.inverted) .filter { $0.count >= 2 } let words = Array(tokens.drop { stop.contains($0.lowercased()) }) guard words.count >= 2, words[0].lowercased() == "documents", words[1].lowercased() == "on" else { return words }"#),
             (l, "let rest = Array(words.dropFirst(2).drop { stop.contains($0.lowercased()) }) return rest.isEmpty ? words : rest",
              s, "let rest = Array(words.dropFirst(2).drop { stop.contains($0.lowercased()) }) return rest.isEmpty ? words : rest"),
-            (l, "let subseries = entry?.subseries ?? \"\" let title = entry?.title ?? volumeId let distilled = ChronologyViewModel.distilledVolumeLabel(volumeId: volumeId, subseries: subseries, title: title)",
-             s, "let subseries = entry?.subseries ?? \"\" let title = entry?.title ?? volumeId let distilled = VolumeLabels.distilledVolumeLabel(volumeId: volumeId, subseries: subseries, title: title)"),
+            // A column's and a row's title, the one its citation names (FRUS-Explorer#2188).
+            (l, "let subseries = entry?.subseries ?? \"\" let title = entry?.displayTitle ?? volumeId let distilled = ChronologyViewModel.distilledVolumeLabel(volumeId: volumeId, subseries: subseries, title: title)",
+             s, "let subseries = entry?.subseries ?? \"\" let title = entry?.displayTitle ?? volumeId let distilled = VolumeLabels.distilledVolumeLabel(volumeId: volumeId, subseries: subseries, title: title)"),
             (l, #"let topic = distilled.contains(" · ") ? String(distilled.components(separatedBy: " · ").first ?? "") : """#,
              s, #"let topic = distilled.contains(" · ") ? String(distilled.components(separatedBy: " · ").first ?? "") : """#),
-            (l, #"ChronologyViewModel.distilledVolumeLabelParts(volumeId: volumeId, subseries: entry?.subseries ?? "", title: entry?.title ?? "")"#,
-             s, #"VolumeLabels.distilledVolumeLabelParts(volumeId: volumeId, subseries: entry?.subseries ?? "", title: entry?.title ?? "")"#),
+            (l, #"ChronologyViewModel.distilledVolumeLabelParts(volumeId: volumeId, subseries: entry?.subseries ?? "", title: entry?.displayTitle ?? "")"#,
+             s, #"VolumeLabels.distilledVolumeLabelParts(volumeId: volumeId, subseries: entry?.subseries ?? "", title: entry?.displayTitle ?? "")"#),
         ])
     }
 
@@ -255,18 +267,17 @@ import Testing
     @Test func theAppsWordsAreTheServers() throws {
         let (p, c, g, x, v) = (Self.person, "Analytics/PersonAnalyticsCopy.swift", Self.graph, Self.references, "Analytics/AnalyticsView.swift")
         let chrome = "Analytics/AnalyticsChartChrome.swift"
-        // The app's file, the key, the app's default value, and the server's where it differs.
+        // The app's file, the key, the app's default value, and the server's where it differs. The statements' words, the
+        // decade shares', the matrix's and the landmarks' caveats are the kit's, which the server calls since
+        // FRUS-Explorer#2181 (`PersonAnalyticsExport`, `CrossReferenceAnalyticsExport`), and are not here.
         let words: [(file: String, key: String, value: String, mirror: String?)] = [
             (v, "analytics.axis.decade", "Decade", nil),
             (v, "analytics.axis.year", "Year", nil),
-            (chrome, "analytics.scope.wholeCorpus", "Whole corpus", nil),
+            // The scope with nothing narrowed, over the volumes indexed (FRUS-Explorer#2187).
+            (chrome, "analytics.scope.indexed", "All indexed volumes", nil),
             (chrome, "analytics.scope.custom", "Selected volumes", nil),
             (c, "personAnalytics.ranking.subtitle",
              "Top people by tagged mentions in dated documents, \\(String(years.lowerBound))–\\(String(years.upperBound)). Select a person to compare them below.", nil),
-            (p, "personAnalytics.export.caveat.decadeShare", "Decade shares: the share plotted for a decade is the average of the yearly shares for the years this person was tagged. Years with no tags are dropped from that average rather than counted as zero. The “Dated documents in period” column, by contrast, sums every year of the decade. So dividing this file’s columns gives the decade’s own share, which can be far lower than the plotted value. Someone tagged in one year of a decade plots that single year’s share for the whole decade. Use the columns for the decade’s share and the plotted value for the average across the tagged years. They answer different questions.", nil),
-            (p, "personAnalytics.export.axis.ranking", "Ranked by mentions", nil),
-            (p, "personAnalytics.export.caveat.dated", "Population: person mentions are counted in dated documents only. The Corpus Analytics charts fall back to the volume’s start year for undated documents; these charts do not. Counts from the two views are therefore not directly comparable.", nil),
-            (p, "personAnalytics.export.caveat.identity", "Identity: mentions are grouped by the app’s person authority, so spelling variants and name forms for one individual merge into a single identity. The person id column is that grouped identity.", nil),
             (p, "personAnalytics.ranking.heading", "Most-Mentioned People", nil),
             (p, "personAnalytics.comparison.heading", "Mention Trajectories", nil),
             (p, "personAnalytics.relationship.heading", "Relationship Dynamics", nil),
@@ -302,12 +313,6 @@ import Testing
             (x, "crossRefAnalytics.export.axis.degree", "Grouped by references received", nil),
             (x, "crossRefAnalytics.export.axis.matrix", "Cross-volume citation counts", nil),
             (x, "crossRefAnalytics.export.axis.pageRank", "Ranked by PageRank influence score", nil),
-            (x, "crossRefAnalytics.export.caveat.pageRank", "Score: an offline PageRank over the resolved citation graph — a structural measure of how often a document is cited by other well-cited documents. It is a measure of editorial handling, not a claim of historical importance.", nil),
-            (x, "crossRefAnalytics.export.caveat.excluded.one", "Unresolvable references: %@ cross-reference is excluded from this analysis — a reference in the printed volumes that points to a document, page, or volume not present in this corpus.", nil),
-            (x, "crossRefAnalytics.export.caveat.excluded.many", "Unresolvable references: %@ cross-references are excluded from this analysis — references in the printed volumes that point to a document, page, or volume not present in this corpus.", nil),
-            (x, "crossRefAnalytics.export.caveat.sameVolume", "Attribution: the document-level figures count same-volume references, including resolved page references, toward the document’s own volume. The volume heat matrix counts only citations between different volumes, so it leaves same-volume references out.", nil),
-            (x, "crossRefAnalytics.export.caveat.matrixLimit %lld", "Selection: the matrix covers the %lld volumes with the most references in and out. The CSV lists only pairs with at least one reference between them. The figure draws the whole grid and leaves the rest of the cells blank.", nil),
-            (x, "crossRefAnalytics.export.caveat.matrixAxes", "Axes: rows cite columns. In the figure the column headings are abbreviated volume codes and the row labels are shortened descriptive labels; both volumes’ full titles appear in this CSV.", nil),
             (x, "crossRefAnalytics.ranking.heading", "Most-Referenced Documents", nil),
             (x, "crossRefAnalytics.distribution.heading", "Citation Degree Distribution", nil),
             (x, "crossRefAnalytics.matrix.heading", "Volume Citation Heat Matrix", nil),

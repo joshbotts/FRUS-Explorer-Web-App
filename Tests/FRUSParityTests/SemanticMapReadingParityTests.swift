@@ -47,8 +47,9 @@ import Testing
         }
 
         /// The app's headline for a point: the volume's title and the document's id, the ids where the catalogue has none.
+        /// The title is the one the volume's citation names (`displayTitle`), as every screen's is since FRUS-Explorer#2188.
         func headline(_ volume: String, _ document: String) -> String {
-            guard let title = catalogue[volume]?.title, !title.isEmpty else { return "\(volume) · \(document)" }
+            guard let title = catalogue[volume]?.displayTitle, !title.isEmpty else { return "\(volume) · \(document)" }
             return "\(title) · \(document)"
         }
     }
@@ -305,12 +306,12 @@ import Testing
             #expect(reveal.point?.served == revealed.selection.isDownloaded && revealed.selection.isDownloaded == served.contains(parts.volumeID))
             #expect(reveal.camera == .init(x: revealed.camera.centre.x, y: revealed.camera.centre.y, halfExtent: revealed.camera.halfExtent))
             #expect(reveal.camera?.halfExtent == SemanticMapReveal.documentHalfExtent)
-            #expect(reveal.volumeTitle == kit.catalogue[parts.volumeID]?.title)
+            #expect(reveal.volumeTitle == kit.catalogue[parts.volumeID]?.displayTitle)
         }
         // A document the map has no point for, a chapter's opening, and a key with no document: no place on the map.
         for (key, volume) in [("frus1961-63v06/ch1", "frus1961-63v06"), ("frus1961-63v06/d999999", "frus1961-63v06"), ("nothing", "nothing")] {
             let answer = try await json(SemanticMapRequestAnswer.self, client, path, "document=\(key)")
-            #expect(answer.reveal == .init(key: key, revealed: false, volumeTitle: kit.catalogue[volume]?.title ?? volume), "\(key)")
+            #expect(answer.reveal == .init(key: key, revealed: false, volumeTitle: kit.catalogue[volume]?.displayTitle ?? volume), "\(key)")
         }
         // A region focused in its layout; in another, or one the layout has not, the map opens unfocused.
         let region = kit.clusters[42]

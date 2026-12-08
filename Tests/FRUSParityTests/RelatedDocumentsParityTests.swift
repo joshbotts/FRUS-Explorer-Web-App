@@ -300,10 +300,11 @@ enum TwoVolumeIndex {
 
     /// Beyond your library as the app's section shows the kit's leads (`offIndexSection`), in the kit's words: its
     /// sentence, its counts, the documents it names, each with whether `served` holds its volume, its first five volumes
-    /// and the line for the rest.
+    /// and the line for the rest. Each volume is named as its citation names it, the entry's `displayTitle`, as the app's
+    /// section names it since FRUS-Explorer#2188 (L119), where it named the manifest's title.
     static func beyond(_ leads: SemanticOffIndexLeads, titles: [String: VolumeManifestEntry], served: Set<String>) -> [String] {
         guard leads.documentCount > 0 else { return [] }
-        func title(_ id: String) -> String { titles[id]?.title ?? id }
+        func title(_ id: String) -> String { titles[id]?.displayTitle ?? id }
         return [RelatedDocumentsCounts.offIndexCaption(documents: leads.documentCount, volumes: leads.volumes.count,
                                                        isCapped: leads.isCapped, locale: locale),
                 "\(leads.documentCount) in \(leads.volumes.count) capped=\(leads.isCapped)"]
@@ -515,11 +516,12 @@ enum TwoVolumeIndex {
         let next = await host.leads(seed: seed, dismissed: [dismissed]).filter { $0.key != dismissed }
         #expect(second.leads.map { "\($0.volumeId)/\($0.documentId)" } == next.map(\.key), "the dismissed lead hidden, the next best in its place")
 
-        // The reach, the kit's of the same seed, under the defaults and under the browser's tuning.
+        // The reach, the kit's of the same seed, under the defaults and under the browser's tuning; each volume named as its
+        // citation names it, the entry's `displayTitle`, as the app's row names it since FRUS-Explorer#2188 (L119).
         for (answer, weights) in zip(reaches, [AxisWeights.default, try #require(AxisWeights(rawValue: tuning))]) {
             let reach = await host.reach(seed: seed, weights: ProjectLeadsSeed.effectiveWeights(projectRaw: nil, browserRaw: weights.rawValue))
             #expect(answer.volumes.map { "\($0.volumeId) \($0.documentCount) \($0.reachingSeeds) \($0.title)" }
-                    == reach.volumes.map { "\($0.volumeID) \($0.documentCount) \($0.reachingSeeds) \(host.manifest[$0.volumeID]?.title ?? $0.volumeID)" })
+                    == reach.volumes.map { "\($0.volumeID) \($0.documentCount) \($0.reachingSeeds) \(host.manifest[$0.volumeID]?.displayTitle ?? $0.volumeID)" })
             #expect(answer.documentCount == reach.documentCount && answer.seedsProbed == reach.seedsProbed)
             #expect(!answer.volumes.isEmpty && answer.volumes.count <= SemanticProjectReach.volumeLimit && answer.seedsProbed > 0,
                     "the seed reaches past the three volumes")
@@ -650,6 +652,9 @@ enum TwoVolumeIndex {
             "ForEach(offIndexLeads.documents) { document in",
             "ForEach(offIndexLeads.volumes.prefix(Self.offIndexVolumeDisplayLimit)) { lead in",
             "if offIndexLeads.volumes.count > Self.offIndexVolumeDisplayLimit { Text(RelatedDocumentsCounts.offIndexMoreVolumes( offIndexLeads.volumes.count - Self.offIndexVolumeDisplayLimit))",
+            // Each of its volumes named as its citation names it, the entry's `displayTitle`, since FRUS-Explorer#2188 (L119).
+            "volumeTitle: entry?.displayTitle ?? document.volumeID,",
+            "OffIndexVolumeRow( lead: lead, title: appState.manifestStore.entry(forVolumeId: lead.volumeID)?.displayTitle,",
             // The two experimental axes' captions, by whether the axis is off.
             "case .semanticSimilarity: return semanticAxisCaption case .lexicalSimilarity: return lexicalAxisCaption",
             "weights[.lexicalSimilarity] == 0 ?", "weights[.semanticSimilarity] == 0 ?",
@@ -680,6 +685,8 @@ enum TwoVolumeIndex {
             "cut > result.totalBeforeLimit ? RelatedDocumentsCounts.poolCut(",
             "static let offIndexVolumeDisplayLimit = 5",
             "guard leads.documentCount > 0 else { return nil }",
+            // Its volumes by the entry's `displayTitle`, as the app's section names them since FRUS-Explorer#2188 (L119).
+            "func title(_ volumeId: String) -> String { resources.volume(volumeId)?.displayTitle ?? volumeId }",
             "volumes: leads.volumes.prefix(offIndexVolumeDisplayLimit).map {",
             "moreVolumes: leads.volumes.count > offIndexVolumeDisplayLimit ? RelatedDocumentsCounts.offIndexMoreVolumes(leads.volumes.count - offIndexVolumeDisplayLimit, locale: locale) : nil)",
             "semanticScore: row.axisScores[.semanticSimilarity],",
@@ -750,10 +757,13 @@ enum TwoVolumeIndex {
         NoteViewParityTests.expect(home, holds: [
             "leadsSection beyondLibrarySection recentSection",
             "if !reach.isEmpty {", "ForEach(reach.volumes, id: \\.volumeID) { lead in",
+            // Each volume reached named by the entry's `displayTitle`, since FRUS-Explorer#2188 (L119).
+            "ProjectReachVolumeRow( lead: lead, title: appState.manifestStore.entry(forVolumeId: lead.volumeID)?.displayTitle,",
         ], file: "ProjectHomeView.swift")
         NoteViewParityTests.expect(try ProjectHistoryParityTests.server("Sources/FRUSLightAPI/ProjectReach.swift"), holds: [
             "SemanticProjectReach.reach(seedKeys: Array(seed.prefix(ProjectLeadsSeed.seedCap)), weights: weights, host: host)",
             "let weights = ProjectLeadsSeed.effectiveWeights(projectRaw: project.leadAxisWeights, browserRaw: browserWeights)",
+            ".init(volumeId: $0.volumeID, title: resources.volume($0.volumeID)?.displayTitle ?? $0.volumeID, documentCount: $0.documentCount,",
         ], file: "ProjectReach.swift")
         NoteViewParityTests.expect(try ProjectHistoryParityTests.server("Sources/FRUSLightAPI/ProjectLeads.swift"), holds: [
             "static let seedCap = 40", "static let perSeedRelatedLimit = 30", "static let leadLimit = 24",

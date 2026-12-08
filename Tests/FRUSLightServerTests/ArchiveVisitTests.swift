@@ -179,15 +179,16 @@ import Testing
             ArchiveVisitTargetExport(id: ArchiveVisitPlanWrites.derivedChildId(planId: plan.id, key: key), targetKey: key, tierId: nil,
                                      included: true, userNote: note, createdAt: created, lastModified: created)
         }
-        #expect(plan.targets.allSatisfy { ArchiveVisitDerivation.sameTarget(stored: $0.targetKey, derived: "lot|66D204") })
+        #expect(plan.targets.allSatisfy { ArchiveVisitTargetKeys.sameTarget(stored: $0.targetKey, derived: "lot|66D204") })
         try Self.stored(fixture, plan)
+        let planId = plan.id.uuidString
         try await fixture.app.test(.router) { client in
             let owner = Browser(client: client)
-            let copy = try Self.detail(try await owner.send(.post, "/api/v1/me/visits/\(plan.id.uuidString)/duplicate"), .created)
-            let original = try #require(try Self.held(fixture, plan.id.uuidString))
+            let copy = try Self.detail(try await owner.send(.post, "/api/v1/me/visits/\(planId)/duplicate"), .created)
+            let original = try #require(try Self.held(fixture, planId))
             let held = try #require(try Self.held(fixture, copy.id))
-            #expect(ArchiveVisitDerivation.shownRow(among: original.targets, answeringFor: "lot|66D204")?.userNote == "Box 4")
-            #expect(ArchiveVisitDerivation.shownRow(among: held.targets, answeringFor: "lot|66D204")?.userNote == "Box 4",
+            #expect(ArchiveVisitTargetKeys.shownRow(among: original.targets, answeringFor: "lot|66D204")?.userNote == "Box 4")
+            #expect(ArchiveVisitTargetKeys.shownRow(among: held.targets, answeringFor: "lot|66D204")?.userNote == "Box 4",
                     "the copy shows the row its original shows")
             #expect(held.targets.compactMap(\.createdAt).sorted() == [UserStoreDate.rounded(Self.earlier), UserStoreDate.rounded(later)],
                     "each row's creation date kept")

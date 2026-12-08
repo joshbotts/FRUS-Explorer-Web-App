@@ -136,7 +136,7 @@ function Filters({
   scopes: Parameters<typeof scopeGroups>[1];
   onChange: (fields: Partial<CrossReferenceSearch>) => void;
 }) {
-  const groups = useMemo(() => scopeGroups(context, scopes), [context, scopes]);
+  const groups = useMemo(() => scopeGroups(context, scopes, 'indexed'), [context, scopes]);
   const chosen = scopeValue(scope);
   const options = groups.flatMap((group) => group.options);
   const missing = !options.some((option) => option.value === chosen);
@@ -150,13 +150,13 @@ function Filters({
         <select
           id={scopeId}
           value={chosen}
-          title={corpus.scopeHelp}
+          title={corpus.scopeHelpIndexed}
           onChange={(event) => {
             const option = options.find((each) => each.value === event.target.value);
             if (option && !option.disabled) onChange(scopeFields(option.scope as AnalyticsScope | undefined));
           }}
         >
-          {missing && <option value={chosen}>{answer?.scope.label ?? corpus.wholeCorpus}</option>}
+          {missing && <option value={chosen}>{answer?.scope.label ?? corpus.allIndexed}</option>}
           {groups.map((group, index) => (
             <ScopeOptions key={`${group.label}-${index}`} group={group} />
           ))}

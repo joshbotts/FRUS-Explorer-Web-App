@@ -287,7 +287,8 @@ enum CollectionEntryRoutes {
             return CollectionAddResult(added: took.withLock { $0 }, collection: CollectionListItem(try CollectionRoutes.values(rows)))
         }
         // The Add menu's Add Section Heading and Add Note Block, `appendBlock(kind:)`, and its Apparatus
-        // items, `addGeneratedEntry(type:)`, which a smart collection takes too.
+        // items, `addGeneratedEntry(type:)`, which a smart collection takes too: 1.0's five
+        // (`CollectionEditing.sheetBlocks`), the pin's other four S33b's (PLAN's S32a).
         me.post("collections/:collectionId/blocks") { request, context -> CollectionEdit in
             try FormQuery(request.uri.query).refuseUnknown([])
             let user = try context.requireUser()
@@ -304,8 +305,8 @@ enum CollectionEntryRoutes {
                     guard CollectionEditing.appendBlock(block, to: &collection, at: time) != nil else { throw CollectionRoutes.smart() }
                 }
             case (nil, let raw?):
-                guard let type = CollectionGeneratedBlockType(rawValue: raw) else {
-                    let names = CollectionGeneratedBlockType.allCases.map(\.rawValue)
+                guard let type = CollectionGeneratedBlockType(rawValue: raw), CollectionEditing.sheetBlocks.contains(type) else {
+                    let names = CollectionEditing.sheetBlocks.map(\.rawValue)
                     throw CollectionRoutes.invalidField("generatedBlockType", "\(raw) is no apparatus block: \(names.joined(separator: ", ")).")
                 }
                 added = try await adding(id, for: user.id, at: time) { collection in

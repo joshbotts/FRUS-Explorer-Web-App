@@ -504,6 +504,7 @@ import Testing
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/History.swift"), holds: [
             "if let title = parsedTitle(of: ast) { return title }",
             "return ReadingHistoryTitle.documentTitle(stored: label == documentId ? nil : label,",
+            "if let volumeTitle, stored == volumeTitle || stored == VolumeManifestEntry.displayTitle(of: volumeTitle, volumeId: volumeId) { return nil }",
         ], file: "History.swift")
         NoteViewParityTests.expect(try Self.kit("FRUSCoreKit/TEI/FRUSASTNode.swift"), holds: [
             "public var isShapedAsEditorialNote: Bool { guard let first = nodes.first, case .editorialNote = first else { return false } return true }",
@@ -534,7 +535,9 @@ import Testing
         ], file: "ProjectHomeSummary.swift")
         #expect(ProjectHomeRoutes.Summary.recentLimit == 5)
         NoteViewParityTests.expect(try Self.app("Models/HistoryPaneSnapshot.swift"), holds: [
-            "guard let stored, !stored.isEmpty else { return nil }", "if let volumeTitle, stored == volumeTitle { return nil }",
+            "guard let stored, !stored.isEmpty else { return nil }",
+            // Either form of the volume's title since L119 (FRUS-Explorer#2188), which the server's mirror holds too.
+            "if let volumeTitle, stored == volumeTitle || stored == VolumeManifestEntry.displayTitle(of: volumeTitle, volumeId: volumeId) { return nil }",
             "if stored == identifier(volumeId: volumeId, documentId: documentId) { return nil }", #""\(volumeId) · \(documentId)""#,
             #"return String(localized: "history.exports.format.zoteroAPI", defaultValue: "Zotero (web)")"#,
         ], file: "HistoryPaneSnapshot.swift")

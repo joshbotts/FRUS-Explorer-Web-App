@@ -65,7 +65,7 @@ export interface PersonSheet {
   records: { volumeId: string; ref: string; name: string }[];
 }
 
-/** A chip's pivot: every volume covering a subject, by volume id, each with the catalogue's title. */
+/** A chip's pivot: every volume covering a subject, by volume id, each by the title its citation names (#2188). */
 export interface SubjectVolumes {
   ref: string;
   volumes: { volumeId: string; title?: string | null }[];

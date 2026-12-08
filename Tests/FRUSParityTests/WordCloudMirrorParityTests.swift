@@ -127,18 +127,24 @@ import Testing
              Self.server, #".reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } } .joined(separator: "; ")"#),
             (Self.view, #"var seen = Set<String>() var all: [String] = [] for entry in entries where seen.insert(entry.subseries).inserted { all.append(entry.subseries) } return all"#,
              Self.server, #"var seen = Set<String>() var all: [String] = [] for entry in entries where seen.insert(entry.subseries).inserted { all.append(entry.subseries) } return all"#),
-            (Self.view, #"Button(vol.title.isEmpty ? vol.volumeId : vol.title) {"#,
-             Self.server, #"title: $0.title.isEmpty ? $0.volumeId : $0.title)"#),
-            (Self.resolver, #"let title = manifestStore.entry(forVolumeId: volumeId)?.title ?? volumeId return Resolved(scope: scope, title: title, keys: try await keys(forVolume: volumeId), isCorpus: false)"#,
-             Self.server, #"resources.volume(volumeId)?.title ?? volumeId"#),
+            // A volume by the title its citation names, the kit's `displayTitle`, in the menu and the heading, as the app's
+            // since FRUS-Explorer#2188.
+            (Self.view, #"Button(vol.displayTitle.isEmpty ? vol.volumeId : vol.displayTitle) {"#,
+             Self.server, #"title: $0.displayTitle.isEmpty ? $0.volumeId : $0.displayTitle)"#),
+            (Self.resolver, #"let title = manifestStore.entry(forVolumeId: volumeId)?.displayTitle ?? volumeId return Resolved(scope: scope, title: title, keys: try await keys(forVolume: volumeId), isCorpus: false)"#,
+             Self.server, #"resources.volume(volumeId)?.displayTitle ?? volumeId"#),
             (Self.resolver, #"return Resolved(scope: scope, title: subseriesId, keys: keys, isCorpus: false)"#,
              Self.server, #"case .subseries(let subseriesId): subseriesId"#),
             (Self.view, #"case let .volume(volumeId): return ([volumeId], title.isEmpty ? volumeId : title)"#,
              Self.server, #"volumeIds: [volumeId], scopeLabel: title.isEmpty ? volumeId : title)"#),
             (Self.view, #"let volumeIds = appState.manifestStore.bundledEntries .filter { $0.subseries == subseriesId } .map(\.volumeId) guard !volumeIds.isEmpty else { return (nil, nil) } return (volumeIds, title.isEmpty ? subseriesId : title)"#,
              Self.server, #"let volumeIds = resources.manifest .filter { $0.subseries == subseriesId } .map(\.volumeId) guard !volumeIds.isEmpty else { return nil }"#),
-            (Self.view, #"case .corpus, .document, .collection, .userTag, .savedSearch, .dateRange: return nil"#,
+            (Self.view, #"case .corpus, .document, .collection, .userTag, .savedSearch, .workingCorpus, .dateRange: return nil"#,
              Self.server, #"case .corpus: return nil"#),
+            // A working corpus offers no scoped hand-off either since FRUS-Explorer#2095, as the live count's switch has it,
+            // though this server refuses one as a cloud's scope until S34a.
+            (Self.view, #"case .corpus, .document, .collection, .userTag, .savedSearch, .workingCorpus, .dateRange: return nil"#,
+             Self.live, #"case .corpus, .document, .collection, .userTag, .savedSearch, .workingCorpus, .dateRange: return nil"#),
             (Self.scope, #"public init?(signature: String) {"#,
              Self.server, #"guard let scope = WordCloudScope(signature: raw) else {"#),
             (Self.lexicons, #"switch shared.polarity(of: term.lowercased()) {"#,
@@ -151,8 +157,8 @@ import Testing
     /// states a count's result decides, the app's lines beside the server's.
     @Test func theLiveCountIsTheApps() throws {
         try ArchivalAndSeriesMirrorParityTests.expect([
-            (Self.resolver, #"let title = manifestStore.entry(forVolumeId: volumeId)?.title ?? volumeId return Resolved( scope: scope, title: title, keys: [WordCloudDocumentKey(volumeId: volumeId, documentId: documentId)],"#,
-             Self.server, #"let title = resources.volume(volumeId)?.title ?? volumeId return plain(title, .keys([WordCloudDocumentKey(volumeId: volumeId, documentId: documentId)]))"#),
+            (Self.resolver, #"let title = manifestStore.entry(forVolumeId: volumeId)?.displayTitle ?? volumeId return Resolved( scope: scope, title: title, keys: [WordCloudDocumentKey(volumeId: volumeId, documentId: documentId)],"#,
+             Self.server, #"let title = resources.volume(volumeId)?.displayTitle ?? volumeId return plain(title, .keys([WordCloudDocumentKey(volumeId: volumeId, documentId: documentId)]))"#),
             (Self.resolver, #"let volumeIds = manifestStore.bundledEntries .filter { $0.subseries == subseriesId } .map(\.volumeId)"#,
              Self.server, #"let volumeIds = resources.manifest.filter { $0.subseries == subseriesId }.map(\.volumeId)"#),
             (Self.resolver, #"let entries = (try await pipeline?.documents(forVolume: volumeId)) ?? [] return entries.map { WordCloudDocumentKey(volumeId: $0.volumeId, documentId: $0.documentId) }"#,
@@ -183,8 +189,9 @@ import Testing
              Self.live, #"static let dateRangeKeyLimit = 5_000"#),
             (Self.resolver, #"title: WordCloudScope.dateRangeTitle(startISO: startISO, endISO: endISO),"#,
              Self.server, #"return plain(WordCloudScope.dateRangeTitle(startISO: startISO, endISO: endISO),"#),
-            (Self.resolver, #"title: String(localized: "wordcloud.scope.corpus", defaultValue: "Entire Corpus"),"#,
-             Self.server, #"return plain(appWords("wordcloud.scope.corpus", "Entire Corpus"), .corpus)"#),
+            // The corpus named by what its count folds, the indexed volumes, since FRUS-Explorer#2187.
+            (Self.resolver, #"title: String(localized: "wordcloud.scope.corpus.v2", defaultValue: "All Indexed Volumes"),"#,
+             Self.server, #"return plain(appWords("wordcloud.scope.corpus.v2", "All Indexed Volumes"), .corpus)"#),
             (Self.loader, #"static let standardTermLimit = 1_000"#,
              Self.live, #"static let termLimit = 1_000"#),
             (Self.loader, #"if case .subseries = scope { return true } if case .subjectCategory = scope { return true }"#,
@@ -215,10 +222,21 @@ import Testing
              Self.live, #"guard case .volumes(let ids) = resolution.documents, !ids.isEmpty else { return nil }"#),
             (Self.view, #"let end = corpus.upperBound let start = cal.date(byAdding: .year, value: -1, to: end) ?? corpus.lowerBound"#,
              "Sources/FRUSLightAPI/Chronology.swift", #"let start = cal.date(byAdding: .year, value: -1, to: upper) ?? lower"#),
-            (Self.chronologyView, #"let scope = WordCloudScope.dateRange( startISO: WordCloudScope.isoDay(from: min(vm.rangeStart, vm.rangeEnd)), endISO: WordCloudScope.isoDay(from: max(vm.rangeStart, vm.rangeEnd))"#,
+            // Word Cloud for this range hands on the two days the screen loaded, not the pickers', since FRUS-Explorer#2051
+            // (#2012): the answer's, whose range Show applies.
+            (Self.chronologyView, #"guard let range = vm.loadedRange, let startISO = range.earliest, let endISO = range.latest else { return } let scope = WordCloudScope.dateRange(startISO: startISO, endISO: endISO)"#,
              "web:analytics/ChronologyScreen.tsx", #"search={{ scope: `daterange:${answer.from}..${answer.to}` }}"#),
-            (Self.chronologyView, #".disabled(!vm.hasLoaded || vm.totalShown == 0)"#,
-             "web:analytics/ChronologyScreen.tsx", #"{answer && answer.state === 'loaded' && answer.groups.length + (answer.spanning?.rows.length ?? 0) + (answer.overflow?.rows.length ?? 0) > 0 && ("#),
+            // It is offered once a load holds a document dated inside the range, since FRUS-Explorer#2051, and not for one
+            // that holds only documents spanning more than a year or reaching past it, which only the save as a working
+            // corpus (S34c's) takes: the web's summary line, which holds both hand-offs, is drawn as the app's is. While the
+            // next range loads, the web keeps the last answer and the line with it, as the app keeps its groups, and the
+            // hand-offs are not offered meanwhile.
+            (Self.chronologyView, #"if vm.hasLoaded && !vm.groups.isEmpty { HStack(spacing: 12) { Text(summaryLine)"#,
+             "web:analytics/ChronologyScreen.tsx", #"{answer && answer.state === 'loaded' && holdsDatedDocument(answer) && ("#),
+            (Self.chronologyView, #"private var rangeHandOffsAvailable: Bool { vm.hasLoaded && !vm.isLoading && !vm.groups.isEmpty }"#,
+             "web:analytics/ChronologyScreen.tsx", #"{loaded.isPlaceholderData ? ( <a role="link" aria-disabled="true">{words.searchRange}</a>"#),
+            (Self.chronologyView, #".disabled(!rangeHandOffsAvailable) .help(String(localized: "chronology.wordcloud.help","#,
+             "web:analytics/ChronologyScreen.tsx", #"<a role="link" aria-disabled="true" title={words.wordCloudHelp}>{words.wordCloud}</a>"#),
         ])
     }
 

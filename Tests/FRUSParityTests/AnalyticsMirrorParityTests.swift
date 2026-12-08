@@ -22,15 +22,16 @@ import Testing
         let server = try Self.server("Sources/FRUSLightAPI/CorpusAnalytics.swift")
         let pairs: [(app: String, server: String)] = [
             ("yearRangeStart != 1861 || yearRangeEnd != corpusMaxYear", "start != 1861 || end != corpusMaxYear"),
-            ("private var normalizationApplies: Bool { chartAxis == .byYear || chartAxis == .byDecade }",
-             "static func normalizationApplies(_ chartAxis: AnalyticsChartAxis) -> Bool { chartAxis == .byYear || chartAxis == .byDecade }"),
+            // The server calls the kit's `CorpusAnalyticsExport` rules and builders where the view does, since FRUS-Explorer#2181.
+            ("private var normalizationApplies: Bool { CorpusAnalyticsExport.normalizationApplies(to: chartAxis) }",
+             "static func normalizationApplies(_ chartAxis: AnalyticsChartAxis) -> Bool { CorpusAnalyticsExport.normalizationApplies(to: chartAxis) }"),
             ("private var measureApplies: Bool { chartAxis == .byYear || chartAxis == .byDecade }",
              "static func measureApplies(_ chartAxis: AnalyticsChartAxis) -> Bool { chartAxis == .byYear || chartAxis == .byDecade }"),
             ("guard storedValueUnit == .occurrences, measureApplies, occurrenceAvailability.isAvailable else { return .documents } return .occurrences",
              "guard ask.unit == .occurrences, Self.measureApplies(axis), loaded.availability.isAvailable else { return .documents } return .occurrences"),
             // The browser draws the chart and its table at once, so its mode is the chart's.
-            ("normalizationApplies && viewMode == .chart && valueUnit == .documents && effectiveNormalizationMode == .percentOfDocuments",
-             "Self.normalizationApplies(axis) && valueUnit == .documents && ask.normalization == .percentOfDocuments"),
+            ("CorpusAnalyticsExport.isNormalized(axis: chartAxis, showsChart: viewMode == .chart, unit: valueUnit, mode: effectiveNormalizationMode)",
+             "CorpusAnalyticsExport.isNormalized(axis: axis, showsChart: true, unit: valueUnit, mode: ask.normalization)"),
             ("guard isNormalized else { return Double(count) } guard let total = totals[period], total > 0 else { return nil } return Double(count) / Double(total) * 100.0",
              "guard isNormalized else { return Double(count) } guard let total = totals[period], total > 0 else { return nil } return Double(count) / Double(total) * 100.0"),
             ("valueUnit == .occurrences ? (occurrenceYearDataByTerm[term] ?? []) : (yearDataByTerm[term] ?? [])",
@@ -56,9 +57,10 @@ import Testing
              "yearData.isEmpty && decadeData.isEmpty && loaded.months.isEmpty && loaded.days.isEmpty && loaded.subseries.isEmpty && loaded.volumes.isEmpty"),
             ("case .byMonth: return filteredMonthData.reduce(0) { $0 + $1.count } case .byDay: return filteredDayData.reduce(0) { $0 + $1.count } case .bySubseries: return subseriesData.reduce(0) { $0 + $1.count } case .byVolume: return volumeData.reduce(0) { $0 + $1.count }",
              "case .byMonth: return filteredMonthData.reduce(0) { $0 + $1.count } case .byDay: return filteredDayData.reduce(0) { $0 + $1.count } case .bySubseries: return loaded.subseries.reduce(0) { $0 + $1.count } case .byVolume: return loaded.volumes.reduce(0) { $0 + $1.count }"),
-            ("committedTerms.map { \"\\\"\\(PinnedResultBase.quotable($0))\\\"\" }.joined(separator: \", \")",
-             "var chartHeadingTerms: String { \"\\\"\\(QueryQuoting.quotable(committedTerm))\\\"\" }"),
-            ("\"\\(chartHeadingTerms) — \\(chartAxis.pickerLabel)\"", "\"\\(chartHeadingTerms) — \\(axis.pickerLabel)\""),
+            ("private var chartHeadingTerms: String { CorpusAnalyticsExport.headingTerms(committedTerms) }",
+             "var chartHeadingTerms: String { CorpusAnalyticsExport.headingTerms([committedTerm]) }"),
+            ("private var exportFigureTitle: String { CorpusAnalyticsExport.figureTitle(terms: committedTerms, axis: chartAxis) }",
+             "CorpusAnalyticsExport.figureTitle(terms: [committedTerm], axis: axis)"),
             ("case .byYear: points = filteredYearData(for: term).map { CorpusSeriesPoint(periodLabel: \"\\($0.year)\", denominatorKey: $0.year, count: $0.count) }",
              "case .byYear: points = filteredYearData.map { CorpusSeriesPoint(periodLabel: \"\\($0.year)\", denominatorKey: $0.year, count: $0.count) }"),
             ("CorpusSeriesPoint(periodLabel: \"\\($0.decadeStart)s\", denominatorKey: $0.decadeStart, count: $0.count)",
@@ -67,13 +69,19 @@ import Testing
              "CorpusSeriesPoint(periodLabel: volumeTitle($0.volumeId), denominatorKey: nil, count: $0.count)"),
             ("id: \"corpus.\\(chartAxis.rawValue)\", title: exportFigureTitle, periodColumn: exportPeriodColumn,",
              "id: \"corpus.\\(axis.rawValue)\", title: exportFigureTitle, periodColumn: exportPeriodColumn,"),
-            ("yearRange: chartAxis.isCategorical ? nil : yearRangeStart...yearRangeEnd,", "yearRange: axis.isCategorical ? nil : ask.start...ask.end,"),
-            ("? (isNormalized ? effectiveNormalizationMode.pickerLabel : AnalyticsNormalizationMode.raw.pickerLabel) : nil,",
-             "? (answer.values.isNormalized ? ask.normalization.pickerLabel : AnalyticsNormalizationMode.raw.pickerLabel) : nil,"),
-            ("countingUnit: valueUnit.axisLabel", "countingUnit: AnalyticsValueUnit(rawValue: answer.measure.effective)?.axisLabel,"),
-            ("let subseries = CorpusAnalyticsService.subseries(fromVolumeId: key) ?? \"\" let title = appState.manifestStore.entry(forVolumeId: key)?.title ?? \"\" return ChronologyViewModel.distilledVolumeLabel(volumeId: key, subseries: subseries, title: title)",
-             "let subseries = CorpusAnalyticsService.subseries(fromVolumeId: key) ?? \"\" let title = resources.volume(key)?.title ?? \"\" return VolumeLabels.distilledVolumeLabel(volumeId: key, subseries: subseries, title: title)"),
-            ("appState.manifestStore.entry(forVolumeId: volumeId)?.title ?? volumeId", "resources.volume(volumeId)?.title ?? volumeId"),
+            // The statement is the kit's builder over what the screen holds, which leaves out the years of a breakdown, and
+            // names the values and the unit counted (FRUS-Explorer#2181), with the indexed volumes' share of the series
+            // (FRUS-Explorer#2186).
+            ("CorpusAnalyticsExport.provenance( terms: committedTerms, axis: chartAxis, scopeLabel: scopeLabel,",
+             "CorpusAnalyticsExport.provenance( terms: [ask.term], axis: ask.axis,"),
+            ("indexedVolumes: appState.indexedVolumes, yearRange: yearRangeStart...yearRangeEnd, isNormalized: isNormalized, normalizationMode: effectiveNormalizationMode, unit: valueUnit)",
+             "indexedVolumes: indexedVolumes, yearRange: ask.start...ask.end, isNormalized: answer.values.isNormalized, normalizationMode: ask.normalization, unit: AnalyticsValueUnit(rawValue: answer.measure.effective) ?? .documents)"),
+            // A volume named by its citation's title (`displayTitle`), since FRUS-Explorer#2188.
+            (#"let subseries = CorpusAnalyticsService.subseries(fromVolumeId: key) ?? "" let title = appState.manifestStore.entry(forVolumeId: key)?.displayTitle ?? "" return ChronologyViewModel.distilledVolumeLabel(volumeId: key, subseries: subseries, title: title)"#,
+             #"let subseries = CorpusAnalyticsService.subseries(fromVolumeId: key) ?? "" let title = resources.volume(key)?.displayTitle ?? "" return VolumeLabels.distilledVolumeLabel(volumeId: key, subseries: subseries, title: title)"#),
+            ("appState.manifestStore.entry(forVolumeId: volumeId)?.displayTitle ?? volumeId", "resources.volume(volumeId)?.displayTitle ?? volumeId"),
+            // The scope with nothing narrowed is the volumes indexed, "All indexed volumes", since FRUS-Explorer#2187.
+            ("wholeScope: .indexed,", #"? appWords("analytics.scope.indexed", "All indexed volumes")"#),
             ("AnalyticsSearchHandoff.parameters(term: committedTerm, axis: chartAxis, startYear: yearRangeStart, endYear: yearRangeEnd, yearsNarrowed: yearRangeIsCustom, scopeVolumeIds: scopeVolumeIds)",
              "AnalyticsSearchHandoff.parameters( term: ask.term, axis: ask.axis, startYear: ask.start, endYear: ask.end,"),
             ("CorpusDispersion.make(volumeCounts: match.volumeCounts, indexedVolumeCount: appState.indexedVolumeIds.count)",
@@ -246,14 +254,18 @@ import Testing
         let model = try Self.app("Chronology/ChronologyViewModel.swift")
         let view = try Self.app("Chronology/ChronologyView.swift")
         let server = try Self.server("Sources/FRUSLightAPI/Chronology.swift")
+        // Since FRUS-Explorer#2169 the range is two days, each at its first moment in the device's zone, and since
+        // FRUS-Explorer#2174 the chart's domain and the sections' dates are made in that zone. The server's request names
+        // two days, each at its first moment in the server's calendar (`isoDayDate`), and its answer gives days, so its
+        // lines below stand, in the server's zone, the kit's default.
         let shared = [
-            "let startDay = cal.startOfDay(for: min(rangeStart, rangeEnd)) let endDay = cal.startOfDay(for: max(rangeStart, rangeEnd))",
+            "let startISO = min(rangeStartDay, rangeEndDay) let endISO = max(rangeStartDay, rangeEndDay) let startDay = Self.pickerDate(ofDay: startISO, in: rangeTimeZone) let endDay = Self.pickerDate(ofDay: endISO, in: rangeTimeZone)",
             "let range = DateRange(earliest: startISO, latest: endISO)",
             "let (placed, spanning) = Self.partition(rows)",
             "let (inRange, overflow) = Self.splitOverflow(placed, startISO: startISO, endISO: endISO)",
             "let viewBucket = Self.bucket(forDaysBetween: startDay, and: endDay, calendar: cal)",
-            "chartDomainStart = Self.startOfBucket(startDay, bucket: viewBucket, calendar: cal)",
-            "groups = Self.group(inRange, viewBucket: viewBucket, ascending: ascending)",
+            "let domain = Self.chartDomain(startISO: startISO, endISO: endISO, bucket: viewBucket, in: rangeTimeZone) chartDomainStart = domain.start",
+            "groups = Self.group(inRange, viewBucket: viewBucket, ascending: ascending, timeZone: rangeTimeZone)",
             "range, bucket: viewBucket, scopeVolumeIds: nil)) ?? []",
             "totalShown = counts.reduce(0) { $0 + $1.count }",
             "let chart = Self.makeChart(from: groups, maxSeries: seriesCount)",
@@ -287,11 +299,13 @@ import Testing
             "return parts.joined(separator: \" \\u{00b7} \")",
             "if let summary = row.summary, !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return summary } return row.header.isEmpty ? row.documentId : row.header",
             "private static let denseThreshold = 25",
-            "vm.rangeEnd = corpus.upperBound vm.rangeStart = cal.date(byAdding: .year, value: -1, to: corpus.upperBound) ?? corpus.lowerBound",
+            // The default range, the corpus's last year, set as two days since FRUS-Explorer#2169.
+            "vm.setRange(start: cal.date(byAdding: .year, value: -1, to: corpus.upperBound) ?? corpus.lowerBound, end: corpus.upperBound)",
         ]
         NoteViewParityTests.expect(view, holds: viewRules + [
             "Set(vm.chartSeries.map(\\.key).filter { $0 != chronologyOtherSeriesKey })",
-            "volumeId: volumeId, subseries: entry?.subseries ?? \"\", title: entry?.title ?? volumeId",
+            // A series named by its volume's citation title, since FRUS-Explorer#2188.
+            #"volumeId: volumeId, subseries: entry?.subseries ?? "", title: entry?.displayTitle ?? volumeId"#,
             "let base = CountCopy.documents(vm.totalShown)",
             // A row's line to three lines, which a reader's own summary can pass since FRUS-Explorer#1927.
             "Text(snippet) .font(.body) .foregroundStyle(.primary) .lineLimit(3)",
@@ -314,7 +328,7 @@ import Testing
             "static let denseThreshold = 25",
             "let start = cal.date(byAdding: .year, value: -1, to: upper) ?? lower",
             "Set(seriesKeys.filter { $0 != chronologyOtherSeriesKey })",
-            "return VolumeLabels.distilledVolumeLabel(volumeId: key, subseries: entry?.subseries ?? \"\", title: entry?.title ?? key)",
+            #"return VolumeLabels.distilledVolumeLabel(volumeId: key, subseries: entry?.subseries ?? "", title: entry?.displayTitle ?? key)"#,
             "let base = CountCopy.documents(totalShown, locale: SearchItem.locale)",
         ], file: "Chronology.swift")
         NoteViewParityTests.expect(try Self.web("analytics/ChronologyScreen.tsx"), holds: ["const denseThreshold = 25;"], file: "ChronologyScreen.tsx")
@@ -371,7 +385,8 @@ import Testing
              "CorpusAnalytics.swift", "Spread across \\(grouped(d.volumes)) of \\(grouped(d.indexedVolumeCount)) indexed volumes"),
             ("Analytics/AnalyticsView.swift", "analytics.dispersion.concentration", "top 3 hold \\(d.topThreePercent)%", "CorpusAnalytics.swift", "top 3 hold \\(grouped(d.topThreePercent))%"),
             ("Analytics/AnalyticsView.swift", "analytics.chart.source.other", "Other volumes", "CorpusAnalytics.swift", "Other volumes"),
-            ("Analytics/AnalyticsChartChrome.swift", "analytics.scope.wholeCorpus", "Whole corpus", "CorpusAnalytics.swift", "Whole corpus"),
+            // The scope with nothing narrowed, over the volumes indexed (`wholeScope: .indexed`, FRUS-Explorer#2187).
+            ("Analytics/AnalyticsChartChrome.swift", "analytics.scope.indexed", "All indexed volumes", "CorpusAnalytics.swift", "All indexed volumes"),
             ("Analytics/AnalyticsChartChrome.swift", "analytics.scope.custom", "Selected volumes", "CorpusAnalytics.swift", "Selected volumes"),
             ("Chronology/ChronologyView.swift", "chronology.overflow.header", "Extends beyond this range", "Chronology.swift", "Extends beyond this range"),
             ("Chronology/ChronologyView.swift", "chronology.undated.note", "Documents without a machine-readable date are not shown.", "Chronology.swift",
@@ -416,13 +431,19 @@ import Testing
             ("Analytics/AnalyticsView.swift", "analytics.term.placeholder", "Term…", "corpusAnalytics", "termPlaceholder"),
             ("Analytics/AnalyticsView.swift", "analytics.search.button", "Search", "corpusAnalytics", "search"),
             ("Analytics/AnalyticsView.swift", "analytics.prompt.title", "Enter a Term", "corpusAnalytics", "promptTitle"),
-            ("Analytics/AnalyticsView.swift", "analytics.prompt.detail.mac",
-             "Type a keyword and click Search to chart its frequency across the FRUS corpus.", "corpusAnalytics", "promptDetail"),
+            // The prompt names what the chart counts, the volumes indexed, since FRUS-Explorer#2187.
+            ("Analytics/AnalyticsView.swift", "analytics.prompt.detail.mac.v2",
+             "Type a keyword and click Search to chart its frequency across the volumes you’ve indexed.", "corpusAnalytics", "promptDetail"),
             ("Analytics/AnalyticsView.swift", "analytics.unavailable.title", "Analytics Unavailable", "corpusAnalytics", "unavailableTitle"),
             ("Analytics/AnalyticsView.swift", "analytics.unavailable.detail",
              "The search index is not available. Index at least one volume to enable analytics.", "corpusAnalytics", "unavailableDetail"),
             ("Analytics/AnalyticsView.swift", "analytics.error.title", "Error", "corpusAnalytics", "errorTitle"),
             ("Analytics/AnalyticsChartChrome.swift", "analytics.scope.menu.a11y", "Analysis scope", "corpusAnalytics", "scope"),
+            // The scope with nothing narrowed and the menu's help: over the volumes indexed on Corpus, Person and
+            // Cross-Reference Analytics, and over the series on Archival Analytics and the semantic map (FRUS-Explorer#2187).
+            ("Analytics/AnalyticsChartChrome.swift", "analytics.scope.menu.help.indexed",
+             "Restrict the analysis to a subseries or a single volume, or chart all the volumes you’ve indexed.", "corpusAnalytics", "scopeHelpIndexed"),
+            ("Analytics/AnalyticsChartChrome.swift", "analytics.scope.indexed", "All indexed volumes", "corpusAnalytics", "allIndexed"),
             ("Analytics/AnalyticsChartChrome.swift", "analytics.scope.menu.help",
              "Restrict the analysis to a subseries or a single volume, or chart the whole corpus.", "corpusAnalytics", "scopeHelp"),
             ("Analytics/AnalyticsChartChrome.swift", "analytics.scope.wholeCorpus", "Whole corpus", "corpusAnalytics", "wholeCorpus"),
@@ -461,8 +482,9 @@ import Testing
             ("Chronology/ChronologyView.swift", "chronology.show", "Show", "chronology", "show"),
             ("Chronology/ChronologyView.swift", "chronology.searchRange", "Search in this range", "chronology", "searchRange"),
             ("Chronology/ChronologyView.swift", "chronology.prompt.title", "Choose a Date Range", "chronology", "promptTitle"),
-            ("Chronology/ChronologyView.swift", "chronology.prompt.detail.mac",
-             "Pick a start and end date, then click Show to browse every corpus document from that period.", "chronology", "promptDetail"),
+            // The prompt names what the list holds, the documents indexed, since FRUS-Explorer#2187.
+            ("Chronology/ChronologyView.swift", "chronology.prompt.detail.mac.v2",
+             "Pick a start and end date, then click Show to browse every indexed document from that period.", "chronology", "promptDetail"),
             ("Chronology/ChronologyView.swift", "chronology.empty.title", "No Documents", "chronology", "emptyTitle"),
             ("Chronology/ChronologyView.swift", "chronology.unavailable.title", "Chronology Unavailable", "chronology", "unavailableTitle"),
             ("Chronology/ChronologyView.swift", "chronology.chart.hide", "Hide chart", "chronology", "hideChart"),

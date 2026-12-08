@@ -81,6 +81,9 @@
       "volumeId" : "frus1961-63v06"
     }
   ],
+  "collectionTemplates" : [
+
+  ],
   "collections" : [
     {
       "applyHighlights" : true,

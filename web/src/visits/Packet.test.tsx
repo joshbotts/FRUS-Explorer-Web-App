@@ -2,7 +2,8 @@
 // sheet over the plan; the sheet shows the server's packet, writes the topic half a second after typing stops and at Done,
 // with its caption, writes What to Include, asks for a repository's slice, copies a repository's draft and says so, and
 // saves the text it shows, and the PDF where the server's PDF service answers; the picker says what it adds, lists the
-// plans, finds one by name, adds to it or makes one, shows Added and closes.
+// plans, finds one by name, adds to it or makes one, shows Added and closes; and Source Explorer's menu counts the references
+// a packet takes, as the server counts them, the Central Foreign Policy File's left out (FRUS-Explorer#2054, S32a).
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -263,6 +264,32 @@ describe('the plan picker', () => {
     await userEvent.click(within(unprinted).getByRole('button', { name: 'Add to Archives Visit' }));
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Add unprinted references (2)']);
     expect(screen.getAllByRole('button', { name: 'Add to Archives Visit' })).toHaveLength(1);
+  });
+
+  it('counts the references a packet takes, as the server counts them, and offers none where it takes none', async () => {
+    const leftOut = {
+      id: 'f3',
+      title: 'fn 3 · Central Foreign Policy File',
+      spokenTitle: 'Footnote 3, Central Foreign Policy File',
+      inherited: false,
+      source: 'frusText',
+    };
+    const { rows, footer } = sources().unprinted;
+    server({
+      '/api/v1/volumes/frus1961-63v06/documents/d10/sources': sources({ unprinted: { rows: [...rows, leftOut], footer, packetCount: 2 } }),
+      '/api/v1/volumes/frus1961-63v06/documents/d10': { document: { displayTitle: '10. Letter' } },
+    });
+    renderAt('/sources/frus1961-63v06/d10');
+    await userEvent.click(await screen.findByRole('button', { name: 'Add to Archives Visit' }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Add archival source', 'Add unprinted references (2)', 'Add both']);
+    cleanup();
+    server({
+      '/api/v1/volumes/frus1961-63v06/documents/d10/sources': sources({ unprinted: { rows: [leftOut], footer, packetCount: 0 } }),
+      '/api/v1/volumes/frus1961-63v06/documents/d10': { document: { displayTitle: '10. Letter' } },
+    });
+    renderAt('/sources/frus1961-63v06/d10');
+    await userEvent.click(await screen.findByRole('button', { name: 'Add to Archives Visit' }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Add archival source']);
   });
 
   it('makes a plan with its New row, and finds a plan by name', async () => {

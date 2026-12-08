@@ -114,13 +114,13 @@ import Testing
 
     /// The kit's `ownCitationsAreNeverBestGuesses` through Batch: the app's own citation of every
     /// volume of the bundled catalogue, in each of the three styles, marked and as Copy Citation
-    /// copies it, comes back first as that volume, never as a best guess, bar the two volumes the
-    /// kit's test excuses by name, whose titles cannot tell them from a sibling's. The three indexed
-    /// volumes answer with their document 1, found by its number; every other volume is one to
-    /// download. One style's batch is held to the kit's runner row for row; every row of every batch
-    /// is the kit's classification of its matches.
+    /// copies it, comes back first as that volume, never as a best guess, the two volumes whose titles
+    /// could not tell them from a sibling's included since a full citation names its volume in full
+    /// (FRUS-Explorer#2175). The three indexed volumes answer with their document 1, found by its
+    /// number; every other volume is one to download. One style's batch is held to the kit's runner
+    /// row for row; every row of every batch is the kit's classification of its matches.
     @Test func theAppsOwnCitationOfEveryVolumeResolvesThroughBatch() async throws {
-        let excused = ["frus1877app", "frus1894app2"]
+        let excused: [String] = []
         let (reports, checked) = try await ServedFixture.run { client, files in
             let kit = try Kit(files)
             #expect(kit.catalogue.count == 553)

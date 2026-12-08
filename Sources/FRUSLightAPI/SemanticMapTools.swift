@@ -25,9 +25,8 @@
 //   GET  /api/v1/semantic/map/plate?…                 the figure's caption band and its names, laid out for its plate
 //                                                     (`provenance(…frame:)`, `FigureFrame`), for the PNG the browser draws
 // A slice is the map laid out again, so whatever is drawn on it is asked of it: the lasso and a pick take its poles, and
-// scan its positions, as the app's scan the positions on screen. The slice's layout traps when no volume has a year
-// (FRUS-Explorer#1986, open); a slice is refused before it is laid out when no volume the map places has one in the
-// catalogue, which never happens at the pin, whose 553 volumes all have a coverage year.
+// scan its positions, as the app's scan the positions on screen. A slice whose volumes have no coverage year is laid out
+// too, every document in its gutter, as the kit lays it out since FRUS-Explorer#2030 (#1986).
 
 import FRUSCoreKit
 import FRUSLightCore

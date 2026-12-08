@@ -14,11 +14,13 @@ import Testing
 
 @Suite struct CitationRouteTests {
     /// frus1961-63v06 d1 as the kit cites it, from the manifest's entry: the plain text Copy
-    /// writes, in each style. A pin move that changes the entry or the formatters changes these.
+    /// writes, in each style. A pin move that changes the entry or the formatters changes these: since
+    /// FRUS-Explorer#2053, Chicago and Turabian give the note the Chicago Manual of Style gives, with the
+    /// subseries' general editor.
     static let plain = [
         "historyAtState": "Foreign Relations of the United States, 1961–1963, Volume VI, Kennedy-Khrushchev Exchanges, ed. Charles S. Sampson (Washington, D.C.: Government Printing Office, 1996), Document 1.",
-        "chicago": "Foreign Relations of the United States, 1961–1963, Volume VI, Kennedy-Khrushchev Exchanges, edited by Charles S. Sampson (Washington, D.C.: Government Printing Office, 1996), Document 1.",
-        "turabian": "Foreign Relations of the United States, 1961–1963, Volume VI, Kennedy-Khrushchev Exchanges. Edited by Charles S. Sampson. Washington, D.C.: Government Printing Office, 1996. Document 1.",
+        "chicago": "Foreign Relations of the United States, 1961–1963, ed. Glenn W. LaFantasie, vol. 6, Kennedy-Khrushchev Exchanges, ed. Charles S. Sampson (Government Printing Office, 1996), doc. 1.",
+        "turabian": "Foreign Relations of the United States, 1961–1963, ed. Glenn W. LaFantasie, vol. 6, Kennedy-Khrushchev Exchanges, ed. Charles S. Sampson (Washington, D.C.: Government Printing Office, 1996), doc. 1.",
     ]
 
     static func uri(_ volume: String = "frus1961-63v06", document: String = "d1", query: String = "") -> String {

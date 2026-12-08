@@ -18,3 +18,12 @@ What changed in the kit:
    - Keep the rules as tripwires that fail if one comes back, or remove them.
    - Record the counts in SPEC's check 8 paragraph and in a DEVLOG entry above Session 25b's.
 4. **The pre-1906 section,** if the web draws it: a document whose dateline prints no date is matched by the index's days, and `documentRollsAreIndexDated` says when to show `CountrySeriesRollDates.indexedNote`. Measured over the full v76 index, 678 of the 46,326 pre-1906 candidates' outcomes move: the 462 that printed no year leave "not checked" (230 resolve, with a median of 6 rolls; 212 find no match; 20 sit outside the volume's structure); 8 of 1906 and 62 with no dateline read "not applicable"; 141 that print a year alone or a day-first date list fewer rolls (10,689 in all to 1,218), and of those 2 now resolve and 1 finds none; and the 5 misread years read "not applicable".
+
+## Taken
+
+By S32a's pin move, at index version 78 (the log's entry, Session 32a, which stands for any follow-up entry the steps name), steps 1 and 2, and step 3 but its run:
+- `Package.swift` gives `SourceExplorerExportGeneratorCore` FRUSCoreKit (the watch's issue #176), and check 8's comparator reads the export's year through `try await DocumentYearExtractor.extract(fromXML:named:volumeId:)`.
+- The route is unchanged: it passes no year, and the kit's hydration gives the one rule's.
+- S22d's undated rule and S25b's year rule are gone, with the command's `--undated`, and not kept as tripwires: the check holds the API's year to the export's, so a record either rule held is a difference (`SourceExplorerYearRuleTests`). Over the fixtures, every one of the 245 source notes is the generator's record.
+- The full corpus's run is still to come (COORDINATION §5).
+- Step 4, the pre-1906 section's roll note, is PLAN's S35a.

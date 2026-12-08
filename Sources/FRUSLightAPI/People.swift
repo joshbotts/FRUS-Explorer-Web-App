@@ -244,11 +244,12 @@ struct PersonSheet: ResponseEncodable, Codable, Equatable, Sendable {
     let records: [Record]
 }
 
-/// A subject's covering volumes, which its chip opens, each with the catalogue's title.
+/// A subject's covering volumes, which its chip opens, each by the title its citation names (the kit's `displayTitle`,
+/// FRUS-Explorer#2188).
 struct SubjectVolumes: ResponseEncodable, Codable, Equatable, Sendable {
     struct Volume: Codable, Equatable, Sendable {
         let volumeId: String
-        /// The catalogue's title; nil for a volume the catalogue does not list, whose row names it by its id.
+        /// The entry's `displayTitle`; nil for a volume the catalogue does not list, whose row names it by its id.
         let title: String?
     }
 

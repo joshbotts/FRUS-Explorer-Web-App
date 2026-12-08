@@ -274,7 +274,7 @@ struct CloudSettings: Equatable, Sendable {
 // MARK: - The answers
 
 /// What the Word Cloud opens on: its lenses and measures, the scope menu's catalogue and subjects (`WordCloudScopeBar`:
-/// Entire Corpus, each subseries, each volume under its subseries, and By Subject; the reader's own records are their
+/// All Indexed Volumes, each subseries, each volume under its subseries, and By Subject; the reader's own records are their
 /// lists') and what the family's clouds say of themselves.
 public struct CloudContext: Codable, Equatable, Sendable, ResponseEncodable {
     /// The lenses the lens bar offers, the app's nine in its order (`WordCloudLens.allCases`), each saying whether the
@@ -282,7 +282,7 @@ public struct CloudContext: Codable, Equatable, Sendable, ResponseEncodable {
     public var lenses: [CloudLens]
     /// "Size words by": Frequency and Distinctive (`KeynessCloudMeasure`).
     public var measures: [CloudMeasure]
-    /// "Entire Corpus".
+    /// The corpus's item, "All Indexed Volumes" (FRUS-Explorer#2187).
     public var corpus: String
     /// The catalogue's subseries in its order, each with its volumes.
     public var subseries: [CloudSubseries]
@@ -692,11 +692,13 @@ enum CloudRules {
         return all
     }
 
-    /// `WordCloudScopeResolver.resolve`'s title: "Entire Corpus", the subseries, or the volume's title or id.
+    /// `WordCloudScopeResolver.resolve`'s title: "All Indexed Volumes", as the app names the corpus since
+    /// FRUS-Explorer#2187, the subseries, or the volume's title as its citation names it (`displayTitle`,
+    /// FRUS-Explorer#2188) or its id.
     static func title(of scope: CloudScope, resources: ServerResources) -> String {
         switch scope {
         case .corpus:
-            appWords("wordcloud.scope.corpus", "Entire Corpus")
+            appWords("wordcloud.scope.corpus.v2", "All Indexed Volumes")
         case .subseries(let subseriesId):
             subseriesId
         case .volume(let volumeId, _):
@@ -838,7 +840,7 @@ enum WordCloudRoutes {
         let range = ChronologyRoutes.defaultRange(entries)
         return CloudContext(lenses: CloudRules.lenses.map(CloudRules.lens),
                             measures: KeynessCloudMeasure.allCases.map { CloudMeasure(id: $0.rawValue, label: CloudRules.measureLabel($0)) },
-                            corpus: appWords("wordcloud.scope.corpus", "Entire Corpus"),
+                            corpus: appWords("wordcloud.scope.corpus.v2", "All Indexed Volumes"),
                             subseries: subseries, subjects: subjects, dateRange: CloudDateRange(from: range.from, to: range.to), made: made)
     }
 
@@ -925,7 +927,9 @@ enum WordCloudRoutes {
         }
         switch scope {
         case .corpus:
-            return plain(appWords("wordcloud.scope.corpus", "Entire Corpus"), .corpus)
+            // Named by what a count of it folds, every document the served index holds, as the app's resolver names it
+            // since FRUS-Explorer#2187.
+            return plain(appWords("wordcloud.scope.corpus.v2", "All Indexed Volumes"), .corpus)
         case .subseries(let subseriesId):
             let volumeIds = resources.manifest.filter { $0.subseries == subseriesId }.map(\.volumeId)
             guard !volumeIds.isEmpty else {

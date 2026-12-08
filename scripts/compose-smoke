@@ -909,8 +909,8 @@ echo "== the reader: Source Explorer over the Standalone server's index of the t
 # frus1961-63v06's d3, a lot file the bundled central files resolve: the kit's resolution through the API, with the
 # panels the app's view draws from it. Check 8, frus-parity check-source-explorer from the image of the Dockerfile's
 # parity stage that summarized the index above, resolves every source note of the three volumes through the API and
-# holds each record to the export generator's, with exactly the seven whose datelines read "undated" dated by the
-# export alone, as in process. With --e2e, the sources spec follows the note to its collection's
+# holds each record to the export generator's, every year the one the export reads (FRUS-Explorer#2025), as in
+# process. With --e2e, the sources spec follows the note to its collection's
 # record and their neighbours by keyboard, on Chromium with no axe violations. Answers are read from files, which
 # an answer of any size fits (Linux caps an argument).
 sourced=$(curl -s --max-time 30 -o "$work/sources.json" -w '%{http_code}' \
@@ -927,7 +927,7 @@ print(f"   d3's lot file: panels {kinds}, {answer['neighbours']['totalCount']} a
 PY
 if [ -n "${FRUS_PARITY_IMAGE:-}" ]; then
   docker run --rm --user "$(id -u):$(id -g)" --network "container:$(library_compose ps -q frus)" -v "$PWD:/repo:ro" "$FRUS_PARITY_IMAGE" \
-    frus-parity check-source-explorer --api http://localhost:8080/ --undated 7 --repo /repo > "$work/check8.log" 2>&1 \
+    frus-parity check-source-explorer --api http://localhost:8080/ --repo /repo > "$work/check8.log" 2>&1 \
     || fail "check 8 fails over the Standalone server's index: $(tail -12 "$work/check8.log")"
   grep -q '^check 8 passes' "$work/check8.log" || fail "check 8's run said nothing: $(tail -5 "$work/check8.log")"
   echo "   $(grep '^check 8 passes' "$work/check8.log" | cut -c1-160)…"
@@ -1456,12 +1456,30 @@ grep -qi '^content-disposition: attachment; filename="Smoke letters.pdf"' "$work
   || fail "the PDF is not named as the app names it: $(grep -i '^content-disposition' "$work/collection.pdf.headers")"
 [ "$(head -c 5 "$work/collection.pdf")" = "%PDF-" ] || fail "the collection's PDF is no PDF"
 python3 scripts/pdf-text "$work/collection.pdf" "${titles[@]}" || fail "the PDF does not hold its documents' titles: $(python3 scripts/pdf-text "$work/collection.pdf" | head -5)"
+# Each note prints as often as the page shows it, once in its document's list of notes, since FRUS-Explorer#2173 (for
+# #2015): until then Chromium printed every note's popover at the top of each printed page as well. A note's text is
+# counted, white space aside, in the PDF and in the page without its popovers; a short one, which other text may hold,
+# is left out.
+printed=$(python3 scripts/pdf-text "$work/collection.pdf" | python3 -c '
+import html, re, sys
+page = open(sys.argv[1], encoding="utf-8").read()
+def text(fragment):
+    return "".join(html.unescape(re.sub(r"<[^>]+>", "", fragment)).split())
+notes = [text(re.sub(r"<span class=\"fn-list-label\">.*?</span>", "", item, flags=re.S))
+         for item in re.findall(r"<li class=\"fn-list-item\"[^>]*>(.*?)</li>", page, re.S)]
+shown = text(re.sub(r"<(aside|style|script)\b.*?</\1>", "", page, flags=re.S))
+pdf = "".join(sys.stdin.read().split())
+counted = [note for note in sorted(set(notes)) if len(note) >= 20]
+wrong = [(note, pdf.count(note), shown.count(note)) for note in counted if pdf.count(note) != shown.count(note)]
+print(f"{len(notes)} notes, {len(counted)} texts counted" + (f", printed otherwise (PDF, page): {wrong}" if wrong else ""))
+sys.exit(0 if counted and not wrong else 1)
+' "$work/collection.html") || fail "the PDF does not print each note as the page shows it: $printed"
 kept=$(curl -s --max-time 5 "${as_app[@]}" "$base/api/v1/me/history") || fail "the history did not answer"
 case "$kept" in *'"format":"pdf"'*'"formatName":"PDF"'*|*'"formatName":"PDF"'*'"format":"pdf"'*) ;; *) fail "the history does not keep the PDF: $kept" ;; esac
 code=$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' -X DELETE "${as_app[@]}" -H "X-CSRF-Token: $token" \
   "$base/api/v1/me/collections/$collection" || true)
 [ "$code" = 204 ] || fail "deleting the collection answered $code"
-echo "   $(wc -c < "$work/collection.pdf" | tr -d ' ') bytes, named Smoke letters.pdf, holding the titles $(printf '%s' "${titles[1]}") and $(printf '%s' "${titles[3]}"), and kept in the history; Gotenberg read-only and on its own network"
+echo "   $(wc -c < "$work/collection.pdf" | tr -d ' ') bytes, named Smoke letters.pdf, holding the titles $(printf '%s' "${titles[1]}") and $(printf '%s' "${titles[3]}") and its notes as the page shows them ($printed), and kept in the history; Gotenberg read-only and on its own network"
 
 echo "== research: an Archives Visit's packet as PDF through the pdf profile's Gotenberg, holding the packet's headings (PLAN's S30d)"
 # A plan made with two documents, the picker's New row; its packet as text, the kit's exporter's, and as PDF, that text in a

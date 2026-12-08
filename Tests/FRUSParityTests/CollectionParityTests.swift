@@ -550,11 +550,6 @@ import Testing
              "collectionInspector", "highlightCount: (count: number) => (count === 1 ? '1 highlight' : `${count} highlights`)"),
             (inspector, "CollectionEntryInspector", #"defaultValue: "AI summary — \(name)")"#,
              "collectionInspector", "summaryFromPrompt: (name: string) => `AI summary — ${name}`"),
-            (inspector, "CollectionEntryInspector", #"defaultValue: "Default → \(text)")"#,
-             "collectionInspector", "resolvesTo: (text: string) => `Default → ${text}`"),
-            (inspector, "CollectionEntryInspector", #"defaultValue: "Adds a \u{201C}See also\u{201D} line listing cross-referenced documents that are also in this collection. Off unless turned on here or on the section.")"#,
-             "collectionInspector",
-             "'Adds a \\u{201C}See also\\u{201D} line listing cross-referenced documents that are also in this collection. Off unless turned on here or on the section.'"),
             (excerpts, "CollectionExcerpts", #"defaultValue: "Insert \(selectedIds.count) Excerpt\(selectedIds.count == 1 ? "" : "s")")"#,
              "addHighlights", "insert: (count: number) => `Insert ${count} Excerpt${count === 1 ? '' : 's'}`"),
             (addDocuments, "CollectionAddDocumentsSheet", #"String(localized: "collection.addDocs.add %lld", defaultValue: "Add %lld Document(s)")"#,
@@ -574,6 +569,16 @@ import Testing
             #expect(format.source.contains(format.line), "\(format.file) holds \(format.line)")
             #expect(blocks[format.block]?.contains(format.web) == true, "copy.ts's \(format.block) block holds \(format.web)")
         }
+        // The inspector's choices since L44 (FRUS-Explorer#2058) say what they follow, *Follow the section: On*, where 1.0's
+        // read *Default → On*, and See also's caption no longer says when it is off: the web keeps 1.0's until S33c.
+        NoteViewParityTests.expect(inspector, retired: [
+            .init(row: "S33c", change: "FRUS-Explorer#2058", line: #"defaultValue: "Default → \(text)")"#),
+            .init(row: "S33c", change: "FRUS-Explorer#2058",
+                  line: #"defaultValue: "Adds a \u{201C}See also\u{201D} line listing cross-referenced documents that are also in this collection. Off unless turned on here or on the section.")"#),
+        ], file: "CollectionEntryInspector.swift")
+        #expect(blocks["collectionInspector"]?.contains("resolvesTo: (text: string) => `Default → ${text}`") == true)
+        #expect(blocks["collectionInspector"]?.contains(
+            "'Adds a \\u{201C}See also\\u{201D} line listing cross-referenced documents that are also in this collection. Off unless turned on here or on the section.'") == true)
         // The server's own words, the app's: an untitled section, a note's untitled row, a copy's name.
         #expect(CollectionEditorNaming.untitledSection == "Untitled section")
         NoteViewParityTests.expect(inspector, holds: [#"String(localized: "collection.entry.note.emptyPreview", defaultValue: "Untitled Note")"#],

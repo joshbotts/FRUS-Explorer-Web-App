@@ -171,8 +171,12 @@ import Testing
              Self.sourcesScreen, #"documents: [{ volumeId: sources.volumeId, documentId: sources.documentId }],"#),
             (Self.explorer, #"Text(String(localized: "source.explorer.rawNote.header", defaultValue: "Source Note")) Spacer()"#,
              Self.sourcesScreen, #"<Section title={words.rawNote} action={<AddToVisit sources={sources} />}>"#),
-            (Self.explorer, #"if !hasSourceNote { addToVisitMenu }"#,
+            // Unprinted Material's header offers the menu to a document with no source note, since FRUS-Explorer#2019 only
+            // when the packet takes one of its rows: the web's menu draws nothing when it offers nothing.
+            (Self.explorer, #"if !hasSourceNote && !packetPointers.isEmpty { addToVisitMenu }"#,
              Self.sourcesScreen, #"action={sources.hasSourceNote ? undefined : <AddToVisit sources={sources} />}"#),
+            (Self.explorer, #"if !hasSourceNote && !packetPointers.isEmpty { addToVisitMenu }"#,
+             Self.sourcesScreen, #"if (entries.length === 0) return null;"#),
             // Archival Neighbors: the documents shown, the source alone.
             (Self.neighbors, #"documents: docs.map { (volumeId: $0.volumeId, documentId: $0.documentId) }, includeSource: true, includeExternalRefs: false,"#,
              Self.neighboursScreen, #"documents: data.documents.map((document) => ({ volumeId: document.volumeId, documentId: document.documentId })), includeSource: true, includeExternalRefs: false,"#),

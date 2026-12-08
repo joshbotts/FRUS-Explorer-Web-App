@@ -165,7 +165,7 @@ test('follows a Sources row’s Collection link and its Archival Neighbors by ke
   const collections = page.getByRole('region', { name: 'Archival Collections', exact: true });
   // The row of lot 66 D 204, the lot d3 cites: its own line and what is drawn beneath it, not the rows below.
   const lot = collections.locator('.vs-entry', { has: page.getByText('Presidential Correspondence: Lot 66 D 204', { exact: true }) });
-  const neighbours = lot.getByRole('link', { name: /^Archival Neighbors — \d+ indexed documents$/ });
+  const neighbours = lot.getByRole('link', { name: /^Archival Neighbors, [\d,]+ indexed documents?$/ });
   const record = lot.getByRole('link', { name: /^Collection · cited in \d+ volumes$/ });
   await expect(neighbours).toBeVisible();
   await expect(record).toBeVisible();

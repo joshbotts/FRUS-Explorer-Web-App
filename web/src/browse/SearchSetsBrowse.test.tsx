@@ -17,7 +17,7 @@ const talksId = '0C6B1D0E-5E2B-4E40-9A43-8E1A5D1E2F01';
 const scopeId = '7F1C2A3B-4D5E-4F60-8A71-9B2C3D4E5F02';
 
 function volume(volumeId: string, title: string): Volume {
-  return { volumeId, title, subseries: '1961–1963', status: 'published', editors: [], indexed: true, teiAvailable: true } as unknown as Volume;
+  return { volumeId, title, displayTitle: title, titleMatchText: title, subseries: '1961–1963', status: 'published', editors: [], indexed: true, teiAvailable: true } as unknown as Volume;
 }
 
 const volumes = [volume('frus1961-63v06', 'Kennedy-Khrushchev Exchanges'), volume('frus1961-63v10', 'Cuba, 1961–1962'), volume('frus1894Nicaragua', 'Nicaragua')];
@@ -96,7 +96,7 @@ describe('Browse’s Working Corpora', () => {
   });
 
   it('names where a corpus came from by its provenance, or else by its words as the kit quotes them', () => {
-    expect(corpusCaption(corpus({ id: 'A', name: 'A', documentCount: 1, sourceQuery: 'x', quotableSourceQuery: 'x' }))).toBe('1 documents · captured from “x”');
+    expect(corpusCaption(corpus({ id: 'A', name: 'A', documentCount: 1, sourceQuery: 'x', quotableSourceQuery: 'x' }))).toBe('1 document · captured from “x”');
     expect(corpusCaption(corpus({ id: 'A', name: 'A', sourceQuery: 'x', sourceDescription: 'Search results' }))).toBe('2 documents · Search results');
   });
 

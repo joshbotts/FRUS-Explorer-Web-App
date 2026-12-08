@@ -31,14 +31,10 @@ import Testing
         for difference in result.differences { print("differs  \(difference)") }
         #expect(result.differences.isEmpty, "\(result.differences.count) differ:\n\(result.differences.prefix(40).joined(separator: "\n"))")
         #expect(result.passes, "\(result.summary(volumes: ParityFixtures.volumes.count))")
-        // The year rule, as it stands at this pin: the seven documents whose datelines read "undated", which the
-        // export dates from frus:doc-dateTime-min and both of the app's views do not date. A change to either
-        // side's year changes this list.
-        #expect(result.undatedByDateline == ["d14", "d30", "d49", "d73", "d75", "d98", "d117"].map { "frus1961-63v06/\($0)" })
-        // The fixtures hold no record the full corpus's rules hold apart (S25b): every year the API gives is the export's
-        // but the seven's, and no note cites a 1906–1910 file, so a server that read another year would differ here.
-        #expect(result.yearDisagreements.isEmpty && result.decimalFormFiles.isEmpty && result.identical == result.notes - result.withoutId,
-                "\(result.yearDisagreements.prefix(5)) \(result.decimalFormFiles.prefix(5))")
+        // Every record is the export's own at the export's year, the seven whose datelines read "undated" included,
+        // which the app's views dated by none until FRUS-Explorer#2025 and now date by the document's own day, as the
+        // export does: a server that read another year would differ here.
+        #expect(result.identical == result.notes - result.withoutId && result.identical == 245, "\(result.identical)")
         print(result.summary(volumes: ParityFixtures.volumes.count))
     }
 
@@ -439,9 +435,13 @@ import Testing
             ("Browser/VolumeSourcesView.swift", "browser.sources.lotFile.divided %lld",
              "NARA divides this lot across %lld series — open Collection to see them.", "volumeSources",
              "divided: (count: number) => `NARA divides this lot across ${count} series — open Collection to see them.`,"),
-            ("Browser/VolumeSourcesView.swift", "browser.sources.archivalNeighbors.count.accessibility %lld",
-             "Archival Neighbors — %lld indexed documents", "volumeSources",
-             "neighboursCount: (count: number) => `Archival Neighbors — ${count} indexed documents`,"),
+            // Its two forms since L110 (FRUS-Explorer#2185), as `CountCopy.phrase` chooses them, the number grouped.
+            ("Browser/VolumeSourcesView.swift", "browser.sources.archivalNeighbors.count.accessibility.one",
+             "Archival Neighbors, %@ indexed document", "volumeSources",
+             "neighboursCountOne: (count: string) => `Archival Neighbors, ${count} indexed document`,"),
+            ("Browser/VolumeSourcesView.swift", "browser.sources.archivalNeighbors.count.accessibility.many",
+             "Archival Neighbors, %@ indexed documents", "volumeSources",
+             "neighboursCountMany: (count: string) => `Archival Neighbors, ${count} indexed documents`,"),
             ("Browser/VolumeSourcesView.swift", "browser.sources.collection", #"Collection · cited in \(authority.volumeIds.count) volumes"#,
              "volumeSources", "collection: (count: number) => `Collection · cited in ${count.toLocaleString('en-US')} volumes`,"),
             ("Browser/VolumeSourcesView.swift", "browser.sources.crossVolume", #"Cited in \(crossVolume.volumeIds.count) volumes"#,
@@ -648,7 +648,7 @@ import Testing
             "return (index.referenceCount(forCollectionId: record.id), index.volumeCounts(forCollectionId: record.id))",
             "Int64(pointers.total), Int64(pointers.volumes.count)))",
             "Array(pointers.volumes.prefix(CollectionRelations.previewRowCap)),", "if pointers.volumes.count > CollectionRelations.previewRowCap {",
-            "Text(appState.manifestStore.entry(forVolumeId: entry.volumeId)?.title ?? entry.volumeId)", "Text(verbatim: entry.count.formatted(.number))",
+            "Text(appState.manifestStore.entry(forVolumeId: entry.volumeId)?.displayTitle ?? entry.volumeId)", "Text(verbatim: entry.count.formatted(.number))",
             "Array(record.volumeIds.prefix(CollectionRelations.previewRowCap))", "if record.volumeIds.count > CollectionRelations.previewRowCap {",
         ], file: "CollectionDetailView.swift")
         NoteViewParityTests.expect(try ProjectHistoryParityTests.server("Sources/FRUSLightAPI/ArchivalCollection.swift"), holds: [
@@ -689,7 +689,7 @@ import Testing
             "return overlap.toLocaleString('en-US', { style: 'percent', minimumFractionDigits: 0, maximumFractionDigits: 0, roundingMode: 'halfEven' });",
             "const fraction = Math.min(Math.max(overlap, 0), 1); return Math.max(2, 56 * fraction);",
             "const parts = [copy.archivalCollection.dividedNAID(claimant.naId)]; if (claimant.recordGroup) parts.push(`RG ${claimant.recordGroup}`); if (claimant.dateRange) parts.push(claimant.dateRange); return parts.join(' · ');",
-            "if (count === 0) return words.neighboursZero; if (count !== undefined) return words.neighboursCount(count); return words.neighbours;",
+            "if (count === 0) return words.neighboursZero; if (count !== undefined) return counted(count, words.neighboursCountOne, words.neighboursCountMany); return words.neighbours;",
         ], file: "sourcesRules.ts")
 
         // The published-source guidance: its links, the day they were confirmed, and how long they stay fresh.
@@ -781,7 +781,7 @@ import Testing
             "if let count { Text(count, format: .number)",
             ".foregroundStyle(count == 0 ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.tint)) .help(count == 0",
             "case .some(0): return String(localized: \"browser.sources.archivalNeighbors.zero.accessibility\",",
-            "case .some(let n): return String(format: String(localized: \"browser.sources.archivalNeighbors.count.accessibility %lld\",",
+            "case .some(let n): return CountCopy.phrase(n, one: String(localized: \"browser.sources.archivalNeighbors.count.accessibility.one\",",
             "case nil: return String(localized: \"browser.sources.archivalNeighbors\",",
         ], file: "VolumeSourcesView.swift")
         // The app's one-argument `dividedLotClaimants(lotFile:)` passes the claimants' store, as the server passes its file.
@@ -796,7 +796,8 @@ import Testing
             "if let authority { row.neighbours?.aliasCollection = authority.id }",
             "if resolution == nil, let claimants = ArchivalResolver.dividedLotClaimants(lotFile: entry.lotFile, claimants: archival.claimants) { row.dividedSeriesCount = claimants.count }",
             "if let authority { row.collection = .init(id: authority.id, volumeCount: authority.volumeIds.count) }",
-            "row.crossVolume = crossVolume.volumeIds.map { .init(volumeId: $0, title: resources.volume($0)?.title) }",
+            // The volume as its citation names it since L119 (FRUS-Explorer#2188).
+            "row.crossVolume = crossVolume.volumeIds.map { .init(volumeId: $0, title: resources.volume($0)?.displayTitle) }",
         ], file: "VolumeSources.swift")
         // The route builds the fallback from the record a row names with the kit's own initialiser.
         NoteViewParityTests.expect(neighbours, holds: [

@@ -362,7 +362,8 @@ import Testing
     @Test func theRulesAreTheKits() throws {
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightCore/Library.swift"), holds: [
             "await VolumeUpdateChecker.updatableVolumes(known: diff.known, liveInfoByVolumeId: diff.liveInfoByVolumeId, downloadManager: self)",
-            "return ManifestDiffResult.diff(bundled: catalogue, live: live)",
+            // Since L118 the diff is kept too, for an analytics export's claim of the series (`seriesListing`).
+            "let diff = ManifestDiffResult.diff(bundled: catalogue, live: live)",
         ], file: "Library.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightCore/LibraryIndexing.swift"), holds: [
             "try await pipeline.indexVolume(volumeId)", "let owed = stamps.reindexOwed()",

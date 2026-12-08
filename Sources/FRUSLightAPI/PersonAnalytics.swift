@@ -5,11 +5,12 @@
 // `datedDocumentTotalsByYear`, `coMentionTimeline`, `rollupsMatchingName`), in the order the view asks them; the
 // trajectory and relationship maths are the kit's `PersonAnalyticsMath` and `PersonRelationshipMath`, the network's
 // nodes, edges, partners and cap the kit's `PersonCoMentionNetwork` (FRUS-Explorer#1899), the tables the kit's
-// `AnalyticsChartTables` and the method block the kit's `AnalyticsProvenance`, all compiled from the submodule. What
-// the view decides between them is mirrored here under the view's names and held to the app's source by
+// `AnalyticsChartTables` and the method block the kit's `AnalyticsProvenance`, built with its caveats by the kit's
+// `PersonAnalyticsExport` as the view's exports build it since FRUS-Explorer#2181, all compiled from the submodule.
+// What the view decides between them is mirrored here under the view's names and held to the app's source by
 // `PersonAndCrossReferenceMirrorParityTests`: the two caps, the year range and `yearRangeIsCustom`,
-// `trajectoryPoints`, `trajectorySeriesBody`, `relationshipPoints`, the period's name, the export's statement with its
-// caveats, and the words. Each series is computed once for its index and kept (`ServedIndex.personAnalytics`).
+// `trajectoryPoints`, `trajectorySeriesBody`, `relationshipPoints`, the period's name, and the words. Each series is
+// computed once for its index and kept (`ServedIndex.personAnalytics`).
 //
 // The web's own: the browser shows a chart and its table at once, so the view's chart or table mode is not asked for;
 // the comparison is the address's, so a person added or removed is a new request; and the network's focus is the
@@ -569,10 +570,11 @@ struct PersonAnalyticsView {
         return provenance
     }
 
-    /// The scope chip's name for the scope (`AnalyticsScopeBar.currentLabel`).
+    /// The scope chip's name for the scope (`AnalyticsScopeBar.currentLabel`), the scope with nothing narrowed named for
+    /// the volumes indexed, as the view's bar names it (`wholeScope: .indexed`, FRUS-Explorer#2187).
     var scopeLabel: String {
         ask.scope.volumeIds == nil
-            ? appWords("analytics.scope.wholeCorpus", "Whole corpus")
+            ? appWords("analytics.scope.indexed", "All indexed volumes")
             : (ask.scope.label ?? appWords("analytics.scope.custom", "Selected volumes"))
     }
 

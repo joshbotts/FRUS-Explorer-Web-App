@@ -599,7 +599,8 @@ enum HistoryRoutes {
                                                                       isOpenedComplete: isOpenedComplete),
                         truncation: CorpusCaptureTruncation(wasTruncated: corpus.wasTruncatedAtCapture,
                                                             totalMatchCount: corpus.totalMatchCountAtCapture),
-                        isMeaningCapture: WorkingCorpusProvenance.isMeaningCapture(corpus.sourceDescription))
+                        isMeaningCapture: WorkingCorpusProvenance.isMeaningCapture(corpus.sourceDescription),
+                        isDerived: WorkingCorpusDerivation.isDerivation(corpus.sourceDescription))
                 }
             }
             return QueryMethodAppendix.make(recordedSearches: searches.map(recorded), corpusNames: names, projectName: project?.name,
