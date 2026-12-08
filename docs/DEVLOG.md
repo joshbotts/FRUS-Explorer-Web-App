@@ -88,7 +88,7 @@ Not started: `PLAN.md`'s row S36d. The session that does it replaces this line, 
 
 ## Session 36a: remote backup and the restore drill
 
-8 December 2026 · branch `claude/s36a-remote-backup-934358` · [#PRNUM](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/PRNUM) · upstream `efd73ecb`, S27c's, unchanged
+8 December 2026 · branch `claude/s36a-remote-backup-934358` · [#201](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/201) · upstream `efd73ecb`, S27c's, unchanged
 
 Phase 5's row S36a, in wave 1 beside S32a and S36d: remote backup and the restore drill, on the Hardening track, which needs no pin move. No upstream pull request, as phase 5 has none, no pin move and no migration, and no change to `Package.swift` or the lockfile. The worktree was cut from `main` at `43fe071`, #199's merge.
 
