@@ -247,6 +247,10 @@ struct UserDataServices: Sendable {
     /// `/api/v1/admin/backup`: none for a PostgreSQL store, whose backups are its database service's.
     let backupsDirectory: URL?
     let backupCopyDirectory: URL?
+    /// The remote each backup is also sent to (PLAN's S36a), `FRUS_BACKUP_REMOTE`, and the record beside the store
+    /// of what it has taken, for the admin's Status and Backups.
+    let backupRemote: String?
+    let backupRemoteRecord: URL
 
     /// `passwords` hashes and verifies local accounts' passwords: Argon2id at the standard costs, or a
     /// test's cheapest.
@@ -278,6 +282,8 @@ struct UserDataServices: Sendable {
         backupsDirectory = configuration.userStore == .sqlite
             ? DataDirectory(root: configuration.dataDirectory).backupsDirectory : nil
         backupCopyDirectory = configuration.backupCopyDirectory
+        backupRemote = configuration.userStore == .sqlite ? configuration.backupRemote : nil
+        backupRemoteRecord = DataDirectory(root: configuration.dataDirectory).backupRemoteRecord
         self.tokens = tokens
         address = configuration.publicAddress
         enabled = configuration.userData

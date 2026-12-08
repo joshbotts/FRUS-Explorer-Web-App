@@ -20,6 +20,25 @@ import Testing
 @Suite struct RelatedDocumentsTests {
     static let volume = UserHalfSearchTests.volume
 
+    /// Search's subject filters and Related Documents read one subject index, decoded once, as the app's one
+    /// `DocumentSubjectStore.shared` serves both (#1902, S36d): the kit's provider, `IndexingResources.documentSubjects`,
+    /// which the server's `documentSubjectIndex` now reads, where it decoded the file a second time. Read through either
+    /// name first, the index is there through the other once its file has gone.
+    @Test(arguments: [true, false]) func searchAndRelatedDocumentsReadOneDecodeOfTheSubjectIndex(searchFirst: Bool) throws {
+        let directory = try TemporaryDirectory()
+        for name in ServerResources.requiredFiles {
+            try FileManager.default.copyItem(at: RepositoryFiles.resources.appendingPathComponent(name),
+                                             to: directory.url.appendingPathComponent(name))
+        }
+        let resources = try ServerResources.load(from: directory.url)
+        let search = { resources.indexing.documentSubjects() }
+        let related = { resources.documentSubjectIndex }
+        let first = try #require(searchFirst ? search() : related(), "decoded on first use")
+        try FileManager.default.removeItem(at: directory.url.appendingPathComponent("document-subject-index.json"))
+        let second = try #require(searchFirst ? related() : search(), "the same decode, with no file to read again")
+        #expect(!first.subjectsByVolume.isEmpty && Set(second.subjectsByVolume.keys) == Set(first.subjectsByVolume.keys))
+    }
+
     @Test func theListsRefusalsAndItsAxes() async throws {
         let fixture = try await UserDataFixture(indexed: true)
         defer { withExtendedLifetime(fixture) {} }

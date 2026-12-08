@@ -2,7 +2,8 @@
 // /data/backups once a day at a set hour, and whenever the newest is more than 24 hours old; none
 // when the store has not changed since the newest; seven kept. Each finished copy is also written
 // to a second folder, the host folder Compose mounts at /backups, which outlives the Docker volume
-// and which the host's own backup sees.
+// and which the host's own backup sees; and from PLAN's S36a sent to the remote FRUS_BACKUP_REMOTE
+// names, where there is one, after the copy, which a send that fails leaves as it was.
 
 import Foundation
 #if canImport(Glibc)
@@ -63,14 +64,21 @@ public struct BackupSchedule: Sendable, Equatable {
 
 /// The user store's backups: one taken when `schedule` says one is due and the store has changed
 /// since the newest, the newest `keep` kept, and each also copied to `copyDirectory` when there is
-/// one. The server asks every few minutes; `frus-light backup` asks for one now.
+/// one, and sent to `remote` when there is one. The server asks every few minutes; `frus-light
+/// backup` asks for one now.
 public actor UserStoreBackups {
     public nonisolated let store: URL
     public nonisolated let directory: URL
     public nonisolated let copyDirectory: URL?
+    /// The remote each daily backup is also sent to (PLAN's S36a), `FRUS_BACKUP_REMOTE`'s.
+    public nonisolated let remote: (any BackupRemote)?
     public nonisolated let schedule: BackupSchedule
     public nonisolated let keep: Int
     private let lock: URL
+    /// What the remote has taken, `backup-remote.json` beside the store.
+    private let record: URL
+    /// When the server's look last failed to send a backup, which it tries again an hour later.
+    private var failedSend: Date?
     /// The store's `SQLiteUserStore.changeMarker()`, in the process that holds it, so a look that
     /// finds the mark where it was reads nothing. Nil for another process, which reads the store.
     private let changeMarker: (@Sendable () throws -> UserStoreChangeMarker)?
@@ -81,15 +89,20 @@ public actor UserStoreBackups {
 
     /// How many daily backups are kept: SPEC's seven.
     public static let kept = 7
+    /// How long after a send failed the server's looks send again (PLAN's S36a): `frus-light backup` sends at once,
+    /// and so does the look at a start.
+    public static let sendRetryInterval: TimeInterval = 3_600
 
-    public init(files: DataDirectory, copyDirectory: URL?, schedule: BackupSchedule, keep: Int = UserStoreBackups.kept,
-                changeMarker: (@Sendable () throws -> UserStoreChangeMarker)? = nil) {
+    public init(files: DataDirectory, copyDirectory: URL?, remote: (any BackupRemote)? = nil, schedule: BackupSchedule,
+                keep: Int = UserStoreBackups.kept, changeMarker: (@Sendable () throws -> UserStoreChangeMarker)? = nil) {
         store = files.userStore
         directory = files.backupsDirectory
         self.copyDirectory = copyDirectory
+        self.remote = remote
         self.schedule = schedule
         self.keep = keep
         lock = files.backupLock
+        record = files.backupRemoteRecord
         self.changeMarker = changeMarker
     }
 
@@ -129,6 +142,63 @@ public actor UserStoreBackups {
     /// The daily backups in `directory`, newest first.
     public func dailyBackups() -> [UserStoreBackupFile] {
         UserStoreBackup.files(in: directory).filter { $0.kind == .daily }
+    }
+
+    /// What a send did with one backup (PLAN's S36a).
+    public enum Send: Sendable, Equatable {
+        /// The remote took it.
+        case sent(UserStoreBackupFile)
+        /// It could not be sent, for this reason. It stands in `directory`, and is sent again later.
+        case failed(UserStoreBackupFile, String)
+    }
+
+    /// Sends `remote` each daily backup in `directory` it has not taken, newest first, stopping at the first it
+    /// cannot take, and records what it took beside the store (PLAN's S36a). The server's looks call this after
+    /// each `check(at:)`, so that a backup is sent once it is taken and copied, and one a send failed to deliver
+    /// is sent again an hour later; `frus-light backup`'s, `asked`, sends at once. Nothing where there is no
+    /// remote. A send that fails changes no backup: it is the record's alone.
+    public func send(at date: Date, asked: Bool) async throws -> [Send] {
+        guard let remote else { return [] }
+        if !asked, let failedSend, date.timeIntervalSince(failedSend) < Self.sendRetryInterval { return [] }
+        // Without the lock first, so the look every few minutes reads only the folder's names and the record; and
+        // with a failure recorded, so that one whose backup has since gone from the volume is cleared.
+        let known = BackupRemoteRecord.read(record, remote: remote.name)
+        guard !unsent(known).isEmpty || known.failure != nil else { return [] }
+        let held = try FileLock(lock)
+        try await held.lock(.exclusive)
+        defer { held.unlock() }
+        // Another process may have sent them in the meantime.
+        var taken = BackupRemoteRecord.read(record, remote: remote.name)
+        var sends: [Send] = []
+        for backup in unsent(taken) {
+            do {
+                try await remote.send(backup.url)
+                taken.sent.append(.init(name: backup.name, bytes: Self.size(of: backup.url), sentAt: date.formatted(.iso8601)))
+                sends.append(.sent(backup))
+            } catch {
+                let reason = "\(error)"
+                taken.failure = .init(name: backup.name, at: date.formatted(.iso8601), reason: reason)
+                sends.append(.failed(backup, reason))
+                break
+            }
+        }
+        let failed = sends.contains { if case .failed = $0 { true } else { false } }
+        if !failed { taken.failure = nil }
+        failedSend = failed ? date : nil
+        // Those the volume still keeps, newest first.
+        let kept = dailyBackups()
+        taken.sent = kept.compactMap { file in taken.sent.first { $0.name == file.name } }
+        try taken.write(to: record)
+        return sends
+    }
+
+    /// The daily backups in `directory` that `taken` does not hold, newest first.
+    private func unsent(_ taken: BackupRemoteRecord) -> [UserStoreBackupFile] {
+        dailyBackups().filter { !taken.holds($0.name) }
+    }
+
+    private static func size(of file: URL) -> Int64 {
+        ((try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber)?.int64Value ?? 0
     }
 
     private func look(at date: Date, asked: Bool) async throws -> Outcome {

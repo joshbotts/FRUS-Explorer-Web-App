@@ -195,7 +195,7 @@ describe('the rail’s Notes', () => {
     expect(onPendingUsed).toHaveBeenCalledTimes(1);
   });
 
-  it('closes the note editor and Write a Summary when the reader moves to another document, so neither writes to it', async () => {
+  it('closes the note editor, once its question is answered, and Write a Summary when the reader moves to another document, so neither writes to it', async () => {
     const d2Paths = '/api/v1/me/volumes/frus1961-63v06/documents/d2';
     const fetch = reader({
       '/api/v1/volumes/frus1961-63v06/documents/d2': { ...d1, document: { ...d1.document, documentId: 'd2', header: '2. Memo', displayTitle: '2. Memo' } },
@@ -206,13 +206,17 @@ describe('the rail’s Notes', () => {
       [`${d2Paths}/highlights`]: { volumeId: 'frus1961-63v06', documentId: 'd2', renderingVersion: 'v1', items: [] },
     });
     const { router } = renderAt('/doc/frus1961-63v06/d1?rail=research');
-    const go = (documentId: string) =>
-      act(() => router.navigate({ to: '/doc/$volumeId/$documentId', params: { volumeId: 'frus1961-63v06', documentId }, search: { rail: 'research' } }));
+    const move = (documentId: string) =>
+      router.navigate({ to: '/doc/$volumeId/$documentId', params: { volumeId: 'frus1961-63v06', documentId }, search: { rail: 'research' } });
+    const go = (documentId: string) => act(() => move(documentId));
     let rail = await screen.findByRole('complementary', { name: 'Research' });
     await userEvent.click(await within(rail).findByRole('button', { name: 'Add Note' }));
     await userEvent.type(within(await screen.findByRole('dialog', { name: 'New Research Note' })).getByRole('textbox', { name: 'Research note body' }), 'On d1');
-    // Back or Forward, which a modal dialog does not hold.
-    await go('d2');
+    // Back or Forward, which a modal dialog does not hold, and which asks first since S36d: Discard Changes goes on.
+    const moved = move('d2');
+    const question = await screen.findByRole('alertdialog', { name: 'Discard Changes?' });
+    await userEvent.click(within(question).getByRole('button', { name: 'Discard Changes' }));
+    await act(() => moved);
     await screen.findByRole('heading', { level: 1, name: '2. Memo' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 

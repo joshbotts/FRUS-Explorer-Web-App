@@ -84,11 +84,116 @@ Not started: `PLAN.md`'s row S32b. The session that does it replaces this line, 
 
 ## Session 36d: the note editor's gaps and #1902's calls
 
-Not started: `PLAN.md`'s row S36d. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+8 December 2026 · branch `claude/s36d-editor-gaps-447065` · [#202](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/202) · upstream `efd73ecb`, unchanged
+
+Phase 5's row S36d, in wave 1 beside S32a's pin move and S36a's remote backup: the note editor's two gaps, which L19 left (web [#161](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/161)), and FRUS-Explorer#1902's two calls, which S24e's pin move left for a pull request of its own (COORDINATION, What a pin move leaves for a session of its own). No upstream pull request, no pin move and no migration, and no change to `Package.swift`, the lockfile, the image or `compose.yaml`. The worktree was cut from `main` at `43fe071`, #199's merge. `main` gained #200 during the row, records alone in other lines, and was not merged (rule 8).
+
+**The browser's ways out** (`web/src/research/NoteEditor.tsx`). While the editor is open it holds a blocker on the router's history (`router.history.block`), which asks by the rule Discard asks by (`holdsChanges`, the app's `hasChanges`):
+- **Back, Forward and the app's own moves to another page** open the editor's Discard Changes? while the note holds what Save would write that it did not open with, in the app's words for a new note or for an edit, Keep Editing first. Keep Editing keeps the reader on the note's page, and Discard Changes lets the move go on, the note as it is stored.
+- **A Back or Forward is stepped back at once.** The browser has taken it before a page hears of it, so the blocker steps it back while it asks, and Discard Changes takes it again, past the blocker (`history.go(_:ignoreBlocker:)`, by the entries' indexes). A move of the app's own waits on the question.
+- **One move at a time:** another Back, Forward or move while the question is up stays where it is, and the question answers the first.
+- **A move to another page or document takes the editor with the page,** as the reader's, the rail's and the review sheet's own resets close it, and the new page's heading then takes the focus, as any new page's does. The editor calls its caller's close only for a move that stays on the page, which leaves it open.
+- **A reload or the tab's close** asks the browser's own question, through `beforeunload`, which the blocker sets only while the note holds changes. A page cannot word that question, so the browser's words stand. Staying keeps the note as it was.
+- **With nothing to lose,** each goes at once. While a save is on its way, or Delete Note? is up, the page stays.
+- **The reader's own changes in place,** the rail it opens and the address it settles on, replace the address on the same page and ask nothing.
+- **The editor closed another way,** a move it held goes on.
+- **Unit tests that render the editor alone** have no router, and the blocker then asks nothing (`useRouter({ warn: false })`).
+
+**A new note's project.** A new note starts filed under the project the user works in, as the app's `startingProjects` files it. The project is in what the editor opened with as in its draft, so Discard asks nothing of a note left so, Save files it there, and taking it off counts as a change. In Global Context the note starts in none, and an edit keeps its note's own projects. The project is set once the projects have been read, since the editor has no box to tick before then. The text is open to type in at once.
+
+**#1902's two calls** (`Sources/FRUSLightAPI/`):
+- **The reader's number.** `readersNumber(of:)`, in `Catalog.swift`, is `ast.printedNumber ?? IndexingPipeline.extractDocumentNumber(from: ast.nodes)`, the number the app's `DocumentViewModel.load` resolves for its reader. A document with no `@n` takes the number its first numbered head begins with, as the kit's indexer numbers it. It numbers:
+  - History's title of a document opened from its TEI (`parsedTitle(of:)`), so a note whose first head is the generic Editorial Note takes "Editorial Note 8" from a later head;
+  - that document's citation (`Citation.swift`), "Document 7." with `numberSource` `tei`;
+  - the reader's entry and a section's row for a document the index does not hold, their number and their label, "Document 7", as the index would number them.
+- **One decode of the subject index.** `ServerResources.documentSubjectIndex` is the kit's `IndexingResources.documentSubjects()`, which decodes the bundled file once, on first use. Search's subject filters, Related Documents, Project Home's leads, Corpus Analytics and People read it. The server's own `DocumentSubjectIndexFile` is gone.
+
+**Decided here, each the web's own:**
+- **The browser words the question for a reload or a close,** since no page can.
+- **A move while a save is on its way, or while Delete Note? is up, is refused,** not queued: the page stays, and the save or the delete closes the editor.
+- **A second move while one is held is refused,** and the question answers the first.
+- **A move in place asks nothing:** a replace of the address on the same page, which only the reader's own state makes.
+- **COORDINATION's note on S24e's move** still names #1902's calls as left. It is a shared record, so it is left for the Hardening track's last row, S36c (PLAN, How phase 5's sessions run beside each other, rule 4).
+
+**The done-when, shown:**
+- **Playwright** (`web/e2e/notes-exits.spec.ts`, new, four tests), on Chromium, with axe at the questions:
+  - a new note with text asks Discard Changes? before Forward, and Keep Editing stays, with the text and the address. It asks before Back; Forward while it asks stays, the question up; and Discard Changes takes the Back to the volume's contents, its heading in focus, with no note made. A new note with nothing in it goes with Forward at once, the history's entries as they were, the document's heading in focus;
+  - a reload asks the browser's own question, and staying keeps the note and its text; once discarded, a new note with nothing in it reloads at once;
+  - an edit left as it opened goes at once with the header's Research link, which the page follows, as the editor's modal dialog keeps the reader's pointer and keys from the page behind it, Research's heading in focus. Changed, it asks in the app's words for an edit; Keep Editing stays, and Discard Changes goes on with the note as it was saved;
+  - a new note opened while the user works in a project, chosen in the header's picker, has the project ticked, Discard asks nothing, and Save files the note there.
+- **Swift:**
+  - `ProjectHistoryTests.aDocumentWithNoPrintedNumberIsNumberedByItsHeadAsTheAppsReaderNumbersIt` writes a TEI file of one chapter, whose d1 has no `@n` and a head beginning "7.", and whose d2 is an editorial note with a later head beginning "8.". It finds their History titles, the reader's titles, entries and labels, the chapter's rows and d1's citation numbered as the app's reader numbers them.
+  - `RelatedDocumentsTests.searchAndRelatedDocumentsReadOneDecodeOfTheSubjectIndex(searchFirst:)` reads the index through search's name and then through Related Documents', or the other way round, with the file deleted between the two reads, so the second read can only be the first's decode.
+
+**Tests:**
+- **`NoteEditor.test.tsx`,** twelve new:
+  - nine on the ways out, under a router of the test's own: the router's move held on the question; a new note's words and one move at a time; a clean note let go with the page; a move in place; a move on the page, which closes the editor; Delete Note? kept; a save on its way; `beforeunload` with and without changes; and, on a browser history, a Back stepped back while it asks, a second stepped back too, and a Back taken again on Discard Changes;
+  - three on a new note's project: ticked and saved there; the projects coming late; Global Context, and an edit whose projects come after its note.
+- **`NotesSection.test.tsx`:** the move to another document answers the editor's question before the rail closes it.
+- **`NoteViewParityTests`:** the Discard Changes? line re-taken, with its answer, the ways out's rule, and the app's `startingProjects` beside the web's line for it.
+- **`ProjectHistoryParityTests`:** the title's and the citation's lines, and `readersNumber(of:)`.
+- **The two Swift tests above.**
+
+**The runs,** on the owner's Mac under the heavy lock, beside S32a's and S36a's sessions:
+- **Swift:** `scripts/swift --postgres test`, CI's swift job, passes every target with the one named skip, the backup attribute Linux does not keep: 5,651 tests in 21 targets, in 27 minutes. The touched suites ran first, in 72 seconds.
+- **The browser app:** `scripts/npm run typecheck` and `run lint` are clean, and `scripts/npm test` passes 888 tests in 92 files. The editor's two files then passed three runs in a row, 50 tests each, after the first run found a race in a new test: the next move went out before Keep Editing's focus came back, and the test now waits for it.
+- **The image and the smoke test:** `frus-light:s36d`, built with the release's build arguments, passed `scripts/compose-smoke --e2e`: 118 browser tests at the root and 118 under the path, 13 skipped in each as gated, in 17 minutes.
+
+**The cold review,** by a fresh subagent given the row's task and the diff, and none of this session's reasoning, read only, found five problems and no Swift bug. All five were taken:
+1. **A second Back or Forward while the first was held** measured its step from the first's entry, so Back then Forward reloaded the page, over the question, and Back twice left the history out of step with the page. Unit tests on a memory history never see a Back. Now a Back or Forward is stepped back at once, while it asks, and taken again on Discard Changes, and a browser history's test holds it.
+2. **Focus after a move to another document** went where the editor's caller put it back for a close in place, the new document's frame or the rail's toggle, not the new page's heading. Now the page takes the editor, as it did before the row, and Playwright finds the heading in focus.
+3. **The reader's entry and a section's row** of a document with no `@n` kept the number its id spells, where its title and its citation took its head's. They take the reader's number too.
+4. **A move while Delete Note? was up** replaced that question with Discard Changes?. Now the page stays.
+5. **The test of an edit's projects** passed whenever the projects came before the note. It now holds the projects back.
+
+**Next:** in the Hardening track, S36b, the 20-user load test and check 12, in wave 4, then S36c, the track's last row, which writes its shared records, COORDINATION's note on #1902's calls among them. Wave 2's S32b, S34a and S35a follow S32a's pin move.
 
 ## Session 36a: remote backup and the restore drill
 
-Not started: `PLAN.md`'s row S36a. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+8 December 2026 · branch `claude/s36a-remote-backup-934358` · [#201](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/201) · upstream `efd73ecb`, S27c's, unchanged
+
+Phase 5's row S36a, in wave 1 beside S32a and S36d: remote backup and the restore drill, on the Hardening track, which needs no pin move. No upstream pull request, as phase 5 has none, no pin move and no migration, and no change to `Package.swift` or the lockfile. The worktree was cut from `main` at `43fe071`, #199's merge.
+
+**rclone in the image** (`docker/Dockerfile`, a stage of its own; `NOTICE`). Version 1.76.0, rclone's own Linux build for the image's architecture, from its GitHub release, fetched over HTTPS alone with at most one redirect and held at build time to the SHA-256 the Dockerfile pins for each architecture, `sha256sum --check --strict`, so that a build with any other file fails. The sums are those of rclone's `SHA256SUMS`, read once its signature was checked on 8 December, with gpg in a container, against rclone's release key as rclone.org/KEYS publishes it, DSA `FBF737ECE9F8AB18604BD2AC93935E02FF3B54FA`, Nick Craig-Wood's: a good signature, made on 6 November 2026; a new version moves all three lines after checking it again. The binary alone is taken from the zip, unmodified, at `/usr/local/bin/rclone`, its file and folder at fixed times and modes, so that its layer is byte-identical from build to build. The image keeps its read-only root and no capabilities: rclone runs as the server's user, given `RCLONE_CONFIG=/dev/null` where no config file is named, so it reads and writes none in the volume. `NOTICE` gains rclone's MIT licence, from `COPYING` at the tag, with a line on the Go modules its binary holds, each under its own licence as rclone distributes them. The image, arm64 on the owner's Mac: 1,476,597,974 bytes by `docker image inspect` against `edge`'s 1,362,219,959 at `0e1990d`, the image without rclone; its layers unpacked 909,291,520 bytes against 824,696,832, of which rclone's layer is 78,401,536, its arm64 binary 78,381,216 bytes (amd64's is 85,754,016), and 6.0 MB more the runtime's Ubuntu packages, which moved since `edge` was built.
+
+**The sends** (`Sources/FRUSLightCore/BackupRemote.swift`, new; `UserStoreBackups.swift`). `FRUS_BACKUP_REMOTE` names an rclone remote and a path in it. `BackupRemote` is what the backups send to and a restore fetches from, `RcloneRemote` the image's rclone, and a test's stand-in in `FRUSLightTestSupport` (`FolderRemote`, `StandInRclone`). After each look, the daily one and `frus-light backup`'s, once the backup is taken and copied to the host's folder, `UserStoreBackups.send(at:asked:)` sends every daily backup the volume keeps that the remote has not taken, newest first, under `backup.lock`, by `rclone copyto --immutable`, so that the server never replaces or removes a file in the remote, whose own versioning and retention say how long it keeps one. `/data/app/backup-remote.json`, beside the store, records each backup sent and the last that failed, with rclone's reason, until a send succeeds, written whole and renamed into place, and pruned to the backups the volume keeps; a record of another remote describes none of this one's. A failure ends that look's sends and leaves every backup as it was. The server's looks try again an hour later, a start and `frus-light backup` at once, and the look every five minutes reads only the folder's names and the record until there is something to send. rclone is given the remote's settings and none of the server's: the paths, the locale, the time zone, a proxy's and the certificates', and the variables that begin `RCLONE_`, `AWS_`, `AZURE_`, `GOOGLE_`, `IDENTITY_` or `MSI_`, for rclone's own remotes and a cloud's identity; its errors come as lines of JSON on a pipe of their own, read on a thread of their own (`SpawnedProcess` gains a descriptor for them), and the last one is the reason given; and each command is stopped after an hour, or when the server stops.
+
+**The failure, in three places:** the server's log, as a warning naming the backup, the remote and rclone's words; Administration's Status and Backups, below; and `frus-light backup`, which prints it to standard error and exits 1, while the backup it took stays in `/data/backups` and the host's folder. The brief's "the job's status" is read so: a backup is no job of the server's queue, so the job's status is Status's backup block and the command's exit status.
+
+**The restore** (`UserStoreRestore.swift`, `StoreCommands.swift`). `frus-light restore` with no name lists the remote's backups after the volume's and the folder's. A name neither folder holds is the remote's, and so is a backup named by its place in the remote, `<remote>/<name>`, as the drill takes the remote's copy of a backup this machine keeps too. The restore fetches it beside the store, after rclone's listing of it, since rclone takes a name the remote lacks for a folder and copies nothing without a word, holds it to the size listed, then checks it, keeps the store it replaces and puts it in place, as for a file: `UserStoreRestore.Source`, a file or a remote's backup, with two refusals of its own, a name the remote does not hold and a fetch that failed, each of which changes nothing.
+
+**Administration** (`AdminStatus.swift`, `BackupArchive.swift`; `web/src/admin/StatusPane.tsx`, `BackupsPane.tsx`, `copy.ts`). Status's backup block names the remote, the newest it has taken and the last send that failed, until one succeeds; Backups says that the server sends each daily backup to the remote, marks each daily backup Sent, Yes or No, and says a failure, its time and rclone's words. `GET /admin/status`'s `backups.remote` and `GET /admin/backups`' `remote` and each daily backup's `sent` carry them. A server with no remote, and a PostgreSQL store, show none.
+
+**The configuration** (`Configuration.swift`, `compose.yaml`). `FRUS_BACKUP_REMOTE` is none by default, so an install's defaults send nothing off the machine, as the owner chose. A value is an rclone remote's name and a path, the name a letter, digit or underscore and then those or `-.+@`, before a colon; a connection string or an on-the-fly remote, which would hold the remote's keys, and a local path are refused, and the refusal never repeats the value. A remote is refused beside a PostgreSQL store, whose backups are its database service's, and beside `FRUS_OFFLINE=true`. `compose.yaml` passes `FRUS_BACKUP_REMOTE` from `.env`, empty for none; the remote's own settings go in `compose.override.yaml`. The start's log line on the daily backup ends "and sent to" the remote, and warns where the image holds no rclone.
+
+**The install guide** (`docs/INSTALL.md`): Backups and restore gains Send the backups to a remote, with an S3 bucket's `rclone.conf` given as a Compose secret, which `RCLONE_CONFIG` names, so that `docker inspect` shows no key, `RCLONE_CONFIG_<NAME>_*` for a cloud's identity, the keys' least rights, a path for each server, the bucket's versioning and retention, a failure's three places and the refusals; Restore a backup gains the remote, the restore drill and the restore after the machine is lost; and the remote joins Administration's two panes, the Settings table and the Notes. SPEC's lines on the remote follow: Configuration, the disk layout, Backups, Security's outbound line, Licensing, Runtime options and the admin routes.
+
+**Decided here, each the web's own:**
+- **Daily backups alone are sent:** the copies before a migration or a restore stay on this machine.
+- **The server never removes a backup from the remote,** and never replaces one: retention is the remote's own rule, which INSTALL asks for, and a folder over SFTP or SMB is pruned by hand.
+- **A failed send waits an hour,** where the backup's own look retries in five minutes, so that a remote that is down is not asked twelve times an hour; a start and `frus-light backup` send at once.
+- **The record is the server's, the listing the remote's:** Administration shows what the server sent, and a restore lists what the remote holds.
+- **A backup's place in the remote** names the remote's copy for the drill, where a bare name takes the machine's own first.
+- **MinIO's community fork for the test,** `pgsty/silo`, pinned by its digest, since MinIO's own images are no longer published, Docker Hub's `minio/minio` answering 404: the owner's choice on 8 December, in their words "Keep the fork", beside their choice of MinIO the same day.
+
+**The done-when, shown:**
+- **The Compose smoke test backs up to a MinIO container and restores from it:** its new step, "admin: backups sent to a remote, MinIO, and restored from it", starts `pgsty/silo`, pinned by its digest, in the smoke test's own Compose project, with a root key made for the run and a bucket made with its `mc`; makes the server again with `FRUS_BACKUP_REMOTE=minio:frus-backups/smoke` and `RCLONE_CONFIG_MINIO_*` in an override file; `frus-light backup` sends, and `mc ls` lists the backup in the bucket; `/api/v1/admin/backups` names the remote, no failure, and the backup sent. With the server stopped and the store and every copy of the backup on this machine removed, the volume's and the host folder's, `frus-light restore` lists the backup in the bucket and restores it from there; then INSTALL's drill, the remote under a name of its own in a config file mounted as a Compose secret is, `RCLONE_CONFIG`, and the backup named by its place, restores it again over the store, which it keeps; and the server, made again with no remote, reads the research back byte for byte.
+- **Unit tests cover the remote's success and failure paths, on both stores where they apply:** below. The sends and the restore are `app.db`'s alone, as a PostgreSQL store's backups are its service's, so the PostgreSQL store's part is the refusal and Administration showing no remote, which `AdminBackupTests` holds on both stores.
+- **CI:** on the pull request.
+
+**Tests:**
+- **`BackupRemoteTests`** (FRUSLightCoreTests, 9): each backup sent once it is taken and copied; a send that fails keeps every backup, says why, waits an hour and is sent at once when asked; the backups from before a remote was named, newest first; the record pruned with the volume; rclone given the remote's settings and none of the server's; rclone's send, list and fetch through the stand-in, a name the remote lacks and a different file under a name it holds; rclone's failures as it gave them, a binary not there, a command stopped by its limit and by the server's stop; the reason, rclone's last error; and a backup's place in the remote, at a remote's root too.
+- **`UserStoreRestoreTests`** (2 more): a remote's backup fetched and restored as a file is, the store it replaces kept; and what the remote cannot give, a name it lacks, a failed fetch and a damaged backup, refused with the store as it was.
+- **`ConfigurationTests`** (1 more): the remote's forms taken and refused, no key repeated, and the refusals beside PostgreSQL and offline.
+- **`AdminBackupTests`** (1 more): Status and Backups name the remote and what it took, on `app.db`, and no remote where none is named or the store is PostgreSQL.
+- **The browser's unit suite:** `Admin.test.tsx`, one more: the remote, what it took, and a send that failed.
+
+**The runs,** on the owner's Mac under the heavy lock, beside S32a and S36d:
+- **Swift:** `scripts/swift --postgres test`, CI's swift job with its PostgreSQL: 5,644 tests in 21 targets, all passing, the one skip the named `FTS5StoreTests`' `backupExclusion()`, no warning, in 547 s; FRUSLightCoreTests 331 in 48 suites and FRUSLightServerTests 499 in 76, thirteen of them the row's.
+- **The browser app:** `scripts/npm run typecheck`, `run lint`, `test` and `run build`, clean: 877 tests in 92 files.
+- **The image and the smoke test:** `frus-light:s36a` with the release's build arguments in 201 s; `rclone version` in it, v1.76.0, go1.27.3, static. `FRUS_IMAGE=frus-light:s36a FRUS_HOST_PORT=18360 scripts/compose-smoke --e2e`'s first run passed the new step whole and failed at the next, the health check, which read the container the step had made again by its old id; the step reads it again, as the path's step does. The second run, over that fix, passed every step in 2,044 s, beside the other sessions' heavy runs, the browser suite's 114 tests in both phases.
+
+**Next:** wave 1's other rows, S32a and S36d, then wave 2 once S32a merges: S32b, S34a and S35a. The Hardening track's next row is S36b, in wave 4, after S32a's pin at index 78.
 
 ## Session 32a: the catch-up pin move, to index 78
 
@@ -165,9 +270,41 @@ Phase 5's row S32a, in wave 1 beside S36a and S36d: the pin moves from `efd73ecb
 - **The browser app:** `scripts/npm run typecheck`, `run lint`, `test` and `run build`, clean: 881 tests in 92 files.
 - **The images and the smoke test:** `frus-light:s32a` and `frus-light:s32a-parity`, with the release's build arguments. `FRUS_IMAGE=frus-light:s32a FRUS_PARITY_IMAGE=frus-light:s32a-parity FRUS_HOST_PORT=18320 scripts/compose-smoke --e2e` passed every step: check 2 over the index the server's indexing job wrote, check 8's 245 source notes, check 9's kernel half at full scale, 600 rows over all 553 shards, and its encoder half, 100 queries at a least cosine of 0.999801; and the browser suite, 114 passing and 13 skipped at the root and again under the path. Its first run failed three of the suite's tests, each an expectation the pin moved that no Swift suite reads: the export's envelope, which holds format 8's `collectionTemplates` key, empty at 7 (#2092); the imported Briefing book's document row, named by the author's title (#2038); and d1's Chicago note, which opens with the document's heading where the index gives one (#2053), where the server's test cites with no index. Each is re-taken.
 
+**The merge with `main`.** Once the pull request was otherwise ready, GitHub reported a conflict with `main` at `6973e66`, the merges of #200 to #202 (phase 5's decisions, S36a and S36d), so `main` was merged once, by rule 8. Two files conflicted: README, whose Known gaps and Next lose S36d's two lines and keep this row's, and SPEC's citation paragraph, which keeps #2053's note and S36d's number side by side, merged word by word. S36d's server code, `readersNumber(of:)` over the kit's `IndexingPipeline.extractDocumentNumber(from:)` and the subject index's one decode, compiles at the pin as it stands. Every run was made again on the merge: the swift job, built clean, 6,392 tests in 21 targets, all passing with the same three skips and no warning, in 702 s, the merge's 15 new tests among them, 12 in FRUSLightCoreTests (332) and 3 in FRUSLightServerTests (503); the browser app's four checks, 894 tests in 92 files; both images, in 107 s and 28 s; and the smoke test with the browser suite, every step in 790 s, S36a's backups sent to MinIO and restored from it among them, the suite 118 passing and 13 skipped at the root and again under the path.
+
 **For the owner:** the full export made on 8 December is stamped index version 77, from an app at 77, so a server at 78 refuses it; check 2 at full scale, and S37b's release checks, want a full export from a build at 78.
 
 **Next:** wave 2 at two, by the owner's choice: S32b, format 8 and migration 10, and S34a, working corpora and their clouds, then S35a. Checks 8 and 7 over the full corpus again, for #1974 to #1977, want a server indexed at 78 over the whole corpus, the owner's Standalone install once the upgrade drill moves it, or a twin; and the export's derived class is a question for the app (COORDINATION §5).
+
+## Phase 5's decisions: Copy-6m's sentences in the kit
+
+8 December 2026 · branch `claude/phase-5-copy-6m-decision` · [#200](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/200) · upstream `efd73ecb`, unchanged
+
+The owner decided [FRUS-Explorer#2196](https://github.com/joshbotts/FRUS-Explorer/issues/2196), the first of phase 5's three asks, on the issue the afternoon it was filed, a day before Copy-6m comes off hold, and asked for the decision to be recorded here. This session changes records only: nothing under `web/`, `Sources/`, `Tests/`, `fixtures/`, `scripts/`, `docker/` or `.github/`.
+
+**The decision** (`PLAN.md`, Answered on 8 December, for phase 5): yes, scoped.
+
+- **Where:** when Copy-6m moves the string assembly out of the views on Search, the reader, Collections and the first run, it puts the functions in FRUSCoreKit, as Copy-1b did for four analytics views. They are public functions that take values and return finished text, each key and value kept, and the views keep their titles, their arguments and their old names as forwarders.
+- **What:** the sentences built from counts, states or conditions, about 146 places among the four paths' 1,600 or so strings. Plain labels stay in the views unless a proof needs them, and a screen whose text needs the app's types is left to the app's census of visible text.
+- **In what order:** the move first, every proof byte for byte the same, and the rewording after. The hand-over lists the moved and the reworded apart.
+- **Not a gate on 1.1:** if the move threatens the freeze, Copy-6m moves what it can and lists the rest.
+- **For the web:** the hand-over comes on Copy-6m's pull request after its merge, in #2196's form, and nothing is ported before it. S37a takes it with the pin move. Until Copy-6m merges, no web session opens a pull request on those four paths' views. That hold is the recommendation's own addition, kept by the owner, since such a pull request would very likely conflict with Copy-6m.
+
+**Records**
+
+- **`docs/PLAN.md`:**
+  - S37a's row;
+  - rule 6 of How phase 5's sessions run beside each other;
+  - the answers' line on #2196, and a paragraph for its decision;
+  - the mitigation of the risk that the app moves again before 1.1.
+- **`docs/COORDINATION.md` §5:** phase 5's asks, and Copy-6m's hold beside the freeze's.
+- **`docs/prep/README.md`:** What is left of 1.1, and What the remaining copy rows will move.
+
+**Results**
+
+- No code changed. The pull request is records only, so CI's `swift`, `web` and `compose` jobs are skipped.
+
+**Next:** wave 1 goes on, S32a, S36a and S36d. Wave 2, S32b, S34a and S35a, follows once S32a merges.
 
 ## Phase 5's plan: the app's 1.1 and the hardening, on five tracks
 

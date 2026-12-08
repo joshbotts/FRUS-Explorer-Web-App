@@ -252,6 +252,41 @@ describe('Administration', () => {
     expect(await screen.findByText(/every day at 03:00, America\/New_York/)).toBeTruthy();
   });
 
+  it('names the remote each daily backup is sent to, what it has taken, and a send that failed', async () => {
+    const remote = {
+      name: 'minio:frus-backups',
+      newest: { name: 'app-20261110T080000Z.db', bytes: 2_097_152, sentAt: '2026-11-10T08:00:05Z' },
+      failure: { name: 'app-20261111T080000Z.db', at: '2026-11-11T08:00:05Z', reason: 'rclone: couldn’t connect: connection refused' },
+    };
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/me': alice,
+      '/api/v1/admin/status': { ...status, backups: { ...status.backups!, remote } },
+      '/api/v1/admin/backups': {
+        backedUp: true,
+        copiedToHost: true,
+        remote,
+        backups: [
+          { name: 'app-20261111T080000Z.db', kind: 'daily', takenAt: '2026-11-11T08:00:00Z', bytes: 2_097_152, migration: 6, copied: true, sent: false },
+          { name: 'app-20261110T080000Z.db', kind: 'daily', takenAt: '2026-11-10T08:00:00Z', bytes: 2_097_152, migration: 6, copied: true, sent: true },
+          { name: 'app-20261110T070000Z-before-migration-6.db', kind: 'beforeMigration', takenAt: '2026-11-10T07:00:00Z', bytes: 1_024, migration: 5, copied: false },
+        ],
+      },
+    });
+    const { router } = renderAt('/admin/backups');
+    expect(await screen.findByText(/also sends each daily backup to minio:frus-backups/)).toBeTruthy();
+    expect(screen.getByText(/app-20261111T080000Z\.db couldn’t be sent to the remote/).textContent).toContain('connection refused');
+    const table = screen.getByRole('table', { name: 'The backups and copies the server keeps, newest first' });
+    const rows = within(table).getAllByRole('row');
+    expect(within(rows[0]!).getByRole('columnheader', { name: 'Sent' })).toBeTruthy();
+    expect(rows.slice(1).map((row) => row.lastElementChild?.textContent)).toEqual(['No', 'Yes', '']);
+
+    await router.navigate({ to: '/admin/status' });
+    expect(await screen.findByText('minio:frus-backups')).toBeTruthy();
+    expect(screen.getByText(/^app-20261110T080000Z\.db, /)).toBeTruthy();
+    expect(screen.getByText(/couldn’t be sent to the remote/).className).toBe('error');
+  });
+
   it('keeps the instance’s NARA key with the Keys section', async () => {
     const fetch = stubServer({
       '/readyz': ready,

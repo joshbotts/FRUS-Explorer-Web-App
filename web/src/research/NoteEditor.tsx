@@ -7,14 +7,22 @@
 // noteEditorRules.ts); and Save, which asks nothing. Escape is taken at the key, in the editor and
 // in both questions, so that Chrome, which lets a page refuse a dialog's close only once between
 // two of the reader's other inputs, cannot close the editor while it holds changes; a close the
-// browser makes anyway opens it again and asks. A save is the edit's, as the app's: the text and
-// its formatting go only when the text was changed here, as runs when it was changed with
-// formatting on and as plain text, which drops the formatting, when it was typed with it off;
-// otherwise the store keeps both as they are. Ids a list does not show, a tag or project gone since
-// or one the Mac's data names, are kept as the note has them, and the tags and projects are boxes
-// to tick, in name order, the web's own, where the app's picker waits for S17b.
+// browser makes anyway opens it again and asks. The browser's own ways out ask by the same rule
+// (S36d): Back, Forward and the app's moves to another page ask Discard Changes?, through the
+// router's blocker, a Back or Forward stepped back while it asks, and go on only on Discard
+// Changes; a reload or a close of the tab asks the browser's own question, through `beforeunload`;
+// with nothing to lose each goes at once; and a move to another page takes the editor with the
+// page, whose heading then takes the focus. A new note starts filed under the project the reader
+// works in, as the app's does, which leaving it so does not count as a change. A save is the
+// edit's, as the app's: the text and its formatting go only when the text was changed here, as
+// runs when it was changed with formatting on and as plain text, which drops the formatting, when
+// it was typed with it off; otherwise the store keeps both as they are. Ids a list does not show,
+// a tag or project gone since or one the Mac's data names, are kept as the note has them, and the
+// tags and projects are boxes to tick, in name order, the web's own, where the app's picker waits
+// for S17b.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Component, lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { type BlockerFn, useRouter } from '@tanstack/react-router';
+import { Component, lazy, type ReactNode, Suspense, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { ApiError, errorMessage } from '../api/client';
 import type { NoteRun, NoteSummary, Summary, UserTag } from '../api/types';
 import {
@@ -37,6 +45,7 @@ import { useNoteEditorRichText } from '../settings/preferences';
 import { useListOrder } from '../settings/syncedPreferences';
 import { applyOrder } from './listOrder';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { useActiveProjectId } from '../shell/ProjectPicker';
 import { DeleteNote } from './DeleteNote';
 import { holdsChanges, type NoteSnapshot } from './noteEditorRules';
 import { SummaryReadingText } from './SummaryReadingText';
@@ -116,6 +125,10 @@ export function NoteEditor({
   note?: Pick<NoteSummary, 'id' | 'volumeId' | 'documentId'>;
   /** The highlight a new note is the note of, the rail's Add Note to Highlight. */
   linkedHighlightId?: string;
+  /**
+   * The editor left on purpose, once: saved, deleted or discarded. A move to another page or document takes the editor
+   * away with the page instead, as its caller closes it there, and calls nothing.
+   */
   onClose: (outcome: NoteEditorOutcome) => void;
 }) {
   const client = useQueryClient();
@@ -128,6 +141,7 @@ export function NoteEditor({
   const stored = useQuery({ ...noteQuery(note?.id ?? ''), enabled: editing });
   const tags = useQuery(tagsQuery);
   const projects = useQuery(projectsQuery);
+  const activeProjectId = useActiveProjectId(projects.data);
   const summaries = useQuery(documentSummariesQuery(volumeId, documentId));
   const [richText, setRichText] = useNoteEditorRichText();
   // For this note only: its formatting could not be shown, or the editor could not be loaded.
@@ -146,12 +160,24 @@ export function NoteEditor({
     setDraft(first);
     setOpening(snapshot(first, formattingKept === true));
   }
+  // A new note starts filed under the project the reader works in, as the app's does (`startingProjects`), in what it
+  // opened with as in its draft, so that leaving it so asks nothing: once the projects have been read, before which the
+  // editor shows no project to tick.
+  const [filed, setFiled] = useState(editing);
+  if (!filed && (projects.data || projects.isError)) {
+    setFiled(true);
+    const projectIds = activeProjectId ? [activeProjectId] : [];
+    setDraft((earlier) => earlier && { ...earlier, projectIds });
+    setOpening((earlier) => earlier && { ...earlier, projectIds });
+  }
   /** The question up, Discard Changes? or Delete Note?, keyed so that one asked again is drawn above the editor again. */
   const [question, setQuestion] = useState<{ kind: 'discard' | 'delete'; key: number } | null>(null);
   /** Where focus was when the question was asked, which it goes back to when the reader keeps the note. */
   const askedFrom = useRef<HTMLElement | null>(null);
   /** Set as the editor leaves on purpose, so a close of its dialog that comes after is not taken for the browser's own. */
   const left = useRef(false);
+  /** Set once the editor lets the page go, as it leaves or with a move: nothing asks after it, the browser's question among them. */
+  const released = useRef(false);
   /** The tags made here, which the list may not hold yet. */
   const [made, setMade] = useState<UserTag[]>([]);
   const [newTag, setNewTag] = useState('');
@@ -193,6 +219,7 @@ export function NoteEditor({
   function leave(outcome: NoteEditorOutcome) {
     if (left.current) return;
     left.current = true;
+    released.current = true;
     onClose(outcome);
   }
 
@@ -230,6 +257,11 @@ export function NoteEditor({
    */
   function closedByTheBrowser() {
     if (left.current) return;
+    // A move let go, the page not yet gone: the editor goes now.
+    if (released.current) {
+      leave('discarded');
+      return;
+    }
     if (busy) {
       dialogElement()?.showModal();
       return;
@@ -240,6 +272,96 @@ export function NoteEditor({
     }
     dialogElement()?.showModal();
     ask('discard');
+  }
+
+  /** Whether leaving now would lose something, as the last render had it: the browser asks between renders. */
+  const holding = useRef(false);
+  useEffect(() => {
+    holding.current = changed;
+  });
+  /** A move held on Discard Changes?, which the answer settles, true to stay and false to go on, and whether it stays on this page. */
+  const held = useRef<{ settle: (stay: boolean) => void; samePage: boolean } | null>(null);
+
+  /**
+   * A move let go, after which nothing asks. One that stays on this page leaves the editor open, so the editor leaves,
+   * and focus goes back where its caller puts it. One to another page or document takes the editor away with the page,
+   * as such a move always has, so the page it goes to takes the focus at its heading.
+   */
+  function letGo(samePage: boolean) {
+    released.current = true;
+    // Once the call that moved is done, which may be one of React's own steps, as an effect's move is.
+    if (samePage) queueMicrotask(() => leave('discarded'));
+  }
+
+  /**
+   * A move to another page while the editor is open, by Back, Forward or the app. It is refused while a save is on its
+   * way, while Delete Note? is up, and while another move waits on Discard Changes?. With nothing to lose it goes at
+   * once; otherwise it waits on Discard Changes?, asked as Discard asks it. True to stay, false to go, and null once
+   * asked, the answer then going to `settle`.
+   */
+  const leaving = useEffectEvent((samePage: boolean, settle: (stay: boolean) => void): boolean | null => {
+    if (held.current || busy || question?.kind === 'delete') return true;
+    if (!changed) {
+      letGo(samePage);
+      return false;
+    }
+    held.current = { settle, samePage };
+    if (question?.kind !== 'discard') ask('discard');
+    return null;
+  });
+
+  // The browser's own ways out ask as Discard does: Back, Forward and the app's moves to another page through the
+  // router's blocker (`leaving`), and a reload or a close of the tab through `beforeunload`, which the browser asks in
+  // its own words while the editor holds changes. A move that only replaces the address on this page, as the reader's
+  // rail does, loses nothing and asks nothing. A move off the app asks too, though the router gives it the address it
+  // leaves as the one it goes to. With no router, as for the editor alone in a unit test, there is nothing to ask.
+  const history = (useRouter({ warn: false }) as ReturnType<typeof useRouter> | undefined)?.history;
+  useEffect(() => {
+    if (!history) return;
+    const blockerFn: BlockerFn = ({ action, currentLocation, nextLocation }) => {
+      const samePage = nextLocation.pathname === currentLocation.pathname;
+      const inPlace = action === 'REPLACE' && samePage && nextLocation.href !== currentLocation.href;
+      if (released.current || inPlace) return false;
+      if (action === 'PUSH' || action === 'REPLACE') {
+        // Not yet made: the router waits for the answer.
+        return new Promise<boolean>((settle) => {
+          const answer = leaving(samePage, settle);
+          if (answer !== null) settle(answer);
+        });
+      }
+      // Back, Forward or a step of several, which the browser has already made. Held, its address would show the page it
+      // went to, and the router would measure the next step from this page, so another while the question is up would land
+      // wrong or reload the page. It is stepped back at once, and taken again on Discard Changes.
+      const steps = nextLocation.state.__TSR_index - currentLocation.state.__TSR_index;
+      return (
+        leaving(samePage, (stay) => {
+          if (!stay) history.go(steps, { ignoreBlocker: true });
+        }) ?? true
+      );
+    };
+    const release = history.block({ blockerFn, enableBeforeUnload: () => holding.current && !released.current });
+    return () => {
+      release();
+      // The editor gone, a move it held goes on.
+      const move = held.current;
+      held.current = null;
+      move?.settle(false);
+    };
+  }, [history]);
+
+  /**
+   * Discard Changes? answered. Keep Editing stays, and so does a move held on it. Discard Changes leaves, and a move held
+   * on it goes on: one to another page takes the editor with it (`letGo`).
+   */
+  function answered(discarded: boolean) {
+    const move = held.current;
+    held.current = null;
+    move?.settle(!discarded);
+    if (!discarded) keep();
+    else if (move && !move.samePage) {
+      letGo(false);
+      setQuestion(null);
+    } else leave('discarded');
   }
 
   async function addTag() {
@@ -508,7 +630,7 @@ export function NoteEditor({
         )}
       </div>
       {question?.kind === 'discard' && (
-        <DiscardChanges key={question.key} isNewNote={!editing} onClose={(discarded) => (discarded ? leave('discarded') : keep())} />
+        <DiscardChanges key={question.key} isNewNote={!editing} onClose={answered} />
       )}
       {question?.kind === 'delete' && note && (
         // All Notes' own question, in its words, as the app's editor asks it (`DeleteNoteConfirmation`).

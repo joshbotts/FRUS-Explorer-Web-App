@@ -1,6 +1,7 @@
 // The user store's restore (PLAN's S14b), `frus-light restore`, run with the server stopped: it checks
 // a backup, keeps the store it replaces, and puts the backup in place, which the next start migrates
-// forward. It refuses while a server holds the store.
+// forward. It refuses while a server holds the store. From PLAN's S36a the backup may be one the remote
+// FRUS_BACKUP_REMOTE names keeps, which is fetched beside the store and checked there as a file is.
 
 import Foundation
 #if canImport(Glibc)
@@ -10,10 +11,24 @@ import Darwin
 #endif
 
 public enum UserStoreRestore {
+    /// What a restore takes: a backup, or an archive the API gave, at a path; or a backup a remote keeps, by its
+    /// name (PLAN's S36a).
+    public enum Source: Sendable, CustomStringConvertible {
+        case file(URL)
+        case remote(String, from: any BackupRemote)
+
+        public var description: String {
+            switch self {
+            case .file(let url): url.path
+            case .remote(let name, let remote): "\(name) from \(remote.name)"
+            }
+        }
+    }
+
     /// What a restore did.
     public struct Report: Sendable {
         /// The backup put in place, and the store's migration in it.
-        public let backup: URL
+        public let source: Source
         public let migration: Int
         /// Where the store it replaced is kept; nil when there was none.
         public let kept: URL?
@@ -24,6 +39,11 @@ public enum UserStoreRestore {
         /// The stored API keys the backup carries (PLAN's S20c), which only the key file they were
         /// sealed under opens; nil for a backup from before migration 5.
         public let secrets: BackupManifest.Secrets?
+
+        /// The file put in place, when the backup was one; nil for a remote's.
+        public var backup: URL? {
+            if case .file(let url) = source { url } else { nil }
+        }
     }
 
     /// Why a restore changed nothing.
@@ -35,6 +55,10 @@ public enum UserStoreRestore {
         case damaged(URL, String)
         case newerThanThisBuild(URL, store: Int, build: Int)
         case archive(URL, String)
+        /// The remote keeps no backup of this name (PLAN's S36a).
+        case notInRemote(String, remote: String)
+        /// The remote's backup could not be fetched, for this reason.
+        case remote(String, remote: String, String)
 
         public var description: String {
             switch self {
@@ -52,6 +76,10 @@ public enum UserStoreRestore {
                 return "\(url.lastPathComponent) is at migration \(store), newer than this build's \(build): restore it with the image that made it"
             case .archive(let url, let reason):
                 return "\(url.lastPathComponent) is not an archive this server can restore: \(reason)"
+            case .notInRemote(let name, let remote):
+                return "there is no backup named \(name) in the server's folders or in \(remote)"
+            case .remote(let name, let remote, let reason):
+                return "\(name) could not be fetched from \(remote): \(reason)"
             }
         }
     }
@@ -121,6 +149,13 @@ public enum UserStoreRestore {
 
     public static func restore(_ source: URL, files: DataDirectory, copyDirectory: URL?, now: Date = Date(),
                                build: Int = UserStoreMigrations.all.count) async throws -> Report {
+        try await restore(.file(source), files: files, copyDirectory: copyDirectory, now: now, build: build)
+    }
+
+    /// Restores `source` as `restore(_:files:copyDirectory:now:build:)` restores a file; a remote's backup is
+    /// fetched beside the store, where a file is copied, with the server's lock held.
+    public static func restore(_ source: Source, files: DataDirectory, copyDirectory: URL?, now: Date = Date(),
+                               build: Int = UserStoreMigrations.all.count) async throws -> Report {
         let manager = FileManager.default
         let folder = files.userStore.deletingLastPathComponent()
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -128,27 +163,42 @@ public enum UserStoreRestore {
         guard try lock.lock(.exclusive, wait: false) else { throw Refusal.serverRunning }
         defer { lock.unlock() }
 
-        guard manager.fileExists(atPath: source.path) else { throw Refusal.missing(source) }
-        for side in ["-wal", "-journal"] where manager.fileExists(atPath: source.path + side) {
-            throw Refusal.sideFile(source, side)
-        }
         let staged = folder.appendingPathComponent("app.db.\(UUID().uuidString).restoring")
         defer { try? manager.removeItem(at: staged) }
-        if BackupArchive.isArchive(source) {
-            do {
-                _ = try BackupArchive.extract(source, to: staged)
-            } catch let error as ArchiveError {
-                throw Refusal.archive(source, error.reason)
+        // What a refusal of the backup names: the file asked for, or the remote's backup by its name.
+        let named: URL
+        switch source {
+        case .file(let file):
+            named = file
+            guard manager.fileExists(atPath: file.path) else { throw Refusal.missing(file) }
+            for side in ["-wal", "-journal"] where manager.fileExists(atPath: file.path + side) {
+                throw Refusal.sideFile(file, side)
             }
-        } else {
-            _ = try UserStoreBackup.copyFile(source, into: folder, named: staged.lastPathComponent)
+            if BackupArchive.isArchive(file) {
+                do {
+                    _ = try BackupArchive.extract(file, to: staged)
+                } catch let error as ArchiveError {
+                    throw Refusal.archive(file, error.reason)
+                }
+            } else {
+                _ = try UserStoreBackup.copyFile(file, into: folder, named: staged.lastPathComponent)
+            }
+        case .remote(let name, let remote):
+            named = URL(fileURLWithPath: name)
+            do {
+                try await remote.fetch(name, to: staged)
+            } catch BackupRemoteError.missing {
+                throw Refusal.notInRemote(name, remote: remote.name)
+            } catch {
+                throw Refusal.remote(name, remote: remote.name, "\(error)")
+            }
         }
         let migration: Int
         do {
             migration = try check(staged, build: build)
         } catch let refusal as Refusal {
             // Named by what was asked for, not by the copy beside the store.
-            throw refusal.naming(source)
+            throw refusal.naming(named)
         }
         // A session the backup holds may have ended since it was taken, by a sign-out, a new password or
         // a disabled account (PLAN's S20b): a restore ends them all, and everyone signs in again.
@@ -191,7 +241,7 @@ public enum UserStoreRestore {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: store.path,
                                                            NSLocalizedDescriptionKey: String(cString: strerror(errno))])
         }
-        return Report(backup: source, migration: migration, kept: kept, keptAsFiles: keptAsFiles, copy: copy, secrets: secrets)
+        return Report(source: source, migration: migration, kept: kept, keptAsFiles: keptAsFiles, copy: copy, secrets: secrets)
     }
 
     /// What every backup and copy in the two folders is, for `frus-light restore` with nothing named.
@@ -217,6 +267,7 @@ extension UserStoreRestore.Refusal {
         case .damaged(_, let reason): return .damaged(file, reason)
         case .newerThanThisBuild(_, let store, let build): return .newerThanThisBuild(file, store: store, build: build)
         case .archive(_, let reason): return .archive(file, reason)
+        case .notInRemote, .remote: return self
         }
     }
 }

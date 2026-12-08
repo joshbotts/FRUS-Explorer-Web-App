@@ -400,6 +400,52 @@ curl -sOJ http://localhost:8080/api/v1/admin/backup
 
 It saves `frus-light-backup-<time>.tar`, holding the backup and `manifest.json`: the backup's name, size and SHA-256, the store's migration in it, the server's version, and every backup and copy the server keeps. `tar -xf` opens it, and a restore takes it as it is. It needs the admin role, which the one user of a server without sign-in holds, and behind a proxy that signs people in the users `FRUS_ADMIN_USERS` names, who download it at the proxy's address, signed in; and it answers only while the server keeps research data.
 
+### Send the backups to a remote
+
+The server can also send each daily backup off this machine, to a remote: a bucket of Amazon S3 or of another store that speaks its protocol, such as MinIO, a container of Azure Blob Storage, a folder on another machine over SFTP, or any other place [rclone](https://rclone.org/overview/), which the image holds, can write to. It sends nothing until you name a remote. Then each daily backup goes there once it is in `/data/backups` and your backups folder, with any the volume keeps that the remote has not taken, the newest first, so the first send takes every one the volume keeps. A send that fails loses nothing: the backup stays here, and the server tries again an hour later. The copies an upgrade or a restore keeps stay on this machine.
+
+`FRUS_BACKUP_REMOTE` names the remote and a path in it, such as `offsite:frus-backups`, and rclone's own settings say what the remote is: a config file that `RCLONE_CONFIG` names, or `RCLONE_CONFIG_<NAME>_…` variables, the remote's name in capitals. A config file keeps the remote's keys out of the container's settings, which `docker inspect` shows. For an S3 bucket, make `rclone.conf` beside `compose.yaml`:
+
+```ini
+[offsite]
+type = s3
+provider = AWS
+region = us-east-1
+access_key_id = AKIA…
+secret_access_key = …
+no_check_bucket = true
+```
+
+and give it to the server in `compose.override.yaml`, as [A PostgreSQL user store](#a-postgresql-user-store) gives its password:
+
+```yaml
+services:
+  frus:
+    environment:
+      FRUS_BACKUP_REMOTE: offsite:frus-backups
+      RCLONE_CONFIG: /run/secrets/rclone_conf
+    secrets: [rclone_conf]
+
+secrets:
+  rclone_conf:
+    file: ./rclone.conf    # the remote's settings and its keys
+```
+
+On Linux the file must be readable by UID 10001, the server's user, and best by no one else: `sudo chown 10001 rclone.conf && sudo chmod 400 rclone.conf`. Then run `docker compose up -d`; the log's line on the daily backup ends `and sent to offsite:frus-backups`. rclone's page for each kind of remote, from [its documentation](https://rclone.org/docs/), names the settings it takes, and `rclone config`, on a machine with rclone, writes the file by asking for them. A server whose cloud gives it an identity of its own, as a managed deployment's may, needs no keys: define the remote with variables, `RCLONE_CONFIG_OFFSITE_TYPE: s3`, `RCLONE_CONFIG_OFFSITE_PROVIDER: AWS`, `RCLONE_CONFIG_OFFSITE_REGION: us-east-1` and `RCLONE_CONFIG_OFFSITE_ENV_AUTH: "true"`, and rclone takes the identity's.
+
+- **The remote's keys need only list, add and read files.** `no_check_bucket = true` has rclone write to a bucket that is there without asking to make one. The server never replaces or removes a file in the remote.
+- **Give each server a path of its own** in the remote, such as `offsite:frus-backups/research`: a restore lists every backup in the path, and would take another server's as readily as this one's.
+- **The remote keeps the backups** for as long as you set it to, since the server removes none: turn on the bucket's versioning, and a rule that removes backups older than you need, such as 90 days. A folder over SFTP or SMB has no such rule, so remove old backups there yourself.
+- **A send that fails** shows in three places: the server's log, Administration ▸ Status and Backups, and, for `frus-light backup`, the line it prints and its exit status, 1. The server tries again an hour after a failure, and at once when it starts or `frus-light backup` runs. The log names the backup and rclone's reason:
+
+  ```text
+  app-20261027T070000Z.db could not be sent to offsite:frus-backups, and is sent again in an hour: rclone: …
+  ```
+
+- **The server refuses a remote** beside a PostgreSQL store, whose backups are its database service's, and beside `FRUS_OFFLINE=true`, which sends nothing off this machine. `FRUS_BACKUP_REMOTE` names a remote and a path, never the remote's settings: a value that holds them, as rclone's `:s3,access_key_id=…:` form does, is refused, and the refusal does not repeat it.
+
+`docker compose logs frus` names each backup it sends, `Sent app-20261027T070000Z.db to offsite:frus-backups`, and Administration ▸ Backups marks those the remote has taken.
+
 ### Restore a backup
 
 A restore replaces the store with a backup, with the server stopped:
@@ -422,6 +468,30 @@ The restore checks the backup first: a whole SQLite file that passes SQLite's in
 
 A backup holds the keys people stored in Settings ▸ Keys, sealed, and never the key file that opens them, [The key file](#the-key-file) below. The restore says whether the key file in place opens the keys it restored. If it does not, put the copy of the key file you kept back before you start the server, as that section shows, or the server does not start.
 
+**From the remote,** where `FRUS_BACKUP_REMOTE` names one ([Send the backups to a remote](#send-the-backups-to-a-remote)), the list ends with the remote's backups, and a name that neither folder here holds is fetched from the remote: the restore checks it as it checks a backup here, and keeps the store it replaces in the same way. To take the remote's copy of a backup this machine keeps too, name it by its place in the remote, the remote, a slash and the name: `offsite:frus-backups/app-20261027T070000Z.db`.
+
+**A restore drill** shows that the remote gives back what it took, and loses nothing: take a backup now, which the server sends at once, then restore the remote's copy of it, which holds your research as it is.
+
+```bash
+docker compose exec frus frus-light backup
+```
+
+It names the backup it took, or the newest when nothing has changed since, and the one it sent, `Sent app-20261208T150000Z.db to offsite:frus-backups.` Restore the remote's copy of the newest by its place:
+
+```bash
+docker compose stop frus
+```
+
+```bash
+docker compose run --rm frus restore offsite:frus-backups/app-20261208T150000Z.db
+```
+
+```bash
+docker compose start frus
+```
+
+Then open the app and look at your research. The store the drill replaced is kept, as `app-…-before-restore.db` in `/data/backups` and your backups folder, and a restore of that puts it back.
+
 **After the volume is lost,** for example when Docker Desktop was reset, `docker compose up -d` makes a new, empty store, which takes no backup until it holds research, so your backups folder keeps the last seven. Restore the newest of them by its path in the container, then import the research database again, as in [5. Import it](#5-import-it):
 
 ```bash
@@ -441,6 +511,8 @@ docker compose run --rm -T --no-deps --entrypoint sh frus -c 'umask 077 && cat >
 ```bash
 docker compose start frus
 ```
+
+**After this machine is lost,** with its backups folder, a new install restores from the remote: install as before, with the same `compose.override.yaml` and `rclone.conf`, and restore as after a lost volume, naming the remote's newest, which `docker compose run --rm frus restore` lists, in place of the folder's.
 
 ### The key file
 
@@ -672,13 +744,13 @@ FRUS's TEI sometimes tags a document as an editorial note that is a document, or
 
 An admin finds **Admin** in the app's header, which opens Administration at its first pane. Under `FRUS_AUTH=none` the one user is an admin; behind a proxy that signs people in, those `FRUS_ADMIN_USERS` names; with accounts, those with the admin role. Everyone else is refused it, and so is every route under `/api/v1/admin`. A server with `FRUS_USER_DATA=off` keeps none of what it shows, and refuses it to everyone: use `frus-light` on the server there.
 
-- **Status** names the server's version, its mode and its sign-in; the index it serves, how many of the catalogue's volumes and their documents, its version and the export it came from; the research data's store and its migration; the daily backups and the newest; the key file the stored keys are sealed under, by its id, which says nothing of the key, and how many keys it holds; and the job running. On a Standalone server, the index's upkeep too: its size and what a compaction would give back, with **Compact the Index** and **Check the Index**, as [Standalone mode](#standalone-mode) sets out.
+- **Status** names the server's version, its mode and its sign-in; the index it serves, how many of the catalogue's volumes and their documents, its version and the export it came from; the research data's store and its migration; the daily backups and the newest, and where they are sent to a remote, its name, the newest it has taken and a send that failed; the key file the stored keys are sealed under, by its id, which says nothing of the key, and how many keys it holds; and the job running. On a Standalone server, the index's upkeep too: its size and what a compaction would give back, with **Compact the Index** and **Check the Index**, as [Standalone mode](#standalone-mode) sets out.
 - **Jobs** lists the server's work, newest first, one job at a time: an index imported from `/data/import`, a JSON export imported into someone's research, an index reset, the library's downloads, indexing and removals, the index's compaction and check, the reviews and corrections the index records, and an Import server's comparison with its TEI folder. Each says what it does as it goes, who asked for it, and when it was queued, started and finished, and why it failed. **Cancel…** stops one: a job waiting never begins, and one running stops before its next step, keeping nothing it had not finished, until it is past the point where it can stop, as an import making its new index live, which then runs to its end. An index import cancelled leaves its file in `/data/import`, not tried again until the file changes or the server restarts. The list outlives a restart; a job the server was running when it stopped is marked failed when it starts again, and an import runs again from its file.
 - **Library** lists the catalogue's volumes, each with what the server holds of it: in Import mode the TEI folder's files and the index's volumes; in Standalone mode the volumes it downloads, as [Standalone mode](#standalone-mode) sets out, with **Keeping Current**, which checks the downloaded volumes for the Office of the Historian's corrections and updates them. **After an Update** counts, by volume, the documents an update changed and those that wait for someone to review them; on an Import server, what its comparison of the export with its TEI folder found changed.
 - **Corrections** lists the corrections curators made, newest first: when, who, what, and whether the index holds it or it waits for a job or, on a server that serves an export, the next export ([A curator's corrections](#a-curators-corrections)).
 - **Semantic** opens with Search Model: the model in the image, held to the bundled vectors' index, and whether search by meaning's encoder is on, loaded or idle; then Semantic Vectors: the 553 shards in the image, each checked against the bundled list of them, and any refused, with why ([Semantic](#semantic)).
 - **Users** lists the users, each with their role and last sign-in. With accounts, an admin adds one, with its first password, which you give the person, sets a role, disables or enables an account, and sets a new password, each as `frus-light user` does: a disabled account and one given a new password are signed out at once. No change can leave the server without an admin who can sign in. Behind a proxy, the list alone: the proxy keeps the accounts.
-- **Backups** lists the backups the server keeps and downloads the newest, as [Backups and restore](#backups-and-restore) sets out.
+- **Backups** lists the backups the server keeps, and those a remote has taken where one is named, and downloads the newest, as [Backups and restore](#backups-and-restore) sets out.
 - **Keys** keeps the server's own NARA Catalog key, which serves everyone who has none of their own, as Settings ▸ Keys keeps a person's ([The key file](#the-key-file)).
 
 Two recovery actions ask first:
@@ -772,13 +844,14 @@ Compose mounts each file as it is on the host, so on Linux each must be readable
 
 ## Settings
 
-These go in `.env` beside `compose.yaml`. A PostgreSQL user store's go in `compose.override.yaml`, as A PostgreSQL user store sets out, and so do `https_proxy` and `no_proxy`, for a Standalone server behind a proxy for outbound traffic.
+These go in `.env` beside `compose.yaml`. A PostgreSQL user store's go in `compose.override.yaml`, as A PostgreSQL user store sets out, and so do a backups remote's own settings, as Send the backups to a remote sets out, and `https_proxy` and `no_proxy`, for a Standalone server behind a proxy for outbound traffic.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `FRUS_TEI_DIR` | `./tei` | Folder of TEI volumes, mounted read-only |
 | `FRUS_BACKUP_DIR` | `./backups` | Folder that receives a copy of each daily backup of your research, which keeps its own seven: see Backups and restore. On Linux it must be writable by UID 10001 |
 | `FRUS_BACKUP_HOUR` | `3` | Hour of the daily backup, 0 to 23, in `TZ`'s time zone |
+| `FRUS_BACKUP_REMOTE` | none | An rclone remote and a path in it, such as `offsite:frus-backups`, that receives each daily backup too, with the remote's own settings in `compose.override.yaml`: see [Send the backups to a remote](#send-the-backups-to-a-remote). Refused beside a PostgreSQL user store or `FRUS_OFFLINE=true` |
 | `TZ` | `UTC` | The container's time zone, which the backup's hour is in, such as `America/New_York` |
 | `FRUS_HOST_PORT` | `8080` | Port on this machine's 127.0.0.1 |
 | `FRUS_PUBLIC_URL` | `http://localhost:8080`, on `FRUS_HOST_PORT` | The address people open. Behind a reverse proxy, its address, which may end in a path such as `/frus-explorer/`: see Behind a reverse proxy. A change to your research data is taken only from a page at this address; on this machine, `localhost`, `127.0.0.1` and `[::1]` at its port are one address |
@@ -801,7 +874,7 @@ These go in `.env` beside `compose.yaml`. A PostgreSQL user store's go in `compo
 - **Only this machine can reach the server,** unless a reverse proxy on it forwards to it, as Behind a reverse proxy sets out. The server can sign people in with accounts of its own, as Accounts sets out, or a proxy can sign people in for it, as Signing in through the proxy sets out.
 - **Keep `/data` in the Docker volume.** On a Mac, a folder shared from macOS is not a local filesystem to SQLite. On Linux, replacing the volume with a host folder in `compose.yaml` works if that folder is writable by UID 10001, the server's user.
 - **On Linux,** the TEI files must be readable by UID 10001; a clone made with the usual umask is. The backups folder must be writable by it, as step 3 makes it. On a host with SELinux enforcing, add `,z` after `ro` in the TEI volume line of `compose.yaml`, and `:z` after `/backups` in the backups line. To run `docker` without `sudo`, your user must be in the `docker` group.
-- **Backups** of your research data are daily, as Backups and restore sets out; the index is not among them, since it can always be imported again. An upgrade that changes the layout of the server's own store, `/data/app/app.db`, first copies it into `/data/backups`, and into your backups folder. If the change fails, the server leaves the store as it was and does not start, and its log names the copy; Compose starts it again, and it tries again without taking another copy.
+- **Backups** of your research data are daily, as Backups and restore sets out, and leave this machine only for a remote you name; the index is not among them, since it can always be imported again. An upgrade that changes the layout of the server's own store, `/data/app/app.db`, first copies it into `/data/backups`, and into your backups folder. If the change fails, the server leaves the store as it was and does not start, and its log names the copy; Compose starts it again, and it tries again without taking another copy.
 - **Going back to an older server** after such an upgrade: the older server cannot open the changed store, and does not start. Restore the copy from before the upgrade first, with the newer server's image, and the server stopped. `docker compose run --rm frus restore` lists the copies; name the newest `app-…-before-migration-….db`:
 
   ```bash

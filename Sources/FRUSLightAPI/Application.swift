@@ -172,12 +172,16 @@ struct ServerComponents: Sendable {
                 }
             }
             let schedule = BackupSchedule(hour: configuration.backupHour)
-            let backups = UserStoreBackups(files: files, copyDirectory: copies, schedule: schedule,
+            let remote = configuration.rcloneRemote
+            let backups = UserStoreBackups(files: files, copyDirectory: copies, remote: remote, schedule: schedule,
                                            changeMarker: { [userStore] in try userStore.changeMarker() })
             let hour = String(format: "%02d:00", schedule.hour)
-            logger.info("app.db is backed up daily at \(hour) \(schedule.timeZone.identifier), and whenever the newest backup is a day old, into \(files.backupsDirectory.path), which keeps the newest \(UserStoreBackups.kept)\(copies.map { ", each also copied to \($0.path)" } ?? "")")
+            logger.info("app.db is backed up daily at \(hour) \(schedule.timeZone.identifier), and whenever the newest backup is a day old, into \(files.backupsDirectory.path), which keeps the newest \(UserStoreBackups.kept)\(copies.map { ", each also copied to \($0.path)" } ?? "")\(remote.map { ", and sent to \($0.name)" } ?? "")")
             if let copies, let problem {
                 logger.warning("Backups cannot be copied to \(copies.path), so they stay in the volume alone: \(problem). On Linux, the host folder must be writable by UID \(getuid()): chown \(getuid()):\(getgid()) <folder>")
+            }
+            if let remote, !FileManager.default.isExecutableFile(atPath: remote.binary.path) {
+                logger.warning("FRUS_BACKUP_REMOTE names \(remote.name), and there is no rclone at \(remote.binary.path) to send backups there: they stay on this server")
             }
             return (userStore, serverLock, backups)
         case .postgreSQL(let postgres):
@@ -405,6 +409,21 @@ struct BackupService: Service {
                 } catch {
                     said = nil
                     logger.error("The backup of app.db failed, and is tried again in five minutes: \(error)")
+                }
+                // Once the backup is taken and copied, the remote's (PLAN's S36a): what it has not taken yet.
+                if let remote = backups.remote {
+                    do {
+                        for send in try await backups.send(at: Date(), asked: false) {
+                            switch send {
+                            case .sent(let backup):
+                                logger.info("Sent \(backup.name) to \(remote.name)")
+                            case .failed(let backup, let reason):
+                                logger.warning("\(backup.name) could not be sent to \(remote.name), and is sent again in an hour: \(reason)")
+                            }
+                        }
+                    } catch {
+                        logger.error("What \(remote.name) has taken of the backups could not be recorded, and is sent again in five minutes: \(error)")
+                    }
                 }
                 let untilHour = backups.schedule.nextHour(after: now).timeIntervalSince(Date())
                 try await Task.sleep(for: min(BackupSchedule.checkInterval, .milliseconds(Int64(max(1, untilHour) * 1_000))))

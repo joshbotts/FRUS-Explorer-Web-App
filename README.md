@@ -83,8 +83,6 @@ SPEC gives the detail of each.
 - **A Zotero send that stops part way** is reported by its cause, and can't yet be finished from where it stopped: sending again sends the whole collection (phase 5's S35b).
 - **A collection's preview** shows its first 20 documents until Render All. The app's preview also raises that cap to a document chosen past it, and brings the document into view (L36).
 - **The Collections editor is FRUS Explorer 1.0's** until phase 5's S33a to S33f bring 1.1's: its two steps, its nine apparatus blocks and Selected passages. Until then, a collection file from 1.1 keeps its new blocks and its Selected passages, and they print as 1.0 prints them: each new block not at all, and each such document in full.
-- **The note editor's two gaps** (L19, [#161](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/161)): the browser's Back, reload and close ask nothing before work is lost, and a new note starts on no project.
-- **Two of the kit's calls wait for a follow-up** ([FRUS-Explorer#1902](https://github.com/joshbotts/FRUS-Explorer/pull/1902)): a document's number taken from its head, and one decode of the subject index.
 - **On an Import server,** a curator's corrections wait for its next export.
 - **Import mode's first comparison with its TEI folder** parses again every volume indexed before index version 75: about 4 to 5 minutes for the full corpus ([FRUS-Explorer#1909](https://github.com/joshbotts/FRUS-Explorer/issues/1909)).
 - **A Standalone server seeded from an export** keeps a volume it holds no file for at the version it was indexed at, until that volume is downloaded again.
@@ -101,8 +99,7 @@ SPEC gives the detail of each.
 1. **Phase 5, the app's 1.1 and hardening** ([`docs/PLAN.md`](docs/PLAN.md), Phase 5):
    - the pin is at the app's index version 78 since S32a, and moves again at `1.1-release`; the JSON export's format 8 is next (S32b);
    - 1.1's Collections, working corpora, the map's own sets, Series Maps, page links and Zotero sends, with the names lenses;
-   - remote backup, the upgrade drill, an accessibility audit and a 20-user load test, with checks 11 and 12 as its exit;
-   - the web's own follow-ups: the server's uses of #1902's two calls, and the note editor's two gaps (S36d).
+   - remote backup, the upgrade drill, an accessibility audit and a 20-user load test, with checks 11 and 12 as its exit.
 2. **Check 8 and check 7 on the full corpus again,** at index 78: the app's fixes to [FRUS-Explorer#1974](https://github.com/joshbotts/FRUS-Explorer/issues/1974) to [#1977](https://github.com/joshbotts/FRUS-Explorer/issues/1977), which the web took at S32a's pin move, ask for it ([`docs/COORDINATION.md`](docs/COORDINATION.md) §5).
 
 ## Development plan

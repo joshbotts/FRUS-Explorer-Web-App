@@ -35,8 +35,6 @@ public final class ServerResources: Sendable {
     private let annotations = VolumeAnnotationsFile()
     /// The subject vocabulary, `volume-subject-profiles-index.json`, decoded on first use (ProjectFocus.swift).
     private let subjects = SubjectProfilesFile()
-    /// The document subject index, `document-subject-index.json`, decoded on first use (RelatedDocuments.swift).
-    private let documentSubjects = DocumentSubjectIndexFile()
     /// The corpus-wide citation index, `resolved-edge-index.json`, decoded on first use (ServedIndex.swift).
     private let resolvedEdges = ResolvedEdgeIndexFile()
     /// The collection authority, `collection-authority.json`, decoded on first use (CrossReferenceGraph.swift).
@@ -185,9 +183,12 @@ public final class ServerResources: Sendable {
     var subjectProfiles: SubjectProfilesFile.Read { subjects.read(in: directory) }
 
     /// `DocumentSubjectStore.shared`, app code: the detected subjects of each document, which Related
-    /// Documents' shared-subjects axis scores and names, decoded once by the kit's `DocumentSubjectIndex`;
-    /// nil for a file missing or malformed, and the axis then contributes nothing, as the app's does.
-    var documentSubjectIndex: DocumentSubjectIndex? { documentSubjects.index(in: directory) }
+    /// Documents' shared-subjects axis scores and names, as do Suggested Next, Corpus Analytics and the
+    /// People screen. It is the index search's subject filters read, `document-subject-index.json` decoded
+    /// once on first use by the kit's provider, `IndexingResources.documentSubjects` (#1902, S36d), as the
+    /// app's one store serves both; nil for a file that will not decode, and the axis then contributes
+    /// nothing, as the app's does.
+    var documentSubjectIndex: DocumentSubjectIndex? { indexing.documentSubjects() }
 
     /// `AdministrationProfilesStore`'s index, app code: the administrations' terms, which Corpus Analytics' presets
     /// read (PLAN's S24f), decoded once by the kit's `AdministrationProfilesIndex(contentsOf:)`; nil for a file

@@ -3804,6 +3804,10 @@ export const copy = {
       backupsNewest: 'Newest',
       backupsNone: 'None yet: the first is taken once the store holds research.',
       backupsHost: 'Copied to the host’s folder',
+      backupsRemote: 'Sent to a remote',
+      backupsSent: 'Newest sent',
+      backupsSentNone: 'None yet: the server sends each backup once it’s taken.',
+      backupsSendFailed: 'Last send',
       backupsService: 'The user store is a PostgreSQL database, whose backups are its database service’s.',
       keys: 'Stored keys',
       keyFile: 'Key file',
@@ -4231,7 +4235,14 @@ export const copy = {
       size: 'Size',
       migration: 'Migration',
       onHost: 'On the host',
+      /** S36a: the remote FRUS_BACKUP_REMOTE names. */
+      remote: (name: string) =>
+        `The server also sends each daily backup to ${name}, which keeps each for as long as its own retention rule says.`,
+      sent: 'Sent',
     },
+    /** S36a: a send to the remote that failed, in Status and in Backups. */
+    sendFailed: (name: string, time: string, reason: string) =>
+      `${name} couldn’t be sent to the remote at ${time}. It stays on this server, which tries again an hour later. ${reason}`,
     keys: {
       title: 'Keys',
       lead: 'The instance’s NARA Catalog key serves each user who has no key of their own. Users keep their own in Settings ▸ Keys.',

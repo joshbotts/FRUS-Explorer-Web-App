@@ -57,11 +57,13 @@ final class SpawnedProcess: @unchecked Sendable {
 
     /// Starts `executable` with `arguments` and `environment` alone, as `Process` started it: in a process
     /// group of its own, reading /dev/null, its output and its errors both written to `output`, a pipe's end
-    /// the caller closes once this returns. Every other descriptor is closed by the child itself, and it starts
-    /// with no signal blocked and every signal's action its default, whatever the calling thread blocks and
-    /// this process catches or ignores. `terminationHandler` is called once it has ended, on the thread that
+    /// the caller closes once this returns, or its errors to `errors` where it is given one, as rclone's are
+    /// read apart from its listings (PLAN's S36a). Every other descriptor is closed by the child itself, and it
+    /// starts with no signal blocked and every signal's action its default, whatever the calling thread blocks
+    /// and this process catches or ignores. `terminationHandler` is called once it has ended, on the thread that
     /// waited for it.
     static func run(_ executable: URL, arguments: [String], environment: [String: String], output: Int32,
+                    errors: Int32? = nil,
                     terminationHandler: (@Sendable (SpawnedProcess) -> Void)? = nil) throws -> SpawnedProcess {
         #if canImport(Glibc)
         var actions = posix_spawn_file_actions_t()
@@ -76,7 +78,7 @@ final class SpawnedProcess: @unchecked Sendable {
         defer { posix_spawnattr_destroy(&attributes) }
         // Its output and errors before its input, since `output` may be a low descriptor.
         try SpawnError.check(posix_spawn_file_actions_adddup2(&actions, output, STDOUT_FILENO), "posix_spawn_file_actions_adddup2")
-        try SpawnError.check(posix_spawn_file_actions_adddup2(&actions, output, STDERR_FILENO), "posix_spawn_file_actions_adddup2")
+        try SpawnError.check(posix_spawn_file_actions_adddup2(&actions, errors ?? output, STDERR_FILENO), "posix_spawn_file_actions_adddup2")
         try SpawnError.check(posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0),
                              "posix_spawn_file_actions_addopen")
         // No signal blocked, and every signal's action its default but SIGKILL's and SIGSTOP's, which none changes.

@@ -34,6 +34,9 @@ public struct BackupManifest: Codable, Equatable, Sendable {
         public var sha256: String?
         /// Whether the folder backups are copied to holds it too; nil when there is none.
         public var copied: Bool?
+        /// Whether the remote backups are sent to has taken it (PLAN's S36a), as the server recorded its sends; nil
+        /// when there is no remote, as in the archive's manifest, which lists none.
+        public var sent: Bool?
     }
 
     /// What wrote the archive.
@@ -92,10 +95,16 @@ public struct BackupManifest: Codable, Equatable, Sendable {
     }
 
     /// Every backup and copy `directory` keeps, as the manifest lists them, each with whether
-    /// `copyDirectory` holds it too: the admin's Backups list (PLAN's S20d).
-    public static func versions(in directory: URL, copyDirectory: URL?) -> [Version] {
+    /// `copyDirectory` holds it too, and whether `remote`'s record says it took it: the admin's Backups
+    /// list (PLAN's S20d and S36a).
+    public static func versions(in directory: URL, copyDirectory: URL?, remote: BackupRemoteRecord? = nil) -> [Version] {
         let copies = copyDirectory.map { UserStoreBackup.files(in: $0) }
-        return UserStoreBackup.files(in: directory).map { version($0, copies: copies) }
+        return UserStoreBackup.files(in: directory).map { file in
+            var version = version(file, copies: copies)
+            // A daily backup's alone: the copies before a migration or a restore are never sent.
+            if file.kind == .daily { version.sent = remote.map { $0.holds(file.name) } }
+            return version
+        }
     }
 
     /// The newest daily backup `directory` keeps, as the manifest lists it, or nil before the first:
