@@ -1,6 +1,162 @@
 # Development log
 
-One entry per session, newest first. Phase 4's rows have their entries' places reserved below, in the order the plan expects them to end, and each session fills its own in place (`PLAN.md`, How sessions run beside each other); a session the plan does not name puts its entry directly above the entry it follows.
+One entry per session, newest first. Phase 5's rows have their entries' places reserved below, in the order the plan expects them to end, and each session fills its own in place (`PLAN.md`, How sessions run beside each other); a session the plan does not name puts its entry directly above the entry it follows.
+
+## Session 37b: phase 5's sign-off
+
+Not started: `PLAN.md`'s row S37b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 37a: the pin move to `1.1-release`
+
+Not started: `PLAN.md`'s row S37a. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 36c: the accessibility audit and check 11
+
+Not started: `PLAN.md`'s row S36c. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 33f: saved templates and the lists
+
+Not started: `PLAN.md`'s row S33f. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 34f: the names lenses
+
+Not started: `PLAN.md`'s row S34f. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 33e: the page and the PDF
+
+Not started: `PLAN.md`'s row S33e. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 34e: Series Maps, the Cross-References
+
+Not started: `PLAN.md`'s row S34e. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 33d: Selected passages
+
+Not started: `PLAN.md`'s row S33d. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 34d: Series Maps, the Timeline
+
+Not started: `PLAN.md`'s row S34d. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 33g: the preview's links
+
+Not started: `PLAN.md`'s row S33g. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 33c: a document's and a section's settings
+
+Not started: `PLAN.md`'s row S33c. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 36b: the load test and check 12
+
+Not started: `PLAN.md`'s row S36b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 34c: saving from Chronology and the graph
+
+Not started: `PLAN.md`'s row S34c. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 33b: Collections' step 2, Apparatus
+
+Not started: `PLAN.md`'s row S33b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 35b: Zotero sends that stop and finish
+
+Not started: `PLAN.md`'s row S35b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 34b: the map's own sets
+
+Not started: `PLAN.md`'s row S34b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 33a: Collections' step 1, Documents
+
+Not started: `PLAN.md`'s row S33a. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 35a: page links, roll notes and Lookup at 78
+
+Not started: `PLAN.md`'s row S35a. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 34a: working corpora combined and divided
+
+Not started: `PLAN.md`'s row S34a. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 32b: format 8 and the collection data
+
+Not started: `PLAN.md`'s row S32b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 36d: the note editor's gaps and #1902's calls
+
+Not started: `PLAN.md`'s row S36d. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 36a: remote backup and the restore drill
+
+Not started: `PLAN.md`'s row S36a. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 32a: the catch-up pin move, to index 78
+
+Not started: `PLAN.md`'s row S32a. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Phase 5's plan: the app's 1.1 and the hardening, on five tracks
+
+8 December 2026 · branch `claude/phase-5-upstream-assessment-374113` · [#199](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/199) · upstream `efd73ecb`, unchanged
+
+The owner asked for an assessment of the app's pull requests and their hand-overs since phase 4 ended, and for phase 5 to be planned in light of the app's status. The app had moved past an index bump, and its remaining work for 1.1 is the text of its screens and exports, which should not change what its features do. This session changes records only: nothing under `web/`, `Sources/`, `Tests/`, `fixtures/`, `scripts/`, `docker/` or `.github/`. Nothing was built: Docker was not running, and the watch's build at `v2` stops before the web's own code.
+
+**What the app did since the pin** (`docs/prep/README.md`, Phase 5), read from `v2` at `8795fd3c` by five read-only assessments, each checking the hand-overs against `main` at `0e1990d`:
+
+- **127 merges past `efd73ecb`,** 82 of them touching shared code or leaving a hand-over. The index is at 78: #2019 took it to 76, #2112 to 77 and #2180 to 78. The FTS generation is still 4. The JSON export is at format 8 since #2053, which TestFlight's 1.1 (1863) already writes and the web refuses.
+- **A hand-over on every pull request that touches shared code:** a section of its description, or a comment after the merge, which the app's plan of record of 5 December asks of its rows beyond COORDINATION's four rules. The fifteen notes left on this project's issues are filed beside the prep notes as `docs/prep/upstream-*.md`: #1923 to #1926, #1970, #1971, #1973 to #1978, #1986, #1989 and #2010.
+- **The watch's failure is the web's.** `SourceExplorerExportGeneratorCore` imports FRUSCoreKit since #2025, and this repository's `Package.swift` does not give it that dependency. The build therefore stops before the web's own code, which hides its other breaks. The assessments read those breaks instead: `ReaderLinks.swift`, `ZoteroSend.swift`, `SourceExplorerCheck.swift`, nine analytics calls, five `WordCloudScope` switches, the graph's call and four Collections sites.
+- **234 held lines break in 23 parity test files.** About 125 of them are Collections', and 24 go once the server calls Copy-1b's builders.
+- **What remains of 1.1 is copy:** Copy-5, Copy-6m and the copy pass. Then come the freeze, about 15 to 17 December, and the submission, about 18 to 22 December, tagged `1.1-release`.
+- **The hand-overs and the code differ in nine places,** each listed in the prep notes, from #2036's page links to #2093's PDF tags.
+
+**The plan** (`PLAN.md`, Phase 5): 23 rows on five tracks, none of them an upstream pull request:
+
+- **Pin:** the catch-up move to `v2`'s head at index 78 (S32a); format 8 and the collection data, with migration 10 (S32b); and the move to `1.1-release`, for the copy (S37a).
+- **Collections,** in order: Documents (S33a), Apparatus (S33b), a document's and a section's settings (S33c), Selected passages (S33d), the page and the PDF (S33e), and templates and the lists (S33f). The preview's links (S33g) run apart from the others.
+- **Analysis:** working corpora combined and divided (S34a), the map's own sets (S34b), saving from Chronology and the graph (S34c), Series Maps' Timeline (S34d) and Cross-References (S34e), and the names lenses (S34f).
+- **Reader and services:** page links, roll notes and Lookup at 78 (S35a); and Zotero sends that stop and finish, with migration 11 (S35b).
+- **Hardening:** remote backup (S36a), the load test and check 12 (S36b), the accessibility audit and check 11 (S36c), and the note editor's gaps with #1902's calls (S36d).
+- **S37b,** the sign-off.
+
+The rows run in ten waves for three sessions. They add seven owner checkpoints, among them:
+- a three-volume export at 78 from a Mac build of S32a's pin, since TestFlight's `build-57` is at 77;
+- the upgrade drill on the owner's installs.
+
+**The owner's answers** (`PLAN.md`, Answered on 8 December, for phase 5) came in two rounds. Each question gave a recommendation first, the other feasible options, and a Tell me more choice:
+
+- **Two pin moves,** now and at `1.1-release`, so that the feature rows start this week. Three of the five assessments had leaned to a single move at the tag, which the plan laid out as the alternative.
+- **All of 1.1, Series Maps last.**
+- **The names lenses in phase 5, as a row of their own,** where the plan had left them for after it. S34f teaches the web's tagger names from MASC's hand-checked person, location and organization annotations; the owner already accepted MASC's licence for S29c. The TEI's own markup can check People but cannot be the lens: in the three fixture volumes it marks 445 to 1,961 persons a volume, places mostly in datelines, and one organization.
+- **Three sessions at once.**
+- **Check 12 on the owner's Mac,** in a container held to 4 CPUs and 8 GB.
+- **Remote backup tested against MinIO.**
+- **The web's own text written by the app's voice guide,** with two exceptions: a server where the app says a device, and the product's own name.
+- **The three asks of the app's sessions,** filed by this session:
+  - [FRUS-Explorer#2196](https://github.com/joshbotts/FRUS-Explorer/issues/2196): that Copy-6m build the strings it rewords in the kit, as Copy-1b did, so that the web compiles them at S37a; it helps only if decided before Copy-6m starts, which is held until 9 December;
+  - [#2197](https://github.com/joshbotts/FRUS-Explorer/issues/2197): after 1.1, a host's place in the kit's device sentences, so that a server's exports say this server;
+  - a comment on [#1972](https://github.com/joshbotts/FRUS-Explorer/issues/1972): the web needs nothing from it, since S34f teaches the web's tagger names.
+
+**Records**
+
+- **`docs/PLAN.md`:**
+  - the summary's line and the session plan's line;
+  - the Phase 5 section: its flowchart, rows, arrangement and waves, a stub for each row's done paragraph, and the questions with their answers;
+  - seven owner checkpoints, which make seventy-three steps;
+  - six risks, from the app's copy moving held lines again to a load test on a Mac.
+- **`docs/DEVLOG.md`:** the intro's line on the stubs, and a stub for each row above this entry, in the order the plan expects them to end.
+- **`docs/prep/README.md`:** the Phase 5 section, with file and line, and the fifteen hand-overs filed as `upstream-*.md`.
+- **`docs/COORDINATION.md` §5:** the pin's cadence for 1.1, and the hand-overs the app's sessions leave.
+- **`docs/SPEC.md`:** the names lenses' row, check 12's host, the delivery plan's phase 5 row and its progress line.
+- **`README.md`:** the status; the Known gaps' lines on the lenses, the kit's device sentences (widened, with #2197) and the app's fixed issues; the Next list and the phase table.
+
+**Results**
+
+- No code changed. The pull request is records only, so CI's `swift`, `web` and `compose` jobs are skipped.
+
+**Next: wave 1, three sessions.**
+- S32a, the catch-up pin move. It asks the owner for the three-volume export at 78 before it remakes the golden files.
+- S36a, remote backup, which needs no pin move.
+- S36d, the note editor's gaps with #1902's calls, which needs no pin move either.
 
 ## Phase 4's close-out: the README streamlined
 

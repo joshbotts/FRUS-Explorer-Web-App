@@ -14,7 +14,7 @@ Phases 0 to 4 are done:
 | 3. The library and the archives | 23 November |
 | 4. Semantic and language | 26 November, check 9 passing at full scale |
 
-Phase 5, hardening, is next.
+Phase 5, the app's 1.1 and hardening, was planned on 8 December ([`docs/PLAN.md`](docs/PLAN.md), Phase 5). Its first wave is the pin's move to the app's index version 78, remote backup and the note editor's gaps.
 
 **The image** is `ghcr.io/joshbotts/frus-explorer-light:edge`, for amd64 and arm64, and the first release, `1.0-1861.1`, came on 22 November. The image holds every semantic vector and the search model.
 
@@ -76,8 +76,8 @@ SPEC gives the detail of each.
   - Browse's own list of a volume's persons;
   - Summarize Again, which is Apple Intelligence;
   - a few parts of search by meaning, the analytics, the Word Cloud, the semantic map and Archives Visits.
-- **The Word Cloud has no People, Places or Organizations lenses.** They need a tagger that recognizes names, which is phase 5's ([FRUS-Explorer#1972](https://github.com/joshbotts/FRUS-Explorer/issues/1972)).
-- **Some sentences are the kit's, written for a device:** "you have not downloaded" in Beyond your library, "Downloaded" in the semantic map's export, and "on this device" in the map's export and an Archives Visit packet's coverage report.
+- **The Word Cloud has no People, Places or Organizations lenses.** They need a tagger that recognizes names, and phase 5 teaches the web's own to recognize them (S34f).
+- **Some sentences are the kit's, written for a device:** "you have not downloaded" in Beyond your library, "Downloaded" in the semantic map's export, and "on this device" in the map's export, an Archives Visit packet's coverage report, the analytics' corpus caveat, the archival scope lines and the method appendix. The web asked the app for a server's wording after 1.1 ([FRUS-Explorer#2197](https://github.com/joshbotts/FRUS-Explorer/issues/2197)).
 - **The cross-reference graph** has no control for its timeline's range. A graph of more than 40 nodes labels only its central document, its clusters and the selection's neighbours.
 - **NARA and Zotero have been tested only against stand-ins,** and a series' scope note is not shown ([FRUS-Explorer#1970](https://github.com/joshbotts/FRUS-Explorer/issues/1970)).
 - **The note editor's two gaps** (L19, [#161](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/161)): the browser's Back, reload and close ask nothing before work is lost, and a new note starts on no project.
@@ -85,7 +85,7 @@ SPEC gives the detail of each.
 - **On an Import server,** a curator's corrections wait for its next export.
 - **Import mode's first comparison with its TEI folder** parses again every volume indexed before index version 75: about 4 to 5 minutes for the full corpus ([FRUS-Explorer#1909](https://github.com/joshbotts/FRUS-Explorer/issues/1909)).
 - **A Standalone server seeded from an export** keeps a volume it holds no file for at the version it was indexed at, until that volume is downloaded again.
-- **Open issues in the app that touch the web:**
+- **Issues the app has fixed in `v2`, which the web takes at phase 5's first pin move (S32a):**
   - a semantic map slice with no dated volume ([#1986](https://github.com/joshbotts/FRUS-Explorer/issues/1986)), which the server refuses before laying it out;
   - a duplicated visit plan's shown row ([#1989](https://github.com/joshbotts/FRUS-Explorer/issues/1989));
   - a collection's PDF printing its footnotes over each page ([#2015](https://github.com/joshbotts/FRUS-Explorer/issues/2015)), until the app's Collections overhaul;
@@ -98,11 +98,14 @@ SPEC gives the detail of each.
 
 ## Next
 
-1. **Phase 5, hardening** ([`docs/PLAN.md`](docs/PLAN.md), once planned): the upgrade path, the backup and restore drill, an accessibility audit and a 20-user load test, with checks 11 and 12 as its exit.
-2. **The web's own follow-ups:** the server's uses of #1902's two calls, and the note editor's two gaps.
-3. **The app's open issues:**
-   - [FRUS-Explorer#1970](https://github.com/joshbotts/FRUS-Explorer/issues/1970) to [#1978](https://github.com/joshbotts/FRUS-Explorer/issues/1978), [#1986](https://github.com/joshbotts/FRUS-Explorer/issues/1986), [#1989](https://github.com/joshbotts/FRUS-Explorer/issues/1989), [#2010](https://github.com/joshbotts/FRUS-Explorer/issues/2010) and [#2015](https://github.com/joshbotts/FRUS-Explorer/issues/2015);
-   - the web takes each fix at the pin move after it merges;
+1. **Phase 5, the app's 1.1 and hardening** ([`docs/PLAN.md`](docs/PLAN.md), Phase 5):
+   - the pin moves to the app's index version 78 and the JSON export's format 8 now, and again at `1.1-release`;
+   - 1.1's Collections, working corpora, the map's own sets, Series Maps, page links and Zotero sends, with the names lenses;
+   - remote backup, the upgrade drill, an accessibility audit and a 20-user load test, with checks 11 and 12 as its exit;
+   - the web's own follow-ups: the server's uses of #1902's two calls, and the note editor's two gaps (S36d).
+2. **The app's fixes to this project's issues:**
+   - [FRUS-Explorer#1923](https://github.com/joshbotts/FRUS-Explorer/issues/1923) to [#1926](https://github.com/joshbotts/FRUS-Explorer/issues/1926), [#1970](https://github.com/joshbotts/FRUS-Explorer/issues/1970), [#1971](https://github.com/joshbotts/FRUS-Explorer/issues/1971), [#1973](https://github.com/joshbotts/FRUS-Explorer/issues/1973) to [#1978](https://github.com/joshbotts/FRUS-Explorer/issues/1978), [#1986](https://github.com/joshbotts/FRUS-Explorer/issues/1986), [#1989](https://github.com/joshbotts/FRUS-Explorer/issues/1989), [#2010](https://github.com/joshbotts/FRUS-Explorer/issues/2010) and [#2015](https://github.com/joshbotts/FRUS-Explorer/issues/2015), all closed in `v2`;
+   - the web takes them at S32a's pin move, from the hand-overs filed in `docs/prep/`;
    - #1974's fix asks for check 8 to run again on the full corpus ([`docs/COORDINATION.md`](docs/COORDINATION.md) §5).
 
 ## Development plan
@@ -122,7 +125,7 @@ Within a phase, work comes in sessions of one pull request each:
 | 2. Research layer | Notes, highlights, tags, projects, saved searches, collections and their exports; Citation Lookup; the Mac's JSON export both ways; backups; proxy sign-in, path serving, PostgreSQL and releases | Check 6 and a lossless JSON import | Signed off 29 October |
 | 3. Library and archives | Standalone mode and corrections; Source Explorer, NARA and Zotero; the cross-reference graph and analytics; PDF; local accounts | Checks 2, 7 and 8 on the full corpus | Signed off 23 November |
 | 4. Semantic and language | Search by meaning and Search Within These Results; Related's semantic axis; the map and Browse's clusters; the web's tagger, live word clouds, Distinctive and Collocates; Archives Visits | Check 9 | Signed off 26 November |
-| 5. Hardening | The upgrade path, the restore drill, an accessibility audit and a 20-user load test | Checks 11 and 12 | Next |
+| 5. The app's 1.1 and hardening | The app's 1.1: the Collections overhaul, working corpora combined and divided, the map's own sets, Series Maps and page links at index 78; the names lenses; remote backup, the upgrade path, an accessibility audit and a 20-user load test | Checks 11 and 12 | Planned 8 December |
 | 6. Managed variant, optional | One ECS task on Fargate behind a signing-in load balancer, the index from an S3 snapshot, user data replicated to S3 | SPEC's managed-variant checks | Later |
 
 ## Goals
