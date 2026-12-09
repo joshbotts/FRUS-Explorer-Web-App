@@ -50,6 +50,24 @@ Not started: `PLAN.md`'s row S33c. The session that does it replaces this line, 
 
 Not started: `PLAN.md`'s row S36b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
 
+## Phase 5 paused
+
+9 December 2026 · branch `claude/phase-5-orchestrator` · this pull request · upstream `831a9b96`, S32a's, unchanged
+
+This entry is not one of PLAN's rows. It records the owner's choice of 9 December: phase 5 pauses once the CI follow-up's #212 has merged, so that the app's own sessions can resume. PLAN's Where the plan stands and Where phase 5's rows stand say so. It changes only `docs/PLAN.md` and this log.
+
+**Done before the pause,** each merged with its pull request's checks green:
+- eleven of the 23 rows: S32a (#203), S32b (#205), S33a (#208), S33b (#209), S34a (#204), S34b (#207), S34c (#210), S35a (#206), S35b (#211), S36a (#201) and S36d (#202);
+- the CI follow-up, #212, of no row's.
+
+**Not started,** twelve rows, whose stubs here and in PLAN stay as they are:
+- in Collections, S33c, S33g, S33d, S33e and S33f;
+- in Analysis, S34d, S34e and S34f;
+- in hardening, S36b and S36c;
+- S37a, the pin move to `1.1-release`, and S37b, the sign-off.
+
+**Next:** when web work resumes, a catch-up with upstream comes first. It is a pin move from `831a9b96` to `v2`'s head then, which is S37a's own if the app has tagged `1.1-release` by then, planned as a row when work resumes, with golden files from the owner's three-volume export at the new pin. The rows not started follow it, re-based on the new pin.
+
 ## CI follow-up: the export spec's leads race and the swift job's limit
 
 9 December 2026 · branch `claude/relaxed-shamir-04893d` · [#212](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/212) · upstream `831a9b96`, S32a's, unchanged
