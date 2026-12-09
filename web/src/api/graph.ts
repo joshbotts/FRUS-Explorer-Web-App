@@ -1,8 +1,11 @@
 // The cross-reference graph (PLAN's S23e): a document's graph as the app's graph view draws it, built on
 // the server by the kit's store and display half, with the timeline laid out at the canvas size the
 // browser names. The network is laid out here, as the app's view lays its own out.
-import { queryOptions } from '@tanstack/react-query';
+import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { getJSON } from './client';
+import type { CorpusDerivation, WorkingCorpus } from './searchSets';
+import { corporaChanged } from './semanticMap';
+import { change } from './userData';
 
 const segment = encodeURIComponent;
 
@@ -135,7 +138,8 @@ export interface GraphAsk {
   height: number;
 }
 
-export function graphQuery(volumeId: string, documentId: string, ask: GraphAsk) {
+/** A graph's request as the route reads it, which the graph's saves take too. */
+function graphParams(ask: GraphAsk): URLSearchParams {
   const params = new URLSearchParams();
   if (ask.degree !== undefined) params.set('degree', String(ask.degree));
   if (ask.layout) params.set('layout', ask.layout);
@@ -147,6 +151,11 @@ export function graphQuery(volumeId: string, documentId: string, ask: GraphAsk) 
   }
   params.set('width', String(Math.round(ask.width)));
   params.set('height', String(Math.round(ask.height)));
+  return params;
+}
+
+export function graphQuery(volumeId: string, documentId: string, ask: GraphAsk) {
+  const params = graphParams(ask);
   return queryOptions({
     queryKey: ['graph', volumeId, documentId, params.toString()],
     queryFn: ({ signal }) =>
@@ -154,4 +163,49 @@ export function graphQuery(volumeId: string, documentId: string, ask: GraphAsk) 
     staleTime: 5 * 60_000,
     retry: false,
   });
+}
+
+/** The browser's time zone, in which a saved corpus's name says when it was saved. */
+function timeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+}
+
+/** Where a document's graph is saved from, under the reader's own. */
+function savePath(volumeId: string, documentId: string, what: 'working-corpus' | 'visit-documents'): string {
+  return `/api/v1/me/volumes/${segment(volumeId)}/documents/${segment(documentId)}/graph/${what}`;
+}
+
+/**
+ * The graph saved as a working corpus (S34c, FRUS-Explorer#2037): the save's question over every document the graph
+ * holds as `ask` draws it, named at the moment in the browser's time zone, or the kit's sentence in its place where a
+ * brushed range leaves none.
+ */
+export function graphCorpusQuestion(volumeId: string, documentId: string, ask: GraphAsk): Promise<CorpusDerivation> {
+  const params = graphParams(ask);
+  params.set('timeZone', timeZone());
+  return getJSON<CorpusDerivation>(savePath(volumeId, documentId, 'working-corpus'), params);
+}
+
+/** The graph's save as a working corpus, after which the lists that name the reader's corpora are asked again. */
+export async function saveGraphCorpus(client: QueryClient, volumeId: string, documentId: string, ask: GraphAsk): Promise<WorkingCorpus> {
+  const path = `${savePath(volumeId, documentId, 'working-corpus')}?${graphParams(ask).toString()}`;
+  const saved = (await change<WorkingCorpus>(client, 'POST', path, { timeZone: timeZone() }))!;
+  corporaChanged(client);
+  return saved;
+}
+
+/**
+ * What the graph's Archives Visit… adds (S34c): every document the graph holds as drawn, the seeds; the line that says
+ * how much a visit of them lists on this server, the plan picker's basis; and the name a plan made from them takes. Or
+ * the kit's sentence in their place where a brushed range leaves none.
+ */
+export interface GraphVisitDocuments {
+  refusal?: string;
+  documents: { volumeId: string; documentId: string }[];
+  basis?: string;
+  suggestedName?: string;
+}
+
+export function graphVisitDocuments(volumeId: string, documentId: string, ask: GraphAsk): Promise<GraphVisitDocuments> {
+  return getJSON<GraphVisitDocuments>(savePath(volumeId, documentId, 'visit-documents'), graphParams(ask));
 }

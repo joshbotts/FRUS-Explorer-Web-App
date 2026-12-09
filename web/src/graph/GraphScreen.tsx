@@ -10,15 +10,35 @@
 // and Recenter is a link, Back the way to the graph before; the canvas is one stop for the keyboard,
 // whose arrow keys walk its nodes, each said by the kit's words; and a volume's download, which a reader
 // cannot start here, is left out.
-import { useQuery } from '@tanstack/react-query';
+//
+// Since PLAN's S34c the graph has the app's Save As menu (FRUS-Explorer#2037, L42), in the toolbar and under the
+// reference list, where the server keeps user data: every document the graph holds as drawn, by the kit's rule on the
+// server over the graph the same address asks for, its pages left out and counted and a brushed range honoured, saved
+// as a working corpus, with the question before it, or added to an Archives Visit as its seeds through the plan picker,
+// whose banner says first how much a visit of them lists on this server. The line under the toolbar says what each did.
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { type KeyboardEvent, lazy, type RefObject, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import { documentQuery } from '../api/endpoints';
-import { type DocumentGraph, type GraphEdge, type GraphLayout, type GraphNode, graphQuery } from '../api/graph';
+import {
+  type DocumentGraph,
+  type GraphAsk,
+  graphCorpusQuestion,
+  type GraphEdge,
+  type GraphLayout,
+  type GraphNode,
+  graphQuery,
+  graphVisitDocuments,
+  saveGraphCorpus,
+} from '../api/graph';
+import { meQuery } from '../api/userData';
+import { useCaptureSave } from '../browse/CaptureSave';
 import { copy } from '../copy';
 import { useHeadingReady } from '../shell/headingFocus';
+import { MenuButton } from '../shell/MenuButton';
 import { plainTitle, useDocumentTitle } from '../shell/useDocumentTitle';
+import { PlanPicker, type PlanPickerRequest } from '../visits/PlanPicker';
 import {
   contextForNode,
   detailTitle,
@@ -102,18 +122,20 @@ export function GraphScreen() {
   const frame = useRef<HTMLDivElement>(null);
   const size = useCanvasSize(frame);
   const anchor = useQuery(documentQuery(volumeId, documentId));
+  // The graph the address asks for, which its saves take too.
+  const ask: GraphAsk = {
+    degree: search.degree,
+    layout: search.layout,
+    expand: search.expand,
+    expandDates: search.dates,
+    from: search.from,
+    to: search.to,
+    // A chosen network is laid out here, so the server's answer does not depend on the canvas.
+    width: search.layout === 'network' ? fallbackSize.width : (size?.width ?? fallbackSize.width),
+    height: size?.height ?? fallbackSize.height,
+  };
   const graph = useQuery({
-    ...graphQuery(volumeId, documentId, {
-      degree: search.degree,
-      layout: search.layout,
-      expand: search.expand,
-      expandDates: search.dates,
-      from: search.from,
-      to: search.to,
-      // A chosen network is laid out here, so the server's answer does not depend on the canvas.
-      width: search.layout === 'network' ? fallbackSize.width : (size?.width ?? fallbackSize.width),
-      height: size?.height ?? fallbackSize.height,
-    }),
+    ...graphQuery(volumeId, documentId, ask),
     enabled: size !== undefined,
     // The graph on show stays while the next of the same document is built, so the toolbar keeps its place.
     placeholderData: (previous: DocumentGraph | undefined) => (previous?.centralKey === key ? previous : undefined),
@@ -129,12 +151,19 @@ export function GraphScreen() {
   const [selection, setSelection] = useState<Selection>(undefined);
   const [active, setActive] = useState<string | undefined>(undefined);
   const [resetToken, setResetToken] = useState(0);
-  // A new document starts with nothing selected and the keyboard on its own node.
+  // The Archives Visit… picker over the graph's documents, once the server has said what a visit of them lists, and
+  // whether it is being read (`addToArchivesVisit()`).
+  const [visit, setVisit] = useState<PlanPickerRequest | null>(null);
+  const [preparingVisit, setPreparingVisit] = useState(false);
+  // A new document starts with nothing selected and the keyboard on its own node, and with no picker of the last one's
+  // documents; its saves' question and line start afresh too (`useCaptureSave`).
   const [shownKey, setShownKey] = useState(key);
   if (shownKey !== key) {
     setShownKey(key);
     setSelection(undefined);
     setActive(undefined);
+    setVisit(null);
+    setPreparingVisit(false);
   }
 
   const drawn = useMemo(() => (data ? drawnGraph(data, size ?? fallbackSize) : undefined), [data, size]);
@@ -248,6 +277,57 @@ export function GraphScreen() {
     setActive(node.id);
   }
 
+  // The graph's two saves (`saveActions`), where the server keeps user data: offered once the graph the address asks for
+  // is drawn and holds a node, and not while a save is being prepared.
+  const client = useQueryClient();
+  const me = useQuery(meQuery);
+  const keepsUserData = me.data?.userData === true;
+  /** The Save As menu chosen from, the toolbar's or the reference list's, where the keyboard goes as a save's dialog closes. */
+  const opener = useRef('graph-save');
+  const saving = useCaptureSave(() => document.querySelector<HTMLElement>(`.${opener.current} > button`)?.focus(), key);
+  const saves: GraphSaves = {
+    enabled: graph.data !== undefined && !graph.isPlaceholderData && graph.data.nodes.length > 0 && !saving.busy && !preparingVisit,
+    saveAsWorkingCorpus(from) {
+      opener.current = from;
+      void saving.ask({
+        question: () => graphCorpusQuestion(volumeId, documentId, ask),
+        save: () => saveGraphCorpus(client, volumeId, documentId, ask),
+      });
+    },
+    addToArchivesVisit(from) {
+      opener.current = from;
+      void addToArchivesVisit();
+    },
+  };
+
+  /**
+   * Archives Visit… (`addToArchivesVisit()`): the plan picker over every document the graph holds as drawn, as its seeds
+   * with both halves on, once the server has said what a visit of them lists; or the kit's sentence where a brushed range
+   * leaves none.
+   */
+  async function addToArchivesVisit() {
+    setPreparingVisit(true);
+    saving.say('');
+    try {
+      const found = await graphVisitDocuments(volumeId, documentId, ask);
+      // Read for a document the screen no longer shows: dropped, as `useCaptureSave` drops its own.
+      if (!saving.stillShows()) return;
+      if (found.refusal !== undefined) saving.say(found.refusal);
+      else
+        setVisit({
+          documents: found.documents,
+          includeSource: true,
+          includeExternalRefs: true,
+          basis: found.basis ?? '',
+          suggestedName: found.suggestedName,
+        });
+    } catch (error) {
+      saving.say(errorMessage(error));
+    } finally {
+      if (saving.stillShows()) setPreparingVisit(false);
+    }
+  }
+
   let body;
   if (graph.isError && !data) {
     body = (
@@ -298,6 +378,19 @@ export function GraphScreen() {
             }))
           }
           onReset={() => setResetToken((token) => token + 1)}
+          saves={keepsUserData ? saves : undefined}
+        />
+      )}
+      {/* What a save did, or why there was nothing to save, as the app's toast says it. */}
+      {saving.view}
+      {visit && (
+        <PlanPicker
+          request={visit}
+          onAdded={(plan) => saving.say(copy.graph.visitAdded(visit.documents.length, plan))}
+          onClose={() => {
+            setVisit(null);
+            requestAnimationFrame(() => document.querySelector<HTMLElement>(`.${opener.current} > button`)?.focus());
+          }}
         />
       )}
       {graph.isError && data && (
@@ -370,6 +463,7 @@ export function GraphScreen() {
                 rowFocus.current = true;
                 activate(node);
               }}
+              saves={keepsUserData ? saves : undefined}
             />
           </aside>
         )}
@@ -398,6 +492,35 @@ function drawnGraph(graph: DocumentGraph, size: { width: number; height: number 
   return { nodes: graph.nodes.filter((node) => positions[node.id] !== undefined), edges: graph.edges, positions };
 }
 
+/** The graph's two saves, for the toolbar's Save As menu and the reference list's (`GraphSaveActions`). */
+interface GraphSaves {
+  /** Whether the graph holds a document to save and no save is being prepared. */
+  enabled: boolean;
+  /** Asks to save the documents as a working corpus, from the menu `from` names. */
+  saveAsWorkingCorpus: (from: string) => void;
+  /** Opens the plan picker over the documents, from the menu `from` names. */
+  addToArchivesVisit: (from: string) => void;
+}
+
+/**
+ * The Save As menu's two items, one definition for the toolbar's menu and the reference list's (`GraphSaveMenuItems`):
+ * the menu named by `where`, its class, which a save's dialog sends the keyboard back to.
+ */
+function SaveAsMenu({ saves, where, hint }: { saves: GraphSaves; where: string; hint?: string }) {
+  return (
+    <MenuButton
+      label={copy.graph.saveAs}
+      className={where}
+      hint={hint}
+      disabled={!saves.enabled}
+      entries={[
+        { kind: 'item', label: copy.graph.saveCorpus, onSelect: () => saves.saveAsWorkingCorpus(where) },
+        { kind: 'item', label: copy.graph.saveVisit, onSelect: () => saves.addToArchivesVisit(where) },
+      ]}
+    />
+  );
+}
+
 function Toolbar({
   graph,
   degree,
@@ -405,6 +528,7 @@ function Toolbar({
   onDegree,
   onReset,
   chosen,
+  saves,
 }: {
   graph: DocumentGraph;
   /** The degree the reader chose, one while they have chosen none, as the app's picker shows it. */
@@ -414,6 +538,8 @@ function Toolbar({
   onReset: () => void;
   /** The layout the address asks for, shown at once while its graph is built. */
   chosen?: GraphLayout;
+  /** The graph's saves, where the server keeps user data. */
+  saves?: GraphSaves;
 }) {
   const layoutName = useId();
   const degreeName = useId();
@@ -446,6 +572,7 @@ function Toolbar({
       <button type="button" className="graph-reset" title={copy.graph.resetViewHelp} onClick={onReset}>
         {copy.graph.resetView}
       </button>
+      {saves && <SaveAsMenu saves={saves} where="graph-save" hint={copy.graph.saveAsHelp} />}
     </div>
   );
 }
@@ -760,12 +887,15 @@ function ReferenceList({
   selected,
   onSelect,
   onExpand,
+  saves,
 }: {
   graph: DocumentGraph;
   byId: Map<string, GraphNode>;
   selected?: string;
   onSelect: (node: GraphNode) => void;
   onExpand: (node: GraphNode) => void;
+  /** The graph's saves under the list (`saveBar`), where the server keeps user data. */
+  saves?: GraphSaves;
 }) {
   const rowHint = useId();
   const clusterHint = useId();
@@ -853,6 +983,13 @@ function ReferenceList({
           </ul>
         </section>
       ))}
+      {/* The graph's two saves under the list: every document the graph holds as drawn, the central document and those a
+          cluster stands for among them, which the list's rows alone do not show. */}
+      {saves && (
+        <div className="graph-list-save-bar">
+          <SaveAsMenu saves={saves} where="graph-list-save" />
+        </div>
+      )}
     </div>
   );
 }

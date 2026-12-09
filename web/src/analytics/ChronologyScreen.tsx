@@ -9,11 +9,30 @@
 // as it was; the chart's table beside it, its CSV with the kit's method block, and its figure, which the app's
 // Chronology does not export; and a bar of the chart, chosen, bringing its section into view, as the app's tap
 // scrolls to it.
-import { useQuery } from '@tanstack/react-query';
+//
+// Since PLAN's S34c the toolbar has the app's This Range menu (FRUS-Explorer#2051, L56): Search in this range and Word
+// Cloud for this range, which the summary line keeps offering, and Save as Working Corpus…, where the server keeps user
+// data. The save takes every document of the range the screen loaded, by the kit's rule on the server, and asks first,
+// with the kit's sentence in the question's place where the range cannot be saved; the legend's filter does not narrow
+// it, and the question says so while one is on.
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
-import { type FormEvent, lazy, Suspense, useEffect, useId, useMemo, useState } from 'react';
-import { analyticsContextQuery, type ChronologyAnswer, type ChronologyApart, type ChronologyAsk, chronologyCSV, chronologyPlate, chronologyQuery, type ChronologyRow } from '../api/analytics';
+import { type FormEvent, lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  analyticsContextQuery,
+  type ChronologyAnswer,
+  type ChronologyApart,
+  type ChronologyAsk,
+  chronologyCorpusQuestion,
+  chronologyCSV,
+  chronologyPlate,
+  chronologyQuery,
+  type ChronologyRow,
+  saveChronologyCorpus,
+} from '../api/analytics';
 import { ApiError, errorMessage } from '../api/client';
+import { meQuery } from '../api/userData';
+import { useCaptureSave } from '../browse/CaptureSave';
 import { copy } from '../copy';
 import { useScheme } from '../shell/AppShell';
 import { useHeadingReady } from '../shell/headingFocus';
@@ -74,6 +93,15 @@ export function ChronologyScreen() {
   const [exportError, setExportError] = useState<string | undefined>(undefined);
   const fromId = useId();
   const toId = useId();
+  const client = useQueryClient();
+  const me = useQuery(meQuery);
+  const keepsUserData = me.data?.userData === true;
+  const bar = useRef<HTMLDivElement>(null);
+  // The question closes onto This Range, from which the save was chosen; it and the line are of the range loaded.
+  const saving = useCaptureSave(
+    () => bar.current?.querySelector<HTMLElement>('.range-menu > button')?.focus(),
+    answer ? `${answer.from}..${answer.to}` : '',
+  );
 
   function change(fields: Partial<ChronologySearch>) {
     void navigate({ search: (previous) => ({ ...previous, ...fields }) });
@@ -112,6 +140,18 @@ export function ChronologyScreen() {
     } catch (error) {
       setExportError(error instanceof ApiError ? errorMessage(error) : exportWords.renderError);
     }
+  }
+
+  /**
+   * Save as Working Corpus… (`saveRangeAsWorkingCorpus()`): every document of the range the screen loaded, the question
+   * saying while the legend's filter is on that it does not narrow the save.
+   */
+  function saveRange(shown: ChronologyAnswer) {
+    const range = { from: shown.from, to: shown.to };
+    void saving.ask({
+      question: () => chronologyCorpusQuestion(range, shown.filter !== undefined),
+      save: () => saveChronologyCorpus(client, range),
+    });
   }
 
   const unavailable = context.error instanceof ApiError && context.error.code === 'INDEX_NOT_READY';
@@ -162,7 +202,7 @@ export function ChronologyScreen() {
             </p>
           )}
           {answer && answer.state === 'loaded' && (
-            <div className="analytics-options">
+            <div ref={bar} className="analytics-options">
               <button type="button" title={words.chartToggleHelp} disabled={!hasChart}
                 onClick={() => change({ chart: search.chart === 'hidden' ? undefined : 'hidden' })}>
                 {search.chart === 'hidden' ? words.showChart : words.hideChart}
@@ -175,6 +215,40 @@ export function ChronologyScreen() {
                   store(storageKeys.colors, String(count));
                   change({ colors: count });
                 }} />
+              {/* The app's This Range (L56): offered once a load holds a document of any kind and not while the next
+                  loads; its two hand-offs once it holds one dated inside the range, as the summary line's links are. */}
+              <MenuButton
+                label={words.rangeMenu}
+                className="range-menu"
+                hint={words.rangeMenuHelp}
+                disabled={loaded.isPlaceholderData}
+                entries={[
+                  {
+                    kind: 'item',
+                    label: words.searchRange,
+                    disabled: !holdsDatedDocument(answer),
+                    onSelect: () => void navigate({ to: '/search', search: { dateRangeEarliest: answer.from, dateRangeLatest: answer.to } }),
+                  },
+                  {
+                    kind: 'item',
+                    label: words.wordCloud,
+                    hint: words.wordCloudHelp,
+                    disabled: !holdsDatedDocument(answer),
+                    onSelect: () => void navigate({ to: '/cloud', search: { scope: `daterange:${answer.from}..${answer.to}` } }),
+                  },
+                  ...(keepsUserData
+                    ? [
+                        {
+                          kind: 'item' as const,
+                          label: words.saveCorpus,
+                          hint: words.saveCorpusHelp,
+                          disabled: saving.busy,
+                          onSelect: () => saveRange(answer),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
               <MenuButton
                 label={exportWords.export}
                 entries={[
@@ -186,6 +260,8 @@ export function ChronologyScreen() {
               />
             </div>
           )}
+          {/* What the save did, or why there was nothing to ask, as the app's toast says it. */}
+          {saving.view}
           {exportError && (
             <div className="analytics-alert" role="alert">
               <strong>{exportWords.exportFailed}</strong> {exportError}

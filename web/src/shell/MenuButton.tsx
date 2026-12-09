@@ -3,7 +3,9 @@
 // last for ArrowUp); the arrow keys, Home and End move between the items, a letter to the next that
 // starts with it; Return or Space chooses one; Escape closes it, focus back on the button; and Tab, or
 // a press elsewhere, closes it. An item the app disables is aria-disabled, so it is read and passed
-// over, and a group is named, as the app's submenu is.
+// over, and a group is named, as the app's submenu is. A menu the app disables as a whole, as Chronology's This Range
+// while a range loads (PLAN's S34c), is aria-disabled too, keeps its place for the keyboard, and opens nothing; one
+// disabled while it is open closes, the keyboard back on its button.
 import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 
 export type MenuEntry =
@@ -19,6 +21,8 @@ export function MenuButton({
   describedBy,
   entries,
   className,
+  disabled = false,
+  hint,
   children,
 }: {
   /** The button's text. */
@@ -29,6 +33,10 @@ export function MenuButton({
   describedBy?: string;
   entries: MenuEntry[];
   className?: string;
+  /** Whether the menu is offered: one that is not is aria-disabled, read as unavailable, and opens nothing. */
+  disabled?: boolean;
+  /** The button's help, as the app's menu's tooltip. */
+  hint?: string;
   /** What the button shows, its text by default. */
   children?: ReactNode;
 }) {
@@ -46,6 +54,21 @@ export function MenuButton({
   useEffect(() => {
     if (open) place(open);
   }, [open]);
+
+  // A menu disabled while it is open closes, so that it never comes back open with nothing focused when it is offered
+  // again, and the keyboard, which the closing took from its items, goes back to the button.
+  const [wasDisabled, setWasDisabled] = useState(disabled);
+  const [closedByDisabling, setClosedByDisabling] = useState(0);
+  if (wasDisabled !== disabled) {
+    setWasDisabled(disabled);
+    if (disabled && open !== null) {
+      setOpen(null);
+      setClosedByDisabling((count) => count + 1);
+    }
+  }
+  useEffect(() => {
+    if (closedByDisabling > 0 && (document.activeElement === null || document.activeElement === document.body)) button.current?.focus();
+  }, [closedByDisabling]);
 
   useEffect(() => {
     if (!open) return;
@@ -110,8 +133,13 @@ export function MenuButton({
         aria-controls={open ? menuId : undefined}
         aria-label={accessibleLabel}
         aria-describedby={describedBy}
-        onClick={() => setOpen(open ? null : 'first')}
+        aria-disabled={disabled || undefined}
+        title={hint}
+        onClick={() => {
+          if (!disabled) setOpen(open ? null : 'first');
+        }}
         onKeyDown={(event) => {
+          if (disabled) return;
           if (event.key === 'ArrowDown') {
             event.preventDefault();
             setOpen('first');
@@ -123,7 +151,7 @@ export function MenuButton({
       >
         {children ?? label}
       </button>
-      {open && (
+      {open && !disabled && (
         <div
           ref={menu}
           id={menuId}

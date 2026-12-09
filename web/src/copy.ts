@@ -1656,6 +1656,17 @@ export const copy = {
     widened: 'Few direct references — showing 2 hops',
     resetView: 'Reset view',
     resetViewHelp: 'Restore the graph’s pan and zoom to their original position',
+    /**
+     * From S34c, the app's Save As menu (FRUS-Explorer#2037, L42), in the toolbar and under the reference list: every
+     * document the graph holds as drawn, as a working corpus or as an Archives Visit's seeds; and the kit's line after
+     * the visit's add (`CrossReferenceGraphCapture.visitOutcome(documentCount:planName:)`).
+     */
+    saveAs: 'Save As',
+    saveAsHelp: 'Save the graph’s documents as a working corpus, or add them to an Archives Visit',
+    saveCorpus: 'Working Corpus…',
+    saveVisit: 'Archives Visit…',
+    visitAdded: (count: number, plan: string) =>
+      `Added ${count.toLocaleString('en-US')} ${count === 1 ? 'document' : 'documents'} to “${plan}”`,
     undownloaded: 'Some volumes that may reference this document are not on this server.',
     // The app's sentence, with the singulars its one form lacks, the web's own.
     undownloadedCounted: (count: number, volumes: number) =>
@@ -3392,6 +3403,14 @@ export const copy = {
     /** From S29e, the app's toolbar button, the range's word cloud, as a link beside Search in this range. */
     wordCloud: 'Word Cloud for this range',
     wordCloudHelp: 'Build a word cloud from the documents in the displayed date range',
+    /**
+     * From S34c, the app's toolbar menu over the range on show (FRUS-Explorer#2051, L56): Search in this range and Word
+     * Cloud for this range, which the summary line also offers, and the range saved as a working corpus.
+     */
+    rangeMenu: 'This Range',
+    rangeMenuHelp: 'Search in the displayed date range, build a word cloud from it, or save it as a working corpus',
+    saveCorpus: 'Save as Working Corpus…',
+    saveCorpusHelp: 'Save every document of the displayed date range as a working corpus',
     promptTitle: 'Choose a Date Range',
     promptDetail: 'Pick a start and end date, then click Show to browse every indexed document from that period.',
     emptyTitle: 'No Documents',

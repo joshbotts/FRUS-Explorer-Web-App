@@ -15,6 +15,12 @@
 // is `WorkingCorpusCapture.statement`, in this server's words. The sources stay as they were.
 //   POST /api/v1/me/working-corpora/derivation   what it would make, or why it makes nothing
 //   POST /api/v1/me/working-corpora/derived      the corpus made, saved under the name given or the kit's
+//
+// Since PLAN's S34c a screen's capture is asked about and saved as the app's `View.workingCorpusSave(_:outcome:)` asks and
+// saves one, Chronology's range and the cross-reference graph's documents (FRUS-Explorer#2051 and #2037): the question
+// is the same answer as a corpus made from others (`question(_:notes:served:)`), and the record the one the app's
+// `WorkingCorpusCapture.save(in:indexedVolumeCount:name:)` writes (`record(_:at:served:)`). Their routes are their
+// screens' own, in Chronology.swift and CrossReferenceGraph.swift.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -153,7 +159,9 @@ public struct CorpusCapturePreview: Codable, Equatable, Sendable, ResponseEncoda
 
 /// What a corpus made from others would be (PLAN's S34a), as the app asks before it saves one (`WorkingCorpusActions`'
 /// `derive`, then the save's question, `WorkingCorpusSaveModifier`): the kit's refusal of it, or the name by rule the
-/// question's field holds, how many documents it holds and what the question says of it.
+/// question's field holds, how many documents it holds and what the question says of it. Since S34c, the same of a
+/// screen's capture, Chronology's range and the cross-reference graph's documents, whose question has no field, and
+/// whose refusal is the screen's sentence where it saves nothing.
 public struct CorpusDerivation: Codable, Equatable, Sendable, ResponseEncodable {
     /// Why the kit makes nothing, in its words (`WorkingCorpusDerivation.Outcome.refusal(locale:)`): the toast the app
     /// shows in place of the question. Absent when it makes a corpus.
@@ -593,6 +601,41 @@ enum WorkingCorpusRoutes {
         return capture.statement(coverage: coverage, notes: notes, locale: SearchItem.locale)
             .replacingOccurrences(of: " indexed on this device", with: " indexed on this server")
             .components(separatedBy: "\n")
+    }
+
+    // MARK: A screen's capture (PLAN's S34c)
+
+    /// A screen's save's body: the reader's time zone, an IANA name, in which the corpus's name says when it was saved.
+    struct CaptureSave: Decodable {
+        let timeZone: String?
+    }
+
+    /// The save's question over a screen's capture, as the app's `WorkingCorpusSaveModifier` asks it with no field: its
+    /// name by rule, how many documents it keeps, where it came from, and the message, the description, what the served
+    /// index holds of it and the screen's notes, in this server's words (`statement(_:notes:served:)`).
+    static func question(_ capture: WorkingCorpusCapture, notes: [String], served: ServedIndex?) -> CorpusDerivation {
+        CorpusDerivation(name: capture.name, documentCount: capture.documentKeys.count,
+                         sourceDescription: capture.sourceDescription,
+                         statement: statement(capture, notes: notes, served: served))
+    }
+
+    /// A screen's capture as the app's `WorkingCorpusCapture.save(in:indexedVolumeCount:name:)` writes it at `time`: its
+    /// name by rule, its kept keys, each once and sorted, as the app's `WorkingCorpus.init` keeps them whatever order the
+    /// screen read them in (a range's by date, a graph's by node), no query, since no words produced the set, its
+    /// description, the volumes the served index holds, and the capture's two truncation fields, whole where the budget
+    /// did not cut it.
+    static func record(_ capture: WorkingCorpusCapture, at time: Date, served: ServedIndex?) -> WorkingCorpusExport {
+        WorkingCorpusExport(
+            id: UUID(), name: capture.name, documentKeys: Array(Set(capture.documentKeys)).sorted(), capturedAt: time, sourceQuery: nil,
+            sourceDescription: capture.sourceDescription, indexedVolumeCountAtCapture: served?.indexedVolumeIds.count ?? 0,
+            wasTruncatedAtCapture: capture.recordedWasTruncated, totalMatchCountAtCapture: capture.recordedTotalMatchCount,
+            createdAt: time, lastModified: time)
+    }
+
+    /// A save its screen's rule refuses at the moment of the save, with the screen's sentence: what the question would
+    /// have said in its place, which an index changed since the question can leave.
+    static func refused(_ sentence: String) -> APIProblem {
+        APIProblem(.badRequest, code: "CAPTURE_REFUSED", detail: sentence)
     }
 
     /// The name a corpus is saved or renamed with: the sheet's, without the spaces and new lines

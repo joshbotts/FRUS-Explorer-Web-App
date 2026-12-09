@@ -19,6 +19,17 @@
 // Since S12d's pin move, to `1.0-release`, the kit's own graph serves where S23e worked around two of its
 // behaviours (FRUS-Explorer#1934): a graph at two or three hops names the undownloaded volumes that cite the
 // document (#1892), and the timeline lays out at any width the request asks (#1893).
+//
+// Since PLAN's S34c the graph is saved as the app's Save As menu saves it (FRUS-Explorer#2037, L42): every document it
+// holds as drawn, by the kit's rule (`CrossReferenceGraphDisplay.capture(nodes:edges:graph:dateValues:dateWindow:)`)
+// over the graph as built for the same request, its pages left out and counted, and a range brushed on the timeline
+// honoured; as a working corpus, with the question before it, or as the seeds of an Archives Visit, through the plan
+// picker, whose basis says first how much a visit of them lists on this server (`CrossReferenceGraphVisitPreview`). The
+// kit writes a brushed range's two days in the process's locale, World English on Linux, and the server writes them
+// again in US English (`relabelled(_:_:)`). Where the server keeps user data, each taking the graph's own query:
+//   GET  /api/v1/me/volumes/{v}/documents/{d}/graph/working-corpus    the question, or the kit's sentence in its place
+//   POST /api/v1/me/volumes/{v}/documents/{d}/graph/working-corpus    the save
+//   GET  /api/v1/me/volumes/{v}/documents/{d}/graph/visit-documents   the visit's seeds, the picker's basis and name
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -185,6 +196,20 @@ public struct DocumentGraph: Codable, Equatable, Sendable, ResponseEncodable {
     }
 }
 
+/// What the graph's Archives Visit… adds (PLAN's S34c), as the app's `addToArchivesVisit()` opens the plan picker over it:
+/// every document the graph holds as drawn, the seeds, whose two halves the picker turns on; the line that says first how
+/// much a visit of them lists, the picker's basis; and the name a plan made from them takes. Or, where the graph holds no
+/// document to add, the kit's sentence in their place.
+public struct GraphVisitDocuments: Codable, Equatable, Sendable, ResponseEncodable {
+    /// The kit's sentence where the brushed range leaves no document (`CrossReferenceGraphCapture.nothingToSave`).
+    public var refusal: String?
+    public var documents: [VisitSeedDocuments.Document] = []
+    /// From where the documents come, and what a visit of them lists on this server (`visitBasis(documentLabel:preview:locale:)`).
+    public var basis: String?
+    /// The name a plan made from them takes (`visitName(documentLabel:)`).
+    public var suggestedName: String?
+}
+
 /// What a request asks of a graph, as the app's view model holds it as state: the degree and layout the
 /// reader picked, the clusters they expanded, the canvas's size and the brushed window.
 struct GraphRequest: Sendable, Equatable {
@@ -210,11 +235,14 @@ enum CrossReferenceGraphRoutes {
     /// the corpus prints. The app's brush lies inside the graph's own dates; a window far outside the calendar's
     /// range would have the kit's ticks walk it day by day.
     static let farthestWindow = 1e11
+    /// What a graph's request may ask, which the graph's saves take too.
+    static let parameters: Set<String> = ["degree", "layout", "expand", "expandDates", "width", "height", "from", "to"]
 
-    static func add(to router: Router<APIRequestContext>, provider: ServedIndexProvider, resources: ServerResources) {
+    static func add(to router: Router<APIRequestContext>, provider: ServedIndexProvider, resources: ServerResources,
+                    userData: UserDataServices? = nil) {
         router.get("/api/v1/volumes/:volumeId/documents/:documentId/graph") { request, context -> DocumentGraph in
             let query = try FormQuery(request.uri.query)
-            try query.refuseUnknown(["degree", "layout", "expand", "expandDates", "width", "height", "from", "to"])
+            try query.refuseUnknown(parameters)
             let volumeId = try context.parameters.require("volumeId")
             let documentId = try context.parameters.require("documentId")
             guard resources.volume(volumeId) != nil else { throw APIProblem.volumeNotFound(volumeId) }
@@ -230,6 +258,132 @@ enum CrossReferenceGraphRoutes {
             withExtendedLifetime(served) {}
             return graph
         }
+
+        // The graph's two saves (PLAN's S34c, FRUS-Explorer#2037), where the server keeps user data: every document the
+        // graph holds as the same query draws it, as a working corpus, with the question before it, or as the seeds of an
+        // Archives Visit, which the browser adds through the plan picker's routes.
+        guard let services = userData else { return }
+        let me = router.group("/api/v1/me").add(middleware: UserDataGuard(services: services))
+        me.get("volumes/:volumeId/documents/:documentId/graph/working-corpus") { request, context -> CorpusDerivation in
+            let query = try FormQuery(request.uri.query)
+            try query.refuseUnknown(parameters.union(["timeZone"]))
+            _ = try context.requireUser()
+            let timeZone = try AnalyticsFigures.timeZone(query)
+            let (saved, served) = try await savable(context, query, provider: provider, resources: resources)
+            defer { withExtendedLifetime(served) {} }
+            guard let saved else { return CorpusDerivation(refusal: CrossReferenceGraphCapture.nothingToSave) }
+            // The pages left out are said before the save (`saveAsWorkingCorpus()`).
+            return WorkingCorpusRoutes.question(
+                corpus(saved.capture, label: saved.label, at: UserStoreDate.rounded(services.now()), in: timeZone),
+                notes: saved.capture.pagesNote(locale: SearchItem.locale).map { [$0] } ?? [], served: served)
+        }
+        me.post("volumes/:volumeId/documents/:documentId/graph/working-corpus") { request, context -> EditedResponse<WorkingCorpus> in
+            let query = try FormQuery(request.uri.query)
+            try query.refuseUnknown(parameters)
+            let user = try context.requireUser()
+            let body = try await JSONBody.decode(WorkingCorpusRoutes.CaptureSave.self, from: request, fields: ["timeZone"])
+            let timeZone = try CollectionExportRoutes.zone(body.timeZone, field: "timeZone")
+            let (saved, served) = try await savable(context, query, provider: provider, resources: resources)
+            guard let saved else { throw WorkingCorpusRoutes.refused(CrossReferenceGraphCapture.nothingToSave) }
+            let time = UserStoreDate.rounded(services.now())
+            let record = WorkingCorpusRoutes.record(corpus(saved.capture, label: saved.label, at: time, in: timeZone),
+                                                    at: time, served: served)
+            return try await SemanticMapToolsRoutes.saved(record, served: served, for: user, services: services, context: context)
+        }
+        me.get("volumes/:volumeId/documents/:documentId/graph/visit-documents") { request, context -> GraphVisitDocuments in
+            let query = try FormQuery(request.uri.query)
+            try query.refuseUnknown(parameters)
+            _ = try context.requireUser()
+            let (saved, served) = try await savable(context, query, provider: provider, resources: resources)
+            defer { withExtendedLifetime(served) {} }
+            guard let saved else { return GraphVisitDocuments(refusal: CrossReferenceGraphCapture.nothingToSave) }
+            // Decoded off the main actor, where the packet's build runs, as a plan's derivation reads them.
+            let (indexes, manifest) = try await Blocking.run {
+                (ArchiveVisitRoutes.packetIndexes(resources), ArchiveVisitRoutes.manifestMap(resources))
+            }
+            let preview = await visitPreview(of: saved.capture, served: served, indexes: indexes, manifest: manifest)
+            return GraphVisitDocuments(
+                documents: saved.capture.seeds.map { .init(volumeId: $0.volumeId, documentId: $0.documentId) },
+                basis: basis(saved.capture, label: saved.label, preview: preview),
+                suggestedName: CrossReferenceGraphCapture.visitName(documentLabel: saved.label))
+        }
+    }
+
+    // MARK: Saving the graph (PLAN's S34c)
+
+    /// The capture the graph's saves take, of the document a route names and the graph its query asks for, over the
+    /// served index, with the index it was read from, which the caller holds until it is done; nil for a capture that
+    /// holds no document, which only a brushed range or a graph of pages alone leaves (`savableCapture()`), and whose
+    /// sentence the route says in its place. A document the served index lacks is `DOCUMENT_NOT_FOUND`; a graph with no
+    /// node, which the kit never lays out for one it holds, offers no save, as the app's menu is not offered then.
+    static func savable(_ context: APIRequestContext, _ query: FormQuery, provider: ServedIndexProvider,
+                        resources: ServerResources) async throws -> (saved: (capture: CrossReferenceGraphCapture, label: String)?,
+                                                                      served: ServedIndex) {
+        let document = try UserDataRoutes.document(context, resources: resources)
+        let asked = try graphRequest(query)
+        let served = try await provider.served()
+        // A graph is saved only of a document the served index holds, as the app opens a graph only of one it holds: the
+        // graph's own path draws one of any catalogued document, its central node alone where the index lacks it.
+        guard try await served.pipeline.document(forDocumentId: document.documentId, inVolume: document.volumeId) != nil else {
+            throw APIProblem(.notFound, code: "DOCUMENT_NOT_FOUND",
+                             detail: "The index holds no document \(document.documentId) in \(document.volumeId).")
+        }
+        let authority = try await Blocking.run { resources.collectionAuthority }
+        guard let saved = try await capture(volumeId: document.volumeId, documentId: document.documentId, request: asked,
+                                            store: served.crossReferences, pipeline: served.pipeline,
+                                            downloaded: served.indexedVolumeIds, authority: authority) else {
+            throw APIProblem(.badRequest, code: "NOTHING_TO_CAPTURE", detail: "The graph holds no document to save.")
+        }
+        return (saved.capture.documentCount > 0 ? saved : nil, served)
+    }
+
+    /// The working corpus the graph's save writes, as the app's `saveAsWorkingCorpus()` makes it at `time`
+    /// (`workingCorpus(documentLabel:stamp:)`): named for the central document with the stamp of `time` in the reader's
+    /// `timeZone`, and described with the brushed range's two days in US English (`relabelled(_:_:)`).
+    static func corpus(_ capture: CrossReferenceGraphCapture, label: String, at time: Date,
+                       in timeZone: TimeZone) -> WorkingCorpusCapture {
+        let kit = capture.workingCorpus(documentLabel: label, stamp: WorkingCorpusCapture.stamp(
+            for: time, locale: SearchItem.locale, timeZone: timeZone))
+        return WorkingCorpusCapture(name: kit.name, keys: capture.documentKeys,
+                                    sourceDescription: relabelled(kit.sourceDescription, capture))
+    }
+
+    /// The picker's basis (`visitBasis(documentLabel:preview:locale:)`), in this server's words: the line says what a visit
+    /// lists on this server where the app's says this device, and the brushed range's two days are in US English.
+    static func basis(_ capture: CrossReferenceGraphCapture, label: String, preview: CrossReferenceGraphVisitPreview) -> String {
+        relabelled(capture.visitBasis(documentLabel: label, preview: preview, locale: SearchItem.locale), capture)
+            .replacingOccurrences(of: "On this device ", with: "On this server ")
+    }
+
+    /// What a visit of the capture's documents lists on this server, as the app's `visitPreview(of:)` reads it: the packet
+    /// the plan editor would derive from them, both halves on, through the data source and the bundled indexes a plan's
+    /// derivation reads (`ArchiveVisitRoutes.derive`).
+    @MainActor
+    static func visitPreview(of capture: CrossReferenceGraphCapture, served: ServedIndex, indexes: TripPacketIndexes,
+                             manifest: [String: VolumeManifestEntry]) async -> CrossReferenceGraphVisitPreview {
+        let model = await TripPacketBuilder.build(
+            sourceDocuments: capture.seeds, referenceDocuments: capture.seeds, researchQuestion: nil,
+            dataSource: TripPacketDataSource(pipeline: served.pipeline, manifestMap: manifest), indexes: indexes)
+        return CrossReferenceGraphVisitPreview(model: model, capture: capture, indexedVolumeIds: served.indexedVolumeIds)
+    }
+
+    /// `text` with the brushed range's two days as the app writes them in US English: the kit writes them in the process's
+    /// locale (`dateWindowPhrase`), World English on Linux, and the server writes them again with the kit's formatter in
+    /// `SearchItem.locale`, in the server's own time zone, in which the graph's date values and its timeline's axis are
+    /// made, as the app's are in the device's.
+    static func relabelled(_ text: String, _ capture: CrossReferenceGraphCapture) -> String {
+        guard let window = capture.dateWindow, let written = capture.dateWindowPhrase else { return text }
+        return text.replacingOccurrences(of: written, with: dateWindowPhrase(window))
+    }
+
+    /// `CrossReferenceGraphCapture.dateWindowPhrase` in US English: "Oct 1 – Nov 5, 1962".
+    static func dateWindowPhrase(_ window: ClosedRange<TimeInterval>) -> String {
+        let formatter = DateIntervalFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = SearchItem.locale
+        formatter.dateTemplate = "MMM d y"
+        return formatter.string(from: Date(timeIntervalSinceReferenceDate: window.lowerBound),
+                                to: Date(timeIntervalSinceReferenceDate: window.upperBound))
     }
 
     /// The request's state, each value checked: a degree of 1 to 3, a layout, expanded keys of the kinds the
@@ -281,21 +435,8 @@ enum CrossReferenceGraphRoutes {
                       pipeline: IndexingPipeline, downloaded: Set<String>,
                       authority: CollectionAuthorityIndex?) async throws -> DocumentGraph {
         let centralKey = "\(volumeId)/\(documentId)"
-
-        // `loadGraph`: the reader's degree, or one hop widened to two while they have chosen none.
-        let degree = request.chosenDegree ?? 1
-        var loaded = try await store.expandedGraph(forDocumentId: documentId, volumeId: volumeId, degree: degree,
-                                                   downloadedVolumeIds: downloaded)
-        var widened = false
-        if request.chosenDegree == nil,
-           CrossReferenceGraphDisplay.widensSparseGraph(loadedAtDegree: degree, edgeCount: loaded.edgeCount) {
-            let wider = try await store.expandedGraph(forDocumentId: documentId, volumeId: volumeId, degree: 2,
-                                                      downloadedVolumeIds: downloaded)
-            if CrossReferenceGraphDisplay.keepsWidenedGraph(wider, over: loaded) {
-                loaded = wider
-                widened = true
-            }
-        }
+        let (loaded, widened) = try await loadGraph(volumeId: volumeId, documentId: documentId, request: request,
+                                                    store: store, downloaded: downloaded)
         // The banner's volumes, the loaded graph's at any degree (the app's `undownloadedCitingVolumeIds`).
         let undownloaded = loaded.undownloadedCitingVolumeIds
         let missing = Set(undownloaded)
@@ -303,13 +444,8 @@ enum CrossReferenceGraphRoutes {
         // Then the connection counts and the unprinted units, over every node the graph holds metadata for.
         let keys = loaded.nodeMetadata.values.map { (volumeId: $0.volumeId, documentId: $0.documentId) }
         let counts = (try? await store.connectionCounts(forKeys: keys)) ?? [:]
-        let units = await unitNodes(keys: keys, pipeline: pipeline, authority: authority)
-
-        // `rebuildDisplay`.
-        let built = CrossReferenceGraphDisplay.buildDisplayNodesAndEdges(
-            graph: loaded, centralKey: centralKey, expandedClusterKeys: Set(request.expandedClusters),
-            downloadedVolumeIds: downloaded)
-        let (nodes, edges) = CrossReferenceGraphDisplay.attachingUnits(units, to: built.nodes, edges: built.edges)
+        let (nodes, edges) = await displayed(loaded, centralKey: centralKey, request: request, pipeline: pipeline,
+                                             downloaded: downloaded, authority: authority)
         let dateLabels = CrossReferenceGraphDisplay.buildDateLabels(for: nodes)
         let dateValues = CrossReferenceGraphDisplay.buildDateValues(for: nodes)
         // Over the display build's nodes, before the timeline folds any into date clusters, as the app's view model asks
@@ -350,6 +486,63 @@ enum CrossReferenceGraphRoutes {
                 outbound: section { if case .outbound = $0.kind { true } else if case .clusterOutbound = $0.kind { true } else { false } },
                 extended: section { if case .extended = $0.kind { true } else { false } }),
             timeline: timeline)
+    }
+
+    /// `loadGraph`: the store's graph at the reader's degree, or at one hop widened to two while they have chosen none,
+    /// when that graph is sparse and the wider one adds edges; and whether it was widened.
+    static func loadGraph(volumeId: String, documentId: String, request: GraphRequest, store: CrossReferenceStore,
+                          downloaded: Set<String>) async throws -> (graph: CrossReferenceGraph, widened: Bool) {
+        let degree = request.chosenDegree ?? 1
+        let loaded = try await store.expandedGraph(forDocumentId: documentId, volumeId: volumeId, degree: degree,
+                                                   downloadedVolumeIds: downloaded)
+        if request.chosenDegree == nil,
+           CrossReferenceGraphDisplay.widensSparseGraph(loadedAtDegree: degree, edgeCount: loaded.edgeCount) {
+            let wider = try await store.expandedGraph(forDocumentId: documentId, volumeId: volumeId, degree: 2,
+                                                      downloadedVolumeIds: downloaded)
+            if CrossReferenceGraphDisplay.keepsWidenedGraph(wider, over: loaded) { return (wider, true) }
+        }
+        return (loaded, false)
+    }
+
+    /// `rebuildDisplay`'s nodes and edges, the view model's `baseDisplayNodes` and `baseDisplayEdges`: the display build
+    /// with its volume clusters, opened as the request asks, and the unprinted units and central-file classes the graph's
+    /// documents point at attached to the documents it kept.
+    static func displayed(_ loaded: CrossReferenceGraph, centralKey: String, request: GraphRequest, pipeline: IndexingPipeline,
+                          downloaded: Set<String>,
+                          authority: CollectionAuthorityIndex?) async -> (nodes: [DisplayNode], edges: [DisplayEdge]) {
+        let keys = loaded.nodeMetadata.values.map { (volumeId: $0.volumeId, documentId: $0.documentId) }
+        let units = await unitNodes(keys: keys, pipeline: pipeline, authority: authority)
+        let built = CrossReferenceGraphDisplay.buildDisplayNodesAndEdges(
+            graph: loaded, centralKey: centralKey, expandedClusterKeys: Set(request.expandedClusters),
+            downloadedVolumeIds: downloaded)
+        let (nodes, edges) = CrossReferenceGraphDisplay.attachingUnits(units, to: built.nodes, edges: built.edges)
+        return (nodes, edges)
+    }
+
+    /// What the graph's two saves take as `request` draws it (PLAN's S34c, FRUS-Explorer#2037), as the app's view model's
+    /// `saveCapture()` reads it: the kit's `CrossReferenceGraphDisplay.capture(nodes:edges:graph:dateValues:dateWindow:)`
+    /// over the graph as built, with the dates the layout places its nodes by and the range the timeline draws within
+    /// (`drawnDateWindow`: the brushed range while the timeline is drawn, none on the network); and the central document
+    /// as both saves name it (`saveDocumentLabel`). Nil before a graph has a node to save, as the app offers no save then.
+    static func capture(volumeId: String, documentId: String, request: GraphRequest, store: CrossReferenceStore,
+                        pipeline: IndexingPipeline, downloaded: Set<String>,
+                        authority: CollectionAuthorityIndex?) async throws -> (capture: CrossReferenceGraphCapture, label: String)? {
+        let centralKey = "\(volumeId)/\(documentId)"
+        let (loaded, _) = try await loadGraph(volumeId: volumeId, documentId: documentId, request: request, store: store,
+                                              downloaded: downloaded)
+        let (nodes, edges) = await displayed(loaded, centralKey: centralKey, request: request, pipeline: pipeline,
+                                             downloaded: downloaded, authority: authority)
+        guard !nodes.isEmpty else { return nil }
+        let dateValues = CrossReferenceGraphDisplay.buildDateValues(for: nodes)
+        let eligible = CrossReferenceGraphDisplay.isTimelineEligible(centralKey: centralKey, dateValues: dateValues,
+                                                                     nodes: nodes)
+        let layout = request.chosenLayout ?? (eligible ? .timeline : .network)
+        let window = layout == .timeline && eligible ? request.domain : nil
+        let capture = CrossReferenceGraphDisplay.capture(nodes: nodes, edges: edges, graph: loaded, dateValues: dateValues,
+                                                         dateWindow: window)
+        let label = CrossReferenceGraphCapture.documentLabel(volumeId: volumeId, documentId: documentId,
+                                                             documentNumber: loaded.nodeMetadata[centralKey]?.documentNumber)
+        return (capture, label)
     }
 
     /// The archival nodes of every graph document's unprinted pointers (`loadUnprintedUnits`): the pipeline's

@@ -24,7 +24,16 @@ export interface PlanPickerRequest extends SeedRequest {
 
 const words = copy.visits;
 
-export function PlanPicker({ request, onClose }: { request: PlanPickerRequest; onClose: () => void }) {
+export function PlanPicker({
+  request,
+  onAdded,
+  onClose,
+}: {
+  request: PlanPickerRequest;
+  /** Called once the documents are added, with the plan's name as its row shows it, as the app's `onAdded` lets a host say what the add did (S34c). */
+  onAdded?: (planName: string) => void;
+  onClose: () => void;
+}) {
   const client = useQueryClient();
   const headingId = useId();
   const bannerId = useId();
@@ -55,6 +64,8 @@ export function PlanPicker({ request, onClose }: { request: PlanPickerRequest; o
     setFailure(null);
     try {
       const plan = id === null ? await createVisitWith(client, seeds, request.suggestedName ?? '') : await addSeeds(client, id, seeds);
+      // The host's line says what the add did, even after Cancel or Escape, since the add stands.
+      onAdded?.(plan.displayName);
       // An add answered after Cancel or Escape stands, and leaves the screen alone.
       if (!stillOpen.current) return;
       setAdded({ id: plan.id, name: plan.displayName });
