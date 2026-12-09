@@ -45,6 +45,9 @@ struct CloudResolution: Sendable {
         case volumes([String])
         /// These documents: a document, a collection's entries, the documents a tag is on.
         case keys([WordCloudDocumentKey])
+        /// A working corpus's `volumeId/documentId` keys, as its record holds them, of which a count reads those whose
+        /// volume the index holds (`WorkingCorpusResolver`'s rule, PLAN's S34a).
+        case workingCorpus([String])
         /// A saved search's results, run as `user`'s search.
         case search(SearchParameters, user: String)
         /// The documents dated in the range, oldest first, at most `WordCloudLive.dateRangeKeyLimit`.
@@ -336,6 +339,9 @@ enum WordCloudLive {
             return keys
         case .keys(let keys):
             return keys
+        case .workingCorpus(let keys):
+            // L65 (#2095): the corpus's documents whose volume the index holds, the set its coverage line is worded from.
+            return documentKeys(WorkingCorpusResolver(indexedVolumeIds: served.indexedVolumeIds).resolve(documentKeys: keys).indexedKeys)
         case .search(let parameters, let user):
             guard let services else { return [] }
             let store = services.store
@@ -350,6 +356,16 @@ enum WordCloudLive {
         case .dateRange(let range):
             return try await served.pipeline.documentsInDateRange(range, scopeVolumeIds: nil, ascending: true, limit: dateRangeKeyLimit)
                 .map { WordCloudDocumentKey(volumeId: $0.volumeId, documentId: $0.documentId) }
+        }
+    }
+
+    /// `WordCloudScopeResolver.documentKeys(_:)` (app code mirrored): a working corpus's `volumeId/documentId` keys as the
+    /// count's keys, split at the first `/`, in their order; a key with no `/` is skipped, never invented into a document.
+    static func documentKeys(_ composite: [String]) -> [WordCloudDocumentKey] {
+        composite.compactMap { key in
+            let parts = key.split(separator: "/", maxSplits: 1)
+            guard parts.count == 2 else { return nil }
+            return WordCloudDocumentKey(volumeId: String(parts[0]), documentId: String(parts[1]))
         }
     }
 
@@ -507,8 +523,8 @@ extension CloudRules {
         }
     }
 
-    /// What the main area says while a count runs as a job: the app's words for a subseries, and for the corpus the web's,
-    /// since the app's say that closing the screen stops a count, where a job runs on.
+    /// What the main area says while a count runs as a job: the app's words for a subseries and a working corpus, and for
+    /// the corpus the web's, since the app's say that closing the screen stops a count, where a job runs on.
     static func countingMessage(_ scope: WordCloudScope) -> CloudAnswer.Message {
         let detail: String
         switch scope {
@@ -516,6 +532,8 @@ extension CloudRules {
             detail = "This server is counting every indexed document as a job, which on a full library takes some minutes. The finished cloud is kept, and leaving this page does not stop it."
         case .subseries:
             detail = appWords("wordcloud.loading.subseries", "Reading this subseries’ documents. This can take a minute or two.")
+        case .workingCorpus:
+            detail = appWords("wordcloud.loading.workingCorpus", "Reading this working corpus’s documents. A large corpus can take a few minutes.")
         default:
             detail = "This server is counting this scope’s documents as a job. The finished cloud is kept, and leaving this page does not stop it."
         }

@@ -230,6 +230,52 @@ export async function saveCorpus(
   return corpus;
 }
 
+/**
+ * A corpus made from others (S34a), as the app's lists and a corpus's screen ask for one: combined, taken in common, one
+ * subtracted from another (the kept corpus first), or a part of one chosen by hand, the documents chosen or the rest.
+ */
+export type CorpusDerivationRequest =
+  | { action: 'combine' | 'inCommon'; corpora: string[] }
+  | { action: 'subtract'; corpora: [kept: string, removed: string] }
+  | { action: 'part'; corpora: [string]; chosen: string[]; kept: 'chosen' | 'rest' };
+
+/** What the kit would make, as the app's save question says it, or why it makes nothing. */
+export interface CorpusDerivation {
+  /** The kit's refusal, which the app says in place of the question. */
+  refusal?: string;
+  /** The name by rule, stamped now, which the question's field holds. */
+  name?: string;
+  documentCount?: number;
+  sourceDescription?: string;
+  /** The question's message, a sentence a line. */
+  statement?: string[];
+}
+
+/** The reader's time zone, which the name's stamp and a source's day are written in. */
+function timeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
+}
+
+/** What the derivation would make, for the save's question, or the kit's refusal. */
+export async function previewDerivation(client: QueryClient, request: CorpusDerivationRequest): Promise<CorpusDerivation> {
+  return (await change<CorpusDerivation>(client, 'POST', '/api/v1/me/working-corpora/derivation', { ...request, timeZone: timeZone() }))!;
+}
+
+/** The corpus made, saved under `name`, or the kit's name where it is empty; the lists are asked again. */
+export async function saveDerivedCorpus(client: QueryClient, request: CorpusDerivationRequest, name: string): Promise<WorkingCorpus> {
+  const corpus = (await change<WorkingCorpus>(client, 'POST', '/api/v1/me/working-corpora/derived', {
+    ...request,
+    name,
+    timeZone: timeZone(),
+  }))!;
+  void client.invalidateQueries({ queryKey: ['workingCorpora'] });
+  return corpus;
+}
+
 export async function renameCorpus(client: QueryClient, id: string, name: string): Promise<WorkingCorpus> {
   const corpus = (await change<WorkingCorpus>(client, 'PATCH', `/api/v1/me/working-corpora/${segment(id)}`, { name }))!;
   void client.invalidateQueries({ queryKey: ['workingCorpora'] });

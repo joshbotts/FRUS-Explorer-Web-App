@@ -7,6 +7,14 @@
 // truncation in the kit's words (`CorpusCaptureTruncation`); renamed and deleted. A search runs inside
 // one (`SearchUsers.inside`). A row is written as the import writes a Mac's (`MacImport.corpus`) and
 // read as the export reads one (`ResearchExport.corpus`).
+//
+// Since PLAN's S34a a corpus is also made from others, as the app's lists and a corpus's screen make one
+// (`WorkingCorpusActions`, L66, and L94's narrower rules): combined, taken in common, one subtracted from
+// another, or a part chosen by hand saved, or the rest of it. The kit's `WorkingCorpusDerivation` makes it,
+// with its refusals and the words it is named and described in; the question the app asks before the save
+// is `WorkingCorpusCapture.statement`, in this server's words. The sources stay as they were.
+//   POST /api/v1/me/working-corpora/derivation   what it would make, or why it makes nothing
+//   POST /api/v1/me/working-corpora/derived      the corpus made, saved under the name given or the kit's
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -141,6 +149,23 @@ public struct CorpusCapturePreview: Codable, Equatable, Sendable, ResponseEncoda
     /// The search's exact count, which the corpus records as the total it was captured from; absent for a search by
     /// meaning's (PLAN's S27d), whose list is the shape of its answer and no count of a match, as the app records none.
     public var totalMatchCount: Int?
+}
+
+/// What a corpus made from others would be (PLAN's S34a), as the app asks before it saves one (`WorkingCorpusActions`'
+/// `derive`, then the save's question, `WorkingCorpusSaveModifier`): the kit's refusal of it, or the name by rule the
+/// question's field holds, how many documents it holds and what the question says of it.
+public struct CorpusDerivation: Codable, Equatable, Sendable, ResponseEncodable {
+    /// Why the kit makes nothing, in its words (`WorkingCorpusDerivation.Outcome.refusal(locale:)`): the toast the app
+    /// shows in place of the question. Absent when it makes a corpus.
+    public var refusal: String?
+    /// The name by rule, stamped at the reader's time (`WorkingCorpusCapture.name(subject:stamp:)`).
+    public var name: String?
+    public var documentCount: Int?
+    /// How it was made, which the corpus records as where it came from.
+    public var sourceDescription: String?
+    /// The question's message, one sentence a line (`WorkingCorpusCapture.statement(coverage:notes:locale:)`): the
+    /// description, what the served index holds of it, and the kit's notes, such as that it holds a source's documents.
+    public var statement: [String]?
 }
 
 /// A capture of the rows a search shows, as the Mac's Save as Working Corpus makes one: the whole
@@ -324,7 +349,31 @@ enum WorkingCorpusRoutes {
 
     struct Rename: Decodable { let name: String }
 
-    /// The largest body a capture may carry: room for every result a search keeps, as `reviewed`.
+    /// A corpus made from others (PLAN's S34a), as the app's lists and a corpus's screen ask for one
+    /// (`WorkingCorpusListRequest.Action`).
+    struct Derive: Decodable {
+        /// `combine`, `inCommon`, `subtract` or `part`: *Combine…*, *Documents in Common…*, *Subtract…*, or *Save the
+        /// Chosen as a Corpus…* and *Save the Rest as a Corpus…*.
+        let action: String
+        /// The corpora it is made from, by id: two or more to combine or take in common, in any order; to subtract, the
+        /// one whose documents are kept, then the one whose documents are taken away; for a part, the one corpus.
+        let corpora: [String]
+        /// A part's documents chosen, `volumeId/documentId`.
+        let chosen: [String]?
+        /// A part's side kept: `chosen` or `rest`.
+        let kept: String?
+        /// The reader's time zone, an IANA name, in which the name says when it was made and a source's description
+        /// says the day it was captured.
+        let timeZone: String?
+        /// The save's name, the question's field: empty or absent, the name by rule.
+        let name: String?
+    }
+
+    /// The fields the question takes, and the save's.
+    static let deriveFields: Set<String> = ["action", "corpora", "chosen", "kept", "timeZone"]
+
+    /// The largest body a capture may carry: room for every result a search keeps, as `reviewed`, and for every document
+    /// of a corpus chosen on its screen.
     static let bodyLimit = 1_024 * 1_024
 
     static func add(to me: RouterGroup<APIRequestContext>, captures: RouterGroup<APIRequestContext>, services: UserDataServices,
@@ -406,6 +455,144 @@ enum WorkingCorpusRoutes {
             let location = context.basePath.prefixing("/api/v1/me/working-corpora/\(corpus.id.uuidString)")
             return EditedResponse(status: .created, headers: [.location: location], response: WorkingCorpus(corpus, served: served))
         }
+
+        // A corpus made from others (PLAN's S34a): the question the app asks before the save, or the kit's refusal in
+        // its place, and the save. A part names the documents chosen, as many as a corpus holds, so both take the
+        // captures' larger body.
+        captures.post("working-corpora/derivation") { request, context -> CorpusDerivation in
+            try FormQuery(request.uri.query).refuseUnknown([])
+            let user = try context.requireUser()
+            let body = try await JSONBody.decode(Derive.self, from: request, fields: deriveFields, limit: bodyLimit)
+            let outcome = try await derivation(body, for: user.id, in: store, resources: resources, at: UserStoreDate.rounded(now()))
+            guard case .saves(let capture, let notes) = outcome else {
+                return CorpusDerivation(refusal: outcome.refusal(locale: SearchItem.locale))
+            }
+            let served = try await provider.servedIfReady()
+            return CorpusDerivation(name: capture.name, documentCount: capture.documentKeys.count,
+                                    sourceDescription: capture.sourceDescription,
+                                    statement: statement(capture, notes: notes, served: served))
+        }
+        captures.post("working-corpora/derived") { request, context -> EditedResponse<WorkingCorpus> in
+            try FormQuery(request.uri.query).refuseUnknown([])
+            let user = try context.requireUser()
+            let body = try await JSONBody.decode(Derive.self, from: request, fields: deriveFields.union(["name"]), limit: bodyLimit)
+            let typed = try CollectionRoutes.checked(body.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "", "name")
+            let time = UserStoreDate.rounded(now())
+            let outcome = try await derivation(body, for: user.id, in: store, resources: resources, at: time)
+            guard case .saves(let capture, _) = outcome else {
+                throw APIProblem(.badRequest, code: "DERIVATION_REFUSED", detail: outcome.refusal(locale: SearchItem.locale) ?? "")
+            }
+            let served = try await provider.servedIfReady()
+            // `WorkingCorpusCapture.save(in:indexedVolumeCount:name:)`: the name typed, or the capture's own where the
+            // field was left empty; no query, since no words produced the set; and the two truncation fields as the kit
+            // records them of a corpus made from others.
+            let corpus = WorkingCorpusExport(
+                id: UUID(), name: typed.isEmpty ? capture.name : typed, documentKeys: capture.documentKeys, capturedAt: time,
+                sourceQuery: nil, sourceDescription: capture.sourceDescription,
+                indexedVolumeCountAtCapture: served?.indexedVolumeIds.count ?? 0,
+                wasTruncatedAtCapture: capture.recordedWasTruncated, totalMatchCountAtCapture: capture.recordedTotalMatchCount,
+                createdAt: time, lastModified: time)
+            try await Blocking.run { try store.addSearchSet(.workingCorpora, MacImport.corpus(corpus).values, for: user.id) }
+            let location = context.basePath.prefixing("/api/v1/me/working-corpora/\(corpus.id.uuidString)")
+            return EditedResponse(status: .created, headers: [.location: location], response: WorkingCorpus(corpus, served: served))
+        }
+    }
+
+    // MARK: Made from others (PLAN's S34a)
+
+    /// The kit's corpus made as `body` asks, from `user`'s corpora, at `time` in the reader's time zone, as the app's
+    /// `WorkingCorpusActionsModifier.act()` asks the kit for one: each source as the app reads its record
+    /// (`source(_:)`), the stamp of every capture's name (`WorkingCorpusCapture.stamp(for:locale:timeZone:)`), and for a
+    /// part the volumes its choice falls in named as a reader cites them (`volumeNames(ofKeys:resources:)`). A corpus
+    /// that is not the user's is not found; a subtraction names two and a part one, as the app's actions are offered
+    /// only then; any other count is the kit's to refuse.
+    static func derivation(_ body: Derive, for user: String, in store: any UserDataStore, resources: ServerResources,
+                           at time: Date) async throws -> WorkingCorpusDerivation.Outcome {
+        let timeZone = try CollectionExportRoutes.zone(body.timeZone, field: "timeZone")
+        let isPart = body.action == "part"
+        guard ["combine", "inCommon", "subtract", "part"].contains(body.action) else {
+            throw CollectionRoutes.invalidField("action", "combine, inCommon, subtract or part, not \(body.action).")
+        }
+        if !isPart, body.chosen != nil || body.kept != nil {
+            throw CollectionRoutes.invalidField(body.chosen != nil ? "chosen" : "kept", "only a part of a corpus takes the documents chosen and the side kept.")
+        }
+        if body.action == "subtract", body.corpora.count != 2 {
+            throw CollectionRoutes.invalidField("corpora", "a subtraction names two working corpora: the one whose documents are kept, then the one whose documents are taken away.")
+        }
+        if isPart, body.corpora.count != 1 {
+            throw CollectionRoutes.invalidField("corpora", "a part names the one working corpus its documents are chosen in.")
+        }
+        var sources: [WorkingCorpusSource] = []
+        for id in body.corpora {
+            let source = source(try await corpus(id, of: user, in: store))
+            guard !sources.contains(where: { $0.id == source.id }) else {
+                throw CollectionRoutes.invalidField("corpora", "names each working corpus once.")
+            }
+            sources.append(source)
+        }
+        let stamp = WorkingCorpusCapture.stamp(for: time, locale: SearchItem.locale, timeZone: timeZone)
+        let locale = SearchItem.locale
+        switch body.action {
+        case "combine":
+            return WorkingCorpusDerivation.combine(sources, stamp: stamp, locale: locale, timeZone: timeZone)
+        case "inCommon":
+            return WorkingCorpusDerivation.inCommon(sources, stamp: stamp, locale: locale, timeZone: timeZone)
+        case "subtract":
+            return WorkingCorpusDerivation.subtract(sources[1], from: sources[0], stamp: stamp, locale: locale, timeZone: timeZone)
+        default:
+            let kept: WorkingCorpusDerivation.PartKept
+            switch body.kept {
+            case "chosen": kept = .chosen
+            case "rest": kept = .rest
+            default: throw CollectionRoutes.invalidField("kept", "a part keeps the documents chosen or the rest: chosen or rest.")
+            }
+            guard let chosen = body.chosen else {
+                throw CollectionRoutes.invalidField("chosen", "a part names the documents chosen.")
+            }
+            // L94 (D9): the volumes chosen whole are named as a reader cites them, not by their ids.
+            return WorkingCorpusDerivation.part(of: sources[0], chosenKeys: Set(chosen), kept: kept, stamp: stamp,
+                                                volumeNames: volumeNames(ofKeys: chosen, resources: resources),
+                                                locale: locale, timeZone: timeZone)
+        }
+    }
+
+    /// A corpus as the kit's rule reads it, as the app's `WorkingCorpusSource.init(_:)` reads a record (app code
+    /// mirrored): its record's fields, and its name as the lists show it, an unnamed corpus's placeholder included.
+    static func source(_ corpus: WorkingCorpusExport) -> WorkingCorpusSource {
+        WorkingCorpusSource(id: corpus.id, name: displayName(corpus), documentKeys: corpus.documentKeys,
+                            capturedAt: corpus.capturedAt, sourceQuery: corpus.sourceQuery,
+                            sourceDescription: corpus.sourceDescription,
+                            truncation: CorpusCaptureTruncation(wasTruncated: corpus.wasTruncatedAtCapture,
+                                                                totalMatchCount: corpus.totalMatchCountAtCapture))
+    }
+
+    /// `CorporaAxis.displayName(_:)` (app code mirrored): a corpus's name, or Untitled Corpus for one with none, as its
+    /// rows, its screen and the word cloud's scope name it.
+    static func displayName(_ corpus: WorkingCorpusExport) -> String {
+        corpus.name.isEmpty ? appWords("browser.corpora.untitled", "Untitled Corpus") : corpus.name
+    }
+
+    /// `WorkingCorpusDerivation.volumeNames(ofKeys:in:)` (app code mirrored, L94): the names a part's description gives
+    /// the volumes `keys` fall in, each the catalogue holds by its short citation (`volumeName(_:)`). A volume it does
+    /// not hold is left out, and the description names it by its id.
+    static func volumeNames(ofKeys keys: [String], resources: ServerResources) -> [String: String] {
+        var names: [String: String] = [:]
+        for key in keys {
+            guard let volumeId = key.split(separator: "/", maxSplits: 1).first.map(String.init),
+                  names[volumeId] == nil, let entry = resources.volume(volumeId) else { continue }
+            names[volumeId] = WorkingCorpusDerivation.volumeName(entry)
+        }
+        return names
+    }
+
+    /// The save's question, `WorkingCorpusCapture.statement(coverage:notes:locale:)` over what the served index holds
+    /// of the corpus, a sentence a line, in this server's words: its documents indexed on this server, where the kit's
+    /// are indexed on this device.
+    static func statement(_ capture: WorkingCorpusCapture, notes: [String], served: ServedIndex?) -> [String] {
+        let coverage = WorkingCorpusResolver(indexedVolumeIds: served?.indexedVolumeIds ?? []).resolve(documentKeys: capture.documentKeys)
+        return capture.statement(coverage: coverage, notes: notes, locale: SearchItem.locale)
+            .replacingOccurrences(of: " indexed on this device", with: " indexed on this server")
+            .components(separatedBy: "\n")
     }
 
     /// The name a corpus is saved or renamed with: the sheet's, without the spaces and new lines

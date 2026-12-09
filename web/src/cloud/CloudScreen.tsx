@@ -1,6 +1,7 @@
 // The Word Cloud (PLAN's S24i, S29e), at /cloud: the app's `WordCloudView` in Frequency mode. Its scope bar is the app's
 // (`WordCloudScopeBar`): All Indexed Volumes, each subseries, each volume under its subseries, the reader's collections, tags,
-// saved searches and volume scopes, By Subject and Date Range, with a document's own scope from the reader's rail; its
+// saved searches, working corpora (S34a) and volume scopes, By Subject and Date Range, with a document's own scope from the
+// reader's rail; a working corpus's cloud says under its count how much of it the server has indexed, as the app's does; its
 // lens bar the app's nine lenses, the entity lenses saying, in the server's words, why its tagger draws none of them.
 // Since S29e the server counts every scope live from the served index's text, under the reader's own settings, and
 // reads the corpus, a subseries and a volume from the language family's clouds (S29d) while the settings are the
@@ -35,7 +36,7 @@ import {
 import { errorMessage } from '../api/client';
 import { collectionsQuery } from '../api/collections';
 import { preferencesQuery } from '../api/research';
-import { savedSearchesQuery, volumeScopesQuery } from '../api/searchSets';
+import { type CorpusCoverage, savedSearchesQuery, volumeScopesQuery, workingCorporaQuery } from '../api/searchSets';
 import { meQuery, tagsQuery } from '../api/userData';
 import { copy } from '../copy';
 import { Empty, Segmented } from '../analytics/CorpusAnalyticsScreen';
@@ -43,6 +44,7 @@ import { useSyncedPreferences } from '../settings/syncedPreferences';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
+import { corpusName } from '../search/WorkingCorpora';
 import {
   dateRangeOf,
   dateRangeScope,
@@ -58,6 +60,7 @@ import {
   subjectScope,
   widthFactors,
   wordColor,
+  workingCorpusChoice,
 } from './cloudRules';
 
 const route = getRouteApi('/cloud');
@@ -102,10 +105,15 @@ export function CloudScreen() {
   const tags = useQuery({ ...tagsQuery, enabled: keepsUserData });
   const savedSearches = useQuery({ ...savedSearchesQuery, enabled: keepsUserData });
   const volumeScopes = useQuery({ ...volumeScopesQuery, enabled: keepsUserData });
+  const workingCorpora = useQuery({ ...workingCorporaQuery, enabled: keepsUserData });
   const records: ReaderRecords = {
     collections: (collections.data?.items ?? []).map((each) => ({ id: each.id, name: each.listName })),
     tags: (tags.data?.items ?? []).map((each) => ({ id: each.id, name: each.name })),
     savedSearches: (savedSearches.data?.items ?? []).map((each) => ({ id: each.id, name: each.name })),
+    // By name, as the app's `@Query(sort: \WorkingCorpus.name)` lists them, each named as its rows name it.
+    workingCorpora: [...(workingCorpora.data?.items ?? [])]
+      .sort((a, b) => a.name.localeCompare(b.name, 'en-US'))
+      .map((each) => ({ id: each.id, name: corpusName(each), coverage: each.coverage })),
     volumeScopes: (volumeScopes.data?.items ?? []).map((each) => ({ id: each.id, name: each.name })),
   };
   // While another scope's or lens's cloud comes, the controls show what was asked (S24h), and the cloud still drawn is
@@ -329,13 +337,16 @@ interface ReaderRecords {
   collections: { id: string; name: string }[];
   tags: { id: string; name: string }[];
   savedSearches: { id: string; name: string }[];
+  /** With what the served index holds of each, absent while it serves none. */
+  workingCorpora: { id: string; name: string; coverage?: CorpusCoverage }[];
   volumeScopes: { id: string; name: string }[];
 }
 
+
 /**
  * The scope bar (`WordCloudScopeBar`): All Indexed Volumes, each subseries, each volume under its subseries, the reader's
- * collections, tags, saved searches and volume scopes, By Subject's sub-categories under their categories, and Date Range,
- * whose two days follow it, as the app's two date pickers do.
+ * collections, tags, saved searches, working corpora and volume scopes, By Subject's sub-categories under their
+ * categories, and Date Range, whose two days follow it, as the app's two date pickers do.
  */
 function ScopeBar({ context, scope, records, onChange }: { context: CloudContext; scope: string; records: ReaderRecords; onChange: (scope: string) => void }) {
   const id = useId();
@@ -347,6 +358,7 @@ function ScopeBar({ context, scope, records, onChange }: { context: CloudContext
     records.collections.some((each) => `col:${each.id}` === scope) ||
     records.tags.some((each) => `tag:${each.id}` === scope) ||
     records.savedSearches.some((each) => `search:${each.id}` === scope) ||
+    records.workingCorpora.some((each) => `workingcorpus:${each.id}` === scope) ||
     records.volumeScopes.some((each) => `scope:${each.id}` === scope) ||
     context.subjects.some((each) => each.subcategories.some((sub) => subjectScope(each.label, sub) === scope));
   const fromDocument = documentScope(scope);
@@ -357,7 +369,12 @@ function ScopeBar({ context, scope, records, onChange }: { context: CloudContext
         {words.scope}
       </label>
       <select id={id} value={range ? 'daterange' : scope} onChange={(event) => onChange(event.target.value === 'daterange' ? dateRangeScope(context.dateRange.from, context.dateRange.to) : event.target.value)}>
-        {!listed && <option value={scope}>{fromDocument ? words.document(fromDocument.documentId) : scope}</option>}
+        {!listed && (
+          // A working corpus the list does not hold, as one gone since, under the scope's own name (`currentLabel`).
+          <option value={scope}>
+            {fromDocument ? words.document(fromDocument.documentId) : scope.startsWith('workingcorpus:') ? words.workingCorpus : scope}
+          </option>
+        )}
         <option value="corpus">{context.corpus}</option>
         <optgroup label={words.subseries}>
           {context.subseries.map((each) => (
@@ -400,6 +417,18 @@ function ScopeBar({ context, scope, records, onChange }: { context: CloudContext
                 {named(each.name)}
               </option>
             ))}
+          </optgroup>
+        )}
+        {records.workingCorpora.length > 0 && (
+          <optgroup label={words.workingCorpus}>
+            {records.workingCorpora.map((each) => {
+              const choice = workingCorpusChoice(each.name, each.coverage);
+              return (
+                <option key={each.id} value={`workingcorpus:${each.id}`} disabled={!choice.isEnabled}>
+                  {choice.title}
+                </option>
+              );
+            })}
           </optgroup>
         )}
         {records.volumeScopes.length > 0 && (
@@ -518,9 +547,9 @@ function DateRangeFields({ range, onApply }: { range: { from: string; to: string
 }
 
 /**
- * The scope header: the cloud's title, its count line, the chip, and what the reader's settings took out or cannot show.
- * Under Distinctive the count line counts the words ranked, as the app's counts what is shown, with the line a ranking of
- * printed forms says.
+ * The scope header: the cloud's title, its count line, a working corpus's coverage, the chip, and what the reader's
+ * settings took out or cannot show. Under Distinctive the count line counts the words ranked, as the app's counts what is
+ * shown, with the line a ranking of printed forms says.
  */
 function Header({ answer, shownCount, distinctive }: { answer: CloudAnswer; shownCount: number; distinctive?: CloudAnswer['distinctive'] }) {
   const listed = distinctive?.state === 'ranked' ? distinctive.scores.length : answer.terms.length;
@@ -535,6 +564,13 @@ function Header({ answer, shownCount, distinctive }: { answer: CloudAnswer; show
             : answer.documentCount !== undefined
               ? words.countFrom(shownCount, answer.documentCount)
               : words.countLine(shownCount)}
+        </p>
+      )}
+      {answer.coverage && (
+        // A working corpus's own line, where the cloud states its count (L65): both numbers always, in amber while some of
+        // its documents are not indexed here, as the corpus's rows draw it.
+        <p className={answer.coverage.isComplete ? 'analytics-caption cloud-coverage' : 'analytics-caption cloud-coverage warning'}>
+          {copy.corpora.coverage(answer.coverage.indexedCount, answer.coverage.totalCount)}
         </p>
       )}
       {distinctive?.state === 'ranked' && distinctive.comparedAsPrinted && <p className="analytics-note">{distinctive.comparedAsPrinted}</p>}

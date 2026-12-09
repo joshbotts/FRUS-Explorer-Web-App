@@ -411,11 +411,14 @@ public struct CloudAnswer: Codable, Equatable, Sendable, ResponseEncodable {
     public var job: CloudJob?
     /// Under Distinctive, for a scope with words to draw, the kit's ranking of them or why there is none (PLAN's S29f).
     public var distinctive: CloudDistinctive?
+    /// For a working corpus's cloud (PLAN's S34a), what the served index holds of it, which the app says under the count
+    /// (`coverage.coverageDescription`), in amber while some of its documents are not indexed.
+    public var coverage: CorpusCoverage?
 
     public struct Scope: Codable, Equatable, Sendable {
         /// The app's signature (`WordCloudScope.signature`): `corpus`, `sub:<subseries>`, `vol:<volume>`,
-        /// `doc:<volume>/<document>`, `col:`, `tag:`, `search:` or `scope:<id>`, `subject:<category>[␟<sub-category>]` or
-        /// `daterange:<from>..<to>`.
+        /// `doc:<volume>/<document>`, `col:`, `tag:`, `search:`, `scope:` or `workingcorpus:<id>`,
+        /// `subject:<category>[␟<sub-category>]` or `daterange:<from>..<to>`.
         public var signature: String
         public var title: String
     }
@@ -857,7 +860,7 @@ enum WordCloudRoutes {
     static func scope(_ raw: String?) throws -> WordCloudScope {
         guard let raw else { return .corpus }
         guard let scope = WordCloudScope(signature: raw) else {
-            throw APIProblem.invalidParameter("scope", "must be the app's signature of a scope, such as corpus, sub:<subseries>, vol:<volume>, doc:<volume>/<document>, col:<id>, tag:<id>, search:<id>, scope:<id>, subject:<category> or daterange:<from>..<to>, not \(raw)")
+            throw APIProblem.invalidParameter("scope", "must be the app's signature of a scope, such as corpus, sub:<subseries>, vol:<volume>, doc:<volume>/<document>, col:<id>, tag:<id>, search:<id>, scope:<id>, workingcorpus:<id>, subject:<category> or daterange:<from>..<to>, not \(raw)")
         }
         return scope
     }
@@ -971,10 +974,15 @@ enum WordCloudRoutes {
             let record = try await VolumeScopeRoutes.scope(id.uuidString, of: user, in: store)
             return CloudResolution(scope: scope, title: record.name, documents: .volumes(record.volumeIds), owner: user,
                                    members: record.volumeIds)
-        case .workingCorpus:
-            // A working corpus as a cloud's scope, the kit's since L65 (#2095), which this server does not count until
-            // S34a: refused as the signature was before the kit read it.
-            throw APIProblem.invalidParameter("scope", "names a working corpus, which this server does not count a cloud of yet")
+        case .workingCorpus(let id):
+            // L65 (#2095), since PLAN's S34a: the record by its id, never a copy of its keys, named as its rows name it
+            // (`CorporaAxis.displayName`); its documents are those whose volume the served index holds, read when the
+            // cloud is counted (`WordCloudLive.keys`), by `WorkingCorpusResolver`'s rule, the set the coverage line beside
+            // the count is worded from. A record that has gone is refused as not found, as a collection's is.
+            let (user, store) = try owner(WorkingCorpusRoutes.notFound(id.uuidString))
+            let corpus = try await WorkingCorpusRoutes.corpus(id.uuidString, of: user, in: store)
+            return CloudResolution(scope: scope, title: WorkingCorpusRoutes.displayName(corpus),
+                                   documents: .workingCorpus(corpus.documentKeys), owner: user, members: nil)
         case .subjectCategory(let category, let subcategory):
             // The subjects by volume the scope bars read; none without the subject data, an explicitly empty cloud.
             let resolved = try await Blocking.run { CorpusAnalyticsRoutes.detectedTopics(resources) ?? [:] }
@@ -1030,6 +1038,7 @@ enum WordCloudRoutes {
         guard health.supports(lens) else {
             let indexed = (try? await provider.servedIfReady())??.indexedVolumeIds ?? []
             answer.analyzeWithin = CloudRules.analyzeWithin(resolution, indexed: indexed, resources: resources)
+            answer.coverage = coverage(resolution, indexed: indexed)
             answer.state = "lensUnavailable"
             answer.message = CloudRules.lensUnavailable(lens, health: health)
             return answer
@@ -1059,6 +1068,7 @@ enum WordCloudRoutes {
             served = try await provider.served()
         }
         answer.analyzeWithin = CloudRules.analyzeWithin(resolution, indexed: served.indexedVolumeIds, resources: resources)
+        answer.coverage = coverage(resolution, indexed: served.indexedVolumeIds)
         let lexicons = try await Blocking.run { resources.familyClouds.lexicons(in: resources.directory) }
         let hasReader = reader.user != nil
         // Under Distinctive, the family's references as the kit reads them, decoded once (PLAN's S29f).
@@ -1107,6 +1117,13 @@ enum WordCloudRoutes {
         return counted(result, settings: settings)
     }
 
+    /// A working corpus's own line beside the count (L65), whatever the cloud's state, as the app's header draws it: both
+    /// numbers, by the resolver its count's documents are read by (`WordCloudLive.keys`); none for any other scope.
+    static func coverage(_ resolution: CloudResolution, indexed: Set<String>) -> CorpusCoverage? {
+        guard case .workingCorpus(let keys) = resolution.documents else { return nil }
+        return CorpusCoverage(WorkingCorpusResolver(indexedVolumeIds: indexed).resolve(documentKeys: keys))
+    }
+
     /// Whether the served index holds any of a family scope's documents: any volume, for the corpus, or any of the
     /// catalogue's volumes of a subseries, or the volume.
     static func holdsText(_ resolution: CloudResolution, served: ServedIndex?) -> Bool {
@@ -1114,7 +1131,7 @@ enum WordCloudRoutes {
         switch resolution.documents {
         case .corpus: return true
         case .volumes(let ids): return ids.contains { indexed.contains($0) }
-        case .keys, .search, .dateRange: return true
+        case .keys, .workingCorpus, .search, .dateRange: return true
         }
     }
 

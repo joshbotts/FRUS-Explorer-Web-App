@@ -345,7 +345,9 @@ export const copy = {
     title: 'Working Corpora',
     emptyTitle: 'No Working Corpora',
     emptyDetail: 'A working corpus is a fixed set of documents captured from a result set — use “Save as Working Corpus” on Search results.',
-    listFooter: 'A corpus is captured from a result set, in Search results, and kept on this server for you. There is nothing to create here.',
+    /** The list's footer: the web's first sentence, and since S34a the app's second (`browser.corpora.footer`). */
+    listFooter:
+      'A corpus is captured from a result set, in Search results, and kept on this server for you. Select corpora to build a new one from your existing captures; each seed corpus stays as it was.',
     untitled: 'Untitled Corpus',
     rowCount: (count: number) => `${count.toLocaleString('en-US')} ${count === 1 ? 'document' : 'documents'}`,
     capturedFrom: (query: string) => `captured from “${query}”`,
@@ -360,6 +362,36 @@ export const copy = {
     deleteTitle: 'Delete Working Corpus?',
     deleteMessage: 'The corpus is deleted. Its documents, and searches saved inside it, are not.',
     deleteConfirm: 'Delete',
+    /**
+     * A corpus made from others (S34a, L66 and L94), in the app's words (`WorkingCorpusActionCopy`, `ResultSelectionCopy`,
+     * the save's question in `SaveWorkingCorpusSheet` and its outcome, `WorkingCorpusCapture.outcome(savedName:)`): Select
+     * and its bar, the list's three actions with what each makes, which corpus a subtraction keeps, a corpus's own screen's
+     * choice of documents, and the question before the save, whose message the server writes. The Word Cloud's help says
+     * "this server" where the app's says "this device".
+     */
+    select: 'Select',
+    selectionDone: 'Done',
+    selected: (count: number) => `${count.toLocaleString('en-US')} selected`,
+    actions: 'Actions',
+    combine: 'Combine…',
+    combineHelp: 'A new corpus of every document the chosen corpora hold, each once',
+    inCommon: 'Documents in Common…',
+    inCommonHelp: 'A new corpus of the documents every chosen corpus holds',
+    subtract: 'Subtract…',
+    subtractHelp: 'Choose two: a new corpus of one’s documents that the other does not hold.',
+    subtractTitle: 'Subtract Which?',
+    subtractMessage: 'The new corpus holds the documents of the first that the second does not hold. Both seeds stay as they are.',
+    subtractChoice: (kept: string, removed: string) => `“${kept}” without “${removed}”`,
+    saveChosen: 'Save the Chosen as a Corpus…',
+    saveRest: 'Save the Rest as a Corpus…',
+    chooseVolume: 'Choose All',
+    unchooseVolume: 'Choose None',
+    deriveTitle: 'Save as Working Corpus?',
+    deriveName: 'Name',
+    saved: (name: string) => `Saved as the working corpus “${name}”`,
+    saveFailed: 'The working corpus could not be saved.',
+    wordCloud: 'Word Cloud',
+    wordCloudHelp: 'Open a word cloud of this corpus’s documents indexed on this server',
   },
   /**
    * Volume scopes (S17e), in the words of the Mac's filter's My Volume Scopes, Browse's My Scopes
@@ -2801,6 +2833,14 @@ export const copy = {
     collection: 'Collection',
     tag: 'Tag',
     savedSearch: 'Saved Search',
+    /**
+     * A working corpus as the cloud's scope (S34a, L65), the app's words: the group, and each corpus with how much of it
+     * is indexed, or that none is, when it cannot be chosen.
+     */
+    workingCorpus: 'Working Corpus',
+    workingCorpusItem: (name: string, indexed: number, total: number) =>
+      `${name} (${indexed.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} indexed)`,
+    workingCorpusNone: (name: string) => `${name} — none indexed yet`,
     customScopes: 'My Volume Scopes',
     bySubject: 'By Subject',
     subjectExperimental: 'Subjects — experimental',
