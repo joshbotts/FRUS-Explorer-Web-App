@@ -18,6 +18,9 @@ export const background: Rgba = [0.06, 0.07, 0.09, 1];
 /** A point's size, in the canvas's own pixels (`SemanticMapRenderer.pointSize`). */
 export const pointSize = 2;
 
+/** A small scope's marker, in CSS pixels, the app's points (`SemanticMapMarkers.diameter`, L81). */
+export const markerDiameter = 12;
+
 /** A colour as CSS gives it, alpha composited over the map's ground. */
 export function onGround(colour: Rgba): string {
   const channel = (index: 0 | 1 | 2) => Math.round(255 * (colour[index] * colour[3] + background[index] * (1 - colour[3])));
@@ -229,8 +232,9 @@ export function cameraFrom(answer: { x: number; y: number; halfExtent: number },
 
 /**
  * Semantic Analytics' address, the kit's `SemanticMapRequest` in an address's terms: the lens; the scope, as Archival
- * Analytics names one (the scope menu's, or a presidency); and the document a link reveals (`focusDocumentKey`) or the
- * region it focuses (`focusClusterID`), with the layout it was named in (`focusClusterDigest`).
+ * Analytics names one (the scope menu's, or a presidency), or since S34b one of the reader's own sets
+ * (`scopeRecord`), with the name it was chosen by; and the document a link reveals (`focusDocumentKey`) or the region it
+ * focuses (`focusClusterID`), with the layout it was named in (`focusClusterDigest`).
  */
 export interface SemanticSearch {
   lens?: string;
@@ -247,7 +251,15 @@ export interface SemanticSearch {
   /** Since S28e, a slice's two poles, the volumes it runs from and to (`axisNegativeVolumeID`, `axisPositiveVolumeID`). */
   from?: string;
   to?: string;
+  /**
+   * Since S34b, one of the reader's own sets as the scope, `<kind>:<id>`, as the request carries its record, never its
+   * documents (`scopeRecord`): a tag, a collection, a working corpus or a saved search.
+   */
+  scopeRecord?: string;
 }
+
+/** A set as an address names it: the kit's kind (`SemanticMapScopeRecord.Kind`) and the record's id. */
+const scopeRecordPattern = /^(tag|collection|workingCorpus|savedSearch):[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
 
 function text(value: unknown): string | undefined {
   const single = Array.isArray(value) ? value[0] : value;
@@ -273,6 +285,12 @@ export function validateSemanticSearch(raw: Record<string, unknown>): SemanticSe
   if (from !== undefined && to !== undefined) {
     search.from = from;
     search.to = to;
+  }
+  // A set is a scope of its own: the scope bar's and a presidency's fields beside it are dropped, its name kept.
+  const record = text(raw.scopeRecord);
+  if (record !== undefined && scopeRecordPattern.test(record)) {
+    search.scopeRecord = record;
+    for (const key of ['subseries', 'volume', 'topic', 'subtopic', 'volumes', 'administration'] as const) delete search[key];
   }
   return search;
 }

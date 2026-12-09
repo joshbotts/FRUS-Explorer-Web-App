@@ -3029,6 +3029,16 @@ export const copy = {
     // S28c: the lens picker, the administration menu, the map's caveat, the cards, the notice and the rail's tile.
     colorBy: 'Color by',
     administrationNone: (president: string) => `${president} — no mapped volumes`,
+    // S34b: the reader's own sets in the scope menu (L77), Your Research's lists, each a group named by its kind, as the
+    // app's submenus are; and what the line under the controls says while a saved search reads the set.
+    research: {
+      group: (kind: string) => `Your Research: ${kind}`,
+      tag: 'Tag',
+      collection: 'Collection',
+      workingCorpus: 'Working Corpus',
+      savedSearch: 'Saved Search',
+      searching: 'Running the saved search…',
+    },
     caveat: 'Layout preserves local similarity; distances between far regions are not meaningful.',
     region: {
       title: 'Region',
@@ -3052,6 +3062,8 @@ export const copy = {
       betweenRegions: 'Between regions',
       open: 'Open Document',
       notServed: 'This volume is not on this server.',
+      // S34b: the card's door to Browse (L79).
+      showInBrowse: 'Show Cluster in Browse',
     },
     notOnMap: {
       title: 'This document has no place on the map',

@@ -16,6 +16,10 @@
 // `sliceScaleOverlay`: the years up the side, the poles at the two ends and the undated volumes' row; and no names, as
 // the app hides them there. With Lasso on, a drag draws a lasso, closed as it is drawn and thinned at the app's four
 // points, whose path the page is given in the grid's own coordinates when the pointer lifts.
+//
+// Since S34b a small scope's documents are ringed, the markers the page is given drawn over the points at the app's
+// twelve points (L81); and every move of the view the reader makes is told to the page, which lets go of a frame it owed
+// a set they chose (L80), as the app's pan, zoom and Fit the Map take the frame's place.
 import { useQuery } from '@tanstack/react-query';
 import { type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
 import {
@@ -44,6 +48,7 @@ import {
   type ViewSize,
   viewPoint,
   wheelZoom,
+  markerDiameter,
   zoomed,
   zoomStep,
   zoomWords,
@@ -67,6 +72,13 @@ const clickSlop = 4;
 export interface MapFocus {
   readonly camera: MapCamera;
   readonly serial: number;
+}
+
+/** The view on screen as the map last drew it: its camera, its drawing buffer's height, and its height in CSS pixels. */
+export interface DrawnView {
+  readonly camera: MapCamera;
+  readonly pixelHeight: number;
+  readonly cssHeight: number;
 }
 
 /** A slice's scale, as the page has it from the server: the years and the gutter on its grid, and its poles. */
@@ -103,6 +115,8 @@ export function SemanticMap({
   lassoing = false,
   onLasso,
   viewRef,
+  markers,
+  onMove,
 }: {
   /** The server's answer: six bytes a point. */
   points: ArrayBuffer;
@@ -144,8 +158,12 @@ export function SemanticMap({
   lassoing?: boolean;
   /** A lasso drawn: its path in the grid's own coordinates, three points or more. */
   onLasso?: (path: [number, number][]) => void;
-  /** Where the page reads the view on screen, its camera and its drawing buffer's height, for the figure it exports. */
-  viewRef?: RefObject<{ camera: MapCamera; pixelHeight: number } | null>;
+  /** Where the page reads the view on screen, its camera and its heights, for the figure it exports. */
+  viewRef?: RefObject<DrawnView | null>;
+  /** A small scope's marked rows, as the scope's answer names them, or none. */
+  markers?: readonly number[];
+  /** The reader moved the view: a drag, a pinch, the wheel, a double click, a zoom or Fit the Map, by pointer or key. */
+  onMove?: () => void;
 }) {
   const helpId = useId();
   const prefix = useId();
@@ -160,6 +178,7 @@ export function SemanticMap({
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const drawnLens = useRef({ slots, palette });
   const drawnFlags = useRef(flags);
+  const drawnMarkers = useRef(markers);
   const [camera, setCamera] = useState<MapCamera>(() => fitCamera(gridExtent));
   const [viewSize, setViewSize] = useState<ViewSize>({ width: 0, height: 0 });
   const [status, setStatus] = useState(() => zoomWords(fitCamera(gridExtent), gridExtent, words.zoom));
@@ -187,14 +206,18 @@ export function SemanticMap({
     setLassoPath([]);
   }
 
-  // The view drawn now, once the drawing buffer has the frame's size: never at the canvas's first 300 by 150.
+  // The view drawn now, once the drawing buffer has the frame's size: never at the canvas's first 300 by 150. A marker is
+  // the app's twelve points in the buffer's pixels, however many of them a CSS pixel is (`pixelsPerPoint`).
   const drawNow = useEffectEvent(() => {
     const drawn = renderer.current;
     const view = frame.current;
     if (!drawn || !view || !sized.current) return;
-    drawn.draw(latest.current);
+    const pixelHeight = canvas.current?.height ?? 0;
+    const cssHeight = size.current.height;
+    const pixelsPerPoint = cssHeight > 0 ? pixelHeight / cssHeight : 1;
+    drawn.draw(latest.current, undefined, markerDiameter * pixelsPerPoint);
     view.dataset.view = viewKey(latest.current, gridExtent);
-    if (viewRef) viewRef.current = { camera: latest.current, pixelHeight: canvas.current?.height ?? 0 };
+    if (viewRef) viewRef.current = { camera: latest.current, pixelHeight, cssHeight };
   });
   // One frame for however many changes come before the next animation frame.
   const requestDraw = useEffectEvent(() => {
@@ -205,6 +228,7 @@ export function SemanticMap({
     });
   });
   const unavailable = useEffectEvent((reason: string) => onUnavailable(reason));
+  const moved = useEffectEvent(() => onMove?.());
 
   // The renderer, the points uploaded once, and the drawing buffer kept at the frame's size in the screen's own pixels.
   useEffect(() => {
@@ -217,6 +241,7 @@ export function SemanticMap({
         made.setPoints(points);
         made.setLens(drawnLens.current.slots, drawnLens.current.palette);
         made.setScope(drawnFlags.current);
+        made.setMarkers(drawnMarkers.current);
         renderer.current = made;
         return true;
       } catch (error) {
@@ -288,6 +313,12 @@ export function SemanticMap({
     renderer.current?.setScope(flags);
     requestDraw();
   }, [flags]);
+  // A small scope's markers, as rows of the points drawn, so that they follow their documents onto a slice.
+  useEffect(() => {
+    drawnMarkers.current = markers;
+    renderer.current?.setMarkers(markers);
+    requestDraw();
+  }, [markers]);
 
   // Each change of the view is drawn, and said once it settles; its names are asked for once it rests.
   useEffect(() => {
@@ -364,6 +395,7 @@ export function SemanticMap({
       const at = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
       const current = size.current;
       setCamera((previous) => zoomed(previous, factor, gridExtent, gridPoint(previous, current, at.x, at.y)));
+      moved();
     };
     view.addEventListener('wheel', wheel, { passive: false });
     return () => view.removeEventListener('wheel', wheel);
@@ -371,6 +403,7 @@ export function SemanticMap({
 
   function zoomBy(factor: number) {
     setCamera((previous) => zoomed(previous, factor, gridExtent));
+    onMove?.();
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -428,6 +461,7 @@ export function SemanticMap({
     }
     event.preventDefault();
     setCamera(next);
+    onMove?.();
   }
 
   /** Where the pointer is in the frame, in CSS pixels from its top left. */
@@ -484,7 +518,10 @@ export function SemanticMap({
       const dx = event.clientX - last.x;
       const dy = event.clientY - last.y;
       held.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      if (dx !== 0 || dy !== 0) setCamera((previous) => panned(previous, dx, dy, view, gridExtent));
+      if (dx !== 0 || dy !== 0) {
+        setCamera((previous) => panned(previous, dx, dy, view, gridExtent));
+        onMove?.();
+      }
       return;
     }
     // Two fingers: the zoom is the change in their distance, about the point between them.
@@ -498,6 +535,7 @@ export function SemanticMap({
     const bounds = event.currentTarget.getBoundingClientRect();
     const middle = { x: (event.clientX + other.x) / 2 - bounds.left, y: (event.clientY + other.y) / 2 - bounds.top };
     setCamera((previous) => zoomed(previous, after / before, gridExtent, gridPoint(previous, view, middle.x, middle.y)));
+    onMove?.();
   }
 
   function onPointerEnd(event: PointerEvent<HTMLDivElement>) {
@@ -534,6 +572,7 @@ export function SemanticMap({
     const at = within(event);
     const view = size.current;
     setCamera((previous) => zoomed(previous, doubleClickZoom, gridExtent, gridPoint(previous, view, at.x, at.y)));
+    onMove?.();
   }
 
   const markerAt = marker && viewSize.width > 0 ? viewPoint(camera, viewSize, marker) : undefined;
@@ -549,7 +588,13 @@ export function SemanticMap({
           <button type="button" onClick={() => zoomBy(1 / zoomStep)}>
             {words.zoomOut}
           </button>
-          <button type="button" onClick={() => setCamera(fitCamera(gridExtent))}>
+          <button
+            type="button"
+            onClick={() => {
+              setCamera(fitCamera(gridExtent));
+              onMove?.();
+            }}
+          >
             {words.zoomFit}
           </button>
         </div>
@@ -567,6 +612,7 @@ export function SemanticMap({
         data-layout={layoutKey}
         data-lassoing={lassoing ? 'true' : undefined}
         data-marker={marker ? `${marker[0]} ${marker[1]}` : undefined}
+        data-markers={markers && markers.length > 0 ? markers.length : undefined}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}

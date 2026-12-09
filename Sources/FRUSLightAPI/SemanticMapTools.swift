@@ -24,6 +24,10 @@
 //                                                     `provenance`), as the app's Export writes it
 //   GET  /api/v1/semantic/map/plate?…                 the figure's caption band and its names, laid out for its plate
 //                                                     (`provenance(…frame:)`, `FigureFrame`), for the PNG the browser draws
+//   GET  /api/v1/semantic/map/frame?…                 the camera that frames a scope's documents in the layout drawn
+//                                                     (`SemanticMapFraming.camera`, L80), or none, for the frame a reader's
+//                                                     set is owed when it is chosen (S34b)
+// Each takes a scope as the reading does, one of the reader's own sets among them (`SemanticMapSets.swift`).
 // A slice is the map laid out again, so whatever is drawn on it is asked of it: the lasso and a pick take its poles, and
 // scan its positions, as the app's scan the positions on screen. A slice whose volumes have no coverage year is laid out
 // too, every document in its gutter, as the kit lays it out since FRUS-Explorer#2030 (#1986).
@@ -55,6 +59,21 @@ public struct SemanticMapLassoAnswer: Codable, Equatable, Sendable, ResponseEnco
     public var capture: Capture?
     /// Whether a scope gated it: a scoped lasso that caught nothing says so.
     public var scoped: Bool
+}
+
+/// `GET /api/v1/semantic/map/frame`: the camera that frames a scope's documents (L80, FRUS-Explorer#2128).
+public struct SemanticMapFrameAnswer: Codable, Equatable, Sendable, ResponseEncodable {
+    /// A camera in the map's own coordinates: its centre and the half-extent of the shorter side.
+    public struct Camera: Codable, Equatable, Sendable {
+        public var x: Double
+        public var y: Double
+        public var halfExtent: Double
+    }
+
+    /// The kit's camera (`SemanticMapFraming.camera(positions:scopeFlags:wholeExtent:)`): every document of the scope in
+    /// view, no closer than a reveal and no wider than the whole layout; none for no scope, or for a scope none of whose
+    /// documents has a place in the layout drawn, and then the camera stays where it is.
+    public var camera: Camera?
 }
 
 /// `GET /api/v1/semantic/map/slice`: two poles' slice, or why they draw none.
@@ -293,13 +312,13 @@ actor SemanticMapTools {
 
     /// The point nearest a point of the slice's grid, under the scope: the map's pick, among the slice's positions, as
     /// the app's hit test scans the positions on screen; the point at its place on the slice.
-    func slicePick(_ query: FormQuery) async throws -> SemanticMapPickAnswer {
+    func slicePick(_ query: FormQuery, for reader: SemanticMapSets.Reader = .none) async throws -> SemanticMapPickAnswer {
         guard let slice = try await drawnSlice(query) else {
             throw APIProblem.invalidParameter("from", "a slice's pick names the slice's poles")
         }
         let target = SIMD2<Float>(Float(try SemanticMapReading.number(query, "x")), Float(try SemanticMapReading.number(query, "y")))
         let tolerance = Float(try SemanticMapReading.number(query, "tolerance", positive: true))
-        let mask = try await reading.mask(query)
+        let mask = try await reading.mask(query, for: reader)
         let plane = try await reading.plane()
         let positions = slice.layout.positions
         let hit = try await Blocking.run {
@@ -316,28 +335,49 @@ actor SemanticMapTools {
         return SemanticMapPickAnswer(point: try await reading.point(selection, plane: plane))
     }
 
+    // MARK: The frame
+
+    /// The camera that frames a scope's documents in the layout drawn, as the app's `payOwedScopeFrame` makes it: the
+    /// kit's (`SemanticMapFraming.camera`) over the slice's positions or the map's, with that layout's half-extent as its
+    /// widest (`layoutExtent`), or none.
+    func frame(_ query: FormQuery, for reader: SemanticMapSets.Reader = .none) async throws -> SemanticMapFrameAnswer {
+        let mask = try await reading.mask(query, for: reader)
+        let plane = try await reading.plane()
+        let slice = try await drawnSlice(query)
+        guard let flags = mask.mask?.flags else { return SemanticMapFrameAnswer(camera: nil) }
+        let positions = slice?.layout.positions ?? plane.positions
+        let whole = Float(slice == nil ? plane.map.vectors.gridExtent : SemanticAxis.sliceExtent)
+        let camera = try await Blocking.run {
+            SemanticMapFraming.camera(positions: positions, scopeFlags: flags, wholeExtent: whole)
+        }
+        return SemanticMapFrameAnswer(camera: camera.map {
+            .init(x: Double($0.centre.x), y: Double($0.centre.y), halfExtent: Double($0.halfExtent))
+        })
+    }
+
     // MARK: The lasso and the region
 
     /// What a lasso encloses, as the app's `finishLasso` resolves it: the rows inside the path, in the map's own
     /// coordinates, among the positions drawn and under the scope, at the capture's 7,500 with every one counted; then the
     /// kit's capture of them. A path of fewer than three points draws no card, as the app's lasso closes none.
-    func lasso(_ polygon: [SIMD2<Float>], query: FormQuery) async throws
-        -> (capture: SemanticMapPicking.LassoResult?, scope: ArchivalScope) {
-        let mask = try await reading.mask(query)
+    func lasso(_ polygon: [SIMD2<Float>], query: FormQuery, for reader: SemanticMapSets.Reader = .none) async throws
+        -> (capture: SemanticMapPicking.LassoResult?, scope: SemanticMapReading.Mask) {
+        let mask = try await reading.mask(query, for: reader)
         let plane = try await reading.plane()
         let positions = try await positions(query, plane: plane)
-        guard polygon.count >= 3 else { return (nil, mask.scope) }
+        guard polygon.count >= 3 else { return (nil, mask) }
         let capture = try await Blocking.run { () -> SemanticMapPicking.LassoResult? in
             let found = SemanticMapPicking.rows(insideGrid: polygon, positions: positions,
                                                 limit: SemanticMapPicking.corpusCaptureLimit, scopeMask: mask.mask?.flags)
             return SemanticMapCapture.lasso(rows: found.rows, total: found.total, isScoped: mask.mask != nil,
                                             map: plane.map.vectors, index: plane.index, clusters: plane.clusters)
         }
-        return (capture, mask.scope)
+        return (capture, mask)
     }
 
-    func lassoAnswer(_ polygon: [SIMD2<Float>], query: FormQuery) async throws -> SemanticMapLassoAnswer {
-        let (capture, scope) = try await lasso(polygon, query: query)
+    func lassoAnswer(_ polygon: [SIMD2<Float>], query: FormQuery, for reader: SemanticMapSets.Reader = .none) async throws
+        -> SemanticMapLassoAnswer {
+        let (capture, scope) = try await lasso(polygon, query: query, for: reader)
         let served = try await provider.servedIfReady()
         defer { withExtendedLifetime(served) {} }
         return SemanticMapLassoAnswer(
@@ -347,12 +387,12 @@ actor SemanticMapTools {
                           CorpusCoverage(WorkingCorpusResolver(indexedVolumeIds: $0.indexedVolumeIds).resolve(documentKeys: capture.documentKeys))
                       })
             },
-            scoped: scope.volumeIds != nil)
+            scoped: scope.mask != nil)
     }
 
     /// A region's capture under the scope, as the app's card saves it (`regionCapture()`).
-    func region(_ id: Int, layout: String?, query: FormQuery) async throws
-        -> (capture: SemanticMapPicking.LassoResult, scope: ArchivalScope) {
+    func region(_ id: Int, layout: String?, query: FormQuery, for reader: SemanticMapSets.Reader = .none) async throws
+        -> (capture: SemanticMapPicking.LassoResult, scope: SemanticMapReading.Mask) {
         let plane = try await reading.plane()
         if let layout, layout != plane.map.index.layoutIdentity {
             throw APIProblem(.conflict, code: "LAYOUT_CHANGED",
@@ -361,17 +401,17 @@ actor SemanticMapTools {
         guard let cluster = plane.clusters.first(where: { $0.id == id }) else {
             throw APIProblem(.notFound, code: "REGION_NOT_FOUND", detail: "The map has no region \(id).")
         }
-        let mask = try await reading.mask(query)
+        let mask = try await reading.mask(query, for: reader)
         let capture = try await Blocking.run {
             SemanticMapCapture.region(cluster, map: plane.map.vectors, index: plane.index, scopeMask: mask.mask?.flags)
         }
-        return (capture, mask.scope)
+        return (capture, mask)
     }
 
     /// A capture saved as the app's `saveWorkingCorpus` saves it: named by its regions at `time` in `timeZone`
     /// (`corpusName`, `stamp`), with no query, described by its scope (`sourceDescription(scopeLabel:)`), for the served
     /// index as it is now. One that holds nothing is refused, as the app's card offers no Save for it.
-    func corpus(_ capture: SemanticMapPicking.LassoResult?, scope: ArchivalScope, at time: Date, in timeZone: TimeZone)
+    func corpus(_ capture: SemanticMapPicking.LassoResult?, scope: SemanticMapReading.Mask, at time: Date, in timeZone: TimeZone)
         async throws -> (corpus: WorkingCorpusExport, served: ServedIndex?) {
         guard let capture, !capture.documentKeys.isEmpty else {
             throw APIProblem(.badRequest, code: "NOTHING_TO_CAPTURE", detail: "The selection holds no documents to save as a working corpus.")
@@ -383,7 +423,7 @@ actor SemanticMapTools {
         // No query produced the set, and none could make it again, so it records none (`sourceQuery: nil`).
         let corpus = WorkingCorpusExport(
             id: UUID(), name: name, documentKeys: capture.documentKeys, capturedAt: time, sourceQuery: nil,
-            sourceDescription: SemanticMapCapture.sourceDescription(scopeLabel: scope.volumeIds == nil ? nil : scope.label),
+            sourceDescription: SemanticMapCapture.sourceDescription(scopeLabel: scope.mask == nil ? nil : scope.label),
             indexedVolumeCountAtCapture: served?.indexedVolumeIds.count ?? 0,
             wasTruncatedAtCapture: capture.isTruncated, totalMatchCountAtCapture: capture.total,
             createdAt: time, lastModified: time)
@@ -455,25 +495,30 @@ actor SemanticMapTools {
 
     /// The regions' table under the scope and its method block, as the app's `exportRegionsCSV` writes them: the regions
     /// the map names in the scope, with their in-scope counts (`labelledClusters`), and the statement over the volumes
-    /// the server serves.
-    func regions(_ query: FormQuery, lens: SemanticMapLens) async throws -> (table: ChartInspectorData, provenance: AnalyticsProvenance) {
-        let mask = try await reading.mask(query)
+    /// the server serves, which ends with a set's own line where the scope is one (L77).
+    func regions(_ query: FormQuery, lens: SemanticMapLens, for reader: SemanticMapSets.Reader = .none) async throws
+        -> (table: ChartInspectorData, provenance: AnalyticsProvenance) {
+        let mask = try await reading.mask(query, for: reader)
         let plane = try await reading.plane()
         let served = await reading.served()
         let table = SemanticMapExport.regionsTable(clusters: SemanticMapLabelLayout.labelledClusters(plane.clusters, scope: mask.mask))
         let provenance = SemanticMapExport.provenance(
-            index: plane.map.index, scopeLabel: mask.mask == nil ? nil : mask.scope.label,
-            scopedDocumentCount: mask.mask?.documentCount, lens: lens, indexedVolumeCount: served.count)
+            index: plane.map.index, scopeLabel: mask.mask == nil ? nil : mask.label,
+            scopedDocumentCount: mask.mask?.documentCount, lens: lens, indexedVolumeCount: served.count,
+            // L77: a set's scope says in the file what its caption says on screen.
+            scopeDescription: mask.exportSentence)
         return (table, provenance)
     }
 
     /// The figure's caption band and names, as the app's `exportMapFigure` makes them: the plate's rectangle, the names
     /// laid out for it from the camera on screen, none on a slice, and the method block with the figure's title, the
-    /// slice's sentence and the frame (`FigureFrame`). The kit's short plate is left off (FRUS-Explorer#2191): it points
-    /// the reader to the method in the image's metadata, which the web's figure does not write until S37a, so the band
-    /// keeps the method block.
-    func figure(_ query: FormQuery, lens: SemanticMapLens, camera: SemanticMapCamera, timeZone: TimeZone) async throws -> SemanticMapFigure {
-        let mask = try await reading.mask(query)
+    /// slice's sentence, the frame (`FigureFrame`), a set's own line (L77) and the sentence that a small scope's
+    /// documents are drawn as markers (L81). The kit's short plate is left off (FRUS-Explorer#2191): it points the reader
+    /// to the method in the image's metadata, which the web's figure does not write until S37a, so the band keeps the
+    /// method block, and the plate's own sentence of the markers goes with it.
+    func figure(_ query: FormQuery, lens: SemanticMapLens, camera: SemanticMapCamera, timeZone: TimeZone,
+                for reader: SemanticMapSets.Reader = .none) async throws -> SemanticMapFigure {
+        let mask = try await reading.mask(query, for: reader)
         let plane = try await reading.plane()
         let slice = try await drawnSlice(query)
         let served = await reading.served()
@@ -484,11 +529,18 @@ actor SemanticMapTools {
             : []
         let now = Date()
         var provenance = SemanticMapExport.provenance(
-            index: plane.map.index, scopeLabel: mask.mask == nil ? nil : mask.scope.label,
+            index: plane.map.index, scopeLabel: mask.mask == nil ? nil : mask.label,
             scopedDocumentCount: mask.mask?.documentCount, lens: lens, indexedVolumeCount: served.count,
             figureTitle: Self.figureTitle,
             sliceDescription: slice.map { String(format: Self.sliceDescription, $0.from, $0.to) },
-            frame: SemanticMapExport.FigureFrame(camera: camera, size: size, labelledRegionCount: labels.count))
+            frame: SemanticMapExport.FigureFrame(camera: camera, size: size, labelledRegionCount: labels.count),
+            scopeDescription: mask.exportSentence)
+        // L81: a small scope's markers are drawn larger than the map's points, and the figure says so. The browser draws
+        // the rows the scope's answer gave it, the kit's rule over the same mask, so the count is the figure's.
+        let marked = SemanticMapMarkers.rows(scopeFlags: mask.mask?.flags ?? []).count
+        if let markers = SemanticMapMarkers.figureCaveat(markedDocumentCount: marked, locale: SearchItem.locale) {
+            provenance.extraCaveats.append(markers)
+        }
         provenance.plate = nil
         return SemanticMapFigure(
             plate: AnalyticsPlate(provenance, host: CorpusAnalyticsRoutes.host(timeZone: timeZone), date: now),
@@ -510,7 +562,8 @@ actor SemanticMapTools {
 // MARK: - The routes
 
 enum SemanticMapToolsRoutes {
-    static let scopeParameters = ArchivalAnalyticsRoutes.scopeParameters
+    /// A scope as the reading takes one (`SemanticMapReadingRoutes.scopeParameters`), one of the reader's sets among them.
+    static let scopeParameters = SemanticMapReadingRoutes.scopeParameters
     static let sliceParameters: Set<String> = ["from", "to"]
     /// The most points a lasso's path may hold: a stroke thinned at the app's four points, twice around a wide window.
     static let polygonLimit = 2_000
@@ -533,15 +586,21 @@ enum SemanticMapToolsRoutes {
         let timeZone: String?
     }
 
-    /// The tools over the map's reading, and the two saves where the server keeps user data.
+    /// The tools over the map's reading, and the two saves where the server keeps user data; a scope that is one of the
+    /// reader's sets is read for the user a request acts for (`users`).
     static func add(to router: Router<APIRequestContext>, reading: SemanticMapReading, vectors: SemanticVectors,
-                    provider: ServedIndexProvider, resources: ServerResources, userData: UserDataServices?) {
+                    provider: ServedIndexProvider, resources: ServerResources, userData: UserDataServices?,
+                    users: SearchUsers) {
         let tools = SemanticMapTools(reading: reading, vectors: vectors, provider: provider, resources: resources)
-        router.post("/api/v1/semantic/map/lasso") { request, _ -> SemanticMapLassoAnswer in
+        /// Whom a request reads a set it names for, or no one for one that names none.
+        @Sendable func reader(_ request: Request, _ context: APIRequestContext, _ query: FormQuery) async throws -> SemanticMapSets.Reader {
+            try await SemanticMapSets.reader(for: request, context: context, users: users, naming: query)
+        }
+        router.post("/api/v1/semantic/map/lasso") { request, context -> SemanticMapLassoAnswer in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(scopeParameters.union(sliceParameters))
             let body = try await JSONBody.decode(Lasso.self, from: request, fields: ["polygon"], limit: bodyLimit)
-            return try await tools.lassoAnswer(try polygon(body.polygon), query: query)
+            return try await tools.lassoAnswer(try polygon(body.polygon), query: query, for: try await reader(request, context, query))
         }
         router.get("/api/v1/semantic/map/slice") { request, _ -> SemanticMapSliceAnswer in
             let query = try FormQuery(request.uri.query)
@@ -558,10 +617,15 @@ enum SemanticMapToolsRoutes {
             }
             return SemanticMapRoutes.answer(request, slice.points.body, tag: slice.points.tag, type: "application/octet-stream")
         }
-        router.get("/api/v1/semantic/map/slice/pick") { request, _ -> SemanticMapPickAnswer in
+        router.get("/api/v1/semantic/map/slice/pick") { request, context -> SemanticMapPickAnswer in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(scopeParameters.union(sliceParameters).union(["x", "y", "tolerance"]))
-            return try await tools.slicePick(query)
+            return try await tools.slicePick(query, for: try await reader(request, context, query))
+        }
+        router.get("/api/v1/semantic/map/frame") { request, context -> SemanticMapFrameAnswer in
+            let query = try FormQuery(request.uri.query)
+            try query.refuseUnknown(scopeParameters.union(sliceParameters))
+            return try await tools.frame(query, for: try await reader(request, context, query))
         }
         router.get("/api/v1/semantic/map/nearest") { request, _ -> SemanticMapNearestAnswer in
             let query = try FormQuery(request.uri.query)
@@ -571,22 +635,24 @@ enum SemanticMapToolsRoutes {
             }
             return try await tools.nearest(key)
         }
-        router.get("/api/v1/semantic/map/export") { request, _ -> Response in
+        router.get("/api/v1/semantic/map/export") { request, context -> Response in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(scopeParameters.union(["lens", "timeZone"]))
             let timeZone = try AnalyticsFigures.timeZone(query)
-            let (table, provenance) = try await tools.regions(query, lens: try await tools.lens(query))
+            let (table, provenance) = try await tools.regions(query, lens: try await tools.lens(query),
+                                                              for: try await reader(request, context, query))
             let csv = table.provenancedCSV(provenance, for: CorpusAnalyticsRoutes.host(timeZone: timeZone))
             return AnalyticsFigures.csv(csv, name: CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: provenance.exportDate))
         }
-        router.get("/api/v1/semantic/map/plate") { request, _ -> SemanticMapFigure in
+        router.get("/api/v1/semantic/map/plate") { request, context -> SemanticMapFigure in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(scopeParameters.union(sliceParameters).union(["lens", "x", "y", "halfExtent", "timeZone"]))
             let timeZone = try AnalyticsFigures.timeZone(query)
             let camera = SemanticMapCamera(
                 centre: SIMD2<Float>(Float(try SemanticMapReading.number(query, "x")), Float(try SemanticMapReading.number(query, "y"))),
                 halfExtent: Float(try SemanticMapReading.number(query, "halfExtent", positive: true)))
-            return try await tools.figure(query, lens: try await tools.lens(query), camera: camera, timeZone: timeZone)
+            return try await tools.figure(query, lens: try await tools.lens(query), camera: camera, timeZone: timeZone,
+                                          for: try await reader(request, context, query))
         }
 
         guard let services = userData else { return }
@@ -597,7 +663,8 @@ enum SemanticMapToolsRoutes {
             let user = try context.requireUser()
             let body = try await JSONBody.decode(LassoSave.self, from: request, fields: ["polygon", "timeZone"], limit: bodyLimit)
             let timeZone = try CollectionExportRoutes.zone(body.timeZone, field: "timeZone")
-            let (capture, scope) = try await tools.lasso(try polygon(body.polygon), query: query)
+            let (capture, scope) = try await tools.lasso(try polygon(body.polygon), query: query,
+                                                         for: SemanticMapSets.Reader(user: user.id, services: services))
             let (corpus, served) = try await tools.corpus(capture, scope: scope, at: UserStoreDate.rounded(services.now()), in: timeZone)
             return try await saved(corpus, served: served, for: user, services: services, context: context)
         }
@@ -607,7 +674,8 @@ enum SemanticMapToolsRoutes {
             let user = try context.requireUser()
             let body = try await JSONBody.decode(RegionSave.self, from: request, fields: ["region", "layout", "timeZone"])
             let timeZone = try CollectionExportRoutes.zone(body.timeZone, field: "timeZone")
-            let (capture, scope) = try await tools.region(body.region, layout: body.layout, query: query)
+            let (capture, scope) = try await tools.region(body.region, layout: body.layout, query: query,
+                                                          for: SemanticMapSets.Reader(user: user.id, services: services))
             let (corpus, served) = try await tools.corpus(capture, scope: scope, at: UserStoreDate.rounded(services.now()), in: timeZone)
             return try await saved(corpus, served: served, for: user, services: services, context: context)
         }

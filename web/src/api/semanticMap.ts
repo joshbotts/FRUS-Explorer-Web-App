@@ -103,17 +103,22 @@ export interface SemanticMapListedRegion {
 }
 
 export interface SemanticMapScope {
+  /** The scope's name: for one of the reader's sets, its name now, or the name it was chosen by once its record has gone. */
   label?: string;
   volumeIds?: string[];
   documentCount: number;
   volumeCount: number;
   mappedVolumes: number;
-  /** The kit's sentence, under a scope alone. */
+  /** The kit's sentence, under a scope alone: for a set, the set's line, or that its record has gone. */
   summary?: string;
   /** Documents in the scope by region id, under a scope alone. */
   regionCounts?: Record<string, number>;
   /** The regions the names may name, largest first. */
   regions: SemanticMapListedRegion[];
+  /** Since S34b, the set the scope is, `<kind>:<id>`, under one of the reader's own sets. */
+  scopeRecord?: string;
+  /** Since S34b, the rows a small scope's documents are ringed on, in row order (`SemanticMapMarkers.rows`), under a scope alone. */
+  markers?: number[];
 }
 
 /** One region's name for a view, at its middle in the view's CSS pixels (`GET /api/v1/semantic/map/labels`). */
@@ -168,16 +173,59 @@ export interface SemanticMapRegionCard {
   documents: { volumeId: string; documentId: string; headline: string; title?: string; served: boolean }[];
 }
 
-/** The scope a map is read under: the analytics scope menu's, or a presidency's, as Archival Analytics names them. */
-export type SemanticMapScopeAsk = ArchivalScope | undefined;
+/** One of the reader's own sets as the map's scope (L77): its record, `<kind>:<id>`, and the name it was chosen by. */
+export interface SemanticMapSetScope {
+  kind: 'set';
+  record: string;
+  label?: string;
+}
 
-/** A scope's parameters, as Archival Analytics sends them. */
+/**
+ * The scope a map is read under: the analytics scope menu's, or a presidency's, as Archival Analytics names them; or
+ * since S34b one of the reader's own sets.
+ */
+export type SemanticMapScopeAsk = ArchivalScope | SemanticMapSetScope | undefined;
+
+/** A scope's parameters, as Archival Analytics sends them, or a set's record with the name it was chosen by. */
 export function scopeParams(scope: SemanticMapScopeAsk): URLSearchParams {
   const params = new URLSearchParams();
   if (scope?.kind === 'administration') params.set('administration', scope.id);
-  else appendScope(params, scope);
+  else if (scope?.kind === 'set') {
+    params.set('scopeRecord', scope.record);
+    if (scope.label) params.set('scopeLabel', scope.label);
+  } else appendScope(params, scope);
   return params;
 }
+
+/**
+ * How long a scope's answers are kept: a set's documents change as the reader works, so its answers are asked again
+ * whenever a page shows them, as the app reads a set when it is chosen; a scope of volumes changes only with the series.
+ */
+function keptFor(scope: SemanticMapScopeAsk): number {
+  return scope?.kind === 'set' ? 0 : Infinity;
+}
+
+/** One of the reader's sets as the Your Research menu lists it (`GET /api/v1/semantic/map/sets`). */
+export interface SemanticMapSetItem {
+  id: string;
+  name: string;
+}
+
+/** The reader's sets by kind, each list in the app's menu's order. */
+export interface SemanticMapSets {
+  tags: SemanticMapSetItem[];
+  collections: SemanticMapSetItem[];
+  workingCorpora: SemanticMapSetItem[];
+  savedSearches: SemanticMapSetItem[];
+}
+
+export const semanticMapSetsQuery = queryOptions({
+  queryKey: ['semanticMap', 'sets'],
+  queryFn: ({ signal }) => getJSON<SemanticMapSets>('/api/v1/semantic/map/sets', undefined, signal),
+  // The reader's sets change wherever they work, so the menu is asked again whenever the map is opened.
+  staleTime: 0,
+  retry: false,
+});
 
 async function bytes(path: string, params: URLSearchParams, signal?: AbortSignal): Promise<Uint8Array> {
   const query = params.toString();
@@ -214,7 +262,7 @@ export function semanticMapScopeQuery(scope: SemanticMapScopeAsk) {
   return queryOptions({
     queryKey: ['semanticMap', 'scope', params.toString()],
     queryFn: ({ signal }) => getJSON<SemanticMapScope>('/api/v1/semantic/map/scope', params, signal),
-    staleTime: Infinity,
+    staleTime: keptFor(scope),
     retry: false,
     placeholderData: keepPreviousData,
   });
@@ -226,7 +274,7 @@ export function semanticMapFlagsQuery(scope: SemanticMapScopeAsk, key: string) {
   return queryOptions({
     queryKey: ['semanticMap', 'flags', params.toString()],
     queryFn: async ({ signal }) => ({ key, flags: await bytes('/api/v1/semantic/map/scope/flags', params, signal) }),
-    staleTime: Infinity,
+    staleTime: keptFor(scope),
     gcTime: 5 * 60_000,
     structuralSharing: false,
     retry: false,
@@ -258,7 +306,7 @@ export function semanticMapLabelsQuery(view: SemanticMapView, scope: SemanticMap
       view,
       labels: (await getJSON<{ labels: SemanticMapLabel[] }>('/api/v1/semantic/map/labels', params, signal)).labels,
     }),
-    staleTime: Infinity,
+    staleTime: keptFor(scope),
     gcTime: 60_000,
     retry: false,
     // The last view's names are drawn, carried with the map, until the view at rest has its own.
@@ -319,7 +367,7 @@ export function semanticMapRegionPages(region: number, layout: string, scope: Se
       const next = last.offset + last.documents.length;
       return last.documents.length > 0 && next < last.kept ? next : undefined;
     },
-    staleTime: Infinity,
+    staleTime: keptFor(scope),
     retry: false,
   });
 }
@@ -392,6 +440,16 @@ export function semanticMapSlicePointsQuery(poles: SemanticMapPoles) {
   });
 }
 
+/** `GET /api/v1/semantic/map/frame`: the camera that frames a scope's documents in the layout drawn (L80), or none. */
+export interface SemanticMapFrame {
+  camera?: SemanticMapCameraAnswer;
+}
+
+/** The kit's frame of the scope's documents (`SemanticMapFraming`), on the slice drawn or the map's own plane. */
+export function semanticMapFrame(scope: SemanticMapScopeAsk, poles: SemanticMapPoles | undefined, signal?: AbortSignal): Promise<SemanticMapFrame> {
+  return getJSON<SemanticMapFrame>('/api/v1/semantic/map/frame', sliceParams(poles, scopeParams(scope)), signal);
+}
+
 /** The point nearest a point of a slice's grid, among the slice's points, under the scope; or none. */
 export async function semanticMapSlicePick(x: number, y: number, tolerance: number, scope: SemanticMapScopeAsk, poles: SemanticMapPoles): Promise<SemanticMapPoint | undefined> {
   const params = sliceParams(poles, scopeParams(scope));
@@ -452,6 +510,12 @@ function timeZone(): string | undefined {
   }
 }
 
+/** After a save, the lists that name the reader's corpora: their own, and the map's Your Research. */
+function corporaChanged(client: QueryClient) {
+  void client.invalidateQueries({ queryKey: ['workingCorpora'] });
+  void client.invalidateQueries({ queryKey: ['semanticMap', 'sets'] });
+}
+
 /** A lasso saved as a working corpus, as the app's card saves it. */
 export async function saveLassoCorpus(client: QueryClient, path: LassoPath, scope: SemanticMapScopeAsk, poles: SemanticMapPoles | undefined): Promise<WorkingCorpus> {
   const query = lassoParams(scope, poles);
@@ -459,7 +523,7 @@ export async function saveLassoCorpus(client: QueryClient, path: LassoPath, scop
     polygon: lassoBody(path),
     timeZone: timeZone(),
   }))!;
-  void client.invalidateQueries({ queryKey: ['workingCorpora'] });
+  corporaChanged(client);
   return saved;
 }
 
@@ -471,7 +535,7 @@ export async function saveRegionCorpus(client: QueryClient, region: number, layo
     layout,
     timeZone: timeZone(),
   }))!;
-  void client.invalidateQueries({ queryKey: ['workingCorpora'] });
+  corporaChanged(client);
   return saved;
 }
 

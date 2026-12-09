@@ -207,14 +207,16 @@ actor SemanticMapFiles {
 
 enum SemanticMapRoutes {
     /// The map's points and regions, and since S28c its reading (`SemanticMapReading.swift`) over the same files, the
-    /// catalogue, the bundled source-provenance aggregate and the served index's volumes; the reading is returned, for
-    /// Browse's clusters (PLAN's S28d), which read the map through it.
+    /// catalogue, the bundled source-provenance aggregate and the served index's volumes; since S34b with the reader's
+    /// own sets as scopes, and the menu that lists them (`SemanticMapSets.swift`). The reading is returned, for Browse's
+    /// clusters (PLAN's S28d), which read the map through it.
     @discardableResult
     static func add(to router: Router<APIRequestContext>, map files: SemanticMapFiles, provider: ServedIndexProvider,
-                    resources: ServerResources) -> SemanticMapReading {
+                    resources: ServerResources, users: SearchUsers) -> SemanticMapReading {
         add(to: router, map: files)
         let reading = SemanticMapReading(files: files, provider: provider, resources: resources)
-        SemanticMapReadingRoutes.add(to: router, reading: reading)
+        SemanticMapReadingRoutes.add(to: router, reading: reading, users: users)
+        SemanticMapSetsRoutes.add(to: router, users: users)
         return reading
     }
 

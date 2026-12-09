@@ -6,8 +6,11 @@
 // card, the kit's rows from the server, whose documents each show their point. Since S28e, the map's tools: the axis's
 // two poles from points' cards, the slice in the address and Back to the map, a refusal in the app's words; a region's
 // save; a point's nearest in language; a lasso's card and its save; and the regions' CSV. Since S32a, the axis's card
-// says a slice's scale, a slice no volume's year can place among them (FRUS-Explorer#1986). jsdom has no WebGL, so the
-// canvas is the browser suite's: here the renderer stands in, drawing nothing.
+// says a slice's scale, a slice no volume's year can place among them (FRUS-Explorer#1986). Since S34b, the reader's own
+// sets in the scope menu under Your Research, a set chosen in the address by its record and name and framed, a small
+// scope's markers, the line for a record that has gone and for a saved search still running, and a point's card's way to
+// its region in Browse. jsdom has no WebGL, so the canvas is the browser suite's: here the renderer stands in, drawing
+// nothing.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -33,6 +36,7 @@ vi.mock('./semanticMapRenderer', () => ({
     setPoints() {}
     setLens() {}
     setScope() {}
+    setMarkers() {}
     draw() {}
     dispose() {}
     release() {}
@@ -714,6 +718,118 @@ describe('the map’s tools (S28e)', () => {
     expect(asked?.searchParams.get('volume')).toBe('frus1961-63v06');
     expect(asked?.searchParams.get('lens')).toBe('era');
     expect(asked?.searchParams.get('timeZone')).toBeTruthy();
+  });
+});
+
+describe('the reader’s own sets (S34b)', () => {
+  const me = { userId: 'owner', displayName: 'Owner', auth: 'none', roles: ['reader', 'curator', 'admin'], userData: true, csrfToken: 't' };
+  const tag = '6F9619FF-8B86-D011-B42D-00C04FC964FF';
+  const collection = '0E984725-C51C-4BF4-9960-E1C80E27ABA0';
+  const corpus = 'A3BB189E-8BF9-3888-9912-ACE4E6543002';
+  const search = '7C9E6679-7425-40DE-944B-E07FC1F90AE7';
+  const sets = {
+    tags: [{ id: tag, name: 'Berlin' }],
+    collections: [{ id: collection, name: 'Crisis Reading' }],
+    workingCorpora: [{ id: corpus, name: 'Lassoed — Dec 8, 2026 at 9:41 AM' }],
+    savedSearches: [{ id: search, name: 'Untitled' }],
+  };
+
+  it('lists the reader’s sets under Your Research, in its order, and scopes the map to one by its record and name', async () => {
+    drawing();
+    const server = serve({
+      '/api/v1/me': me,
+      '/api/v1/semantic/map/sets': sets,
+      '/api/v1/semantic/map/scope': (url: URL) =>
+        url.searchParams.get('scopeRecord') === `tag:${tag}`
+          ? { ...whole, label: 'Berlin', documentCount: 2, volumeCount: 1, summary: 'In scope: the tag’s 2 documents on the map, in 1 volume.', scopeRecord: `tag:${tag}`, markers: [4, 7] }
+          : whole,
+      '/api/v1/semantic/map/frame': { camera: { x: 120, y: 210, halfExtent: 900 } },
+    });
+    const { router } = renderAt('/analytics/semantic');
+    const scope = await screen.findByRole('combobox', { name: 'Analysis scope' });
+    await waitFor(() => expect(scope.querySelectorAll('optgroup[label^="Your Research"]')).toHaveLength(4));
+    const groups = [...scope.querySelectorAll('optgroup')].map((group) => group.label).filter((label) => label.startsWith('Your Research'));
+    expect(groups).toEqual(['Your Research: Tag', 'Your Research: Collection', 'Your Research: Working Corpus', 'Your Research: Saved Search']);
+    fireEvent.change(scope, { target: { value: `set:tag:${tag}` } });
+    await waitFor(() => expect(router.state.location.search).toEqual({ scopeRecord: `tag:${tag}`, scopeLabel: 'Berlin' }));
+    const line = await screen.findByText('In scope: the tag’s 2 documents on the map, in 1 volume.');
+    expect(line.className).toBe('semantic-scope-summary');
+    expect((scope as HTMLSelectElement).value).toBe(`set:tag:${tag}`);
+    // Its small scope's documents ringed, and its frame asked for on the map's own plane.
+    await waitFor(() => expect(document.querySelector('.semantic-map-frame')?.getAttribute('data-markers')).toBe('2'));
+    await waitFor(() => {
+      const framed = server.mock.calls.map(([url]) => new URL(url, 'http://localhost')).find((url) => url.pathname === '/api/v1/semantic/map/frame');
+      expect(framed?.searchParams.get('scopeRecord')).toBe(`tag:${tag}`);
+      expect(framed?.searchParams.get('scopeLabel')).toBe('Berlin');
+    });
+    // A scope of volumes leaves the set.
+    fireEvent.change(scope, { target: { value: 'administration:nixon' } });
+    await waitFor(() => expect(router.state.location.search).toEqual({ administration: 'nixon' }));
+  });
+
+  it('reads a set whose record has gone as gone, under the name its address carried', async () => {
+    drawing();
+    serve({
+      '/api/v1/me': me,
+      '/api/v1/semantic/map/sets': { tags: [], collections: [], workingCorpora: [], savedSearches: [] },
+      '/api/v1/semantic/map/scope': {
+        ...whole, label: 'Old Tag', documentCount: 0, volumeCount: 0, regions: [], scopeRecord: `tag:${tag}`, markers: [],
+        summary: 'This tag has been deleted, here or on another device, so nothing is in scope.',
+      },
+      '/api/v1/semantic/map/frame': {},
+    });
+    renderAt(`/analytics/semantic?scopeRecord=tag%3A${tag}&scopeLabel=Old%20Tag`);
+    const line = await screen.findByText('This tag has been deleted, here or on another device, so nothing is in scope.');
+    expect(line.className).toBe('semantic-scope-summary is-empty');
+    const scope = screen.getByRole('combobox', { name: 'Analysis scope' }) as HTMLSelectElement;
+    expect(scope.value).toBe(`set:tag:${tag}`);
+    expect(scope.selectedOptions[0]?.textContent).toBe('Old Tag');
+    expect(scope.querySelectorAll('optgroup[label^="Your Research"]')).toHaveLength(0);
+  });
+
+  it('says a saved search is running until its set is read, and never the last scope’s line meanwhile', async () => {
+    drawing();
+    let answer: (value: SemanticMapScope) => void = () => undefined;
+    serve({
+      '/api/v1/me': me,
+      '/api/v1/semantic/map/sets': sets,
+      '/api/v1/semantic/map/scope': (url: URL) =>
+        url.searchParams.get('scopeRecord') === `savedSearch:${search}`
+          ? new Promise<SemanticMapScope>((resolve) => {
+              answer = resolve;
+            })
+          : { ...whole, label: 'Foreign Relations, 1961–1963, Volume VI', volumeIds: ['frus1961-63v06'], documentCount: 3, volumeCount: 1, summary: 'In scope: 3 mapped documents — whole volumes, 1 of 553.' },
+    });
+    renderAt('/analytics/semantic?volume=frus1961-63v06');
+    expect(await screen.findByText('In scope: 3 mapped documents — whole volumes, 1 of 553.')).toBeTruthy();
+    const scope = screen.getByRole('combobox', { name: 'Analysis scope' });
+    await waitFor(() => expect(scope.querySelectorAll('optgroup[label="Your Research: Saved Search"]')).toHaveLength(1));
+    fireEvent.change(scope, { target: { value: `set:savedSearch:${search}` } });
+    expect(await screen.findByText('Running the saved search…')).toBeTruthy();
+    expect(screen.queryByText('In scope: 3 mapped documents — whole volumes, 1 of 553.')).toBeNull();
+    answer({ ...whole, label: 'Untitled', documentCount: 0, volumeCount: 0, regions: [], scopeRecord: `savedSearch:${search}`, summary: 'The search ran over the 3 volumes indexed on this server. No mapped documents in this scope.' });
+    expect(await screen.findByText('The search ran over the 3 volumes indexed on this server. No mapped documents in this scope.')).toBeTruthy();
+    expect(screen.queryByText('Running the saved search…')).toBeNull();
+  });
+
+  it('opens a point’s region in Browse from its card, under the layout its id was minted in, and offers none between regions', async () => {
+    drawing();
+    const between: SemanticMapPoint = { ...point, regionId: undefined, regionName: undefined };
+    serve({
+      '/api/v1/semantic/map/request': (url: URL) => ({
+        lens: 'cluster',
+        reveal: { key: url.searchParams.get('document'), revealed: true, point: url.searchParams.get('document') === 'frus1961-63v06/d1' ? point : between, camera: { x: 120, y: 210, halfExtent: 900 }, volumeTitle: 'x' },
+      }),
+    });
+    renderAt('/analytics/semantic?document=frus1961-63v06%2Fd1');
+    const card = await screen.findByRole('region', { name: point.headline });
+    const browse = within(card).getByRole('link', { name: 'Show Cluster in Browse' });
+    expect(browse.getAttribute('href')).toBe(`/browse/clusters/1?layout=${encodeURIComponent(regions.layoutIdentity)}`);
+    cleanup();
+    renderAt('/analytics/semantic?document=frus1961-63v06%2Fd2');
+    const other = await screen.findByRole('region', { name: point.headline });
+    expect(within(other).getByText('Between regions')).toBeTruthy();
+    expect(within(other).queryByRole('link', { name: 'Show Cluster in Browse' })).toBeNull();
   });
 });
 

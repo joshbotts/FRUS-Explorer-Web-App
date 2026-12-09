@@ -79,21 +79,28 @@ public struct SemanticMapScopeAnswer: Codable, Equatable, Sendable, ResponseEnco
         public var accessibilityValue: String
     }
 
-    /// The scope's name, or nil for the whole series.
+    /// The scope's name, or nil for the whole series: for a set, its name as the menu names it now, or, for a record
+    /// that has gone, the name its address carried.
     public var label: String?
-    /// The scope's volumes, or nil for the whole series.
+    /// The scope's volumes, or nil for the whole series and for a set.
     public var volumeIds: [String]?
     /// Documents in the scope (`ScopeMask.documentCount`), or the map's when unscoped.
     public var documentCount: Int
     /// The scope's volumes the map places (`ScopeMask.volumeCount`), or all of them when unscoped.
     public var volumeCount: Int
     public var mappedVolumes: Int
-    /// The kit's sentence (`scopeSummary`), under a scope alone.
+    /// The kit's sentence (`scopeSummary`), under a scope alone: for a set, the set's line
+    /// (`scopeSummary(reading:mask:indexedVolumeIDs:locale:)`), or the sentence that its record has gone.
     public var summary: String?
     /// Documents in the scope by region id, the regions with any (`ScopeMask.regionCounts`), under a scope alone.
     public var regionCounts: [String: Int]?
     /// The regions the names may name and the keyboard's list lists, largest first, ties by id.
     public var regions: [Region]
+    /// The set the scope is, `<kind>:<id>`, under one of the reader's own sets (L77).
+    public var scopeRecord: String?
+    /// The rows a small scope's documents are ringed on (`SemanticMapMarkers.rows(scopeFlags:limit:)`), under a scope
+    /// alone: every row of a scope of at most 100 documents on the map, in row order, and none of a larger one (L81).
+    public var markers: [Int]?
 }
 
 /// `GET /api/v1/semantic/map/labels`: the names for one view (`SemanticMapLabel`).
@@ -221,11 +228,47 @@ actor SemanticMapReading {
         let tag: String
     }
 
-    /// A scope's mask, with its flags as the answer sends them.
+    /// A scope's mask, with its flags as the answer sends them, and what the scope is: a scope of volumes, as Archival
+    /// Analytics names one, or since S34b one of the reader's own sets, as it was read for them (L77).
     struct Mask: Sendable {
-        let scope: ArchivalScope
+        /// The scope's name, or nil for the whole series: the scope bar's, a presidency's, or a set's.
+        let label: String?
+        /// The scope's volumes, for a scope of volumes; nil for the whole series and for a set.
+        let volumeIds: [String]?
+        /// The set, and what reading it came to, for a scope of the reader's own documents.
+        let set: SetScope?
         let mask: SemanticMapColouring.ScopeMask?
         let flags: Bytes?
+        /// What the mask is kept by: the scope's volumes, or a set's documents, which change without the index.
+        let key: String
+
+        /// The scope's own line in an export (`scopeExportSentence`, L77): a set's, as the line under the controls says
+        /// it, or nil for a scope of volumes, whose count the statement gives itself.
+        var exportSentence: String? {
+            guard let set, let mask else { return nil }
+            return SemanticMapSets.summary(set.reading, mask: mask)
+        }
+    }
+
+    /// One of the reader's own sets as the map's scope (L77): its record, and what reading it came to.
+    struct SetScope: Sendable {
+        let record: SemanticMapScopeRecord
+        let kind: SemanticMapScopeRecord.Kind
+        let reading: SemanticMapScopeReading
+    }
+
+    /// A mask as it is kept, which any request for the same volumes or documents is given.
+    private struct Kept: Sendable {
+        let mask: SemanticMapColouring.ScopeMask?
+        let flags: Bytes?
+    }
+
+    /// A saved search's run, by the served index it ran over, held weakly so that a new index runs it again and the old
+    /// one is let go, and by the reader's search, whose mark moves with every write to the store, and its parameters.
+    private struct Run {
+        weak var served: ServedIndex?
+        let key: String
+        let task: Task<Result<[String], any Error>, Never>
     }
 
     let files: SemanticMapFiles
@@ -234,8 +277,9 @@ actor SemanticMapReading {
     private var reading: Task<Result<Plane, APIProblem>, Never>?
     private var slots: [SemanticMapLens: Bytes] = [:]
     private var availability: (served: Set<String>, answer: Bytes)?
-    private var masks: [(key: String, mask: Mask)] = []
+    private var masks: [(key: String, kept: Kept)] = []
     private var captures: [(key: String, capture: SemanticMapPicking.LassoResult)] = []
+    private var runs: [Run] = []
     private var provenance: [String: SourceProvenanceCategory]?
 
     init(files: SemanticMapFiles, provider: ServedIndexProvider, resources: ServerResources) {
@@ -370,28 +414,99 @@ actor SemanticMapReading {
 
     // MARK: The scope
 
-    /// The scope a request names, its mask kept for the last few scopes asked.
-    func mask(_ query: FormQuery) async throws -> Mask {
+    /// The scope a request names, read for `reader` where it is one of their sets, its mask kept for the last few
+    /// scopes asked.
+    func mask(_ query: FormQuery, for reader: SemanticMapSets.Reader = .none) async throws -> Mask {
+        if let record = try SemanticMapSets.record(query), let kind = record.kind {
+            return try await setMask(record, kind: kind, query: query, reader: reader)
+        }
         let scope = try ArchivalAnalyticsRoutes.scope(query, resources: resources)
         let plane = try await plane()
-        let key = scope.volumeIds.map { $0.sorted().joined(separator: ",") } ?? ""
-        if let kept = masks.first(where: { $0.key == key }) {
-            // The label is the request's: the same volumes may be a subseries in one address and a reader's scope in another.
-            return Mask(scope: scope, mask: kept.mask.mask, flags: kept.mask.flags)
-        }
-        let mask = try await Blocking.run { () -> Mask in
-            guard let ids = scope.volumeIds else { return Mask(scope: scope, mask: nil, flags: nil) }
+        let key = "volumes|" + (scope.volumeIds.map { $0.sorted().joined(separator: ",") } ?? "")
+        let kept = try await keptMask(key) {
+            guard let ids = scope.volumeIds else { return Kept(mask: nil, flags: nil) }
             let mask = SemanticMapColouring.scopeMask(volumeIDs: Set(ids), map: plane.map.vectors, index: plane.index)
             let flags = mask.map { ByteBuffer(bytes: $0.flags) }
-            return Mask(scope: scope, mask: mask, flags: flags.map { Bytes(body: $0, tag: SemanticMapFiles.entityTag($0)) })
+            return Kept(mask: mask, flags: flags.map { Bytes(body: $0, tag: SemanticMapFiles.entityTag($0)) })
         }
-        masks.insert((key, mask), at: 0)
-        if masks.count > 6 { masks.removeLast() }
-        return mask
+        // The label is the request's: the same volumes may be a subseries in one address and a reader's scope in another.
+        return Mask(label: scope.volumeIds == nil ? nil : scope.label, volumeIds: scope.volumeIds, set: nil,
+                    mask: kept.mask, flags: kept.flags, key: key)
     }
 
-    func scope(_ query: FormQuery) async throws -> SemanticMapScopeAnswer {
-        let mask = try await mask(query)
+    /// One of the reader's sets as the scope (L77): read as the app's reader reads it, its documents masked by the kit
+    /// (`scopeMask(documentKeys:map:index:)`), which never answers the whole series, and named as the menu names it
+    /// now, or, for a record that has gone, by the name the address carried, or else by its kind, as the app's
+    /// continuation names one (`applyContinuedRequestIfNeeded`).
+    private func setMask(_ record: SemanticMapScopeRecord, kind: SemanticMapScopeRecord.Kind, query: FormQuery,
+                         reader: SemanticMapSets.Reader) async throws -> Mask {
+        let plane = try await plane()
+        let read = try await SemanticMapSets.read(kind, id: record.id, for: reader, provider: provider, reading: self)
+        let keys = read.reading.documentKeys
+        let key = "documents|" + Self.fingerprint(Set(keys).sorted())
+        let kept = try await keptMask(key) {
+            let mask = SemanticMapColouring.scopeMask(documentKeys: keys, map: plane.map.vectors, index: plane.index)
+            let flags = ByteBuffer(bytes: mask.flags)
+            return Kept(mask: mask, flags: Bytes(body: flags, tag: SemanticMapFiles.entityTag(flags)))
+        }
+        let carried = try query.single("scopeLabel").flatMap { $0.isEmpty ? nil : $0 }
+        return Mask(label: read.name ?? carried ?? SemanticMapSets.kindName(kind), volumeIds: nil,
+                    set: SetScope(record: record, kind: kind, reading: read.reading), mask: kept.mask, flags: kept.flags, key: key)
+    }
+
+    /// The mask kept by `key`, or `make`'s, computed off the actor and kept for the last six asked.
+    private func keptMask(_ key: String, _ make: @escaping @Sendable () -> Kept) async throws -> Kept {
+        if let found = masks.first(where: { $0.key == key }) { return found.kept }
+        let made = try await Blocking.run(make)
+        masks.removeAll { $0.key == key }
+        masks.insert((key, made), at: 0)
+        if masks.count > 6 { masks.removeLast() }
+        return made
+    }
+
+    /// A fingerprint of a set's documents: their count and FNV-1a, 64 bits, over each key in order, as a live cloud
+    /// keeps a reader's set by its documents (`WordCloudLive.fingerprint`).
+    static func fingerprint(_ keys: [String]) -> String {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for key in keys {
+            for byte in key.utf8 { hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01b3 }
+            hash = (hash ^ 0x0a) &* 0x0000_0100_0000_01b3
+        }
+        return "\(keys.count).\(String(hash, radix: 16))"
+    }
+
+    /// The documents `parameters` find for `user`, as `"volumeId/documentId"` keys in the search's order, at the app's
+    /// `SearchViewModel.searchHardLimit`: run once while the served index and the store stand as they were, and kept
+    /// for the last few sets asked, which every view of a scoped map asks for again. Two asks at once share one run, and
+    /// a run that fails is not kept.
+    func searched(_ parameters: SearchParameters, for user: String, in store: any UserDataStore,
+                  served: ServedIndex) async throws -> [String] {
+        let mark = try await Blocking.run { try store.searchMark() }
+        let search = try served.search(for: SearchUser(id: user, mark: mark))
+        let key = search.key + SearchRequest.signature(parameters)
+        runs.removeAll { $0.served == nil }
+        let task: Task<Result<[String], any Error>, Never>
+        if let kept = runs.first(where: { $0.served === served && $0.key == key }) {
+            task = kept.task
+        } else {
+            task = Task {
+                do {
+                    return .success(try await search.service.search(parameters: parameters, limit: SemanticMapSets.searchLimit)
+                        .map { "\($0.volumeId)/\($0.documentId)" })
+                } catch {
+                    return .failure(error)
+                }
+            }
+            runs.insert(Run(served: served, key: key, task: task), at: 0)
+            if runs.count > 4 { runs.removeLast() }
+        }
+        let result = await task.value
+        if case .failure = result { runs.removeAll { $0.key == key && $0.served === served } }
+        return try result.get()
+    }
+
+    func scope(_ query: FormQuery, for reader: SemanticMapSets.Reader = .none) async throws -> SemanticMapScopeAnswer {
+        let mask = try await mask(query, for: reader)
         let plane = try await plane()
         return Self.scopeAnswer(mask, plane: plane)
     }
@@ -411,13 +526,19 @@ actor SemanticMapReading {
                 label: nil, volumeIds: nil, documentCount: plane.map.vectors.documentCount, volumeCount: plane.mapped.count,
                 mappedVolumes: plane.mapped.count, summary: nil, regionCounts: nil, regions: regions)
         }
+        // L77: a set's line names its documents and never whole volumes; a scope of volumes keeps the volumes' sentence.
+        let summary = mask.exportSentence
+            ?? SemanticMapColouring.scopeSummary(documents: found.documentCount, volumes: found.volumeCount,
+                                                 ofVolumes: plane.mapped.count)
         return SemanticMapScopeAnswer(
-            label: mask.scope.label, volumeIds: mask.scope.volumeIds, documentCount: found.documentCount,
+            label: mask.label, volumeIds: mask.volumeIds, documentCount: found.documentCount,
             volumeCount: found.volumeCount, mappedVolumes: plane.mapped.count,
-            summary: SemanticMapColouring.scopeSummary(documents: found.documentCount, volumes: found.volumeCount,
-                                                       ofVolumes: plane.mapped.count),
+            summary: summary,
             regionCounts: Dictionary(uniqueKeysWithValues: found.regionCounts.map { (String($0.key), $0.value) }),
-            regions: regions)
+            regions: regions,
+            scopeRecord: mask.set.map { "\($0.kind.rawValue):\($0.record.id.uuidString)" },
+            // L81: a small scope's documents are ringed, whatever its kind, as the app's `setScope` gives the renderer them.
+            markers: SemanticMapMarkers.rows(scopeFlags: found.flags).map(Int.init))
     }
 
     /// The map's form of a region's name, as its card, its point's card and its row read it: its first three terms.
@@ -441,11 +562,11 @@ actor SemanticMapReading {
 
     // MARK: The names, the picks and the cards
 
-    func labels(_ query: FormQuery) async throws -> SemanticMapLabelsAnswer {
+    func labels(_ query: FormQuery, for reader: SemanticMapSets.Reader = .none) async throws -> SemanticMapLabelsAnswer {
         let camera = SemanticMapCamera(centre: SIMD2<Float>(Float(try Self.number(query, "x")), Float(try Self.number(query, "y"))),
                                        halfExtent: Float(try Self.number(query, "halfExtent", positive: true)))
         let size = CGSize(width: try Self.size(query, "width"), height: try Self.size(query, "height"))
-        let mask = try await mask(query)
+        let mask = try await mask(query, for: reader)
         let plane = try await plane()
         let labels = SemanticMapLabelLayout.labels(
             for: SemanticMapLabelLayout.labelledClusters(plane.clusters, scope: mask.mask), camera: camera, size: size)
@@ -454,10 +575,10 @@ actor SemanticMapReading {
         })
     }
 
-    func pick(_ query: FormQuery) async throws -> SemanticMapPickAnswer {
+    func pick(_ query: FormQuery, for reader: SemanticMapSets.Reader = .none) async throws -> SemanticMapPickAnswer {
         let target = SIMD2<Float>(Float(try Self.number(query, "x")), Float(try Self.number(query, "y")))
         let tolerance = Float(try Self.number(query, "tolerance", positive: true))
-        let mask = try await mask(query)
+        let mask = try await mask(query, for: reader)
         let plane = try await plane()
         let hit = try await Blocking.run {
             SemanticMapPicking.hit(nearGrid: target, tolerance: tolerance, positions: plane.positions, scopeMask: mask.mask?.flags)
@@ -503,9 +624,10 @@ actor SemanticMapReading {
     }
 
     /// The map a link names, applied in the app's order (`applyContinuedRequestIfNeeded`): its lens, where this server
-    /// draws it; its scope; and then the document it reveals, or else the region it focuses.
-    func request(_ query: FormQuery) async throws -> SemanticMapRequestAnswer {
-        let scope = try ArchivalAnalyticsRoutes.scope(query, resources: resources)
+    /// draws it; its scope, a set read for `reader` and named as it is named now (L77); and then the document it
+    /// reveals, or else the region it focuses.
+    func request(_ query: FormQuery, for reader: SemanticMapSets.Reader = .none) async throws -> SemanticMapRequestAnswer {
+        let scope = try await mask(query, for: reader)
         let request = SemanticMapRequest(
             volumeIDs: scope.volumeIds, scopeLabel: scope.label,
             lensRawValue: try query.single("lens") ?? SemanticMapRequest.wholeCorpus.lensRawValue,
@@ -545,7 +667,7 @@ actor SemanticMapReading {
     }
 
     /// A region's card: the kit's headline and era rows, and a page of the documents the app's card saves.
-    func region(_ id: Int, query: FormQuery) async throws -> SemanticMapRegionCard {
+    func region(_ id: Int, query: FormQuery, for reader: SemanticMapSets.Reader = .none) async throws -> SemanticMapRegionCard {
         let plane = try await plane()
         if let layout = try query.single("layout"), layout != plane.map.index.layoutIdentity {
             throw APIProblem(.conflict, code: "LAYOUT_CHANGED",
@@ -556,8 +678,8 @@ actor SemanticMapReading {
         }
         let offset = try query.integer("offset", in: 0...SemanticMapPicking.corpusCaptureLimit, default: 0)
         let limit = try query.integer("limit", in: 1...Self.pageLimit, default: Self.pageSize)
-        let mask = try await mask(query)
-        let key = "\(id)|" + (mask.scope.volumeIds.map { $0.sorted().joined(separator: ",") } ?? "")
+        let mask = try await mask(query, for: reader)
+        let key = "\(id)|" + mask.key
         let capture: SemanticMapPicking.LassoResult
         if let kept = captures.first(where: { $0.key == key }) {
             capture = kept.capture
@@ -611,9 +733,14 @@ actor SemanticMapReading {
 // MARK: - The routes
 
 enum SemanticMapReadingRoutes {
-    static let scopeParameters = ArchivalAnalyticsRoutes.scopeParameters
+    /// A scope as Archival Analytics names one, or, since S34b, one of the reader's own sets (`scopeRecord`).
+    static let scopeParameters = ArchivalAnalyticsRoutes.scopeParameters.union([SemanticMapSets.parameter])
 
-    static func add(to router: Router<APIRequestContext>, reading: SemanticMapReading) {
+    static func add(to router: Router<APIRequestContext>, reading: SemanticMapReading, users: SearchUsers) {
+        /// Whom a request reads a set it names for, or no one for one that names none.
+        @Sendable func reader(_ request: Request, _ context: APIRequestContext, _ query: FormQuery) async throws -> SemanticMapSets.Reader {
+            try await SemanticMapSets.reader(for: request, context: context, users: users, naming: query)
+        }
         router.get("/api/v1/semantic/map/reading") { request, _ -> SemanticMapReadingContext in
             try FormQuery(request.uri.query).refuseUnknown([])
             return try await reading.context()
@@ -627,33 +754,33 @@ enum SemanticMapReadingRoutes {
             let slots = try await reading.slots(lens)
             return SemanticMapRoutes.answer(request, slots.body, tag: slots.tag, type: "application/octet-stream")
         }
-        router.get("/api/v1/semantic/map/scope") { request, _ -> SemanticMapScopeAnswer in
+        router.get("/api/v1/semantic/map/scope") { request, context -> SemanticMapScopeAnswer in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(scopeParameters)
-            return try await reading.scope(query)
+            return try await reading.scope(query, for: try await reader(request, context, query))
         }
-        router.get("/api/v1/semantic/map/scope/flags") { request, _ -> Response in
+        router.get("/api/v1/semantic/map/scope/flags") { request, context -> Response in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(scopeParameters)
-            guard let flags = try await reading.mask(query).flags else {
+            guard let flags = try await reading.mask(query, for: try await reader(request, context, query)).flags else {
                 throw APIProblem.invalidParameter("scope", "the whole series ghosts nothing: name a scope")
             }
             return SemanticMapRoutes.answer(request, flags.body, tag: flags.tag, type: "application/octet-stream")
         }
-        router.get("/api/v1/semantic/map/labels") { request, _ -> SemanticMapLabelsAnswer in
+        router.get("/api/v1/semantic/map/labels") { request, context -> SemanticMapLabelsAnswer in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(scopeParameters.union(["x", "y", "halfExtent", "width", "height"]))
-            return try await reading.labels(query)
+            return try await reading.labels(query, for: try await reader(request, context, query))
         }
-        router.get("/api/v1/semantic/map/pick") { request, _ -> SemanticMapPickAnswer in
+        router.get("/api/v1/semantic/map/pick") { request, context -> SemanticMapPickAnswer in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(scopeParameters.union(["x", "y", "tolerance"]))
-            return try await reading.pick(query)
+            return try await reading.pick(query, for: try await reader(request, context, query))
         }
-        router.get("/api/v1/semantic/map/request") { request, _ -> SemanticMapRequestAnswer in
+        router.get("/api/v1/semantic/map/request") { request, context -> SemanticMapRequestAnswer in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(scopeParameters.union(["lens", "document", "region", "layout"]))
-            return try await reading.request(query)
+            return try await reading.request(query, for: try await reader(request, context, query))
         }
         router.get("/api/v1/semantic/map/regions/:region") { request, context -> SemanticMapRegionCard in
             let raw = try context.parameters.require("region")
@@ -662,7 +789,7 @@ enum SemanticMapReadingRoutes {
             }
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(scopeParameters.union(["offset", "limit", "layout"]))
-            return try await reading.region(id, query: query)
+            return try await reading.region(id, query: query, for: try await reader(request, context, query))
         }
     }
 }
