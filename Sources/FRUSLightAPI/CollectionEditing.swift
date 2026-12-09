@@ -24,7 +24,7 @@ import Foundation
 /// `Collection.DocumentFields` (L44): the stored fields step 1's seven are read from, each as it is stored, so that a
 /// template choice's *Undo* puts back exactly what was there: a footnote flag left unset, which reads from the legacy
 /// `footnoteStyle`, is unset again, where writing the seven back would set it. A field the record lacks, as an imported
-/// one can, is none here too.
+/// one can, is none here too, and a value the kit does not name, which an import keeps as it came, goes back as it was.
 public struct CollectionDocumentFields: Codable, Equatable, Sendable {
     public var opening: String?
     public var defaultBodyDepth: String?
@@ -39,19 +39,6 @@ public struct CollectionDocumentFields: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey, CaseIterable {
         case opening, defaultBodyDepth, footnoteStyle, includeFootnotes, includeSourceNote, includeNotes, applyHighlights
         case defaultIncludeHeadnote
-    }
-
-    /// The fields an *Undo* may write back: each text one the kit reads, as the choice's answer gave it.
-    func validated() throws -> CollectionDocumentFields {
-        func known(_ value: String?, _ field: String, _ isKnown: (String) -> Bool) throws {
-            if let value, !isKnown(value) {
-                throw CollectionRoutes.invalidField("before.\(field)", "\(value) is not a value a collection stores.")
-            }
-        }
-        try known(opening, "opening") { CollectionDocumentPlan.Opening(rawValue: $0) != nil }
-        try known(defaultBodyDepth, "defaultBodyDepth") { CollectionBodyDepth(rawValue: $0) != nil }
-        try known(footnoteStyle, "footnoteStyle") { CollectionFootnoteStyle(rawValue: $0) != nil }
-        return self
     }
 }
 
@@ -591,6 +578,22 @@ enum CollectionEditing {
         let old = documentSettings(collection)
         applyDocuments(preset.documents, to: &collection)
         return (before, old.changeSentence(to: preset.documents))
+    }
+
+    /// `Collection.applyNewCollectionDefaults(citationStyle:)` (L43): what a collection the reader has just made starts
+    /// with, the volume's heading leading each document (decision 159) and the style chosen in Settings ▸ Display
+    /// (decision 160), 1.0's other settings as the model's defaults give them. A collection that arrives any other way, by
+    /// Duplicate, from a file, from an export or as a snapshot, keeps what it carries.
+    static func applyNewCollectionDefaults(citationStyle: CitationStyle, to collection: inout CollectionExport) {
+        collection.opening = CollectionDocumentPlan.Opening.volumeHeading.rawValue
+        collection.citationStyle = citationStyle.rawValue
+    }
+
+    /// `CitationStyle.current`: the style chosen in Settings ▸ Display, the user's synced `citationStyleRaw`, History at
+    /// State where none is chosen or the one chosen is not a style this build knows.
+    static func currentCitationStyle(_ raw: String) -> CitationStyle {
+        guard let style = CitationStyle(rawValue: raw) else { return .historyAtState }
+        return style
     }
 
     /// 1.0's five blocks, the ones the editor's Add menu adds and the exports print until S33b: the Note on the Text,

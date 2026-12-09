@@ -7110,10 +7110,34 @@ dialog.entry-inspector h3 {
   margin-top: 0.25rem;
 }
 
+/*
+ * Step 1's templates two to a row, as the app's grid on the Mac and the iPad (`columns`), one to a row in a narrow window
+ * as on the iPhone; each row's line under it, its status region taking no room until a choice writes it.
+ */
 .preset-grid {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.preset-row {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
+}
+
+.preset-row:not(:first-child) {
+  margin-top: 0.5rem;
+}
+
+@media (max-width: 599.98px) {
+  .preset-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.preset-grid button.change-undo {
+  align-self: flex-start;
 }
 
 button.preset-card {

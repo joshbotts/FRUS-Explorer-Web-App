@@ -227,7 +227,8 @@ test('prints the PDF’s notes in the citation style chosen in the settings shee
   expect(chicago.startsWith('Telegram From the Embassy in the Soviet Union, in ')).toBe(true);
   await page.goto(`collections/${id}`);
 
-  // A new collection's notes are History at State's.
+  // A new collection's notes are in the style chosen in Settings, History at State for a reader who has chosen none, as
+  // the app's New Collection makes one (decision 160).
   let pdf = await exportedPDF(page);
   expect([holds(pdf, historyAtState), holds(pdf, chicago)]).toEqual([true, false]);
 

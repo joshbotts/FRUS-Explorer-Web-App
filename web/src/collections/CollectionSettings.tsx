@@ -5,7 +5,7 @@
 // wording; and the Smart Collection rows. Each field saves as it is typed and each switch as it is turned, as the app's
 // commits each field from its binding.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Component, lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { Component, Fragment, lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react';
 import {
   applyPreset,
   type CollectionChanges,
@@ -370,11 +370,21 @@ function templateValue(id: PresetId, active: boolean): string {
 }
 
 /**
+ * The cards two to a row, as the app's grid draws them on the Mac and the iPad (`templateRows`, `columns`), the last row
+ * short where they do not pair.
+ */
+function templateRows<T>(templates: T[]): T[][] {
+  const rows: T[][] = [];
+  for (let start = 0; start < templates.length; start += 2) rows.push(templates.slice(start, start + 2));
+  return rows;
+}
+
+/**
  * Step 1, Documents (`CollectionDocumentsStep`, L44): the six templates, a card each, the one in force drawn chosen, and
  * under them the seven settings a template sets, with the summary prompt and See also, which no template sets. A card
- * writes its seven and nothing else, and a line under the cards says what changed, with Undo, which writes the fields
- * back as they were, while the step is open; where no template is in force, the line names what differs. A section's or
- * a document's own settings, their counts and lists, are S33c's; Next: Apparatus is S33b's.
+ * writes its seven and nothing else, and a line under its row says what changed, with Undo, which writes the fields
+ * back as they were, while the step is open; where no template is in force, a line under the cards names what differs.
+ * A section's or a document's own settings, their counts and lists, are S33c's; Next: Apparatus is S33b's.
  */
 function DocumentsStep({ detail }: { detail: CollectionDetail }) {
   const client = useQueryClient();
@@ -389,6 +399,13 @@ function DocumentsStep({ detail }: { detail: CollectionDetail }) {
   const [failure, setFailure] = useState<string | null>(null);
   // Summary only, which the server offers only where a document has a summary stored, and the collection does not hold.
   const summaryOnlyRefused = !detail.bodyDepths.includes('summaryOnly') && detail.defaultBodyDepth !== 'summaryOnly';
+  // `.disabled(!bodyDepth.wrappedValue.printsText)`: by the depth shown, which a change sets at once (L46).
+  const bodyPrintsText = !detail.bodyDepthsWithoutText.includes(detail.defaultBodyDepth);
+  const rows = templateRows(detail.presets);
+  // The row whose card made the last choice, under which its line goes: the last row's, where that card is no longer
+  // offered, so that its Undo stays.
+  const chosenRow = lastChoice === null ? -1 : rows.findIndex((row) => row.some((offered) => offered.id === lastChoice.preset));
+  const lineRow = lastChoice === null ? -1 : chosenRow === -1 ? rows.length - 1 : chosenRow;
 
   async function change(changes: CollectionChanges) {
     setFailure(null);
@@ -434,45 +451,57 @@ function DocumentsStep({ detail }: { detail: CollectionDetail }) {
           </p>
         )}
         <div className="preset-grid">
-          {detail.presets.map((offered) => {
-            const template = words.presets[offered.id];
+          {rows.map((row, index) => {
+            const line = index === lineRow ? lastChoice : null;
             return (
-              <button
-                key={offered.id}
-                ref={(card) => {
-                  if (card) cards.current.set(offered.id, card);
-                  else cards.current.delete(offered.id);
-                }}
-                type="button"
-                className={`preset-card${offered.active ? ' active' : ''}`}
-                aria-pressed={offered.active}
-                aria-labelledby={`${stepId}-${offered.id}`}
-                aria-describedby={`${stepId}-${offered.id}-value ${stepId}-hint`}
-                onClick={() => void choose(offered.id)}
-              >
-                <span id={`${stepId}-${offered.id}`} className="preset-name">
-                  {template.name}
-                </span>
-                <span className="preset-subtitle">{template.subtitle}</span>
-                {needs(offered.id) && <span className="preset-needs">{needs(offered.id)}</span>}
-                <span id={`${stepId}-${offered.id}-value`} className="visually-hidden">
-                  {templateValue(offered.id, offered.active)}
-                </span>
-              </button>
+              <Fragment key={row.map((offered) => offered.id).join(' ')}>
+                <div className="preset-row">
+                  {row.map((offered) => {
+                    const template = words.presets[offered.id];
+                    return (
+                      <button
+                        key={offered.id}
+                        ref={(card) => {
+                          if (card) cards.current.set(offered.id, card);
+                          else cards.current.delete(offered.id);
+                        }}
+                        type="button"
+                        className={`preset-card${offered.active ? ' active' : ''}`}
+                        aria-pressed={offered.active}
+                        aria-labelledby={`${stepId}-${offered.id}`}
+                        aria-describedby={`${stepId}-${offered.id}-value ${stepId}-hint`}
+                        onClick={() => void choose(offered.id)}
+                      >
+                        <span id={`${stepId}-${offered.id}`} className="preset-name">
+                          {template.name}
+                        </span>
+                        <span className="preset-subtitle">{template.subtitle}</span>
+                        {needs(offered.id) && <span className="preset-needs">{needs(offered.id)}</span>}
+                        <span id={`${stepId}-${offered.id}-value`} className="visually-hidden">
+                          {templateValue(offered.id, offered.active)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {/*
+                 * `CollectionChangeLine`, under the row of the card that made the choice, as the app's: a status region under
+                 * each row, there before its words, so that the line is said as it appears, and its Undo the stop after the
+                 * row's cards.
+                 */}
+                <div role="status" className="change-line">
+                  {line && <p>{line.sentence}</p>}
+                </div>
+                {line && (
+                  <button type="button" className="change-undo" onClick={() => void undo(line)}>
+                    {words.undo}
+                  </button>
+                )}
+              </Fragment>
             );
           })}
         </div>
-        {/* `CollectionChangeLine`: said as it appears, and its Undo the next stop. */}
-        <div role="status" className="change-line">
-          {lastChoice && <p>{lastChoice.sentence}</p>}
-        </div>
-        {lastChoice ? (
-          <button type="button" onClick={() => void undo(lastChoice)}>
-            {words.undo}
-          </button>
-        ) : (
-          detail.documentsDifferences && <p className="note">{detail.documentsDifferences}</p>
-        )}
+        {!lastChoice && detail.documentsDifferences && <p className="note">{detail.documentsDifferences}</p>}
         <p className="note">{words.templatesFooter}</p>
       </section>
       <section aria-labelledby={`${stepId}-content`}>
@@ -543,7 +572,7 @@ function DocumentsStep({ detail }: { detail: CollectionDetail }) {
         <Switch
           label={words.highlights}
           checked={detail.applyHighlights}
-          disabled={!detail.bodyPrintsText}
+          disabled={!bodyPrintsText}
           onChange={(on) => void change({ applyHighlights: on })}
         />
         <Switch label={words.headnotes} checked={detail.defaultIncludeHeadnote} onChange={(on) => void change({ defaultIncludeHeadnote: on })} />

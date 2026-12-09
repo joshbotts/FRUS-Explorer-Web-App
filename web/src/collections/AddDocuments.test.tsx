@@ -51,7 +51,7 @@ function detail(entries: CollectionEntry[] = []): CollectionDetail {
     defaultIncludeHeadnote: false,
     summariesAvailable: false,
     bodyDepths: ['full', 'index'],
-    bodyPrintsText: true,
+    bodyDepthsWithoutText: ['summaryOnly', 'index'],
     documentsSummary: 'Like Full text as printed · 2 differ',
     opening: 'citation',
     defaultIncludeRelatedDocuments: false,

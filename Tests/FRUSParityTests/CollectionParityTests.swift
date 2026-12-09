@@ -749,7 +749,7 @@ import Testing
         ], file: "CollectionEditing.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
             "let choice = CollectionEditing.choose(preset, in: &collection) made.withLock { $0 = choice }",
-            "CollectionEditing.setDocumentFields(before, to: &collection)",
+            "CollectionEditing.setDocumentFields(body.before, to: &collection)",
         ], file: "Collections.swift")
         // The list's Rename Collection alert saves what `rename` commits, and no more: no `recordEdit()`, so
         // the collection stays in the projects it was in (#1831). The server's mirrors, beside the app's.
@@ -988,6 +988,10 @@ import Testing
             #".accessibilityValue(isInForce ? String(localized: "composition.presets.active", defaultValue: "Active") : [subtitle, needs].compactMap { $0 }.joined(separator: ". "))"#,
             "self.init(title: preset.displayName, subtitle: preset.subtitle, needs: preset.needs, isInForce: isInForce,",
             "if lastChoice == nil, savedInForce.isEmpty, let line = state.differencesSentence(settings) {",
+            // The cards two to a row on the Mac and the iPad, and a choice's line under the row of the card that made it.
+            "stride(from: 0, to: items.count, by: columns).map { Array(items[$0..<min($0 + columns, items.count)]) }",
+            "#else return 2 #endif",
+            "if let lastChoice, case .preset(let preset) = lastChoice.template, row.contains(preset) { changeLine(lastChoice) }",
             "let documents = CollectionSavedTemplates.summary(of: collection.documentSettings, saved: CollectionTemplate.oneCopyEach(templateCopies).map(\\.savedTemplate))",
             #"stepRow(.documents, number: 1, title: CollectionSettingsSteps.documentsTitle, value: documents, identifier: "collection.settings.documents.row")"#,
             // Each control named by the kit's name for its setting.
@@ -999,7 +1003,7 @@ import Testing
             "Toggle(CollectionSetting.headnotes.displayName, isOn: $collection.defaultIncludeHeadnote)",
         ], file: "CollectionCompositionRows.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
-            "bodyPrintsText: settings.bodyDepth.printsText,",
+            "bodyDepthsWithoutText: CollectionBodyDepth.allCases.filter { !$0.printsText }.map(\\.rawValue),",
             "documentsSummary: CollectionSavedTemplates.summary(of: settings, saved: []),",
             "documentsDifferences: CollectionDocumentsState(settings).differencesSentence(settings),",
             "opening: collection.opening == CollectionDocumentPlan.Opening.volumeHeading.rawValue ? CollectionDocumentPlan.Opening.volumeHeading.rawValue : CollectionDocumentPlan.Opening.citation.rawValue,",
@@ -1011,13 +1015,15 @@ import Testing
         ], file: "Collections.swift")
         let settingsSheet = try Self.web("collections/CollectionSettings.tsx")
         NoteViewParityTests.expect(settingsSheet, holds: [
-            "disabled={!detail.bodyPrintsText}",
+            "const bodyPrintsText = !detail.bodyDepthsWithoutText.includes(detail.defaultBodyDepth);",
+            "disabled={!bodyPrintsText}",
+            "for (let start = 0; start < templates.length; start += 2) rows.push(templates.slice(start, start + 2));",
+            "const line = index === lineRow ? lastChoice : null;",
             "const citationStyles: CitationStyleName[] = ['historyAtState', 'chicago', 'turabian'];",
             "return active ? words.presetActive : [template.subtitle, needs(id)].filter(Boolean).join('. ');",
             "aria-label={words.stepName(1, words.documents)}",
             "{detail.documentsSummary}",
-            "{lastChoice ? (",
-            "detail.documentsDifferences && <p className=\"note\">{detail.documentsDifferences}</p>",
+            "{!lastChoice && detail.documentsDifferences && <p className=\"note\">{detail.documentsDifferences}</p>}",
             "{detail.wording.map((label) => (",
             "placeholder={label.appWord} aria-label={words.wordingField(label.appWord)}",
             "updateCollection(client, collectionId, { wording: { [label.label]: value } })",
@@ -1026,6 +1032,28 @@ import Testing
         NoteViewParityTests.expect(try Self.web("api/collections.ts"), holds: [
             "export const openings = ['volumeHeading', 'citation'] as const;",
         ], file: "collections.ts")
+        // What a new collection starts with (L43, decisions 159 and 160): the volume's heading leading, in the style chosen
+        // in Settings ▸ Display, History at State where none is, from both editors' New Collection; and the server's
+        // New Collection, which reads the user's synced style.
+        NoteViewParityTests.expect(try Self.app("Models/Collection.swift"), holds: [
+            "func applyNewCollectionDefaults(citationStyle: CitationStyle) { opening = CollectionDocumentPlan.Opening.volumeHeading.rawValue self.citationStyle = citationStyle.rawValue }",
+        ], file: "Collection.swift")
+        for file in ["Collections/MacCollectionManagerView.swift", "Collections/CollectionEditorView.swift"] {
+            NoteViewParityTests.expect(try Self.app(file), holds: ["c.applyNewCollectionDefaults(citationStyle: .current)"], file: file)
+        }
+        NoteViewParityTests.expect(try Self.app("Citation/CitationStyle+Preference.swift"), holds: [
+            "guard let raw = UserDefaults.standard.string(forKey: SettingsKeys.citationStyle), let style = CitationStyle(rawValue: raw) else { return .historyAtState } return style",
+        ], file: "CitationStyle+Preference.swift")
+        NoteViewParityTests.expect(try Self.app("Settings/SettingsSyncCoordinator.swift"), holds: [
+            #"record.citationStyleRaw = store.string(forKey: SettingsKeys.citationStyle) ?? """#,
+        ], file: "SettingsSyncCoordinator.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/CollectionEditing.swift"), holds: [
+            "static func applyNewCollectionDefaults(citationStyle: CitationStyle, to collection: inout CollectionExport) { collection.opening = CollectionDocumentPlan.Opening.volumeHeading.rawValue collection.citationStyle = citationStyle.rawValue }",
+            "guard let style = CitationStyle(rawValue: raw) else { return .historyAtState } return style",
+        ], file: "CollectionEditing.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
+            "let display = try await PreferenceRoutes.preferences(of: user.id, in: store).citationStyle CollectionEditing.applyNewCollectionDefaults(citationStyle: CollectionEditing.currentCitationStyle(display), to: &made)",
+        ], file: "Collections.swift")
         #expect(CitationStyle.allCases.map(\.rawValue) == ["historyAtState", "chicago", "turabian"], "the web's citationStyles are the kit's")
         #expect(CollectionWording.Label.allCases.count == 13, "Wording's thirteen labels (L43, L51 to L53), each a field")
         NoteViewParityTests.expect(try Self.app("Collections/CollectionPickerSheet.swift"), holds: [

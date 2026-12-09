@@ -152,8 +152,11 @@ export interface CollectionDetail {
   summariesAvailable: boolean;
   /** The body depths a picker offers. */
   bodyDepths: string[];
-  /** Whether the body depth prints the text (`CollectionBodyDepth.printsText`), which Highlights in body needs (L46). */
-  bodyPrintsText: boolean;
+  /**
+   * The body depths whose body prints no text (`CollectionBodyDepth.printsText`), at which Highlights in body, which needs
+   * the text (L46), is dimmed: read with the depth shown, which a change sets before the server answers.
+   */
+  bodyDepthsWithoutText: string[];
   /** The templates offered, with whether each is in force: its seven step-1 settings the collection's (L44). */
   presets: { id: PresetId; active: boolean }[];
   /** Step 1's row's words, the kit's: the template in force, or the nearest and how many settings differ. */

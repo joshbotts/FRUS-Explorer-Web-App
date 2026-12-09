@@ -91,9 +91,11 @@ public struct CollectionDetail: Codable, Equatable, Sendable, ResponseEncodable 
     /// The body depths a picker offers, `CollectionBodyDepth.available(summariesAvailable:)` but Selected passages
     /// until S33d (`CollectionRoutes.offeredBodyDepths`).
     public var bodyDepths: [String]
-    /// Whether the collection's body depth prints the text (`CollectionBodyDepth.printsText`), which *Highlights in
-    /// body* needs (L46).
-    public var bodyPrintsText: Bool
+    /// The body depths whose body prints no text (`CollectionBodyDepth.printsText`), Summary only and Index / outline:
+    /// *Highlights in body*, which needs the text (L46), is dimmed at these. A depth the kit does not know reads as Full
+    /// document, which prints it. The browser app reads them with the depth it shows, which a change sets before the
+    /// server answers, as the app's switch reads its picker's binding.
+    public var bodyDepthsWithoutText: [String]
     /// The templates offered, in the kit's order, each with whether it is in force: its seven step-1 settings the
     /// collection's (`CollectionPreset.matches`, L44).
     public var presets: [Preset]
@@ -375,7 +377,8 @@ enum CollectionRoutes {
             let collections = try await self.collections(of: user.id, in: store)
             return CollectionList(total: collections.count, items: collections.map(CollectionListItem.init))
         }
-        // The Mac's New Collection sheet: a name, trimmed and never empty, in the project the user works in.
+        // The Mac's New Collection sheet: a name, trimmed and never empty, in the project the user works in; and what a
+        // new collection starts with, the volume's heading leading, in the style chosen in Settings ▸ Display (L43).
         me.post("collections") { request, context -> EditedResponse<CollectionDetail> in
             try FormQuery(request.uri.query).refuseUnknown([])
             let user = try context.requireUser()
@@ -386,8 +389,10 @@ enum CollectionRoutes {
             }
             let active = try await Blocking.run { try store.activeProjectId(of: user.id) }
             let time = UserStoreDate.rounded(now())
-            let collection = newCollection(name: name, projectIds: active.flatMap(UUID.init(uuidString:)).map { [$0] } ?? [],
-                                           at: time)
+            var made = newCollection(name: name, projectIds: active.flatMap(UUID.init(uuidString:)).map { [$0] } ?? [], at: time)
+            let display = try await PreferenceRoutes.preferences(of: user.id, in: store).citationStyle
+            CollectionEditing.applyNewCollectionDefaults(citationStyle: CollectionEditing.currentCitationStyle(display), to: &made)
+            let collection = made
             let rows = try await Blocking.run { try store.addCollection(change(collection), for: user.id) }
             let location = context.basePath.prefixing("/api/v1/me/collections/\(collection.id.uuidString)")
             return EditedResponse(status: .created, headers: [.location: location],
@@ -577,15 +582,15 @@ enum CollectionRoutes {
                 collection: try await detail(values(rows), for: user.id, in: store, resources: resources, provider: provider),
                 sentence: choice.sentence, before: choice.before)
         }
-        // The choice's *Undo* (`CollectionDocumentsStep.changeLine(_:)`): the fields written back as they were stored.
+        // The choice's *Undo* (`CollectionDocumentsStep.changeLine(_:)`): the fields written back as they were stored,
+        // each value the record held, one the kit does not name among them, as an import keeps one.
         me.post("collections/:collectionId/preset/undo") { request, context -> CollectionDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
             let user = try context.requireUser()
             let id = try context.parameters.require("collectionId")
             let body = try await JSONBody.decode(PresetUndo.self, from: request, fields: ["before"])
-            let before = try body.before.validated()
             let rows = try await changed(id, for: user.id, in: store, at: UserStoreDate.rounded(now())) { collection in
-                CollectionEditing.setDocumentFields(before, to: &collection)
+                CollectionEditing.setDocumentFields(body.before, to: &collection)
             }
             return try await detail(values(rows), for: user.id, in: store, resources: resources, provider: provider)
         }
@@ -770,11 +775,13 @@ enum CollectionRoutes {
             defaultIncludeHeadnote: collection.defaultIncludeHeadnote ?? false, summaryPromptId: collection.summaryPromptId?.uuidString,
             summariesAvailable: available,
             bodyDepths: Self.offeredBodyDepths(summariesAvailable: available).map(\.rawValue),
-            bodyPrintsText: settings.bodyDepth.printsText,
+            bodyDepthsWithoutText: CollectionBodyDepth.allCases.filter { !$0.printsText }.map(\.rawValue),
             presets: offeredPresets(summariesAvailable: available).map {
                 .init(id: $0.rawValue, active: CollectionEditing.matches($0, collection))
             },
-            // No template is saved on this server until S33f, so the row names one of the six or the nearest.
+            // The six alone until S33f: a template the user saved, which an import brings, is not read yet, so the row
+            // names one of the six or the nearest, and the line under them says what differs, where the app's would name
+            // a saved template in force and say nothing.
             documentsSummary: CollectionSavedTemplates.summary(of: settings, saved: []),
             documentsDifferences: CollectionDocumentsState(settings).differencesSentence(settings),
             opening: collection.opening == CollectionDocumentPlan.Opening.volumeHeading.rawValue

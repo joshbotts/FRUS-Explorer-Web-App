@@ -440,8 +440,9 @@ test('offers the app’s templates in step 1, says what a choice changed and und
     return { settings, row, templates, presets: templates.locator('button[aria-pressed]') };
   }
 
-  // No document has a summary: no Summaries. A new collection's settings are no template's, and the line says how.
-  const first = await openStep('Like Citations with your notes · 2 differ');
+  // No document has a summary: no Summaries. A new collection, the volume's heading leading as the app's New Collection
+  // makes one (decision 159), is no template's, and the line says how.
+  const first = await openStep('Like Full text as printed · 2 differ');
   const { row, templates } = first;
   let { settings, presets } = first;
   await expect(presets).toHaveText([
@@ -451,17 +452,21 @@ test('offers the app’s templates in step 1, says what a choice changed and und
     /^Citations with source notes/,
     /^Full text with everything/,
   ]);
-  await expect(templates.getByText('Like Citations with your notes, except Body depth, Full document and Footnotes, On.')).toBeVisible();
+  await expect(templates.getByText('Like Full text as printed, except Archival source note, Off and Research notes, On.')).toBeVisible();
+  await expect(settings.getByRole('combobox', { name: 'Opening' })).toHaveValue('volumeHeading');
   await axeCheck(page);
-  // Full text with your annotations: its seven, what changed said, and Undo the next stop.
+  // Full text with your annotations, the second of its row: its seven, what changed said under the row, and Undo the
+  // next stop.
   const annotated = presets.filter({ hasText: 'Full text with your annotations' });
   await annotated.click();
   await expect(annotated).toHaveAttribute('aria-pressed', 'true');
   await expect(annotated).toHaveAccessibleDescription(/^Active\b/);
-  await expect(templates.getByRole('status')).toHaveText(
-    'Changed Opening from The citation leads to The volume’s heading leads, Footnotes from On to Off, Archival source note from Off to On, ' +
-      'Highlights in body from Off to On and Headnotes from Off to On.',
+  await expect(templates.getByRole('status').filter({ hasText: 'Changed' })).toHaveText(
+    'Changed Footnotes from On to Off, Archival source note from Off to On, Highlights in body from Off to On and Headnotes from Off to On.',
   );
+  await expect(annotated).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(templates.getByRole('button', { name: 'Undo' })).toBeFocused();
   await expect(row).toHaveAccessibleDescription('Full text with your annotations');
   await expect(settings.getByRole('combobox', { name: 'Opening' })).toHaveValue('volumeHeading');
   await expect(settings.getByRole('combobox', { name: 'Body depth' })).toHaveValue('full');
@@ -473,7 +478,7 @@ test('offers the app’s templates in step 1, says what a choice changed and und
   await expect(annotated).toHaveAttribute('aria-pressed', 'false');
   await expect(templates.getByRole('button', { name: 'Undo' })).toHaveCount(0);
   await expect(settings.getByRole('switch', { name: 'Headnotes' })).not.toBeChecked();
-  await expect(row).toHaveAccessibleDescription('Like Citations with your notes · 2 differ');
+  await expect(row).toHaveAccessibleDescription('Like Full text as printed · 2 differ');
   // Chosen again and kept: its headnotes on each document, and no block brought with it.
   await annotated.click();
   await expect(annotated).toHaveAttribute('aria-pressed', 'true');

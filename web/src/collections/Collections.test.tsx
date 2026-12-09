@@ -65,7 +65,7 @@ function detail(fields: Partial<CollectionDetail> = {}): CollectionDetail {
     defaultIncludeHeadnote: false,
     summariesAvailable: false,
     bodyDepths: ['full', 'index'],
-    bodyPrintsText: true,
+    bodyDepthsWithoutText: ['summaryOnly', 'index'],
     documentsSummary: 'Like Full text as printed · 2 differ',
     opening: 'citation',
     defaultIncludeRelatedDocuments: false,
@@ -644,9 +644,17 @@ describe('a collection’s editor', () => {
     await userEvent.click(card);
     await waitFor(() => expect(card.getAttribute('aria-pressed')).toBe('true'));
     expect(sent(fetch.mock.calls.find(([url]) => String(url).endsWith('/preset'))?.[1]).body).toEqual({ preset: 'fullTextWithAnnotations' });
-    // The line says what changed, in its place of the differences, and Undo follows it.
+    // The line says what changed, in its place of the differences, under the card's row, two cards to a row as the
+    // app's grid: its Undo the stop after the row's cards, before the next row's.
     expect(within(settings).getByText(sentence).closest('[role="status"]')).not.toBeNull();
     expect(within(settings).queryByText('Archival source note: Off. Research notes: On.')).toBeNull();
+    const undo = within(settings).getByRole('button', { name: 'Undo' });
+    const next = within(settings).getByRole('button', { name: 'Citations with your notes' });
+    expect(card.compareDocumentPosition(undo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(undo.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.activeElement).toBe(card);
+    await userEvent.tab();
+    expect(document.activeElement).toBe(undo);
     expect(
       within(settings).getByRole('button', {
         name: 'Full text with your annotations',
@@ -667,28 +675,41 @@ describe('a collection’s editor', () => {
     const held = {
       entries: outline,
       defaultBodyDepth: 'index',
-      bodyPrintsText: false,
       wording: [
         { label: 'contents', appWord: 'Contents' },
         { label: 'headnote', appWord: 'Headnote', ownWord: 'Summary note' },
       ],
     };
+    // The body depth's change is answered only once the switch has been read.
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const stored: typeof held = { ...held };
     const fetch = server({
       [`/api/v1/me/collections/${berlinId}`]: detail(held),
-      [`PATCH /api/v1/me/collections/${berlinId}`]: (_url: URL, init?: RequestInit) => {
+      [`PATCH /api/v1/me/collections/${berlinId}`]: async (_url: URL, init?: RequestInit) => {
         const { wording, ...fields } = sent(init).body as Partial<CollectionDetail> & { wording?: Record<string, string> };
-        return detail({
-          ...held,
-          ...fields,
-          wording: held.wording.map((label) => (wording?.[label.label] ? { ...label, ownWord: wording[label.label] } : label)),
+        if ('defaultBodyDepth' in fields) await answered;
+        Object.assign(stored, fields, {
+          wording: stored.wording.map((label) => (wording?.[label.label] ? { ...label, ownWord: wording[label.label] } : label)),
         });
+        return detail(stored);
       },
     });
     renderAt(`/collections/${berlinId}`);
     await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
     const settings = screen.getByRole('dialog', { name: 'Collection settings' });
     await userEvent.click(within(settings).getByRole('button', { name: 'Step 1, Documents' }));
-    expect((within(settings).getByRole('switch', { name: 'Highlights in body' }) as HTMLInputElement).disabled).toBe(true);
+    const highlights = within(settings).getByRole('switch', { name: 'Highlights in body' }) as HTMLInputElement;
+    expect(highlights.disabled).toBe(true);
+    // The depth shown sets the switch at once, as the app's picker's binding does, before the server answers.
+    await userEvent.selectOptions(within(settings).getByRole('combobox', { name: 'Body depth' }), 'Full document');
+    expect(highlights.disabled).toBe(false);
+    await userEvent.selectOptions(within(settings).getByRole('combobox', { name: 'Body depth' }), 'Index / outline');
+    expect(highlights.disabled).toBe(true);
+    answer();
+    await waitFor(() => expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(2));
     await userEvent.click(within(settings).getByRole('switch', { name: 'See also' }));
     await userEvent.selectOptions(within(settings).getByRole('combobox', { name: 'Opening' }), 'The volume’s heading leads');
     await userEvent.selectOptions(within(settings).getByRole('combobox', { name: 'Citation style' }), 'Chicago');
@@ -706,6 +727,8 @@ describe('a collection’s editor', () => {
     await userEvent.tab();
     await waitFor(() =>
       expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => sent(init).body)).toEqual([
+        { defaultBodyDepth: 'full' },
+        { defaultBodyDepth: 'index' },
         { defaultIncludeRelatedDocuments: true },
         { opening: 'volumeHeading' },
         { citationStyle: 'chicago' },
