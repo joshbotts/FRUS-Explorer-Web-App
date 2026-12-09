@@ -97,8 +97,11 @@ export function ChronologyScreen() {
   const me = useQuery(meQuery);
   const keepsUserData = me.data?.userData === true;
   const bar = useRef<HTMLDivElement>(null);
-  // The question closes onto This Range, from which the save was chosen.
-  const saving = useCaptureSave(() => bar.current?.querySelector<HTMLElement>('.range-menu > button')?.focus());
+  // The question closes onto This Range, from which the save was chosen; it and the line are of the range loaded.
+  const saving = useCaptureSave(
+    () => bar.current?.querySelector<HTMLElement>('.range-menu > button')?.focus(),
+    answer ? `${answer.from}..${answer.to}` : '',
+  );
 
   function change(fields: Partial<ChronologySearch>) {
     void navigate({ search: (previous) => ({ ...previous, ...fields }) });

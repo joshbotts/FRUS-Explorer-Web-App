@@ -339,9 +339,9 @@ enum ChronologyRoutes {
     /// takes them: the days a load shows (`loadedStartISO`, `loadedEndISO`), which its hand-offs and its save pass on.
     static func loadedDays(_ ask: ChronologyAsk) -> (start: Date, end: Date, startISO: String, endISO: String) {
         let cal = Calendar(identifier: .gregorian)
-        let start = cal.startOfDay(for: min(ask.start, ask.end))
-        let end = cal.startOfDay(for: max(ask.start, ask.end))
-        return (start, end, ChronologyGrouping.isoDay(start), ChronologyGrouping.isoDay(end))
+        let startDay = cal.startOfDay(for: min(ask.start, ask.end))
+        let endDay = cal.startOfDay(for: max(ask.start, ask.end))
+        return (startDay, endDay, ChronologyGrouping.isoDay(startDay), ChronologyGrouping.isoDay(endDay))
     }
 
     /// The range's documents and chart, as `reload()` loads them, with the legend's filter applied to the list, and

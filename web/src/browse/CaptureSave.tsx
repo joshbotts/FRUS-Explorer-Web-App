@@ -1,10 +1,10 @@
 // A screen's capture saved as a working corpus (PLAN's S34c), as the app's `View.workingCorpusSave(_:outcome:)` asks and
-// saves one for Chronology's range and the cross-reference graph (FRUS-Explorer#2051 and #1990): the one question, Save
+// saves one for Chronology's range and the cross-reference graph (FRUS-Explorer#2051 and #2037): the one question, Save
 // as Working Corpus?, whose message the server writes (what the save holds, how much of it the server has indexed and
 // what the screen adds about what it leaves out), with Cancel and Save, and no name to give, since a screen's capture is
 // saved under its name by rule; and the line after it, what the save did, or the screen's sentence said in the question's
 // place where the save holds nothing, as the app's toast says it.
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import type { CorpusDerivation, WorkingCorpus } from '../api/searchSets';
 import { copy } from '../copy';
@@ -23,27 +23,55 @@ export interface CaptureSaveRequest {
  * reads the question, then asks it, or says the screen's sentence in its place; `say` puts a line of the screen's own in
  * the same place, such as what an Archives Visit's add did; `view` is the line, a live region from the first, and the
  * question while it is asked. `back` is where the keyboard goes as the question closes: the control that opened it.
+ *
+ * `shown` names what the screen shows, a graph's document or a loaded range: the question and the line are of it, as the
+ * app's are of the screen they sit on. Another starts with neither, and an answer that comes back about the last, a
+ * question read or a save or an add finished after the reader moved on, is dropped.
  */
-export function useCaptureSave(back: () => void) {
+export function useCaptureSave(back: () => void, shown: string) {
   const [asking, setAsking] = useState<{ question: CorpusDerivation; save: () => Promise<WorkingCorpus> } | null>(null);
   const [outcome, setOutcome] = useState('');
   const [busy, setBusy] = useState(false);
+  const [shownNow, setShownNow] = useState(shown);
+  if (shownNow !== shown) {
+    setShownNow(shown);
+    setAsking(null);
+    setOutcome('');
+    setBusy(false);
+  }
+  // What the screen shows as an answer comes back, which the functions of each render compare with their own.
+  const showing = useRef(shown);
+  useEffect(() => {
+    showing.current = shown;
+  }, [shown]);
 
   async function ask(request: CaptureSaveRequest) {
     if (busy) return;
+    const asked = shown;
     setBusy(true);
     // Emptied first, so that a second save's line, the same words, is said again.
     setOutcome('');
     try {
       const question = await request.question();
+      if (showing.current !== asked) return;
       if (question.refusal !== undefined) setOutcome(question.refusal);
       else setAsking({ question, save: request.save });
     } catch {
       // The app's words where the screen cannot read what it would save (`WorkingCorpusCapture.outcome(savedName: nil)`).
-      setOutcome(words.saveFailed);
+      if (showing.current === asked) setOutcome(words.saveFailed);
     } finally {
-      setBusy(false);
+      if (showing.current === asked) setBusy(false);
     }
+  }
+
+  /** Whether the screen still shows what this render showed, which an answer read for it can be dropped by. */
+  function stillShows() {
+    return showing.current === shown;
+  }
+
+  /** Says `line` in the screen's line, unless the screen has moved on from what this render showed. */
+  function say(line: string) {
+    if (stillShows()) setOutcome(line);
   }
 
   const view = (
@@ -55,7 +83,7 @@ export function useCaptureSave(back: () => void) {
         <CaptureQuestion
           question={asking.question}
           save={asking.save}
-          onSaved={setOutcome}
+          onSaved={say}
           onClose={() => {
             setAsking(null);
             back();
@@ -66,9 +94,8 @@ export function useCaptureSave(back: () => void) {
   );
   return {
     ask,
-    say(line: string) {
-      setOutcome(line);
-    },
+    say,
+    stillShows,
     /** Whether the question is being read, during which the save is not offered again. */
     busy,
     view,

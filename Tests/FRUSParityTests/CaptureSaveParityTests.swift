@@ -1,5 +1,5 @@
 // Saving from Chronology and the cross-reference graph (PLAN's S34c; the app's L56 and L42, FRUS-Explorer#2051 and
-// #1990), over the kit's fixture index imported as an export, and what the server and the browser app mirror of the app,
+// #2037), over the kit's fixture index imported as an export, and what the server and the browser app mirror of the app,
 // held to its source at the pin. A range's question and save through the API are the kit's
 // (`ChronologyRangeSave.plan(entries:startISO:endISO:limit:)` over the pipeline's `documentDatesInDateRange`), and so
 // are the graph's (`CrossReferenceGraphDisplay.capture(nodes:edges:graph:dateValues:dateWindow:)` over the graph the app's
@@ -54,12 +54,18 @@ import Testing
     /// kit's formatter (`dateWindowPhrase`) in `en_US`, as the app writes them on a device in the United States.
     static func relabelled(_ text: String, _ capture: CrossReferenceGraphCapture) -> String {
         guard let window = capture.dateWindow, let written = capture.dateWindowPhrase else { return text }
+        return text.replacingOccurrences(of: written, with: usEnglish(window))
+    }
+
+    /// A brushed range's two days in US English: the kit's formatter in `en_US`, which
+    /// `theBrushedRangesDaysAreWrittenInUSEnglish()` holds to the words, as it holds the server's.
+    static func usEnglish(_ window: ClosedRange<TimeInterval>) -> String {
         let formatter = DateIntervalFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = locale
         formatter.dateTemplate = "MMM d y"
-        return text.replacingOccurrences(of: written, with: formatter.string(
-            from: Date(timeIntervalSinceReferenceDate: window.lowerBound), to: Date(timeIntervalSinceReferenceDate: window.upperBound)))
+        return formatter.string(from: Date(timeIntervalSinceReferenceDate: window.lowerBound),
+                                to: Date(timeIntervalSinceReferenceDate: window.upperBound))
     }
 
     /// The question the app asks before `capture` is saved (`WorkingCorpusSaveModifier`): the kit's statement over what
@@ -130,10 +136,11 @@ import Testing
     }
 
     /// The graph's question, save and visit seeds through the API are the kit's: every document the graph holds as the
-    /// ask draws it, in the kit's order, its pages left out and said; the brushed range's days in US English; the
-    /// question's statement over what this server holds; the save the app's record of a screen's capture; and the seeds
-    /// with the picker's basis over the packet a visit of them derives. A brushed range past every date leaves only the
-    /// undated documents, and where it leaves none, both saves say the kit's sentence and the save keeps nothing.
+    /// ask draws it, its pages left out and said; the brushed range's days in US English; the question's statement over
+    /// what this server holds; the save the app's record of a screen's capture, its keys each once and sorted; and the
+    /// seeds, in the kit's order, with the picker's basis over the packet a visit of them derives. A brushed range past
+    /// every date leaves only the undated documents, and where it leaves none, both saves say the kit's sentence and the
+    /// save keeps nothing.
     @Test func theGraphsSavesAreTheKits() async throws {
         let host = try await Host.open()
         let documents = try await CrossReferenceGraphParityTests.documents()
@@ -206,15 +213,37 @@ import Testing
             for kept in export.workingCorpora {
                 let at = try #require(everything.indices.first { found[$0].capture.documentCount > 0
                     && Self.relabelled(found[$0].capture.sourceDescription(documentLabel: found[$0].label), found[$0].capture) == kept.sourceDescription
-                    && found[$0].capture.documentKeys == kept.documentKeys }, "\(kept.name) holds a capture's documents, in the kit's order")
-                #expect(found[at].capture.documentKeys == kept.documentKeys)
+                    && Array(Set(found[$0].capture.documentKeys)).sorted() == kept.documentKeys },
+                    "\(kept.name) holds a capture's documents, each once and sorted, as the app's WorkingCorpus.init keeps them")
+                #expect(Array(Set(found[at].capture.documentKeys)).sorted() == kept.documentKeys)
+            }
+        }
+    }
+
+    /// The brushed range's two days as the server writes them in a graph's description, in US English whatever the
+    /// process's locale, as the app writes them on a device in the United States: the words themselves, to which the
+    /// server's formatter and this suite's copy of it (`usEnglish(_:)`, through which the tests above check a brushed
+    /// graph's description) are both held. Noon in UTC is the same day in any zone within twelve hours of it, and the
+    /// formatter sets the thin spaces around the dash.
+    @Test func theBrushedRangesDaysAreWrittenInUSEnglish() throws {
+        func noon(_ day: String) throws -> TimeInterval {
+            try #require(ISO8601DateFormatter().date(from: "\(day)T12:00:00Z")).timeIntervalSinceReferenceDate
+        }
+        for (from, to, written) in [
+            ("1962-10-01", "1962-10-04", "Oct 1 – 4, 1962"),
+            ("1962-10-01", "1962-11-05", "Oct 1 – Nov 5, 1962"),
+            ("1962-12-30", "1963-01-02", "Dec 30, 1962 – Jan 2, 1963"),
+        ] {
+            let window = try noon(from)...noon(to)
+            for phrase in [CrossReferenceGraphRoutes.dateWindowPhrase(window), Self.usEnglish(window)] {
+                #expect(phrase.replacingOccurrences(of: "\u{2009}", with: " ") == written, "\(from) to \(to): \(phrase)")
             }
         }
     }
 
     /// A range's question and save through the API are the kit's over the fixture index: every document whose dates overlap
     /// the range, named for its two days and described by them, its kinds counted, the legend's sentence last while the
-    /// filter is on; the kit's sentence for a range of no document; and the save the kit's documents, in its order.
+    /// filter is on; the kit's sentence for a range of no document; and the save the kit's documents, each once and sorted.
     @Test func aRangesSaveIsTheKits() async throws {
         let host = try await Host.open()
         let all = try await host.pipeline.documentDatesInDateRange(DateRange(earliest: "1700-01-01", latest: "2100-12-31"))
@@ -262,7 +291,8 @@ import Testing
             #expect(corpus.wasTruncatedAtCapture == kit.recordedWasTruncated && corpus.totalMatchCountAtCapture == kit.recordedTotalMatchCount)
             let export = try ResearchDataEnvelope.makeDecoder().decode(
                 ResearchDataEnvelope.self, from: Data(buffer: try await session.get("/api/v1/me/export").body))
-            #expect(export.workingCorpora.first?.documentKeys == kit.documentKeys, "the kit's documents, in its order")
+            #expect(export.workingCorpora.first?.documentKeys == Array(Set(kit.documentKeys)).sorted(),
+                    "the kit's documents, each once and sorted, as the app's WorkingCorpus.init keeps them")
         }
     }
 
@@ -306,7 +336,10 @@ import Testing
              Self.graphServer, #"suggestedName: CrossReferenceGraphCapture.visitName(documentLabel: saved.label))"#),
             // The one write a screen's capture goes through, `WorkingCorpusCapture.save(in:indexedVolumeCount:name:)`.
             (Self.sheet, #"name: trimmed.isEmpty ? name : trimmed, documentKeys: documentKeys,"#,
-             Self.corporaServer, #"WorkingCorpusExport(id: UUID(), name: capture.name, documentKeys: capture.documentKeys, capturedAt: time, sourceQuery: nil,"#),
+             Self.corporaServer, #"WorkingCorpusExport(id: UUID(), name: capture.name, documentKeys: Array(Set(capture.documentKeys)).sorted(), capturedAt: time, sourceQuery: nil,"#),
+            // Which `WorkingCorpus.init` stores each once and sorted, whatever order the screen read them in.
+            ("Models/WorkingCorpus.swift", #"self.documentKeys = Array(Set(documentKeys)).sorted()"#,
+             Self.corporaServer, #"documentKeys: Array(Set(capture.documentKeys)).sorted(),"#),
             (Self.sheet, #"sourceQuery: nil, sourceDescription: sourceDescription, indexedVolumeCountAtCapture: indexedVolumeCount, wasTruncatedAtCapture: recordedWasTruncated, totalMatchCountAtCapture: recordedTotalMatchCount)"#,
              Self.corporaServer, #"sourceDescription: capture.sourceDescription, indexedVolumeCountAtCapture: served?.indexedVolumeIds.count ?? 0, wasTruncatedAtCapture: capture.recordedWasTruncated, totalMatchCountAtCapture: capture.recordedTotalMatchCount, createdAt: time, lastModified: time)"#),
             // The brushed range's two days, the kit's formatter in US English.

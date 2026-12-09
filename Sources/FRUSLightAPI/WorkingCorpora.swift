@@ -17,7 +17,7 @@
 //   POST /api/v1/me/working-corpora/derived      the corpus made, saved under the name given or the kit's
 //
 // Since PLAN's S34c a screen's capture is asked about and saved as the app's `View.workingCorpusSave(_:outcome:)` asks and
-// saves one, Chronology's range and the cross-reference graph's documents (FRUS-Explorer#2051 and #1990): the question
+// saves one, Chronology's range and the cross-reference graph's documents (FRUS-Explorer#2051 and #2037): the question
 // is the same answer as a corpus made from others (`question(_:notes:served:)`), and the record the one the app's
 // `WorkingCorpusCapture.save(in:indexedVolumeCount:name:)` writes (`record(_:at:served:)`). Their routes are their
 // screens' own, in Chronology.swift and CrossReferenceGraph.swift.
@@ -620,11 +620,13 @@ enum WorkingCorpusRoutes {
     }
 
     /// A screen's capture as the app's `WorkingCorpusCapture.save(in:indexedVolumeCount:name:)` writes it at `time`: its
-    /// name by rule, its kept keys, no query, since no words produced the set, its description, the volumes the served
-    /// index holds, and the capture's two truncation fields, whole where the budget did not cut it.
+    /// name by rule, its kept keys, each once and sorted, as the app's `WorkingCorpus.init` keeps them whatever order the
+    /// screen read them in (a range's by date, a graph's by node), no query, since no words produced the set, its
+    /// description, the volumes the served index holds, and the capture's two truncation fields, whole where the budget
+    /// did not cut it.
     static func record(_ capture: WorkingCorpusCapture, at time: Date, served: ServedIndex?) -> WorkingCorpusExport {
         WorkingCorpusExport(
-            id: UUID(), name: capture.name, documentKeys: capture.documentKeys, capturedAt: time, sourceQuery: nil,
+            id: UUID(), name: capture.name, documentKeys: Array(Set(capture.documentKeys)).sorted(), capturedAt: time, sourceQuery: nil,
             sourceDescription: capture.sourceDescription, indexedVolumeCountAtCapture: served?.indexedVolumeIds.count ?? 0,
             wasTruncatedAtCapture: capture.recordedWasTruncated, totalMatchCountAtCapture: capture.recordedTotalMatchCount,
             createdAt: time, lastModified: time)

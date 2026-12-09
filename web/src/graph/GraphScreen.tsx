@@ -11,7 +11,7 @@
 // whose arrow keys walk its nodes, each said by the kit's words; and a volume's download, which a reader
 // cannot start here, is left out.
 //
-// Since PLAN's S34c the graph has the app's Save As menu (FRUS-Explorer#1990, L42), in the toolbar and under the
+// Since PLAN's S34c the graph has the app's Save As menu (FRUS-Explorer#2037, L42), in the toolbar and under the
 // reference list, where the server keeps user data: every document the graph holds as drawn, by the kit's rule on the
 // server over the graph the same address asks for, its pages left out and counted and a brushed range honoured, saved
 // as a working corpus, with the question before it, or added to an Archives Visit as its seeds through the plan picker,
@@ -151,12 +151,19 @@ export function GraphScreen() {
   const [selection, setSelection] = useState<Selection>(undefined);
   const [active, setActive] = useState<string | undefined>(undefined);
   const [resetToken, setResetToken] = useState(0);
-  // A new document starts with nothing selected and the keyboard on its own node.
+  // The Archives Visit… picker over the graph's documents, once the server has said what a visit of them lists, and
+  // whether it is being read (`addToArchivesVisit()`).
+  const [visit, setVisit] = useState<PlanPickerRequest | null>(null);
+  const [preparingVisit, setPreparingVisit] = useState(false);
+  // A new document starts with nothing selected and the keyboard on its own node, and with no picker of the last one's
+  // documents; its saves' question and line start afresh too (`useCaptureSave`).
   const [shownKey, setShownKey] = useState(key);
   if (shownKey !== key) {
     setShownKey(key);
     setSelection(undefined);
     setActive(undefined);
+    setVisit(null);
+    setPreparingVisit(false);
   }
 
   const drawn = useMemo(() => (data ? drawnGraph(data, size ?? fallbackSize) : undefined), [data, size]);
@@ -277,9 +284,7 @@ export function GraphScreen() {
   const keepsUserData = me.data?.userData === true;
   /** The Save As menu chosen from, the toolbar's or the reference list's, where the keyboard goes as a save's dialog closes. */
   const opener = useRef('graph-save');
-  const saving = useCaptureSave(() => document.querySelector<HTMLElement>(`.${opener.current} > button`)?.focus());
-  const [visit, setVisit] = useState<PlanPickerRequest | null>(null);
-  const [preparingVisit, setPreparingVisit] = useState(false);
+  const saving = useCaptureSave(() => document.querySelector<HTMLElement>(`.${opener.current} > button`)?.focus(), key);
   const saves: GraphSaves = {
     enabled: graph.data !== undefined && !graph.isPlaceholderData && graph.data.nodes.length > 0 && !saving.busy && !preparingVisit,
     saveAsWorkingCorpus(from) {
@@ -305,6 +310,8 @@ export function GraphScreen() {
     saving.say('');
     try {
       const found = await graphVisitDocuments(volumeId, documentId, ask);
+      // Read for a document the screen no longer shows: dropped, as `useCaptureSave` drops its own.
+      if (!saving.stillShows()) return;
       if (found.refusal !== undefined) saving.say(found.refusal);
       else
         setVisit({
@@ -317,7 +324,7 @@ export function GraphScreen() {
     } catch (error) {
       saving.say(errorMessage(error));
     } finally {
-      setPreparingVisit(false);
+      if (saving.stillShows()) setPreparingVisit(false);
     }
   }
 

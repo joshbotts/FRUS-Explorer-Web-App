@@ -44,8 +44,8 @@ test('saves a Chronology range as a working corpus from This Range, by keyboard'
     const saved = posted(page, /working-corpora\/chronology$/);
     await page.keyboard.press('Enter');
     const corpus = (await (await saved).json()) as Saved;
-    // Named for the range, with the moment of the save in the browser's zone.
-    expect(corpus.name).toMatch(/^Chronology, Nov 1\s–\s30, 1960 — [A-Z][a-z]{2} \d{1,2}, \d{4} at \d{1,2}:\d{2}\s[AP]M$/);
+    // Named for the range, with the moment of the save, which the route tests hold to the kit's stamp.
+    expect(corpus.name).toMatch(/^Chronology, Nov 1\s–\s30, 1960 — \S/);
     expect(corpus.documentCount).toBe(2);
     await expect(question(page)).toHaveCount(0);
     await expect(outcome(page)).toHaveText(`Saved as the working corpus “${corpus.name}”`);

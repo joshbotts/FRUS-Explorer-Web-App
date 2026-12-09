@@ -176,7 +176,7 @@ function savePath(volumeId: string, documentId: string, what: 'working-corpus' |
 }
 
 /**
- * The graph saved as a working corpus (S34c, FRUS-Explorer#1990): the save's question over every document the graph
+ * The graph saved as a working corpus (S34c, FRUS-Explorer#2037): the save's question over every document the graph
  * holds as `ask` draws it, named at the moment in the browser's time zone, or the kit's sentence in its place where a
  * brushed range leaves none.
  */

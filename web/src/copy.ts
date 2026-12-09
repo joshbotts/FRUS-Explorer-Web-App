@@ -1657,7 +1657,7 @@ export const copy = {
     resetView: 'Reset view',
     resetViewHelp: 'Restore the graph’s pan and zoom to their original position',
     /**
-     * From S34c, the app's Save As menu (FRUS-Explorer#1990, L42), in the toolbar and under the reference list: every
+     * From S34c, the app's Save As menu (FRUS-Explorer#2037, L42), in the toolbar and under the reference list: every
      * document the graph holds as drawn, as a working corpus or as an Archives Visit's seeds; and the kit's line after
      * the visit's add (`CrossReferenceGraphCapture.visitOutcome(documentCount:planName:)`).
      */

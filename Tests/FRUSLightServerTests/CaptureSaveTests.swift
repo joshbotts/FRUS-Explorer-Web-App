@@ -184,7 +184,10 @@ struct CaptureSaveFixture {
             let export = try ResearchDataEnvelope.makeDecoder().decode(
                 ResearchDataEnvelope.self, from: Data(buffer: try await owner.get("/api/v1/me/export").body))
             let kept = try #require(export.workingCorpora.first { $0.id.uuidString.lowercased() == saved.id.lowercased() })
-            #expect(Set(kept.documentKeys) == Set(Self.entries(from: "1962-10-02", to: "1962-10-02").map(\.key)) && kept.documentKeys.count == 4_000)
+            // Each once and sorted, as the app's `WorkingCorpus.init` keeps them, where the range read them by date:
+            // "oct10" before "oct2".
+            #expect(kept.documentKeys == Self.entries(from: "1962-10-02", to: "1962-10-02").map(\.key).sorted())
+            #expect(kept.documentKeys.count == 4_000)
 
             for (range, words) in [
                 ("from=1962-10-01&to=1962-10-04", "The range cannot be saved: its first day with documents, Oct 1, 1962, holds 7,501 of them, more than the 7,500 a working corpus keeps."),
@@ -255,6 +258,11 @@ struct CaptureSaveFixture {
                 ("/api/v1/me/volumes/frus1800nowhere/documents/d1/graph/working-corpus", "VOLUME_NOT_FOUND"),
                 ("/api/v1/me/volumes/frus1800nowhere/documents/d1/graph/visit-documents", "VOLUME_NOT_FOUND"),
                 ("/api/v1/me/volumes/\(Self.volume)/documents/\(String(repeating: "d", count: 257))/graph/visit-documents", "INVALID_PARAMETER"),
+                // A graph is saved only of a document the served index holds, though the graph's own path draws one of
+                // any catalogued document: one the volume lacks, and one of a catalogued volume the server does not serve.
+                ("/api/v1/me/volumes/\(Self.volume)/documents/d99999/graph/working-corpus", "DOCUMENT_NOT_FOUND"),
+                ("/api/v1/me/volumes/\(Self.volume)/documents/d99999/graph/visit-documents", "DOCUMENT_NOT_FOUND"),
+                ("/api/v1/me/volumes/frus1961-63v05/documents/d134/graph/working-corpus", "DOCUMENT_NOT_FOUND"),
             ] {
                 let response = try await owner.get(path)
                 #expect(response.status != .ok && problemCode(response) == code, "\(path): \(String(buffer: response.body))")
@@ -271,6 +279,8 @@ struct CaptureSaveFixture {
                 let response = try await Self.save(owner, path, body)
                 #expect(response.status == .badRequest && problemCode(response) == code, "\(path) \(body): \(String(buffer: response.body))")
             }
+            let unindexed = try await Self.save(owner, "/api/v1/me/volumes/\(Self.volume)/documents/d99999/graph/working-corpus", ["timeZone": "UTC"])
+            #expect(unindexed.status == .notFound && problemCode(unindexed) == "DOCUMENT_NOT_FOUND")
             #expect(try decode(WorkingCorpusList.self, try await owner.get("/api/v1/me/working-corpora")).total == 0, "nothing refused was kept")
             // A save carries the reader's token, as every change does.
             let unsigned = try await owner.send(.post, "\(Self.graph)/working-corpus", #"{"timeZone":"UTC"}"#, token: "stale")

@@ -8,7 +8,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AnalyticsContext, ChronologyAnswer, ChronologyRow } from '../api/analytics';
-import type { DocumentGraph } from '../api/graph';
+import type { DocumentGraph, GraphNode } from '../api/graph';
 import type { WorkingCorpus } from '../api/searchSets';
 import { sent } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
@@ -362,20 +362,77 @@ describe('the graph’s Save As (L42)', () => {
   it('says the kit’s sentence where a brushed range leaves no document, and offers no save without user data', async () => {
     const user = userEvent.setup();
     const empty = 'The graph holds no document within the brushed dates, so there is nothing to save.';
-    server({ [`${saves}/visit-documents`]: { refusal: empty, documents: [] }, [`${saves}/working-corpus`]: { refusal: empty } });
-    renderAt('/graph/frus1961-63v06/d1');
-    const toolbar = (await screen.findAllByRole('button', { name: 'Save As' }))[0]!;
-    await choose(user, toolbar, 'Archives Visit…');
-    await waitFor(() => expect(outcome()).toBe(empty));
-    expect(screen.queryByRole('dialog', { name: 'Add to Archives Visit' })).toBeNull();
-    await choose(user, toolbar, 'Working Corpus…');
-    await waitFor(() => expect(outcome()).toBe(empty));
-    expect(screen.queryByRole('alertdialog')).toBeNull();
-    cleanup();
+    const refusing = { [`${saves}/visit-documents`]: { refusal: empty, documents: [] }, [`${saves}/working-corpus`]: { refusal: empty } };
+    // Each item on a screen of its own, whose line is empty until that item's route answers.
+    for (const item of ['Archives Visit…', 'Working Corpus…']) {
+      const fetch = server(refusing);
+      renderAt('/graph/frus1961-63v06/d1');
+      const toolbar = (await screen.findAllByRole('button', { name: 'Save As' }))[0]!;
+      expect(outcome()).toBe('');
+      await choose(user, toolbar, item);
+      await waitFor(() => expect(outcome()).toBe(empty));
+      const route = item === 'Archives Visit…' ? 'visit-documents' : 'working-corpus';
+      expect(requests(fetch, 'GET', `${saves}/${route}`)).toHaveLength(1);
+      expect(screen.queryByRole('dialog', { name: 'Add to Archives Visit' })).toBeNull();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      cleanup();
+    }
 
     server({ '/api/v1/me': { ...me, userData: false } });
     renderAt('/graph/frus1961-63v06/d1');
     await screen.findByRole('heading', { level: 2, name: 'Cites This Document' });
     expect(screen.queryByRole('button', { name: 'Save As' })).toBeNull();
+  });
+
+  it('drops a question or a visit’s documents that come back after the reader has moved to another document', async () => {
+    const user = userEvent.setup();
+    const answers: { question?: (value: unknown) => void; seeds?: (value: unknown) => void } = {};
+    // d2's graph: d2 at its centre, which d1 cites.
+    const second = 'frus1961-63v06/d2';
+    const [centre, citer] = graph.nodes as [GraphNode, GraphNode];
+    const other: DocumentGraph = {
+      ...graph,
+      documentId: 'd2',
+      centralKey: second,
+      nodes: [
+        { ...citer, id: second, kind: 'central', degree: 0 },
+        { ...centre, id: central, kind: 'inbound', degree: 1, label: 'Inbound: Telegram to Moscow' },
+      ],
+      edges: [{ ...graph.edges[0]!, id: `${central}->${second}`, source: central, target: second }],
+      referenceList: { inbound: [central], outbound: [], extended: [] },
+    };
+    const fetch = server({
+      [`${saves}/working-corpus`]: () => new Promise((resolve) => (answers.question = resolve)),
+      [`${saves}/visit-documents`]: () => new Promise((resolve) => (answers.seeds = resolve)),
+      '/api/v1/volumes/frus1961-63v06/documents/d2': { ...anchor, document: { ...anchor.document, documentId: 'd2' } },
+      '/api/v1/volumes/frus1961-63v06/documents/d2/graph': other,
+    });
+    const { router } = renderAt('/graph/frus1961-63v06/d1');
+    const toD = (documentId: string) =>
+      router.navigate({ to: '/graph/$volumeId/$documentId', params: { volumeId: 'frus1961-63v06', documentId } });
+
+    // A question asked on d1's graph, which comes back once d2's is shown, opens nothing there.
+    await choose(user, (await screen.findAllByRole('button', { name: 'Save As' }))[0]!, 'Working Corpus…');
+    await waitFor(() => expect(answers.question).toBeDefined());
+    await toD('d2');
+    await waitFor(() => expect(requests(fetch, 'GET', '/api/v1/volumes/frus1961-63v06/documents/d2/graph')).toHaveLength(1));
+    // d2's saves are offered at once, the question asked of d1 no longer holding them back.
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Save As' })[0]!.getAttribute('aria-disabled')).toBeNull());
+    answers.question!(question);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(outcome()).toBe('');
+
+    // And a visit's documents read for d1, which come back once d2's graph is shown, open no picker there.
+    await toD('d1');
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Save As' })[0]!.getAttribute('aria-disabled')).toBeNull());
+    await choose(user, screen.getAllByRole('button', { name: 'Save As' })[1]!, 'Archives Visit…');
+    await waitFor(() => expect(answers.seeds).toBeDefined());
+    await toD('d2');
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Save As' })[0]!.getAttribute('aria-disabled')).toBeNull());
+    answers.seeds!(seeds);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole('dialog', { name: 'Add to Archives Visit' })).toBeNull();
+    expect(outcome()).toBe('');
   });
 });

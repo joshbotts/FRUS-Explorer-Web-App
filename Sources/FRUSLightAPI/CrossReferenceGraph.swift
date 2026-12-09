@@ -20,7 +20,7 @@
 // behaviours (FRUS-Explorer#1934): a graph at two or three hops names the undownloaded volumes that cite the
 // document (#1892), and the timeline lays out at any width the request asks (#1893).
 //
-// Since PLAN's S34c the graph is saved as the app's Save As menu saves it (FRUS-Explorer#1990, L42): every document it
+// Since PLAN's S34c the graph is saved as the app's Save As menu saves it (FRUS-Explorer#2037, L42): every document it
 // holds as drawn, by the kit's rule (`CrossReferenceGraphDisplay.capture(nodes:edges:graph:dateValues:dateWindow:)`)
 // over the graph as built for the same request, its pages left out and counted, and a range brushed on the timeline
 // honoured; as a working corpus, with the question before it, or as the seeds of an Archives Visit, through the plan
@@ -259,7 +259,7 @@ enum CrossReferenceGraphRoutes {
             return graph
         }
 
-        // The graph's two saves (PLAN's S34c, FRUS-Explorer#1990), where the server keeps user data: every document the
+        // The graph's two saves (PLAN's S34c, FRUS-Explorer#2037), where the server keeps user data: every document the
         // graph holds as the same query draws it, as a working corpus, with the question before it, or as the seeds of an
         // Archives Visit, which the browser adds through the plan picker's routes.
         guard let services = userData else { return }
@@ -314,13 +314,20 @@ enum CrossReferenceGraphRoutes {
     /// The capture the graph's saves take, of the document a route names and the graph its query asks for, over the
     /// served index, with the index it was read from, which the caller holds until it is done; nil for a capture that
     /// holds no document, which only a brushed range or a graph of pages alone leaves (`savableCapture()`), and whose
-    /// sentence the route says in its place. A graph with no node offers no save, as the app's menu is not offered then.
+    /// sentence the route says in its place. A document the served index lacks is `DOCUMENT_NOT_FOUND`; a graph with no
+    /// node, which the kit never lays out for one it holds, offers no save, as the app's menu is not offered then.
     static func savable(_ context: APIRequestContext, _ query: FormQuery, provider: ServedIndexProvider,
                         resources: ServerResources) async throws -> (saved: (capture: CrossReferenceGraphCapture, label: String)?,
                                                                       served: ServedIndex) {
         let document = try UserDataRoutes.document(context, resources: resources)
         let asked = try graphRequest(query)
         let served = try await provider.served()
+        // A graph is saved only of a document the served index holds, as the app opens a graph only of one it holds: the
+        // graph's own path draws one of any catalogued document, its central node alone where the index lacks it.
+        guard try await served.pipeline.document(forDocumentId: document.documentId, inVolume: document.volumeId) != nil else {
+            throw APIProblem(.notFound, code: "DOCUMENT_NOT_FOUND",
+                             detail: "The index holds no document \(document.documentId) in \(document.volumeId).")
+        }
         let authority = try await Blocking.run { resources.collectionAuthority }
         guard let saved = try await capture(volumeId: document.volumeId, documentId: document.documentId, request: asked,
                                             store: served.crossReferences, pipeline: served.pipeline,
@@ -508,10 +515,11 @@ enum CrossReferenceGraphRoutes {
         let built = CrossReferenceGraphDisplay.buildDisplayNodesAndEdges(
             graph: loaded, centralKey: centralKey, expandedClusterKeys: Set(request.expandedClusters),
             downloadedVolumeIds: downloaded)
-        return CrossReferenceGraphDisplay.attachingUnits(units, to: built.nodes, edges: built.edges)
+        let (nodes, edges) = CrossReferenceGraphDisplay.attachingUnits(units, to: built.nodes, edges: built.edges)
+        return (nodes, edges)
     }
 
-    /// What the graph's two saves take as `request` draws it (PLAN's S34c, FRUS-Explorer#1990), as the app's view model's
+    /// What the graph's two saves take as `request` draws it (PLAN's S34c, FRUS-Explorer#2037), as the app's view model's
     /// `saveCapture()` reads it: the kit's `CrossReferenceGraphDisplay.capture(nodes:edges:graph:dateValues:dateWindow:)`
     /// over the graph as built, with the dates the layout places its nodes by and the range the timeline draws within
     /// (`drawnDateWindow`: the brushed range while the timeline is drawn, none on the network); and the central document
