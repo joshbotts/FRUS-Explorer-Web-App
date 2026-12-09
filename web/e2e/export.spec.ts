@@ -4,14 +4,15 @@
 // holding what Contents counts and the headnote drafts; with the app's switch on, every summary too. By pointer and by
 // keyboard, on Chromium with no axe violations. The notes, tags and highlights the import brings are
 // removed after each test, as the import's spec removes them; what the API cannot remove stays for
-// the run, and Contents counts it with the rest.
+// the run, and Contents counts it with the rest. Each test reads Contents once the leads the import
+// asks for are found.
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import type { Download, Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { expect, test } from './fixtures';
 import { tabTo } from './keyboard';
-import { removeNotesAndSummaries, send } from './notes';
+import { getJSON, removeNotesAndSummaries, send } from './notes';
 
 const exported = readFileSync(new URL('../../fixtures/import/research-export.json', import.meta.url), 'utf8');
 
@@ -56,13 +57,39 @@ test.afterEach(async ({ page }) => {
   for (const highlight of highlights.items) await send(page, 'DELETE', `api/v1/me/highlights/${highlight.id}`);
 });
 
-/** The kit's export of every type, imported through the API as the browser app sends it, once its job is done. */
+/** A job of the server's queue, as the admin's Jobs list gives it: the suite's one user, owner, holds every role. */
+interface Job {
+  id: string;
+  kind: string;
+  state: string;
+}
+
+/**
+ * The kit's export of every type, imported through the API as the browser app sends it, once its job is done and the
+ * leads it asks for are found. The import succeeds before its job queues a computation of every project's leads (PLAN's
+ * S23d), which runs once that job has ended and writes the leads Contents counts: a count read before it lands is not
+ * what the export carries after it.
+ */
 async function importEveryType(page: Page) {
   await page.goto('settings/data');
   const begun = (await send(page, 'POST', 'api/v1/me/import', JSON.parse(exported))) as { id: string };
   await expect
     .poll(async () => ((await (await page.request.get(`api/v1/me/import/${begun.id}`)).json()) as { state: string }).state, { timeout: 30_000 })
     .toBe('succeeded');
+  // The import's job has the import's id. Once it has ended, the computation it queued is in the line, and the leads are
+  // found when no computation of leads waits or runs.
+  await expect
+    .poll(
+      async () => {
+        const { jobs } = await getJSON<{ jobs: Job[] }>(page, 'api/v1/admin/jobs');
+        const own = jobs.find((job) => job.id === begun.id);
+        if (own?.state !== 'succeeded') return `the import's job ${own?.state ?? 'not listed'}`;
+        const leads = jobs.filter((job) => job.kind === 'projectLeads' && (job.state === 'queued' || job.state === 'running'));
+        return leads.length > 0 ? `a computation of leads ${leads.map((job) => job.state).join(', ')}` : 'found';
+      },
+      { timeout: 30_000 },
+    )
+    .toBe('found');
 }
 
 /** Contents' rows, each its name and count, as the page shows them. */

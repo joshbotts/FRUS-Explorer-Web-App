@@ -80,9 +80,12 @@ jobs:
     if: ${{ !(needs.paths.result == 'success' && needs.paths.outputs.code == 'false') && (needs.paths.result != 'success' || !cancelled()) }}
     runs-on: ubuntu-24.04
     container: swift:6.4-noble
-    # Under amd64 emulation with 4 CPUs, a build with no cache took 12 minutes and FTS5StoreTests
-    # alone 5, so the job has the compose job's headroom.
-    timeout-minutes: 45
+    # In December 2026 a typical job took 26 to 36 minutes, a build of 7 to 9 and a test of 15 to 22,
+    # and a slow runner about half as long again, some 50: on 9 December main's run at b598c15 passed
+    # 45 minutes twice, once in its cache's save after every test had passed and once in its Test
+    # step. Every row adds tests, so the job has 75 minutes, half again a slow runner's. Its steps
+    # have no limits of their own.
+    timeout-minutes: 75
     # The PostgreSQL store's half of the user store's conformance suite runs against this database,
     # which the job's container reaches by the service's name; the Test step names it in
     # FRUS_TEST_POSTGRES_URL. Without it, the suite runs on app.db alone and the PostgreSQL store's own

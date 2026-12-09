@@ -50,6 +50,77 @@ Not started: `PLAN.md`'s row S33c. The session that does it replaces this line, 
 
 Not started: `PLAN.md`'s row S36b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
 
+## CI follow-up: the export spec's leads race and the swift job's limit
+
+9 December 2026 · branch `claude/relaxed-shamir-04893d` · [#212](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/212) · upstream `831a9b96`, S32a's, unchanged
+
+This follow-up is not one of PLAN's rows. The orchestrator started it after two red runs on 9 December that had nothing to do with the rows' code: S35b's #211 failed its compose job in `export.spec.ts`, and `main`'s swift job at `b598c15`, S33b's merge, passed its 45-minute limit.
+
+The branch was cut from `main` at `710ab3d`, S34c's merge. It changes `web/e2e/export.spec.ts` and CI's workflow. It changes no source, no other test, no `Package.swift`, no image and no `compose.yaml`.
+
+**The export spec's leads race.**
+- **What failed.** In #211's compose job ([run 48337342213](https://github.com/joshbotts/FRUS-Explorer-Web-App/actions/runs/48337342213), attempt 1), `export.spec.ts:115`, "counts what an export carries as the app’s Contents does…", failed at the root. Contents read *Suggested Next Leads* 1, and the file exported a moment later carried 5 (`projectLeads`). #211 touches neither the import nor the leads.
+- **Why.**
+  - The import's job reports the import `succeeded`, then asks for every project's leads (`leads.refreshAfterImport(of:)` in `Imports.swift`). The queue runs that computation once the import's job has ended.
+  - The spec polled the import until `succeeded`, read Contents, and exported. A computation that landed between the two reads changed the count.
+  - The file brings one lead, dismissed. The computation keeps it and adds the visible ones.
+- **When it bites.** The old spec read Contents about 60 ms after its poll saw `succeeded`, and failed whenever the leads landed later. Times here are from the import's queueing, on this Mac.
+  - Warm, the import's status, the computation's queueing and its end all came within 17 to 30 ms, and the spec passed.
+  - A server's first research import was slower at both ends. Its status turned `succeeded` at 14 to 17 ms, but the computation was queued only at 57 to 63 ms. It then ran 30 ms, or 357 to 385 ms when the test began straight after `/readyz`.
+  - Contents' answer fell inside that window each time, at 78 to 82 ms at full speed: the old spec failed all ten such runs.
+  - CI's runs mostly missed the window; on 9 December, at the root, one did not.
+- **The fix.** After the import's status, `importEveryType` waits on the admin's Jobs list, `GET /api/v1/admin/jobs`, which the suite's one user, owner, may read, since owner holds every role.
+  - It waits for the import's job, whose id is the import's, to have succeeded. By then the computation it queued is in the line.
+  - It then waits until no `projectLeads` job waits or runs.
+  - Both tests read Contents through it, so neither leaves a computation running into its cleanup or the next spec. The server's order is unchanged.
+- **The other specs that import or read leads.**
+  - **`import.spec.ts`** counts each import's report, which the import writes before the computation. Its second import counts the file's lead kept whether or not a computation ran between: a computation keeps a dismissed lead's row and id, moving only its `last_computed_at` later (`applyProjectLeads`), and the kit keeps a store's copy as new or newer by that stamp (`ResearchImportPlan`). The spec reads no lead after.
+  - **`related.spec.ts`** imports nothing. It refreshes its own project's leads and waits for that job.
+  - **`collections.spec.ts` and `browse-link-card.spec.ts`** import no research and read no lead. "Contents" there is a collection's list, and "leads" the skip link's.
+  - So `export.spec.ts` alone changes.
+
+**The proof.**
+- **The harness.** It started the image as the smoke test starts its root server: a Compose project and port of its own, `fixtures/tei` mounted and the synthetic export imported. It ran one spec's first test against it.
+- **The arms.** Each was a timed copy of the first test, the old spec's and the new one's. They logged the import's and Contents' requests, and read the jobs' times from the admin's list.
+- **Fresh and capped.** In the rounds, each run had a server started fresh, and began straight after its `/readyz`. A server held to part of a CPU took `docker update --cpus` after `/readyz`. The two runs made by hand before the rounds, each the first on a fresh server, failed the same way.
+
+| | The old spec | The new spec |
+|---|---|---|
+| Fresh server, full speed, 5 rounds | 5 failed: Contents 1, the file 5 | 5 passed: Contents 5 |
+| Fresh server, half a CPU, 3 rounds | 3 failed: Contents 1, the file 5 | 3 passed: Contents 5 |
+| Warm server, a quarter of a CPU, 10 runs | 10 passed | 10 passed |
+
+- **At full speed** the computation ended 405 to 447 ms after the import was queued. The old spec had Contents' answer at 78 to 82 ms, and the new one at 566 to 970 ms.
+- **At half a CPU** it ended at 810 to 894 ms. The old spec's answer came at 89 to 261 ms, and the new one's at 957 to 1,174 ms.
+- **Warm,** a computation took 12 to 19 ms at a quarter of a CPU, as it did uncapped, and the old spec missed it.
+- **The new spec's cost.** Its wait ends with the computation, about half a second to a second after the import on a fresh server.
+- **The tools.** The harness, the timed copies and their outputs are in the notes folder's `cifix-leads-race/`.
+
+**The swift job's limit.**
+- **What failed.** `main`'s swift job at `b598c15` ([run 48327844911](https://github.com/joshbotts/FRUS-Explorer-Web-App/actions/runs/48327844911)) passed 45 minutes on both of its attempts.
+  - In the first, the build took 11.4 minutes and the test 28.4, with every test passing. The limit cut off the cache's save.
+  - In the re-run, the build took 12.9 minutes, and the limit cut off the Test step after 30.1.
+  - `main`'s next run, at `710ab3d`, waited for it in the workflow's group, then had a typical runner: a build of 7.9 minutes and a test of 19.6.
+- **The pace.** 72 swift jobs built from 25 November to 9 December.
+  - In December a typical job took 26 to 36 minutes, a build of 6.7 to 9.1 and a test of 14.9 to 22.1.
+  - 14 of the 72 took about half as long again, 10 of them on `main`: a build of 9.6 to 12.9 and a test of 23.3 to 30.1, so some 50 minutes for a job at today's tests.
+- **The fix.** The job has 75 minutes, half again a slow runner's 50, as every row adds tests.
+  - Its comment said the job had the compose job's headroom. That was untrue since S27b gave the compose job 60. It now gives these figures.
+  - Its steps have no limits of their own, so none needed keeping below the job's, as the paths job's comment asks.
+
+**Local runs.**
+- `scripts/npm`: typecheck, lint, 927 unit tests in 95 files, and the build.
+- `scripts/compose-smoke --e2e` on `frus-light:cifix`, built from this branch: every step passed, in 14 minutes.
+  - The browser suite passed 128 tests and skipped 15 as gated, at the root and again under the path, `export.spec.ts`'s two among them.
+  - The Standalone server's gated specs passed their 17 tests, and the accounts and sign-in specs theirs, with no retry.
+
+**Delivered here:**
+- the export spec's wait on the import's leads;
+- the swift job's 75 minutes and its comment;
+- this entry.
+
+**Next:** phase 5's rows as PLAN orders them.
+
 ## Session 34c: saving from Chronology and the graph
 
 9 December 2026 · branch `claude/sweet-agnesi-2a0a0f` · [#210](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/210) · upstream `831a9b96`, S32a's, unchanged
