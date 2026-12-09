@@ -234,6 +234,19 @@ import Testing
              "personsIndex: 'Persons Index'"),
             (blocksKit, "CollectionGeneratedBlockType", "collection.generated.thematicIndex", "Thematic Index", "collectionEditor",
              "thematicIndex: 'Thematic Index'"),
+            // The kit's other four, which the Add menu and step 2 offer since S33b.
+            (blocksKit, "CollectionGeneratedBlockType", "collection.generated.documentsCited", "Documents Cited, Not Included", "collectionEditor",
+             "documentsCited: 'Documents Cited, Not Included'"),
+            (blocksKit, "CollectionGeneratedBlockType", "collection.generated.abbreviations", "Abbreviations & Terms", "collectionEditor",
+             "abbreviations: 'Abbreviations & Terms'"),
+            (blocksKit, "CollectionGeneratedBlockType", "collection.generated.archivalFilesCited", "Archival Files Cited", "collectionEditor",
+             "archivalFilesCited: 'Archival Files Cited'"),
+            (blocksKit, "CollectionGeneratedBlockType", "collection.generated.noteOnTheText", "Note on the Text", "collectionEditor",
+             "noteOnTheText: 'Note on the Text'"),
+            (rows, "CollectionEntryRows", "collection.entry.generated.noteOnTheText.caption",
+             "Written from your overrides on what the collection’s documents print: your titles, dates and headnotes, and what is left out. Prints nothing where there is nothing to say.",
+             "collectionEditor",
+             "generatedNoteCaption: 'Written from your overrides on what the collection’s documents print: your titles, dates and headnotes, and what is left out. Prints nothing where there is nothing to say.'"),
             (addDocuments, "CollectionAddDocumentsSheet", "collection.addDocs.addedToast.one", "Added 1 document", "collectionEditor",
              "addedOne: 'Added 1 document'"),
             (preview, "CollectionPreviewView", "collection.editor.name.header", "Name", "collectionSettings", "nameHeader: 'Name'"),
@@ -310,6 +323,38 @@ import Testing
              "wordingSubtitle: 'Your own words for the labels an export prints. A word left empty prints the app’s default.'"),
             (composition, "CollectionCompositionRows", "composition.wording.field.accessibility %@", "%@, printed as", "collectionSettings",
              "wordingField: (word: string) => `${word}, printed as`"),
+            // Step 2, Apparatus (L44, FRUS-Explorer#2058; PLAN's S33b): its row, read as Step 2, Apparatus; the one tap's hint
+            // under the rows; step 1's Next: Apparatus; the shortcuts, with the kit's names for All and None; the blocks'
+            // header and footer; what the Note on the Text would say (L58); and On export. The contents list's and the word
+            // cloud's words are held below, and the three switches' above.
+            (composition, "CollectionCompositionRows", "collection.settings.apparatus", "Apparatus", "collectionSettings", "apparatus: 'Apparatus'"),
+            (composition, "CollectionCompositionRows", "collection.settings.offer.hint %@", "Suggested for %@. Adds and removes nothing else.",
+             "collectionSettings", "offerHint: (template: string) => `Suggested for ${template}. Adds and removes nothing else.`"),
+            (composition, "CollectionCompositionRows", "collection.documents.next", "Next: Apparatus", "collectionSettings",
+             "documentsNext: 'Next: Apparatus'"),
+            (composition, "CollectionCompositionRows", "collection.apparatus.shortcuts.header", "Shortcuts", "collectionSettings",
+             "shortcutsHeader: 'Shortcuts'"),
+            (composition, "CollectionCompositionRows", "collection.apparatus.shortcut.suggestedMenu", "Suggested for…", "collectionSettings",
+             "suggestedMenu: 'Suggested for…'"),
+            (exporter, "CollectionApparatusShortcut", "collection.apparatus.shortcut.all", "All", "collectionSettings", "shortcutAll: 'All'"),
+            (exporter, "CollectionApparatusShortcut", "collection.apparatus.shortcut.none", "None", "collectionSettings", "shortcutNone: 'None'"),
+            (composition, "CollectionCompositionRows", "collection.apparatus.shortcuts.footer",
+             "A shortcut sets the contents list, the word cloud and the blocks below, adding and removing. It leaves the three switches at the end as they are.",
+             "collectionSettings",
+             "shortcutsFooter: 'A shortcut sets the contents list, the word cloud and the blocks below, adding and removing. It leaves the three switches at the end as they are.'"),
+            (composition, "CollectionCompositionRows", "collection.apparatus.contents.header", "Contents and overview", "collectionSettings",
+             "contentsHeader: 'Contents and overview'"),
+            (composition, "CollectionCompositionRows", "collection.apparatus.blocks.header", "Blocks", "collectionSettings", "blocksHeader: 'Blocks'"),
+            (composition, "CollectionCompositionRows", "collection.apparatus.blocks.footer",
+             "A ticked block has its row in the outline, a Chronology first and the others at the end. Unticking removes the row; the outline’s Apparatus menu still adds one.",
+             "collectionSettings",
+             "blocksFooter: 'A ticked block has its row in the outline, a Chronology first and the others at the end. Unticking removes the row; the outline’s Apparatus menu still adds one.'"),
+            (composition, "CollectionCompositionRows", "composition.noteOnTheText.line",
+             "This collection’s export adds your own changes to what FRUS volumes printed: it adds your titles or headnotes, or leaves something out. A Note on the Text would say so.",
+             "collectionSettings",
+             "noteOnTheTextLine: 'This collection’s export adds your own changes to what FRUS volumes printed: it adds your titles or headnotes, or leaves something out. A Note on the Text would say so.'"),
+            (composition, "CollectionCompositionRows", "collection.apparatus.export.header", "On export", "collectionSettings",
+             "exportHeader: 'On export'"),
             // Step 1's settings by the kit's names for them (`CollectionSetting.displayName`), which the app's controls read
             // since L44, and the two openings (`CollectionDocumentSettings.openingName(_:)`).
             (exporter, "CollectionSetting", "collection.setting.opening", "Opening", "collectionSettings", "opening: 'Opening'"),
@@ -479,10 +524,6 @@ import Testing
         // them, over the kit's new presets and recipe, until the row named takes the app's settings and holds its words.
         let retiredWords: [(row: String, change: String, source: String, file: String, key: String, value: String, block: String,
                             web: String)] = [
-            ("S33b", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.group.analysis", "Analysis & apparatus", "collectionSettings",
-             "analysis: 'Analysis & apparatus'"),
-            ("S33b", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.group.analysis.help", "Generated overviews and the contents-list style.",
-             "collectionSettings", "analysisHelp: 'Generated overviews and the contents-list style.'"),
             ("S33c", "FRUS-Explorer#2058", rows, "CollectionEntryRows", "collection.section.bodyDepth.default", "Default", "collectionEditor", "sectionBodyDefault: 'Default'"),
             ("S33c", "FRUS-Explorer#2058", rows, "CollectionEntryRows", "collection.section.bodyDepth.label", "Section body", "collectionEditor", "sectionBody: 'Section body'"),
             ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.note.include", "Include this research note when notes apply",
@@ -554,6 +595,12 @@ import Testing
                      "Notes · highlights · headnotes · chronology · persons", "AI summaries · notes · word cloud · chronology · themes",
                      "Citation list · notes · bibliography · themes", "Citation list · source notes · archives · persons",
                      "Full text · all options · all five sections"] {
+            #expect(!settingsWords.contains(gone), "copy.ts's collectionSettings block keeps \(gone), which 1.0's sheet wrote")
+        }
+        // 1.0's Analysis & apparatus, which the app's step 2 (S33b's) takes the place of: written by neither the app nor the web.
+        for (key, gone) in [("composition.group.analysis", "Analysis & apparatus"),
+                            ("composition.group.analysis.help", "Generated overviews and the contents-list style.")] {
+            #expect(!NoteViewParityTests.writes(composition, key, gone), "CollectionCompositionRows writes \(key) as \(gone) again")
             #expect(!settingsWords.contains(gone), "copy.ts's collectionSettings block keeps \(gone), which 1.0's sheet wrote")
         }
         // The words with a count or a name in them, as the app formats them and copy.ts's functions say them.
@@ -726,13 +773,105 @@ import Testing
             "if let projectId = appState.activeProjectId, !collection.projectIds.contains(projectId) { collection.projectIds.append(projectId) }",
             "let trimmed = plain.trimmingCharacters(in: .whitespacesAndNewlines) if trimmed.isEmpty { collection.introductionText = nil collection.introductionRichText = nil",
         ], file: "CollectionEditorView.swift")
-        // The apparatus, which the app's step 2 (FRUS-Explorer#2058, L44) adds through the kit's divided recipe; the
-        // server's sheet adds 1.0's five as 1.0 did until S33b.
-        NoteViewParityTests.expect(editor, retired: [
-            .init(row: "S33b", change: "FRUS-Explorer#2058", line: "entry.entryKind = .generated entry.generatedBlockType = type.rawValue"),
-            .init(row: "S33b", change: "FRUS-Explorer#2058",
-                  line: "case .frontMatter: sortedEntries.insert(entry, at: 0) case .backMatter: sortedEntries.append(entry) } reindexEntries()"),
+        // The apparatus (L44, FRUS-Explorer#2058; PLAN's S33b): the editor adds a block, applies one of step 2's changes and
+        // puts one back through `CollectionApparatusRows`, one rule for the iOS editor and the Mac window, where 1.0's editor
+        // put a block first or last itself; then renumbers, and after a change of step 2's normalizes too. None records an
+        // edit. The server's mirrors, beside the app's.
+        NoteViewParityTests.expect(editor, holds: [
+            "CollectionApparatusRows.insert(type, into: collection, outline: &sortedEntries, modelContext: modelContext) reindexEntries()",
+            "let undo = CollectionApparatusRows.apply(target, to: collection, outline: &sortedEntries, modelContext: modelContext) finishOutlineMutation() return undo",
+            "CollectionApparatusRows.undo(undo, collection: collection, outline: &sortedEntries, modelContext: modelContext) finishOutlineMutation()",
         ], file: "CollectionEditorView.swift")
+        for gone in ["entry.entryKind = .generated entry.generatedBlockType = type.rawValue",
+                     "case .frontMatter: sortedEntries.insert(entry, at: 0) case .backMatter: sortedEntries.append(entry) } reindexEntries()"] {
+            #expect(!editor.contains(NoteViewParityTests.flattened(gone)), "the editor puts a block in place itself again: \(gone)")
+        }
+        NoteViewParityTests.expect(try Self.app("Collections/CollectionOutline+App.swift"), holds: [
+            "guard entry.entryKind == .generated, let raw = entry.generatedBlockType else { return nil } return CollectionGeneratedBlockType(rawValue: raw)",
+            "CollectionApparatusSettings(contentsStyle: CollectionToCStyle(rawValue: collection.tocStyle) ?? .citation, wordCloud: collection.includeWordCloud, blocks: blocks(in: outline))",
+            "switch type.defaultPosition { case .frontMatter: return 0 case .backMatter: guard type != .noteOnTheText else { return outline.count } var index = outline.count while index > 0, blockType(of: outline[index - 1]) == .noteOnTheText { index -= 1 } return index }",
+            "entry.entryKind = .generated entry.generatedBlockType = type.rawValue entry.collection = collection modelContext.insert(entry) let place = min(max(index ?? insertionIndex(for: type, in: outline), 0), outline.count) outline.insert(entry, at: place) return entry",
+            "let before = settings(of: collection, outline: outline) let tocStyle = collection.tocStyle, wordCloud = collection.includeWordCloud",
+            "for (index, entry) in outline.enumerated() { if let type = blockType(of: entry), !target.blocks.contains(type) { removed.append((index, type)) } } for item in removed.reversed() { modelContext.delete(outline[item.index]) outline.remove(at: item.index) }",
+            "for type in target.orderedBlocks where !blocks(in: outline).contains(type) { added.append(insert(type, into: collection, outline: &outline, modelContext: modelContext).id) }",
+            "if collection.tocStyle != target.contentsStyle.rawValue { collection.tocStyle = target.contentsStyle.rawValue } if collection.includeWordCloud != target.wordCloud { collection.includeWordCloud = target.wordCloud } return Undo(removed: removed, added: added, tocStyle: tocStyle, includeWordCloud: wordCloud, change: CollectionApparatusChange(from: before, to: target))",
+            "let added = Set(undo.added) for index in outline.indices.reversed() where added.contains(outline[index].id) { modelContext.delete(outline[index]) outline.remove(at: index) } for item in undo.removed { insert(item.type, into: collection, outline: &outline, at: item.index, modelContext: modelContext) }",
+            "if collection.tocStyle != undo.tocStyle { collection.tocStyle = undo.tocStyle } if collection.includeWordCloud != undo.includeWordCloud { collection.includeWordCloud = undo.includeWordCloud }",
+            // L50: the line of coverage, from the document rows with both ids.
+            "guard let layer = type.coverageLayer, let collection, collection.savedSearchId == nil else { return nil }",
+            ".filter { $0.entryKind == .document && !$0.volumeId.isEmpty && !$0.documentId.isEmpty } .map(\\.volumeId) return CollectionBlockCoverage(layer: layer, volumeIds: volumeIds, index: index)?.line()",
+        ], file: "CollectionOutline+App.swift")
+        let editing = try Self.server("Sources/FRUSLightAPI/CollectionEditing.swift")
+        NoteViewParityTests.expect(editing, holds: [
+            "let entry = insert(type, into: &collection.entries, time: time) renumber(&collection.entries) return entry",
+            "guard entry.entryKind == .generated, let raw = entry.generatedBlockType else { return nil } return CollectionGeneratedBlockType(rawValue: raw)",
+            "CollectionApparatusSettings(contentsStyle: CollectionToCStyle(rawValue: storedTocStyle(collection)) ?? .citation, wordCloud: storedWordCloud(collection), blocks: blocks(in: collection.entries))",
+            "switch type.defaultPosition { case .frontMatter: return 0 case .backMatter: guard type != .noteOnTheText else { return outline.count } var index = outline.count while index > 0, blockType(of: outline[index - 1]) == .noteOnTheText { index -= 1 } return index }",
+            "entry.generatedBlockType = type.rawValue let place = min(max(index ?? insertionIndex(for: type, in: outline), 0), outline.count) outline.insert(entry, at: place) return entry",
+            "let before = apparatus(collection) let tocStyle = collection.tocStyle, wordCloud = collection.includeWordCloud",
+            "for (index, entry) in collection.entries.enumerated() { if let type = blockType(of: entry), !target.blocks.contains(type) { removed.append((index, type)) } } for item in removed.reversed() { collection.entries.remove(at: item.index) }",
+            "for type in target.orderedBlocks where !blocks(in: collection.entries).contains(type) { added.append(insert(type, into: &collection.entries, time: time).id) }",
+            "if storedTocStyle(collection) != target.contentsStyle.rawValue { collection.tocStyle = target.contentsStyle.rawValue } if storedWordCloud(collection) != target.wordCloud { collection.includeWordCloud = target.wordCloud } finishOutlineMutation(&collection.entries)",
+            // Undo takes out only blocks' rows of those it names, where the app's takes out any: the browser holds the
+            // record the app keeps in memory, so an id it names of another kind of row is passed over (S33b's review).
+            "for index in collection.entries.indices.reversed() where added.contains(collection.entries[index].id) && collection.entries[index].entryKind == .generated { collection.entries.remove(at: index) }",
+            "insert(type, into: &collection.entries, at: item.index, time: time)",
+            "if collection.tocStyle != undo.tocStyle { collection.tocStyle = undo.tocStyle } if collection.includeWordCloud != undo.includeWordCloud { collection.includeWordCloud = undo.includeWordCloud } finishOutlineMutation(&collection.entries)",
+            "guard let layer = type.coverageLayer, collection.savedSearchId == nil else { return nil }",
+            ".filter { $0.entryKind == .document && !$0.volumeId.isEmpty && !$0.documentId.isEmpty } .map(\\.volumeId) return CollectionBlockCoverage(layer: layer, volumeIds: volumeIds, index: index)?.line(locale: locale)",
+        ], file: "CollectionEditing.swift")
+        // Step 2 (`CollectionApparatusStep`) and the one tap under its row: a shortcut's apparatus, a tick's and the tap's,
+        // each from the collection's as it stands; and the server's, made from the collection as its write finds it.
+        let step = try Self.app("Collections/CollectionCompositionRows.swift")
+        NoteViewParityTests.expect(step, holds: [
+            "let current = CollectionApparatusRows.settings(of: collection, outline: CollectionApparatusRows.liveOutline(of: collection))",
+            "ForEach(CollectionPreset.suggestionOrder(for: collection.documentSettings)) { preset in Button(CollectionApparatusShortcut.suggested(preset).title) { apply(.suggested(preset), to: current) } }",
+            "Button(CollectionApparatusShortcut.all.title) { apply(.all, to: current) }",
+            "Button(CollectionApparatusShortcut.none.title) { apply(.none, to: current) }",
+            "var target = current if on { target.blocks.insert(type) } else { target.blocks.remove(type) } _ = host.applyApparatus(target)",
+            "lastChange = host.applyApparatus(shortcut.applied(to: current))",
+            "} else if let offer = CollectionApparatusSettings.offer(documents: collection.documentSettings, apparatus: apparatus) { Button { offerUndo = host.applyApparatus(offer.adding) } label: { Label(CollectionApparatusChange(from: apparatus, to: offer.adding).addLabel,",
+            "if type == .noteOnTheText, !current.blocks.contains(type), CollectionApparatusStep.wantsNoteOnTheText(collection) {",
+            "if let coverage = CollectionApparatusRows.coverageLine(for: type, in: collection) {",
+            // L58: the Note's line, by the export's rule, the headnotes looked up only where nothing else would be said.
+            "guard collection.savedSearchId == nil else { return false }",
+            "let options = CollectionExportOptions(composing: export) let entries = values.map { CollectionContentAssembly.Entry($0, proseParagraphs: nil) } if CollectionContentAssembly.noteOnTheText(over: entries, collection: export, options: options, headnote: { _, _ in nil }).hasSomethingToSay { return true }",
+            "preferredPromptId: promptId, authorLine: collection.authorLine, in: context) .map { CollectionHeadnoteWriter(authorship: $0.summaryAuthorship ?? .aiGenerated, storedName: $0.writerName ?? CollectionHeadnoteWriter.unnamed, authorLine: nil) } }.hasSomethingToSay",
+        ], file: "CollectionCompositionRows.swift")
+        // The app's lookup, by which an entry has a headnote where the summary it chose has words, else where a summary of
+        // its document that is no headnote draft has words; the set the server reads for the second, in the same terms;
+        // and the kit's Note, which names a headnote's writer wherever a document has one, so that who wrote it changes
+        // what the Note says and not whether it says anything.
+        NoteViewParityTests.expect(try Self.app("Collections/NativeCollectionFormat+App.swift"), holds: [
+            "if let sid = summaryId, let chosen = try? context.fetch(FetchDescriptor<GeneratedSummary>(predicate: #Predicate { $0.id == sid })).first, !chosen.responseText.isEmpty {",
+            "predicate: #Predicate { $0.volumeId == vid && $0.documentId == did && !$0.isHeadnoteDraft }))) ?? []) .filter { !$0.responseText.isEmpty }",
+        ], file: "NativeCollectionFormat+App.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightCore/UserCollections.swift"), holds: [
+            "SELECT DISTINCT volume_id, document_id FROM summaries WHERE user_id = ? AND is_headnote_draft <> 1 AND response_text <> ''",
+        ], file: "UserCollections.swift")
+        NoteViewParityTests.expect(try Self.kit("FRUSCoreKit/Collections/CollectionGeneratedBlocks.swift"), holds: [
+            "for document in documents { guard let writer = document.headnote else { continue }",
+            "guard !groups.isEmpty else { return nil }",
+        ], file: "CollectionGeneratedBlocks.swift")
+        NoteViewParityTests.expect(editing, holds: [
+            "let options = CollectionExportOptions(composing: export) let entries = export.entries.map { CollectionContentAssembly.Entry($0, proseParagraphs: nil) } if CollectionContentAssembly.noteOnTheText(over: entries, collection: export, options: options, headnote: { _, _ in nil }).hasSomethingToSay { return true }",
+            "if !asked.contains(where: { summarized.contains($0.document) }) {",
+            #"let chosen = entry.headnoteSummaryId.map(chosenWithWords.contains) ?? false return chosen || summarized.contains("\(entry.volumeId)/\(entry.documentId)") ? .appleIntelligence : nil }.hasSomethingToSay"#,
+        ], file: "CollectionEditing.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
+            "CollectionEditing.wantsNoteOnTheText(collection, summarized: summarized) { id in try await Blocking.run { try store.summary(id.uuidString, of: user).map { !$0.responseText.isEmpty } ?? false } }",
+        ], file: "Collections.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
+            "case \"all\": return CollectionApparatusShortcut.all.applied(to: current)",
+            "case \"none\": return CollectionApparatusShortcut.none.applied(to: current)",
+            "return CollectionApparatusShortcut.suggested(preset).applied(to: current)",
+            "var target = current if ticked { target.blocks.insert(type) } else { target.blocks.remove(type) } return target",
+            "return CollectionApparatusSettings.offer(documents: documents, apparatus: current)?.adding ?? current",
+            "let target = try Self.target(of: body, from: CollectionEditing.apparatus(collection), documents: CollectionEditing.documentSettings(collection)) let applied = CollectionEditing.applyApparatus(target, to: &collection, at: time)",
+            "CollectionEditing.undoApparatus(body.undo, to: &collection, at: time)",
+            "apparatusSuggestions: CollectionPreset.suggestionOrder(for: settings).map { .init(template: $0.rawValue, title: CollectionApparatusShortcut.suggested($0).title) }",
+            "apparatusOffer: offer.map { .init(template: $0.preset.rawValue, label: CollectionApparatusChange(from: apparatus, to: $0.adding).addLabel) }",
+        ], file: "Collections.swift")
         // Step 1's choice (L44, PLAN's S33a), where 1.0's editor applied a preset's fields and added its blocks: a template
         // writes its seven and nothing else, keeping the fields as stored for its Undo, which writes them back, with the
         // kit's line of what changed; and the server's mirror, whose answer carries the line and the fields.
@@ -889,7 +1028,7 @@ import Testing
             "summariesAvailable ? allCases : allCases.filter { $0 != .summaryOnly }",
         ], file: "CollectionExporter.swift")
         // L44 (FRUS-Explorer#2058) gave each template its documents and a suggested apparatus, and renamed three: the
-        // server's step 1 writes the documents (S33a's); the apparatus a template suggests is S33b's.
+        // server's step 1 writes the documents (S33a's), and step 2's Suggested for… and the one tap the apparatus (S33b's).
         #expect(CollectionPreset.allCases.filter { $0.documents.bodyDepth == .summaryOnly } == [.summaries],
                 "Summaries is the one template that composes summaries, which the server offers only where some are stored")
         #expect(CollectionRoutes.offeredPresets(summariesAvailable: false)

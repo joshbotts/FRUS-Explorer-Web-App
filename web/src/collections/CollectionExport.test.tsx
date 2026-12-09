@@ -65,6 +65,11 @@ function detail(fields: Partial<CollectionDetail> = {}): CollectionDetail {
     opening: 'citation',
     defaultIncludeRelatedDocuments: false,
     citationStyle: 'historyAtState',
+    apparatusSummary: 'Contents by citation',
+    apparatusBlocks: [],
+    blockCoverage: [],
+    wantsNoteOnTheText: false,
+    apparatusSuggestions: [],
     wording: [],
     presets: [],
     prompts: [],
@@ -162,7 +167,10 @@ describe('the live preview', () => {
     await waitFor(() => expect(navigations).toHaveLength(1));
     expect(frameAddress().pathname).toBe(`${path}/preview`);
     await userEvent.click(screen.getByRole('button', { name: 'Collection settings' }));
-    await userEvent.click(within(screen.getByRole('dialog', { name: 'Collection settings' })).getByRole('switch', { name: 'Include colophon' }));
+    const settings = within(screen.getByRole('dialog', { name: 'Collection settings' }));
+    // Include colophon, the first of step 2's three switches On export (L44).
+    await userEvent.click(settings.getByRole('button', { name: 'Step 2, Apparatus' }));
+    await userEvent.click(settings.getByRole('switch', { name: 'Include colophon' }));
     await waitFor(() => expect(fetch.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true));
     await pause(1_300);
     expect(navigations, 'not while the change waits for its answer').toHaveLength(1);

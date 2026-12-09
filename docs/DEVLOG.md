@@ -56,7 +56,171 @@ Not started: `PLAN.md`'s row S34c. The session that does it replaces this line, 
 
 ## Session 33b: Collections' step 2, Apparatus
 
-Not started: `PLAN.md`'s row S33b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+9 December 2026 · branch `claude/frosty-dubinsky-e21c16` · [#209](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/209) · upstream `831a9b96`, S32a's, unchanged
+
+Phase 5's row S33b, the Collections track's second, in wave 4 beside S34c and S35b. The Collections settings sheet now has step 2, Apparatus, as the app has it since FRUS-Explorer#2058 (L44). It has the shortcuts, the contents list and the word cloud, a tick for each of the kit's nine blocks with the lines under them, and the three switches On export. The one tap goes under the steps' rows. The four blocks 1.0 lacked print in every export, each reading what the app's resolver reads since #2059 to #2066.
+
+The row has no upstream pull request, no pin move and no migration. It changes nothing in `Package.swift`, the lockfile, the image or `compose.yaml`. The worktree was cut from `main` at `32ac524`, #208's merge, and `main` did not move during the row.
+
+**Step 2 in the sheet** (`web/src/collections/CollectionSettings.tsx`), as the app's `CollectionApparatusStep` draws it (`CollectionCompositionRows.swift`):
+- **The row.** Under step 1's, a row reads *2 · Apparatus*, named *Step 2, Apparatus*. It gives what the collection has, such as *Contents by citation · Chronology · Note on the Text* (the kit's `CollectionApparatusSettings.summary`).
+  - It opens the step under the rows, one step at a time, as step 1's row does and as the Mac's ⚙ popover opens a step.
+  - Step 1 now ends with *Next: Apparatus*, which opens step 2 in its place, as the app's `onNext` does, and gives step 2's row the keyboard.
+- **Shortcuts:** *Suggested for…*, a menu of the kit's templates with the one nearest these documents first (`CollectionPreset.suggestionOrder(for:)`, decision 168), then *All* and *None*. Each sets the contents list, the word cloud and the blocks as the kit's `CollectionApparatusShortcut` says, adding and removing in view.
+  - The kit's line of what changed goes under them (`CollectionApparatusChange.sentence`), in a status region there before its words.
+  - Its Undo is the stop after the shortcuts. It takes out the rows the change inserted, puts each row it removed back in its place, and writes the contents list and the word cloud back as they were stored. The keyboard goes back to the shortcut.
+  - Undo clears the line at once, as the app's `CollectionChangeLine` does, and the server's refusal brings it back. The line lasts while the step is open.
+- **Contents and overview:** the contents list's style and the word-cloud overview.
+- **Blocks:** a tick for each of the kit's nine, in step 2's order (`CollectionGeneratedBlockType.allCases`).
+  - A tick says the outline has a row of the block. It keeps no Undo, as the app's keeps none.
+  - Ticked, the block's row goes at its usual place: a Chronology first, the Note on the Text last, and any other block at the end, ahead of the Note (`CollectionApparatusRows.insertionIndex(for:in:)`).
+  - Unticked, every row of the block goes, including a second row the Add menu added.
+  - A tick shows as it is turned, before the server answers, and a second press waits its turn.
+- **The lines under a tick:**
+  - The line of coverage says what the collection's volumes give the block, by the editors' annotations, where they give it nothing or only part (`CollectionBlockCoverage`, L50). It is read with its tick. The block's row in the outline shows the same line under its caption.
+  - Under the Note's tick, the app's line says so where the Note would have something to say and the collection has none (L58).
+- **On export:** Include colophon, Stamp active project on export and Append the query log, which no shortcut sets (decision 170). 1.0's *Analysis & apparatus* section is gone.
+- **The one tap** goes under the steps' rows (`CollectionApparatusSettings.offer(documents:apparatus:)`, decision 157).
+  - It is there where the documents are a template's and the collection lacks some of that template's suggested blocks. It adds them and removes nothing.
+  - It is named by the kit's `addLabel`, with a hint naming the template.
+  - Its line and Undo take its place while the sheet is open. The keyboard goes to the Undo, and from it back to the tap, or to step 2's row where nothing is offered.
+- **The outline's rows:** the Note on the Text's row says what the Note is written from, where a list's row says what it lists (L58).
+
+**The server** (`Collections.swift`, `CollectionEditing.swift`, `CollectionEntries.swift`):
+- **The detail** gives:
+  - step 2's row's `apparatusSummary`;
+  - the `apparatusBlocks` the outline has a row of;
+  - `blockCoverage`, each block's `type` and `line`, none for a smart collection, as the app's gives none;
+  - `wantsNoteOnTheText`;
+  - the `apparatusSuggestions` with their titles;
+  - the one tap's `apparatusOffer`, absent where there is nothing to add.
+  - Each is worked out again for every answer, a PATCH's among them.
+- **`wantsNoteOnTheText`** is false where the collection has a Note or is smart. Otherwise it is the kit's rule, `CollectionContentAssembly.noteOnTheText(over:collection:options:headnote:)`'s `hasSomethingToSay`, over the collection as its exports read it.
+  - Its headnotes are looked up as the app's `headnoteForFile` looks them up. The first is the summary an entry chose, where it has words. Otherwise it is the newest summary of the document that is no headnote draft and has words (`SummaryRecency.headnoteFallback`).
+  - That second set is exactly what the store's `summarizedDocuments(of:)` reads, once per answer. The chosen summary is read by its id only where no document whose headnote is on is in that set.
+  - The rule asks only whether a headnote has a writer, so a stand-in writer serves. The exports read each headnote's own writer.
+- **`POST …/apparatus`** takes one of `{"shortcut"}`, `{"suggested"}`, `{"block", "ticked"}` and `{"offer": true}`. In one transaction, it works out the target from the collection as the write finds it and applies it as the app's `CollectionApparatusRows.apply` does:
+  - every row of a type the target lacks is removed;
+  - a row of each type it adds goes in at its usual place, in step 2's order;
+  - the contents list and the word cloud are written where they differ;
+  - the outline is renumbered.
+  - It answers the collection, the kit's sentence and the Undo.
+  - A body that is none of the four, or more than one, is `INVALID_FIELD`.
+- **`POST …/apparatus/undo`** with `{"undo"}`:
+  - takes out the rows the change inserted, and only blocks' rows among them;
+  - puts each row the change removed back at its place;
+  - writes the contents list and the word cloud back.
+  - Neither route files the collection under the project, since the app's records no edit.
+- **`POST …/blocks`** takes any of the kit's nine and puts it at its usual place (`CollectionApparatusRows.insert`), where 1.0's five went to the end. `CollectionEditing.sheetBlocks` is gone.
+
+**The exports and what the blocks read** (`CollectionContent.swift`, `CollectionExports.swift`): each is a read of the app's resolver since #2059 to #2066, held to the app's lines.
+- **The documents' references** (L51) come through `citedReferences(for:)`, from the served index's cross-reference store, read as the app's `try?` reads them (L51 and L68):
+  - `nil` only without a served index, as the app's are `nil` without a store;
+  - none after a throw.
+  - *Documents Cited, Not Included*, the See also line by page and a printed document's links read them.
+- **The pages each document is printed on** (L54) come through `printedPages(for:)`, from the reader's page store a volume at a time. The Bibliography prints them under its volume.
+- **The administrations** (L54) are `AdministrationProfilesStore`'s index, whose terms head the Chronology's documents.
+- **The editors' annotations** (L50) are `VolumeAnnotationsStore.shared`, which the line of coverage reads.
+- **A collection-only `ArchivalIndexes`** (L54) is the app's `ArchivalIndexes.bundledForCollections`: the three, with the two class label tables, the digitized ranges and the roll scans.
+  - Only a collection's resolve decodes the four.
+  - The Archives Visit packet and Source Explorer read the three as before.
+- **The hold** no longer leaves blocks out: every block prints, all nine since this row. Selected passages still read as Full until S33d.
+- **`warm`** decodes what a collection's blocks read before its resolve, off the main actor:
+  - the archival indexes, for a Sources & Archives block;
+  - the annotations, for a block that has a line of coverage;
+  - the administrations, for a Chronology.
+
+**The held lines.** The five lines S32a retired to S33b are each held again or gone:
+- **`CollectionParityTests`' table of words:** `composition.group.analysis` and its help, 1.0's *Analysis & apparatus*, are gone, since step 2 draws neither.
+- **The editor's two lines of 1.0's block placement** are gone. The app's `CollectionApparatusRows` calls are held, with the server's mirrors beside them.
+- **The resolver's `.bundled`** is gone. It is held as `.bundledForCollections` with the four files that adds, and the server's `collectionArchivalIndexes` beside it.
+- No line is retired to S33b any more, and `NoteViewParityTests`' later rows begin at S33c.
+- **Held too:**
+  - the resolver's five reads, the server's mirrors and the app's `bundledForCollections`;
+  - the plain `JSONDecoder` of each store the blocks read;
+  - `headnoteForFile`'s two lookups and the store's SQL;
+  - the kit's rule that the Note's paragraph on headnotes needs a writer;
+  - step 2's words, by the app's keys;
+  - the sheet's order, with the step open in place and *Next: Apparatus*.
+
+**The browser app:**
+- `web/src/api/collections.ts` reads the detail's new fields, the change's answer and Undo. A tick is shown as it is turned, in turn with the sheet's other changes.
+- `copy.ts`'s `collectionSettings` and `collectionEditor` blocks take the app's words for step 2, the four new blocks' names and the Note's caption, and drop 1.0's two.
+- `web/e2e/collections.spec.ts`'s new test runs step 2 by pointer, on a collection of three documents in two volumes, its footnotes left out:
+  - it reads the ticks and their lines;
+  - it ticks the Note, the Persons Index and the Chronology, and reads where their rows go;
+  - it applies All, reaches Undo by the keyboard, and undoes it;
+  - it applies Suggested for Full text as printed, then None;
+  - it chooses the template in step 1, comes back by *Next: Apparatus*, and adds the suggested blocks in one tap, then undoes that;
+  - it reads the line on the outline's row, with axe on the sheet at each stage.
+- The smoke test's collection ticks the four new blocks before its exports. Its HTML and PDF steps read the three that have something to print, and the HTML step reads that the Note, which has nothing to say, prints nothing.
+
+**Decided here, each the web's own:**
+- **A tick is shown as it is turned,** as the sheet's switches have been since S18d. The app's binding writes the model at once.
+- **A refused Undo** puts its line and Undo back with the server's words. The app's never fails.
+- **Undo removes only blocks' rows.** The browser holds the Undo record, where the app holds it in memory, so an id naming any other row is passed over.
+
+**For S33c, as given:**
+- The sheet's steps are `DocumentsStep` and `ApparatusStep` in `CollectionSettings.tsx`, opened by `openStep`. A section's and a document's settings are not in the sheet.
+- The detail is worked out again for every answer, an entry's PATCH and a headnote's PUT among them. `wantsNoteOnTheText` and `blockCoverage` therefore follow whatever S33c stores on an entry the kit reads: a title override, a date line, or a headnote of the user's own, which the server test holds.
+- The Note reads a headnote as the app's `headnoteForFile` finds it. The writer's chip should read that headnote's own writer, S32b's column, which the exports already print. `wantsNoteOnTheText`'s stand-in writer is for its yes or no alone.
+- **The kit names each document's region by its number alone** where the volume's heading leads (`CollectionDocumentPlan.regionName`, J16), as a new collection's does since S33a. Two volumes' document 1 in one collection therefore give the preview two regions named *Document 1*, which axe reports as `landmark-unique`. A spec with documents of one number from two volumes should choose others, as this row's does, or open on the citation.
+
+**Tests:**
+- **`CollectionTests`:**
+  - `stepTwoAppliesTheAppsApparatus`, new, holds:
+    - a new collection's step 2, with its suggestions in the kit's order;
+    - All, each block at its usual place, with the kit's sentence, and All again changing nothing;
+    - Undo back to nothing;
+    - ticks at their places, a second row of a type unticked with the first, and Undo putting each back;
+    - Suggested for Summaries and its Undo, then None;
+    - the one tap, once a template is in force, and its Undo;
+    - each refusal writing nothing;
+    - an Undo naming a document's row taking nothing out;
+    - none of it filing the collection.
+  - `stepTwosLinesSayWhatItsBlocksWouldPrint`, new, holds:
+    - the line of coverage, as the kit gives it for the export's locale, once a volume lacks a layer;
+    - the Note's line: none while the documents print in full, one once the footnotes are left out, and none once the collection has a Note;
+    - with headnotes on: none with nothing stored, one by a stored summary, none once the one summarized document's headnote is off, and one by an entry's own draft;
+    - neither for a smart collection.
+- **`CollectionExportParityTests`:**
+  - `eachExportAndThePreviewAreTheKitsByteForByte` adds all nine blocks to its rich collection, so that each export and the preview are held to the kit's, byte for byte, over the same source. Its `KitSource` reads the references, the pages, the annotations, the administrations and the collection's archival indexes as the app's resolver does.
+  - `theServersMirrorsAreTheApps` holds the reads.
+- **`CollectionParityTests`, `CollectionFileParityTests` and `NoteViewParityTests`:** the five lines, and the holds above.
+- **`CollectionFileTests`:** a file's block of the four is kept where the file places it and printed.
+- **The browser app's unit tests:**
+  - `EditorChanges.test.tsx` holds that a tick is shown before the answer, the Note's line going with it.
+  - It holds that step 2's Undo is sent once however fast it is pressed, its line going at once and the keyboard going back to the shortcut, and that a refused Undo puts the line back.
+  - The other Collections tests take the detail's new fields, the nine blocks and step 2's row before the colophon's switch.
+
+**The runs,** on the owner's Mac under the heavy lock, beside S34c's and S35b's sessions:
+- **Swift:** `scripts/swift --postgres test`, CI's swift job with its PostgreSQL. A passing run gives 6,426 tests in 21 targets, two of them new in `CollectionTests`, with the three named skips (#2198's two and `FTS5StoreTests`' `backupExclusion()`), each once in Swift Testing's results:
+  - FRUSCoreKitTests 3,782 in 466 suites;
+  - FRUSLightServerTests 525 in 78, FRUSParityTests 459 in 95 and FRUSLightCoreTests 333 in 50;
+  - SourceNoteKitTests 364, FTS5StoreTests 219, CentralFilesIndexGeneratorTests 182 and CollectionAuthorityGeneratorTests 88;
+  - CloudVectorsGeneratorTests and ManifestGeneratorTests 68 each, SemanticVectorsKitTests 58, WordCloudKitTests 55 and FRUSLanguageTests 54;
+  - FRUSRichTextTests and VolumeSourcesIndexGeneratorTests 42 each, SourceProvenanceIndexGeneratorTests 31 and SourceExplorerExportGeneratorTests 25;
+  - LotClaimantsIndexGeneratorTests 11, CrossRefKitTests 10, GeneratorKitTests 7 and FTS5CheckTests 3.
+  - Before the review every target passed.
+  - After its fixes, the first run failed one expectation: `CollectionParityTests` still held the server's Undo loop as it was before the fix. The hold now reads the new loop, with a comment on why it differs from the app's, and the next run passed, in 10 minutes.
+- **The browser app:** `scripts/npm run typecheck`, `run lint`, `test` and `run build` are clean before the review, with 916 tests in 93 files, and again after its fixes, with 917.
+- **The images and the smoke test:** `frus-light:s33b`, built with the release's build arguments, with `frus-light:s33b-parity` beside it, and `scripts/compose-smoke --e2e` on them at port 18332.
+  - Before the review, every smoke step passed, the collection's ticks of the four new blocks and its HTML and PDF checks among them.
+  - The browser suite at the root passed 125 tests and skipped 14 as gated. It failed one, this row's own, at its first axe check: the preview held two regions named *Document 1*, frus1961-63v06's document 1 and frus1894Nicaragua's (For S33c, above). The test now adds the 1894 volume's document 3. The pass under the path did not start.
+  - After the review's fixes, on images built again, the smoke test passed in 14 minutes. The browser suite passed 126 tests at the root and 126 under the path, with 14 skipped in each as gated, and no retry. This row's test and its axe checks on the sheet were among them.
+- **Disk:** 59 GiB free before the runs. The row's first images were removed before the rebuild, so that only one set of them was kept at a time.
+
+**A cold review** of the diff, by a fresh subagent given the code and not this session's conclusions, found four things, all fixed:
+- **Undo could be sent twice.** Its line stayed until the server answered, so a double click sent two Undos, and the second put the removed rows back again: two Bibliographies.
+  - The line and its Undo now go at once, as the app's do. The server's refusal brings them back.
+  - A unit test sends two clicks and counts one request.
+  - The server still puts back what an Undo names, since the app's Undo puts a block back after a later tick too.
+- **Undo could take out any row.** Its `added` named ids, and the server removed whatever they matched. It now removes only blocks' rows, which a server test holds. The review's other thought, to check the contents list's style Undo writes back, is left: Undo writes back what was stored, as S33a's does.
+- **The Note's line read every summary the user has,** on every answer of the detail, a PATCH's among them. It now reads the store's set of summarized documents and, only where that set does not settle it, the summary an entry chose. The parity test holds `headnoteForFile`'s two lookups and the SQL, and the server test the cases.
+- **The one tap's focus could go stale.** It waited for the place it aimed at however long it took, so a later offer could take the keyboard. It now waits for one more drawing, then gives the keyboard to step 2's row.
+- **It found nothing else** in the routes' checks, the placement rule, the coverage lines, the exports' reads, the types against the JSON, the held lines or the words. It ran nothing, reading only.
+
+**Next:** S33c, a document's and a section's settings, follows this row.
 
 ## Session 35b: Zotero sends that stop and finish
 

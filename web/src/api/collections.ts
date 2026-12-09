@@ -37,8 +37,18 @@ export interface CollectionList {
 /** The kinds of entry, as the kit reads them: `unrecognized` for one a newer build wrote. */
 export type CollectionEntryKind = 'document' | 'heading' | 'prose' | 'excerpt' | 'generated' | 'unrecognized';
 
-/** The five apparatus blocks, in the kit's order (`CollectionGeneratedBlockType.allCases`). */
-export const generatedBlockTypes = ['bibliography', 'chronology', 'archivalSources', 'personsIndex', 'thematicIndex'] as const;
+/** The nine apparatus blocks, in the kit's order (`CollectionGeneratedBlockType.allCases`), which is step 2's. */
+export const generatedBlockTypes = [
+  'bibliography',
+  'chronology',
+  'archivalSources',
+  'personsIndex',
+  'thematicIndex',
+  'documentsCited',
+  'abbreviations',
+  'archivalFilesCited',
+  'noteOnTheText',
+] as const;
 export type GeneratedBlockType = (typeof generatedBlockTypes)[number];
 
 /**
@@ -169,6 +179,18 @@ export interface CollectionDetail {
   defaultIncludeRelatedDocuments: boolean;
   /** The style every citation in its exports prints in (L43). */
   citationStyle: CitationStyleName;
+  /** Step 2's row's words, the kit's: the contents list's style, the word cloud where it prints, and the blocks (L44). */
+  apparatusSummary: string;
+  /** The blocks the outline has a row of, in step 2's order: step 2's ticks. */
+  apparatusBlocks: string[];
+  /** Each block's line of coverage, the kit's, where it has one: under its tick and on its row (L50). */
+  blockCoverage: { type: string; line: string }[];
+  /** Whether step 2 says under the Note on the Text's tick what the Note would say (L58). */
+  wantsNoteOnTheText: boolean;
+  /** Suggested for…'s templates, the one for these documents first, each with its shortcut's name, the kit's. */
+  apparatusSuggestions: { template: PresetId; title: string }[];
+  /** The one tap under step 2's row: the template whose suggested set it adds, and its label, the kit's; absent for none. */
+  apparatusOffer?: { template: PresetId; label: string };
   /** Wording's labels in the kit's order, each with the app's word and the collection's own (L43). */
   wording: { label: string; appWord: string; ownWord?: string }[];
   /** The user's summary prompts, by name. */
@@ -277,6 +299,34 @@ export interface TemplateChoice {
   sentence: string;
   before: DocumentFields;
 }
+
+/**
+ * What a change in step 2 put back on Undo (`CollectionApparatusRows.Undo`, L44): each block row it removed, by its place
+ * and type, the rows it inserted, and the contents list's style and the word cloud as they were stored.
+ */
+export interface ApparatusUndo {
+  removed: { index: number; type: string }[];
+  added: string[];
+  tocStyle?: string;
+  includeWordCloud?: boolean;
+}
+
+/** A change in step 2: the collection then, the kit's line of what changed, and what Undo puts back. */
+export interface ApparatusEdit {
+  collection: CollectionDetail;
+  sentence: string;
+  undo: ApparatusUndo;
+}
+
+/**
+ * One of step 2's changes: a shortcut, All or None; Suggested for… a template; a block's tick; or the one tap under its
+ * row, which adds the suggested set of the template in force.
+ */
+export type ApparatusChoice =
+  | { shortcut: 'all' | 'none' }
+  | { suggested: PresetId }
+  | { block: GeneratedBlockType; ticked: boolean }
+  | { offer: true };
 
 /** An entry's fields as its row and the inspector send a change to them; null is Default. */
 export interface EntryChanges {
@@ -505,7 +555,7 @@ function shown(id: string, detail: CollectionDetail): CollectionDetail {
 }
 
 /** Sends a collection's change, its answer taking the held one's place; one deleted elsewhere leaves. */
-async function send<T extends CollectionDetail | CollectionEdit | TemplateChoice>(
+async function send<T extends CollectionDetail | CollectionEdit | TemplateChoice | ApparatusEdit>(
   client: QueryClient,
   id: string,
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
@@ -529,7 +579,7 @@ async function send<T extends CollectionDetail | CollectionEdit | TemplateChoice
 }
 
 /** A collection's change, sent in its turn. */
-function changed<T extends CollectionDetail | CollectionEdit | TemplateChoice>(
+function changed<T extends CollectionDetail | CollectionEdit | TemplateChoice | ApparatusEdit>(
   client: QueryClient,
   id: string,
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
@@ -543,14 +593,14 @@ function changed<T extends CollectionDetail | CollectionEdit | TemplateChoice>(
  * A change shown at once, `patch` over the copy held until its answer comes; a refusal reads the
  * collection again, as the server holds it.
  */
-function showing(
+function showing<T extends CollectionDetail | ApparatusEdit = CollectionDetail>(
   client: QueryClient,
   id: string,
   patch: (detail: CollectionDetail) => CollectionDetail,
   method: 'POST' | 'PATCH',
   path: string,
   body: unknown,
-): Promise<CollectionDetail> {
+): Promise<T> {
   const key = keyOf(id);
   unanswered.set(key, [...(unanswered.get(key) ?? []), patch]);
   const query = collectionQuery(id).queryKey;
@@ -561,7 +611,7 @@ function showing(
     if (rest.length > 0) unanswered.set(key, rest);
     else unanswered.delete(key);
   };
-  return inTurn(id, () => send<CollectionDetail>(client, id, method, path, body, settle)).catch((error: unknown) => {
+  return inTurn(id, () => send<T>(client, id, method, path, body, settle)).catch((error: unknown) => {
     void client.invalidateQueries({ queryKey: query });
     throw error;
   });
@@ -682,6 +732,29 @@ export function applyPreset(client: QueryClient, id: string, preset: PresetId): 
 /** The choice's Undo: the fields written back as the choice found them. */
 export function undoPreset(client: QueryClient, id: string, before: DocumentFields): Promise<CollectionDetail> {
   return changed(client, id, 'POST', `${base}/${segment(id)}/preset/undo`, { before });
+}
+
+/**
+ * One of step 2's changes (L44), applied as the app's editor applies one: every row of a block the apparatus does not
+ * have removed, a row of each it has and the outline does not inserted at its usual place, and the contents list's style
+ * and the word cloud written; with the line of what changed and what Undo puts back.
+ */
+export function applyApparatus(client: QueryClient, id: string, choice: ApparatusChoice): Promise<ApparatusEdit> {
+  const path = `${base}/${segment(id)}/apparatus`;
+  if (!('block' in choice)) return changed(client, id, 'POST', path, choice);
+  // A tick shows at once, as the app's toggle binds it: the block among the ticked, in step 2's order, until the answer.
+  const patch = (detail: CollectionDetail): CollectionDetail => {
+    const ticked = new Set(detail.apparatusBlocks);
+    if (choice.ticked) ticked.add(choice.block);
+    else ticked.delete(choice.block);
+    return { ...detail, apparatusBlocks: generatedBlockTypes.filter((type) => ticked.has(type)) };
+  };
+  return showing<ApparatusEdit>(client, id, patch, 'POST', path, choice);
+}
+
+/** A change's Undo in step 2: the rows it inserted removed, those it removed put back in their places. */
+export function undoApparatus(client: QueryClient, id: string, undo: ApparatusUndo): Promise<CollectionDetail> {
+  return changed(client, id, 'POST', `${base}/${segment(id)}/apparatus/undo`, { undo });
 }
 
 /** Add Documents: each at the end, in the order chosen, one the collection holds added again. */

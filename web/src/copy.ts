@@ -2511,6 +2511,9 @@ export const copy = {
     generatedUnsupported: 'Unsupported block',
     generatedUnsupportedDetail: 'Update FRUS Explorer to resolve this block.',
     generatedCaption: 'Generated from this collection’s documents at export and in the preview.',
+    /** The Note on the Text's row, which says what the Note is written from, where a list's says what it lists (L58). */
+    generatedNoteCaption:
+      'Written from your overrides on what the collection’s documents print: your titles, dates and headnotes, and what is left out. Prints nothing where there is nothing to say.',
     generatedCount: (count: number) => `Lists ${count} document${count === 1 ? '' : 's'}.`,
     generatedLabel: (title: string) => `Generated block: ${title}`,
     unrecognizedTitle: 'Unsupported entry',
@@ -2526,13 +2529,17 @@ export const copy = {
     /** A note block the formatting editor cannot show as its text reads, the web's own, as the note editor says of a note. */
     proseUnreadable:
       'This note block could not be shown with its formatting, so it is open as plain text. Its formatting is kept until its text is changed here.',
-    /** The five apparatus blocks (`CollectionGeneratedBlockType.displayName`). */
+    /** The nine apparatus blocks (`CollectionGeneratedBlockType.displayName`), the Add menu's and step 2's. */
     blocks: {
       bibliography: 'Bibliography',
       chronology: 'Chronology',
       archivalSources: 'Sources & Archives',
       personsIndex: 'Persons Index',
       thematicIndex: 'Thematic Index',
+      documentsCited: 'Documents Cited, Not Included',
+      abbreviations: 'Abbreviations & Terms',
+      archivalFilesCited: 'Archival Files Cited',
+      noteOnTheText: 'Note on the Text',
     } as Record<string, string>,
     /** A document row's chips (`entryStatusChips`), a body depth by its chip label. */
     chips: {
@@ -2657,7 +2664,7 @@ export const copy = {
     methodAppendix: 'Append the query log',
     methodAppendixDetail: 'Every search you ran under the active project, with its scope and result count.',
     // Step 1, Documents (L44, FRUS-Explorer#2058): its row under Template, its six templates, the line a choice writes
-    // with its Undo, and the settings a template sets, with See also, which none sets. Step 2 is S33b's.
+    // with its Undo, and the settings a template sets, with See also, which none sets. Step 2's words follow step 1's.
     stepsHeader: 'Template',
     stepsFooter: 'Choose how each document is presented, then what is added around the documents. Each step can be opened by itself.',
     /** `collection.settings.step %lld %@`: a step's row, its number and its name. */
@@ -2665,6 +2672,9 @@ export const copy = {
     /** `collection.settings.step.accessibility %lld %@`: the row's name, read. */
     stepName: (number: number, title: string) => `Step ${number}, ${title}`,
     documents: 'Documents',
+    apparatus: 'Apparatus',
+    /** `collection.settings.offer.hint %@`: the one tap under step 2's row, which adds a template's suggested blocks. */
+    offerHint: (template: string) => `Suggested for ${template}. Adds and removes nothing else.`,
     templatesHeader: 'Templates',
     templatesFooter:
       'A template sets the seven settings below and nothing else: not the apparatus, nor what a section or a document sets for itself.',
@@ -2725,6 +2735,23 @@ export const copy = {
     notes: 'Research notes',
     highlights: 'Highlights in body',
     headnotes: 'Headnotes',
+    documentsNext: 'Next: Apparatus',
+    // Step 2, Apparatus (L44): the three shortcuts with the line a shortcut writes, the contents list and the word cloud,
+    // a tick for each block, with what the Note on the Text would say (L58) and each block's line of coverage (L50),
+    // and the three switches no shortcut sets, the title page's words above.
+    shortcutsHeader: 'Shortcuts',
+    suggestedMenu: 'Suggested for…',
+    shortcutAll: 'All',
+    shortcutNone: 'None',
+    shortcutsFooter:
+      'A shortcut sets the contents list, the word cloud and the blocks below, adding and removing. It leaves the three switches at the end as they are.',
+    contentsHeader: 'Contents and overview',
+    blocksHeader: 'Blocks',
+    blocksFooter:
+      'A ticked block has its row in the outline, a Chronology first and the others at the end. Unticking removes the row; the outline’s Apparatus menu still adds one.',
+    noteOnTheTextLine:
+      'This collection’s export adds your own changes to what FRUS volumes printed: it adds your titles or headnotes, or leaves something out. A Note on the Text would say so.',
+    exportHeader: 'On export',
     // Citation style and Wording (L43, in the place L44 gives them), the style's names Settings ▸ Reading's.
     citationsHeader: 'Citations & wording',
     citationStyle: 'Citation style',
@@ -2732,8 +2759,6 @@ export const copy = {
     wordingSubtitle: 'Your own words for the labels an export prints. A word left empty prints the app’s default.',
     /** `composition.wording.field.accessibility %@`: a label's field, named by the app's word. */
     wordingField: (word: string) => `${word}, printed as`,
-    analysis: 'Analysis & apparatus',
-    analysisHelp: 'Generated overviews and the contents-list style.',
     wordCloud: 'Word-cloud overview',
     tocStyle: 'Contents list',
     tocStyles: { citation: 'Citation', headerAndDateline: 'Header & Dateline' } as Record<string, string>,
