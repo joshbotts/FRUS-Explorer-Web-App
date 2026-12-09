@@ -8,7 +8,9 @@
 // (`regionLabel(at:size:)`) and a key's swatch (`swatch(lens:slot:)`); the regions' table's order and columns
 // (`SemanticMapExport.regionsTable`); the keyboard's list's order and words (`mapAccessibilityList`); the rail's tile and
 // its place (`ResearchRailView`); and every word the server writes and copy.ts holds, under the app's key, with the
-// Analytics menu's order. A pin move that changes one fails here until the web follows it.
+// Analytics menu's order. Since S34b a small scope's markers (L81): their size, their pass after the points over the
+// rows named, their colour and their ring, gap and core, on screen and in a figure. A pin move that changes one fails
+// here until the web follows it.
 
 import FRUSLightTestSupport
 import Foundation
@@ -105,7 +107,66 @@ import Testing
              Self.webRenderer, #"gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);"#),
             // One draw call for every point.
             (Self.renderer, #"encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: pointCount)"#,
-             Self.webRenderer, #"if (this.count > 0 && this.slotCount === this.count) gl.drawArrays(gl.POINTS, 0, this.count);"#),
+             Self.webRenderer, #"if (this.count === 0 || this.slotCount !== this.count) return; gl.drawArrays(gl.POINTS, 0, this.count);"#),
+        ])
+    }
+
+    /// A small scope's markers (L81, FRUS-Explorer#2129): drawn last, by an indexed draw over the rows the server names
+    /// (the kit's `SemanticMapMarkers.rows`), at the kit's twelve points across in the canvas's own pixels, in the lens's
+    /// colour at full opacity under the layer's alpha, which is 1 here, as a light ring, a gap and a core; and in a figure,
+    /// the share of the plate's height that they are of the screen's, as the points are.
+    @Test func theMarkersAreDrawnAsTheAppsRendererDrawsThem() throws {
+        try ArchivalAndSeriesMirrorParityTests.expect([
+            (Self.renderer, #"var markerDiameter: Float = SemanticMapMarkers.diameter { didSet { setNeedsRedraw() } }"#,
+             Self.rules, #"export const markerDiameter = 12;"#),
+            ("kit:FRUSCoreKit/Semantic/SemanticMapMarkers.swift", #"public static let diameter: Float = 12"#,
+             Self.rules, #"export const markerDiameter = 12;"#),
+            (Self.renderer, #"markerPixels: markerDiameter * pixelsPerPoint)"#,
+             Self.map, #"drawn.draw(latest.current, undefined, markerDiameter * pixelsPerPoint);"#),
+            (Self.renderer, #"""
+             markerUniforms.pointSize = markerPixels
+             """#,
+             Self.webRenderer, #"gl.uniform1f(this.markerUniforms.pointSize, markerSize);"#),
+            (Self.renderer, #"""
+             encoder.drawIndexedPrimitives(type: .point, indexCount: markerRows.count, indexType: .uint32,
+                                           indexBuffer: markerBuffer, indexBufferOffset: 0)
+             """#,
+             Self.webRenderer, #"gl.drawElements(gl.POINTS, this.markerCount, gl.UNSIGNED_INT, 0);"#),
+            (Self.renderer, #"if markerRows.contains(where: { Int($0) >= points.count }) {"#,
+             Self.webRenderer, #"if (!rows || rows.length === 0 || !rows.every((row) => Number.isInteger(row) && row >= 0 && row < count)) {"#),
+            (Self.renderer, #"""
+             float4 colour = palette[p.colourIndex];
+             out.colour = half4(half3(colour.rgb), half(uniforms.alpha));
+             """#,
+             Self.webRenderer, #"colour = vec4(palette[min(slot, ${paletteSize - 1}u)].rgb, 1.0);"#),
+            (Self.renderer, #"""
+             float d = length(coordinate - float2(0.5));
+             if (d > 0.5) { discard_fragment(); }
+             half ring = half(smoothstep(0.38, 0.41, d) * smoothstep(0.5, 0.47, d));
+             half core = half(smoothstep(0.30, 0.27, d));
+             half cover = max(ring, core);
+             if (cover <= 0.0h) { discard_fragment(); }
+             half3 rgb = ring > core ? half3(0.97h, 0.97h, 0.98h) : in.colour.rgb;
+             return half4(rgb, cover * in.colour.a);
+             """#,
+             Self.webRenderer, #"""
+             float d = length(gl_PointCoord - vec2(0.5));
+             if (d > 0.5) discard;
+             float ring = smoothstep(0.38, 0.41, d) * (1.0 - smoothstep(0.47, 0.5, d));
+             float core = 1.0 - smoothstep(0.27, 0.30, d);
+             float cover = max(ring, core);
+             if (cover <= 0.0) discard;
+             vec3 rgb = ring > core ? vec3(0.97, 0.97, 0.98) : colour.rgb;
+             fragment = vec4(rgb, cover * colour.a);
+             """#),
+            (Self.renderer, #"""
+             markerPixels: markerDiameter * pixelsPerPoint * Float(height)
+                 / Float(max(1, drawablePixelSize.height)))
+             """#,
+             "web:analytics/semanticMapFigure.ts", #"return (markerDiameter * pixelsPerPoint * height) / Math.max(1, screenHeight);"#),
+            // The rows are the server's, the kit's rule over the scope's mask, which the scope's answer carries.
+            (Self.view, #"renderer?.setMarkers(rows: SemanticMapMarkers.rows(scopeFlags: scope?.flags ?? []))"#,
+             Self.reading, #"markers: SemanticMapMarkers.rows(scopeFlags: found.flags).map(Int.init))"#),
         ])
     }
 
@@ -129,7 +190,8 @@ import Testing
             (Self.renderer, #"camera.halfExtent /= factor"#, Self.rules, #"const next = clampCamera({ centre: camera.centre, halfExtent: camera.halfExtent / factor }, gridExtent);"#),
             (Self.view, #"model.zoom(by: 1.4)"#, Self.rules, #"export const zoomStep = 1.4;"#),
             (Self.view, #"model.zoom(by: 1 / 1.4)"#, Self.map, #"<button type="button" onClick={() => zoomBy(1 / zoomStep)}>"#),
-            (Self.view, #"model.frameAll()"#, Self.map, #"<button type="button" onClick={() => setCamera(fitCamera(gridExtent))}>"#),
+            // Since S34b Fit the Map also takes a set's frame's place, as the app's does (L80).
+            (Self.view, #"model.frameAll()"#, Self.map, #"onClick={() => { setCamera(fitCamera(gridExtent)); onMove?.();"#),
             (Self.view, #"onZoom?(1.6)"#, Self.rules, #"export const doubleClickZoom = 1.6;"#),
         ])
     }

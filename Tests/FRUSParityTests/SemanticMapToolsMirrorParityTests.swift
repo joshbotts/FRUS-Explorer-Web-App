@@ -3,9 +3,11 @@
 // mirrored is the app's view and model around them (`SemanticMapSpikeView`): the lasso's stroke, its close and its scan,
 // a scope's and the toggle's dropping of it, and its card; the save of a lasso and of a region, and the region card's
 // line; the poles' setting, their refusal and Reset, the point card's controls and order, the axis's card and the
-// slice's scale; Nearest in language's call and its row; and the export's table, statement, plate and figure. With them
-// every word the server writes and copy.ts holds, under the app's key, those that speak of a device in a server's words
-// beside the app's. A pin move that changes one fails here until the web follows it.
+// slice's scale; Nearest in language's call and its row; and the export's table, statement, plate and figure. Since S34b
+// a reader's set's own line at the end of both statements (L77), a set's frame (L80) and the sentence a small scope's
+// markers add to the figure (L81). With them every word the server writes and copy.ts holds, under the app's key, those
+// that speak of a device in a server's words beside the app's. A pin move that changes one fails here until the web
+// follows it.
 
 import FRUSLightTestSupport
 import Foundation
@@ -45,7 +47,7 @@ import Testing
             (Self.view, #"guard let map = BundledSemanticMap.vectors, let index, lassoPath.count >= 3 else {"#,
              Self.map, #"if (event.type !== 'pointerup' || press.current?.moved !== true || stroke.points.length < 3) return;"#),
             (Self.view, #"guard let map = BundledSemanticMap.vectors, let index, lassoPath.count >= 3 else {"#,
-             Self.tools, #"guard polygon.count >= 3 else { return (nil, mask.scope) }"#),
+             Self.tools, #"guard polygon.count >= 3 else { return (nil, mask) }"#),
             // The scan of the positions drawn, under the scope, at the capture's cap, and the kit's capture of it.
             (Self.view, #"""
              let found = SemanticMapPicking.rows(
@@ -115,7 +117,7 @@ import Testing
              sourceQuery: nil,
              """#, Self.tools, #"sourceQuery: nil,"#),
             (Self.view, #"sourceDescription: SemanticMapCapture.sourceDescription(scopeLabel: scopeLabel),"#,
-             Self.tools, #"sourceDescription: SemanticMapCapture.sourceDescription(scopeLabel: scope.volumeIds == nil ? nil : scope.label),"#),
+             Self.tools, #"sourceDescription: SemanticMapCapture.sourceDescription(scopeLabel: scope.mask == nil ? nil : scope.label),"#),
             (Self.view, #"""
              indexedVolumeCountAtCapture: appState.indexedVolumeIds.count,
              wasTruncatedAtCapture: result.isTruncated,
@@ -234,15 +236,36 @@ import Testing
         try ArchivalAndSeriesMirrorParityTests.expect([
             (Self.view, #"let clusters = model.labelledClusters let table = SemanticMapExport.regionsTable(clusters: clusters)"#,
              Self.tools, #"let table = SemanticMapExport.regionsTable(clusters: SemanticMapLabelLayout.labelledClusters(plane.clusters, scope: mask.mask))"#),
-            // The statement's counts. The app's passes a scope's own line after them (`scopeDescription`), a reader's set's
-            // since FRUS-Explorer#2123 and a president's term's since FRUS-Explorer#2163, which the web's scopes of volumes
-            // have none of: retired below to S34b, which brings the sets.
+            // The statement's counts, and after them a scope's own line (`scopeDescription`): a reader's set's since
+            // FRUS-Explorer#2123 (L77), which S34b brings, and a president's term's since FRUS-Explorer#2163 (L97), which
+            // S34d brings and the web's scopes of volumes have none of until then. A scope of volumes has no line of its
+            // own, its count being the statement's (`exportSentence` is nil).
             (Self.view, #"""
              scopedDocumentCount: model.scope?.documentCount,
              lens: lens,
              indexedVolumeCount: appState.indexedVolumeIds.count,
              """#,
-             Self.tools, #"scopedDocumentCount: mask.mask?.documentCount, lens: lens, indexedVolumeCount: served.count)"#),
+             Self.tools, #"scopedDocumentCount: mask.mask?.documentCount, lens: lens, indexedVolumeCount: served.count,"#),
+            (Self.view, #"""
+             indexedVolumeCount: appState.indexedVolumeIds.count,
+             // L77: a set's scope says in the file what its caption says on screen; L97: and so does a term's.
+             scopeDescription: scopeExportSentence)
+             exportBox.deliver(table, provenance)
+             """#,
+             Self.tools, #"""
+             indexedVolumeCount: served.count,
+             // L77: a set's scope says in the file what its caption says on screen.
+             scopeDescription: mask.exportSentence)
+             return (table, provenance)
+             """#),
+            // The sentence is the one the caption says, the kit's summary of the set's reading under its mask.
+            (Self.view, #"private var scopeExportSentence: String? {"#,
+             "Sources/FRUSLightAPI/SemanticMapReading.swift", #"""
+             var exportSentence: String? {
+                 guard let set, let mask else { return nil }
+                 return SemanticMapSets.summary(set.reading, mask: mask)
+             }
+             """#),
             (Self.view, #"let mapPoints = CGSize(width: AnalyticsFigureExporter.defaultWidth - 56, height: 900)"#,
              Self.tools, #"static let plateWidth: CGFloat = 1_200 - 56 static let plateHeight: CGFloat = 900"#),
             (Self.figureExport, #"static let defaultWidth: CGFloat = 1200"#, Self.tools, #"static let plateWidth: CGFloat = 1_200 - 56"#),
@@ -264,7 +287,33 @@ import Testing
                                                   size: mapPoints,
                                                   labelledRegionCount: labels.count),
              """#,
-             Self.tools, #"frame: SemanticMapExport.FigureFrame(camera: camera, size: size, labelledRegionCount: labels.count))"#),
+             Self.tools, #"frame: SemanticMapExport.FigureFrame(camera: camera, size: size, labelledRegionCount: labels.count),"#),
+            (Self.view, #"""
+             labelledRegionCount: labels.count),
+             scopeDescription: scopeExportSentence, plateScope: plateScope)
+             """#,
+             Self.tools, #"""
+             labelledRegionCount: labels.count),
+             scopeDescription: mask.exportSentence)
+             """#),
+            // L81: a small scope's markers are drawn larger than the points, and the figure says so in sentences of its
+            // own, the kit's, over the rows the figure draws. The app's plate says it too (`plateSentence`), which goes
+            // with the plate the web leaves off until S37a.
+            (Self.view, #"""
+             if let markers = SemanticMapMarkers.figureCaveat(markedDocumentCount: model.markedDocumentCount) {
+                 provenance.extraCaveats.append(markers)
+             }
+             """#,
+             Self.tools, #"""
+             if let markers = SemanticMapMarkers.figureCaveat(markedDocumentCount: marked, locale: SearchItem.locale) {
+                 provenance.extraCaveats.append(markers)
+             }
+             """#),
+            (Self.view, #"""
+             renderer?.setMarkers(rows: SemanticMapMarkers.rows(scopeFlags: scope?.flags ?? []))
+             markedDocumentCount = renderer?.uploadedMarkerCount ?? 0
+             """#,
+             Self.tools, #"let marked = SemanticMapMarkers.rows(scopeFlags: mask.mask?.flags ?? []).count"#),
             // The figure's short plate, which the app's figure prints in place of the method block since
             // FRUS-Explorer#2191, is left off: it sends the reader to the method in the image's metadata, which the web's
             // figures write from S37a. Until then the band keeps the method block.
@@ -278,16 +327,38 @@ import Testing
             (Self.renderer, #"pointSize: pointSize * Float(height) / Float(max(1, drawablePixelSize.height)),"#,
              Self.figure, #"return (pointSize * height) / Math.max(1, screenHeight);"#),
         ])
-        // The CSV's and the figure's statements end with a scope's own line in the app (`scopeDescription:
-        // scopeExportSentence`), a reader's set's since FRUS-Explorer#2123 and a president's term's since
-        // FRUS-Explorer#2163. The web's map scopes volumes alone, whose count the statement gives itself, so its calls
-        // pass none until S34b scopes the map to a reader's sets and S34d to a president's term.
-        NoteViewParityTests.expect(try NoteViewParityTests.Sources().app(Self.view), retired: [
-            .init(row: "S34b", change: "FRUS-Explorer#2123",
-                  line: "scopedDocumentCount: model.scope?.documentCount, lens: lens, indexedVolumeCount: appState.indexedVolumeIds.count)"),
-            .init(row: "S34b", change: "FRUS-Explorer#2123",
-                  line: "frame: SemanticMapExport.FigureFrame(camera: model.camera, size: mapPoints, labelledRegionCount: labels.count))"),
-        ], file: "SemanticMapSpikeView.swift")
+    }
+
+    /// A set's frame (L80, FRUS-Explorer#2128): the kit's camera over the scope's documents in the layout drawn, the
+    /// plane's whole extent or a slice's, paid once their documents have a place there, and none for a set with none.
+    @Test func aSetsFrameIsTheApps() throws {
+        try ArchivalAndSeriesMirrorParityTests.expect([
+            (Self.view, #"""
+             guard owesScopeFrame, isLoaded, let flags = scope?.flags,
+                   let framed = SemanticMapFraming.camera(positions: positions, scopeFlags: flags,
+                                                          wholeExtent: layoutExtent) else { return }
+             """#,
+             Self.tools, #"""
+             guard let flags = mask.mask?.flags else { return SemanticMapFrameAnswer(camera: nil) }
+             let positions = slice?.layout.positions ?? plane.positions
+             let whole = Float(slice == nil ? plane.map.vectors.gridExtent : SemanticAxis.sliceExtent)
+             let camera = try await Blocking.run {
+                 SemanticMapFraming.camera(positions: positions, scopeFlags: flags, wholeExtent: whole)
+             }
+             """#),
+            (Self.view, #"""
+             slice == nil
+                 ? Float(BundledSemanticMap.vectors?.gridExtent ?? SemanticAxis.sliceExtent)
+                 : Float(SemanticAxis.sliceExtent)
+             """#,
+             Self.tools, #"let whole = Float(slice == nil ? plane.map.vectors.gridExtent : SemanticAxis.sliceExtent)"#),
+            // Owed at a set's choice, and dropped by what moves the camera first or by a scope of volumes.
+            (Self.view, #"model.requestScopeFrame()"#,
+             Self.screen, #"setOwed(value.startsWith(setValue) ? { scope: value, layout: layoutKey } : undefined);"#),
+            (Self.view, #"case .volumes, .term: owesScopeFrame = false"#,
+             Self.screen, #"setOwed(value.startsWith(setValue) ? { scope: value, layout: layoutKey } : undefined);"#),
+            (Self.view, #"private func moveCamera(to target: SemanticMapCamera) {"#, Self.screen, #"onMove={() => setOwed(undefined)}"#),
+        ])
     }
 
     @Test func theWordsAreTheApps() throws {

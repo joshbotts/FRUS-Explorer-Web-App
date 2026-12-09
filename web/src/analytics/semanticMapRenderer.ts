@@ -5,12 +5,15 @@
 // shader reads each point's place from it as the app's reads its own. Since S28c each point's slot under the lens is
 // the server's, the kit's colouring, one byte a point in a buffer of its own, and so is a scope's mask, which the
 // shader ghosts as the app's does: a point outside the scope grey, at a fixed alpha, and one inside raised to a floor.
+// Since S34b a small scope's documents are drawn again over the points as markers, as the app's are (L81): the rows the
+// server names (`SemanticMapMarkers.rows`), each a light ring, a gap and a core in the lens's colour at full opacity, at
+// the app's twelve points across, in a second program that reads each row's place and slot from the same buffers.
 //
 // deck.gl was measured first, against the app's policy (no unsafe-eval, no style sheet of its own, no worker from a blob):
 // 9.4.1 draws under it, but its scatter of the same points took a median 5.4 ms a frame where this takes 1.2 on the
 // owner's Mac's GPU, and 4.9 s where this takes 36 ms under Chromium's software renderer, which CI's browser suite runs
 // on, with 17 MB more of the page's heap and 594 KB more of script (docs/DEVLOG.md, Session 28b).
-import { type MapCamera, background, cameraScale, paletteSize, pointSize, type Rgba } from './semanticMapRules';
+import { type MapCamera, background, cameraScale, markerDiameter, paletteSize, pointSize, type Rgba } from './semanticMapRules';
 
 const vertexShader = `#version 300 es
 layout(location = 0) in vec2 position;
@@ -47,6 +50,42 @@ void main() {
   fragment = vec4(colour.rgb, colour.a * edge);
 }`;
 
+// A small scope's markers (`semanticMapMarkerVertex`): the row's place and its slot's colour, at full opacity under the
+// layer's alpha alone, which is 1 here, since the regions lens's slot between regions would leave a marked document as
+// dim as the ground; and the size this pass's own.
+const markerVertexShader = `#version 300 es
+layout(location = 0) in vec2 position;
+layout(location = 1) in uint slot;
+uniform vec2 centre;
+uniform vec2 scale;
+uniform float pointSize;
+uniform vec4 palette[${paletteSize}];
+out vec4 colour;
+void main() {
+  gl_Position = vec4((position - centre) / scale, 0.0, 1.0);
+  gl_PointSize = pointSize;
+  colour = vec4(palette[min(slot, ${paletteSize - 1}u)].rgb, 1.0);
+}`;
+
+// The marker (`semanticMapMarkerFragment`): a light ring at the rim, a gap that shows the map, and a core in the lens's
+// colour; the ring from 0.40 of the sprite, the core to 0.29, each edge smoothed over about a pixel of a 24-pixel marker.
+// The app's smoothstep(0.5, 0.47, d) and smoothstep(0.30, 0.27, d), which GLSL leaves undefined with their edges
+// reversed, are written as the same curves with them in order.
+const markerFragmentShader = `#version 300 es
+precision mediump float;
+in vec4 colour;
+out vec4 fragment;
+void main() {
+  float d = length(gl_PointCoord - vec2(0.5));
+  if (d > 0.5) discard;
+  float ring = smoothstep(0.38, 0.41, d) * (1.0 - smoothstep(0.47, 0.5, d));
+  float core = 1.0 - smoothstep(0.27, 0.30, d);
+  float cover = max(ring, core);
+  if (cover <= 0.0) discard;
+  vec3 rgb = ring > core ? vec3(0.97, 0.97, 0.98) : colour.rgb;
+  fragment = vec4(rgb, cover * colour.a);
+}`;
+
 /** The context's settings: an opaque drawing buffer the ground fills, with nothing the map does not use. */
 const contextAttributes: WebGLContextAttributes = {
   alpha: false,
@@ -73,6 +112,28 @@ export function supportsWebGL2(): boolean {
   return probed;
 }
 
+/** A program linked from two shaders, which go once it is; a throw, with nothing left made, where it cannot be. */
+function link(gl: WebGL2RenderingContext, program: WebGLProgram, vertex: string, fragment: string): void {
+  let shaders: WebGLShader[] = [];
+  try {
+    shaders = [compile(gl, gl.VERTEX_SHADER, vertex)];
+    shaders.push(compile(gl, gl.FRAGMENT_SHADER, fragment));
+  } catch (error) {
+    for (const shader of shaders) gl.deleteShader(shader);
+    throw error;
+  }
+  for (const shader of shaders) gl.attachShader(program, shader);
+  gl.linkProgram(program);
+  // Linked, the program keeps what it needs: the shaders go now.
+  for (const shader of shaders) {
+    gl.detachShader(program, shader);
+    gl.deleteShader(shader);
+  }
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
+    throw new Error(`The map’s program did not link: ${gl.getProgramInfoLog(program) ?? ''}`);
+  }
+}
+
 function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
   const shader = gl.createShader(type);
   if (!shader) throw new Error('The map’s shader could not be made.');
@@ -86,7 +147,18 @@ function compile(gl: WebGL2RenderingContext, type: number, source: string): WebG
   return shader;
 }
 
-/** One canvas's renderer: its program, the points', the slots' and the scope's buffers, and the uniforms the camera sets. */
+/** The marker program's uniforms, which the camera and the lens set as they set the points'. */
+interface MarkerUniforms {
+  readonly centre: WebGLUniformLocation | null;
+  readonly scale: WebGLUniformLocation | null;
+  readonly pointSize: WebGLUniformLocation | null;
+  readonly palette: WebGLUniformLocation | null;
+}
+
+/**
+ * One canvas's renderer: its programs, the points', the slots', the scope's and the markers' buffers, and the uniforms the
+ * camera sets.
+ */
 export class SemanticMapRenderer {
   private readonly gl: WebGL2RenderingContext;
   private readonly program: WebGLProgram;
@@ -94,6 +166,10 @@ export class SemanticMapRenderer {
   private readonly slotBuffer: WebGLBuffer;
   private readonly flagBuffer: WebGLBuffer;
   private readonly vertexArray: WebGLVertexArrayObject;
+  private readonly markerProgram: WebGLProgram;
+  private readonly markerBuffer: WebGLBuffer;
+  private readonly markerVertexArray: WebGLVertexArrayObject;
+  private readonly markerUniforms: MarkerUniforms;
   private readonly centre: WebGLUniformLocation | null;
   private readonly scale: WebGLUniformLocation | null;
   private readonly pointSizeAt: WebGLUniformLocation | null;
@@ -101,6 +177,7 @@ export class SemanticMapRenderer {
   private readonly paletteAt: WebGLUniformLocation | null;
   private count = 0;
   private slotCount = 0;
+  private markerCount = 0;
 
   /** Throws when the canvas gives no WebGL2 or the program cannot be made. */
   constructor(canvas: HTMLCanvasElement, palette: readonly Rgba[]) {
@@ -112,43 +189,38 @@ export class SemanticMapRenderer {
     const slotBuffer = gl.createBuffer();
     const flagBuffer = gl.createBuffer();
     const vertexArray = gl.createVertexArray();
+    const markerProgram = gl.createProgram();
+    const markerBuffer = gl.createBuffer();
+    const markerVertexArray = gl.createVertexArray();
     const letGo = () => {
       gl.deleteProgram(program);
       gl.deleteBuffer(buffer);
       gl.deleteBuffer(slotBuffer);
       gl.deleteBuffer(flagBuffer);
       gl.deleteVertexArray(vertexArray);
+      gl.deleteProgram(markerProgram);
+      gl.deleteBuffer(markerBuffer);
+      gl.deleteVertexArray(markerVertexArray);
     };
-    if (!program || !buffer || !slotBuffer || !flagBuffer || !vertexArray) {
+    if (!program || !buffer || !slotBuffer || !flagBuffer || !vertexArray || !markerProgram || !markerBuffer || !markerVertexArray) {
       letGo();
       throw new Error('The map’s program could not be made.');
     }
-    let shaders: WebGLShader[] = [];
     try {
-      shaders = [compile(gl, gl.VERTEX_SHADER, vertexShader)];
-      shaders.push(compile(gl, gl.FRAGMENT_SHADER, fragmentShader));
+      link(gl, program, vertexShader, fragmentShader);
+      link(gl, markerProgram, markerVertexShader, markerFragmentShader);
     } catch (error) {
-      for (const shader of shaders) gl.deleteShader(shader);
       letGo();
       throw error;
-    }
-    for (const shader of shaders) gl.attachShader(program, shader);
-    gl.linkProgram(program);
-    // Linked, the program keeps what it needs: the shaders go now.
-    for (const shader of shaders) {
-      gl.detachShader(program, shader);
-      gl.deleteShader(shader);
-    }
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
-      const log = gl.getProgramInfoLog(program) ?? '';
-      letGo();
-      throw new Error(`The map’s program did not link: ${log}`);
     }
     this.program = program;
     this.buffer = buffer;
     this.slotBuffer = slotBuffer;
     this.flagBuffer = flagBuffer;
     this.vertexArray = vertexArray;
+    this.markerProgram = markerProgram;
+    this.markerBuffer = markerBuffer;
+    this.markerVertexArray = markerVertexArray;
     gl.useProgram(program);
     gl.bindVertexArray(vertexArray);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -171,6 +243,25 @@ export class SemanticMapRenderer {
     this.pointSizeAt = gl.getUniformLocation(program, 'pointSize');
     this.scopeActiveAt = gl.getUniformLocation(program, 'scopeActive');
     gl.uniform1f(this.scopeActiveAt, 0);
+    // The markers' own vertex array: each marked row's place and slot from the points' buffers, by the rows' indices.
+    gl.bindVertexArray(markerVertexArray);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.SHORT, false, 6, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, slotBuffer);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_BYTE, 1, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, markerBuffer);
+    gl.bindVertexArray(null);
+    this.markerUniforms = {
+      centre: gl.getUniformLocation(markerProgram, 'centre'),
+      scale: gl.getUniformLocation(markerProgram, 'scale'),
+      pointSize: gl.getUniformLocation(markerProgram, 'pointSize'),
+      palette: gl.getUniformLocation(markerProgram, 'palette'),
+    };
+    gl.useProgram(markerProgram);
+    gl.uniform4fv(this.markerUniforms.palette, new Float32Array(palette.flat()));
+    gl.useProgram(program);
     // The app's blending: colour by the source's alpha, coverage by one.
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
@@ -186,14 +277,39 @@ export class SemanticMapRenderer {
     this.count = Math.floor(points.byteLength / 6);
   }
 
-  /** A lens: its slot for every point, as the server gives them, and its palette. */
+  /** A lens: its slot for every point, as the server gives them, and its palette, which the markers take too. */
   setLens(slots: Uint8Array, palette: readonly Rgba[]): void {
     const gl = this.gl;
-    gl.useProgram(this.program);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.slotBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, slots, gl.STATIC_DRAW);
     this.slotCount = slots.length;
-    gl.uniform4fv(this.paletteAt, new Float32Array(palette.flat()));
+    const colours = new Float32Array(palette.flat());
+    gl.useProgram(this.markerProgram);
+    gl.uniform4fv(this.markerUniforms.palette, colours);
+    gl.useProgram(this.program);
+    gl.uniform4fv(this.paletteAt, colours);
+  }
+
+  /**
+   * A small scope's marked rows, as the server names them, or none to clear them (`setMarkers(rows:)`): a row past the
+   * points clears them all, since it would index past the points' buffer.
+   */
+  setMarkers(rows: readonly number[] | undefined): void {
+    const gl = this.gl;
+    const count = this.count;
+    if (!rows || rows.length === 0 || !rows.every((row) => Number.isInteger(row) && row >= 0 && row < count)) {
+      this.markerCount = 0;
+      return;
+    }
+    gl.bindVertexArray(this.markerVertexArray);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(rows), gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    this.markerCount = rows.length;
+  }
+
+  /** How many markers the renderer draws (`uploadedMarkerCount`). */
+  get uploadedMarkerCount(): number {
+    return this.markerCount;
   }
 
   /** A scope's mask, a byte a point, or none for the whole series, which ghosts nothing (`setScopeFlags`). */
@@ -221,9 +337,10 @@ export class SemanticMapRenderer {
 
   /**
    * Draws every point through `camera` into the canvas's drawing buffer, whose size the caller has set, each point
-   * `size` of the buffer's pixels across, the map's own by default.
+   * `size` of the buffer's pixels across, the map's own by default; then the markers over them, each `markerSize` of
+   * the buffer's pixels across, the app's twelve points in the screen's pixels as the caller gives them.
    */
-  draw(camera: MapCamera, size = pointSize): void {
+  draw(camera: MapCamera, size = pointSize, markerSize = markerDiameter): void {
     const gl = this.gl;
     if (gl.isContextLost()) return;
     const width = gl.drawingBufferWidth;
@@ -237,7 +354,18 @@ export class SemanticMapRenderer {
     gl.uniform1f(this.pointSizeAt, size);
     gl.clear(gl.COLOR_BUFFER_BIT);
     // Points are drawn once each has its slot: never with a lens of another count.
-    if (this.count > 0 && this.slotCount === this.count) gl.drawArrays(gl.POINTS, 0, this.count);
+    if (this.count === 0 || this.slotCount !== this.count) return;
+    gl.drawArrays(gl.POINTS, 0, this.count);
+    if (this.markerCount === 0) return;
+    // The marked rows again, over everything, by their indices into the same buffers, at this pass's size.
+    gl.useProgram(this.markerProgram);
+    gl.bindVertexArray(this.markerVertexArray);
+    gl.uniform2f(this.markerUniforms.centre, camera.centre[0], camera.centre[1]);
+    gl.uniform2f(this.markerUniforms.scale, scaleX, scaleY);
+    gl.uniform1f(this.markerUniforms.pointSize, markerSize);
+    gl.drawElements(gl.POINTS, this.markerCount, gl.UNSIGNED_INT, 0);
+    gl.bindVertexArray(this.vertexArray);
+    gl.useProgram(this.program);
   }
 
   /** The largest drawing buffer the context allows a side of. */
@@ -260,5 +388,8 @@ export class SemanticMapRenderer {
     gl.deleteBuffer(this.flagBuffer);
     gl.deleteVertexArray(this.vertexArray);
     gl.deleteProgram(this.program);
+    gl.deleteBuffer(this.markerBuffer);
+    gl.deleteVertexArray(this.markerVertexArray);
+    gl.deleteProgram(this.markerProgram);
   }
 }

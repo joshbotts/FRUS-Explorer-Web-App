@@ -19,25 +19,36 @@
 // nearest in language; and Export writes the regions' CSV with the kit's method block, or draws the figure as PNG with
 // the kit's caption band, as the analytics' are. On a slice, a pick, a lasso and a document shown find their points
 // among the slice's.
+//
+// Since S34b the map is scoped to one of the reader's own sets too (L77): a tag, a collection, a working corpus or a
+// saved search, which the scope menu lists under Your Research, as the app's menu beside Administration lists them, and
+// the address carries as the set's record with the name it was chosen by. The line under the controls is the kit's for
+// the set, and says so when its record has gone; a saved search's says it is running until it has. A set chosen is
+// framed (L80): the kit's camera on the server, owed until the set's documents are on the layout drawn, and let go by
+// any move of the reader's, a reveal, a region's focus, a slice or a scope of volumes. A small scope's documents are
+// ringed (L81), on screen and in the figure, and a point's card opens its region in Browse (L79).
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
 import type { AnalyticsContext } from '../api/analytics';
-import { archivalContextQuery, type ArchivalScope } from '../api/archivalAnalytics';
+import { archivalContextQuery } from '../api/archivalAnalytics';
 import { ApiError, errorMessage } from '../api/client';
 import {
   bytesPerPoint,
   type LassoPath,
   type SemanticMapCameraAnswer,
+  type SemanticMapFrame,
   type SemanticMapLassoCapture,
   type SemanticMapPoint,
   type SemanticMapPoles,
   type SemanticMapReadingContext,
   type SemanticMapRegions,
+  type SemanticMapScopeAsk,
   saveLassoCorpus,
   semanticMapCSV,
   semanticMapFigure,
   semanticMapFlagsQuery,
+  semanticMapFrame,
   semanticMapLasso,
   semanticMapLensQuery,
   semanticMapPick,
@@ -47,6 +58,7 @@ import {
   semanticMapRequest,
   semanticMapReveal,
   semanticMapScopeQuery,
+  semanticMapSetsQuery,
   semanticMapSlicePick,
   semanticMapSlicePointsQuery,
   semanticMapSliceQuery,
@@ -61,10 +73,10 @@ import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { addressScope, type ScopeGroup, scopeFields, scopeGroups, scopeValue } from './analyticsRules';
 import { Empty, ScopeOptions } from './CorpusAnalyticsScreen';
 import { DataTable } from './PersonAnalyticsScreen';
-import { type MapFocus, SemanticMap, type SliceScale } from './SemanticMap';
+import { type DrawnView, type MapFocus, SemanticMap, type SliceScale } from './SemanticMap';
 import { AxisCard, LassoCard, NotOnMap, PointCard, RegionCard } from './SemanticMapCards';
 import { supportsWebGL2 } from './semanticMapRenderer';
-import { cameraFrom, lassoPointLimit, type MapCamera, pointAt, type Rgba, type SemanticSearch, swatchColour, thinnedLasso } from './semanticMapRules';
+import { cameraFrom, lassoPointLimit, pointAt, type Rgba, type SemanticSearch, swatchColour, thinnedLasso } from './semanticMapRules';
 
 const route = getRouteApi('/analytics/semantic');
 const words = copy.semanticAnalytics;
@@ -77,8 +89,9 @@ export function regionRows(answer: SemanticMapRegions): string[][] {
     .map((region) => [String(region.id), region.terms.join(' '), region.documentCount.toLocaleString('en-US')]);
 }
 
-/** The scope the address names: the scope menu's, or a presidency's. */
-function mapScope(search: SemanticSearch): ArchivalScope | undefined {
+/** The scope the address names: the scope menu's, a presidency's, or one of the reader's sets, by the name it was chosen by. */
+function mapScope(search: SemanticSearch): SemanticMapScopeAsk {
+  if (search.scopeRecord) return { kind: 'set', record: search.scopeRecord, label: search.scopeLabel };
   if (search.administration) return { kind: 'administration', id: search.administration };
   return addressScope({
     subseries: search.subseries, volume: search.volume, topic: search.topic, subtopic: search.subtopic,
@@ -86,18 +99,25 @@ function mapScope(search: SemanticSearch): ArchivalScope | undefined {
   });
 }
 
-function scopeKey(scope: ArchivalScope | undefined): string {
+function scopeKey(scope: SemanticMapScopeAsk): string {
+  if (scope?.kind === 'set') return `set:${scope.record}`;
   return scope?.kind === 'administration' ? `administration:${scope.id}` : scopeValue(scope);
 }
 
+/** The prefix of a set's value in the scope menu, before its record. */
+const setValue = 'set:';
+
 /**
  * The scope's choices over the series, as the app's map offers them (`scopeControls`): the analytics scope menu's, and
- * the administration menu's presidencies, one with no volume the map places disabled and saying so.
+ * the administration menu's presidencies, one with no volume the map places disabled and saying so; and since S34b the
+ * reader's own sets, Your Research's four lists in its order, each a group named by its kind, none when the reader has
+ * none (`SemanticMapReaderSetsMenu`).
  */
 function useMapScopes(reading: SemanticMapReadingContext | undefined): ScopeGroup[] {
   const context = useQuery(archivalContextQuery);
   const me = useQuery(meQuery);
   const scopes = useQuery({ ...volumeScopesQuery, enabled: me.data?.userData === true });
+  const sets = useQuery({ ...semanticMapSetsQuery, enabled: me.data?.userData === true });
   return useMemo(() => {
     // A reader's volume scope is resolved against the series, as the bar resolves it against its population.
     const series = new Set(context.data?.seriesVolumeIds ?? []);
@@ -117,17 +137,46 @@ function useMapScopes(reading: SemanticMapReadingContext | undefined): ScopeGrou
         ),
       });
     }
+    const research = sets.data;
+    if (research) {
+      const lists = [
+        { kind: 'tag', items: research.tags, label: words.research.tag },
+        { kind: 'collection', items: research.collections, label: words.research.collection },
+        { kind: 'workingCorpus', items: research.workingCorpora, label: words.research.workingCorpus },
+        { kind: 'savedSearch', items: research.savedSearches, label: words.research.savedSearch },
+      ];
+      for (const list of lists) {
+        if (list.items.length === 0) continue;
+        groups.push({
+          label: words.research.group(list.label),
+          options: list.items.map((item) => ({ value: `${setValue}${list.kind}:${item.id}`, label: item.name })),
+        });
+      }
+    }
     return groups;
-  }, [context.data, scopes.data, reading]);
+  }, [context.data, scopes.data, sets.data, reading]);
 }
 
-/** A value of the scope menu as the address's fields: each of them set or cleared. */
+/**
+ * A value of the scope menu as the address's fields: each of them set or cleared. A set travels as its record, never as
+ * its documents, with the name its item shows, as the app's request carries it.
+ */
 function scopeSearch(value: string, groups: ScopeGroup[]): Partial<SemanticSearch> | undefined {
-  const cleared = { subseries: undefined, volume: undefined, topic: undefined, subtopic: undefined, volumes: undefined, scopeLabel: undefined, administration: undefined };
+  const cleared = {
+    subseries: undefined, volume: undefined, topic: undefined, subtopic: undefined, volumes: undefined, scopeLabel: undefined,
+    administration: undefined, scopeRecord: undefined,
+  };
   if (value.startsWith('administration:')) return { ...cleared, administration: value.slice('administration:'.length) };
   const option = groups.flatMap((group) => group.options).find((each) => each.value === value);
   if (!option || option.disabled) return undefined;
+  if (value.startsWith(setValue)) return { ...cleared, scopeRecord: value.slice(setValue.length), scopeLabel: option.label };
   return { ...cleared, ...scopeFields(option.scope) };
+}
+
+/** A frame owed to a set (L80): the scope it was chosen for, and the layout it is to be paid on. */
+interface OwedFrame {
+  scope: string;
+  layout: string;
 }
 
 /** What the page shows beside the map: a region's card, a point's, and the notice for a document with no place. */
@@ -239,11 +288,22 @@ export function SemanticAnalyticsScreen() {
   // selection, and the lasso's capture, whose count a redraw under the scope would no longer give; the region's card
   // stays, its counts the scope's. The cards adjusted as the page draws, not after.
   const [cardsScope, setCardsScope] = useState(chosen);
+  // The frame a set is owed, from its choice, or from the address that names it, on the layout the address names, until
+  // its documents are on that layout (`owesScopeFrame`).
+  const [owed, setOwed] = useState<OwedFrame | undefined>(() =>
+    search.scopeRecord
+      ? { scope: chosen, layout: search.from !== undefined && search.to !== undefined ? `slice:${search.from}|${search.to}` : 'map' }
+      : undefined,
+  );
   if (cardsScope !== chosen) {
     setCardsScope(chosen);
     setCards((current) => ({ region: current.region }));
     setLasso(undefined);
     setGathering(undefined);
+    // A frame owed to the scope left goes with it, and a set reached by the address alone, by Back or Forward, is owed
+    // its own, as one chosen from the menu is.
+    if (owed?.scope === cardsScope) setOwed(undefined);
+    if (chosen.startsWith(setValue) && owed?.scope !== chosen) setOwed({ scope: chosen, layout: layoutKey });
   }
   const point = cards.point;
 
@@ -266,7 +326,7 @@ export function SemanticAnalyticsScreen() {
   }
   const poleSerial = useRef(0);
   // The view on screen, as the map last drew it, which the figure is drawn through.
-  const viewRef = useRef<{ camera: MapCamera; pixelHeight: number } | null>(null);
+  const viewRef = useRef<DrawnView | null>(null);
   const [exportFailure, setExportFailure] = useState<string | undefined>(undefined);
   const lassoSerial = useRef(0);
   const [focus, setFocus] = useState<MapFocus | undefined>(undefined);
@@ -292,12 +352,44 @@ export function SemanticAnalyticsScreen() {
   useEffect(() => {
     latestLayout.current = layoutKey;
   }, [layoutKey]);
+  // A slice laid out, or the map's plane drawn again, takes the place of a frame owed on another layout.
+  const [owedLayoutSeen, setOwedLayoutSeen] = useState(layoutKey);
+  if (owedLayoutSeen !== layoutKey) {
+    setOwedLayoutSeen(layoutKey);
+    if (owed && owed.layout !== layoutKey) setOwed(undefined);
+  }
+  // A frame owed on the address's slice, which the server refused or could not lay out, is paid on the map's plane,
+  // which is drawn instead, as the app's continuation frames the plane once its pole is refused.
+  if (owed && owed.layout !== 'map' && layoutKey === 'map' && (addressRefusal || sliceFailure)) setOwed({ scope: owed.scope, layout: 'map' });
 
+  /** A reveal or a region's focus: the camera brought to it, which takes the place of a frame a set was owed. */
   function bring(camera: { x: number; y: number; halfExtent: number } | undefined) {
     if (!camera) return;
+    setOwed(undefined);
     focusSerial.current += 1;
     setFocus({ camera: cameraFrom(camera, gridExtent), serial: focusSerial.current });
   }
+
+  // The frame owed to the set chosen, asked for once the map is drawn whole on the layout it is owed on, and paid unless
+  // something has taken its place since; a set none of whose documents has a place there leaves the camera where it is,
+  // and the frame owed (`payOwedScopeFrame`).
+  const owedKey = owed && owed.scope === chosen && owed.layout === layoutKey && whole && drawable ? `${owed.scope}|${owed.layout}` : undefined;
+  const payFrame = useEffectEvent((key: string, answer: SemanticMapFrame) => {
+    if (!owed || `${owed.scope}|${owed.layout}` !== key || !answer.camera) return;
+    setOwed(undefined);
+    focusSerial.current += 1;
+    setFocus({ camera: cameraFrom(answer.camera, gridExtent), serial: focusSerial.current });
+  });
+  useEffect(() => {
+    if (!owedKey) return;
+    const controller = new AbortController();
+    void semanticMapFrame(scope, sliced?.poles, controller.signal)
+      .then((answer) => payFrame(owedKey, answer))
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) console.warn(`Semantic map: ${errorMessage(error)}`);
+      });
+    return () => controller.abort();
+  }, [owedKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /**
    * A point the server placed on the map, at its place in what is drawn: on a slice, where the slice puts its row, the
@@ -479,7 +571,8 @@ export function SemanticAnalyticsScreen() {
         semanticMapFigure(scope, drawn.id, { x: camera.centre[0], y: camera.centre[1], halfExtent: camera.halfExtent }, sliced?.poles),
       ]);
       const blob = await renderMapFigure({
-        points: drawnPoints, slots: drawn.slots, palette: drawn.palette, flags: ghost.flags, camera, screenPixelHeight: view.pixelHeight, figure,
+        points: drawnPoints, slots: drawn.slots, palette: drawn.palette, flags: ghost.flags, markers, camera,
+        screenPixelHeight: view.pixelHeight, screenCssHeight: view.cssHeight, figure,
       });
       saveFile(blob, `${figure.plate.fileName}.png`);
     } catch (error) {
@@ -529,6 +622,15 @@ export function SemanticAnalyticsScreen() {
     [answer],
   );
   const listed = facts.data?.regions ?? [];
+  // A set's answer on its way: the last scope's line is not said over it, and a saved search's says it is running
+  // (`readerSetCaption`), as the app's does while a search reads the set.
+  const settingUp = scope?.kind === 'set' && (facts.isPending || facts.isPlaceholderData);
+  const searching = settingUp && scope.record.startsWith('savedSearch:');
+  // The scope chosen has its own answers, its facts and its ghost, neither the last scope's nor on their way. Until then
+  // no rings are drawn, so that one scope's rings never sit on another's ghost, and no figure is made of the map.
+  const scopeAnswered = !facts.isPending && !facts.isPlaceholderData && !flags.isPlaceholderData && !flags.isLoading;
+  // A small scope's markers, the answer's for the scope chosen.
+  const markers = scopeAnswered ? facts.data?.markers : undefined;
   const keyEntries = drawnLens ? (drawnLens.namesEveryColour ? drawnLens.legend : drawnLens.legend.slice(0, 1)) : [];
   const marker = point && drawnPoints ? (pointAt(drawnPoints, point.row) ?? [point.x, point.y]) : undefined;
   const axisShown = named !== undefined || poles.negative !== undefined || notice !== undefined;
@@ -555,12 +657,17 @@ export function SemanticAnalyticsScreen() {
                 id={scopeId}
                 value={chosen}
                 onChange={(event) => {
-                  const fields = scopeSearch(event.target.value, groups);
-                  if (fields) change(fields);
+                  const value = event.target.value;
+                  const fields = scopeSearch(value, groups);
+                  if (!fields) return;
+                  // A set chosen is owed its frame; a scope of volumes, or a presidency's, never moves the camera.
+                  setOwed(value.startsWith(setValue) ? { scope: value, layout: layoutKey } : undefined);
+                  change(fields);
                 }}
               >
+                {/* A scope the menu does not list, as a set whose record has gone: by its name, as the bar reads it. */}
                 {!groups.some((group) => group.options.some((option) => option.value === chosen)) && (
-                  <option value={chosen}>{facts.data?.label ?? ''}</option>
+                  <option value={chosen}>{(facts.isPlaceholderData ? undefined : facts.data?.label) ?? (scope?.kind === 'set' ? scope.label : undefined) ?? ''}</option>
                 )}
                 {groups.map((group, index) => (
                   <ScopeOptions key={`${group.label}-${index}`} group={group} />
@@ -597,7 +704,7 @@ export function SemanticAnalyticsScreen() {
                   accessibleLabel={words.export.accessibleLabel}
                   entries={[
                     { kind: 'item', label: words.export.csv, onSelect: () => void exportCSV(), disabled: !answer },
-                    { kind: 'item', label: words.export.png, onSelect: () => void exportFigure(), disabled: !whole || !drawn },
+                    { kind: 'item', label: words.export.png, onSelect: () => void exportFigure(), disabled: !whole || !drawn || !scopeAnswered },
                   ]}
                 />
               </div>
@@ -608,17 +715,22 @@ export function SemanticAnalyticsScreen() {
               <strong>{words.export.failed}</strong> {exportFailure}
             </div>
           )}
-          {/* Said while a lasso's answer comes, in a region there before it; a failure is an alert. */}
+          {/* Said while a lasso's answer comes, or a saved search runs, in a region there before it; a failure is an alert. */}
           <p className="visually-hidden" role="status">
-            {gathering && !gathering.failure ? words.lasso.gathering : ''}
+            {gathering && !gathering.failure ? words.lasso.gathering : searching ? words.research.searching : ''}
           </p>
           {gathering?.failure && (
             <div className="analytics-alert" role="alert">
               <strong>{words.lasso.failed}</strong> {gathering.failure}
             </div>
           )}
-          {facts.data?.summary && (
-            <p className={facts.data.documentCount === 0 ? 'semantic-scope-summary is-empty' : 'semantic-scope-summary'}>{facts.data.summary}</p>
+          {searching ? (
+            <p className="semantic-scope-summary">{words.research.searching}</p>
+          ) : (
+            !settingUp &&
+            facts.data?.summary && (
+              <p className={facts.data.documentCount === 0 ? 'semantic-scope-summary is-empty' : 'semantic-scope-summary'}>{facts.data.summary}</p>
+            )
           )}
           {facts.error && (
             <div className="analytics-alert" role="alert">
@@ -658,6 +770,8 @@ export function SemanticAnalyticsScreen() {
                   selectedRegion={cards.region}
                   marker={marker}
                   focus={focus}
+                  markers={markers}
+                  onMove={() => setOwed(undefined)}
                   onRegion={(id) => {
                     returnTo.current = undefined;
                     setCards({ region: id });
@@ -700,6 +814,7 @@ export function SemanticAnalyticsScreen() {
                   {point && (
                     <PointCard
                       point={point}
+                      layout={layout}
                       headingRef={pointHeading}
                       onDismiss={dismissPoint}
                       poles={{

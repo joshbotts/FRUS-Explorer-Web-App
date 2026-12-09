@@ -64,7 +64,74 @@ Not started: `PLAN.md`'s row S35b. The session that does it replaces this line, 
 
 ## Session 34b: the map's own sets
 
-Not started: `PLAN.md`'s row S34b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+9 December 2026 · branch `claude/magical-mayer-a13aa2` · [#207](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/207) · upstream `831a9b96`, S32a's, unchanged
+
+Phase 5's row S34b, the Analysis track's second: the semantic map scoped to one of the reader's own sets, a tag, a collection, a working corpus or a saved search, framed by the kit's camera, a small scope's documents ringed, and a point's card opening its region in Browse. These are the app's L77 ([FRUS-Explorer#2123](https://github.com/joshbotts/FRUS-Explorer/pull/2123)), L79 ([#2127](https://github.com/joshbotts/FRUS-Explorer/pull/2127)) and the map's halves of L80 ([#2128](https://github.com/joshbotts/FRUS-Explorer/pull/2128)) and L81 ([#2129](https://github.com/joshbotts/FRUS-Explorer/pull/2129)); their graph halves are S34e's. There is no upstream pull request, no pin move and no migration: a set is read from the store as it stands. `Package.swift`, the lockfile, the image and `compose.yaml` are unchanged. The worktree was cut from `main` at `85f91e2`, #204's merge.
+
+**A set as the map's scope** (`Sources/FRUSLightAPI/SemanticMapSets.swift`, new; `SemanticMapReading.swift`, `SemanticMapTools.swift`, `SemanticMap.swift`, `Routes.swift`):
+- **Every path of the map's that takes a scope takes a set in its place,** as `scopeRecord=<kind>:<id>`: the kit's kind (`SemanticMapScopeRecord.Kind`) and the record's UUID in any letter case, with `scopeLabel`, the name the address carried, as the app's request carries it. A set beside a scope of volumes, a subject or a presidency, a kind the kit does not have and an id that is no UUID are `INVALID_PARAMETER`.
+- **The set is read for the reader the request acts for,** as the app's `SemanticMapScopeReader.read(_:id:)` reads it: a tag's documents; a collection's document and excerpt entries (`ResearchDocumentAggregation.distinctDocumentKeys`), or, for one linked to a saved search, that search's results, which are what it prints; a corpus's documents, all of them, since the map reads no text; and a saved search run as the reader's own search over the served index, at the app's 1,000 results (`SmartCollectionSnapshot.resultLimit`), saying where it stopped as the app's reader does (`keptFirst`).
+- **The kit masks it and says it:** `scopeMask(documentKeys:map:index:)`, kept by a fingerprint of the documents for the last six scopes asked, and `scopeSummary(reading:mask:indexedVolumeIDs:locale:)`, given no indexed volumes, the plan's settled point, so the line says nothing of what a word cloud counts. The kit's sentences of what a device has indexed say "on this server". Its sentence for a record deleted "here or on another device" stands, since a reader may delete a tag in one browser while the map is open in another.
+- **A saved search's run is kept** by the served index it ran over, held weakly, and by the reader's search and how far their store has moved (`searchMark()`), for the last four asked: every view of a scoped map asks for it again, two asks at once share one run, and a run that fails is not kept.
+- **A record that has gone,** deleted or another reader's, and any for a request that acts for no one, is the kit's sentence for a record that has gone, with nothing in scope, under the name the address carried or, with none, the kit's name for its kind (`kindName`). A collection whose saved search has gone says so, and a saved search that cannot run says it could not run on this server.
+- **`GET /semantic/map/scope`** gives the set's `scopeRecord`, its name as the menu names it now, the set's line as `summary`, and, under any scope of at most 100 documents on the map, `markers`: the rows its documents are ringed on (`SemanticMapMarkers.rows`).
+- **A link's request** (`…/request`) names a set by the name its address carried and does not read it, since a reveal and a focus never read the scope.
+- **`GET /semantic/map/frame`** gives the kit's camera over a scope's documents (`SemanticMapFraming.camera`), on the map's plane or, with `from` and `to`, on the slice's, with that layout's half-extent as its widest, as the app's `payOwedScopeFrame` makes it; none where nothing in scope has a place.
+- **`GET /semantic/map/sets`** lists the reader's sets by kind, each list named and ordered as the app's Your Research menu (`SemanticMapReaderSetsMenu`) lists it: tags and corpora by name, collections by the name each row prints and then by id, saved searches the most recently made first, an unnamed one "Untitled".
+- **The exports and the tools say the set.** The regions CSV's and the figure's statements end with the set's line (`scopeDescription:`, the app's `scopeExportSentence`), the figure's band adds the kit's sentence about its rings (`SemanticMapMarkers.figureCaveat`), and its plate stays off, as S32a left it. A lasso or a region saved under a set is described by its name (`SemanticMapCapture.sourceDescription(scopeLabel:)`).
+
+**The browser** (`web/src/analytics/SemanticAnalyticsScreen.tsx`, `SemanticMap.tsx`, `SemanticMapCards.tsx`, `semanticMapRenderer.ts`, `semanticMapFigure.ts`, `semanticMapRules.ts`, `api/semanticMap.ts`, `copy.ts`):
+- **The scope menu** lists the reader's sets after the presidencies, in four groups, "Your Research: Tag", "Collection", "Working Corpus" and "Saved Search", each set by its name. A choice puts the record and its name in the address. A set the menu no longer lists, one whose record has gone, is shown by the name the address carried, as the app's bar reads it.
+- **The line under the controls** is the server's, and "Running the saved search…" while a saved search runs. A set's answers are asked again whenever a page shows them, and the menu whenever the map opens, since a set changes as the reader works; a lasso or a region saved from the map refreshes the menu too.
+- **A set chosen is owed its frame (L80),** as is one an address names or Back or Forward reaches, on the layout it was chosen on, or on the map's plane where the address's slice is refused: once the map is drawn whole there, the server's camera is taken. A drag, a pinch, the wheel, a zoom, Fit the Map, a reveal or another layout lets the frame go, as the app's `owesScopeFrame` does. A scope of volumes or a presidency never moves the camera.
+- **A small scope's documents are ringed (L81)** by the renderer's second pass, as the app's renderer draws its markers: 12 points across, over the points, a light ring, a gap that shows the map and a core in the lens's colour, on the rows the scope's answer gives. The figure's PNG draws them at the plate's scale, as the app's export sizes them.
+- **A point's card has Show Cluster in Browse (L79),** which opens its region on Browse's Semantic Clusters axis, under the map's layout.
+- **The words** are the app's, each where the app's source writes it: the four kinds, "Your Research", "Untitled", the searching line and "Show Cluster in Browse".
+
+**Held again.** S32a retired two of the app's lines to this row in `SemanticMapToolsMirrorParityTests`, under FRUS-Explorer#2123: the export statement's `scopedDocumentCount:` call and the figure's `frame:` with its camera. Both are held again, with the app's new `scopeDescription:` in the CSV's and the figure's statements beside the server's. The renderer's marker pass, its sizes and its export size are held to the app's `SemanticMapRenderer` in `SemanticMapMirrorParityTests`.
+
+**Decided here, each the web's own:**
+- **A record that has gone answers 200,** with the kit's sentence and nothing in scope, so the map is drawn all ghosted under the set's name, as the app's map draws its scope when the record has gone. S34a's cloud refuses a gone corpus as not found; the map follows the app's map instead.
+- **The menu is one list with four groups,** where the app's bar has a Your Research menu with a submenu for each kind.
+- **"Running the saved search…" is said for a saved search only.** The browser cannot know that a collection follows a saved search until its answer comes, so a smart collection shows its line when the answer arrives.
+
+**The done-when, shown:**
+- **Each kind scopes the map with the kit's line** (`SemanticMapSetsRouteTests.eachKindScopesTheMapToItsDocumentsWithTheKitsLine`, and `SemanticMapSetsParityTests.eachKindsScopeAndFrameAreTheKits` over the fixture index): a tag on documents of two volumes, a collection, a corpus saved from a search, a saved search and a collection that follows it, each with the kit's mask, counts, line, regions, flags and rings.
+- **A gone record reads as gone** (`aRecordThatHasGoneReadsAsGoneAsTheKitSaysIt`, `anotherReadersRecordAndNoReadersAreGone`): each kind deleted or never made, a smart collection's search deleted, another reader's record, and a request that acts for no one.
+- **The camera is the kit's, and a small scope is ringed** (`aSetIsFramedAsTheKitFramesItAndItsDocumentsRinged`, and the parity suite's frames on the map and on a slice): one document framed as a reveal frames it, two far apart both in view, nothing in scope leaving the camera where it is; the rings for a scope of at most 100 documents and none past them.
+- **The exports under a set** (`theExportsAndTheToolsUnderASetSayTheSet`, `theExportsStatementsUnderASetAreTheKits`): the CSV and the figure's band equal the kit's with the set's line, under each kind and four lenses.
+- **Playwright** (`web/e2e/semantic-map-sets.spec.ts`, new, three tests, on Chromium with axe at each step): the map scoped to a tag, a collection, a working corpus and a saved search from the menu's Your Research groups, each with the kit's line, its rings and the server's frame; a deleted tag read as gone under the name its address carried; and a point's Show Cluster in Browse by keyboard.
+
+**Tests:**
+- **`SemanticMapSetsRouteTests`,** new, eight tests, as above, with the menu's order and names, what a set's address refuses, and a link's request, which names a set and reads it not.
+- **`SemanticMapSetsParityTests`,** new, four: each kind's scope and frame, the exports' statements, the server's words for a device's, and the menu's order and words held to the app's source.
+- **`SemanticMapToolsMirrorParityTests` and `SemanticMapMirrorParityTests`:** the held lines above, a set's frame (`aSetsFrameIsTheApps`) and the markers (`theMarkersAreDrawnAsTheAppsRendererDrawsThem`).
+- **The browser app:** six more tests in `SemanticAnalytics.test.tsx` and two in `semanticMapRules.test.ts`.
+
+**The runs,** on the owner's Mac under the heavy lock:
+- **Swift:** `scripts/swift --postgres test`, CI's swift job, passes every target with the three named skips, each once in Swift Testing's results: 6,415 tests in 21 targets, `FRUSLightServerTests` 517 and `FRUSParityTests` 457, in 9 minutes. The map's suites ran first, in under a minute, and again, 168 tests, after the cold review's changes, with the route test it added; 6,416 tests are listed then, `FRUSLightServerTests` 518.
+- **The browser app:** `scripts/npm run typecheck` and `run lint` are clean, `scripts/npm test` passes 912 tests in 93 files, and `run build` builds.
+- **The image and the smoke test:** `frus-light:s34b`, built with the release's build arguments, with `frus-light:s34b-parity` beside it, passed `scripts/compose-smoke --e2e` twice, the second time on images built again after the cold review's changes: 124 browser tests at the root and 124 under the path, 13 skipped in each as gated, in 14 minutes each time. `main` had moved on by then (S32b's #205 and S35a's #206), with no conflict, so it was not merged, by rule 8.
+
+**The cold review** by a fresh agent, given the row and the commit and none of this session's reasoning, read only, found nothing serious and nine smaller findings. Seven were taken:
+- a frame owed on the slice an address names, which the server refuses or cannot lay out, is paid on the map's plane, which is drawn instead, as the app's continuation frames it;
+- a set reached by the address alone, by Back or Forward, is owed its frame, as one chosen from the menu is;
+- a link's request, and a point shown from a region's card, no longer read the set, which only names them, as a route test of its own now holds;
+- a small scope's rings wait until the scope's own facts and ghost have both come, so that one scope's rings never sit on another's ghost, and so does the PNG, so that its rings and its caption agree;
+- "Running the saved search…" is said in the status region that is there before it, since a region made with its words may not be announced;
+- and two in the spec: each set's documents differ from the last one's, so that each frame moves the camera, and a gone tag's frame is answered before its camera is read.
+
+Two were left. Every view of a scoped map reads the set again, as the app's reader reads one whenever it is asked; a reading kept by the store's mark could spare that, if a large set proves slow. And the unit tests check that the frame is asked for, not that the camera moved, since the renderer that stands in under jsdom has no size and draws nothing; Playwright reads the camera instead.
+
+**For S34c, saving a Chronology range and the cross-reference graph as a working corpus can take as given:**
+- A corpus it saves is a scope of the map with no more work: `scopeRecord=workingCorpus:<UUID>` reads the corpus's documents whole, names it by `WorkingCorpusRoutes.displayName`, and says the kit's line, "In scope: the working corpus’s N documents on the map, in M volumes.", with the kit's sentence for documents that have no point on the map.
+- An address `analytics/semantic?scopeRecord=workingCorpus:<id>&scopeLabel=<name>` opens the map scoped to it and framed, should a saved corpus want a way to the map.
+- `corporaChanged(client)` in `web/src/api/semanticMap.ts` refreshes `['workingCorpora']` and the map's menu, `['semanticMap', 'sets']`; a save from Chronology or the graph refreshing the second too keeps an open map's menu current, though the menu is asked again whenever the map opens.
+- `SemanticMapSets.read(_:id:for:provider:reading:)` reads any of a reader's sets as the app's reader does, and `SemanticMapSets.reader(for:context:users:naming:)` finds the reader a request acts for, should the graph or Chronology take a set as a scope.
+
+**Follow-up, not this row's:** the word cloud's scope menu orders a reader's collections the most recently changed first, where the app's menus order them by the name each row prints (`CollectionEditorNaming.sortedByListName`), which the map's menu now does.
+
+**Next:** the Analysis track's S34c, a Chronology range and the cross-reference graph saved as working corpora, then S34d to S34f in order.
 
 ## Session 33a: Collections' step 1, Documents
 

@@ -79,14 +79,15 @@ func buildRouter(state: ServerState, resources: ServerResources, reader: ReaderS
     // The Word Cloud (PLAN's S24i), from the family's clouds and, since S29e, counted live over the served index, with the
     // reader's own settings where a request acts for one.
     WordCloudRoutes.add(to: router, provider: provider, resources: resources, users: users)
-    // The semantic map's points and regions (PLAN's S28b), from the bundled map, read on first use, and its reading (S28c).
-    let mapReading = SemanticMapRoutes.add(to: router, map: map, provider: provider, resources: resources)
+    // The semantic map's points and regions (PLAN's S28b), from the bundled map, read on first use, and its reading (S28c),
+    // with the reader's own sets as its scopes (S34b).
+    let mapReading = SemanticMapRoutes.add(to: router, map: map, provider: provider, resources: resources, users: users)
     // Browse's clusters (PLAN's S28d), over the map's reading, saved as a working corpus where the server keeps user data.
     ClustersRoutes.add(to: router, reading: mapReading, provider: provider, resources: resources, userData: userData)
     // The map's tools (PLAN's S28e): the lasso, the two-pole axis, Nearest in language and the export, the saves where
     // the server keeps user data.
     SemanticMapToolsRoutes.add(to: router, reading: mapReading, vectors: vectors, provider: provider, resources: resources,
-                               userData: userData)
+                               userData: userData, users: users)
     // Archival Analytics and About the Series (PLAN's S24h).
     ArchivalAnalyticsRoutes.add(to: router, provider: provider, resources: resources)
     AboutSeriesRoutes.add(to: router, provider: provider, resources: resources)

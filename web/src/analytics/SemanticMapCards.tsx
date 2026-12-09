@@ -11,6 +11,10 @@
 // pole set so far, with the app's refusals, and goes back to the map; and the lasso's card says what a lasso caught, as
 // the app's: its count, its regions, that its membership is the model's, the capture's cap, what the server holds of it,
 // and Save as Working Corpus.
+//
+// Since S34b a point's card opens its region in Browse, Show Cluster in Browse, as the app's does (L79): the region the
+// point's row is placed in, on Browse's Semantic Clusters axis, under the layout its id was minted in; none between
+// regions.
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { type Ref, useEffect, useId, useRef, useState } from 'react';
@@ -191,12 +195,15 @@ export interface PoleControls {
 /** A point's card: what the reader picked or a link revealed, and what they can do about it. */
 export function PointCard({
   point,
+  layout,
   headingRef,
   onDismiss,
   poles,
   onShow,
 }: {
   point: SemanticMapPoint;
+  /** The map's layout identity, which a region's id means something in: Browse's address carries it. */
+  layout?: string;
   headingRef?: Ref<HTMLHeadingElement>;
   onDismiss: () => void;
   /** The axis's poles, from S28e. */
@@ -216,6 +223,17 @@ export function PointCard({
       <p className="semantic-card-ids">{point.ids}</p>
       {point.title && <p className="semantic-card-title">{point.title}</p>}
       <p className="semantic-card-region">{point.regionName ?? words.point.betweenRegions}</p>
+      {/* L79: the region is a cluster on Browse's Semantic Clusters axis, which lists its documents. */}
+      {point.regionName !== undefined && point.regionId !== undefined && (
+        <Link
+          to="/browse/clusters/$clusterId"
+          params={{ clusterId: String(point.regionId) }}
+          search={layout ? { layout } : {}}
+          className="button semantic-card-browse"
+        >
+          {words.point.showInBrowse}
+        </Link>
+      )}
       {poles && (
         <>
           {!poles.sliced && <p className="semantic-card-note">{words.axis.whatItAdds}</p>}

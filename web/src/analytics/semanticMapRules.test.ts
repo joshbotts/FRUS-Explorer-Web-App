@@ -2,8 +2,9 @@
 // app's scale, the shader's projection and its inverse, the zoom about a point that stays put, the pan by pointer and by
 // keyboard, the limits and the zoom in words; since S28c a pick's tolerance from the view, a click on a drawn name, a
 // name carried with the map, a camera from the server and the address; since S28e a lasso's stroke, a point's place in
-// a points answer and a slice's poles in the address.
+// a points answer and a slice's poles in the address; since S34b a set in the address and a marker's size in a figure.
 import { describe, expect, it } from 'vitest';
+import { plateMarkerSize, plateSize } from './semanticMapFigure';
 import {
   cameraFrom,
   cameraScale,
@@ -173,6 +174,33 @@ describe('the address', () => {
     expect(validateSemanticSearch({ from: 'frus1961-63v06' })).toEqual({});
     expect(validateSemanticSearch({ to: 'frus1969-76ve09p1', lens: 'era' })).toEqual({ lens: 'era' });
     expect(validateSemanticSearch({ from: '', to: 'frus1969-76ve09p1' })).toEqual({});
+  });
+
+  it('carries one of the reader’s sets by its record, alone among the scopes, with the name it was chosen by (S34b)', () => {
+    const tag = 'tag:6F9619FF-8B86-D011-B42D-00C04FC964FF';
+    expect(validateSemanticSearch({ scopeRecord: tag, scopeLabel: 'Berlin', lens: 'era' })).toEqual({ scopeRecord: tag, scopeLabel: 'Berlin', lens: 'era' });
+    for (const kind of ['collection', 'workingCorpus', 'savedSearch']) {
+      const record = `${kind}:0e984725-c51c-4bf4-9960-e1c80e27aba0`;
+      expect(validateSemanticSearch({ scopeRecord: record })).toEqual({ scopeRecord: record });
+    }
+    // A set is a scope of its own: the bar's and a presidency's fields beside it go.
+    expect(validateSemanticSearch({ scopeRecord: tag, volume: 'frus1961-63v06', volumes: ['a'], administration: 'nixon', subseries: 's', topic: 't', subtopic: 'u' }))
+      .toEqual({ scopeRecord: tag });
+    // A kind the kit does not have, or an id that is no UUID, is dropped, and the scopes beside it stay.
+    for (const scopeRecord of ['term:6F9619FF-8B86-D011-B42D-00C04FC964FF', 'tag:berlin', 'tag:', '6F9619FF-8B86-D011-B42D-00C04FC964FF', 'Tag:6F9619FF-8B86-D011-B42D-00C04FC964FF']) {
+      expect(validateSemanticSearch({ scopeRecord, volume: 'frus1961-63v06' })).toEqual({ volume: 'frus1961-63v06' });
+    }
+  });
+});
+
+describe('a small scope’s markers (S34b)', () => {
+  it('draws a marker in a figure the share of the plate it is of the screen, the app’s twelve points across', () => {
+    // A screen of 600 CSS pixels drawn at twice: a marker 24 of its pixels; a plate of 1,800 pixels, 36.
+    expect(plateMarkerSize(1_800, 1_200, 600)).toBeCloseTo(36, 9);
+    // At once, a marker of the screen and a point keep the proportion the screen gives them.
+    expect(plateMarkerSize(1_800, 600, 600) / plateSize(1_800, 600)).toBeCloseTo(6, 9);
+    // A drawing buffer shrunk below the frame's size keeps the marker's share of the view.
+    expect(plateMarkerSize(1_800, 1_000, 600)).toBeCloseTo(36, 9);
   });
 });
 
