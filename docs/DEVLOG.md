@@ -76,7 +76,79 @@ Not started: `PLAN.md`'s row S35a. The session that does it replaces this line, 
 
 ## Session 34a: working corpora combined and divided
 
-Not started: `PLAN.md`'s row S34a. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+8 December 2026 · branch `claude/focused-lalande-5e2db7` · [#204](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/204) · upstream `831a9b96`, S32a's, unchanged
+
+Phase 5's row S34a, the Analysis track's first, in wave 2 beside S32b: working corpora combined, taken in common, one subtracted from another and a part saved, each made by the kit's `WorkingCorpusDerivation`, and a working corpus as a word cloud's scope. These are the app's L66 ([FRUS-Explorer#2100](https://github.com/joshbotts/FRUS-Explorer/pull/2100)) and the word cloud's half of L65 ([#2095](https://github.com/joshbotts/FRUS-Explorer/pull/2095)), with L94's rules for them ([#2151](https://github.com/joshbotts/FRUS-Explorer/pull/2151)). There is no upstream pull request, no pin move and no migration: a corpus made from others is a working corpus like any other, saved through the store's existing write. `Package.swift`, the lockfile, the image and `compose.yaml` are unchanged. The worktree was cut from `main` at `a6b25f9`, #203's merge.
+
+**Made from others, by the kit** (`Sources/FRUSLightAPI/WorkingCorpora.swift`). Two routes, each over the reader's own corpora:
+- **`POST /me/working-corpora/derivation`** asks the kit what an action would make, by `combine`, `inCommon`, `subtract(_:from:)` or `part(of:chosenKeys:kept:stamp:volumeNames:)`. Each corpus is read as the app's `WorkingCorpusSource.init(_:)` reads a record, its name as `CorporaAxis.displayName` gives it, an unnamed one as Untitled Corpus. The stamp is `WorkingCorpusCapture.stamp(for:locale:timeZone:)`'s, at the request's time in the reader's time zone. The answer is the kit's refusal in its words, or the name by rule, the count, the description and the question's statement. The statement is `WorkingCorpusCapture.statement(coverage:notes:locale:)` over what the served index holds, a sentence a line, "indexed on this server" where the kit says "on this device".
+- **`POST /me/working-corpora/derived`** asks the kit again at the save's time and saves what it makes, as the app's `WorkingCorpusCapture.save(in:indexedVolumeCount:name:)` does: the name typed, trimmed, or the name by rule where the field is empty; no query; the kit's two truncation fields; and its sources unchanged. A refusal at the save, where a source has changed since the question, is `DERIVATION_REFUSED`, with the kit's words.
+- **A part's volumes chosen whole** are named as a reader cites them (L94, D9), by `volumeNames(ofKeys:resources:)`, the app's `volumeNames(ofKeys:in:)` mirrored over the catalogue through the kit's `volumeName(_:)`; a volume the catalogue does not list is named by its id, as the kit names it.
+- **The routes refuse what the app's menus never offer:** a subtraction of other than two corpora, a part of other than one, a corpus named twice, a part's fields beside another action, and an action or time zone the server does not know (`INVALID_FIELD`). A corpus that is not the reader's is `CORPUS_NOT_FOUND`. Fewer than two to combine is the kit's to refuse, in its words.
+
+**The browser** (`web/src/browse/CorpusDerivation.tsx`, new; `CorporaScreen.tsx`, `api/searchSets.ts`, `copy.ts`, `styles/app.css`):
+- **Browse ▸ Working Corpora** has Select. While choosing, a bar is pinned over the list with Done, how many are chosen and Actions (`WorkingCorpusSelectionBar`). The menu holds Combine… and Documents in Common…, dimmed below two, and Subtract…, dimmed unless two are chosen, each with the app's line under its name as the item's description (`WorkingCorpusSelectionMenu`). While choosing, a row is a checkbox named as the row is, toggled by a press anywhere on it (`WorkingCorpusChoiceRow`).
+- **Subtract Which?** asks which corpus keeps its documents, in the app's message: the two in the list's order, “A” without “B”, then the reverse. Cancel leaves choosing as it was.
+- **A corpus's page** has Select too. Its documents are chosen a volume at a time, with Choose All or Choose None on the volume's header, or one by one. While choosing, a row is its title and date where its volume is indexed, and its ids where not. Actions holds Save the Chosen as a Corpus… and Save the Rest as a Corpus…, dimmed when none is chosen, and the rest also when every document the corpus names is.
+- **The question.** As in the app, choosing ends as the action is asked for. Save as Working Corpus? says the kit's statement, a sentence a line, with the name by rule in its Name field, then Cancel and Save. A refusal is said in the screen's line instead, with no question. After a save, the line says "Saved as the working corpus “…”", and the keyboard is back on Select.
+- **The words** are the app's (`WorkingCorpusActionCopy`, `ResultSelectionCopy`, `WorkingCorpusCapture.outcome(savedName:)`), and the list's footer takes the app's second sentence (`browser.corpora.footer`).
+
+**A corpus as a word cloud's scope** (`WordCloud.swift`, `WordCloudLive.swift`; `web/src/cloud/`). S32a's refusal of `workingcorpus:<id>` is lifted:
+- **The scope is the record by its id,** never a copy of its keys, named as its rows name it. Its documents are those whose volume the served index holds, by `WorkingCorpusResolver`'s rule, read when the cloud is counted and split at their first slash (`WordCloudScopeResolver.documentKeys(_:)`, mirrored).
+- **The count is the kit's,** `WordCloudCount.count`, as a reader's other scopes are counted since S29e: within the request up to 5,000 documents, and past them on the shared queue as a job the page follows, under the app's loading words for a corpus. It is kept by its owner and a digest of its documents, so a corpus changed since is counted again (#2095's fourth point).
+- **Every answer for the scope carries `coverage`,** which the screen says under the count, "N of M documents indexed on this server", amber where some are not, as the app's header says it.
+- **The scope menu** lists the reader's corpora under Working Corpus, after Saved Search, by name, each "Name (N of M indexed)", and lists but does not offer one none of whose documents is indexed, "Name — none indexed yet" (`WorkingCorpusCloudChoice`).
+- **A corpus's page opens its cloud,** with Word Cloud, dimmed when none of its documents is indexed.
+
+**The hand-overs, against the code.** #2095's four points hold: the switches answer `.workingCorpus(id:)`, the signature is the kit's, the count is `WordCloudCount.count` over `resolve(documentKeys:)`'s `indexedKeys` with `coverageDescription`'s numbers beside it, and the kept count is keyed by the documents. Its "and in exports" has no place here, since the web's cloud exports no CSV. #2100's three hold: nothing failed to compile, the save writes `recordedWasTruncated` and `recordedTotalMatchCount` where a screen's capture writes its own, and the question is the kit's statement with `capture.name` in its field. #2151's `isDerivation` line was S32a's; its narrower truncation rule is inside the kit's derivation, which the server calls; and its `volumeNames` is mirrored, with a parity test.
+
+**Decided here, each the web's own:**
+- **No Delete… of several.** The app's list menu deletes the corpora chosen, after one question; the web deletes one at a time on a corpus's page, as it did. The list's rows carry no Word Cloud, which the app's rows offer in their menu; a corpus's page has it.
+- **A gone corpus as a cloud's scope** is refused as not found, as a gone collection is on this server, where the app draws an empty cloud under the scope's own name. The scope menu names a corpus it no longer lists "Working Corpus", as the app's bar does.
+- **A save the kit refuses** keeps the question open with the kit's words, and any other failure with the app's "The working corpus could not be saved.", where the app's question closes and its toast says so.
+- **The save asks the kit again** over the records as they then stand, where the app's sheet saves the capture its question made. So a source renamed while the question is open is named in the description as it then is, and one removed is not found, "The working corpus could not be saved." A field left empty saves the name the question showed, as the app's does.
+
+**The done-when, shown:**
+- **Both stores' tests** (`Tests/FRUSLightServerTests/CorpusDerivationTests.swift`, new, six tests, each on SQLite and PostgreSQL) take the kit's own fixtures (`WorkingCorpusDerivationTests`) as the reader's records and hold every answer to the kit's strings there, word for word, and to the kit's outcome over the same corpora:
+  - Combine… and Documents in Common…, named oldest first whichever order the corpora come in, with the note where the result holds a source's documents;
+  - Subtract…, which is which mattering, with its note where nothing is taken away;
+  - a part, a volume chosen whole named by its short citation where the catalogue lists it and by its id where not;
+  - the save, under the name typed, trimmed, or the kit's, with no query, recorded whole, cut short or unrecorded as the kit records one made from such sources, and every source as it was;
+  - the reader's time zone in the stamp and in the days the description names;
+  - the kit's refusals, at the question and at the save: one corpus to combine, two with nothing in common, a subtraction that leaves nothing, no document chosen, every document chosen, and a combination past the record's 7,500 documents, with one at 7,500 saved;
+  - and what the routes refuse before the kit is asked.
+- **A corpus's cloud** (`WordCloudRouteTests.aWorkingCorpusIsCountedOverItsIndexedDocuments`): a corpus of three documents, one in a volume the index lacks, is counted over the other two, with the words and counts of a collection of those two under two lenses, which `WordCloudLiveParityTests` holds to the kit's count, and its coverage, 2 of 3. Its documents changed, it is counted again. An unnamed corpus is Untitled Corpus, one with no indexed document has no indexed text, and another reader's or a gone one is `CORPUS_NOT_FOUND`.
+- **Playwright** (`web/e2e/corpus-derivation.spec.ts`, new, three tests), by keyboard alone, on Chromium, with axe at every question, over two corpora each test captures through the API:
+  - Combine… and Documents in Common… save under a name typed, after a question that says the kit's statement and name; Subtract… refuses the one way in the kit's words and saves the other, whose page holds the one document left; and the two seeds keep their documents;
+  - on a corpus's page, Choose All saves a volume as a corpus, and one document unchosen of the rest saves the rest;
+  - a corpus's Word Cloud opens its cloud, with its count, its coverage and its place in the scope menu, and the menu changes to another corpus.
+
+**Tests:**
+- **`CorpusDerivationTests`,** six, on both stores, and **`WordCloudRouteTests`,** one, as above.
+- **`CorpusDerivationParityTests`,** new, three: 32 line pairs of the app's views and the kit beside the server's and the browser's, and the 24 words and sentences the browser takes from the app, each where the app's source writes it and in `copy.ts`, the Word Cloud's help saying this server where the app's says this device.
+- **`WordCloudMirrorParityTests`:** nine pairs for the corpus scope's resolution, its menu, its choice and its title, and its three words.
+- **The browser app:** `CorpusDerivation.test.tsx`, new, eight tests, and one more in each of `CloudScreen.test.tsx` and `cloudRules.test.ts`.
+
+**The runs,** on the owner's Mac under the heavy lock, beside S32b's session:
+- **Swift:** `scripts/swift --postgres test`, CI's swift job, passes every target with the three named skips, each once in Swift Testing's results: 6,402 tests in 21 targets, `FRUSLightServerTests` 510 and `FRUSParityTests` 451, in 9 minutes. The touched suites ran first, in under a minute.
+- **The browser app:** `scripts/npm run typecheck` and `run lint` are clean, `scripts/npm test` passes 904 tests in 93 files, and `run build` builds.
+- **The image and the smoke test:** `frus-light:s34a`, built with the release's build arguments, with `frus-light:s34a-parity` beside it, passed `scripts/compose-smoke --e2e` twice: 121 browser tests at the root and 121 under the path, 13 skipped in each as gated, with each gated spec in its own step, in 14 minutes. The second run was after the cold review's changes, with the derivation's parity suite and the browser app's checks run again.
+
+**The cold review** by a fresh agent, given the row and the diff and none of this session's reasoning, read only, found nothing serious and five small findings. All five were taken:
+- a field left empty saves the name the question showed, not one stamped at the save's minute;
+- the list's bar counts the corpora chosen that it still shows, as the app's does;
+- Save the Rest stays offered while the record names a document the list passes over, as the app tests the record's keys;
+- the spec reaches a corpus's box by Tab or Shift+Tab, whichever way it lies, since two corpora captured in one moment keep the store's order;
+- a comment that called the spec's small cloud a job.
+
+**For S34b, a working corpus as the map's scope can take as given:**
+- `WorkingCorpusRoutes.corpus(_:of:in:)` reads the reader's corpus by id, `CORPUS_NOT_FOUND` (404) otherwise, and `displayName(_:)` names it as its rows do.
+- The served index's part of it is `WorkingCorpusResolver(indexedVolumeIds:).resolve(documentKeys:)`, whose `CorpusCoverage` every corpus answer of the API carries as `coverage`.
+- Its signature is the kit's `workingcorpus:<UUID>`, which `WordCloudScope(signature:)` reads and a corpus's page links the cloud with.
+- In the browser, `workingCorporaQuery` lists the corpora with their coverage, `corpusName` names one, and `workingCorpusChoice` (`cloud/cloudRules.ts`) gives the app's menu item for one, dimmed where none is indexed.
+- A gone corpus is refused here as not found. How the map reads a gone record is S34b's own decision.
+
+**Next:** the Analysis track's S34b, the map scoped to a working corpus, then S34c to S34f in order; in wave 2, S35a, the reader's page links, starts when S32b or this row finishes.
 
 ## Session 32b: format 8 and the collection data
 
