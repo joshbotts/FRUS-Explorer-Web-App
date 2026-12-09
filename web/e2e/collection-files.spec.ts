@@ -175,6 +175,8 @@ test('lists Summary only with the app’s reason, and writes a headnote and a no
   await page.goto(`collections/${letters.id}`);
   await page.getByRole('button', { name: 'Collection settings' }).click();
   const settings = page.getByRole('dialog', { name: 'Collection settings' });
+  // Body depth is step 1's, under its row (PLAN's S33a).
+  await settings.getByRole('button', { name: 'Step 1, Documents' }).click();
   const depth = settings.getByRole('combobox', { name: 'Body depth' });
   await expect(depth.getByRole('option', { name: 'Summary only' })).toBeDisabled();
   await expect(settings.getByText(/none of this collection’s documents has a summary stored\. Summaries are generated on demand/)).toBeVisible();

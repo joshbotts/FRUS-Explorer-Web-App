@@ -1460,17 +1460,20 @@ case "$offered" in *'"available":true'*) ;; *) fail "the server does not offer P
 networks=$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' "$(docker compose ps -q pdf)")
 [ "$networks" = "${COMPOSE_PROJECT_NAME}_pdf " ] || fail "the pdf service is on the networks $networks"
 [ "$(docker network inspect --format '{{.Internal}}' "${COMPOSE_PROJECT_NAME}_pdf")" = true ] || fail "the pdf network is not internal"
-# The titles the HTML export gives the collection's documents, each its section's lead heading, are the
-# PDF's to hold: it prints that page. Since FRUS-Explorer#2038 the lead is `<hN class="doc-lead">`, at the
-# level the document's plan gives it, and its section may carry an aria-label.
+# The titles the HTML export gives the collection's documents, each its section's first line, are the
+# PDF's to hold: it prints that page. Where the citation leads, the line is the lead heading, since
+# FRUS-Explorer#2038 `<hN class="doc-lead">` at the level the document's plan gives it. Where the volume's
+# heading leads, as in a new collection since S33a (decisions 159 and 160), the line is the citation's small
+# line above that heading, `<p class="doc-citation">`. The section may carry an aria-label.
 answer=$(export_as html "$work/collection.html")
 [ "$answer" = "200 text/html; charset=utf-8" ] || fail "the collection's HTML answered $answer"
 titles=()
 while IFS= read -r title; do titles+=(--contains "$title"); done < <(python3 - "$work/collection.html" <<'PY'
 import html, re, sys
 page = open(sys.argv[1], encoding='utf-8').read()
-for _, heading in re.findall(r'<section id="doc-[^"]*"[^>]*>\s*<h([1-6]) class="doc-lead"[^>]*>(.*?)</h\1>', page, re.S):
-    print(' '.join(html.unescape(re.sub(r'<[^>]+>', '', heading)).split()))
+first = r'<section id="doc-[^"]*"[^>]*>\s*(?:<h([1-6]) class="doc-lead"[^>]*>(.*?)</h\1>|<p class="doc-citation"[^>]*>(.*?)</p>)'
+for _, heading, line in re.findall(first, page, re.S):
+    print(' '.join(html.unescape(re.sub(r'<[^>]+>', '', heading or line)).split()))
 PY
 )
 [ "${#titles[@]}" = 4 ] || fail "the HTML export gives ${#titles[@]} titles' arguments, not two documents' titles"

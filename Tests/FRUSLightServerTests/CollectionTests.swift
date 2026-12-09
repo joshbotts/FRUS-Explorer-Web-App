@@ -1,8 +1,9 @@
 // Collections and their editor through the API (PLAN's S18d): a collection is made, listed, changed
 // and deleted as the app's editor and Collections list do; its sections nest three deep by the kit's
 // outline, moved, indented, outdented and deleted as the editors do; documents, note blocks, apparatus
-// and frozen excerpts are added as the app adds them; the presets are the kit's six recipes, Summaries
-// with overview offered only where a summary is stored; Sort by Date orders by the index's days; the inspector
+// and frozen excerpts are added as the app adds them; step 1's templates are the kit's six, each writing its
+// seven settings and nothing else, with the line that says what changed and its Undo, and Summaries offered
+// only where a summary is stored (PLAN's S33a); Sort by Date orders by the index's days; the inspector
 // shows and writes what the app's does; a rename is the list's Rename alert; a duplicate is the app's
 // copy; the Research rail lists the collections holding a document; and each user's collections are
 // theirs alone.
@@ -60,7 +61,8 @@ import Testing
         try #require(detail.entries.first { $0.text == text || $0.documentId == text }).id
     }
 
-    /// New Collection names it, trimmed and never empty, in the project the user works in; the list
+    /// New Collection names it, trimmed and never empty, in the project the user works in, the volume's heading
+    /// leading, in the style chosen in Settings ▸ Display (L43, decisions 159 and 160); the list
     /// reads the most recently changed first; each field commits as the editor's does, a text trimmed
     /// and none when empty, an edit of the editor's own fields filing the collection under the project
     /// worked in; the footnote switches write the flags and the legacy style that best fits them; and
@@ -81,11 +83,20 @@ import Testing
             #expect(!berlin.summariesAvailable && berlin.bodyDepths == ["full", "index"])
             #expect(berlin.presets.map(\.id) == ["fullTextAsPrinted", "fullTextWithAnnotations", "citationsWithNotes", "citationsWithSourceNotes",
                                                  "fullTextWithEverything"], "Summaries only with summaries")
+            #expect(berlin.opening == "volumeHeading" && !berlin.defaultIncludeRelatedDocuments && berlin.citationStyle == "historyAtState",
+                    "a new collection's opening and Display's style, History at State while none is chosen")
+            #expect(berlin.wording.map(\.label) == CollectionWording.Label.allCases.map(\.rawValue) && berlin.wording.count == 13)
+            #expect(berlin.wording.map(\.appWord) == CollectionWording.Label.allCases.map(\.appWord) && berlin.wording.allSatisfy { $0.ownWord == nil })
 
             // In the project the user works in, from creation and from an edit of its own fields.
             let project = try decode(Project.self, try await owner.send(.post, "/api/v1/me/projects", #"{"name": "Cold War"}"#))
+            #expect(try await owner.send(.patch, "/api/v1/me/preferences", #"{"citationStyle": "turabian"}"#).status == .ok)
             let cuba = try await Self.made(owner, "Cuba")
             #expect(cuba.projectIds == [project.id])
+            #expect(cuba.opening == "volumeHeading" && cuba.citationStyle == "turabian", "the style chosen in Settings ▸ Display")
+            #expect(try fixture.rows.firstRow("SELECT opening, citation_style FROM collections WHERE name = 'Cuba'") == ["volumeHeading", "turabian"])
+            let berlinStored = try await Self.detail(owner, .get, "\(Self.base)/\(berlin.id)")
+            #expect(berlinStored.citationStyle == "historyAtState", "a collection keeps the style it was made in")
             let list = try decode(CollectionList.self, try await owner.get(Self.base))
             #expect(list.items.map(\.name) == ["Berlin", "Cuba"], "a tie in the store's order")
             let noted = try await Self.detail(owner, .patch, "\(Self.base)/\(berlin.id.lowercased())",
@@ -112,6 +123,23 @@ import Testing
             #expect(both.includeFootnotes && both.includeSourceNote)
             #expect(try fixture.rows.column("SELECT footnote_style FROM collections WHERE name = 'Berlin 1961'") == ["all"])
 
+            // Step 1's Opening and See also, and Citations & wording's style and labels (L43), as migration 10 stores them.
+            let cited = try await Self.detail(owner, .patch, "\(Self.base)/\(berlin.id)", """
+                {"opening": "citation", "defaultIncludeRelatedDocuments": true, "citationStyle": "chicago",
+                 "wording": {"contents": "  Documents printed ", "seeAlso": "Compare"}}
+                """)
+            #expect(cited.opening == "citation" && cited.defaultIncludeRelatedDocuments && cited.citationStyle == "chicago")
+            #expect(cited.projectIds.isEmpty, "the composition's fields, which file nothing")
+            #expect(cited.wording.compactMap { label in label.ownWord.map { "\(label.label): \($0)" } } == ["contents: Documents printed", "seeAlso: Compare"])
+            let row = "SELECT opening, default_include_related_documents, citation_style, coalesce(labels_json, '-') FROM collections WHERE name = 'Berlin 1961'"
+            #expect(try fixture.rows.firstRow(row) == ["citation", "1", "chicago", #"{"contents":"Documents printed","seeAlso":"Compare"}"#])
+            // A label's own word cleared, or set to the app's, prints the app's again; with none left, there is no map.
+            let reworded = try await Self.detail(owner, .patch, "\(Self.base)/\(berlin.id)", #"{"wording": {"contents": "", "seeAlso": "See also:"}}"#)
+            #expect(reworded.wording.allSatisfy { $0.ownWord == nil })
+            _ = try await Self.detail(owner, .patch, "\(Self.base)/\(berlin.id)",
+                                      #"{"opening": "volumeHeading", "defaultIncludeRelatedDocuments": false, "citationStyle": "historyAtState"}"#)
+            #expect(try fixture.rows.firstRow(row) == ["volumeHeading", "0", "historyAtState", "-"])
+
             // The front matter's switches commit, and the introduction keeps its formatting as RTF.
             let flagged = try await Self.detail(owner, .patch, "\(Self.base)/\(berlin.id)",
                                                 #"{"includeColophon": true, "includeMethodAppendix": true}"#)
@@ -129,7 +157,11 @@ import Testing
             for (body, code) in [(#"{"defaultBodyDepth": "most"}"#, "INVALID_FIELD"), (#"{"defaultBodyDepth": "selectedPassages"}"#, "INVALID_FIELD"),
                                  (#"{"tocStyle": "list"}"#, "INVALID_FIELD"),
                                  (#"{"summaryPromptId": "\#(Self.stranger)"}"#, "INVALID_FIELD"), (#"{"colour": "red"}"#, "UNKNOWN_FIELD"),
-                                 (#"{"introductionText": "Runs?"}"#, "INVALID_FIELD")] {
+                                 (#"{"introductionText": "Runs?"}"#, "INVALID_FIELD"),
+                                 // A collection never sets the author's title as its opening, which the app's picker does not offer.
+                                 (#"{"opening": "title"}"#, "INVALID_FIELD"), (#"{"citationStyle": "mla"}"#, "INVALID_FIELD"),
+                                 (#"{"wording": {"preface": "Foreword"}}"#, "INVALID_FIELD"), (#"{"wording": {"contents": 5}}"#, "INVALID_FIELD"),
+                                 (#"{"defaultIncludeRelatedDocuments": null}"#, "INVALID_FIELD")] {
                 let refused = try await owner.send(.patch, "\(Self.base)/\(berlin.id)", body)
                 #expect(refused.status == .badRequest && problemCode(refused) == code, "\(body)")
             }
@@ -310,11 +342,14 @@ import Testing
         }
     }
 
-    /// A preset writes its recipe's fields and adds the apparatus it calls for that the collection does
-    /// not carry, at each type's place; Summaries, and Summary only, are offered once a document of
-    /// the collection has a summary stored; and Sort by Date orders the documents by the index's days,
-    /// across the collection or within each section, every other entry staying put.
-    @Test func presetsAndSortByDateAreTheAppsOverTheIndex() async throws {
+    /// A template's card writes its seven step-1 settings and nothing else (L44, decision 157): no block, and the
+    /// contents list's style and the word cloud as they were; the choice's answer says what changed, old to new, in the
+    /// kit's words, and gives the fields as they were stored, which Undo writes back exactly, a footnote flag left
+    /// unset unset again; step 1's row names the template in force, or the nearest and how many settings differ, with
+    /// the line naming each; Summaries, and Summary only, are offered once a document of the collection has a summary
+    /// stored; and Sort by Date orders the documents by the index's days, across the collection or within each
+    /// section, every other entry staying put.
+    @Test func templatesAndSortByDateAreTheAppsOverTheIndex() async throws {
         let fixture = try await UserDataFixture(indexed: true)
         defer { withExtendedLifetime(fixture) {} }
         try await fixture.app.test(.router) { client in
@@ -322,17 +357,85 @@ import Testing
             let made = try await Self.made(owner, "Reader")
             let path = "\(Self.base)/\(made.id)"
             _ = try await Self.edit(owner, "\(path)/documents", try Self.documents(["d2", "d1"]))
-            let annotated = try await Self.detail(owner, .post, "\(path)/preset", #"{"preset": "fullTextWithAnnotations"}"#)
-            #expect(annotated.defaultBodyDepth == "full" && !annotated.includeFootnotes && annotated.includeSourceNote)
-            #expect(annotated.includeNotes && annotated.applyHighlights && annotated.defaultIncludeHeadnote && !annotated.includeWordCloud)
-            #expect(annotated.tocStyle == "headerAndDateline")
-            #expect(annotated.presets.filter(\.active).map(\.id) == ["fullTextWithAnnotations"], "no two templates write the same fields")
-            #expect(Self.outline(annotated) == ["generated:chronology@0", "document:d2@0", "document:d1@0", "generated:personsIndex@0"])
-            let again = try await Self.detail(owner, .post, "\(path)/preset", #"{"preset": "fullTextWithEverything"}"#)
-            #expect(Self.outline(again) == ["generated:chronology@0", "document:d2@0", "document:d1@0", "generated:personsIndex@0",
-                                            "generated:bibliography@0", "generated:archivalSources@0", "generated:thematicIndex@0"],
-                    "only the blocks it does not carry")
-            #expect(again.presets.filter(\.active).map(\.id) == ["fullTextWithEverything"])
+            _ = try await Self.detail(owner, .patch, path, #"{"tocStyle": "headerAndDateline", "includeWordCloud": true}"#)
+            func stored() throws -> [String] {
+                try fixture.rows.firstRow("""
+                    SELECT coalesce(opening, '-'), coalesce(default_body_depth, '-'), coalesce(footnote_style, '-'),
+                        coalesce(include_footnotes, '-'), coalesce(include_source_note, '-'), coalesce(include_notes, '-'),
+                        coalesce(apply_highlights, '-'), coalesce(default_include_headnote, '-') FROM collections WHERE upper(id) = upper(?)
+                    """, [made.id])
+            }
+
+            // Whether a detail's body depth prints the text, as the browser app reads it with the depth it shows.
+            func printsText(_ detail: CollectionDetail) -> Bool { !detail.bodyDepthsWithoutText.contains(detail.defaultBodyDepth) }
+
+            // A new collection's seven are no template's: the nearest, and the two that differ, in the kit's words, as the
+            // app's New Collection form says of one (decision 159; J26).
+            let fresh = try decode(CollectionDetail.self, try await owner.get(path))
+            let new = CollectionDocumentSettings(opening: .volumeHeading, bodyDepth: .full, footnotes: true, sourceNote: false,
+                                                 notes: true, highlights: false, headnotes: false)
+            #expect(fresh.opening == "volumeHeading" && printsText(fresh) && fresh.presets.allSatisfy { !$0.active })
+            #expect(fresh.bodyDepthsWithoutText == ["summaryOnly", "index"], "the kit's depths that print no text")
+            #expect(fresh.documentsSummary == "Like Full text as printed · 2 differ"
+                    && fresh.documentsSummary == CollectionSavedTemplates.summary(of: new, saved: []))
+            #expect(fresh.documentsDifferences == "Like Full text as printed, except Archival source note, Off and Research notes, On."
+                    && fresh.documentsDifferences == CollectionDocumentsState(new).differencesSentence(new))
+            let unset = ["volumeHeading", "full", "all", "-", "-", "1", "0", "0"]
+            #expect(try stored() == unset, "a new collection's footnote flags read from its legacy style")
+
+            let annotated = try decode(CollectionTemplateChoice.self,
+                                       try await owner.send(.post, "\(path)/preset", #"{"preset": "fullTextWithAnnotations"}"#))
+            let chosen = annotated.collection
+            #expect(chosen.opening == "volumeHeading" && chosen.defaultBodyDepth == "full" && !chosen.includeFootnotes && chosen.includeSourceNote)
+            #expect(chosen.includeNotes && chosen.applyHighlights && chosen.defaultIncludeHeadnote)
+            #expect(chosen.tocStyle == "headerAndDateline" && chosen.includeWordCloud, "step 2's settings are not a template's")
+            #expect(Self.outline(chosen) == ["document:d2@0", "document:d1@0"], "a template adds no block")
+            #expect(chosen.presets.filter(\.active).map(\.id) == ["fullTextWithAnnotations"], "no two templates write the same fields")
+            #expect(chosen.documentsSummary == "Full text with your annotations" && chosen.documentsDifferences == nil)
+            #expect(annotated.sentence == new.changeSentence(to: CollectionPreset.fullTextWithAnnotations.documents))
+            #expect(annotated.sentence == "Changed Footnotes from On to Off, Archival source note from Off to On, "
+                    + "Highlights in body from Off to On and Headnotes from Off to On.")
+            #expect(annotated.before == CollectionDocumentFields(opening: "volumeHeading", defaultBodyDepth: "full", footnoteStyle: "all",
+                                                                 includeFootnotes: nil, includeSourceNote: nil, includeNotes: true,
+                                                                 applyHighlights: false, defaultIncludeHeadnote: false))
+            #expect(try stored() == ["volumeHeading", "full", "sourceNoteOnly", "0", "1", "1", "1", "1"])
+            let again = try decode(CollectionTemplateChoice.self,
+                                   try await owner.send(.post, "\(path)/preset", #"{"preset": "fullTextWithAnnotations"}"#))
+            #expect(again.sentence == "Nothing changed: this collection’s documents already had these settings.")
+
+            // Undo puts back what was stored, the unset flags unset, and nothing else.
+            let undone = try await Self.detail(owner, .post, "\(path)/preset/undo",
+                                               String(decoding: try JSONEncoder().encode(["before": annotated.before]), as: UTF8.self))
+            #expect(try stored() == unset)
+            #expect(undone.documentsSummary == fresh.documentsSummary && undone.tocStyle == "headerAndDateline" && undone.includeWordCloud)
+            for (body, code) in [(#"{"before": {"defaultBodyDepth": 5}}"#, "INVALID_FIELD"), (#"{"before": {"colour": "red"}}"#, "INVALID_FIELD"),
+                                 (#"{"before": 5}"#, "INVALID_FIELD"), (#"{}"#, "INVALID_FIELD"),
+                                 (#"{"before": {}, "preset": "summaries"}"#, "UNKNOWN_FIELD")] {
+                let refused = try await owner.send(.post, "\(path)/preset/undo", body)
+                #expect(refused.status == .badRequest && problemCode(refused) == code, "\(body)")
+            }
+            #expect(try stored() == unset, "a refused Undo writes nothing")
+
+            // A value the kit does not name, which an import keeps as it came, is in the choice's fields as stored, and
+            // Undo writes it back as it was, as the app's Undo writes what it kept.
+            try fixture.rows.run("UPDATE collections SET default_body_depth = 'excerpts', footnote_style = 'endnotes' WHERE upper(id) = upper(?)",
+                                 [.text(made.id)])
+            let unknown = try decode(CollectionTemplateChoice.self,
+                                     try await owner.send(.post, "\(path)/preset", #"{"preset": "fullTextAsPrinted"}"#))
+            #expect(unknown.before.defaultBodyDepth == "excerpts" && unknown.before.footnoteStyle == "endnotes")
+            _ = try await Self.detail(owner, .post, "\(path)/preset/undo",
+                                      String(decoding: try JSONEncoder().encode(["before": unknown.before]), as: UTF8.self))
+            #expect(try stored() == ["volumeHeading", "excerpts", "endnotes", "-", "-", "1", "0", "0"], "Undo writes back what was stored")
+            _ = try await Self.detail(owner, .post, "\(path)/preset/undo",
+                                      String(decoding: try JSONEncoder().encode(["before": annotated.before]), as: UTF8.self))
+            #expect(try stored() == unset)
+
+            // Citations with your notes prints no text, so *Highlights in body* has none to draw in.
+            let outline = try decode(CollectionTemplateChoice.self,
+                                     try await owner.send(.post, "\(path)/preset", #"{"preset": "citationsWithNotes"}"#))
+            #expect(outline.collection.defaultBodyDepth == "index" && !printsText(outline.collection))
+            #expect(outline.sentence == "Changed Opening from The volume’s heading leads to The citation leads, "
+                    + "Body depth from Full document to Index / outline and Footnotes from On to Off.")
             let summaries = try await owner.send(.post, "\(path)/preset", #"{"preset": "summaries"}"#)
             #expect(summaries.status == .conflict && problemCode(summaries) == "PRESET_NOT_OFFERED")
             #expect(try problem(summaries, .conflict).detail
@@ -346,18 +449,21 @@ import Testing
             #expect(summarized.summariesAvailable && summarized.bodyDepths == ["full", "summaryOnly", "index"])
             #expect(summarized.presets.map(\.id) == ["fullTextAsPrinted", "fullTextWithAnnotations", "summaries", "citationsWithNotes",
                                                      "citationsWithSourceNotes", "fullTextWithEverything"])
-            let overview = try await Self.detail(owner, .post, "\(path)/preset", #"{"preset": "summaries"}"#)
-            #expect(overview.defaultBodyDepth == "summaryOnly" && overview.includeNotes && overview.includeWordCloud)
+            let overview = try decode(CollectionTemplateChoice.self,
+                                      try await owner.send(.post, "\(path)/preset", #"{"preset": "summaries"}"#)).collection
+            #expect(overview.defaultBodyDepth == "summaryOnly" && overview.includeNotes && !printsText(overview))
             #expect(!overview.defaultIncludeHeadnote && !overview.applyHighlights, "a summary-only template leaves highlights off (L25)")
 
             // Sort by Date: d1 (9 November 1960) before d2 (10 November), the apparatus where it was.
+            _ = try await Self.edit(owner, "\(path)/blocks", #"{"generatedBlockType": "personsIndex"}"#)
             let sorted = try await Self.detail(owner, .post, "\(path)/sort", #"{"scope": "wholeCollection"}"#)
-            #expect(Self.outline(sorted).prefix(3) == ["generated:chronology@0", "document:d1@0", "document:d2@0"])
-            #expect(sorted.entries[1].dateISO == "1960-11-09" && sorted.entries[2].dateISO == "1960-11-10")
+            #expect(Self.outline(sorted) == ["document:d1@0", "document:d2@0", "generated:personsIndex@0"])
+            #expect(sorted.entries[0].dateISO == "1960-11-09" && sorted.entries[1].dateISO == "1960-11-10")
             // Within sections: a heading between them keeps each in its run.
-            // A heading added lands before the back matter, the four blocks the collection ends with (FRUS-Explorer#2029).
+            // A heading added lands before the back matter, the blocks the collection ends with (FRUS-Explorer#2029).
             let heading = try await Self.edit(owner, "\(path)/blocks", #"{"kind": "heading"}"#)
-            #expect(Self.outline(heading.collection).prefix(4) == ["generated:chronology@0", "document:d1@0", "document:d2@0", "heading:@1"])
+            #expect(Self.outline(heading.collection) == ["document:d1@0", "document:d2@0", "heading:@1", "generated:personsIndex@1"],
+                    "the block after it, in its section by the kit's outline")
             var detail = try await Self.detail(owner, .post, "\(path)/move", try Self.json(["entryId": heading.entryIds[0],
                                                                                        "before": try Self.entryId(sorted, "d2")]))
             detail = try await Self.detail(owner, .post, "\(path)/move", try Self.json(["entryId": try Self.entryId(detail, "d1"),
@@ -509,7 +615,8 @@ import Testing
             let draft = "D2AF0000-0000-4000-8000-000000000001"
             try fixture.rows.addSummary(draft, documentId: "d1", responseText: "A draft.", isHeadnoteDraft: true)
             try fixture.rows.run("UPDATE collection_entries SET headnote_summary_id = '\(draft)', include_headnote = 1 WHERE id = '\(detail.entries[0].id)'")
-            // Format 8's facts, which no route sets before S33a, as an import writes them.
+            // Format 8's facts as an import writes them: S33a's routes set four, and the document break and Word's page
+            // numbers wait for S33e.
             try fixture.rows.run("""
                 UPDATE collections SET citation_style = 'turabian', opening = 'volumeHeading', labels_json = '{"contents":"Letters"}',
                     default_include_related_documents = 1, document_break = 'runOn', page_numbers_in_word = 1 WHERE upper(id) = upper('\(made.id)')

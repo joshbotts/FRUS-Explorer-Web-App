@@ -1,13 +1,27 @@
-// Collection settings (PLAN's S18d), the iPad editor's ⚙ sheet: the name and note, the title page and
-// introduction, the templates, Summaries with overview only where a summary is stored, and the composition's
-// three groups, in the app's order and words. Each field saves as it is typed and each switch as it is
-// turned, as the app's commits each field from its binding.
+// Collection settings (PLAN's S18d), the iPad editor's ⚙ sheet, in the app's order and words since L44
+// (FRUS-Explorer#2058, PLAN's S33a): the name; Template, whose row 1 · Documents opens step 1 under it, as the Mac's
+// popover opens a step in place, with its six templates and the seven settings a template sets, and See also; 1.0's
+// Analysis & apparatus, until S33b's step 2 takes its place; the note; the title page and introduction; Citations &
+// wording; and the Smart Collection rows. Each field saves as it is typed and each switch as it is turned, as the app's
+// commits each field from its binding.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Component, lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react';
-import { applyPreset, type CollectionChanges, type CollectionDetail, linkSavedSearch, tocStyles, updateCollection } from '../api/collections';
+import { Component, Fragment, lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react';
+import {
+  applyPreset,
+  type CollectionChanges,
+  type CollectionDetail,
+  type DocumentFields,
+  linkSavedSearch,
+  type Opening,
+  openings,
+  type PresetId,
+  tocStyles,
+  undoPreset,
+  updateCollection,
+} from '../api/collections';
 import { errorMessage } from '../api/client';
 import { type SavedSearch, savedSearchesQuery } from '../api/searchSets';
-import type { NoteRun } from '../api/types';
+import type { CitationStyleName, NoteRun } from '../api/types';
 import { projectsQuery } from '../api/userData';
 import { copy } from '../copy';
 import { runsText } from '../editor/runs';
@@ -143,11 +157,12 @@ export function Switch({
   );
 }
 
+/** The citation styles, in the kit's order (`CitationStyle.allCases`), as Settings ▸ Reading offers them. */
+const citationStyles: CitationStyleName[] = ['historyAtState', 'chicago', 'turabian'];
+
 export function CollectionSettings({ detail, onClose }: { detail: CollectionDetail; onClose: () => void }) {
   const client = useQueryClient();
   const headingId = useId();
-  const depthId = useId();
-  const promptId = useId();
   const tocId = useId();
   const introductionId = useId();
   const done = useRef<HTMLButtonElement>(null);
@@ -162,23 +177,14 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
   const introduction = useSaver((body: { text: string; runs: NoteRun[] | null }) =>
     updateCollection(client, detail.id, { introductionText: body.text, introductionRuns: body.runs }),
   );
+  // Step 1, open under the row, as the Mac's popover opens a step in place; closed, as the app's starts.
+  const [documentsOpen, setDocumentsOpen] = useState(false);
   const words = copy.collectionSettings;
-  // Summary only, which the server offers only where a document has a summary stored, and the collection does not hold.
-  const summaryOnlyRefused = !detail.bodyDepths.includes('summaryOnly') && detail.defaultBodyDepth !== 'summaryOnly';
 
   async function change(changes: CollectionChanges) {
     setFailure(null);
     try {
       await updateCollection(client, detail.id, changes);
-    } catch (error) {
-      setFailure(errorMessage(error));
-    }
-  }
-
-  async function preset(id: Parameters<typeof applyPreset>[2]) {
-    setFailure(null);
-    try {
-      await applyPreset(client, detail.id, id);
     } catch (error) {
       setFailure(errorMessage(error));
     }
@@ -213,6 +219,40 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
           placeholder={words.namePlaceholder}
           onSave={(name) => updateCollection(client, detail.id, { name })}
         />
+      </section>
+      <section aria-labelledby={`${headingId}-steps`}>
+        <h3 id={`${headingId}-steps`}>{words.stepsHeader}</h3>
+        {/* `CollectionSettingsSteps`' row: its number and name over what it holds, named Step 1, Documents. */}
+        <button
+          type="button"
+          className="step-row"
+          aria-expanded={documentsOpen}
+          aria-label={words.stepName(1, words.documents)}
+          aria-describedby={`${headingId}-documents-value`}
+          onClick={() => setDocumentsOpen((open) => !open)}
+        >
+          <span className="step-title">{words.step(1, words.documents)}</span>
+          <span id={`${headingId}-documents-value`} className="step-value">
+            {detail.documentsSummary}
+          </span>
+        </button>
+        <p className="note">{words.stepsFooter}</p>
+      </section>
+      {documentsOpen && <DocumentsStep detail={detail} />}
+      <section aria-labelledby={`${headingId}-analysis`}>
+        <h3 id={`${headingId}-analysis`}>{words.analysis}</h3>
+        <p className="note">{words.analysisHelp}</p>
+        <Switch label={words.wordCloud} checked={detail.includeWordCloud} onChange={(on) => void change({ includeWordCloud: on })} />
+        <div className="field">
+          <label htmlFor={tocId}>{words.tocStyle}</label>
+          <ChosenSelect id={tocId} value={detail.tocStyle} onChoose={(tocStyle) => void change({ tocStyle })}>
+            {tocStyles.map((style) => (
+              <option key={style} value={style}>
+                {words.tocStyles[style]}
+              </option>
+            ))}
+          </ChosenSelect>
+        </div>
       </section>
       <section aria-labelledby={`${headingId}-note`}>
         <h3 id={`${headingId}-note`}>{words.noteHeader}</h3>
@@ -310,30 +350,172 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
         />
         <p className="note">{words.frontMatterFooter}</p>
       </section>
-      <section aria-labelledby={`${headingId}-presets`}>
-        <h3 id={`${headingId}-presets`}>{words.presetsHeader}</h3>
-        <p id={`${headingId}-preset-hint`} className="visually-hidden">
-          {words.presetHint}
+      <CitationsRows detail={detail} />
+      <SmartCollectionRows detail={detail} />
+    </Modal>
+  );
+}
+
+/** What a template needs to print as its name says, where it needs anything (`CollectionPreset.needs`). */
+function needs(id: PresetId): string | undefined {
+  const template = copy.collectionSettings.presets[id];
+  return 'needs' in template ? template.needs : undefined;
+}
+
+/** A template's card as the app's reads it: Active while it is in force, else what it prints and what it needs. */
+function templateValue(id: PresetId, active: boolean): string {
+  const words = copy.collectionSettings;
+  const template = words.presets[id];
+  return active ? words.presetActive : [template.subtitle, needs(id)].filter(Boolean).join('. ');
+}
+
+/**
+ * The cards two to a row, as the app's grid draws them on the Mac and the iPad (`templateRows`, `columns`), the last row
+ * short where they do not pair.
+ */
+function templateRows<T>(templates: T[]): T[][] {
+  const rows: T[][] = [];
+  for (let start = 0; start < templates.length; start += 2) rows.push(templates.slice(start, start + 2));
+  return rows;
+}
+
+/**
+ * Step 1, Documents (`CollectionDocumentsStep`, L44): the six templates, a card each, the one in force drawn chosen, and
+ * under them the seven settings a template sets, with the summary prompt and See also, which no template sets. A card
+ * writes its seven and nothing else, and a line under its row says what changed, with Undo, which writes the fields
+ * back as they were, while the step is open; where no template is in force, a line under the cards names what differs.
+ * A section's or a document's own settings, their counts and lists, are S33c's; Next: Apparatus is S33b's.
+ */
+function DocumentsStep({ detail }: { detail: CollectionDetail }) {
+  const client = useQueryClient();
+  const stepId = useId();
+  const openingId = useId();
+  const depthId = useId();
+  const promptId = useId();
+  const words = copy.collectionSettings;
+  const cards = useRef(new Map<PresetId, HTMLButtonElement>());
+  // The last template chosen while the step is open, the kit's line of what it changed, and the fields before it.
+  const [lastChoice, setLastChoice] = useState<{ preset: PresetId; sentence: string; before: DocumentFields } | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  // Summary only, which the server offers only where a document has a summary stored, and the collection does not hold.
+  const summaryOnlyRefused = !detail.bodyDepths.includes('summaryOnly') && detail.defaultBodyDepth !== 'summaryOnly';
+  // `.disabled(!bodyDepth.wrappedValue.printsText)`: by the depth shown, which a change sets at once (L46).
+  const bodyPrintsText = !detail.bodyDepthsWithoutText.includes(detail.defaultBodyDepth);
+  const rows = templateRows(detail.presets);
+  // The row whose card made the last choice, under which its line goes: the last row's, where that card is no longer
+  // offered, so that its Undo stays.
+  const chosenRow = lastChoice === null ? -1 : rows.findIndex((row) => row.some((offered) => offered.id === lastChoice.preset));
+  const lineRow = lastChoice === null ? -1 : chosenRow === -1 ? rows.length - 1 : chosenRow;
+
+  async function change(changes: CollectionChanges) {
+    setFailure(null);
+    try {
+      await updateCollection(client, detail.id, changes);
+    } catch (error) {
+      setFailure(errorMessage(error));
+    }
+  }
+
+  async function choose(preset: PresetId) {
+    setFailure(null);
+    try {
+      const choice = await applyPreset(client, detail.id, preset);
+      setLastChoice({ preset, sentence: choice.sentence, before: choice.before });
+    } catch (error) {
+      setFailure(errorMessage(error));
+    }
+  }
+
+  async function undo(choice: { preset: PresetId; before: DocumentFields }) {
+    setFailure(null);
+    try {
+      await undoPreset(client, detail.id, choice.before);
+      setLastChoice(null);
+      // The line and its Undo go, so the keyboard goes back to the card that made the change.
+      cards.current.get(choice.preset)?.focus();
+    } catch (error) {
+      setFailure(errorMessage(error));
+    }
+  }
+
+  return (
+    <>
+      <section aria-labelledby={`${stepId}-templates`}>
+        <h3 id={`${stepId}-templates`}>{words.templatesHeader}</h3>
+        <p id={`${stepId}-hint`} className="visually-hidden">
+          {words.templateHint}
         </p>
+        {failure && (
+          <p className="error" role="alert">
+            {failure}
+          </p>
+        )}
         <div className="preset-grid">
-          {detail.presets.map((offered) => (
-            <button
-              key={offered.id}
-              type="button"
-              className={`preset-card${offered.active ? ' active' : ''}`}
-              aria-pressed={offered.active}
-              aria-describedby={`${headingId}-preset-hint`}
-              onClick={() => void preset(offered.id)}
-            >
-              <span className="preset-name">{words.presets[offered.id].name}</span>
-              <span className="preset-subtitle">{words.presets[offered.id].subtitle}</span>
-            </button>
-          ))}
+          {rows.map((row, index) => {
+            const line = index === lineRow ? lastChoice : null;
+            return (
+              <Fragment key={row.map((offered) => offered.id).join(' ')}>
+                <div className="preset-row">
+                  {row.map((offered) => {
+                    const template = words.presets[offered.id];
+                    return (
+                      <button
+                        key={offered.id}
+                        ref={(card) => {
+                          if (card) cards.current.set(offered.id, card);
+                          else cards.current.delete(offered.id);
+                        }}
+                        type="button"
+                        className={`preset-card${offered.active ? ' active' : ''}`}
+                        aria-pressed={offered.active}
+                        aria-labelledby={`${stepId}-${offered.id}`}
+                        aria-describedby={`${stepId}-${offered.id}-value ${stepId}-hint`}
+                        onClick={() => void choose(offered.id)}
+                      >
+                        <span id={`${stepId}-${offered.id}`} className="preset-name">
+                          {template.name}
+                        </span>
+                        <span className="preset-subtitle">{template.subtitle}</span>
+                        {needs(offered.id) && <span className="preset-needs">{needs(offered.id)}</span>}
+                        <span id={`${stepId}-${offered.id}-value`} className="visually-hidden">
+                          {templateValue(offered.id, offered.active)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {/*
+                 * `CollectionChangeLine`, under the row of the card that made the choice, as the app's: a status region under
+                 * each row, there before its words, so that the line is said as it appears, and its Undo the stop after the
+                 * row's cards.
+                 */}
+                <div role="status" className="change-line">
+                  {line && <p>{line.sentence}</p>}
+                </div>
+                {line && (
+                  <button type="button" className="change-undo" onClick={() => void undo(line)}>
+                    {words.undo}
+                  </button>
+                )}
+              </Fragment>
+            );
+          })}
         </div>
+        {!lastChoice && detail.documentsDifferences && <p className="note">{detail.documentsDifferences}</p>}
+        <p className="note">{words.templatesFooter}</p>
       </section>
-      <section aria-labelledby={`${headingId}-content`}>
-        <h3 id={`${headingId}-content`}>{words.documentContent}</h3>
-        <p className="note">{words.documentContentHelp}</p>
+      <section aria-labelledby={`${stepId}-content`}>
+        <h3 id={`${stepId}-content`}>{words.documentContent}</h3>
+        <div className="field">
+          <label htmlFor={openingId}>{words.opening}</label>
+          <ChosenSelect id={openingId} value={detail.opening} onChoose={(opening) => void change({ opening: opening as Opening })}>
+            {openings.map((opening) => (
+              <option key={opening} value={opening}>
+                {words.openings[opening]}
+              </option>
+            ))}
+          </ChosenSelect>
+        </div>
         <div className="field">
           <label htmlFor={depthId}>{words.bodyDepth}</label>
           <ChosenSelect
@@ -377,36 +559,132 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
         )}
         <Switch label={words.footnotes} checked={detail.includeFootnotes} onChange={(on) => void change({ includeFootnotes: on })} />
         <Switch label={words.sourceNote} checked={detail.includeSourceNote} onChange={(on) => void change({ includeSourceNote: on })} />
+        <Switch
+          label={words.seeAlso}
+          detail={words.seeAlsoSubtitle}
+          checked={detail.defaultIncludeRelatedDocuments}
+          onChange={(on) => void change({ defaultIncludeRelatedDocuments: on })}
+        />
       </section>
-      <section aria-labelledby={`${headingId}-annotations`}>
-        <h3 id={`${headingId}-annotations`}>{words.annotations}</h3>
-        <p className="note">{words.annotationsHelp}</p>
+      <section aria-labelledby={`${stepId}-annotations`}>
+        <h3 id={`${stepId}-annotations`}>{words.annotations}</h3>
         <Switch label={words.notes} checked={detail.includeNotes} onChange={(on) => void change({ includeNotes: on })} />
         <Switch
           label={words.highlights}
           checked={detail.applyHighlights}
-          disabled={detail.defaultBodyDepth !== 'full'}
+          disabled={!bodyPrintsText}
           onChange={(on) => void change({ applyHighlights: on })}
         />
         <Switch label={words.headnotes} checked={detail.defaultIncludeHeadnote} onChange={(on) => void change({ defaultIncludeHeadnote: on })} />
       </section>
-      <section aria-labelledby={`${headingId}-analysis`}>
-        <h3 id={`${headingId}-analysis`}>{words.analysis}</h3>
-        <p className="note">{words.analysisHelp}</p>
-        <Switch label={words.wordCloud} checked={detail.includeWordCloud} onChange={(on) => void change({ includeWordCloud: on })} />
-        <div className="field">
-          <label htmlFor={tocId}>{words.tocStyle}</label>
-          <ChosenSelect id={tocId} value={detail.tocStyle} onChoose={(tocStyle) => void change({ tocStyle })}>
-            {tocStyles.map((style) => (
-              <option key={style} value={style}>
-                {words.tocStyles[style]}
-              </option>
-            ))}
-          </ChosenSelect>
+    </>
+  );
+}
+
+/**
+ * Citations & wording (`CollectionCitationsRows`, L43, in the place L44 gives them): the style every citation in the
+ * collection's exports prints in, and Wording, a row that opens under it, as the Mac's popover opens it, a field for each
+ * label an export prints, each showing the app's word, which prints where the field is left empty. The page's two
+ * choices, which the app places under these, are S33e's.
+ */
+function CitationsRows({ detail }: { detail: CollectionDetail }) {
+  const client = useQueryClient();
+  const headingId = useId();
+  const styleId = useId();
+  const [wordingOpen, setWordingOpen] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const words = copy.collectionSettings;
+
+  async function chooseStyle(citationStyle: CitationStyleName) {
+    setFailure(null);
+    try {
+      await updateCollection(client, detail.id, { citationStyle });
+    } catch (error) {
+      setFailure(errorMessage(error));
+    }
+  }
+
+  return (
+    <section aria-labelledby={`${headingId}-citations`}>
+      <h3 id={`${headingId}-citations`}>{words.citationsHeader}</h3>
+      {failure && (
+        <p className="error" role="alert">
+          {failure}
+        </p>
+      )}
+      <div className="field">
+        <label htmlFor={styleId}>{words.citationStyle}</label>
+        <ChosenSelect id={styleId} value={detail.citationStyle} onChoose={(style) => void chooseStyle(style as CitationStyleName)}>
+          {citationStyles.map((style) => (
+            <option key={style} value={style}>
+              {copy.reading.styles[style]}
+            </option>
+          ))}
+        </ChosenSelect>
+      </div>
+      <button
+        type="button"
+        className="step-row"
+        aria-expanded={wordingOpen}
+        aria-labelledby={`${headingId}-wording`}
+        aria-describedby={`${headingId}-wording-subtitle`}
+        onClick={() => setWordingOpen((open) => !open)}
+      >
+        <span id={`${headingId}-wording`} className="step-title">
+          {words.wording}
+        </span>
+        <span id={`${headingId}-wording-subtitle`} className="step-value">
+          {words.wordingSubtitle}
+        </span>
+      </button>
+      {wordingOpen && (
+        <div className="wording-fields">
+          {detail.wording.map((label) => (
+            <WordingField key={label.label} collectionId={detail.id} label={label} />
+          ))}
         </div>
-      </section>
-      <SmartCollectionRows detail={detail} />
-    </Modal>
+      )}
+    </section>
+  );
+}
+
+/**
+ * One label's field (`CollectionWordingFields`): the app's word beside it, which it shows while empty, named "Contents,
+ * printed as"; the collection's own word saved as it is typed, an empty one printing the app's.
+ */
+function WordingField({ collectionId, label }: { collectionId: string; label: CollectionDetail['wording'][number] }) {
+  const client = useQueryClient();
+  const id = useId();
+  const [text, setText] = useState(label.ownWord ?? '');
+  const [focused, setFocused] = useState(false);
+  const saver = useSaver((value: string) => updateCollection(client, collectionId, { wording: { [label.label]: value } }));
+  if (!focused && !saver.pending && (label.ownWord ?? '') !== text) setText(label.ownWord ?? '');
+  const words = copy.collectionSettings;
+  return (
+    <div className="wording-field">
+      <span aria-hidden="true">{label.appWord}</span>
+      <input
+        id={id}
+        type="text"
+        value={text}
+        placeholder={label.appWord}
+        aria-label={words.wordingField(label.appWord)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          setFocused(false);
+          saver.flush();
+        }}
+        onChange={(event) => {
+          setText(event.target.value);
+          saver.change(event.target.value);
+        }}
+      />
+      {saver.failure && (
+        <p className="error" role="alert">
+          {saver.failure}
+        </p>
+      )}
+    </div>
   );
 }
 

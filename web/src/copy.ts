@@ -2640,27 +2640,49 @@ export const copy = {
     projectProvenance: 'Stamp active project on export',
     methodAppendix: 'Append the query log',
     methodAppendixDetail: 'Every search you ran under the active project, with its scope and result count.',
-    presetsHeader: 'Start from a template — optional',
+    // Step 1, Documents (L44, FRUS-Explorer#2058): its row under Template, its six templates, the line a choice writes
+    // with its Undo, and the settings a template sets, with See also, which none sets. Step 2 is S33b's.
+    stepsHeader: 'Template',
+    stepsFooter: 'Choose how each document is presented, then what is added around the documents. Each step can be opened by itself.',
+    /** `collection.settings.step %lld %@`: a step's row, its number and its name. */
+    step: (number: number, title: string) => `${number} · ${title}`,
+    /** `collection.settings.step.accessibility %lld %@`: the row's name, read. */
+    stepName: (number: number, title: string) => `Step ${number}, ${title}`,
+    documents: 'Documents',
+    templatesHeader: 'Templates',
+    templatesFooter:
+      'A template sets the seven settings below and nothing else: not the apparatus, nor what a section or a document sets for itself.',
     presetActive: 'Active',
-    presetHint: 'Applies this composition. Everything stays editable afterward.',
-    // The templates' 1.0 words, under L44's ids (FRUS-Explorer#2058): the sheet still applies each template's documents
-    // and its suggested apparatus at once, as 1.0's did, until S33a and S33b divide it into the app's two steps.
+    templateHint: 'Sets the seven settings below. Undo stays offered while this screen is open.',
+    undo: 'Undo',
+    /**
+     * The six templates, the kit's since L44: each one's name, its line of what each document prints, and what it needs
+     * to print as its name says (`CollectionPreset.needs`), where it needs anything.
+     */
     presets: {
-      fullTextAsPrinted: { name: 'Full text as printed', subtitle: 'Footnotes · source notes · bibliography · archives' },
+      fullTextAsPrinted: { name: 'Full text as printed', subtitle: 'Full text · footnotes · source notes' },
       fullTextWithAnnotations: {
         name: 'Full text with your annotations',
-        subtitle: 'Notes · highlights · headnotes · chronology · persons',
+        subtitle: 'Full text · source notes · notes · highlights · headnotes',
+        needs: 'A headnote prints only where the document has one.',
       },
-      summaries: { name: 'Summaries with overview', subtitle: 'AI summaries · notes · word cloud · chronology · themes' },
-      citationsWithNotes: { name: 'Citations with your notes', subtitle: 'Citation list · notes · bibliography · themes' },
-      citationsWithSourceNotes: {
-        name: 'Citations with archival sources',
-        subtitle: 'Citation list · source notes · archives · persons',
+      summaries: {
+        name: 'Summaries',
+        subtitle: 'A summary of each · notes',
+        needs: 'Needs a summary prompt, and Apple Intelligence for a document with no summary yet.',
       },
-      fullTextWithEverything: { name: 'Everything included', subtitle: 'Full text · all options · all five sections' },
+      citationsWithNotes: { name: 'Citations with your notes', subtitle: 'The citation alone · notes' },
+      citationsWithSourceNotes: { name: 'Citations with source notes', subtitle: 'The citation alone · source notes' },
+      fullTextWithEverything: {
+        name: 'Full text with everything',
+        subtitle: 'Full text · every option',
+        needs: 'A headnote prints only where the document has one.',
+      },
     },
     documentContent: 'Document content',
-    documentContentHelp: 'How much of each source to include.',
+    opening: 'Opening',
+    /** `CollectionDocumentSettings.openingName(_:)`, the two openings as the picker shows them. */
+    openings: { volumeHeading: 'The volume’s heading leads', citation: 'The citation leads' },
     bodyDepth: 'Body depth',
     bodyDepths: { full: 'Full document', summaryOnly: 'Summary only', index: 'Index / outline' } as Record<string, string>,
     summaryPrompt: 'Summary prompt',
@@ -2681,11 +2703,19 @@ export const copy = {
     smartPickerCancel: 'Cancel',
     footnotes: 'Footnotes',
     sourceNote: 'Archival source note',
+    seeAlso: 'See also',
+    seeAlsoSubtitle: 'Under each document, the documents it cites that are also part of this collection.',
     annotations: 'Your annotations',
-    annotationsHelp: 'Notes, highlights & headnotes — linked to each source.',
     notes: 'Research notes',
     highlights: 'Highlights in body',
     headnotes: 'Headnotes',
+    // Citation style and Wording (L43, in the place L44 gives them), the style's names Settings ▸ Reading's.
+    citationsHeader: 'Citations & wording',
+    citationStyle: 'Citation style',
+    wording: 'Wording',
+    wordingSubtitle: 'Your own words for the labels an export prints. A word left empty prints the app’s default.',
+    /** `composition.wording.field.accessibility %@`: a label's field, named by the app's word. */
+    wordingField: (word: string) => `${word}, printed as`,
     analysis: 'Analysis & apparatus',
     analysisHelp: 'Generated overviews and the contents-list style.',
     wordCloud: 'Word-cloud overview',

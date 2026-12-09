@@ -7,14 +7,15 @@
 // editor's row shows and the outline the kit derives (`CollectionOutline`); changed field by field as
 // the editor commits each (`CollectionEditorCommit`); renamed as the list's Rename alert renames one;
 // deleted with its entries and their headnote drafts; duplicated as `Collection.duplicate(in:)`; given
-// a preset; and listed in the Research rail's Collections section for a document it holds. The
-// entries' routes are CollectionEntries.swift.
+// a template's seven in step 1, with the choice's Undo (L44, PLAN's S33a); and listed in the Research
+// rail's Collections section for a document it holds. The entries' routes are CollectionEntries.swift.
 
 import FRUSCoreKit
 import FRUSLightCore
 import FRUSRichText
 import Foundation
 import Hummingbird
+import Synchronization
 
 /// A collection in the Collections list, and in the Add to Collection picker.
 public struct CollectionListItem: Codable, Equatable, Sendable {
@@ -90,9 +91,32 @@ public struct CollectionDetail: Codable, Equatable, Sendable, ResponseEncodable 
     /// The body depths a picker offers, `CollectionBodyDepth.available(summariesAvailable:)` but Selected passages
     /// until S33d (`CollectionRoutes.offeredBodyDepths`).
     public var bodyDepths: [String]
-    /// The presets offered, in the kit's order, each with whether it is the collection's composition
-    /// (`CollectionPreset.matches`).
+    /// The body depths whose body prints no text (`CollectionBodyDepth.printsText`), Summary only and Index / outline:
+    /// *Highlights in body*, which needs the text (L46), is dimmed at these. A depth the kit does not know reads as Full
+    /// document, which prints it. The browser app reads them with the depth it shows, which a change sets before the
+    /// server answers, as the app's switch reads its picker's binding.
+    public var bodyDepthsWithoutText: [String]
+    /// The templates offered, in the kit's order, each with whether it is in force: its seven step-1 settings the
+    /// collection's (`CollectionPreset.matches`, L44).
     public var presets: [Preset]
+    /// Step 1's row's words (`CollectionSavedTemplates.summary(of:saved:)`): the template in force, or *Like Full text
+    /// as printed · 2 differ*.
+    public var documentsSummary: String
+    /// The line under step 1's templates for documents no template's, naming each setting that differs and its value
+    /// (`CollectionDocumentsState.differencesSentence(_:)`); absent where a template is in force.
+    public var documentsDifferences: String?
+    /// Which line leads a document with no title of the author's, as step 1's *Opening* reads it: `volumeHeading`,
+    /// else `citation`, which a collection with none reads as (L43).
+    public var opening: String
+    /// *See also* for the collection (L43): whether a document's *See also* line prints where neither it nor its
+    /// section sets one.
+    public var defaultIncludeRelatedDocuments: Bool
+    /// The style every citation in the collection's exports prints in, a `CitationStyle` raw value: History at State
+    /// for none, or for one this build does not know (L43).
+    public var citationStyle: String
+    /// *Wording*'s labels, in the kit's order (`CollectionWording.Label.allCases`), each with the app's word and the
+    /// collection's own, absent for none.
+    public var wording: [Wording]
     /// The user's summary prompts, which the Summary prompt pickers offer, by name.
     public var prompts: [Prompt]
     public var documentCount: Int
@@ -108,6 +132,16 @@ public struct CollectionDetail: Codable, Equatable, Sendable, ResponseEncodable 
         /// A `CollectionPreset` raw value.
         public var id: String
         public var active: Bool
+    }
+
+    /// One of *Wording*'s labels (`CollectionWording.Label`).
+    public struct Wording: Codable, Equatable, Sendable {
+        /// The label's name, as the stored map names it.
+        public var label: String
+        /// The app's word, which prints where the collection has none of its own.
+        public var appWord: String
+        /// The collection's own word (`CollectionWording.ownWord(for:)`).
+        public var ownWord: String?
     }
 
     public struct Prompt: Codable, Equatable, Sendable {
@@ -172,6 +206,15 @@ public struct CollectionDetail: Codable, Equatable, Sendable, ResponseEncodable 
     }
 }
 
+/// A document template chosen in step 1 (L44): the collection as it then stands, the line that says what changed, and
+/// the fields as they were stored before, which the choice's *Undo* writes back.
+public struct CollectionTemplateChoice: Codable, Equatable, Sendable, ResponseEncodable {
+    public var collection: CollectionDetail
+    /// `CollectionDocumentSettings.changeSentence(to:)`: "Changed Footnotes from On to Off.", or that nothing did.
+    public var sentence: String
+    public var before: CollectionDocumentFields
+}
+
 /// What the Add to Collection picker's add did: whether the collection took the document, or held it
 /// already, and the collection as it then stands.
 public struct CollectionAddResult: Codable, Equatable, Sendable, ResponseEncodable {
@@ -201,6 +244,32 @@ enum CollectionRoutes {
 
     struct PresetChoice: Decodable { let preset: String }
 
+    /// A template choice's *Undo*: the fields as the choice's answer gave them, and none it does not know, as a body
+    /// holds only the fields its route takes.
+    struct PresetUndo: Decodable {
+        let before: CollectionDocumentFields
+
+        enum CodingKeys: String, CodingKey { case before }
+
+        /// Any key `before` holds, to refuse one that names no field.
+        struct AnyKey: CodingKey {
+            let stringValue: String
+            init?(stringValue: String) { self.stringValue = stringValue }
+            var intValue: Int? { nil }
+            init?(intValue: Int) { nil }
+        }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            let known = Set(CollectionDocumentFields.CodingKeys.allCases.map(\.rawValue))
+            let keys = try container.nestedContainer(keyedBy: AnyKey.self, forKey: .before).allKeys.map(\.stringValue)
+            if let unknown = keys.sorted().first(where: { !known.contains($0) }) {
+                throw CollectionRoutes.invalidField("before", "\(unknown) is not one of the fields step 1 writes.")
+            }
+            before = try container.decode(CollectionDocumentFields.self, forKey: .before)
+        }
+    }
+
     /// A change to a collection's own fields, each absent to leave it: a note, subtitle or author line
     /// null or empty to clear it, a summary prompt null for none, and any other field refused as null.
     struct Change: Decodable, Sendable {
@@ -224,18 +293,28 @@ enum CollectionRoutes {
         var summaryPromptId: String??
         /// Link to Saved Search…'s pick, or null for Unlink (PLAN's S18f).
         var savedSearchId: String??
+        /// Step 1's *Opening* (L43): `volumeHeading` or `citation`.
+        var opening: String?
+        /// *See also* for the collection (L43).
+        var defaultIncludeRelatedDocuments: Bool?
+        /// *Citation style* (L43): a `CitationStyle` raw value.
+        var citationStyle: String?
+        /// *Wording*'s fields (L43): a label's name to its text, each written as the field writes it, an empty text or
+        /// the app's word removing the label's own (`CollectionWording.updating(_:label:with:)`).
+        var wording: [String: String]?
 
         static let fields: Set<String> = [
             "name", "note", "subtitle", "authorLine", "introductionText", "introductionRuns", "includeColophon",
             "includeProjectProvenance", "includeMethodAppendix", "defaultBodyDepth", "includeFootnotes", "includeSourceNote",
             "tocStyle", "applyHighlights", "includeNotes", "includeWordCloud", "defaultIncludeHeadnote", "summaryPromptId",
-            "savedSearchId",
+            "savedSearchId", "opening", "defaultIncludeRelatedDocuments", "citationStyle", "wording",
         ]
 
         enum CodingKeys: String, CodingKey {
             case name, note, subtitle, authorLine, introductionText, introductionRuns, includeColophon, includeProjectProvenance
             case includeMethodAppendix, defaultBodyDepth, includeFootnotes, includeSourceNote, tocStyle, applyHighlights
             case includeNotes, includeWordCloud, defaultIncludeHeadnote, summaryPromptId, savedSearchId
+            case opening, defaultIncludeRelatedDocuments, citationStyle, wording
         }
 
         init(from decoder: any Decoder) throws {
@@ -280,6 +359,10 @@ enum CollectionRoutes {
                 ? .some(try container.decodeIfPresent(String.self, forKey: .summaryPromptId)) : nil
             savedSearchId = container.contains(.savedSearchId)
                 ? .some(try container.decodeIfPresent(String.self, forKey: .savedSearchId)) : nil
+            opening = try given(.opening)
+            defaultIncludeRelatedDocuments = try given(.defaultIncludeRelatedDocuments)
+            citationStyle = try given(.citationStyle)
+            wording = try given(.wording)
         }
     }
 
@@ -294,7 +377,8 @@ enum CollectionRoutes {
             let collections = try await self.collections(of: user.id, in: store)
             return CollectionList(total: collections.count, items: collections.map(CollectionListItem.init))
         }
-        // The Mac's New Collection sheet: a name, trimmed and never empty, in the project the user works in.
+        // The Mac's New Collection sheet: a name, trimmed and never empty, in the project the user works in; and what a
+        // new collection starts with, the volume's heading leading, in the style chosen in Settings ▸ Display (L43).
         me.post("collections") { request, context -> EditedResponse<CollectionDetail> in
             try FormQuery(request.uri.query).refuseUnknown([])
             let user = try context.requireUser()
@@ -305,8 +389,10 @@ enum CollectionRoutes {
             }
             let active = try await Blocking.run { try store.activeProjectId(of: user.id) }
             let time = UserStoreDate.rounded(now())
-            let collection = newCollection(name: name, projectIds: active.flatMap(UUID.init(uuidString:)).map { [$0] } ?? [],
-                                           at: time)
+            var made = newCollection(name: name, projectIds: active.flatMap(UUID.init(uuidString:)).map { [$0] } ?? [], at: time)
+            let display = try await PreferenceRoutes.preferences(of: user.id, in: store).citationStyle
+            CollectionEditing.applyNewCollectionDefaults(citationStyle: CollectionEditing.currentCitationStyle(display), to: &made)
+            let collection = made
             let rows = try await Blocking.run { try store.addCollection(change(collection), for: user.id) }
             let location = context.basePath.prefixing("/api/v1/me/collections/\(collection.id.uuidString)")
             return EditedResponse(status: .created, headers: [.location: location],
@@ -333,6 +419,10 @@ enum CollectionRoutes {
                                             (body.authorLine, "authorLine")] {
                 _ = try checked(text, field)
             }
+            // Step 1's and the citations' facts (L43), each a value its control offers.
+            let opening = try body.opening.map(Self.takenOpening)
+            let style = try body.citationStyle.map(Self.takenCitationStyle)
+            let wording = try body.wording.map(Self.takenWording)
             let summaryOnly = CollectionBodyDepth.summaryOnly.rawValue
             let summaryOnlyOffered: Bool
             if body.defaultBodyDepth == summaryOnly {
@@ -414,6 +504,14 @@ enum CollectionRoutes {
                 if let prompt = body.summaryPromptId {
                     collection.summaryPromptId = try promptId(prompt, among: promptIds, field: "summaryPromptId")
                 }
+                // `CollectionDocumentsStep`'s *Opening* and *See also*, and `CollectionCitationsRows`' *Citation style*
+                // and *Wording* (L43), each written as its binding writes it.
+                if let opening { collection.opening = opening.rawValue }
+                if let flag = body.defaultIncludeRelatedDocuments { collection.defaultIncludeRelatedDocuments = flag }
+                if let style { collection.citationStyle = style.rawValue }
+                for (label, text) in wording ?? [] {
+                    collection.labelsJSON = CollectionWording.updating(collection.labelsJSON, label: label, with: text)
+                }
             }
             return try await detail(values(rows), for: user.id, in: store, resources: resources, provider: provider)
         }
@@ -454,8 +552,10 @@ enum CollectionRoutes {
                                   response: try await detail(values(rows), for: user.id, in: store, resources: resources,
                                                              provider: provider))
         }
-        // A preset's card, the editor's `applyPreset(_:)`. One the collection is not offered is refused.
-        me.post("collections/:collectionId/preset") { request, context -> CollectionDetail in
+        // A template's card in step 1 (`CollectionDocumentsStep.choose(_:as:)`, L44): its seven written, and nothing else,
+        // with the line that says what changed and the fields as they were, for its Undo. One the collection is not
+        // offered is refused.
+        me.post("collections/:collectionId/preset") { request, context -> CollectionTemplateChoice in
             try FormQuery(request.uri.query).refuseUnknown([])
             let user = try context.requireUser()
             let id = try context.parameters.require("collectionId")
@@ -471,9 +571,26 @@ enum CollectionRoutes {
                 throw APIProblem(.conflict, code: "PRESET_NOT_OFFERED",
                                  detail: "\(preset.displayName) composes a summary of each document, and \(none).")
             }
-            let time = UserStoreDate.rounded(now())
-            let rows = try await changed(id, for: user.id, in: store, at: time) { collection in
-                CollectionEditing.applyPreset(preset, to: &collection, at: time)
+            // Read inside its write, so that the fields kept for Undo are the ones the choice wrote over.
+            let made = Mutex<(before: CollectionDocumentFields, sentence: String)?>(nil)
+            let rows = try await changed(id, for: user.id, in: store, at: UserStoreDate.rounded(now())) { collection in
+                let choice = CollectionEditing.choose(preset, in: &collection)
+                made.withLock { $0 = choice }
+            }
+            guard let choice = made.withLock({ $0 }) else { throw notFound(id) }
+            return CollectionTemplateChoice(
+                collection: try await detail(values(rows), for: user.id, in: store, resources: resources, provider: provider),
+                sentence: choice.sentence, before: choice.before)
+        }
+        // The choice's *Undo* (`CollectionDocumentsStep.changeLine(_:)`): the fields written back as they were stored,
+        // each value the record held, one the kit does not name among them, as an import keeps one.
+        me.post("collections/:collectionId/preset/undo") { request, context -> CollectionDetail in
+            try FormQuery(request.uri.query).refuseUnknown([])
+            let user = try context.requireUser()
+            let id = try context.parameters.require("collectionId")
+            let body = try await JSONBody.decode(PresetUndo.self, from: request, fields: ["before"])
+            let rows = try await changed(id, for: user.id, in: store, at: UserStoreDate.rounded(now())) { collection in
+                CollectionEditing.setDocumentFields(body.before, to: &collection)
             }
             return try await detail(values(rows), for: user.id, in: store, resources: resources, provider: provider)
         }
@@ -639,6 +756,8 @@ enum CollectionRoutes {
         let duplicates = CollectionEditing.duplicateDocumentKeys(in: entries)
         let introduction = NoteFormatting.runs(of: collection.introductionRichText.map { [UInt8]($0) },
                                                text: collection.introductionText ?? "")
+        let settings = CollectionEditing.documentSettings(collection)
+        let wording = CollectionWording(json: collection.labelsJSON)
         return CollectionDetail(
             id: collection.id.uuidString, name: collection.name, listName: CollectionEditorNaming.listName(savedName: collection.name),
             note: collection.note, subtitle: collection.subtitle, authorLine: collection.authorLine,
@@ -656,8 +775,21 @@ enum CollectionRoutes {
             defaultIncludeHeadnote: collection.defaultIncludeHeadnote ?? false, summaryPromptId: collection.summaryPromptId?.uuidString,
             summariesAvailable: available,
             bodyDepths: Self.offeredBodyDepths(summariesAvailable: available).map(\.rawValue),
+            bodyDepthsWithoutText: CollectionBodyDepth.allCases.filter { !$0.printsText }.map(\.rawValue),
             presets: offeredPresets(summariesAvailable: available).map {
                 .init(id: $0.rawValue, active: CollectionEditing.matches($0, collection))
+            },
+            // The six alone until S33f: a template the user saved, which an import brings, is not read yet, so the row
+            // names one of the six or the nearest, and the line under them says what differs, where the app's would name
+            // a saved template in force and say nothing.
+            documentsSummary: CollectionSavedTemplates.summary(of: settings, saved: []),
+            documentsDifferences: CollectionDocumentsState(settings).differencesSentence(settings),
+            opening: collection.opening == CollectionDocumentPlan.Opening.volumeHeading.rawValue
+                ? CollectionDocumentPlan.Opening.volumeHeading.rawValue : CollectionDocumentPlan.Opening.citation.rawValue,
+            defaultIncludeRelatedDocuments: collection.defaultIncludeRelatedDocuments ?? false,
+            citationStyle: (collection.citationStyle.flatMap(CitationStyle.init(rawValue:)) ?? .historyAtState).rawValue,
+            wording: CollectionWording.Label.allCases.map { label in
+                .init(label: label.rawValue, appWord: label.appWord, ownWord: wording.ownWord(for: label))
             },
             prompts: prompts.map { .init(id: $0.key, name: $0.value) }.sorted {
                 $0.name != $1.name ? $0.name.localizedStandardCompare($1.name) == .orderedAscending : $0.id < $1.id
@@ -717,6 +849,36 @@ enum CollectionRoutes {
     /// The body depth a request names, where the server takes it: the kit's, but Selected passages until S33d.
     static func takenBodyDepth(_ name: String) -> CollectionBodyDepth? {
         CollectionBodyDepth(rawValue: name).flatMap { $0 == .selectedPassages ? nil : $0 }
+    }
+
+    /// The opening a request names: one of the two step 1's *Opening* offers, the volume's heading or the citation; a
+    /// title of the author's is a document's own, never the collection's.
+    static func takenOpening(_ name: String) throws -> CollectionDocumentPlan.Opening {
+        guard let opening = CollectionDocumentPlan.Opening(rawValue: name), opening != .title else {
+            throw invalidField("opening", "\(name) is no opening: volumeHeading or citation.")
+        }
+        return opening
+    }
+
+    /// The citation style a request names: one of the kit's (`CitationStyle.allCases`), as *Citation style* offers them.
+    static func takenCitationStyle(_ name: String) throws -> CitationStyle {
+        guard let style = CitationStyle(rawValue: name) else {
+            let names = CitationStyle.allCases.map(\.rawValue).joined(separator: ", ")
+            throw invalidField("citationStyle", "\(name) is no citation style: \(names).")
+        }
+        return style
+    }
+
+    /// *Wording*'s fields a request names, in the kit's order: each a label of the kit's, its text one a note's field
+    /// would take.
+    static func takenWording(_ fields: [String: String]) throws -> [(CollectionWording.Label, String)] {
+        for name in fields.keys.sorted() where CollectionWording.Label(rawValue: name) == nil {
+            let names = CollectionWording.Label.allCases.map(\.rawValue).joined(separator: ", ")
+            throw invalidField("wording", "\(name) is no label: \(names).")
+        }
+        return try CollectionWording.Label.allCases.compactMap { label in
+            try fields[label.rawValue].map { (label, try checked($0, "wording.\(label.rawValue)")) }
+        }
     }
 
     /// Whether summaries can be had for a collection on a server that writes none: whether a document

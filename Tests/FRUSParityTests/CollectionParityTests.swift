@@ -275,13 +275,90 @@ import Testing
              "Every search you ran under the active project, with its scope and result count.", "collectionSettings",
              "methodAppendixDetail: 'Every search you ran under the active project, with its scope and result count.'"),
             (composition, "CollectionCompositionRows", "composition.presets.active", "Active", "collectionSettings", "presetActive: 'Active'"),
-            // The six templates, named for what they do since FRUS-Explorer#1952 (L25, the app's decision 139).
-            (exporter, "CollectionExporter", "collection.preset.fullTextAsPrinted", "Full text as printed", "collectionSettings",
+            // Step 1, Documents (L44, FRUS-Explorer#2058; PLAN's S33a): its row under Template, read as Step 1, Documents; its
+            // templates' header, footer and hint; the line's Undo; See also's line; and Citations & wording (L43).
+            (composition, "CollectionCompositionRows", "collection.settings.steps.header", "Template", "collectionSettings", "stepsHeader: 'Template'"),
+            (composition, "CollectionCompositionRows", "collection.settings.steps.footer",
+             "Choose how each document is presented, then what is added around the documents. Each step can be opened by itself.",
+             "collectionSettings",
+             "stepsFooter: 'Choose how each document is presented, then what is added around the documents. Each step can be opened by itself.'"),
+            (composition, "CollectionCompositionRows", "collection.settings.step %lld %@", "%lld · %@", "collectionSettings",
+             "step: (number: number, title: string) => `${number} · ${title}`"),
+            (composition, "CollectionCompositionRows", "collection.settings.step.accessibility %lld %@", "Step %lld, %@", "collectionSettings",
+             "stepName: (number: number, title: string) => `Step ${number}, ${title}`"),
+            (composition, "CollectionCompositionRows", "collection.settings.documents", "Documents", "collectionSettings", "documents: 'Documents'"),
+            (composition, "CollectionCompositionRows", "collection.documents.templates.header", "Templates", "collectionSettings",
+             "templatesHeader: 'Templates'"),
+            (composition, "CollectionCompositionRows", "collection.documents.templates.footer",
+             "A template sets the seven settings below and nothing else: not the apparatus, nor what a section or a document sets for itself.",
+             "collectionSettings",
+             "templatesFooter: 'A template sets the seven settings below and nothing else: not the apparatus, nor what a section or a document sets for itself.'"),
+            (composition, "CollectionCompositionRows", "collection.template.hint",
+             "Sets the seven settings below. Undo stays offered while this screen is open.", "collectionSettings",
+             "templateHint: 'Sets the seven settings below. Undo stays offered while this screen is open.'"),
+            (composition, "CollectionCompositionRows", "collection.settings.undo", "Undo", "collectionSettings", "undo: 'Undo'"),
+            (composition, "CollectionCompositionRows", "composition.seeAlso.subtitle",
+             "Under each document, the documents it cites that are also part of this collection.", "collectionSettings",
+             "seeAlsoSubtitle: 'Under each document, the documents it cites that are also part of this collection.'"),
+            (composition, "CollectionCompositionRows", "composition.group.citations", "Citations & wording", "collectionSettings",
+             "citationsHeader: 'Citations & wording'"),
+            (composition, "CollectionCompositionRows", "composition.citationStyle", "Citation style", "collectionSettings",
+             "citationStyle: 'Citation style'"),
+            (composition, "CollectionCompositionRows", "composition.wording", "Wording", "collectionSettings", "wording: 'Wording'"),
+            (composition, "CollectionCompositionRows", "composition.wording.subtitle",
+             "Your own words for the labels an export prints. A word left empty prints the app’s default.", "collectionSettings",
+             "wordingSubtitle: 'Your own words for the labels an export prints. A word left empty prints the app’s default.'"),
+            (composition, "CollectionCompositionRows", "composition.wording.field.accessibility %@", "%@, printed as", "collectionSettings",
+             "wordingField: (word: string) => `${word}, printed as`"),
+            // Step 1's settings by the kit's names for them (`CollectionSetting.displayName`), which the app's controls read
+            // since L44, and the two openings (`CollectionDocumentSettings.openingName(_:)`).
+            (exporter, "CollectionSetting", "collection.setting.opening", "Opening", "collectionSettings", "opening: 'Opening'"),
+            (exporter, "CollectionSetting", "collection.setting.bodyDepth", "Body depth", "collectionSettings", "bodyDepth: 'Body depth'"),
+            (exporter, "CollectionSetting", "collection.setting.summaryPrompt", "Summary prompt", "collectionSettings",
+             "summaryPrompt: 'Summary prompt'"),
+            (exporter, "CollectionSetting", "collection.setting.footnotes", "Footnotes", "collectionSettings", "footnotes: 'Footnotes'"),
+            (exporter, "CollectionSetting", "collection.setting.sourceNote", "Archival source note", "collectionSettings",
+             "sourceNote: 'Archival source note'"),
+            (exporter, "CollectionSetting", "collection.setting.seeAlso", "See also", "collectionSettings", "seeAlso: 'See also'"),
+            (exporter, "CollectionSetting", "collection.setting.notes", "Research notes", "collectionSettings", "notes: 'Research notes'"),
+            (exporter, "CollectionSetting", "collection.setting.highlights", "Highlights in body", "collectionSettings",
+             "highlights: 'Highlights in body'"),
+            (exporter, "CollectionSetting", "collection.setting.headnotes", "Headnotes", "collectionSettings", "headnotes: 'Headnotes'"),
+            (exporter, "CollectionDocumentSettings", "composition.opening.volumeHeading", "The volume’s heading leads", "collectionSettings",
+             "volumeHeading: 'The volume’s heading leads'"),
+            (exporter, "CollectionDocumentSettings", "composition.opening.citation", "The citation leads", "collectionSettings",
+             "citation: 'The citation leads'"),
+            // The six templates, named for what they do since FRUS-Explorer#1952 (L25, the app's decision 139), three renamed
+            // by L44, each with its line of what each document prints and, for three, what it needs.
+            (exporter, "CollectionPreset", "collection.preset.fullTextAsPrinted", "Full text as printed", "collectionSettings",
              "name: 'Full text as printed'"),
-            (exporter, "CollectionExporter", "collection.preset.fullTextWithAnnotations", "Full text with your annotations", "collectionSettings",
+            (exporter, "CollectionPreset", "collection.preset.fullTextWithAnnotations", "Full text with your annotations", "collectionSettings",
              "name: 'Full text with your annotations'"),
-            (exporter, "CollectionExporter", "collection.preset.citationsWithNotes", "Citations with your notes", "collectionSettings",
+            (exporter, "CollectionPreset", "collection.preset.summaries", "Summaries", "collectionSettings", "name: 'Summaries'"),
+            (exporter, "CollectionPreset", "collection.preset.citationsWithNotes", "Citations with your notes", "collectionSettings",
              "name: 'Citations with your notes'"),
+            (exporter, "CollectionPreset", "collection.preset.citationsWithSourceNotes", "Citations with source notes", "collectionSettings",
+             "name: 'Citations with source notes'"),
+            (exporter, "CollectionPreset", "collection.preset.fullTextWithEverything", "Full text with everything", "collectionSettings",
+             "name: 'Full text with everything'"),
+            (exporter, "CollectionPreset", "collection.preset.fullTextAsPrinted.documents", "Full text · footnotes · source notes",
+             "collectionSettings", "subtitle: 'Full text · footnotes · source notes'"),
+            (exporter, "CollectionPreset", "collection.preset.fullTextWithAnnotations.documents",
+             "Full text · source notes · notes · highlights · headnotes", "collectionSettings",
+             "subtitle: 'Full text · source notes · notes · highlights · headnotes'"),
+            (exporter, "CollectionPreset", "collection.preset.summaries.documents", "A summary of each · notes", "collectionSettings",
+             "subtitle: 'A summary of each · notes'"),
+            (exporter, "CollectionPreset", "collection.preset.citationsWithNotes.documents", "The citation alone · notes", "collectionSettings",
+             "subtitle: 'The citation alone · notes'"),
+            (exporter, "CollectionPreset", "collection.preset.citationsWithSourceNotes.documents", "The citation alone · source notes",
+             "collectionSettings", "subtitle: 'The citation alone · source notes'"),
+            (exporter, "CollectionPreset", "collection.preset.fullTextWithEverything.documents", "Full text · every option", "collectionSettings",
+             "subtitle: 'Full text · every option'"),
+            (exporter, "CollectionPreset", "collection.preset.summaries.needs",
+             "Needs a summary prompt, and Apple Intelligence for a document with no summary yet.", "collectionSettings",
+             "needs: 'Needs a summary prompt, and Apple Intelligence for a document with no summary yet.'"),
+            (exporter, "CollectionPreset", "collection.preset.headnotes.needs", "A headnote prints only where the document has one.",
+             "collectionSettings", "needs: 'A headnote prints only where the document has one.'"),
             (composition, "CollectionCompositionRows", "composition.group.documentContent", "Document content", "collectionSettings",
              "documentContent: 'Document content'"),
             (exporter, "CollectionExporter", "export.bodyDepth.full", "Full document", "collectionSettings", "full: 'Full document'"),
@@ -402,47 +479,6 @@ import Testing
         // them, over the kit's new presets and recipe, until the row named takes the app's settings and holds its words.
         let retiredWords: [(row: String, change: String, source: String, file: String, key: String, value: String, block: String,
                             web: String)] = [
-            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.presets.header", "Start from a template — optional", "collectionSettings",
-             "presetsHeader: 'Start from a template — optional'"),
-            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.presets.applyHint",
-             "Applies this composition. Everything stays editable afterward.", "collectionSettings",
-             "presetHint: 'Applies this composition. Everything stays editable afterward.'"),
-            ("S33a", "FRUS-Explorer#2058", exporter, "CollectionExporter", "collection.preset.fullTextAsPrinted.subtitle", "Footnotes · source notes · bibliography · archives",
-             "collectionSettings", "subtitle: 'Footnotes · source notes · bibliography · archives'"),
-            ("S33a", "FRUS-Explorer#2058", exporter, "CollectionExporter", "collection.preset.fullTextWithAnnotations.subtitle",
-             "Notes · highlights · headnotes · chronology · persons", "collectionSettings",
-             "subtitle: 'Notes · highlights · headnotes · chronology · persons'"),
-            ("S33a", "FRUS-Explorer#2058", exporter, "CollectionExporter", "collection.preset.summariesWithOverview", "Summaries with overview", "collectionSettings",
-             "name: 'Summaries with overview'"),
-            ("S33a", "FRUS-Explorer#2058", exporter, "CollectionExporter", "collection.preset.summariesWithOverview.subtitle",
-             "AI summaries · notes · word cloud · chronology · themes", "collectionSettings",
-             "subtitle: 'AI summaries · notes · word cloud · chronology · themes'"),
-            ("S33a", "FRUS-Explorer#2058", exporter, "CollectionExporter", "collection.preset.citationsWithNotes.subtitle", "Citation list · notes · bibliography · themes",
-             "collectionSettings", "subtitle: 'Citation list · notes · bibliography · themes'"),
-            ("S33a", "FRUS-Explorer#2058", exporter, "CollectionExporter", "collection.preset.citationsWithArchivalSources", "Citations with archival sources",
-             "collectionSettings", "name: 'Citations with archival sources'"),
-            ("S33a", "FRUS-Explorer#2058", exporter, "CollectionExporter", "collection.preset.citationsWithArchivalSources.subtitle",
-             "Citation list · source notes · archives · persons", "collectionSettings",
-             "subtitle: 'Citation list · source notes · archives · persons'"),
-            ("S33a", "FRUS-Explorer#2058", exporter, "CollectionExporter", "collection.preset.everythingIncluded", "Everything included", "collectionSettings",
-             "name: 'Everything included'"),
-            ("S33a", "FRUS-Explorer#2058", exporter, "CollectionExporter", "collection.preset.everythingIncluded.subtitle", "Full text · all options · all five sections",
-             "collectionSettings", "subtitle: 'Full text · all options · all five sections'"),
-            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.group.documentContent.help", "How much of each source to include.",
-             "collectionSettings", "documentContentHelp: 'How much of each source to include.'"),
-            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.bodyDepth", "Body depth", "collectionSettings", "bodyDepth: 'Body depth'"),
-            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.summaryPrompt", "Summary prompt", "collectionSettings",
-             "summaryPrompt: 'Summary prompt'"),
-            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.includeFootnotes", "Footnotes", "collectionSettings", "footnotes: 'Footnotes'"),
-            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.includeSourceNote", "Archival source note", "collectionSettings",
-             "sourceNote: 'Archival source note'"),
-            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.group.annotations.help",
-             "Notes, highlights & headnotes — linked to each source.", "collectionSettings",
-             "annotationsHelp: 'Notes, highlights & headnotes — linked to each source.'"),
-            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.includeNotes", "Research notes", "collectionSettings", "notes: 'Research notes'"),
-            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.applyHighlights", "Highlights in body", "collectionSettings",
-             "highlights: 'Highlights in body'"),
-            ("S33a", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.defaultHeadnote", "Headnotes", "collectionSettings", "headnotes: 'Headnotes'"),
             ("S33b", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.group.analysis", "Analysis & apparatus", "collectionSettings",
              "analysis: 'Analysis & apparatus'"),
             ("S33b", "FRUS-Explorer#2058", composition, "CollectionCompositionRows", "composition.group.analysis.help", "Generated overviews and the contents-list style.",
@@ -499,6 +535,26 @@ import Testing
             #expect(!NoteViewParityTests.writes(word.source, word.key, word.value),
                     "\(word.file) writes \(word.key) as \(word.value) again: hold it rather than retire it to \(word.row)")
             #expect(blocks[word.block]?.contains(word.web) == true, "copy.ts's \(word.block) block keeps \(word.web) until \(word.row)")
+        }
+        // Each template's card in copy.ts's entry for it, as the kit words it (L44): its name, its line of what each document
+        // prints, and what it needs where it needs anything (`CollectionPreset.needs`), so that a template that comes to need
+        // something, or no longer does, fails here.
+        let settingsWords = try #require(blocks["collectionSettings"])
+        for preset in CollectionPreset.allCases {
+            let card = try #require(settingsWords.range(of: "\(preset.rawValue): { name: '\(preset.displayName)', subtitle: '\(preset.subtitle)'"),
+                                    "copy.ts's \(preset.rawValue) card is the kit's")
+            let rest = settingsWords[card.upperBound...].prefix { $0 != "}" }
+            #expect(rest.contains("needs:") == (preset.needs != nil), "\(preset.rawValue)'s needs are the kit's")
+            if let needs = preset.needs { #expect(rest.contains("needs: '\(needs)'"), "\(preset.rawValue) needs \(needs)") }
+        }
+        // 1.0's words for the sheet's templates and its groups' help, which the app's step 1 (S33a's) writes none of: gone
+        // from the web too.
+        for gone in ["presetsHeader", "presetHint", "documentContentHelp", "annotationsHelp", "Summaries with overview",
+                     "Citations with archival sources", "Everything included", "Footnotes · source notes · bibliography · archives",
+                     "Notes · highlights · headnotes · chronology · persons", "AI summaries · notes · word cloud · chronology · themes",
+                     "Citation list · notes · bibliography · themes", "Citation list · source notes · archives · persons",
+                     "Full text · all options · all five sections"] {
+            #expect(!settingsWords.contains(gone), "copy.ts's collectionSettings block keeps \(gone), which 1.0's sheet wrote")
         }
         // The words with a count or a name in them, as the app formats them and copy.ts's functions say them.
         let mac = try Self.app("Collections/MacCollectionManagerView.swift")
@@ -670,17 +726,31 @@ import Testing
             "if let projectId = appState.activeProjectId, !collection.projectIds.contains(projectId) { collection.projectIds.append(projectId) }",
             "let trimmed = plain.trimmingCharacters(in: .whitespacesAndNewlines) if trimmed.isEmpty { collection.introductionText = nil collection.introductionRichText = nil",
         ], file: "CollectionEditorView.swift")
-        // The apparatus and the presets, which the app's two steps (FRUS-Explorer#2058, L44) apply through the kit's
-        // divided recipe; the server's 1.0-shaped sheet applies them as 1.0 did until S33a and S33b.
+        // The apparatus, which the app's step 2 (FRUS-Explorer#2058, L44) adds through the kit's divided recipe; the
+        // server's sheet adds 1.0's five as 1.0 did until S33b.
         NoteViewParityTests.expect(editor, retired: [
             .init(row: "S33b", change: "FRUS-Explorer#2058", line: "entry.entryKind = .generated entry.generatedBlockType = type.rawValue"),
             .init(row: "S33b", change: "FRUS-Explorer#2058",
                   line: "case .frontMatter: sortedEntries.insert(entry, at: 0) case .backMatter: sortedEntries.append(entry) } reindexEntries()"),
-            .init(row: "S33a", change: "FRUS-Explorer#2058",
-                  line: "preset.applyFields(to: collection) let present = Set(sortedEntries.compactMap { $0.entryKind == .generated ? $0.generatedBlockType : nil })"),
-            .init(row: "S33a", change: "FRUS-Explorer#2058",
-                  line: "for block in preset.apparatusBlocks(notAlreadyIn: present) { addGeneratedEntry(type: block) }"),
         ], file: "CollectionEditorView.swift")
+        // Step 1's choice (L44, PLAN's S33a), where 1.0's editor applied a preset's fields and added its blocks: a template
+        // writes its seven and nothing else, keeping the fields as stored for its Undo, which writes them back, with the
+        // kit's line of what changed; and the server's mirror, whose answer carries the line and the fields.
+        let composition = try Self.app("Collections/CollectionCompositionRows.swift")
+        NoteViewParityTests.expect(composition, holds: [
+            "let before = collection.documentFields let old = collection.documentSettings collection.applyDocuments(documents)",
+            "lastChoice = Choice(template: template, before: before, sentence: old.changeSentence(to: documents))",
+            "collection.documentFields = choice.before",
+        ], file: "CollectionCompositionRows.swift")
+        #expect(!editor.contains("applyFields(to:") && !editor.contains("apparatusBlocks(notAlreadyIn:"),
+                "the editor adds no template's blocks: a template sets step 1 alone (decision 157)")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/CollectionEditing.swift"), holds: [
+            "let before = documentFields(of: collection) let old = documentSettings(collection) applyDocuments(preset.documents, to: &collection) return (before, old.changeSentence(to: preset.documents))",
+        ], file: "CollectionEditing.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
+            "let choice = CollectionEditing.choose(preset, in: &collection) made.withLock { $0 = choice }",
+            "CollectionEditing.setDocumentFields(body.before, to: &collection)",
+        ], file: "Collections.swift")
         // The list's Rename Collection alert saves what `rename` commits, and no more: no `recordEdit()`, so
         // the collection stays in the projects it was in (#1831). The server's mirrors, beside the app's.
         NoteViewParityTests.expect(try Self.app("Collections/CollectionListView.swift"), holds: [
@@ -754,14 +824,30 @@ import Testing
         NoteViewParityTests.expect(summaries, holds: [
             "authorship: draft.authorship ?? .aiGenerated, isHeadnoteDraft: true, writerName: draft.writerName) context.insert(copyDraft) copyEntry.headnoteSummaryId = copyDraft.id",
         ], file: "GeneratedSummary.swift")
-        // A template's recipe as 1.0 applied and matched it, which the kit divides into its documents and its apparatus
-        // since FRUS-Explorer#2058 (L44); the server's 1.0-shaped sheet keeps 1.0's until S33a.
-        NoteViewParityTests.expect(try Self.app("Collections/CollectionExporter+App.swift"), retired: [
-            .init(row: "S33a", change: "FRUS-Explorer#2058",
-                  line: "collection.defaultBodyDepth = r.bodyDepth.rawValue collection.effectiveIncludeFootnotes = r.footnotes collection.effectiveIncludeSourceNote = r.sourceNote collection.includeNotes = r.notes collection.defaultIncludeHeadnote = r.headnotes collection.applyHighlights = r.highlights collection.includeWordCloud = r.wordCloud collection.tocStyle = r.toc.rawValue"),
-            .init(row: "S33a", change: "FRUS-Explorer#2058",
-                  line: "return collection.defaultBodyDepth == r.bodyDepth.rawValue && collection.effectiveIncludeFootnotes == r.footnotes"),
+        // Step 1's seven, where 1.0 applied and matched a template's whole recipe (FRUS-Explorer#2058, L44; PLAN's S33a):
+        // read as the export reads them, written through the effective footnote setters and nothing else, the stored
+        // fields read and written back as they are, for Undo, and a template in force where its seven are the collection's;
+        // and the server's mirrors, over the export's values.
+        NoteViewParityTests.expect(try Self.app("Collections/CollectionExporter+App.swift"), holds: [
+            "CollectionDocumentSettings(composing: CollectionExport(self, entries: []))",
+            "opening = (settings.opening == .volumeHeading ? CollectionDocumentPlan.Opening.volumeHeading : CollectionDocumentPlan.Opening.citation).rawValue defaultBodyDepth = settings.bodyDepth.rawValue effectiveIncludeFootnotes = settings.footnotes effectiveIncludeSourceNote = settings.sourceNote includeNotes = settings.notes applyHighlights = settings.highlights defaultIncludeHeadnote = settings.headnotes",
+            "DocumentFields(opening: opening, defaultBodyDepth: defaultBodyDepth, footnoteStyle: footnoteStyle, includeFootnotes: includeFootnotes, includeSourceNote: includeSourceNote, includeNotes: includeNotes, applyHighlights: applyHighlights, defaultIncludeHeadnote: defaultIncludeHeadnote)",
+            "opening = newValue.opening defaultBodyDepth = newValue.defaultBodyDepth footnoteStyle = newValue.footnoteStyle includeFootnotes = newValue.includeFootnotes includeSourceNote = newValue.includeSourceNote includeNotes = newValue.includeNotes applyHighlights = newValue.applyHighlights defaultIncludeHeadnote = newValue.defaultIncludeHeadnote",
+            "func matches(_ collection: Collection) -> Bool { documents == collection.documentSettings }",
         ], file: "CollectionExporter+App.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/CollectionEditing.swift"), holds: [
+            "CollectionDocumentSettings(composing: collection)",
+            "collection.opening = (settings.opening == .volumeHeading ? CollectionDocumentPlan.Opening.volumeHeading : CollectionDocumentPlan.Opening.citation).rawValue collection.defaultBodyDepth = settings.bodyDepth.rawValue",
+            "writeFootnoteFlags(footnotes: settings.footnotes, sourceNote: effectiveIncludeSourceNote(collection), to: &collection) writeFootnoteFlags(footnotes: effectiveIncludeFootnotes(collection), sourceNote: settings.sourceNote, to: &collection)",
+            "collection.includeNotes = settings.notes collection.applyHighlights = settings.highlights collection.defaultIncludeHeadnote = settings.headnotes",
+            "collection.opening = fields.opening collection.defaultBodyDepth = fields.defaultBodyDepth collection.footnoteStyle = fields.footnoteStyle collection.includeFootnotes = fields.includeFootnotes collection.includeSourceNote = fields.includeSourceNote collection.includeNotes = fields.includeNotes collection.applyHighlights = fields.applyHighlights collection.defaultIncludeHeadnote = fields.defaultIncludeHeadnote",
+            "preset.documents == documentSettings(collection)",
+        ], file: "CollectionEditing.swift")
+        // The effective setters, as `writeFootnoteFlags` mirrors them: each writes its flag beside the other's effective one.
+        NoteViewParityTests.expect(model, holds: [
+            "set { writeFootnoteFlags(footnotes: newValue, sourceNote: effectiveIncludeSourceNote) }",
+            "set { writeFootnoteFlags(footnotes: effectiveIncludeFootnotes, sourceNote: newValue) }",
+        ], file: "Collection.swift")
         let inspector = try Self.app("Collections/CollectionEntryInspector.swift")
         NoteViewParityTests.expect(inspector, holds: [
             // the selections
@@ -803,7 +889,7 @@ import Testing
             "summariesAvailable ? allCases : allCases.filter { $0 != .summaryOnly }",
         ], file: "CollectionExporter.swift")
         // L44 (FRUS-Explorer#2058) gave each template its documents and a suggested apparatus, and renamed three: the
-        // server's 1.0-shaped sheet reads the two steps until S33a and S33b (CollectionEditing.swift).
+        // server's step 1 writes the documents (S33a's); the apparatus a template suggests is S33b's.
         #expect(CollectionPreset.allCases.filter { $0.documents.bodyDepth == .summaryOnly } == [.summaries],
                 "Summaries is the one template that composes summaries, which the server offers only where some are stored")
         #expect(CollectionRoutes.offeredPresets(summariesAvailable: false)
@@ -884,9 +970,92 @@ import Testing
             "return available.contains(current) ? available : available + [current]",
             "if bodyDepth.wrappedValue == .summaryOnly {",
         ], file: "CollectionCompositionRows.swift")
-        NoteViewParityTests.expect(try Self.app("Collections/CollectionCompositionRows.swift"), retired: [
-            .init(row: "S33a", change: "FRUS-Explorer#2058", line: ".disabled(bodyDepth.wrappedValue != .full)"),
+        // Step 1 and Citations & wording (L43, L44; PLAN's S33a), each control's binding, and the lines of the server and
+        // the browser app that mirror it: Highlights in body where the body depth prints the text (L46), where 1.0's asked
+        // for the full text; the openings in the picker's order; See also; the style, History at State for none; Wording's
+        // labels in the kit's order, each field's own word or empty, written into the stored map; the card read as Active
+        // where its template is in force; the differences line only before a choice; and the row's summary.
+        let composition = try Self.app("Collections/CollectionCompositionRows.swift")
+        NoteViewParityTests.expect(composition, holds: [
+            ".disabled(!bodyDepth.wrappedValue.printsText)",
+            "Binding(get: { collection.opening == CollectionDocumentPlan.Opening.volumeHeading.rawValue ? .volumeHeading : .citation }, set: { collection.opening = $0.rawValue })",
+            "ForEach([CollectionDocumentPlan.Opening.volumeHeading, .citation], id: \\.self) { Text(CollectionDocumentSettings.openingName($0)).tag($0) }",
+            "Toggle(isOn: $collection.defaultIncludeRelatedDocuments) {",
+            "selection: Binding(get: { collection.citationStyle.flatMap(CitationStyle.init(rawValue:)) ?? .historyAtState }, set: { collection.citationStyle = $0.rawValue })) { ForEach(CitationStyle.allCases) { Text($0.displayName).tag($0) } }",
+            "ForEach(CollectionWording.Label.allCases, id: \\.self) { label in",
+            #"Binding(get: { CollectionWording(json: collection.labelsJSON).ownWord(for: label) ?? "" }, set: { collection.labelsJSON = CollectionWording.updating(collection.labelsJSON, label: label, with: $0) })"#,
+            "TextField(text: wording(label), prompt: Text(label.appWord)) {",
+            #".accessibilityValue(isInForce ? String(localized: "composition.presets.active", defaultValue: "Active") : [subtitle, needs].compactMap { $0 }.joined(separator: ". "))"#,
+            "self.init(title: preset.displayName, subtitle: preset.subtitle, needs: preset.needs, isInForce: isInForce,",
+            "if lastChoice == nil, savedInForce.isEmpty, let line = state.differencesSentence(settings) {",
+            // The cards two to a row on the Mac and the iPad, and a choice's line under the row of the card that made it.
+            "stride(from: 0, to: items.count, by: columns).map { Array(items[$0..<min($0 + columns, items.count)]) }",
+            "#else return 2 #endif",
+            "if let lastChoice, case .preset(let preset) = lastChoice.template, row.contains(preset) { changeLine(lastChoice) }",
+            "let documents = CollectionSavedTemplates.summary(of: collection.documentSettings, saved: CollectionTemplate.oneCopyEach(templateCopies).map(\\.savedTemplate))",
+            #"stepRow(.documents, number: 1, title: CollectionSettingsSteps.documentsTitle, value: documents, identifier: "collection.settings.documents.row")"#,
+            // Each control named by the kit's name for its setting.
+            "Picker(CollectionSetting.opening.displayName, selection: opening) {", "Picker(CollectionSetting.bodyDepth.displayName, selection: bodyDepth) {",
+            "Picker(CollectionSetting.summaryPrompt.displayName,", "Toggle(CollectionSetting.footnotes.displayName, isOn: Binding(",
+            "Toggle(CollectionSetting.sourceNote.displayName, isOn: Binding(", "Text(CollectionSetting.seeAlso.displayName)",
+            "Toggle(CollectionSetting.notes.displayName, isOn: $collection.includeNotes)",
+            "Toggle(CollectionSetting.highlights.displayName, isOn: $collection.applyHighlights)",
+            "Toggle(CollectionSetting.headnotes.displayName, isOn: $collection.defaultIncludeHeadnote)",
         ], file: "CollectionCompositionRows.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
+            "bodyDepthsWithoutText: CollectionBodyDepth.allCases.filter { !$0.printsText }.map(\\.rawValue),",
+            "documentsSummary: CollectionSavedTemplates.summary(of: settings, saved: []),",
+            "documentsDifferences: CollectionDocumentsState(settings).differencesSentence(settings),",
+            "opening: collection.opening == CollectionDocumentPlan.Opening.volumeHeading.rawValue ? CollectionDocumentPlan.Opening.volumeHeading.rawValue : CollectionDocumentPlan.Opening.citation.rawValue,",
+            "defaultIncludeRelatedDocuments: collection.defaultIncludeRelatedDocuments ?? false,",
+            "citationStyle: (collection.citationStyle.flatMap(CitationStyle.init(rawValue:)) ?? .historyAtState).rawValue,",
+            "wording: CollectionWording.Label.allCases.map { label in .init(label: label.rawValue, appWord: label.appWord, ownWord: wording.ownWord(for: label)) },",
+            "collection.labelsJSON = CollectionWording.updating(collection.labelsJSON, label: label, with: text)",
+            "guard let opening = CollectionDocumentPlan.Opening(rawValue: name), opening != .title else {",
+        ], file: "Collections.swift")
+        let settingsSheet = try Self.web("collections/CollectionSettings.tsx")
+        NoteViewParityTests.expect(settingsSheet, holds: [
+            "const bodyPrintsText = !detail.bodyDepthsWithoutText.includes(detail.defaultBodyDepth);",
+            "disabled={!bodyPrintsText}",
+            "for (let start = 0; start < templates.length; start += 2) rows.push(templates.slice(start, start + 2));",
+            "const line = index === lineRow ? lastChoice : null;",
+            "const citationStyles: CitationStyleName[] = ['historyAtState', 'chicago', 'turabian'];",
+            "return active ? words.presetActive : [template.subtitle, needs(id)].filter(Boolean).join('. ');",
+            "aria-label={words.stepName(1, words.documents)}",
+            "{detail.documentsSummary}",
+            "{!lastChoice && detail.documentsDifferences && <p className=\"note\">{detail.documentsDifferences}</p>}",
+            "{detail.wording.map((label) => (",
+            "placeholder={label.appWord} aria-label={words.wordingField(label.appWord)}",
+            "updateCollection(client, collectionId, { wording: { [label.label]: value } })",
+            "onChange={(on) => void change({ defaultIncludeRelatedDocuments: on })}",
+        ], file: "CollectionSettings.tsx")
+        NoteViewParityTests.expect(try Self.web("api/collections.ts"), holds: [
+            "export const openings = ['volumeHeading', 'citation'] as const;",
+        ], file: "collections.ts")
+        // What a new collection starts with (L43, decisions 159 and 160): the volume's heading leading, in the style chosen
+        // in Settings ▸ Display, History at State where none is, from both editors' New Collection; and the server's
+        // New Collection, which reads the user's synced style.
+        NoteViewParityTests.expect(try Self.app("Models/Collection.swift"), holds: [
+            "func applyNewCollectionDefaults(citationStyle: CitationStyle) { opening = CollectionDocumentPlan.Opening.volumeHeading.rawValue self.citationStyle = citationStyle.rawValue }",
+        ], file: "Collection.swift")
+        for file in ["Collections/MacCollectionManagerView.swift", "Collections/CollectionEditorView.swift"] {
+            NoteViewParityTests.expect(try Self.app(file), holds: ["c.applyNewCollectionDefaults(citationStyle: .current)"], file: file)
+        }
+        NoteViewParityTests.expect(try Self.app("Citation/CitationStyle+Preference.swift"), holds: [
+            "guard let raw = UserDefaults.standard.string(forKey: SettingsKeys.citationStyle), let style = CitationStyle(rawValue: raw) else { return .historyAtState } return style",
+        ], file: "CitationStyle+Preference.swift")
+        NoteViewParityTests.expect(try Self.app("Settings/SettingsSyncCoordinator.swift"), holds: [
+            #"record.citationStyleRaw = store.string(forKey: SettingsKeys.citationStyle) ?? """#,
+        ], file: "SettingsSyncCoordinator.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/CollectionEditing.swift"), holds: [
+            "static func applyNewCollectionDefaults(citationStyle: CitationStyle, to collection: inout CollectionExport) { collection.opening = CollectionDocumentPlan.Opening.volumeHeading.rawValue collection.citationStyle = citationStyle.rawValue }",
+            "guard let style = CitationStyle(rawValue: raw) else { return .historyAtState } return style",
+        ], file: "CollectionEditing.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
+            "let display = try await PreferenceRoutes.preferences(of: user.id, in: store).citationStyle CollectionEditing.applyNewCollectionDefaults(citationStyle: CollectionEditing.currentCitationStyle(display), to: &made)",
+        ], file: "Collections.swift")
+        #expect(CitationStyle.allCases.map(\.rawValue) == ["historyAtState", "chicago", "turabian"], "the web's citationStyles are the kit's")
+        #expect(CollectionWording.Label.allCases.count == 13, "Wording's thirteen labels (L43, L51 to L53), each a field")
         NoteViewParityTests.expect(try Self.app("Collections/CollectionPickerSheet.swift"), holds: [
             "if let at = place[id(item)] { known.append((at, item)) } else { new.append(item) }",
             "return new + known.sorted { $0.place < $1.place }.map(\\.item)", "takesEntries = !isSmart",

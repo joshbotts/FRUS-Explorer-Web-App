@@ -3,8 +3,9 @@
 // three deep by Indent, the third offering no more; Add Documents' search, its documents in the order
 // chosen; Sort by Date within each section; a note block with bold; an apparatus block, which goes
 // where the kit puts it; and from the list Rename, the app's alert, where a name left empty keeps the
-// old one, and Delete…, which asks the app's question (FRUS-Explorer#1831). The templates, Summaries with
-// overview offered once a document of the collection has a summary. By pointer: Excerpt from the selection bar
+// old one, and Delete…, which asks the app's question (FRUS-Explorer#1831). Step 1's templates, each writing its
+// seven settings and no block, the line a choice writes and its Undo, and Summaries offered once a document of the
+// collection has a summary (PLAN's S33a). By pointer: Excerpt from the selection bar
 // into a collection the picker makes; the Research rail's Collections section and its Add to
 // Collection; Add Documents' Browse; Move Up; Sort by Date across the whole collection; the document
 // inspector's overrides, each with what Default resolves to, and a section's defaults, which its
@@ -415,7 +416,9 @@ test('asks before a row’s delete takes the reader’s work, in the app’s wor
   await expect(page.getByRole('button', { name: addLabel })).toBeFocused();
 });
 
-test('offers the app’s templates, Summaries with overview once a document of the collection has a summary, by pointer', async ({ page }) => {
+test('offers the app’s templates in step 1, says what a choice changed and undoes it, Summaries once a document has a summary, by pointer', async ({
+  page,
+}) => {
   await page.goto('collections');
   const id = await made(page, 'Berlin briefing');
   await page.goto(`collections/${id}`);
@@ -423,61 +426,96 @@ test('offers the app’s templates, Summaries with overview once a document of t
   const contents = page.getByRole('list', { name: 'Contents' });
   await expect(contents.getByRole('group', { name: /^Document / })).toHaveCount(2);
 
-  async function openSettings() {
+  // Step 1's row, closed as the sheet opens, names the template in force or the nearest; opened, its templates.
+  async function openStep(summary: string) {
     await page.getByRole('button', { name: 'Collection settings', exact: true }).click();
     const settings = page.getByRole('dialog', { name: 'Collection settings' });
     await expect(settings.getByRole('button', { name: 'Done' })).toBeFocused();
-    return { settings, presets: settings.getByRole('region', { name: 'Start from a template — optional' }).getByRole('button') };
+    const row = settings.getByRole('button', { name: 'Step 1, Documents' });
+    await expect(row).toHaveAttribute('aria-expanded', 'false');
+    await expect(row).toHaveAccessibleDescription(summary);
+    await row.click();
+    await expect(row).toHaveAttribute('aria-expanded', 'true');
+    const templates = settings.getByRole('region', { name: 'Templates' });
+    return { settings, row, templates, presets: templates.locator('button[aria-pressed]') };
   }
 
-  // No document has a summary: no Summaries with overview. The six templates are the app's since FRUS-Explorer#1952.
-  let { settings, presets } = await openSettings();
+  // No document has a summary: no Summaries. A new collection, the volume's heading leading as the app's New Collection
+  // makes one (decision 159), is no template's, and the line says how.
+  const first = await openStep('Like Full text as printed · 2 differ');
+  const { row, templates } = first;
+  let { settings, presets } = first;
   await expect(presets).toHaveText([
     /^Full text as printed/,
     /^Full text with your annotations/,
     /^Citations with your notes/,
-    /^Citations with archival sources/,
-    /^Everything included/,
+    /^Citations with source notes/,
+    /^Full text with everything/,
   ]);
+  await expect(templates.getByText('Like Full text as printed, except Archival source note, Off and Research notes, On.')).toBeVisible();
+  await expect(settings.getByRole('combobox', { name: 'Opening' })).toHaveValue('volumeHeading');
   await axeCheck(page);
-  // Full text with your annotations: its composition, its headnotes on each document, and the chronology it brings.
-  await presets.filter({ hasText: 'Full text with your annotations' }).click();
-  await expect(presets.filter({ hasText: 'Full text with your annotations' })).toHaveAttribute('aria-pressed', 'true');
+  // Full text with your annotations, the second of its row: its seven, what changed said under the row, and Undo the
+  // next stop.
+  const annotated = presets.filter({ hasText: 'Full text with your annotations' });
+  await annotated.click();
+  await expect(annotated).toHaveAttribute('aria-pressed', 'true');
+  await expect(annotated).toHaveAccessibleDescription(/^Active\b/);
+  await expect(templates.getByRole('status').filter({ hasText: 'Changed' })).toHaveText(
+    'Changed Footnotes from On to Off, Archival source note from Off to On, Highlights in body from Off to On and Headnotes from Off to On.',
+  );
+  await expect(annotated).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(templates.getByRole('button', { name: 'Undo' })).toBeFocused();
+  await expect(row).toHaveAccessibleDescription('Full text with your annotations');
+  await expect(settings.getByRole('combobox', { name: 'Opening' })).toHaveValue('volumeHeading');
   await expect(settings.getByRole('combobox', { name: 'Body depth' })).toHaveValue('full');
   await expect(settings.getByRole('switch', { name: 'Headnotes' })).toBeChecked();
+  await axeCheck(page);
+  // Undo puts back what was there, and the keyboard goes back to the card.
+  await templates.getByRole('button', { name: 'Undo' }).click();
+  await expect(annotated).toBeFocused();
+  await expect(annotated).toHaveAttribute('aria-pressed', 'false');
+  await expect(templates.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+  await expect(settings.getByRole('switch', { name: 'Headnotes' })).not.toBeChecked();
+  await expect(row).toHaveAccessibleDescription('Like Full text as printed · 2 differ');
+  // Chosen again and kept: its headnotes on each document, and no block brought with it.
+  await annotated.click();
+  await expect(annotated).toHaveAttribute('aria-pressed', 'true');
   await settings.getByRole('button', { name: 'Done' }).click();
   await expect(settings).toHaveCount(0);
-  await expect(contents.getByRole('group', { name: 'Generated block: Chronology' })).toBeVisible();
   await expect(contents.getByRole('group', { name: `Document ${d1Header}` }).getByRole('listitem')).toHaveText(['Headnote']);
+  await expect(contents.getByRole('group', { name: /^Generated block/ })).toHaveCount(0);
   expect((await collection(page, id)).presets.filter((preset) => preset.active).map((preset) => preset.id)).toEqual([
     'fullTextWithAnnotations',
   ]);
 
-  // A summary of d1's, and the editor read again: Summaries with overview is offered, and makes the documents
-  // summaries with a word cloud, the headnotes off.
+  // A summary of d1's, and the editor read again: Summaries is offered, and makes the documents summaries, the
+  // headnotes off and Highlights in body without text to draw in, the word cloud as it was.
   await send(page, 'POST', summariesPath, { responseText: 'A cordial opening, and an offer of talks.' });
   await page.reload();
   await expect(contents.getByRole('group', { name: /^Document / })).toHaveCount(2);
-  ({ settings, presets } = await openSettings());
+  ({ settings, presets } = await openStep('Full text with your annotations'));
   await expect(presets).toHaveText([
     /^Full text as printed/,
     /^Full text with your annotations/,
-    /^Summaries with overview/,
+    /^Summaries/,
     /^Citations with your notes/,
-    /^Citations with archival sources/,
-    /^Everything included/,
+    /^Citations with source notes/,
+    /^Full text with everything/,
   ]);
-  await presets.filter({ hasText: 'Summaries with overview' }).click();
-  await expect(presets.filter({ hasText: 'Summaries with overview' })).toHaveAttribute('aria-pressed', 'true');
+  await presets.filter({ hasText: /^Summaries/ }).click();
+  await expect(presets.filter({ hasText: /^Summaries/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(presets.filter({ hasText: 'Full text with your annotations' })).toHaveAttribute('aria-pressed', 'false');
   await expect(settings.getByRole('combobox', { name: 'Body depth' })).toHaveValue('summaryOnly');
   await expect(settings.getByRole('switch', { name: 'Headnotes' })).not.toBeChecked();
-  await expect(settings.getByRole('switch', { name: 'Word-cloud overview' })).toBeChecked();
+  await expect(settings.getByRole('switch', { name: 'Highlights in body' })).toBeDisabled();
+  await expect(settings.getByRole('switch', { name: 'Word-cloud overview' })).not.toBeChecked();
   await axeCheck(page);
   await settings.getByRole('button', { name: 'Done' }).click();
   await expect(contents.getByRole('group', { name: `Document ${d1Header}` }).getByRole('listitem')).toHaveCount(0);
   const overview = await collection(page, id);
-  expect([overview.defaultBodyDepth, overview.defaultIncludeHeadnote, overview.includeWordCloud]).toEqual(['summaryOnly', false, true]);
+  expect([overview.defaultBodyDepth, overview.defaultIncludeHeadnote, overview.includeWordCloud]).toEqual(['summaryOnly', false, false]);
   expect(overview.presets.filter((preset) => preset.active).map((preset) => preset.id)).toEqual(['summaries']);
 });
 

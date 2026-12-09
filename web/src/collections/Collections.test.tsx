@@ -1,7 +1,7 @@
 // The Collections tab, a collection's editor and the Add to Collection picker (S18d), against a stubbed
 // server: the list's rows, its scope banner, New Collection, Rename, Duplicate and Delete…; the editor's rows
 // by kind, the Add menu, a heading's menu and its Delete Section, a row's question before its delete takes
-// the reader's work (FRUS-Explorer#1941), Move Down, Collection settings' presets, and the inspector's
+// the reader's work (FRUS-Explorer#1941), Move Down, Collection settings' step 1 and citations, and the inspector's
 // inclusions; and the picker's add of a document and of an excerpt.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -65,6 +65,12 @@ function detail(fields: Partial<CollectionDetail> = {}): CollectionDetail {
     defaultIncludeHeadnote: false,
     summariesAvailable: false,
     bodyDepths: ['full', 'index'],
+    bodyDepthsWithoutText: ['summaryOnly', 'index'],
+    documentsSummary: 'Like Full text as printed · 2 differ',
+    opening: 'citation',
+    defaultIncludeRelatedDocuments: false,
+    citationStyle: 'historyAtState',
+    wording: [],
     presets: [
       { id: 'fullTextAsPrinted', active: false },
       { id: 'fullTextWithAnnotations', active: false },
@@ -585,38 +591,150 @@ describe('a collection’s editor', () => {
     expect(sent(patches[0]![1]).body).toEqual({ text: 'Europe 1961' });
   });
 
-  it('applies a template from Collection settings, Summaries with overview offered only where the server offers it', async () => {
+  it('chooses a template in step 1, says what changed and undoes it, Summaries offered only where the server offers it', async () => {
+    // The stored fields as the choice found them, which Undo sends back as they are.
+    const before = {
+      defaultBodyDepth: 'full',
+      footnoteStyle: 'all',
+      includeFootnotes: true,
+      includeSourceNote: false,
+      includeNotes: true,
+      applyHighlights: false,
+      defaultIncludeHeadnote: false,
+    };
+    const annotated = detail({
+      entries: outline,
+      includeSourceNote: true,
+      applyHighlights: true,
+      defaultIncludeHeadnote: true,
+      opening: 'volumeHeading',
+      documentsSummary: 'Full text with your annotations',
+      presets: [
+        { id: 'fullTextAsPrinted', active: false },
+        { id: 'fullTextWithAnnotations', active: true },
+        { id: 'citationsWithNotes', active: false },
+        { id: 'citationsWithSourceNotes', active: false },
+        { id: 'fullTextWithEverything', active: false },
+      ],
+    });
+    const sentence = 'Changed Opening from The citation leads to The volume’s heading leads, and turned on Archival source note, Highlights in body and Headnotes.';
     const fetch = server({
-      [`/api/v1/me/collections/${berlinId}`]: detail({ entries: outline }),
-      [`POST /api/v1/me/collections/${berlinId}/preset`]: detail({
-        entries: outline,
-        presets: [
-          { id: 'fullTextAsPrinted', active: false },
-          { id: 'fullTextWithAnnotations', active: true },
-          { id: 'citationsWithNotes', active: false },
-          { id: 'citationsWithSourceNotes', active: false },
-          { id: 'fullTextWithEverything', active: false },
-        ],
-      }),
+      [`/api/v1/me/collections/${berlinId}`]: detail({ entries: outline, documentsDifferences: 'Archival source note: Off. Research notes: On.' }),
+      [`POST /api/v1/me/collections/${berlinId}/preset`]: { collection: annotated, sentence, before },
+      [`POST /api/v1/me/collections/${berlinId}/preset/undo`]: detail({ entries: outline }),
     });
     renderAt(`/collections/${berlinId}`);
     await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
     const settings = screen.getByRole('dialog', { name: 'Collection settings' });
-    expect(within(settings).queryByRole('button', { name: /Summaries with overview/ })).toBeNull();
-    expect(within(settings).getAllByRole('button', { name: /^(Full text|Citations|Everything)/ })).toHaveLength(5);
-    const annotated = within(settings).getByRole('button', { name: /Full text with your annotations/ });
-    expect(annotated.getAttribute('aria-pressed')).toBe('false');
-    await userEvent.click(annotated);
-    await waitFor(() =>
-      expect(
-        within(screen.getByRole('dialog', { name: 'Collection settings' }))
-          .getByRole('button', { name: /Full text with your annotations/ })
-          .getAttribute('aria-pressed'),
-      ).toBe('true'),
-    );
+    // Step 1's row, Step 1, Documents, says what is set, and opens the step under it.
+    const step = within(settings).getByRole('button', { name: 'Step 1, Documents', description: 'Like Full text as printed · 2 differ' });
+    expect(step.getAttribute('aria-expanded')).toBe('false');
+    expect(within(settings).queryByRole('heading', { name: 'Templates' })).toBeNull();
+    await userEvent.click(step);
+    expect(step.getAttribute('aria-expanded')).toBe('true');
+    expect(within(settings).queryByRole('button', { name: 'Summaries' })).toBeNull();
+    expect(within(settings).getAllByRole('button', { name: /^(Full text|Citations) / })).toHaveLength(5);
+    expect(within(settings).getByText('Archival source note: Off. Research notes: On.')).toBeTruthy();
+    const card = within(settings).getByRole('button', {
+      name: 'Full text with your annotations',
+      description:
+        'Full text · source notes · notes · highlights · headnotes. A headnote prints only where the document has one. Sets the seven settings below. Undo stays offered while this screen is open.',
+    });
+    expect(card.getAttribute('aria-pressed')).toBe('false');
+    await userEvent.click(card);
+    await waitFor(() => expect(card.getAttribute('aria-pressed')).toBe('true'));
     expect(sent(fetch.mock.calls.find(([url]) => String(url).endsWith('/preset'))?.[1]).body).toEqual({ preset: 'fullTextWithAnnotations' });
-    // Highlights in body only for a full body.
+    // The line says what changed, in its place of the differences, under the card's row, two cards to a row as the
+    // app's grid: its Undo the stop after the row's cards, before the next row's.
+    expect(within(settings).getByText(sentence).closest('[role="status"]')).not.toBeNull();
+    expect(within(settings).queryByText('Archival source note: Off. Research notes: On.')).toBeNull();
+    const undo = within(settings).getByRole('button', { name: 'Undo' });
+    const next = within(settings).getByRole('button', { name: 'Citations with your notes' });
+    expect(card.compareDocumentPosition(undo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(undo.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.activeElement).toBe(card);
+    await userEvent.tab();
+    expect(document.activeElement).toBe(undo);
+    expect(
+      within(settings).getByRole('button', {
+        name: 'Full text with your annotations',
+        description: 'Active Sets the seven settings below. Undo stays offered while this screen is open.',
+      }),
+    ).toBe(card);
+    expect((within(settings).getByRole('combobox', { name: 'Opening' }) as HTMLSelectElement).value).toBe('volumeHeading');
+    await userEvent.click(within(settings).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(within(settings).queryByRole('button', { name: 'Undo' })).toBeNull());
+    expect(sent(fetch.mock.calls.find(([url]) => String(url).endsWith('/preset/undo'))?.[1]).body).toEqual({ before });
+    expect(document.activeElement).toBe(card);
+    expect(card.getAttribute('aria-pressed')).toBe('false');
+    // Highlights in body only where the body depth prints the text.
     expect((within(settings).getByRole('switch', { name: 'Highlights in body' }) as HTMLInputElement).disabled).toBe(false);
+  });
+
+  it('dims Highlights in body where the body depth prints no text, and sends See also, the opening and the citations', async () => {
+    const held = {
+      entries: outline,
+      defaultBodyDepth: 'index',
+      wording: [
+        { label: 'contents', appWord: 'Contents' },
+        { label: 'headnote', appWord: 'Headnote', ownWord: 'Summary note' },
+      ],
+    };
+    // The body depth's change is answered only once the switch has been read.
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const stored: typeof held = { ...held };
+    const fetch = server({
+      [`/api/v1/me/collections/${berlinId}`]: detail(held),
+      [`PATCH /api/v1/me/collections/${berlinId}`]: async (_url: URL, init?: RequestInit) => {
+        const { wording, ...fields } = sent(init).body as Partial<CollectionDetail> & { wording?: Record<string, string> };
+        if ('defaultBodyDepth' in fields) await answered;
+        Object.assign(stored, fields, {
+          wording: stored.wording.map((label) => (wording?.[label.label] ? { ...label, ownWord: wording[label.label] } : label)),
+        });
+        return detail(stored);
+      },
+    });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
+    const settings = screen.getByRole('dialog', { name: 'Collection settings' });
+    await userEvent.click(within(settings).getByRole('button', { name: 'Step 1, Documents' }));
+    const highlights = within(settings).getByRole('switch', { name: 'Highlights in body' }) as HTMLInputElement;
+    expect(highlights.disabled).toBe(true);
+    // The depth shown sets the switch at once, as the app's picker's binding does, before the server answers.
+    await userEvent.selectOptions(within(settings).getByRole('combobox', { name: 'Body depth' }), 'Full document');
+    expect(highlights.disabled).toBe(false);
+    await userEvent.selectOptions(within(settings).getByRole('combobox', { name: 'Body depth' }), 'Index / outline');
+    expect(highlights.disabled).toBe(true);
+    answer();
+    await waitFor(() => expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(2));
+    await userEvent.click(within(settings).getByRole('switch', { name: 'See also' }));
+    await userEvent.selectOptions(within(settings).getByRole('combobox', { name: 'Opening' }), 'The volume’s heading leads');
+    await userEvent.selectOptions(within(settings).getByRole('combobox', { name: 'Citation style' }), 'Chicago');
+    const wording = within(settings).getByRole('button', {
+      name: 'Wording',
+      description: 'Your own words for the labels an export prints. A word left empty prints the app’s default.',
+    });
+    expect(within(settings).queryByRole('textbox', { name: 'Contents, printed as' })).toBeNull();
+    await userEvent.click(wording);
+    expect(wording.getAttribute('aria-expanded')).toBe('true');
+    const contents = within(settings).getByRole('textbox', { name: 'Contents, printed as' }) as HTMLInputElement;
+    expect(contents.placeholder).toBe('Contents');
+    expect((within(settings).getByRole('textbox', { name: 'Headnote, printed as' }) as HTMLInputElement).value).toBe('Summary note');
+    await userEvent.type(contents, 'Documents printed');
+    await userEvent.tab();
+    await waitFor(() =>
+      expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => sent(init).body)).toEqual([
+        { defaultBodyDepth: 'full' },
+        { defaultBodyDepth: 'index' },
+        { defaultIncludeRelatedDocuments: true },
+        { opening: 'volumeHeading' },
+        { citationStyle: 'chicago' },
+        { wording: { contents: 'Documents printed' } },
+      ]),
+    );
   });
 
   it('shows a document’s inspector and writes an inclusion as it is changed', async () => {
