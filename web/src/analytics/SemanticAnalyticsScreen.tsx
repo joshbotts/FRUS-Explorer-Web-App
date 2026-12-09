@@ -300,8 +300,10 @@ export function SemanticAnalyticsScreen() {
     setCards((current) => ({ region: current.region }));
     setLasso(undefined);
     setGathering(undefined);
-    // A frame owed to the scope left goes with it.
+    // A frame owed to the scope left goes with it, and a set reached by the address alone, by Back or Forward, is owed
+    // its own, as one chosen from the menu is.
     if (owed?.scope === cardsScope) setOwed(undefined);
+    if (chosen.startsWith(setValue) && owed?.scope !== chosen) setOwed({ scope: chosen, layout: layoutKey });
   }
   const point = cards.point;
 
@@ -356,6 +358,9 @@ export function SemanticAnalyticsScreen() {
     setOwedLayoutSeen(layoutKey);
     if (owed && owed.layout !== layoutKey) setOwed(undefined);
   }
+  // A frame owed on the address's slice, which the server refused or could not lay out, is paid on the map's plane,
+  // which is drawn instead, as the app's continuation frames the plane once its pole is refused.
+  if (owed && owed.layout !== 'map' && layoutKey === 'map' && (addressRefusal || sliceFailure)) setOwed({ scope: owed.scope, layout: 'map' });
 
   /** A reveal or a region's focus: the camera brought to it, which takes the place of a frame a set was owed. */
   function bring(camera: { x: number; y: number; halfExtent: number } | undefined) {
@@ -621,8 +626,11 @@ export function SemanticAnalyticsScreen() {
   // (`readerSetCaption`), as the app's does while a search reads the set.
   const settingUp = scope?.kind === 'set' && (facts.isPending || facts.isPlaceholderData);
   const searching = settingUp && scope.record.startsWith('savedSearch:');
-  // A small scope's markers, the answer's for the scope chosen, never the last scope's.
-  const markers = facts.isPlaceholderData ? undefined : facts.data?.markers;
+  // The scope chosen has its own answers, its facts and its ghost, neither the last scope's nor on their way. Until then
+  // no rings are drawn, so that one scope's rings never sit on another's ghost, and no figure is made of the map.
+  const scopeAnswered = !facts.isPending && !facts.isPlaceholderData && !flags.isPlaceholderData && !flags.isLoading;
+  // A small scope's markers, the answer's for the scope chosen.
+  const markers = scopeAnswered ? facts.data?.markers : undefined;
   const keyEntries = drawnLens ? (drawnLens.namesEveryColour ? drawnLens.legend : drawnLens.legend.slice(0, 1)) : [];
   const marker = point && drawnPoints ? (pointAt(drawnPoints, point.row) ?? [point.x, point.y]) : undefined;
   const axisShown = named !== undefined || poles.negative !== undefined || notice !== undefined;
@@ -696,7 +704,7 @@ export function SemanticAnalyticsScreen() {
                   accessibleLabel={words.export.accessibleLabel}
                   entries={[
                     { kind: 'item', label: words.export.csv, onSelect: () => void exportCSV(), disabled: !answer },
-                    { kind: 'item', label: words.export.png, onSelect: () => void exportFigure(), disabled: !whole || !drawn },
+                    { kind: 'item', label: words.export.png, onSelect: () => void exportFigure(), disabled: !whole || !drawn || !scopeAnswered },
                   ]}
                 />
               </div>
@@ -707,9 +715,9 @@ export function SemanticAnalyticsScreen() {
               <strong>{words.export.failed}</strong> {exportFailure}
             </div>
           )}
-          {/* Said while a lasso's answer comes, in a region there before it; a failure is an alert. */}
+          {/* Said while a lasso's answer comes, or a saved search runs, in a region there before it; a failure is an alert. */}
           <p className="visually-hidden" role="status">
-            {gathering && !gathering.failure ? words.lasso.gathering : ''}
+            {gathering && !gathering.failure ? words.lasso.gathering : searching ? words.research.searching : ''}
           </p>
           {gathering?.failure && (
             <div className="analytics-alert" role="alert">
@@ -717,9 +725,7 @@ export function SemanticAnalyticsScreen() {
             </div>
           )}
           {searching ? (
-            <p className="semantic-scope-summary" role="status">
-              {words.research.searching}
-            </p>
+            <p className="semantic-scope-summary">{words.research.searching}</p>
           ) : (
             !settingUp &&
             facts.data?.summary && (

@@ -1,9 +1,9 @@
 // The map's own sets' routes (PLAN's S34b; L77, L80 and L81, FRUS-Explorer#2123, #2128 and #2129), over the synthetic
 // export: the reader's sets the scope menu lists, each kind named and ordered as the app's menu names and orders it;
 // each kind scoping the map, with the kit's line in a server's words; a record that has gone, another reader's, and any
-// for a request that acts for no one, reading as gone; what a set's address refuses; a set's frame and its markers; and
-// the exports and the tools under a set. Every answer's agreement with the kit over the fixture index is
-// `SemanticMapSetsParityTests`'.
+// for a request that acts for no one, reading as gone; what a set's address refuses; a link's request, which names a set
+// and reads it not; a set's frame and its markers; and the exports and the tools under a set. Every answer's agreement
+// with the kit over the fixture index is `SemanticMapSetsParityTests`'.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -215,7 +215,7 @@ import Testing
         defer { withExtendedLifetime(fixture) {} }
         let id = UUID().uuidString
         try await fixture.app.test(.router) { client in
-            for path in ["scope", "scope/flags", "frame", "export", "labels"] {
+            for path in ["scope", "scope/flags", "frame", "export", "labels", "request"] {
                 for (query, code) in [
                     ("scopeRecord=tag:berlin", "INVALID_PARAMETER"),
                     ("scopeRecord=tag:", "INVALID_PARAMETER"),
@@ -236,6 +236,25 @@ import Testing
             // A name alone is still no scope.
             let (status, named) = try await SemanticMapReadingRouteTests.status(client, "/api/v1/semantic/map/scope?scopeLabel=Mine")
             #expect(status == 400 && named == "INVALID_PARAMETER")
+        }
+    }
+
+    /// A link's request names a set by the name its address carried and reveals what it names without reading the set,
+    /// since a reveal and a focus never read the scope; the scope's own path names the set as it is named now.
+    @Test func aLinksRequestNamesASetByItsAddressWithoutReadingIt() async throws {
+        let fixture = try await UserDataFixture(indexed: true)
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let tag = try await WordCloudRouteTests.tag(owner, "Berlin", on: [("frus1961-63v06", "d1")])
+            for (record, label) in [(Self.record("tag", tag, "Old name"), "Old name"), (Self.record("tag", UUID().uuidString), nil)] {
+                let response = try await owner.get("/api/v1/semantic/map/request?\(record)&document=frus1961-63v06/d2")
+                #expect(response.status == .ok, "\(record) answered \(response.status.code): \(String(buffer: response.body))")
+                let answer = try decode(SemanticMapRequestAnswer.self, response)
+                #expect(answer.scopeLabel == label, "\(record)")
+                #expect(answer.reveal?.revealed == true && answer.reveal?.point != nil, "\(record)")
+            }
+            #expect(try await Self.scope(client, Self.record("tag", tag, "Old name")).label == "Berlin")
         }
     }
 

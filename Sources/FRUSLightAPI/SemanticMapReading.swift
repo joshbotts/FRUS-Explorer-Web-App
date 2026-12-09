@@ -624,10 +624,19 @@ actor SemanticMapReading {
     }
 
     /// The map a link names, applied in the app's order (`applyContinuedRequestIfNeeded`): its lens, where this server
-    /// draws it; its scope, a set read for `reader` and named as it is named now (L77); and then the document it
-    /// reveals, or else the region it focuses.
+    /// draws it; its scope, a set named by the name its address carried (L77); and then the document it reveals, or else
+    /// the region it focuses.
     func request(_ query: FormQuery, for reader: SemanticMapSets.Reader = .none) async throws -> SemanticMapRequestAnswer {
-        let scope = try await mask(query, for: reader)
+        // A reveal and a focus never read the scope, which only names the request, so a set is checked and named by the
+        // name its address carried, and not read: a link into a set, or a point shown from a region's card under one,
+        // does not read the reader's set again. The scope's own paths read it.
+        let scope: (volumeIds: [String]?, label: String?)
+        if try SemanticMapSets.record(query) != nil {
+            scope = (nil, try query.single("scopeLabel").flatMap { $0.isEmpty ? nil : $0 })
+        } else {
+            let mask = try await mask(query, for: reader)
+            scope = (mask.volumeIds, mask.label)
+        }
         let request = SemanticMapRequest(
             volumeIDs: scope.volumeIds, scopeLabel: scope.label,
             lensRawValue: try query.single("lens") ?? SemanticMapRequest.wholeCorpus.lensRawValue,

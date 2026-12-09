@@ -7,9 +7,9 @@
 // two poles from points' cards, the slice in the address and Back to the map, a refusal in the app's words; a region's
 // save; a point's nearest in language; a lasso's card and its save; and the regions' CSV. Since S32a, the axis's card
 // says a slice's scale, a slice no volume's year can place among them (FRUS-Explorer#1986). Since S34b, the reader's own
-// sets in the scope menu under Your Research, a set chosen in the address by its record and name and framed, a small
-// scope's markers, the line for a record that has gone and for a saved search still running, and a point's card's way to
-// its region in Browse. jsdom has no WebGL, so the canvas is the browser suite's: here the renderer stands in, drawing
+// sets in the scope menu under Your Research, a set chosen in the address by its record and name and framed, by the menu,
+// by the address alone, and on the plane where the address's slice is refused, a small scope's markers, the line for a
+// record that has gone and for a saved search still running, and a point's card's way to its region in Browse. jsdom has no WebGL, so the canvas is the browser suite's: here the renderer stands in, drawing
 // nothing.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -787,6 +787,54 @@ describe('the reader’s own sets (S34b)', () => {
     expect(scope.querySelectorAll('optgroup[label^="Your Research"]')).toHaveLength(0);
   });
 
+  it('frames a set the address names on the map’s plane when the slice it names is refused', async () => {
+    drawing();
+    const server = serve({
+      '/api/v1/me': me,
+      '/api/v1/semantic/map/sets': sets,
+      '/api/v1/semantic/map/scope': { ...whole, label: 'Berlin', documentCount: 2, volumeCount: 1, summary: 'In scope: the tag’s 2 documents on the map, in 1 volume.', scopeRecord: `tag:${tag}`, markers: [4, 7] },
+      '/api/v1/semantic/map/slice': {
+        from: 'frus1961-63v06',
+        to: 'frus1961-63v06',
+        refusal: { reason: 'sameVolume', notice: 'An axis runs between two volumes, and both of these documents are in the same one. Pick a document from a different volume as the second end.' },
+      },
+      '/api/v1/semantic/map/frame': { camera: { x: 120, y: 210, halfExtent: 900 } },
+    });
+    renderAt(`/analytics/semantic?scopeRecord=tag%3A${tag}&scopeLabel=Berlin&from=frus1961-63v06&to=frus1961-63v06`);
+    expect(await screen.findByText(/^An axis runs between two volumes/)).toBeTruthy();
+    // The frame owed on the refused slice is asked for on the plane drawn instead, as the app frames it.
+    await waitFor(() => {
+      const framed = server.mock.calls.map(([url]) => new URL(url, 'http://localhost')).filter((url) => url.pathname === '/api/v1/semantic/map/frame');
+      expect(framed).toHaveLength(1);
+      expect(framed[0]?.searchParams.get('scopeRecord')).toBe(`tag:${tag}`);
+      expect(framed[0]?.searchParams.has('from')).toBe(false);
+    });
+  });
+
+  it('owes a set reached by the address alone its frame, as one chosen from the menu', async () => {
+    drawing();
+    const server = serve({
+      '/api/v1/me': me,
+      '/api/v1/semantic/map/sets': sets,
+      '/api/v1/semantic/map/scope': (url: URL) => ({
+        ...whole, label: url.searchParams.get('scopeLabel') ?? '', documentCount: 2, volumeCount: 1, scopeRecord: url.searchParams.get('scopeRecord') ?? undefined,
+        summary: `In scope: ${url.searchParams.get('scopeLabel') ?? ''}.`, markers: [4, 7],
+      }),
+      '/api/v1/semantic/map/frame': { camera: { x: 120, y: 210, halfExtent: 900 } },
+    });
+    const { router } = renderAt(`/analytics/semantic?scopeRecord=tag%3A${tag}&scopeLabel=Berlin`);
+    const frames = () => server.mock.calls.map(([url]) => new URL(url, 'http://localhost')).filter((url) => url.pathname === '/api/v1/semantic/map/frame').map((url) => url.searchParams.get('scopeRecord'));
+    await waitFor(() => expect(frames()).toEqual([`tag:${tag}`]));
+    // Another set by the address, as Back or Forward reaches one: framed in its turn.
+    await router.navigate({ to: '/analytics/semantic', search: { scopeRecord: `collection:${collection}`, scopeLabel: 'Crisis Reading' } });
+    expect(await screen.findByText('In scope: Crisis Reading.')).toBeTruthy();
+    await waitFor(() => expect(frames()).toEqual([`tag:${tag}`, `collection:${collection}`]));
+    // A scope of volumes by the address owes none.
+    await router.navigate({ to: '/analytics/semantic', search: { administration: 'nixon' } });
+    await waitFor(() => expect(router.state.location.search).toEqual({ administration: 'nixon' }));
+    expect(frames()).toHaveLength(2);
+  });
+
   it('says a saved search is running until its set is read, and never the last scope’s line meanwhile', async () => {
     drawing();
     let answer: (value: SemanticMapScope) => void = () => undefined;
@@ -799,13 +847,17 @@ describe('the reader’s own sets (S34b)', () => {
               answer = resolve;
             })
           : { ...whole, label: 'Foreign Relations, 1961–1963, Volume VI', volumeIds: ['frus1961-63v06'], documentCount: 3, volumeCount: 1, summary: 'In scope: 3 mapped documents — whole volumes, 1 of 553.' },
+      '/api/v1/semantic/map/frame': {},
     });
     renderAt('/analytics/semantic?volume=frus1961-63v06');
     expect(await screen.findByText('In scope: 3 mapped documents — whole volumes, 1 of 553.')).toBeTruthy();
     const scope = screen.getByRole('combobox', { name: 'Analysis scope' });
     await waitFor(() => expect(scope.querySelectorAll('optgroup[label="Your Research: Saved Search"]')).toHaveLength(1));
     fireEvent.change(scope, { target: { value: `set:savedSearch:${search}` } });
-    expect(await screen.findByText('Running the saved search…')).toBeTruthy();
+    // Shown in the line's place, and said in a status region that was there before the words.
+    await waitFor(() => expect(document.querySelector('.semantic-scope-summary')?.textContent).toBe('Running the saved search…'));
+    expect(screen.getAllByRole('status').some((region) => region.textContent === 'Running the saved search…')).toBe(true);
+    expect(document.querySelector('.semantic-scope-summary')?.getAttribute('role')).toBeNull();
     expect(screen.queryByText('In scope: 3 mapped documents — whole volumes, 1 of 553.')).toBeNull();
     answer({ ...whole, label: 'Untitled', documentCount: 0, volumeCount: 0, regions: [], scopeRecord: `savedSearch:${search}`, summary: 'The search ran over the 3 volumes indexed on this server. No mapped documents in this scope.' });
     expect(await screen.findByText('The search ran over the 3 volumes indexed on this server. No mapped documents in this scope.')).toBeTruthy();
