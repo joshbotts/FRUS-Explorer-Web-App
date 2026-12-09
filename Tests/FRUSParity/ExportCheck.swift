@@ -53,7 +53,7 @@ public enum ExportCheck {
         let export = try ResearchExport.file(from: store, for: user, options(for: file))
         let exportEnd = clock.now
         let exported = try MacImport.envelope(of: export)
-        let current = file.formatVersion == FormatAllowance.writtenVersion
+        let current = file.formatVersion == ResearchDataEnvelope.currentFormatVersion
         return Outcome(report: report, export: export,
                        comparison: .compare(file: file, stored: atVersion(exported, file.formatVersion)),
                        differentKeys: current
@@ -91,7 +91,7 @@ public enum ExportCheck {
                          + (keys.isEmpty ? "none" : keys.joined(separator: ", ")))
         } else {
             lines.append("a file of version \(outcome.report.formatVersion), which the export writes at "
-                         + "\(FormatAllowance.writtenVersion): its records compared at the file's version")
+                         + "\(ResearchDataEnvelope.currentFormatVersion): its records compared at the file's version")
         }
         return lines
     }
@@ -102,9 +102,10 @@ public enum ExportCheck {
     /// (`ResearchDataExporter.makeEnvelope`): the trail by its times, a plan by its name, compared as
     /// a `SortDescriptor` over a string compares by default, with Foundation's localized standard
     /// comparison, then by when it was made, its documents and targets by their keys, a collection's
-    /// entries by their place, and the types of version 7 by when each was made, a review by when it
-    /// was made and a lead by when it first surfaced; a time that is none first, each tie as the file
-    /// gives it. What the exporter fetches unsorted stays as the file gives it.
+    /// entries by their place, the types of version 7 by when each was made, a review by when it
+    /// was made and a lead by when it first surfaced, and version 8's templates by when each was made; a
+    /// time that is none first, each tie as the file gives it. What the exporter fetches unsorted stays as
+    /// the file gives it.
     public static func macOrdered(_ envelope: ResearchDataEnvelope) -> ResearchDataEnvelope {
         var envelope = envelope
         envelope.readingHistory = stable(envelope.readingHistory) { earlier($0.accessedAt, $1.accessedAt) }
@@ -135,6 +136,7 @@ public enum ExportCheck {
         envelope.annotationReviews = stable(envelope.annotationReviews) { earlier($0.reviewedAt, $1.reviewedAt) }
         envelope.projectLeads = stable(envelope.projectLeads) { $0.firstSurfacedAt < $1.firstSurfacedAt }
         envelope.syncedPreferences = stable(envelope.syncedPreferences) { $0.createdAt < $1.createdAt }
+        envelope.collectionTemplates = stable(envelope.collectionTemplates) { earlier($0.createdAt, $1.createdAt) }
         return envelope
     }
 
@@ -184,6 +186,7 @@ public enum ExportCheck {
         envelope.personClusterOverrides = collapsed(envelope.personClusterOverrides, "person_overrides", id: \.id)
         envelope.annotationReviews = collapsed(envelope.annotationReviews, "annotation_reviews", id: \.id)
         envelope.projectLeads = collapsed(envelope.projectLeads, "project_leads", id: \.id)
+        envelope.collectionTemplates = collapsed(envelope.collectionTemplates, "collection_templates", id: \.id)
         envelope.syncedPreferences = envelope.syncedPreferences.enumerated()
             .min { ($0.element.createdAt, $0.offset) < ($1.element.createdAt, $1.offset) }.map { [$0.element] } ?? []
         return envelope
@@ -231,6 +234,30 @@ public enum ExportCheck {
     public static func atVersion(_ envelope: ResearchDataEnvelope, _ version: Int) -> ResearchDataEnvelope {
         var envelope = envelope
         envelope.formatVersion = version
+        if version < 8 {
+            envelope.collectionTemplates = []
+            envelope.collections = envelope.collections.map { collection in
+                var collection = collection
+                collection.citationStyle = nil
+                collection.opening = nil
+                collection.labelsJSON = nil
+                collection.defaultIncludeRelatedDocuments = nil
+                collection.documentBreak = nil
+                collection.pageNumbersInWord = nil
+                collection.entries = collection.entries.map { entry in
+                    var entry = entry
+                    entry.dateLine = nil
+                    entry.headnoteDefault = nil
+                    return entry
+                }
+                return collection
+            }
+            envelope.summaries = envelope.summaries.map { summary in
+                var summary = summary
+                summary.writerName = nil
+                return summary
+            }
+        }
         if version < 7 {
             envelope.savedSearches = []
             envelope.workingCorpora = []

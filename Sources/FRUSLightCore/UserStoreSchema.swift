@@ -1,4 +1,4 @@
-// The user store's tables (S14a): one for each of the 23 model types in the app's `frusModelTypes`,
+// The user store's tables (S14a): one for each of the 24 model types in the app's `frusModelTypes`,
 // with a column for each of their stored properties at the pin. UserStoreParityTests holds this
 // list to the app's source and to the store that migrations build.
 
@@ -178,6 +178,13 @@ public enum UserStoreSchema {
             Column("includeWordCloud", .boolean),
             Column("defaultIncludeHeadnote", .boolean),
             Column("summaryPromptId", .uuid, optional: true),
+            // Format 8's (S32b, migration 10): the collection's own facts (L43) and the page's two choices (L48).
+            Column("citationStyle", .text, optional: true),
+            Column("opening", .text, optional: true),
+            Column("labelsJSON", .text, optional: true),
+            Column("defaultIncludeRelatedDocuments", .boolean),
+            Column("documentBreak", .text, optional: true),
+            Column("pageNumbersInWord", .boolean),
             Column("createdAt", .date, optional: true),
             Column("lastModified", .date, optional: true),
         ], relationships: [
@@ -189,6 +196,8 @@ public enum UserStoreSchema {
             Column("documentId", .text),
             Column("volumeId", .text),
             Column("titleOverride", .text, optional: true),
+            // Format 8's (S32b, migration 10): the compiler's date line (L43).
+            Column("dateLine", .text, optional: true),
             Column("sortOrder", .integer),
             Column("level", .integer),
             Column("researchNoteId", .uuid, optional: true),
@@ -203,6 +212,8 @@ public enum UserStoreSchema {
             Column("includeRelatedDocuments", .boolean, optional: true),
             Column("includeHeadnote", .boolean, optional: true),
             Column("headnoteSummaryId", .uuid, optional: true),
+            // Format 8's (S32b, migration 10): a heading's headnote default for its section (L43).
+            Column("headnoteDefault", .boolean, optional: true),
             Column("excerptStart", .integer, optional: true),
             Column("excerptEnd", .integer, optional: true),
             Column("excerptRenderingVersion", .text, optional: true),
@@ -215,6 +226,20 @@ public enum UserStoreSchema {
             Column("lastModified", .date, optional: true),
         ], relationships: [
             .toOne("collection", heldBy: "collectionId"),
+        ]),
+        // Format 8's 24th model type (S32b, migration 10): a template the reader saved with Save as Template… (L47).
+        Table("CollectionTemplate", "collection_templates", .user, [
+            Column("id", .uuid),
+            Column("name", .text),
+            Column("opening", .text),
+            Column("bodyDepth", .text),
+            Column("includeFootnotes", .boolean),
+            Column("includeSourceNote", .boolean),
+            Column("includeNotes", .boolean),
+            Column("applyHighlights", .boolean),
+            Column("includeHeadnotes", .boolean),
+            Column("createdAt", .date, optional: true),
+            Column("lastModified", .date, optional: true),
         ]),
         Table("Project", "projects", .user, [
             Column("id", .uuid),
@@ -361,6 +386,8 @@ public enum UserStoreSchema {
             Column("wasChunked", .boolean),
             Column("authorship", .text, optional: true),
             Column("isHeadnoteDraft", .boolean),
+            // Format 8's (S32b, migration 10): who wrote a headnote draft (L43).
+            Column("writerName", .text, optional: true),
             Column("sourceContentHash", .text, optional: true),
             Column("projectId", .uuid, optional: true),
             Column("createdAt", .date, optional: true),

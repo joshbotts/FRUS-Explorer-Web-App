@@ -355,9 +355,11 @@ import Testing
             #expect(Self.outline(sorted).prefix(3) == ["generated:chronology@0", "document:d1@0", "document:d2@0"])
             #expect(sorted.entries[1].dateISO == "1960-11-09" && sorted.entries[2].dateISO == "1960-11-10")
             // Within sections: a heading between them keeps each in its run.
-            var detail = try await Self.edit(owner, "\(path)/blocks", #"{"kind": "heading"}"#).collection
-            detail = try await Self.detail(owner, .post, "\(path)/move", try Self.json(["entryId": detail.entries.last!.id,
-                                                                                   "before": try Self.entryId(sorted, "d2")]))
+            // A heading added lands before the back matter, the four blocks the collection ends with (FRUS-Explorer#2029).
+            let heading = try await Self.edit(owner, "\(path)/blocks", #"{"kind": "heading"}"#)
+            #expect(Self.outline(heading.collection).prefix(4) == ["generated:chronology@0", "document:d1@0", "document:d2@0", "heading:@1"])
+            var detail = try await Self.detail(owner, .post, "\(path)/move", try Self.json(["entryId": heading.entryIds[0],
+                                                                                       "before": try Self.entryId(sorted, "d2")]))
             detail = try await Self.detail(owner, .post, "\(path)/move", try Self.json(["entryId": try Self.entryId(detail, "d1"),
                                                                                    "before": nil]))
             #expect(Self.outline(detail).filter { !$0.hasPrefix("generated") } == ["heading:@1", "document:d2@1", "document:d1@1"])
@@ -492,8 +494,9 @@ import Testing
     }
 
     /// The list's Duplicate is the app's copy: "copy" after the name, every entry and field copied under
-    /// new ids, each entry's headnote draft copied for it and a document's own summary left shared, and
-    /// the two export stamps left at their defaults.
+    /// new ids, among them the title page's project stamp and the query log, which the app's copy dropped
+    /// before FRUS-Explorer#1996 (#2029's hand-over), and format 8's facts; and each entry's headnote draft
+    /// copied for it and a document's own summary left shared.
     @Test func aDuplicateIsTheAppsCopy() async throws {
         let fixture = try await UserDataFixture()
         defer { withExtendedLifetime(fixture) {} }
@@ -501,17 +504,31 @@ import Testing
             let owner = Browser(client: client)
             let made = try await Self.made(owner, "Original")
             let path = "\(Self.base)/\(made.id)"
-            _ = try await Self.detail(owner, .patch, path, #"{"subtitle": "A reader", "includeProjectProvenance": true, "includeColophon": true, "tocStyle": "headerAndDateline"}"#)
+            _ = try await Self.detail(owner, .patch, path, #"{"subtitle": "A reader", "includeProjectProvenance": true, "includeMethodAppendix": true, "includeColophon": true, "tocStyle": "headerAndDateline"}"#)
             let detail = try await Self.edit(owner, "\(path)/documents", try Self.documents(["d1", "d2"])).collection
             let draft = "D2AF0000-0000-4000-8000-000000000001"
             try fixture.rows.addSummary(draft, documentId: "d1", responseText: "A draft.", isHeadnoteDraft: true)
             try fixture.rows.run("UPDATE collection_entries SET headnote_summary_id = '\(draft)', include_headnote = 1 WHERE id = '\(detail.entries[0].id)'")
+            // Format 8's facts, which no route sets before S33a, as an import writes them.
+            try fixture.rows.run("""
+                UPDATE collections SET citation_style = 'turabian', opening = 'volumeHeading', labels_json = '{"contents":"Letters"}',
+                    default_include_related_documents = 1, document_break = 'runOn', page_numbers_in_word = 1 WHERE upper(id) = upper('\(made.id)')
+                """)
+            try fixture.rows.run("UPDATE collection_entries SET date_line = 'Washington, June 4, 1961', headnote_default = 1 WHERE upper(id) = upper('\(detail.entries[1].id)')")
 
             let response = try await owner.send(.post, "\(path)/duplicate", "{}")
             #expect(response.status == .created)
             let copy = try decode(CollectionDetail.self, response)
             #expect(copy.name == "Original copy" && copy.id != made.id && copy.subtitle == "A reader")
-            #expect(copy.includeColophon && !copy.includeProjectProvenance && copy.tocStyle == "headerAndDateline")
+            #expect(copy.includeColophon && copy.includeProjectProvenance && copy.includeMethodAppendix && copy.tocStyle == "headerAndDateline")
+            #expect(try fixture.rows.firstRow("""
+                SELECT citation_style, opening, labels_json, default_include_related_documents, document_break, page_numbers_in_word
+                    FROM collections WHERE upper(id) = upper(?)
+                """, [copy.id]) == ["turabian", "volumeHeading", #"{"contents":"Letters"}"#, "1", "runOn", "1"])
+            #expect(try fixture.rows.column("""
+                SELECT coalesce(date_line, '-') || ' ' || coalesce(headnote_default, '-') FROM collection_entries
+                    WHERE upper(collection_id) = upper(?) ORDER BY sort_order
+                """, [.text(copy.id)]) == ["- -", "Washington, June 4, 1961 1"])
             #expect(copy.entries.map(\.documentId) == ["d1", "d2"] && Set(copy.entries.map(\.id)).isDisjoint(with: detail.entries.map(\.id)))
             let copiedDraft = try #require(copy.entries[0].headnoteSummaryId)
             #expect(copiedDraft != draft && copy.entries[0].includeHeadnote == true)

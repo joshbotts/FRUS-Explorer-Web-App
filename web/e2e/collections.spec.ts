@@ -326,9 +326,12 @@ test('asks before a row’s delete takes the reader’s work, in the app’s wor
   const path = `api/v1/me/collections/${id}`;
   const block = (await send(page, 'POST', `${path}/blocks`, { kind: 'prose' })) as { entryIds: string[] };
   await send(page, 'PATCH', `${path}/entries/${block.entryIds[0]}`, { text: 'Read these two together', runs: null });
-  await send(page, 'POST', `${path}/blocks`, { generatedBlockType: 'bibliography' });
+  const bibliography = (await send(page, 'POST', `${path}/blocks`, { generatedBlockType: 'bibliography' })) as { entryIds: string[] };
   const heading = (await send(page, 'POST', `${path}/blocks`, { kind: 'heading' })) as { entryIds: string[] };
   await send(page, 'PATCH', `${path}/entries/${heading.entryIds[0]}`, { text: 'Europe', bodyDepthOverride: 'index' });
+  // A heading added lands before the back matter, here the bibliography (FRUS-Explorer#2029). With the bibliography
+  // moved before it, the rows are in the order the deletes below walk.
+  await send(page, 'POST', `${path}/move`, { entryId: bibliography.entryIds[0], before: heading.entryIds[0] });
   const d1 = (await collection(page, id)).entries.find((entry) => entry.documentId === 'd1')!;
   await send(page, 'PATCH', `${path}/entries/${d1.id}`, { titleOverride: 'The first telegram' });
   await page.goto(`collections/${id}`);

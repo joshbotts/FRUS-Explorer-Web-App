@@ -1,5 +1,5 @@
 // An admin's recovery action (PLAN's S20d): erase one user's research, every row the store keeps of
-// theirs in the 23 model types' tables, with their rows of `user_search` and the tag assignments the
+// theirs in the 24 model types' tables, with their rows of `user_search` and the tag assignments the
 // kit's search reads, their stored keys, their verdicts on semantic matches (S26d) and the project they
 // worked in, after a confirmation that names the counts. Their account stays as it was, with its name,
 // role, password and sessions, and so
@@ -11,7 +11,7 @@ import Foundation
 
 /// What an erasure removes, table by table.
 public protocol ResearchErasureStore: Sendable {
-    /// How many rows of the user's each table an erasure would remove: each of the 23 model types'
+    /// How many rows of the user's each table an erasure would remove: each of the 24 model types'
     /// tables a user keeps rows in (`UserStoreSchema.erased`), `secrets` and `semantic_feedback`. A user the
     /// store does not hold is `AccountStoreError.notFound`.
     func researchHoldings(of user: String) throws -> [String: Int]

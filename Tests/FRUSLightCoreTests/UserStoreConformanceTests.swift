@@ -53,7 +53,7 @@ import Testing
         #expect(try store.signedInUser("owner", at: Self.created) == UserAccount(id: "owner", displayName: "Owner"))
     }
 
-    /// Each store's migrations make the 23 tables, each column as `UserStoreSchema` describes it and of
+    /// Each store's migrations make the 24 tables, each column as `UserStoreSchema` describes it and of
     /// the type its kind is kept as, with `user_id` first in a user table's key, and nothing else but
     /// the users, their sessions (S20b), the stored keys (S20c), the jobs (S20d) and the migrations: app.db with `user_search` beside them, the PostgreSQL store with
     /// each table's `rowid`, the number SQLite gives every row, and every text in the "C" collation.

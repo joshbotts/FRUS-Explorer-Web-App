@@ -1,7 +1,7 @@
 // S16d's done-when (docs/PLAN.md) for the export: with the kit's export of every type imported,
 // Settings ▸ Data counts what an export carries as the app's Contents does, and Export as JSON saves
-// the server's frus-research-export.json, the kit's envelope at version 7 with the web's one key more,
-// holding what Contents counts; with the app's switch on, every summary too. By pointer and by
+// the server's frus-research-export.json, the kit's envelope at version 8 with the web's one key more,
+// holding what Contents counts and the headnote drafts; with the app's switch on, every summary too. By pointer and by
 // keyboard, on Chromium with no axe violations. The notes, tags and highlights the import brings are
 // removed after each test, as the import's spec removes them; what the API cannot remove stays for
 // the run, and Contents counts it with the rest.
@@ -46,8 +46,7 @@ const envelopeKeys = [
   'annotationReviews',
   'projectLeads',
   'syncedPreferences',
-  // A collection's saved template, format 8's (FRUS-Explorer#2092), whose key the kit writes at every version: the
-  // web's file at 7 holds none until S32b (FormatAllowance).
+  // A collection's saved template, format 8's (FRUS-Explorer#2092), which the web's file carries since S32b.
   'collectionTemplates',
 ];
 
@@ -90,6 +89,7 @@ const contents: [string, string[]][] = [
   ['Reviewed Changes', ['annotationReviews']],
   ['Suggested Next Leads', ['projectLeads']],
   ['Synced Settings', ['syncedPreferences']],
+  ['Collection Templates', ['collectionTemplates']],
   ['Documents Visited', ['readingHistory']],
   ['Searches Executed', ['searchHistory']],
   ['Collections Exported', ['exportHistory']],
@@ -123,10 +123,17 @@ test('counts what an export carries as the app’s Contents does, and saves the 
   const plain = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export as JSON' }).click();
   const first = await saved(await plain);
-  expect(first.formatVersion).toBe(7);
+  expect(first.formatVersion).toBe(8);
   expect(Object.keys(first).sort()).toEqual([...envelopeKeys, 'frusExplorerLight'].sort());
   expect(first.frusExplorerLight).toEqual({ formatVersion: 1, includesGeneratedSummaries: false, includesCorrections: true });
-  expect(first.summaries).toEqual([]);
+  // The switch off: the headnote drafts alone, as the app's exporter carries them since FRUS-Explorer#2053 (J45), the
+  // one the file brought among them.
+  const summariesOf = (records: Record<string, unknown>) => records.summaries as { id: string; isHeadnoteDraft?: boolean }[];
+  expect(summariesOf(first).every((summary) => summary.isHeadnoteDraft === true)).toBe(true);
+  const drafts = summariesOf(file).filter((summary) => summary.isHeadnoteDraft === true).map((summary) => summary.id);
+  expect(drafts).toHaveLength(1);
+  expect(ids(first, 'summaries')).toEqual(expect.arrayContaining(drafts));
+  // None here: the suite's file brings none, and no screen saves one before S33f.
   expect(first.collectionTemplates).toEqual([]);
   expect(counted(first)).toEqual(rows);
   for (const key of ['notes', 'tags', 'highlights', 'collections', 'projects', 'savedSearches', 'readingHistory']) {

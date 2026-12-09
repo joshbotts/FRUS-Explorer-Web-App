@@ -2,7 +2,9 @@
 // check: each table read by its own SQL, beside the import's mapping rather than through it, into the
 // kit's envelope at a file's format version, so that what a Mac JSON export brought can be held to the
 // file field for field, in the tests and by `frus-parity import-check` on an export it is given. A
-// field or a type a file of that version cannot carry reads as none, as it is in such a file.
+// field or a type a file of that version cannot carry reads as none, as it is in such a file: version 8's
+// a collection's own facts and the page's two choices, an entry's date line and headnote default, a
+// headnote draft's writer and the saved templates since S32b's migration 10.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -48,6 +50,7 @@ public enum StoredResearch {
         let entries = try Dictionary(grouping: reader.rows("collection_entries"), by: { $0.uuid("collection_id") })
         let collections = try reader.rows("collections").map { row in
             let v7 = version >= 7
+            let v8 = version >= 8
             return CollectionExport(
                 id: row.uuid("id"), name: row.text("name"), note: row.optionalText("note"), projectIds: row.uuids("project_ids"),
                 savedSearchId: row.optionalUUID("saved_search_id"),
@@ -65,7 +68,12 @@ public enum StoredResearch {
                 tocStyle: v7 ? row.text("toc_style") : nil, applyHighlights: v7 ? row.bool("apply_highlights") : nil,
                 includeNotes: v7 ? row.bool("include_notes") : nil, includeWordCloud: v7 ? row.bool("include_word_cloud") : nil,
                 defaultIncludeHeadnote: v7 ? row.bool("default_include_headnote") : nil,
-                summaryPromptId: v7 ? row.optionalUUID("summary_prompt_id") : nil)
+                summaryPromptId: v7 ? row.optionalUUID("summary_prompt_id") : nil,
+                citationStyle: v8 ? row.optionalText("citation_style") : nil, opening: v8 ? row.optionalText("opening") : nil,
+                labelsJSON: v8 ? row.optionalText("labels_json") : nil,
+                defaultIncludeRelatedDocuments: v8 ? row.bool("default_include_related_documents") : nil,
+                documentBreak: v8 ? row.optionalText("document_break") : nil,
+                pageNumbersInWord: v8 ? row.bool("page_numbers_in_word") : nil)
         }
         let prompts = try reader.rows("prompts").map { row in
             SummarizationPromptExport(id: row.uuid("id"), name: row.text("name"), promptText: row.text("prompt_text"),
@@ -90,7 +98,8 @@ public enum StoredResearch {
                 responseFormat: try row.json(ResponseFormat.self, "response_format"), wasChunked: row.bool("was_chunked"),
                 projectId: row.optionalUUID("project_id"), createdAt: row.date("created_at"), lastModified: row.date("last_modified"),
                 authorship: version >= 5 ? row.optionalText("authorship").flatMap(SummaryAuthorship.init(rawValue:)) : nil,
-                isHeadnoteDraft: version >= 7 ? row.bool("is_headnote_draft") : nil)
+                isHeadnoteDraft: version >= 7 ? row.bool("is_headnote_draft") : nil,
+                writerName: version >= 8 ? row.optionalText("writer_name") : nil)
         }
 
         var envelope = ResearchDataEnvelope(
@@ -209,12 +218,22 @@ public enum StoredResearch {
                     researchLoggingEnabled: row.bool("research_logging_enabled"), listOrderJSON: row.text("list_order_json"))
             }
         }
+        if version >= 8 {
+            envelope.collectionTemplates = try reader.rows("collection_templates").map { row in
+                CollectionTemplateExport(id: row.uuid("id"), name: row.text("name"), opening: row.text("opening"),
+                                         bodyDepth: row.text("body_depth"), includeFootnotes: row.bool("include_footnotes"),
+                                         includeSourceNote: row.bool("include_source_note"), includeNotes: row.bool("include_notes"),
+                                         applyHighlights: row.bool("apply_highlights"), includeHeadnotes: row.bool("include_headnotes"),
+                                         createdAt: row.date("created_at"), lastModified: row.date("last_modified"))
+            }
+        }
         return envelope
     }
 
-    /// A collection entry, its fields of version 7 none before it.
+    /// A collection entry, its fields of version 7 none before it, and of version 8 none before that.
     private static func entry(_ row: Row, version: Int) -> CollectionEntryExport {
         let v7 = version >= 7
+        let v8 = version >= 8
         return CollectionEntryExport(
             id: row.uuid("id"), documentId: row.text("document_id"), volumeId: row.text("volume_id"), sortOrder: row.int("sort_order"),
             researchNoteId: row.optionalUUID("research_note_id"), selectedNoteIds: row.uuids("selected_note_ids"),
@@ -235,7 +254,8 @@ public enum StoredResearch {
             selectedHighlightIds: v7 ? row.uuids("selected_highlight_ids") : nil,
             includeRelatedDocuments: v7 ? row.optionalBool("include_related_documents") : nil,
             includeHeadnote: v7 ? row.optionalBool("include_headnote") : nil,
-            headnoteSummaryId: v7 ? row.optionalUUID("headnote_summary_id") : nil)
+            headnoteSummaryId: v7 ? row.optionalUUID("headnote_summary_id") : nil,
+            dateLine: v8 ? row.optionalText("date_line") : nil, headnoteDefault: v8 ? row.optionalBool("headnote_default") : nil)
     }
 
     /// The rows of one table, each by its columns' names.
@@ -358,6 +378,7 @@ public struct ResearchComparison: Sendable, Equatable {
             compared("DocumentTagAssignment", file.tagAssignments, stored.tagAssignments, id: \.id),
             compared("Collection", file.collections.map(withoutEntries), stored.collections.map(withoutEntries), id: \.id),
             compared("CollectionEntry", file.collections.flatMap(\.entries), stored.collections.flatMap(\.entries), id: \.id),
+            compared("CollectionTemplate", file.collectionTemplates, stored.collectionTemplates, id: \.id),
             compared("Project", file.projects, stored.projects, id: \.id),
             compared("ProjectLeadEntry", file.projectLeads, stored.projectLeads, id: \.id),
             compared("SavedSearch", file.savedSearches, stored.savedSearches, id: \.id),

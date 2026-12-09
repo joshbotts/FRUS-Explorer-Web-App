@@ -28,7 +28,8 @@ import Testing
         ["id": .text(id), "name": .text(name), "project_ids": .text("[]"), "include_colophon": .integer(0),
          "include_project_provenance": .integer(0), "include_method_appendix": .integer(0), "default_body_depth": .text("full"),
          "footnote_style": .text("all"), "toc_style": .text("citation"), "apply_highlights": .integer(0), "include_notes": .integer(1),
-         "include_word_cloud": .integer(0), "default_include_headnote": .integer(0), "created_at": stamp, "last_modified": stamp]
+         "include_word_cloud": .integer(0), "default_include_headnote": .integer(0), "default_include_related_documents": .integer(0),
+         "page_numbers_in_word": .integer(0), "created_at": stamp, "last_modified": stamp]
     }
 
     /// An entry's row: a document of frus1961-63v06's, or another kind with no document.

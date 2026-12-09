@@ -17,8 +17,8 @@ import Testing
 @Suite struct ExportRouteTests {
     static let path = "/api/v1/me/export"
 
-    /// The envelope's keys, as the kit's `CodingKeys` spell them, beside which the web adds its one. The kit writes
-    /// `collectionTemplates`, version 8's, at every version, an empty list in the web's until S32b (`FormatAllowance`).
+    /// The envelope's keys, as the kit's `CodingKeys` spell them, beside which the web adds its one: `collectionTemplates`
+    /// among them, version 8's, which the web's file carries since S32b.
     static let envelopeKeys: Set<String> = [
         "formatVersion", "exportedAt", "exportedForProjectName", "exportedForProjectResearchQuestion", "notes", "tags",
         "tagAssignments", "highlights", "collections", "prompts", "projects", "summaries", "readingHistory", "searchHistory",
@@ -66,12 +66,14 @@ import Testing
             #expect(try Self.key(response).formatVersion == 1)
 
             let exported = try MacImport.envelope(of: Data(buffer: response.body))
-            #expect(exported.formatVersion == FormatAllowance.writtenVersion, "the version the web writes until S32b")
+            #expect(exported.formatVersion == ResearchDataEnvelope.currentFormatVersion && exported.formatVersion == 8,
+                    "the kit's version, 8 since S32b")
             #expect(exported.exportedAt == UserDataFixture.now, "when it was made, at the kit's whole seconds")
             #expect(exported.notes == file.notes && exported.highlights == file.highlights && exported.tags == file.tags)
             #expect(exported.tagAssignments == file.tagAssignments && exported.prompts == file.prompts)
             #expect(exported.projects == file.projects && exported.classificationOverrides == file.classificationOverrides)
-            #expect(exported.summaries.isEmpty, "Include AI-Generated Summaries is off unless asked, as the app's switch")
+            #expect(exported.summaries == file.summaries.filter { $0.isHeadnoteDraft == true } && exported.summaries.count == 1,
+                    "Include AI-Generated Summaries is off unless asked, as the app's switch, which leaves a headnote draft in (J45)")
             #expect(try Data(buffer: response.body) == ResearchExport.file(exported, .init(
                 includeGeneratedSummaries: false, includingInstanceWide: true, exportedAt: UserDataFixture.now)),
                     "the kit's encoder: pretty-printed, keys sorted, ISO 8601 dates")
@@ -97,7 +99,7 @@ import Testing
         }
     }
 
-    /// Contents: what an export carries of each of the 23 types, in the store's order, the summaries
+    /// Contents: what an export carries of each of the 24 types, in the store's order, the summaries
     /// as with the switch on, the researcher's own prompts.
     @Test func contentsCountWhatAnExportCarriesOfEachType() async throws {
         let fixture = try await Self.imported()
@@ -110,7 +112,7 @@ import Testing
             let response = try await Browser(client: client).get(Self.path + "/contents")
             #expect(response.status == .ok && response.headers[.cacheControl] == "no-store")
             let contents = try decode(ExportContents.self, response)
-            #expect(contents.formatVersion == 7)
+            #expect(contents.formatVersion == 8)
             #expect(contents.types.map(\.type) == UserStoreSchema.tables.map(\.model))
             let counts = Dictionary(uniqueKeysWithValues: contents.types.map { ($0.type, $0.count) })
             #expect(counts["ResearchNote"] == 1 && counts["DocumentHighlight"] == 1 && counts["UserTag"] == 1)
@@ -133,7 +135,7 @@ import Testing
         let envelope = try MacImport.envelope(of: data)
         #expect(envelope.classificationOverrides.isEmpty && envelope.notes.count == 1 && envelope.summaries.count == 2)
         #expect(try Self.key(data) == WebExportKey(includesGeneratedSummaries: true, includesCorrections: false))
-        #expect(ResearchExport.tables(options).count == 21, "every user table, no instance one")
+        #expect(ResearchExport.tables(options).count == 22, "every user table, no instance one")
     }
 
     /// What the web writes, a formatted note, a highlight linked to it and the reader's own summary,
@@ -210,7 +212,7 @@ import Testing
             let browser = Browser(client: client, base: "/frus-explorer")
             let response = try await browser.get(Self.path)
             #expect(try response.status == .ok && MacImport.envelope(of: Data(buffer: response.body)).notes.isEmpty)
-            #expect(try decode(ExportContents.self, try await browser.get(Self.path + "/contents")).types.count == 23)
+            #expect(try decode(ExportContents.self, try await browser.get(Self.path + "/contents")).types.count == 24)
         }
     }
 }

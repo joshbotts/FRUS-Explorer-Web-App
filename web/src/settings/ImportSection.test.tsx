@@ -11,7 +11,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const version7: ResearchType[] = [
+/** The types a version-6 file cannot carry: the eight version 7 added, and version 8's templates. */
+const later: ResearchType[] = [
   'ProjectLeadEntry',
   'SavedSearch',
   'WorkingCorpus',
@@ -20,13 +21,14 @@ const version7: ResearchType[] = [
   'SyncedPreferences',
   'PersonClusterOverride',
   'DocumentClassificationOverride',
+  'CollectionTemplate',
 ];
 
-/** A version-6 report: its types counted, the eight 7 added not carried. */
+/** A version-6 report: its types counted, the nine of 7 and 8 not carried. */
 function report(changes: Partial<Record<ResearchType, Partial<ImportTypeCount>>> = {}, fields: Partial<ResearchImportReport> = {}): ResearchImportReport {
   const types = reportOrder.map((type) => ({
     type,
-    carried: !version7.includes(type),
+    carried: !later.includes(type),
     inFile: 0,
     added: 0,
     replaced: 0,
@@ -132,7 +134,7 @@ describe('Settings ▸ Data’s import', () => {
         .map((item) => item.textContent),
     ).toEqual([
       'Replaced: you had an older copy here. Kept: you had a copy as new or newer.',
-      'A version-6 export carries no Saved Searches, Working Corpora, Volume Scopes, Classification Corrections, Person Corrections, Reviewed Changes, Suggested Next Leads, and Synced Settings.',
+      'A version-6 export carries no Saved Searches, Working Corpora, Volume Scopes, Classification Corrections, Person Corrections, Reviewed Changes, Suggested Next Leads, Synced Settings, and Collection Templates.',
       '6 of the research notes came twice in the file: each is kept once, the newer copy.',
       '3 summaries are collections’ headnote drafts, which no list of a document’s summaries shows.',
       '35 collection entries have no document. A version-6 export does not say what they were, section headings, note blocks or apparatus blocks, so they are kept as entries this server does not show.',
@@ -183,7 +185,7 @@ describe('Settings ▸ Data’s import', () => {
       '/api/v1/me': me,
       '/api/v1/me/export/contents': exportContents(),
       '/api/v1/me/notes': { total: 0, items: [] },
-      'POST /api/v1/me/import': new ProblemAnswer(400, 'UNSUPPORTED_FORMAT_VERSION', 'This export is format version 8, and this server reads versions 1 to 7.'),
+      'POST /api/v1/me/import': new ProblemAnswer(400, 'UNSUPPORTED_FORMAT_VERSION', 'This export is format version 9, and this server reads versions 1 to 8. Update the server, then import it again.'),
     });
     const user = userEvent.setup();
     renderAt('/settings/data');
@@ -191,7 +193,7 @@ describe('Settings ▸ Data’s import', () => {
     await user.upload(within(section).getByLabelText('Export file'), file());
     await user.click(within(section).getByRole('button', { name: 'Import' }));
     expect((await within(section).findByRole('alert')).textContent).toBe(
-      'frus-research-export.json could not be imported. Nothing of it was kept. This export is format version 8, and this server reads versions 1 to 7.',
+      'frus-research-export.json could not be imported. Nothing of it was kept. This export is format version 9, and this server reads versions 1 to 8. Update the server, then import it again.',
     );
     expect(within(section).getByRole('button', { name: 'Import' }).hasAttribute('disabled')).toBe(false);
     expect(within(section).queryByRole('table')).toBeNull();

@@ -844,6 +844,7 @@ export type ResearchType =
   | 'DocumentTagAssignment'
   | 'Collection'
   | 'CollectionEntry'
+  | 'CollectionTemplate'
   | 'Project'
   | 'ProjectLeadEntry'
   | 'SavedSearch'

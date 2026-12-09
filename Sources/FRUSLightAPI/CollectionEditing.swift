@@ -32,20 +32,51 @@ enum CollectionEditing {
         }
     }
 
-    /// `CollectionEntryOrdering.nextSortOrder(in:outline:)`: one past the highest position any entry
-    /// holds, or 0 when there is none. Never a count.
-    static func nextSortOrder(_ entries: [CollectionEntryExport]) -> Int {
-        (entries.map(\.sortOrder).max() ?? -1) + 1
+    /// `CollectionDocumentDiscovery.bulkDocumentLimit`: the most documents one add takes.
+    static let bulkDocumentLimit = 1_000
+
+    /// `CollectionEntryOrdering.backMatterRoom`: the positions an append moves the back matter past what it adds,
+    /// when it has to move it (FRUS-Explorer#1995, #2029), the bulk add's limit.
+    static let backMatterRoom = bulkDocumentLimit
+
+    /// `CollectionEntryOrdering.backMatter(of:)`: the places in `ordered`, a collection's entries in model order, of
+    /// the entries an append goes ahead of, its back matter: the apparatus blocks after its last entry of any other
+    /// kind, or in a collection of nothing but blocks, those after the ones that open it as front matter. None where
+    /// the collection ends in another kind of entry.
+    static func backMatter(of ordered: [CollectionEntryExport]) -> Range<Int> {
+        if let last = ordered.lastIndex(where: { $0.entryKind != .generated }) {
+            return (last + 1)..<ordered.endIndex
+        }
+        let leads = ordered.prefix { entry in
+            CollectionGeneratedBlockType(rawValue: entry.generatedBlockType ?? "")?.defaultPosition == .frontMatter
+        }
+        return leads.endIndex..<ordered.endIndex
     }
 
-    /// The first of `count` positions after the last entry, `nextSortOrder`'s. The web's own where the
-    /// highest position leaves no room for them, as an import of an edited file can: the entries are
-    /// renumbered in their order first, where the app's arithmetic would trap, and with it a server
-    /// every user shares.
-    static func appendOrder(making count: Int, in collection: inout CollectionExport) -> Int {
+    /// `CollectionEntryOrdering.nextSortOrder(in:outline:count:)` over the collection's entries, in model order: the
+    /// position the first of `count` appended entries takes, the others following it, one past the highest held
+    /// ahead of the back matter, or 0 when there is none, never a count; and the back matter moved up, in its order,
+    /// to `backMatterRoom` positions past them where its first position is not past them. The web's own where the
+    /// positions leave no room for them, as an import of an edited file can: the entries are renumbered in their
+    /// order first, where the app's arithmetic would trap, and with it a server every user shares.
+    static func nextSortOrder(making count: Int, in collection: inout CollectionExport) -> Int {
         let highest = collection.entries.map(\.sortOrder).max() ?? -1
-        if highest >= Int.max - count { renumber(&collection.entries) }
-        return nextSortOrder(collection.entries)
+        if highest > Int.max - (count + backMatterRoom + collection.entries.count + 1) { renumber(&collection.entries) }
+        let back = backMatter(of: collection.entries)
+        let next = (collection.entries[..<back.lowerBound].map(\.sortOrder).max() ?? -1) + 1
+        if let first = back.first, collection.entries[first].sortOrder < next + count {
+            for (offset, index) in back.enumerated() {
+                collection.entries[index].sortOrder = next + count + backMatterRoom + offset
+            }
+        }
+        return next
+    }
+
+    /// `CollectionEntryOrdering.insertAppended(_:into:)`: `entry`, just appended, put where the collection holds it,
+    /// before the first entry that sits after it, which is the back matter when the collection has any, else at the
+    /// end.
+    static func insertAppended(_ entry: CollectionEntryExport, into collection: inout CollectionExport) {
+        collection.entries.insert(entry, at: collection.entries.firstIndex { $0.sortOrder > entry.sortOrder } ?? collection.entries.endIndex)
     }
 
     /// `CollectionEntryOrdering.renumber(_:in:)` over the whole outline, which holds every entry the
@@ -192,18 +223,18 @@ enum CollectionEditing {
     }
 
     /// `CollectionEntryOrdering.appendBlock(kind:to:outline:modelContext:)` and the editor's
-    /// `addStructuralEntry(kind:)`: an empty section heading or note block at the end, its text "", then
-    /// the outline renumbered. Nothing for a smart collection, which takes neither, and nothing is
-    /// renumbered for it.
+    /// `addStructuralEntry(kind:)`: an empty section heading or note block at `nextSortOrder`, ahead of any back
+    /// matter (FRUS-Explorer#2029), its text "", then the outline renumbered. Nothing for a smart collection, which
+    /// takes neither, and nothing is renumbered for it.
     @discardableResult
     static func appendBlock(_ kind: CollectionEntryKind, to collection: inout CollectionExport, at time: Date) -> CollectionEntryExport? {
         guard takesHandAddedEntries(collection) else { return nil }
-        var entry = newEntry(documentId: "", volumeId: "", sortOrder: appendOrder(making: 1, in: &collection), at: time)
+        var entry = newEntry(documentId: "", volumeId: "", sortOrder: nextSortOrder(making: 1, in: &collection), at: time)
         entry.kind = kind.rawValue
         entry.text = ""
-        collection.entries.append(entry)
+        insertAppended(entry, into: &collection)
         renumber(&collection.entries)
-        return collection.entries.last
+        return collection.entries.first { $0.id == entry.id }
     }
 
     /// The editor's `addGeneratedEntry(type:)`: an apparatus block, which a smart collection takes too,
@@ -224,16 +255,16 @@ enum CollectionEditing {
     }
 
     /// `CollectionDocumentDiscovery.appendEntries(_:collection:sortedEntries:modelContext:)`, Add
-    /// Documents' add: each document at the end in the order given, the first at `nextSortOrder` and
-    /// each after it one more, a document the collection holds added again (decision A4). Nothing for a
-    /// smart collection: whether it took them.
+    /// Documents' add: each document in the order given ahead of any back matter (FRUS-Explorer#2029), the first at
+    /// `nextSortOrder` and each after it one more, a document the collection holds added again (decision A4).
+    /// Nothing for a smart collection: whether it took them.
     @discardableResult
     static func appendEntries(_ documents: [DocumentKey], to collection: inout CollectionExport, at time: Date) -> Bool {
         guard takesHandAddedEntries(collection) else { return false }
-        var next = appendOrder(making: documents.count, in: &collection)
+        var next = nextSortOrder(making: documents.count, in: &collection)
         for document in documents {
-            collection.entries.append(newEntry(documentId: document.documentId, volumeId: document.volumeId,
-                                               sortOrder: next, at: time))
+            insertAppended(newEntry(documentId: document.documentId, volumeId: document.volumeId, sortOrder: next, at: time),
+                           into: &collection)
             next += 1
         }
         return true
@@ -241,14 +272,15 @@ enum CollectionEditing {
 
     /// The Add to Collection picker's add of one document (`CollectionPickerSheet.addDocument(to:)`):
     /// nothing when a `.document` entry holds it already, an excerpt of it not counting, else
-    /// `CollectionDocumentDiscovery.appendToCollection` at `nextSortOrder`, renumbering nothing.
-    /// Whether it added it.
+    /// `CollectionDocumentDiscovery.appendToCollection` at `nextSortOrder`, ahead of any back matter, renumbering
+    /// nothing else. Whether it added it.
     static func appendToCollection(_ document: DocumentKey, to collection: inout CollectionExport, at time: Date) -> Bool {
         guard !collection.entries.contains(where: {
             $0.entryKind == .document && $0.documentId == document.documentId && $0.volumeId == document.volumeId
         }) else { return false }
-        let order = appendOrder(making: 1, in: &collection)
-        collection.entries.append(newEntry(documentId: document.documentId, volumeId: document.volumeId, sortOrder: order, at: time))
+        let order = nextSortOrder(making: 1, in: &collection)
+        insertAppended(newEntry(documentId: document.documentId, volumeId: document.volumeId, sortOrder: order, at: time),
+                       into: &collection)
         return true
     }
 
@@ -288,14 +320,15 @@ enum CollectionEditing {
         return entry
     }
 
-    /// `CollectionExcerpts.append(_:to:sortedEntries:modelContext:)`: each capture an excerpt at the end,
-    /// in order, from `nextSortOrder`; nothing for a smart collection. Whether it took them.
+    /// `CollectionExcerpts.append(_:to:sortedEntries:modelContext:)`: each capture an excerpt ahead of any back
+    /// matter (FRUS-Explorer#2029), in order, from `nextSortOrder`; nothing for a smart collection. Whether it took
+    /// them.
     @discardableResult
     static func appendExcerpts(_ captures: [ExcerptCapture], to collection: inout CollectionExport, at time: Date) -> Bool {
         guard takesHandAddedEntries(collection) else { return false }
-        var next = appendOrder(making: captures.count, in: &collection)
+        var next = nextSortOrder(making: captures.count, in: &collection)
         for capture in captures {
-            collection.entries.append(makeEntry(from: capture, sortOrder: next, at: time))
+            insertAppended(makeEntry(from: capture, sortOrder: next, at: time), into: &collection)
             next += 1
         }
         return true
@@ -465,10 +498,10 @@ enum CollectionEditing {
     }
 
     /// 1.0's `CollectionPreset.applyFields(to:)`, the sheet's one choice, read over L44's two steps (FRUS-Explorer#2058,
-    /// PLAN's S32a): step 1's settings (`documents`) but the opening, which this server stores from S32b and 1.0's
-    /// template never wrote, and the two fields of step 2's (`suggestedApparatus`) that 1.0's template wrote, the
-    /// contents list's style and the word cloud. The eight are the ones 1.0's recipe set, with the values it set; S33a
-    /// takes step 1, and S33b step 2.
+    /// PLAN's S32a): step 1's settings (`documents`) but the opening, which this server stores since S32b's migration
+    /// 10 and 1.0's template never wrote, and the two fields of step 2's (`suggestedApparatus`) that 1.0's template
+    /// wrote, the contents list's style and the word cloud. The eight are the ones 1.0's recipe set, with the values it
+    /// set; S33a takes step 1, the opening with it, and S33b step 2.
     static func applyFields(_ preset: CollectionPreset, to collection: inout CollectionExport) {
         let documents = preset.documents
         let apparatus = preset.suggestedApparatus
@@ -535,11 +568,11 @@ enum CollectionEditing {
 
     // MARK: - Duplicate (`Collection.duplicate(in:)`)
 
-    /// `Collection.duplicate(in:)`: "%@ copy" of the name, or of "Untitled Collection" for none; the
-    /// description, the projects, the front matter, the colophon, the smart link and the composition
-    /// copied, but not the two export stamps the app's copy leaves at their defaults; and a copy of every
-    /// entry in order, each field as it was, under new ids, each entry's own headnote draft copied for
-    /// it (`GeneratedSummary.duplicateHeadnoteDraft(from:to:in:)`), a document's own summary it chose
+    /// `Collection.duplicate(in:)`: "%@ copy" of the name, or of "Untitled Collection" for none; every setting
+    /// copied since FRUS-Explorer#2029, the description, the projects, the front matter, the colophon and the two
+    /// export stamps, the smart link, the composition, the collection's own facts and the page's two choices; and a
+    /// copy of every entry in order, each field as it was, under new ids, each entry's own headnote draft copied for
+    /// it with its writer (`GeneratedSummary.duplicateHeadnoteDraft(from:to:in:)`), a document's own summary it chose
     /// left shared. A draft the store holds but the server cannot read, among `unreadable`, the copy
     /// leaves out, the web's own: shared, a delete of either entry would take the other's.
     static func duplicate(_ source: CollectionExport, drafts: [UUID: GeneratedSummaryExport], unreadable: Set<UUID> = [],
@@ -552,12 +585,15 @@ enum CollectionEditing {
             createdAt: time, lastModified: time,
             subtitle: source.subtitle, authorLine: source.authorLine,
             introductionText: source.introductionText, introductionRichText: source.introductionRichText,
-            includeColophon: source.includeColophon, includeProjectProvenance: false, includeMethodAppendix: false,
+            includeColophon: source.includeColophon, includeProjectProvenance: source.includeProjectProvenance,
+            includeMethodAppendix: source.includeMethodAppendix,
             defaultBodyDepth: source.defaultBodyDepth, footnoteStyle: source.footnoteStyle,
             includeFootnotes: source.includeFootnotes, includeSourceNote: source.includeSourceNote,
             tocStyle: source.tocStyle, applyHighlights: source.applyHighlights, includeNotes: source.includeNotes,
             includeWordCloud: source.includeWordCloud, defaultIncludeHeadnote: source.defaultIncludeHeadnote,
-            summaryPromptId: source.summaryPromptId)
+            summaryPromptId: source.summaryPromptId, citationStyle: source.citationStyle, opening: source.opening,
+            labelsJSON: source.labelsJSON, defaultIncludeRelatedDocuments: source.defaultIncludeRelatedDocuments,
+            documentBreak: source.documentBreak, pageNumbersInWord: source.pageNumbersInWord)
         var copiedDrafts: [GeneratedSummaryExport] = []
         for entry in modelOrder(source.entries) {
             var e = entry

@@ -87,7 +87,7 @@ SPEC gives the detail of each.
 - **Import mode's first comparison with its TEI folder** parses again every volume indexed before index version 75: about 4 to 5 minutes for the full corpus ([FRUS-Explorer#1909](https://github.com/joshbotts/FRUS-Explorer/issues/1909)).
 - **A Standalone server seeded from an export** keeps a volume it holds no file for at the version it was indexed at, until that volume is downloaded again.
 - **An Import server on `edge`** refuses every shipped build's export until a build at index version 78 ships: FRUS Explorer 1.0 (1861) indexes at 75, and TestFlight's 1.1 (1864) at 77. An install that serves an export from 1.0 (1861) stays on `:1.0-1861` ([`docs/INSTALL.md`](docs/INSTALL.md#upgrading)).
-- **The JSON export is format 7,** FRUS Explorer 1.0's, and a file in format 8, which FRUS Explorer 1.1 writes, is refused until phase 5's S32b.
+- **The JSON export is format 8,** FRUS Explorer 1.1's, which the App Store's 1.0 (1861) refuses: research goes back to the app through TestFlight's 1.1 (1864) until 1.1 ships. A collection's 1.1 settings and saved templates come and go with the file, and the web's editor sets them from phase 5's S33a.
 - **The `:1.0-1776` tag** names a build from 23 October, before the research layer. Follow `:1.0-1861` or `edge` instead.
 - **Later phases:**
   - an analytics figure as PDF;
@@ -97,7 +97,7 @@ SPEC gives the detail of each.
 ## Next
 
 1. **Phase 5, the app's 1.1 and hardening** ([`docs/PLAN.md`](docs/PLAN.md), Phase 5):
-   - the pin is at the app's index version 78 since S32a, and moves again at `1.1-release`; the JSON export's format 8 is next (S32b);
+   - the pin is at the app's index version 78 since S32a, and moves again at `1.1-release`; the JSON export is at format 8 since S32b;
    - 1.1's Collections, working corpora, the map's own sets, Series Maps, page links and Zotero sends, with the names lenses;
    - remote backup, the upgrade drill, an accessibility audit and a 20-user load test, with checks 11 and 12 as its exit.
 2. **Check 8 and check 7 on the full corpus again,** at index 78: the app's fixes to [FRUS-Explorer#1974](https://github.com/joshbotts/FRUS-Explorer/issues/1974) to [#1977](https://github.com/joshbotts/FRUS-Explorer/issues/1977), which the web took at S32a's pin move, ask for it ([`docs/COORDINATION.md`](docs/COORDINATION.md) §5).

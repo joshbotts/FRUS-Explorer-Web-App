@@ -4,7 +4,7 @@
 /// starting at 1. Never edit one that has shipped: add another, and with it any change to
 /// `UserStoreSchema`.
 public enum UserStoreMigrations {
-    public static let all: [String] = [one, two, three, four, five, six, seven, eight, nine]
+    public static let all: [String] = [one, two, three, four, five, six, seven, eight, nine, ten]
 
     /// S2: the single user, and corrections as override rows.
     static let one = """
@@ -566,6 +566,168 @@ public enum UserStoreMigrations {
             provenance_digest TEXT,
             recorded_at TEXT NOT NULL,
             PRIMARY KEY (user_id, anchor, neighbour)
+        );
+        """
+
+    /// S32b's: format 8's, FRUS Explorer 1.1's (FRUS-Explorer#2053, #2092). Nine stored properties, each where its
+    /// model declares it, as `UserStoreSchema` keeps every column: a collection's citation style, opening, wording
+    /// (`labels_json`), related documents by default, document break and page numbers in Word (L43, L48); an entry's
+    /// date line and a heading's headnote default; a headnote draft's writer. SQLite adds a column only at a table's
+    /// end, and one that is `NOT NULL` only with a default, which no column of the schema has, so the three tables are
+    /// made again beside the old and take their names, as SQLite's own procedure for other schema changes makes them,
+    /// with their rows copied in their order and each `rowid` kept. A row the store held takes what the app's model
+    /// gives a record from before the property: false for the two `Bool`s, none for the rest. And the 24th model
+    /// type's table, `collection_templates`, the templates a reader saves with Save as Template… (L47).
+    static let ten = """
+        CREATE TABLE collections_10 (
+            user_id TEXT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            id TEXT NOT NULL,
+            name TEXT NOT NULL,
+            note TEXT,
+            subtitle TEXT,
+            author_line TEXT,
+            introduction_text TEXT,
+            introduction_rich_text BLOB,
+            include_colophon INTEGER NOT NULL,
+            include_project_provenance INTEGER NOT NULL,
+            include_method_appendix INTEGER NOT NULL,
+            project_ids TEXT NOT NULL,
+            saved_search_id TEXT,
+            default_body_depth TEXT NOT NULL,
+            footnote_style TEXT NOT NULL,
+            include_footnotes INTEGER,
+            include_source_note INTEGER,
+            toc_style TEXT NOT NULL,
+            apply_highlights INTEGER NOT NULL,
+            include_notes INTEGER NOT NULL,
+            include_word_cloud INTEGER NOT NULL,
+            default_include_headnote INTEGER NOT NULL,
+            summary_prompt_id TEXT,
+            citation_style TEXT,
+            opening TEXT,
+            labels_json TEXT,
+            default_include_related_documents INTEGER NOT NULL,
+            document_break TEXT,
+            page_numbers_in_word INTEGER NOT NULL,
+            created_at TEXT,
+            last_modified TEXT,
+            PRIMARY KEY (user_id, id)
+        );
+        INSERT INTO collections_10 (
+            rowid, user_id, id, name, note, subtitle, author_line, introduction_text, introduction_rich_text,
+            include_colophon, include_project_provenance, include_method_appendix, project_ids,
+            saved_search_id, default_body_depth, footnote_style, include_footnotes, include_source_note,
+            toc_style, apply_highlights, include_notes, include_word_cloud, default_include_headnote,
+            summary_prompt_id, citation_style, opening, labels_json, default_include_related_documents,
+            document_break, page_numbers_in_word, created_at, last_modified
+        )
+        SELECT
+            rowid, user_id, id, name, note, subtitle, author_line, introduction_text, introduction_rich_text,
+            include_colophon, include_project_provenance, include_method_appendix, project_ids,
+            saved_search_id, default_body_depth, footnote_style, include_footnotes, include_source_note,
+            toc_style, apply_highlights, include_notes, include_word_cloud, default_include_headnote,
+            summary_prompt_id, NULL, NULL, NULL, 0, NULL, 0, created_at, last_modified
+        FROM collections;
+        DROP TABLE collections;
+        ALTER TABLE collections_10 RENAME TO collections;
+        CREATE TABLE collection_entries_10 (
+            user_id TEXT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            id TEXT NOT NULL,
+            collection_id TEXT NOT NULL,
+            document_id TEXT NOT NULL,
+            volume_id TEXT NOT NULL,
+            title_override TEXT,
+            date_line TEXT,
+            sort_order INTEGER NOT NULL,
+            level INTEGER NOT NULL,
+            research_note_id TEXT,
+            selected_note_ids TEXT NOT NULL,
+            body_depth_override TEXT,
+            apply_highlights_override INTEGER,
+            include_notes_override INTEGER,
+            include_source_note_override INTEGER,
+            include_footnotes_override INTEGER,
+            summary_prompt_id_override TEXT,
+            selected_highlight_ids TEXT NOT NULL,
+            include_related_documents INTEGER,
+            include_headnote INTEGER,
+            headnote_summary_id TEXT,
+            headnote_default INTEGER,
+            excerpt_start INTEGER,
+            excerpt_end INTEGER,
+            excerpt_rendering_version TEXT,
+            excerpt_color_tag TEXT,
+            kind TEXT NOT NULL,
+            generated_block_type TEXT,
+            text TEXT,
+            rich_text BLOB,
+            created_at TEXT,
+            last_modified TEXT,
+            PRIMARY KEY (user_id, id)
+        );
+        INSERT INTO collection_entries_10 (
+            rowid, user_id, id, collection_id, document_id, volume_id, title_override, date_line, sort_order,
+            level, research_note_id, selected_note_ids, body_depth_override, apply_highlights_override,
+            include_notes_override, include_source_note_override, include_footnotes_override,
+            summary_prompt_id_override, selected_highlight_ids, include_related_documents, include_headnote,
+            headnote_summary_id, headnote_default, excerpt_start, excerpt_end, excerpt_rendering_version,
+            excerpt_color_tag, kind, generated_block_type, text, rich_text, created_at, last_modified
+        )
+        SELECT
+            rowid, user_id, id, collection_id, document_id, volume_id, title_override, NULL, sort_order, level,
+            research_note_id, selected_note_ids, body_depth_override, apply_highlights_override,
+            include_notes_override, include_source_note_override, include_footnotes_override,
+            summary_prompt_id_override, selected_highlight_ids, include_related_documents, include_headnote,
+            headnote_summary_id, NULL, excerpt_start, excerpt_end, excerpt_rendering_version,
+            excerpt_color_tag, kind, generated_block_type, text, rich_text, created_at, last_modified
+        FROM collection_entries;
+        DROP TABLE collection_entries;
+        ALTER TABLE collection_entries_10 RENAME TO collection_entries;
+        CREATE INDEX collection_entries_by_collection ON collection_entries (user_id, collection_id, sort_order);
+        CREATE TABLE summaries_10 (
+            user_id TEXT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            id TEXT NOT NULL,
+            document_id TEXT NOT NULL,
+            volume_id TEXT NOT NULL,
+            prompt_id TEXT NOT NULL,
+            response_text TEXT NOT NULL,
+            response_format TEXT NOT NULL,
+            was_chunked INTEGER NOT NULL,
+            authorship TEXT,
+            is_headnote_draft INTEGER NOT NULL,
+            writer_name TEXT,
+            source_content_hash TEXT,
+            project_id TEXT,
+            created_at TEXT,
+            last_modified TEXT,
+            PRIMARY KEY (user_id, id)
+        );
+        INSERT INTO summaries_10 (
+            rowid, user_id, id, document_id, volume_id, prompt_id, response_text, response_format, was_chunked,
+            authorship, is_headnote_draft, writer_name, source_content_hash, project_id, created_at,
+            last_modified
+        )
+        SELECT
+            rowid, user_id, id, document_id, volume_id, prompt_id, response_text, response_format, was_chunked,
+            authorship, is_headnote_draft, NULL, source_content_hash, project_id, created_at, last_modified
+        FROM summaries;
+        DROP TABLE summaries;
+        ALTER TABLE summaries_10 RENAME TO summaries;
+        CREATE INDEX summaries_by_document ON summaries (user_id, volume_id, document_id);
+        CREATE TABLE collection_templates (
+            user_id TEXT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            id TEXT NOT NULL,
+            name TEXT NOT NULL,
+            opening TEXT NOT NULL,
+            body_depth TEXT NOT NULL,
+            include_footnotes INTEGER NOT NULL,
+            include_source_note INTEGER NOT NULL,
+            include_notes INTEGER NOT NULL,
+            apply_highlights INTEGER NOT NULL,
+            include_headnotes INTEGER NOT NULL,
+            created_at TEXT,
+            last_modified TEXT,
+            PRIMARY KEY (user_id, id)
         );
         """
 }

@@ -1,7 +1,7 @@
 // Envelopes the kit writes, for the import's tests (PLAN's S16c): every model type, made with the kit's
-// own records and written by its encoder, at format version 7 and at 6, which a Mac at build 50
-// writes; and the browser suite's, fixtures/import/research-export.json, whose highlights are placed
-// over the fixture TEI's own text, so the reader draws them where the Mac would.
+// own records and written by its encoder, at format version 8, FRUS Explorer 1.1's, since S32b, at 7,
+// and at 6, which a Mac at build 50 writes; and the browser suite's, fixtures/import/research-export.json,
+// whose highlights are placed over the fixture TEI's own text, so the reader draws them where the Mac would.
 
 import FRUSCoreKit
 import FRUSRichText
@@ -40,13 +40,16 @@ public enum ImportFixtures {
         return try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
     }
 
-    /// Several records of every type a file of `formatVersion`, 6 or 7, carries, and in each the
+    /// Several records of every type a file of `formatVersion`, 6, 7 or 8, carries, and in each the
     /// cases an import must keep: dangling ids, RTF the codec reads and RTF it keeps, a version-6
     /// entry with no document, a smart collection whose saved search the file holds and one whose it
     /// does not, a headnote draft, each authorship, a structured prompt, two sets of synced
-    /// settings, and both corrections.
+    /// settings, and both corrections; and at 8, a collection's own facts and the page's two choices, a
+    /// document's date line, a section's headnote default, a draft's writer and two saved templates, one
+    /// with no dates.
     public static func everyType(formatVersion version: Int) -> ResearchDataEnvelope {
         let v7 = version >= 7
+        let v8 = version >= 8
         let formatted = RTFWriter.write([RichTextRun(text: "A "), RichTextRun(text: "bold", bold: true),
                                          RichTextRun(text: " note.")])
         // RTF whose text is not the note's, as another device's edit can leave one: kept as it came.
@@ -129,6 +132,10 @@ public enum ImportFixtures {
                 CollectionEntryExport(id: id(55), documentId: "", volumeId: "", sortOrder: 4, selectedNoteIds: [],
                                       kind: "generated", level: 1, generatedBlockType: "bibliography", selectedHighlightIds: []),
             ]
+            if v8 {
+                entries[0].dateLine = "Washington, March 11, 1961"
+                entries[1].headnoteDefault = true
+            }
         } else {
             // What version 6 writes for a heading, a prose block or an apparatus block: no document.
             entries.append(CollectionEntryExport(id: id(52), documentId: "", volumeId: "", sortOrder: 1, selectedNoteIds: [],
@@ -175,6 +182,16 @@ public enum ImportFixtures {
                 collections[index].defaultIncludeHeadnote = false
             }
         }
+        if v8 {
+            collections[0].citationStyle = "turabian"
+            collections[0].opening = "volumeHeading"
+            collections[0].labelsJSON = #"{"contents":"Documents","researchNote":"Commentary"}"#
+            collections[0].documentBreak = "runOn"
+            for index in collections.indices {
+                collections[index].defaultIncludeRelatedDocuments = index == 0
+                collections[index].pageNumbersInWord = index == 0
+            }
+        }
         let prompts = [
             SummarizationPromptExport(id: id(80), name: "Cold War brief", promptText: "Summarize {{DOCUMENT}} for a briefing.",
                                       responseFormat: .general, createdAt: date("2026-01-05T00:00:00Z"),
@@ -211,7 +228,7 @@ public enum ImportFixtures {
                                    responseText: "A headnote, private to the collection.", responseFormat: .general,
                                    wasChunked: false, createdAt: date("2026-05-05T00:00:00Z"),
                                    lastModified: date("2026-05-05T00:00:00Z"), authorship: .userWritten,
-                                   isHeadnoteDraft: v7 ? true : nil),
+                                   isHeadnoteDraft: v7 ? true : nil, writerName: v8 ? "A. Researcher" : nil),
         ]
         let reading = [
             ReadingHistoryEntryExport(id: id(100), documentId: "d3", volumeId: "frus1961-63v06", displayTitle: "3. Memorandum",
@@ -305,6 +322,16 @@ public enum ImportFixtures {
         envelope.syncedPreferences = [
             preferences(createdAt: "2026-01-01T00:00:00Z", style: "chicago"),
             preferences(createdAt: "2026-02-01T00:00:00Z", style: "turabian"),
+        ]
+        guard v8 else { return envelope }
+        envelope.collectionTemplates = [
+            CollectionTemplateExport(id: id(190), name: "Seminar packet", opening: "volumeHeading", bodyDepth: "summaryOnly",
+                                     includeFootnotes: false, includeSourceNote: true, includeNotes: true, applyHighlights: true,
+                                     includeHeadnotes: true, createdAt: date("2026-06-17T00:00:00Z"),
+                                     lastModified: date("2026-06-18T00:00:00Z")),
+            // Saved on a device whose store wrote no dates, which an import keeps as none.
+            CollectionTemplateExport(id: id(191), name: "Plain", opening: "volumeHeading", bodyDepth: "full", includeFootnotes: true,
+                                     includeSourceNote: false, includeNotes: true, applyHighlights: false, includeHeadnotes: false),
         ]
         return envelope
     }

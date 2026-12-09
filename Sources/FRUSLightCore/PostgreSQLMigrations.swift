@@ -9,11 +9,11 @@
 /// A value is kept as app.db keeps it, so that one SQL text serves both stores: a text, a UUID, a date
 /// or JSON as `TEXT` with the "C" collation, which orders and compares bytes as SQLite does; an
 /// integer or a `Bool` as `BIGINT`, a `Bool` as 0 or 1; a real as `DOUBLE PRECISION`; bytes as
-/// `BYTEA`. Each of the 23 tables carries `rowid`, the number SQLite gives a row, which the export
+/// `BYTEA`. Each of the 24 tables carries `rowid`, the number SQLite gives a row, which the export
 /// reads as the order the store took its rows in. `user_search` is not here: search reads FTS5, in
 /// the store's local SQLite copy (`PostgreSQLUserStore`).
 enum PostgreSQLMigrations {
-    static let all: [[String]] = [one, two, three, four, five, six, seven, eight, nine]
+    static let all: [[String]] = [one, two, three, four, five, six, seven, eight, nine, ten]
 
     /// S2's: the single user, and corrections as override rows.
     static let one = [
@@ -609,4 +609,213 @@ enum PostgreSQLMigrations {
         )
         """,
     ]
+
+    /// S32b's: app.db's ten, format 8's nine columns, each where its model declares it, and the 24th model type's
+    /// table, `collection_templates`. PostgreSQL too adds a column only at a table's end, so the three tables are made
+    /// again as app.db's are, their rows copied with their `rowid`, which the identity then goes on from, and each new
+    /// table's key, foreign key and sequence take the names the old one's had, as do its NOT NULL constraints, which
+    /// PostgreSQL names from 18 on (`renamingConstraints(of:)`).
+    static let ten = [
+        """
+        CREATE TABLE collections_10 (
+            rowid BIGINT GENERATED ALWAYS AS IDENTITY,
+            user_id TEXT COLLATE "C" NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            id TEXT COLLATE "C" NOT NULL,
+            name TEXT COLLATE "C" NOT NULL,
+            note TEXT COLLATE "C",
+            subtitle TEXT COLLATE "C",
+            author_line TEXT COLLATE "C",
+            introduction_text TEXT COLLATE "C",
+            introduction_rich_text BYTEA,
+            include_colophon BIGINT NOT NULL,
+            include_project_provenance BIGINT NOT NULL,
+            include_method_appendix BIGINT NOT NULL,
+            project_ids TEXT COLLATE "C" NOT NULL,
+            saved_search_id TEXT COLLATE "C",
+            default_body_depth TEXT COLLATE "C" NOT NULL,
+            footnote_style TEXT COLLATE "C" NOT NULL,
+            include_footnotes BIGINT,
+            include_source_note BIGINT,
+            toc_style TEXT COLLATE "C" NOT NULL,
+            apply_highlights BIGINT NOT NULL,
+            include_notes BIGINT NOT NULL,
+            include_word_cloud BIGINT NOT NULL,
+            default_include_headnote BIGINT NOT NULL,
+            summary_prompt_id TEXT COLLATE "C",
+            citation_style TEXT COLLATE "C",
+            opening TEXT COLLATE "C",
+            labels_json TEXT COLLATE "C",
+            default_include_related_documents BIGINT NOT NULL,
+            document_break TEXT COLLATE "C",
+            page_numbers_in_word BIGINT NOT NULL,
+            created_at TEXT COLLATE "C",
+            last_modified TEXT COLLATE "C",
+            PRIMARY KEY (user_id, id)
+        )
+        """,
+        """
+        INSERT INTO collections_10 (
+            rowid, user_id, id, name, note, subtitle, author_line, introduction_text, introduction_rich_text,
+            include_colophon, include_project_provenance, include_method_appendix, project_ids,
+            saved_search_id, default_body_depth, footnote_style, include_footnotes, include_source_note,
+            toc_style, apply_highlights, include_notes, include_word_cloud, default_include_headnote,
+            summary_prompt_id, citation_style, opening, labels_json, default_include_related_documents,
+            document_break, page_numbers_in_word, created_at, last_modified
+        ) OVERRIDING SYSTEM VALUE
+        SELECT
+            rowid, user_id, id, name, note, subtitle, author_line, introduction_text, introduction_rich_text,
+            include_colophon, include_project_provenance, include_method_appendix, project_ids,
+            saved_search_id, default_body_depth, footnote_style, include_footnotes, include_source_note,
+            toc_style, apply_highlights, include_notes, include_word_cloud, default_include_headnote,
+            summary_prompt_id, NULL, NULL, NULL, 0, NULL, 0, created_at, last_modified
+        FROM collections
+        """,
+        "DROP TABLE collections",
+        "ALTER TABLE collections_10 RENAME TO collections",
+        "ALTER INDEX collections_10_pkey RENAME TO collections_pkey",
+        "ALTER TABLE collections RENAME CONSTRAINT collections_10_user_id_fkey TO collections_user_id_fkey",
+        "ALTER SEQUENCE collections_10_rowid_seq RENAME TO collections_rowid_seq",
+        renamingConstraints(of: "collections"),
+        "SELECT setval(pg_get_serial_sequence('collections', 'rowid'), coalesce(max(rowid), 0) + 1, false) FROM collections",
+        """
+        CREATE TABLE collection_entries_10 (
+            rowid BIGINT GENERATED ALWAYS AS IDENTITY,
+            user_id TEXT COLLATE "C" NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            id TEXT COLLATE "C" NOT NULL,
+            collection_id TEXT COLLATE "C" NOT NULL,
+            document_id TEXT COLLATE "C" NOT NULL,
+            volume_id TEXT COLLATE "C" NOT NULL,
+            title_override TEXT COLLATE "C",
+            date_line TEXT COLLATE "C",
+            sort_order BIGINT NOT NULL,
+            level BIGINT NOT NULL,
+            research_note_id TEXT COLLATE "C",
+            selected_note_ids TEXT COLLATE "C" NOT NULL,
+            body_depth_override TEXT COLLATE "C",
+            apply_highlights_override BIGINT,
+            include_notes_override BIGINT,
+            include_source_note_override BIGINT,
+            include_footnotes_override BIGINT,
+            summary_prompt_id_override TEXT COLLATE "C",
+            selected_highlight_ids TEXT COLLATE "C" NOT NULL,
+            include_related_documents BIGINT,
+            include_headnote BIGINT,
+            headnote_summary_id TEXT COLLATE "C",
+            headnote_default BIGINT,
+            excerpt_start BIGINT,
+            excerpt_end BIGINT,
+            excerpt_rendering_version TEXT COLLATE "C",
+            excerpt_color_tag TEXT COLLATE "C",
+            kind TEXT COLLATE "C" NOT NULL,
+            generated_block_type TEXT COLLATE "C",
+            text TEXT COLLATE "C",
+            rich_text BYTEA,
+            created_at TEXT COLLATE "C",
+            last_modified TEXT COLLATE "C",
+            PRIMARY KEY (user_id, id)
+        )
+        """,
+        """
+        INSERT INTO collection_entries_10 (
+            rowid, user_id, id, collection_id, document_id, volume_id, title_override, date_line, sort_order,
+            level, research_note_id, selected_note_ids, body_depth_override, apply_highlights_override,
+            include_notes_override, include_source_note_override, include_footnotes_override,
+            summary_prompt_id_override, selected_highlight_ids, include_related_documents, include_headnote,
+            headnote_summary_id, headnote_default, excerpt_start, excerpt_end, excerpt_rendering_version,
+            excerpt_color_tag, kind, generated_block_type, text, rich_text, created_at, last_modified
+        ) OVERRIDING SYSTEM VALUE
+        SELECT
+            rowid, user_id, id, collection_id, document_id, volume_id, title_override, NULL, sort_order, level,
+            research_note_id, selected_note_ids, body_depth_override, apply_highlights_override,
+            include_notes_override, include_source_note_override, include_footnotes_override,
+            summary_prompt_id_override, selected_highlight_ids, include_related_documents, include_headnote,
+            headnote_summary_id, NULL, excerpt_start, excerpt_end, excerpt_rendering_version,
+            excerpt_color_tag, kind, generated_block_type, text, rich_text, created_at, last_modified
+        FROM collection_entries
+        """,
+        "DROP TABLE collection_entries",
+        "ALTER TABLE collection_entries_10 RENAME TO collection_entries",
+        "ALTER INDEX collection_entries_10_pkey RENAME TO collection_entries_pkey",
+        "ALTER TABLE collection_entries RENAME CONSTRAINT collection_entries_10_user_id_fkey TO collection_entries_user_id_fkey",
+        "ALTER SEQUENCE collection_entries_10_rowid_seq RENAME TO collection_entries_rowid_seq",
+        renamingConstraints(of: "collection_entries"),
+        "SELECT setval(pg_get_serial_sequence('collection_entries', 'rowid'), coalesce(max(rowid), 0) + 1, false) FROM collection_entries",
+        "CREATE INDEX collection_entries_by_collection ON collection_entries (user_id, collection_id, sort_order)",
+        """
+        CREATE TABLE summaries_10 (
+            rowid BIGINT GENERATED ALWAYS AS IDENTITY,
+            user_id TEXT COLLATE "C" NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            id TEXT COLLATE "C" NOT NULL,
+            document_id TEXT COLLATE "C" NOT NULL,
+            volume_id TEXT COLLATE "C" NOT NULL,
+            prompt_id TEXT COLLATE "C" NOT NULL,
+            response_text TEXT COLLATE "C" NOT NULL,
+            response_format TEXT COLLATE "C" NOT NULL,
+            was_chunked BIGINT NOT NULL,
+            authorship TEXT COLLATE "C",
+            is_headnote_draft BIGINT NOT NULL,
+            writer_name TEXT COLLATE "C",
+            source_content_hash TEXT COLLATE "C",
+            project_id TEXT COLLATE "C",
+            created_at TEXT COLLATE "C",
+            last_modified TEXT COLLATE "C",
+            PRIMARY KEY (user_id, id)
+        )
+        """,
+        """
+        INSERT INTO summaries_10 (
+            rowid, user_id, id, document_id, volume_id, prompt_id, response_text, response_format, was_chunked,
+            authorship, is_headnote_draft, writer_name, source_content_hash, project_id, created_at,
+            last_modified
+        ) OVERRIDING SYSTEM VALUE
+        SELECT
+            rowid, user_id, id, document_id, volume_id, prompt_id, response_text, response_format, was_chunked,
+            authorship, is_headnote_draft, NULL, source_content_hash, project_id, created_at, last_modified
+        FROM summaries
+        """,
+        "DROP TABLE summaries",
+        "ALTER TABLE summaries_10 RENAME TO summaries",
+        "ALTER INDEX summaries_10_pkey RENAME TO summaries_pkey",
+        "ALTER TABLE summaries RENAME CONSTRAINT summaries_10_user_id_fkey TO summaries_user_id_fkey",
+        "ALTER SEQUENCE summaries_10_rowid_seq RENAME TO summaries_rowid_seq",
+        renamingConstraints(of: "summaries"),
+        "SELECT setval(pg_get_serial_sequence('summaries', 'rowid'), coalesce(max(rowid), 0) + 1, false) FROM summaries",
+        "CREATE INDEX summaries_by_document ON summaries (user_id, volume_id, document_id)",
+        """
+        CREATE TABLE collection_templates (
+            rowid BIGINT GENERATED ALWAYS AS IDENTITY,
+            user_id TEXT COLLATE "C" NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            id TEXT COLLATE "C" NOT NULL,
+            name TEXT COLLATE "C" NOT NULL,
+            opening TEXT COLLATE "C" NOT NULL,
+            body_depth TEXT COLLATE "C" NOT NULL,
+            include_footnotes BIGINT NOT NULL,
+            include_source_note BIGINT NOT NULL,
+            include_notes BIGINT NOT NULL,
+            apply_highlights BIGINT NOT NULL,
+            include_headnotes BIGINT NOT NULL,
+            created_at TEXT COLLATE "C",
+            last_modified TEXT COLLATE "C",
+            PRIMARY KEY (user_id, id)
+        )
+        """,
+    ]
+
+    /// Gives each constraint of `table` still named for the rebuild's table, `<table>_10_…`, the name it would have
+    /// had on the table itself: from PostgreSQL 18 on, the NOT NULL constraints, which a table's rename leaves as they
+    /// were named. Before 18, PostgreSQL names none, and this renames nothing.
+    static func renamingConstraints(of table: String) -> String {
+        """
+        DO $$
+        DECLARE kept record;
+        BEGIN
+            FOR kept IN SELECT conname FROM pg_constraint
+                        WHERE conrelid = '\(table)'::regclass AND starts_with(conname, '\(table)_10_') LOOP
+                EXECUTE format('ALTER TABLE \(table) RENAME CONSTRAINT %I TO %I', kept.conname,
+                               '\(table)_' || substr(kept.conname, \(table.count + 5)));
+            END LOOP;
+        END
+        $$
+        """
+    }
 }

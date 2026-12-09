@@ -10,6 +10,8 @@
 // - a note's highlights, the ids of those that name it, in their order;
 // - a summary with no authorship, from a file before version 5, written as an AI summary, as every
 //   reader takes one;
+// - a collection's headnote drafts written whatever Include AI-Generated Summaries says, the author's
+//   writing, the switch choosing the other summaries alone (format 8, the app's J45);
 // - a lead's score that is no finite number written as 0, which the encoder would refuse;
 // - a saved search's search and watermark, and a plan's tiers and toggles, read as the app's
 //   getters read them;
@@ -83,13 +85,11 @@ public enum ResearchExport {
         }
     }
 
-    /// The tables `options` carries: every user table, the summaries with the switch, and the
-    /// instance's two for a curator.
+    /// The tables `options` carries: every user table, and the instance's two for a curator. The
+    /// summaries are read whatever the switch says, since a collection's headnote drafts go in every
+    /// file, and `envelope` leaves out the others when the switch is off.
     public static func tables(_ options: Options) -> Set<String> {
-        Set(UserStoreSchema.tables.filter { table in
-            (table.scope == .user || options.includingInstanceWide)
-                && (table.name != "summaries" || options.includeGeneratedSummaries)
-        }.map(\.name))
+        Set(UserStoreSchema.tables.filter { table in table.scope == .user || options.includingInstanceWide }.map(\.name))
     }
 
     /// The file: the envelope of what `store` holds of `user`'s, read at one moment, and the web's
@@ -119,8 +119,8 @@ public enum ResearchExport {
         }
     }
 
-    /// The envelope of `rows`, at the format version the web writes (`FormatAllowance`: 7 until S32b), as the app's
-    /// exporter makes it.
+    /// The envelope of `rows`, at the kit's format version, 8 since S32b, as the app's exporter makes it: the
+    /// summaries every one with Include AI-Generated Summaries, and the collections' headnote drafts alone without.
     public static func envelope(_ rows: ResearchRows, _ options: Options) throws -> ResearchDataEnvelope {
         let highlights = try records(rows, "highlights", highlight)
         var links: [UUID: [UUID]] = [:]
@@ -135,11 +135,11 @@ public enum ResearchExport {
         let header = options.projectId.flatMap { id in projects.first { $0.id == id } }
 
         var envelope = ResearchDataEnvelope(
-            formatVersion: FormatAllowance.writtenVersion, exportedAt: options.exportedAt,
+            formatVersion: ResearchDataEnvelope.currentFormatVersion, exportedAt: options.exportedAt,
             exportedForProjectName: header?.name, exportedForProjectResearchQuestion: header?.researchQuestion,
             notes: notes, tags: try records(rows, "tags", tag), tagAssignments: try records(rows, "tag_assignments", assignment),
             highlights: highlights, collections: collections, prompts: try records(rows, "prompts", prompt), projects: projects,
-            summaries: try records(rows, "summaries", summary))
+            summaries: try records(rows, "summaries", summary).filter { options.includeGeneratedSummaries || $0.isHeadnoteDraft == true })
         envelope.readingHistory = try records(rows, "trail_reading", byTime: "accessed_at", reading)
         envelope.searchHistory = try records(rows, "trail_search", byTime: "executed_at", search)
         envelope.exportHistory = try records(rows, "trail_export", byTime: "exported_at", exported)
@@ -153,6 +153,7 @@ public enum ResearchExport {
         envelope.annotationReviews = try records(rows, "annotation_reviews", byTime: "reviewed_at", review)
         envelope.projectLeads = try records(rows, "project_leads", byTime: "first_surfaced_at", lead)
         envelope.syncedPreferences = try records(rows, "preferences", byTime: "created_at", preferences)
+        envelope.collectionTemplates = try records(rows, "collection_templates", byTime: "created_at", template)
         return envelope
     }
 
@@ -271,7 +272,10 @@ public enum ResearchExport {
             includeSourceNote: try row.optionalBool("include_source_note"), tocStyle: try row.text("toc_style"),
             applyHighlights: try row.bool("apply_highlights"), includeNotes: try row.bool("include_notes"),
             includeWordCloud: try row.bool("include_word_cloud"), defaultIncludeHeadnote: try row.bool("default_include_headnote"),
-            summaryPromptId: try row.optionalUUID("summary_prompt_id"))
+            summaryPromptId: try row.optionalUUID("summary_prompt_id"), citationStyle: row.optionalText("citation_style"),
+            opening: row.optionalText("opening"), labelsJSON: row.optionalText("labels_json"),
+            defaultIncludeRelatedDocuments: try row.bool("default_include_related_documents"),
+            documentBreak: row.optionalText("document_break"), pageNumbersInWord: try row.bool("page_numbers_in_word"))
     }
 
     static func entry(_ row: Fields) throws -> CollectionEntryExport {
@@ -291,7 +295,17 @@ public enum ResearchExport {
             summaryPromptIdOverride: try row.optionalUUID("summary_prompt_id_override"),
             selectedHighlightIds: try row.uuids("selected_highlight_ids"),
             includeRelatedDocuments: try row.optionalBool("include_related_documents"),
-            includeHeadnote: try row.optionalBool("include_headnote"), headnoteSummaryId: try row.optionalUUID("headnote_summary_id"))
+            includeHeadnote: try row.optionalBool("include_headnote"), headnoteSummaryId: try row.optionalUUID("headnote_summary_id"),
+            dateLine: row.optionalText("date_line"), headnoteDefault: try row.optionalBool("headnote_default"))
+    }
+
+    static func template(_ row: Fields) throws -> CollectionTemplateExport {
+        CollectionTemplateExport(
+            id: try row.uuid("id"), name: try row.text("name"), opening: try row.text("opening"),
+            bodyDepth: try row.text("body_depth"), includeFootnotes: try row.bool("include_footnotes"),
+            includeSourceNote: try row.bool("include_source_note"), includeNotes: try row.bool("include_notes"),
+            applyHighlights: try row.bool("apply_highlights"), includeHeadnotes: try row.bool("include_headnotes"),
+            createdAt: try row.optionalDate("created_at"), lastModified: try row.optionalDate("last_modified"))
     }
 
     static func prompt(_ row: Fields) throws -> SummarizationPromptExport {
@@ -324,7 +338,7 @@ public enum ResearchExport {
             responseFormat: try row.json(ResponseFormat.self, "response_format"), wasChunked: try row.bool("was_chunked"),
             projectId: try row.optionalUUID("project_id"), createdAt: try row.optionalDate("created_at"),
             lastModified: try row.optionalDate("last_modified"), authorship: authorship,
-            isHeadnoteDraft: try row.bool("is_headnote_draft"))
+            isHeadnoteDraft: try row.bool("is_headnote_draft"), writerName: row.optionalText("writer_name"))
     }
 
     static func reading(_ row: Fields) throws -> ReadingHistoryEntryExport {

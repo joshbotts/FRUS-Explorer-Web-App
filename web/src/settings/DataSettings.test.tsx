@@ -97,11 +97,12 @@ describe('Settings ▸ Data', () => {
       ['Reviewed Changes', '0'],
       ['Suggested Next Leads', '0'],
       ['Synced Settings', '1'],
+      ['Collection Templates', '0'],
       ['Documents Visited', '2500'],
       ['Searches Executed', '12'],
       ['Collections Exported', '0'],
     ]);
-    expect(within(table).getAllByRole('rowheader')).toHaveLength(18);
+    expect(within(table).getAllByRole('rowheader')).toHaveLength(19);
     // The switch's footer is a localized string, which groups them.
     expect(screen.getByText('Adds all 4,321 generated summaries to the JSON export. Off by default since AI output can be large.')).toBeTruthy();
   });
@@ -132,7 +133,7 @@ describe('Settings ▸ Data', () => {
       '/api/v1/me/export',
       '/api/v1/me/export?includeGeneratedSummaries=true',
     ]);
-    expect(screen.getByText(/^One JSON file with your notes, tags, highlights, collections, custom prompts, projects, archive visit plans/)).toBeTruthy();
+    expect(screen.getByText(/^One JSON file with your notes, tags, highlights, collections, collection templates, custom prompts, projects, archive visit plans/)).toBeTruthy();
     expect(screen.getByText('Adds all 1 generated summaries to the JSON export. Off by default since AI output can be large.')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });

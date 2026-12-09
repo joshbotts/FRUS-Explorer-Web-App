@@ -341,7 +341,7 @@ extension RelationalUserStore: ResearchDatabaseWritingStore {
                                 "response_format": .text(summaryFormat), "was_chunked": .integer(0), "authorship": .null,
                                 "is_headnote_draft": .integer(0), "created_at": .null, "last_modified": time,
                             ]) { $1 },
-                            defaults: ["source_content_hash": .null, "project_id": .null]))
+                            defaults: ["source_content_hash": .null, "project_id": .null, "writer_name": .null]))
                     }
                 }
             }

@@ -599,7 +599,8 @@ enum CollectionRoutes {
                          includeMethodAppendix: false, defaultBodyDepth: CollectionBodyDepth.full.rawValue,
                          footnoteStyle: CollectionFootnoteStyle.all.rawValue, includeFootnotes: nil, includeSourceNote: nil,
                          tocStyle: CollectionToCStyle.citation.rawValue, applyHighlights: false, includeNotes: true,
-                         includeWordCloud: false, defaultIncludeHeadnote: false, summaryPromptId: nil)
+                         includeWordCloud: false, defaultIncludeHeadnote: false, summaryPromptId: nil,
+                         defaultIncludeRelatedDocuments: false, pageNumbersInWord: false)
     }
 
     /// The introduction as the store keeps it: none for text with nothing but spaces, as

@@ -31,6 +31,7 @@ export const contentsRows: { types: [ResearchType, ...ResearchType[]]; label?: s
   { types: ['AnnotationReview'] },
   { types: ['ProjectLeadEntry'] },
   { types: ['SyncedPreferences'] },
+  { types: ['CollectionTemplate'] },
   { types: ['ReadingHistoryEntry'] },
   { types: ['SearchHistoryEntry'] },
   { types: ['ExportHistoryEntry'] },

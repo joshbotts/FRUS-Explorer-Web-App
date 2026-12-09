@@ -1,8 +1,9 @@
 // A collection's `.fruscollection` file, both ways, and a smart collection's static snapshot (PLAN's
 // S18f), each the kit's: the file written by `NativeCollectionSerializer.makeFile(from:includeNotes:
-// resolveNoteTexts:)` and `encode` from the collection's values as the store holds them, its prose as
-// the RTF it keeps, S15d's codec's for a note block written here; read by `decode` and
-// `importedValues(from:)` into a new collection with the notes the file carries; and a snapshot made by
+// resolveNoteTexts:resolveHeadnote:)` and `encode` from the collection's values as the store holds them, its
+// prose as the RTF it keeps, S15d's codec's for a note block written here, and each document's headnote as its
+// text since S32b (FRUS-Explorer#2055); read by `decode` and `importedValues(from:)` into a new collection with
+// the notes and the headnote drafts the file carries; and a snapshot made by
 // `SmartCollectionSnapshot.snapshot(of:results:)` of its saved search's results, which
 // `CollectionSmartSearch` runs.
 // - `POST /api/v1/me/collections/{id}/export` with `{"format": "fruscollection", "includeNotes"}` answers
@@ -17,14 +18,15 @@
 // - `ExportSheetView.runNativeExport()`: the smart collection's refusal, the notes each document entry
 //   carries when they are included (`resolveNoteTexts`), and the history's count of document entries;
 // - `NativeCollectionSerializer.makeFile(from:includeNotes:resolveNoteTexts:)` over a `Collection`, which
-//   heals a pre-RTF prose blob to RTF first;
+//   heals a pre-RTF prose blob to RTF first, and each headnote as `headnoteForFile` reads it from the store;
 // - `CollectionListView.importCollection(from:)` and `apply(_:into:)`: the collection filed under the
-//   project the user works in, its notes made on their documents with no project, and each field the
-//   values leave out at the model's initial value; a headnote draft of the user's an entry names copied
-//   for it, the web's own, as `Collection.duplicate(in:)` copies one, where the app's import shares it;
+//   project the user works in, its notes made on their documents with no project, each headnote the file
+//   carries a draft of the import's own, and each field the values leave out at the model's initial value;
+//   a headnote draft of the user's an entry of an older file names copied for it, as
+//   `GeneratedSummary.duplicateHeadnoteDraft(id:to:in:)` copies one;
 // - `CollectionListView.snapshotSmartCollection(_:)` and `SmartCollectionSnapshot.create(from:results:into:)`:
-//   the snapshot filed under the project the user works in too, its fields at the model's initial values
-//   where the kit's values leave them out.
+//   the snapshot filed under the project the user works in too, with every setting of the smart collection and
+//   its apparatus blocks, each block's headnote draft copied for it (FRUS-Explorer#2029).
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -66,11 +68,13 @@ enum CollectionFileRoutes {
             // Read off the cooperative pool, as a Mac JSON export's import reads its file.
             var made = try await Blocking.run { try imported(data, projectId: active, at: time) }
             let (drafts, unreadable) = try await CollectionRoutes.headnoteDrafts(of: user.id, in: store)
-            let copies = copyingDrafts(&made.collection, drafts: drafts, unreadable: unreadable, at: time)
+            let copies = copyingDrafts(&made.collection, drafts: drafts, unreadable: unreadable,
+                                       leaving: Set(made.drafts.map(\.id)), at: time)
             let rows: CollectionRows
             do {
                 rows = try await Blocking.run { [made] in
-                    try store.addCollection(CollectionRoutes.change(made.collection, addedSummaries: copies, notes: made.notes), for: user.id)
+                    try store.addCollection(CollectionRoutes.change(made.collection, addedSummaries: made.drafts + copies,
+                                                                    notes: made.notes), for: user.id)
                 }
             } catch let error as ResearchRowStoreError {
                 throw APIProblem(.internalServerError, code: "STORE_REFUSED", detail: error.description)
@@ -94,9 +98,15 @@ enum CollectionFileRoutes {
                 try await CollectionExportRoutes.smartRefs(of: smart, for: user.id, in: store, provider: provider)
             }
             let active = try await Blocking.run { try store.activeProjectId(of: user.id) }.flatMap(UUID.init(uuidString:))
-            let made = snapshot(of: smart, results: refs, projectId: active, at: UserStoreDate.rounded(now()))
-            let rows = try await Blocking.run { try store.addCollection(CollectionRoutes.change(made), for: user.id) }
-            let location = context.basePath.prefixing("/api/v1/me/collections/\(made.id.uuidString)")
+            // The drafts the carried blocks name, read only where one names any.
+            let namesDraft = smart.entries.contains { $0.entryKind == .generated && $0.headnoteSummaryId != nil }
+            let (drafts, unreadable) = namesDraft ? try await CollectionRoutes.headnoteDrafts(of: user.id, in: store) : ([:], [])
+            let made = snapshot(of: smart, results: refs, projectId: active, drafts: drafts, unreadable: unreadable,
+                                at: UserStoreDate.rounded(now()))
+            let rows = try await Blocking.run {
+                try store.addCollection(CollectionRoutes.change(made.collection, addedSummaries: made.drafts), for: user.id)
+            }
+            let location = context.basePath.prefixing("/api/v1/me/collections/\(made.collection.id.uuidString)")
             return EditedResponse(status: .created, headers: [.location: location],
                                   response: try await CollectionRoutes.detail(CollectionRoutes.values(rows), for: user.id, in: store,
                                                                               resources: resources, provider: provider))
@@ -106,7 +116,8 @@ enum CollectionFileRoutes {
     // MARK: - The file a collection writes
 
     /// `runNativeExport()`'s file: refused for a smart collection, in the app's words; else the kit's file
-    /// of the collection's values, its prose healed, and with "Include my research notes" each document
+    /// of the collection's values, its prose healed, each document's headnote where it prints as
+    /// `headnoteForFile` reads it (`FileSummaries`), and with "Include my research notes" each document
     /// entry's notes as the sheet resolves them, from the user's notes the last changed first, as the
     /// editor's `allNotes` lists them; with the document entries the history counts, and the file's name.
     static func nativeFile(_ collection: CollectionExport, includeNotes: Bool, for user: String,
@@ -115,10 +126,24 @@ enum CollectionFileRoutes {
             throw APIProblem(.conflict, code: "SMART_COLLECTION_NOT_SHAREABLE", detail: smartUnsupported)
         }
         let notes = includeNotes ? try await Blocking.run { try store.notes(for: user) } : []
+        // A headnote travels only on a document's entry.
+        let summaries = collection.entries.contains { $0.entryKind == .document }
+            ? try await Blocking.run { try FileSummaries.read(for: user, in: store) } : FileSummaries()
         var values = collection
         values.entries = values.entries.map(healed)
-        let file = NativeCollectionSerializer.makeFile(from: values, includeNotes: includeNotes) { entry in
-            noteTexts(for: entry, among: notes)
+        // The first row the store cannot read that a headnote the file carries would read, the store's damage. The kit
+        // asks only for the headnotes that print, so damage elsewhere leaves the file as it was.
+        var damage: FileSummaries.Unreadable?
+        let file = NativeCollectionSerializer.makeFile(
+            from: values, includeNotes: includeNotes,
+            resolveNoteTexts: { entry in noteTexts(for: entry, among: notes) },
+            resolveHeadnote: { entry, preferredPromptId in
+                if damage == nil { damage = summaries.damage(for: entry) }
+                return summaries.headnote(for: entry, preferredPromptId: preferredPromptId, authorLine: collection.authorLine)
+            })
+        if let damage {
+            throw APIProblem(.internalServerError, code: "STORE_DAMAGED",
+                             detail: "The collection's summaries could not be read: \(damage.problem)")
         }
         let data: Data
         do {
@@ -128,6 +153,76 @@ enum CollectionFileRoutes {
         }
         let documents = collection.entries.filter { $0.entryKind == .document }.count
         return (data, documents, CollectionExportNaming.fileName(savedName: file.name, suffix: CollectionExportFormat.fruscollection.suffix))
+    }
+
+    /// The user's summaries as `headnoteForFile(volumeId:documentId:summaryId:preferredPromptId:authorLine:in:)` reads
+    /// the store for a file's headnotes: each by its id, the first the store took of an id, as the app's fetch by id
+    /// takes the first, and each document's, but headnote drafts and those with no words, which its fallback leaves out.
+    /// A row the export cannot read is the store's damage, which fails a file only where one of the headnotes it carries
+    /// would read the row (`damage(for:)`): a file read no summaries before S32b, and damage elsewhere leaves it so.
+    struct FileSummaries: Sendable {
+        /// Every summary, by its id: the first copy the store took of it.
+        var byId: [UUID: GeneratedSummaryExport] = [:]
+        /// Each document's summaries with words, but its headnote drafts, by `volumeId/documentId`, in the store's order.
+        var stored: [String: [GeneratedSummaryExport]] = [:]
+        /// The rows the export cannot read, in the store's order.
+        var unreadable: [Unreadable] = []
+
+        /// A row the export cannot read: its id and its document, as far as the row gives them, whether it is marked a
+        /// headnote draft, and why the export cannot read it.
+        struct Unreadable: Sendable {
+            var id: UUID?
+            var document: String?
+            var isHeadnoteDraft: Bool
+            var problem: String
+        }
+
+        /// The user's summaries, read from the store, each row the export cannot read set aside among `unreadable`.
+        static func read(for user: String, in store: any UserDataStore) throws -> FileSummaries {
+            let rows = try store.researchRows(for: user, tables: ["summaries"])
+            var summaries = FileSummaries()
+            for row in rows["summaries"] {
+                let summary: GeneratedSummaryExport
+                do {
+                    summary = try ResearchExport.summary(ResearchExport.Fields("summaries", row))
+                } catch let error as ResearchExportError {
+                    let text = { (column: String) in row.values[column]?.text }
+                    summaries.unreadable.append(Unreadable(
+                        id: text("id").flatMap(UUID.init(uuidString:)),
+                        document: text("volume_id").flatMap { volume in text("document_id").map { "\(volume)/\($0)" } },
+                        isHeadnoteDraft: row.values["is_headnote_draft"]?.integer == 1, problem: error.description))
+                    continue
+                }
+                if summaries.byId[summary.id] == nil { summaries.byId[summary.id] = summary }
+                guard summary.isHeadnoteDraft != true, !summary.responseText.isEmpty else { continue }
+                summaries.stored["\(summary.volumeId)/\(summary.documentId)", default: []].append(summary)
+            }
+            return summaries
+        }
+
+        /// The row the store cannot read that `headnote(for:preferredPromptId:authorLine:)` would read for `entry`, if
+        /// any: the summary it chose, where that is one; else, where it chose none the store can read with words, any of
+        /// its document's that the fallback could take, which leaves headnote drafts out.
+        func damage(for entry: CollectionEntryExport) -> Unreadable? {
+            if let id = entry.headnoteSummaryId {
+                if let chosen = byId[id], !chosen.responseText.isEmpty { return nil }
+                if let row = unreadable.first(where: { $0.id == id }) { return row }
+            }
+            return unreadable.first { !$0.isHeadnoteDraft && $0.document == "\(entry.volumeId)/\(entry.documentId)" }
+        }
+
+        /// `headnoteForFile`: the summary the entry chose, where it has words, else the document's newest stored
+        /// summary under `preferredPromptId`, else its newest (`SummaryRecency.headnoteFallback`), as the file carries
+        /// it with its writer (`FRUSCollectionFile.Headnote(summary:authorLine:)`); none where nothing is stored.
+        func headnote(for entry: CollectionEntryExport, preferredPromptId: UUID?, authorLine: String?) -> FRUSCollectionFile.Headnote? {
+            if let id = entry.headnoteSummaryId, let chosen = byId[id], !chosen.responseText.isEmpty {
+                return FRUSCollectionFile.Headnote(summary: chosen, authorLine: authorLine)
+            }
+            return SummaryRecency.headnoteFallback(stored["\(entry.volumeId)/\(entry.documentId)"] ?? [],
+                                                   preferredPromptId: preferredPromptId, promptId: { $0.promptId },
+                                                   recency: { $0.recency })
+                .flatMap { FRUSCollectionFile.Headnote(summary: $0, authorLine: authorLine) }
+        }
     }
 
     /// The sheet's `resolveNoteTexts`: the entry's explicit selection, else its legacy single-note link,
@@ -181,10 +276,12 @@ enum CollectionFileRoutes {
 
     /// `importCollection(from:into:)`: the file decoded and checked by the kit, refused in its words, a
     /// file that is no JSON as one that is no collection; then `apply(_:into:)` over the kit's values: a
-    /// new collection, made now, in the project the user works in, its entries each made now, and the
-    /// notes the file carries made on their documents with no project, each linked to its entry. Each
-    /// text is refused as an editor's would be, with U+0000 or past a note's length.
-    static func imported(_ data: Data, projectId: UUID?, at time: Date) throws -> (collection: CollectionExport, notes: [NoteRecord]) {
+    /// new collection, made now, in the project the user works in, its entries each made now, the notes
+    /// the file carries made on their documents with no project, each linked to its entry, and each
+    /// headnote it carries a draft of the import's own, made now, which its entry names (FRUS-Explorer#2055).
+    /// Each text is refused as an editor's would be, with U+0000 or past a note's length.
+    static func imported(_ data: Data, projectId: UUID?, at time: Date) throws
+        -> (collection: CollectionExport, notes: [NoteRecord], drafts: [GeneratedSummaryExport]) {
         let file: FRUSCollectionFile
         do {
             file = try NativeCollectionSerializer.decode(data)
@@ -214,7 +311,19 @@ enum CollectionFileRoutes {
             return NoteRecord(id: note.id.uuidString, volumeId: note.volumeId, documentId: note.documentId, bodyText: note.bodyText,
                               richText: nil, projectIds: [], userTagIds: [], selectedSummaryIds: [], createdAt: time, lastModified: time)
         }
-        return (collection, notes)
+        // As the app's `GeneratedSummary(…, authorship: draft.authorship ?? .aiGenerated, isHeadnoteDraft: true,
+        // writerName: draft.writerName)`, under the id the kit gave it, which its entry names.
+        let drafts = try values.headnoteDrafts.enumerated().map { index, draft in
+            var draft = draft
+            _ = try CollectionRoutes.checked(draft.responseText, "entries' headnotes[\(index)].text")
+            if let name = draft.writerName { _ = try CollectionRoutes.checked(name, "entries' headnotes[\(index)].writerName") }
+            draft.authorship = draft.authorship ?? .aiGenerated
+            draft.isHeadnoteDraft = true
+            draft.createdAt = time
+            draft.lastModified = time
+            return draft
+        }
+        return (collection, notes, drafts)
     }
 
     /// Every text a file gives its collection and entries, each held to what an editor's field keeps.
@@ -222,14 +331,16 @@ enum CollectionFileRoutes {
         for (text, field) in [(collection.name, "name"), (collection.note, "note"), (collection.subtitle, "subtitle"),
                               (collection.authorLine, "authorLine"), (collection.introductionText, "introductionText"),
                               (collection.defaultBodyDepth, "composition.defaultBodyDepth"),
-                              (collection.footnoteStyle, "composition.footnoteStyle"), (collection.tocStyle, "composition.tocStyle")] {
+                              (collection.footnoteStyle, "composition.footnoteStyle"), (collection.tocStyle, "composition.tocStyle"),
+                              (collection.citationStyle, "citationStyle"), (collection.opening, "opening"),
+                              (collection.labelsJSON, "labels"), (collection.documentBreak, "documentBreak")] {
             if let text { _ = try CollectionRoutes.checked(text, field) }
         }
         for (index, entry) in collection.entries.enumerated() {
             for (text, field) in [(entry.documentId, "documentId"), (entry.volumeId, "volumeId"), (entry.text, "text"),
                                   (entry.titleOverride, "titleOverride"), (entry.bodyDepthOverride, "bodyDepthOverride"),
                                   (entry.excerptRenderingVersion, "excerptRenderingVersion"), (entry.excerptColorTag, "excerptColorTag"),
-                                  (entry.generatedBlockType, "generatedBlockType")] {
+                                  (entry.generatedBlockType, "generatedBlockType"), (entry.dateLine, "dateLine")] {
                 if let text { _ = try CollectionRoutes.checked(text, "entries[\(index)].\(field)") }
             }
             // A document's and a volume's ids as the routes that add one take them, a volume's any FRUS id.
@@ -241,16 +352,17 @@ enum CollectionFileRoutes {
         }
     }
 
-    /// The web's own: each headnote draft of the user's an imported entry names, copied for it, as
-    /// `Collection.duplicate(in:)` copies one, so that a file brought back into the account it came from
-    /// shares no draft with the collection it was written from, whose headnote a save or a delete of either
-    /// would take. The app's import keeps the id, which on another person's device names nothing. A draft
-    /// the server cannot read the entry names no longer, as a duplicate's names none.
+    /// `GeneratedSummary.duplicateHeadnoteDraft(id:to:in:)`: each headnote draft of the user's an entry names,
+    /// copied for it, its writer with it, so that the collection shares no draft with the one it came from, whose
+    /// headnote a save or a delete of either would take: an entry of a file before L58, which named its draft by
+    /// its id, brought back into the account it came from (#1999), and a block a snapshot carries
+    /// (FRUS-Explorer#2029). The drafts the file's own headnotes made, among `fileDrafts`, are their entries'
+    /// already. A draft the server cannot read the entry names no longer, as a duplicate's names none, the web's own.
     static func copyingDrafts(_ collection: inout CollectionExport, drafts: [UUID: GeneratedSummaryExport], unreadable: Set<UUID>,
-                              at time: Date) -> [GeneratedSummaryExport] {
+                              leaving fileDrafts: Set<UUID> = [], at time: Date) -> [GeneratedSummaryExport] {
         var copies: [GeneratedSummaryExport] = []
         for index in collection.entries.indices {
-            guard let draftId = collection.entries[index].headnoteSummaryId else { continue }
+            guard let draftId = collection.entries[index].headnoteSummaryId, !fileDrafts.contains(draftId) else { continue }
             if var draft = drafts[draftId] {
                 draft.id = UUID()
                 draft.authorship = draft.authorship ?? .aiGenerated
@@ -268,34 +380,23 @@ enum CollectionFileRoutes {
 
     // MARK: - The snapshot
 
-    /// `snapshotSmartCollection(_:)`: the kit's snapshot of the smart collection's results, made now, each
-    /// field its values leave out at the model's initial value, filed under the project the user works in
-    /// when the source was not.
+    /// `snapshotSmartCollection(_:)`: the kit's snapshot of the smart collection with its entries, every setting
+    /// of it and its apparatus blocks around one document entry a result (FRUS-Explorer#2029), made now, each field
+    /// its values leave out at the model's initial value, as `Collection.newForImport` writes them, filed under the
+    /// project the user works in when the source was not; and the headnote drafts its blocks name, each copied for
+    /// its block (`copyingDrafts`).
     static func snapshot(of smart: CollectionExport, results: [SmartCollectionDocumentRef], projectId: UUID?,
-                         at time: Date) -> CollectionExport {
-        var source = smart
-        source.entries = []
-        var made = SmartCollectionSnapshot.snapshot(of: source, results: results.map { (documentId: $0.documentId, volumeId: $0.volumeId) })
-        let initial = CollectionRoutes.newCollection(name: made.name, projectIds: [], at: time)
+                         drafts: [UUID: GeneratedSummaryExport] = [:], unreadable: Set<UUID> = [],
+                         at time: Date) -> (collection: CollectionExport, drafts: [GeneratedSummaryExport]) {
+        var made = SmartCollectionSnapshot.snapshot(of: smart, results: results.map { (documentId: $0.documentId, volumeId: $0.volumeId) })
         made.createdAt = time
         made.lastModified = time
-        made.includeColophon = initial.includeColophon
-        made.includeProjectProvenance = initial.includeProjectProvenance
-        made.includeMethodAppendix = initial.includeMethodAppendix
-        made.defaultIncludeHeadnote = initial.defaultIncludeHeadnote
-        made.defaultBodyDepth = made.defaultBodyDepth ?? initial.defaultBodyDepth
-        made.footnoteStyle = made.footnoteStyle ?? initial.footnoteStyle
-        made.tocStyle = made.tocStyle ?? initial.tocStyle
-        made.applyHighlights = made.applyHighlights ?? initial.applyHighlights
-        made.includeNotes = made.includeNotes ?? initial.includeNotes
-        made.includeWordCloud = made.includeWordCloud ?? initial.includeWordCloud
         if let projectId, !made.projectIds.contains(projectId) { made.projectIds.append(projectId) }
         for index in made.entries.indices {
             made.entries[index].createdAt = time
             made.entries[index].lastModified = time
-            made.entries[index].level = 1
-            made.entries[index].selectedHighlightIds = []
         }
-        return made
+        let copies = copyingDrafts(&made, drafts: drafts, unreadable: unreadable, at: time)
+        return (made, copies)
     }
 }

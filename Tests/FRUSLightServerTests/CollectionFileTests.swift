@@ -233,7 +233,8 @@ import Testing
     /// A smart collection, linked to a saved search from Collection settings, takes its saved search's
     /// results: in the preview, capped, with no volume named as missing; counted for its bar; in each
     /// export, whose history counts them; and a snapshot freezes them as a collection of their documents,
-    /// filed under the project worked in, leaving the smart one as it is. A link names a search the user
+    /// with the smart one's apparatus blocks and settings since FRUS-Explorer#2029, filed under the project worked in,
+    /// leaving the smart one as it is. A link names a search the user
     /// holds, Unlink takes it away, and a search gone is the kit's sentence.
     @Test func aSmartCollectionResolvesItsSavedSearch() async throws {
         let fixture = try await UserDataFixture(volumes: [Self.volume], indexed: true)
@@ -273,7 +274,9 @@ import Testing
             #expect(response.status == .created, "\(String(buffer: response.body))")
             let snapshot = try decode(CollectionDetail.self, response)
             #expect(snapshot.name == "Treaties (Snapshot)" && snapshot.savedSearchId == nil && snapshot.takesHandAddedEntries)
-            #expect(CollectionTests.outline(snapshot) == ["document:d1@0", "document:d2@0"] && snapshot.projectIds == [project.id])
+            #expect(CollectionTests.outline(snapshot) == ["document:d1@0", "document:d2@0", "generated:bibliography@0"],
+                    "the results, then the smart one's back matter")
+            #expect(snapshot.entries.map(\.sortOrder) == [0, 1, 2] && snapshot.projectIds == [project.id])
             #expect(try await CollectionTests.detail(owner, .get, path).savedSearchId == search.id, "the smart one is as it was")
             for route in ["snapshot", "results"] {
                 let notSmart = route == "snapshot" ? try await owner.send(.post, "\(Self.base)/\(snapshot.id)/snapshot")
@@ -320,8 +323,8 @@ import Testing
     /// A file brought back into the account it came from takes a copy of each headnote draft its entries
     /// name, the web's own, so that the headnote it shares with its source is not lost by a save or a delete
     /// of either. Since L58 the kit's file carries a headnote as its text and names no draft
-    /// (FRUS-Explorer#2055), which the web's file writes from S32b (`FormatAllowance.heldChanges`), so the
-    /// file here is one from before L58, which names it.
+    /// (FRUS-Explorer#2055), as the web's does since S32b, so the file here is one from before L58, which
+    /// names it.
     @Test func anImportCopiesTheHeadnoteDraftsItsEntriesName() async throws {
         let fixture = try await UserDataFixture(volumes: [Self.volume])
         defer { withExtendedLifetime(fixture) {} }
@@ -334,10 +337,10 @@ import Testing
             let written = try await CollectionTests.detail(owner, .put, "\(path)/entries/\(letters.entryIds[0])/headnote", #"{"text": "Mine."}"#)
             let original = try #require(written.entries[0].headnoteSummaryId)
             var exported = try NativeCollectionSerializer.decode(Data(buffer: try await Self.native(owner, berlin.id).body))
-            #expect(FormatAllowance.heldChanges["FRUS-Explorer#2055"] != nil
-                    && exported.entries[0].headnoteSummaryId == nil && exported.entries[0].headnote == nil,
-                    "until S32b the web's file carries no headnote, and the kit's no longer names a draft")
-            // A file from before L58 names the draft.
+            #expect(exported.entries[0].headnoteSummaryId == nil && exported.entries[0].headnote?.text == "Mine.",
+                    "the web's file carries the headnote as its text, and names no draft")
+            // A file from before L58 names the draft, and carries no text.
+            exported.entries[0].headnote = nil
             exported.entries[0].headnoteSummaryId = UUID(uuidString: original)
             let file = try NativeCollectionSerializer.encode(exported)
             let imported = try decode(CollectionDetail.self, try await Self.importing(owner, file))
@@ -348,6 +351,100 @@ import Testing
             _ = try await CollectionTests.detail(owner, .put, "\(Self.base)/\(imported.id)/entries/\(imported.entries[0].id)/headnote", #"{"text": "Theirs."}"#)
             _ = try await owner.send(.delete, "\(Self.base)/\(imported.id)")
             #expect(try fixture.rows.column("SELECT upper(id) FROM summaries WHERE is_headnote_draft = 1") == [original], "the source's headnote stays")
+        }
+    }
+
+    /// A file carries a document's headnote as its text since L58 (FRUS-Explorer#2055), as the web's does since S32b: the
+    /// one the export prints, the entry's own draft, or else the document's newest summary, each with its authorship
+    /// and, for a person's, its writer, the collection's author line where the draft was stamped with none. It carries
+    /// the collection's own facts, a document's date line and a section's headnote default too, which the store keeps
+    /// since S32b's migration 10, written here as an import writes them, since no screen sets them before S33a.
+    /// Imported, each headnote is a draft of the import's own with its text, its authorship and its writer, which its
+    /// entry names, and the facts are stored as the file has them; and the import's file is the file again.
+    @Test func aFilesHeadnotesAndFactsTravelBothWays() async throws {
+        let fixture = try await UserDataFixture(volumes: [Self.volume])
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let berlin = try await CollectionTests.made(owner, "Berlin")
+            let path = "\(Self.base)/\(berlin.id)"
+            _ = try await CollectionTests.detail(owner, .patch, path, #"{"authorLine": "A. Historian"}"#)
+            let heading = try await CollectionTests.edit(owner, "\(path)/blocks", #"{"kind": "heading"}"#)
+            _ = try await owner.send(.patch, "\(path)/entries/\(heading.entryIds[0])", #"{"text": "Letters"}"#)
+            let letters = try await CollectionTests.edit(owner, "\(path)/documents", try CollectionTests.documents(["d1", "d2"]))
+            for entry in letters.entryIds {
+                _ = try await owner.send(.patch, "\(path)/entries/\(entry)", #"{"includeHeadnote": true}"#)
+            }
+            _ = try await CollectionTests.detail(owner, .put, "\(path)/entries/\(letters.entryIds[0])/headnote", #"{"text": "Mine."}"#)
+            try fixture.rows.addSummary("5A000000-0000-4000-8000-000000000009", documentId: "d2", responseText: "A summary of d2.")
+            try fixture.rows.run("""
+                UPDATE collections SET citation_style = 'turabian', opening = 'volumeHeading', labels_json = ?,
+                    default_include_related_documents = 1, document_break = 'runOn', page_numbers_in_word = 1
+                    WHERE upper(id) = upper(?)
+                """, [.text(#"{"contents":"Documents"}"#), .text(berlin.id)])
+            try fixture.rows.run("UPDATE collection_entries SET date_line = 'Washington, June 4, 1961' WHERE upper(id) = upper(?)",
+                                 [.text(letters.entryIds[0])])
+            try fixture.rows.run("UPDATE collection_entries SET headnote_default = 1 WHERE upper(id) = upper(?)", [.text(heading.entryIds[0])])
+
+            let exported = Data(buffer: try await Self.native(owner, berlin.id).body)
+            let file = try NativeCollectionSerializer.decode(exported)
+            #expect(file.citationStyle == "turabian" && file.opening == "volumeHeading" && file.labels == ["contents": "Documents"])
+            #expect(file.includeRelatedDocuments == true && file.documentBreak == "runOn" && file.pageNumbersInWord == true)
+            #expect(file.entries.map(\.kind) == ["heading", "document", "document"] && file.entries[0].headnoteDefault == true)
+            let mine = try #require(file.entries[1].headnote)
+            #expect(file.entries[1].dateLine == "Washington, June 4, 1961" && file.entries[1].headnoteSummaryId == nil)
+            #expect(mine.text == "Mine." && mine.authorship == "userWritten" && mine.writerName == "A. Historian")
+            let summary = try #require(file.entries[2].headnote)
+            #expect(summary.text == "A summary of d2." && summary.authorship == "aiGenerated" && summary.writerName == nil)
+
+            let imported = try decode(CollectionDetail.self, try await Self.importing(owner, exported))
+            let named = try imported.entries.dropFirst().map { try #require($0.headnoteSummaryId) }
+            let drafts = try named.map { id in
+                try fixture.rows.firstRow("SELECT response_text, authorship, coalesce(writer_name, '-'), is_headnote_draft FROM summaries WHERE upper(id) = ?",
+                                          [id.uppercased()])
+            }
+            #expect(drafts == [["Mine.", "userWritten", "A. Historian", "1"], ["A summary of d2.", "aiGenerated", "-", "1"]], "\(drafts)")
+            #expect(try fixture.rows.firstRow("""
+                SELECT citation_style, opening, default_include_related_documents, document_break, page_numbers_in_word
+                    FROM collections WHERE upper(id) = ?
+                """, [imported.id.uppercased()]) == ["turabian", "volumeHeading", "1", "runOn", "1"])
+            #expect(try fixture.rows.column("SELECT coalesce(date_line, '-') || ' ' || coalesce(headnote_default, '-') FROM collection_entries WHERE upper(collection_id) = ? ORDER BY sort_order",
+                                            [.text(imported.id.uppercased())]) == ["- 1", "Washington, June 4, 1961 -", "- -"])
+            let again = Data(buffer: try await Self.native(owner, imported.id).body)
+            #expect(again == exported, "the import's file is the file")
+        }
+    }
+
+    /// A summary the store cannot read fails a collection's file, as the store's damage, only where a headnote the file
+    /// carries would read it: the draft an entry chose, or a summary of a document whose headnote falls back to its
+    /// summaries. Elsewhere in the store, or on a document whose headnote is off, the file is as it was before S32b.
+    @Test func aSummaryTheStoreCannotReadFailsAFileOnlyWhereAHeadnoteReadsIt() async throws {
+        let fixture = try await UserDataFixture(volumes: [Self.volume])
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let berlin = try await CollectionTests.made(owner, "Berlin")
+            let path = "\(Self.base)/\(berlin.id)"
+            let letters = try await CollectionTests.edit(owner, "\(path)/documents", try CollectionTests.documents(["d1", "d2"]))
+            _ = try await owner.send(.patch, "\(path)/entries/\(letters.entryIds[0])", #"{"includeHeadnote": true}"#)
+            _ = try await CollectionTests.detail(owner, .put, "\(path)/entries/\(letters.entryIds[0])/headnote", #"{"text": "Mine."}"#)
+            // A summary of d3, which the collection does not hold, and one of d2, whose headnote is off.
+            try fixture.rows.addSummary("5A000000-0000-4000-8000-000000000011", documentId: "d3", responseFormat: "not a format")
+            try fixture.rows.addSummary("5A000000-0000-4000-8000-000000000012", documentId: "d2", responseFormat: "not a format")
+            #expect(try Self.file(try await Self.native(owner, berlin.id)).entries.map { $0.headnote?.text } == ["Mine.", nil])
+
+            // d2's headnote on, which falls back to its summaries, the damaged one among them.
+            try fixture.rows.run("UPDATE collection_entries SET include_headnote = 1 WHERE upper(id) = upper(?)", [.text(letters.entryIds[1])])
+            let fallback = try problem(try await Self.native(owner, berlin.id), .internalServerError)
+            #expect(fallback.code == "STORE_DAMAGED" && fallback.detail.hasPrefix(
+                "The collection's summaries could not be read: the row 5A000000-0000-4000-8000-000000000012 of summaries holds a response_format"))
+
+            // d2's off again, and the draft d1 chose damaged.
+            try fixture.rows.run("UPDATE collection_entries SET include_headnote = 0 WHERE upper(id) = upper(?)", [.text(letters.entryIds[1])])
+            #expect(try Self.file(try await Self.native(owner, berlin.id)).entries.map { $0.headnote?.text } == ["Mine.", nil])
+            try fixture.rows.run("UPDATE summaries SET response_format = 'not a format' WHERE is_headnote_draft = 1")
+            let chosen = try problem(try await Self.native(owner, berlin.id), .internalServerError)
+            #expect(chosen.code == "STORE_DAMAGED" && chosen.detail.hasPrefix("The collection's summaries could not be read: the row "))
         }
     }
 

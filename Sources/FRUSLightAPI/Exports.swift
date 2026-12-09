@@ -15,7 +15,7 @@ import Hummingbird
 public struct ExportContents: Codable, Equatable, Sendable, ResponseEncodable {
     /// The format version an export writes, the kit's.
     public var formatVersion: Int
-    /// Each of the 23 model types, in the user store's order, with how many of its records an export
+    /// Each of the 24 model types, in the user store's order, with how many of its records an export
     /// carries: the summaries as with Include AI-Generated Summaries on.
     public var types: [ExportTypeCount]
 }
@@ -65,7 +65,7 @@ enum ExportRoutes {
             let tables = ResearchExport.tables(.init(includeGeneratedSummaries: true,
                                                      includingInstanceWide: user.roles.contains(.curator), exportedAt: now()))
             let counts = try await Blocking.run { try store.researchCounts(for: user.id, tables: tables) }
-            let contents = ExportContents(formatVersion: FormatAllowance.writtenVersion,
+            let contents = ExportContents(formatVersion: ResearchDataEnvelope.currentFormatVersion,
                                           types: MacImport.types.map { ExportTypeCount(type: $0.model, count: counts[$0.table] ?? 0) })
             return EditedResponse(headers: [.cacheControl: "no-store"], response: contents)
         }

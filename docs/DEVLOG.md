@@ -80,7 +80,182 @@ Not started: `PLAN.md`'s row S34a. The session that does it replaces this line, 
 
 ## Session 32b: format 8 and the collection data
 
-Not started: `PLAN.md`'s row S32b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+8 December 2026 · branch `claude/upbeat-archimedes-f97490` · [#205](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/205) · upstream `831a9b96`, unchanged
+
+Phase 5's row S32b, in wave 2 beside S34a. The server now reads and writes the JSON export's format 8, FRUS Explorer 1.1's, and keeps everything it adds, by migration 10 on both stores. `FormatAllowance` is gone.
+
+The row has no upstream pull request and no pin move. It changes nothing in `Package.swift`, the lockfile, the image or `compose.yaml`. The worktree was cut from `main` at `a6b25f9`, #203's merge, and `main` did not move during the row.
+
+**Migration 10,** rule 3's (10 is S32b's, 11 is S35b's), on `app.db` and PostgreSQL alike. Each column sits where the app's model declares it, as `UserStoreSchema` keeps every column:
+- **`collections`** gains six (L43, L48):
+  - `citation_style`, `opening` and `labels_json` (the wording);
+  - `default_include_related_documents` and `page_numbers_in_word`, the two `Bool`s, which are `NOT NULL`;
+  - `document_break`.
+- **`collection_entries`** gains `date_line`, and `headnote_default` for a heading.
+- **`summaries`** gains `writer_name`, a headnote's writer.
+- **The three tables are made again** beside the old ones and take their names, since neither store adds a column anywhere but at a table's end:
+  - Their rows are copied in order, each keeping its `rowid`.
+  - A row the store already held takes what the app's model gives a record made before the property: false for the two `Bool`s, nothing for the rest.
+- **PostgreSQL's names.** Each new table takes the old one's names for its key, foreign key and identity, and the identity goes on from the rows kept.
+  - PostgreSQL 18 also names `NOT NULL` constraints. A table's rename leaves those under the name of the table they were made on, so the migration renames them too (`renamingConstraints(of:)`).
+  - That is a `DO` block, which finds nothing to rename before 18.
+- **The two indexes,** `collection_entries_by_collection` and `summaries_by_document`, are made again.
+- **`collection_templates`** is the 24th model type's table (#2092, L47):
+  - A template's `id`, `name`, `opening` and `body_depth`, its five switches (`include_footnotes`, `include_source_note`, `include_notes`, `apply_highlights`, `include_headnotes`) and its two times.
+  - It is keyed by user and id, and an account's erasure takes it with the rest (`UserStoreSchema.erased`).
+
+`UserStoreSchema` now holds the app's 24 model types, with 269 stored properties, as `UserStoreParityTests` counts them at the pin.
+
+**The import** (`MacImport.swift`) reads format versions 1 to 8.
+- A file at 9 is refused with 400 `UNSUPPORTED_FORMAT_VERSION`: *This export is format version 9, and this server reads versions 1 to 8. Update the server, then import it again.*
+- What each version carries is the kit's plan's (`ResearchImportPlan`). A version-7 file is reported with Collection Templates not carried.
+- A field an older file lacks takes the model's initial value, by the kit's `resolvedForImport(fromFormatVersion:)`.
+- The kit's own fixture of each version, 1 to 8, imports whole.
+- The research database's move (`ResearchDatabaseWriting.swift`) now writes its summaries with no writer. The first test run found it: the import batch's check refused rows that left the new column out.
+
+**The export** (`ResearchExport.swift`) writes `ResearchDataEnvelope.currentFormatVersion`, 8, with every field 8 carries.
+- The templates come in the app's exporter's order, by when each was made.
+- Contents lists 24 types.
+- **#2053's J45.** A collection's headnote drafts are always exported, even with generated summaries switched off, as the app's exporter writes them. A collection's headnotes no longer stay behind.
+
+**The collection file** (#2055) carries a headnote both ways:
+- **Writing.** `CollectionFiles.nativeFile` passes the kit a `resolveHeadnote`. It mirrors the app's `headnoteForFile`: the chosen summary where it has text, else `SummaryRecency.headnoteFallback` over the document's summaries that are not drafts and have text.
+  - The kit's `FRUSCollectionFile.Headnote(summary:authorLine:)` names its writer: the stored name, else the collection's author line, and none for an AI's.
+- **Reading.** The import inserts the file's `headnoteDrafts` with their writers, under the ids the kit gave them, before `copyingDrafts` runs.
+- **Format 8's facts travel in the file both ways,** with the kit's `importedValues`.
+
+**#2029's copies:**
+- **A smart collection's snapshot** takes the smart collection's settings and its apparatus blocks with its results (`SmartCollectionSnapshot.snapshot(of:results:)`). The blocks go before and after the results, as the kit places them.
+- **Duplicate copies everything.** That includes the title page's project stamp and the query log, which the app's copy dropped before #1996, and format 8's facts. A headnote draft is copied with its writer.
+- **An added entry lands before the back matter,** the run of apparatus blocks a collection ends with. This is `CollectionEntryOrdering`'s `backMatter(of:)` and `nextSortOrder(in:outline:count:)`, app code the server mirrors in `CollectionEditing.swift`.
+  - Where there is no room, the back matter moves up 1,000 positions past what is added.
+  - Every append takes this path: Add to Collection, the bulk add, Add Documents, passages, Add Section Heading and Add Note Block.
+
+**The allowance, emptied.** `FormatAllowance` is removed. The nine lines S32a retired to S32b are held again, each as the app has it at the pin:
+- `CollectionFileParityTests`: three lines of `SmartCollectionSnapshot+App.swift`, the snapshot.
+- `CollectionParityTests`, five lines:
+  - `CollectionEntryData.swift`'s append;
+  - the `nextSortOrder` calls in `CollectionAddDocumentsSheet.swift` and `CollectionExcerpts.swift`;
+  - `Collection.swift`'s Duplicate;
+  - `GeneratedSummary.swift`'s draft, copied with its writer.
+- `ExportParityTests`: one line, `ResearchDataExporter.swift`'s summaries (J45).
+
+The word `export.native.hint` is held again too, the collection file's hint, which the browser app now gives in the app's words. No line is retired to S32b any more, and `NoteViewParityTests`' later rows begin at S33a.
+
+**Data, not the editor.** No route sets a new fact, so the 1.0-shaped sheet works as it did.
+- The server keeps what a file brings, and a duplicate, a snapshot and a collection file carry it.
+- The server's export and preview pass the collection's record whole to the kit's `CollectionExportOptions(composing:)`, and the entries to `CollectionContentAssembly`. A stored fact therefore prints as the kit prints it.
+- The tests write the facts through `UserStoreRows`' SQL or bring them in files, so no route was added for a test.
+
+What the rows after need:
+- **S33a:**
+  - `citation_style`, `opening`, `labels_json` and `default_include_related_documents` are stored and printed.
+  - Step 1 writes them. The collection's PATCH does not take them yet.
+- **S33c:**
+  - An entry's `date_line` and a heading's `headnote_default`.
+  - A headnote's writer. `summaries.writer_name` is kept by an import, a file and Duplicate. The web's own headnote edit (`CollectionEditing.headnoteDraft`) still names no writer, where the app's inspector stamps one on Edit.
+- **S33e:** `document_break` and `page_numbers_in_word`.
+- **S33f:** `collection_templates`.
+  - The export and import carry it, and Contents counts it.
+  - No route reads or writes a template, so the browser suite's export holds `collectionTemplates` empty.
+- **S35b:** migration 11, the Zotero sends' progress kept per user, follows from a store at 10 on each store.
+  - On PostgreSQL, a table it makes again needs its `NOT NULL` constraints renamed as well, as `renamingConstraints(of:)` does.
+  - A table it only creates needs nothing.
+
+**The browser app:**
+- `ResearchType` gains `CollectionTemplate`, its 24th type. It has its own row in Export's Contents, after Synced Settings as the app's sheet lists it, and in the import's report.
+- The JSON footer names collection templates, in #2092's words.
+- The collection file's hint is the app's, from #2055.
+- `web/e2e/export.spec.ts` reads:
+  - version 8;
+  - Contents' Collection Templates row;
+  - the `collectionTemplates` key;
+  - the headnote drafts a plain export carries.
+- `web/e2e/collections.spec.ts`'s test of the rows' deletes moves its bibliography before the heading it adds. A heading added now lands before the back matter (#2029), and the deletes walk the rows in their old order.
+
+**Records:**
+- `docs/INSTALL.md`: the versions the server reads and writes, 1.1 (1864) for 8 and 1.0 (1861)'s refusal.
+- README's Known gaps and its line on the formats.
+- COORDINATION §5's line on the allowance.
+- SPEC's model types, the Collection, CollectionTemplate and GeneratedSummary rows, the paths table and the export's paragraphs.
+
+Comments that counted 23 types now say 24, in three files outside the row's list: `UserErasure.swift`, `UserResearchExport.swift` and `UserStoreConformanceTests.swift`.
+
+**Found, and left.** #2053's third step, the citation's head, is not this row's:
+- For a document the index holds, the reader's Cite passes the index's entry, so a Chicago or Turabian note opens with the document's heading and date line.
+- For one the index does not hold, `Citation.swift` builds the entry with an empty heading and no date line. That note begins at its volume.
+- The comment above that line, that the formatters never read the header, has been false since #2053.
+
+**Decided here, each the web's own:**
+- **PostgreSQL 18's `NOT NULL` constraints** are renamed with the tables, so a store migrated to 10 and one made at 10 name their constraints alike.
+- **A summary the store cannot read** fails a collection's file only where a headnote the file carries would read it (the review's catch, below). The collection's print still refuses on any such summary, by its older rule.
+
+**Tests:**
+- **`CollectionFactsMigrationTests`,** new, on each store. A store at migration 9 holds a heading and a document written as a build at 9 wrote them, the document after the heading by its position though written first, naming the second of two headnote drafts, and a reader's collection beside the owner's. It reaches 10:
+  - on `app.db`, after the store's own copy of itself, with every row and value it held by `rowid`, the new columns at the model's defaults, both indexes and each table's foreign key;
+  - on PostgreSQL, also with each table's key, foreign key, identity and `NOT NULL` constraints under the old names, nothing left under the rebuild's, and each identity going on from the rows it kept;
+  - on both, a user's delete still takes the rows.
+- **`UserStoreParityTests`:** 24 types and 269 stored properties.
+- **`ImportParityTests`:**
+  - the kit's fixture of every version, 1 to 8, imports whole;
+  - an envelope the kit writes with every type, at 8, 7 and 6, imports field for field;
+  - each type is carried from its version;
+  - a version-6 file's 23 collection settings and 22 entry fields take the initial values the app's model source gives them.
+- **`ExportParityTests`:**
+  - the done-when's round trip at 8, over every type at 8 and the kit's own version 8: a file holding two templates and every new fact goes app → web → app unchanged;
+  - J45, held;
+  - every column of every table at 8 reaches the file, the templates' and the nine new fields' among them;
+  - the templates go out in the app's order by their times;
+  - a store's ids in any case export the same file.
+- **`CollectionFileTests`:**
+  - `aFilesHeadnotesAndFactsTravelBothWays`, new: a file carries a written headnote with its writer and an AI's with none, and the six collection facts, the date line and a heading's default. Its import makes drafts of its own and stores every fact, and the import's file is the file, byte for byte;
+  - `aSummaryTheStoreCannotReadFailsAFileOnlyWhereAHeadnoteReadsIt`, new;
+  - a file from before L58, which names a draft by its id, still takes a copy of each draft its entries name when brought back into its account;
+  - a smart collection's snapshot ends with its back matter.
+- **`CollectionFileParityTests`:** the file's headnote is held to the app's `headnoteForFile`, and the snapshot to the kit's, every setting and entry.
+- **`CollectionParityTests`:** the append, Duplicate and draft lines are held again.
+- **`CollectionTests`:** Duplicate copies both stamps and format 8's facts, and a heading added lands before the back matter.
+- **`ImportRouteTests` and `ExportRouteTests`:** version 9 is refused, and Contents is at 8 with 24 types, with J45.
+- **The browser app's `ImportSection.test.tsx` and `DataSettings.test.tsx`:** the 24th type, the report of a version-7 file and the footer.
+
+**The runs,** each heavy job under the Mac's lock, beside S34a's:
+- **Swift:** `scripts/swift --postgres test`, CI's swift job with its PostgreSQL, this package's own targets built clean. In 12 minutes, 6,394 tests in 21 targets all pass, with the three named skips (#2198's two and `FTS5StoreTests`' `backupExclusion()`) and no warning:
+  - FRUSCoreKitTests 3,782 in 466 suites;
+  - FRUSLightServerTests 505 in 76, FRUSParityTests 447 in 93 and FRUSLightCoreTests 333 in 50;
+  - SourceNoteKitTests 364, FTS5StoreTests 219, CentralFilesIndexGeneratorTests 182 and CollectionAuthorityGeneratorTests 88;
+  - CloudVectorsGeneratorTests and ManifestGeneratorTests 68 each, SemanticVectorsKitTests 58, WordCloudKitTests 55 and FRUSLanguageTests 54;
+  - FRUSRichTextTests and VolumeSourcesIndexGeneratorTests 42 each, SourceProvenanceIndexGeneratorTests 31 and SourceExplorerExportGeneratorTests 25;
+  - LotClaimantsIndexGeneratorTests 11, CrossRefKitTests 10, GeneratorKitTests 7 and FTS5CheckTests 3.
+- **The first full run,** before the fixes, recorded 67 issues in three targets:
+  - tests that still expected 1.0's rules: format 7, a copy that left the stamps, and an append past the back matter;
+  - fixtures at 7, which hold no template;
+  - a hand-made collection row without the two new `NOT NULL` columns;
+  - two defects: the research database's move, and PostgreSQL 18's constraint names.
+- **The browser app:** `scripts/npm ci`, `run typecheck`, `run lint`, `test` and `run build` are clean, with 894 tests in 92 files.
+- **The images and the smoke test:** `frus-light:s32b` and `frus-light:s32b-parity`, with the release's build arguments. `FRUS_IMAGE=frus-light:s32b FRUS_PARITY_IMAGE=frus-light:s32b-parity FRUS_HOST_PORT=18322 scripts/compose-smoke --e2e` passed every step in 13 minutes:
+  - check 2 over the index the server's indexing job wrote, 39 digests and 7 checks identical;
+  - check 5, check 8's 245 source notes, and check 9: its kernel half at full scale, 600 rows over all 553 shards, and its encoder half, 100 queries at a least cosine of 0.999801;
+  - the browser suite, 118 passing and 13 skipped at the root and again under the path.
+  - Its first run failed one of the suite's tests, `collections.spec.ts`'s deletes of held rows. The test added a heading after a bibliography and expected the heading last, where #2029 puts it before the back matter. The spec now moves the bibliography above the heading. The second run used the same images, since the suite reads its specs from the checkout, after the web's typecheck and lint over the spec.
+
+**A cold review** of the diff, by a fresh subagent given the code and not this session's conclusions:
+- **It confirmed two defects the first full run had found and the tree had already fixed:**
+  - PostgreSQL 18's `NOT NULL` constraints, left under the rebuilt tables' names;
+  - the research database's move, whose summaries left the new column out, so Import mode would have refused every export holding a summary (`ResearchDatabaseImportTests`).
+- **A collection's file failed on any unreadable summary.** `FileSummaries.read` turned one summary row the export cannot read, anywhere in the store, into 500 `STORE_DAMAGED` for the file of every collection with a document. Before S32b the file read no summaries.
+  - Now the file fails only where a headnote it carries would read the row: the draft an entry chose, or a summary its document's fallback could take.
+  - The kit asks for headnotes only where they print.
+  - The new test holds each case: damage on another document, and on a document whose headnote is off, leaves the file whole; the fallback's damage and a chosen draft's damage fail it.
+- **The import's test of a later version** still mocked the old refusal, version 8 and "1 to 7". It now gives the server's words, 9 and 1 to 8.
+- **It found nothing else** in:
+  - the migrations;
+  - the format's mappings both ways;
+  - the mirrors of the app's code;
+  - the held lines, each checked against the file it names;
+  - the records;
+  - the new tests.
+
+**Next:** S35a takes this row's place in wave 2 beside S34a, by the owner's choice of two at once. S33a, Collections' step 1, follows this row.
 
 ## Session 36d: the note editor's gaps and #1902's calls
 
