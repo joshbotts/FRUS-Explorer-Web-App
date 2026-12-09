@@ -724,11 +724,15 @@ private func body(_ response: TestResponse) -> String { String(buffer: response.
                 let note = #"{"bodyText": "\#(text)", "runs": null, "userTagIds": \#(tags), "projectIds": [], "selectedSummaryIds": []}"#
                 #expect(try await browser.send(.post, "\(document)/notes", note).status == .created)
             }
-            let sent = try await browser.send(.post, "\(document)/zotero")
-            #expect(sent.status == .ok)
-            #expect(try decode(ZoteroSent.self, sent) == ZoteroSent(addedItems: 1, failedItems: 0, addedNotes: 1,
-                                                                    webURL: "https://www.zotero.org/frus-stub/library"))
-            #expect(!body(sent).contains(key))
+            // A job (S35b), which the page follows to its end.
+            let queued = try await browser.send(.post, "\(document)/zotero")
+            #expect(queued.status == .accepted && !body(queued).contains(key))
+            let job = try #require(try decode(ZoteroSendState.self, queued).job)
+            let sent = try await ZoteroSendTests.follow(browser, job.id)
+            #expect(sent.job?.state == "succeeded" && sent.job?.progress == "Added 1 document and 1 notes to Zotero.")
+            #expect(sent.sent == ZoteroSent(addedItems: 1, failedItems: 0, addedNotes: 1, itemsLeftInLibrary: 0,
+                                            webURL: "https://www.zotero.org/frus-stub/library"))
+            #expect(sent.stopped == nil && sent.failure == nil)
         }
         let asked = ServiceStub.requests(with: key)
         #expect(asked.map { "\($0.method) \($0.url.path)" } == ["GET /keys/\(key)", "POST /users/4210/items", "POST /users/4210/items"])
@@ -756,9 +760,7 @@ private func body(_ response: TestResponse) -> String { String(buffer: response.
             let id = try #require(try JSONSerialization.jsonObject(with: Data(buffer: made.body)) as? [String: Any])["id"] as? String ?? ""
             let documents = #"{"documents": [{"volumeId": "frus1961-63v06", "documentId": "d4"}, {"volumeId": "frus1961-63v06", "documentId": "d3"}]}"#
             #expect(try await browser.send(.post, "/api/v1/me/collections/\(id)/documents", documents).status.code < 300)
-            let sent = try await browser.send(.post, "/api/v1/me/collections/\(id)/zotero")
-            #expect(sent.status == .ok)
-            let answer = try decode(ZoteroSent.self, sent)
+            let answer = try #require(try await ZoteroSendTests.send(browser, "/api/v1/me/collections/\(id)/zotero").sent)
             #expect(answer.addedItems == 2 && answer.failedItems == 0 && answer.webURL == "https://www.zotero.org/frus-stub/collections/COLL0000")
             let history = try decode(HistoryPage.self, try await browser.get("/api/v1/me/history?scope=all"))
             #expect(history.exports.map { [$0.format, $0.formatName, "\($0.documentCount)", $0.collectionName ?? ""] }
@@ -778,7 +780,7 @@ private func body(_ response: TestResponse) -> String { String(buffer: response.
         #expect(items.allSatisfy { ($0["collections"] as? [String]) == ["COLL0000"] })
     }
 
-    /// Zotero's refusals of a key, in the kit's sentences.
+    /// Zotero's refusals of a key, in the kit's sentences: the send's job fails with them, and keeps nothing to finish.
     @Test func zoteroRefusalsAreTheKitsSentences() async throws {
         let fixture = try await OutsideFixture(volumes: ["frus1961-63v06"])
         defer { withExtendedLifetime(fixture) {} }
@@ -788,10 +790,9 @@ private func body(_ response: TestResponse) -> String { String(buffer: response.
                                           ("stub-zotero-reader-x", "ZOTERO_KEY_CANNOT_WRITE",
                                            "This Zotero key lacks write access to your library. Create a key with write and notes permission.")] {
                 try fixture.store(key, as: .zotero, for: .user("owner"))
-                let refused = try await browser.send(.post, "/api/v1/me/volumes/frus1961-63v06/documents/d3/zotero")
-                let problem = try problem(refused, .conflict)
-                #expect(problem.code == code && problem.detail == sentence)
-                #expect(!String(buffer: refused.body).contains(key))
+                let refused = try await ZoteroSendTests.send(browser, "/api/v1/me/volumes/frus1961-63v06/documents/d3/zotero")
+                #expect(refused.job?.state == "failed" && refused.job?.error == sentence)
+                #expect(refused.failure == ZoteroFailure(code: code, detail: sentence) && refused.stopped == nil)
             }
         }
     }

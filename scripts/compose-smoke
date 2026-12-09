@@ -1102,7 +1102,15 @@ library_api POST /api/v1/volumes/frus1961-63v06/documents/d3/lookup "{\"text\":\
 for round in first second; do
   library_api POST /api/v1/nara/search "$search" > "$work/search-$round.txt" || fail "the $round search did not answer"
 done
-library_api POST /api/v1/me/volumes/frus1961-63v06/documents/d3/zotero > "$work/zotero.txt" || fail "the send did not answer"
+library_api POST /api/v1/me/volumes/frus1961-63v06/documents/d3/zotero > "$work/zotero-start.txt" || fail "the send did not answer"
+# The send runs as a job (PLAN's S35b), followed by its route until it ends, for a minute at most: it may wait
+# behind another job of the queue.
+zotero_job=$(python3 -c 'import json, sys; print(json.loads(open(sys.argv[1], encoding="utf-8").read().rsplit(" ", 1)[0])["job"]["id"])' \
+  "$work/zotero-start.txt" 2>/dev/null) || fail "the send gave no job: $(cat "$work/zotero-start.txt")"
+for _ in $(seq 1 300); do
+  library_api GET "/api/v1/me/zotero/sends/$zotero_job" > "$work/zotero.txt" || fail "the send's job did not answer"
+  case "$(cat "$work/zotero.txt")" in *'"state":"queued"'* | *'"state":"running"'*) sleep 0.2 ;; *) break ;; esac
+done
 services_log "$work/services.log" 3
 library_compose logs --no-color frus > "$work/library-server.log" 2>&1
 python3 - "$work" "$nara_key" "$zotero_key" <<'PY' || fail "the proxy, Look Up or the send is not as they should be: $(tail -c 600 "$work/search-first.txt")"
@@ -1121,8 +1129,12 @@ assert lookup["strategy"] == "lotFileRG59" and len(lookup["strategies"]) == 6 an
 once, again = answer("search-first.txt"), answer("search-second.txt")
 assert once["cached"] is False and again["cached"] is True and once["results"] == again["results"], (once, again)
 assert once["results"][0]["title"] == "Presidential Correspondence (stand-in)" and once["results"][0]["dateRange"] == "1953–1964", once
-sent = answer("zotero.txt")
-assert sent == {"addedItems": 1, "failedItems": 0, "addedNotes": 0, "webURL": "https://www.zotero.org/frus-stub/library"}, sent
+started = answer("zotero-start.txt", "202")
+assert started["job"]["state"] in ("queued", "running") and "sent" not in started, started
+send = answer("zotero.txt")
+assert send["job"]["state"] == "succeeded" and send["job"]["progress"] == "Added 1 document and 0 notes to Zotero.", send
+assert send["sent"] == {"addedItems": 1, "failedItems": 0, "addedNotes": 0, "itemsLeftInLibrary": 0,
+                        "webURL": "https://www.zotero.org/frus-stub/library"}, send
 asked = [line.strip() for line in open(os.path.join(work, "services.log"), encoding="utf-8") if line.startswith(("GET ", "POST "))]
 naras = [line for line in asked if line.split()[1].startswith("/catalog.archives.gov/")]
 zoteros = [line for line in asked if line.split()[1].startswith("/api.zotero.org/")]
@@ -1132,7 +1144,7 @@ assert zoteros[0] == f"GET /api.zotero.org/keys/{zotero} key=- auth=-" and zoter
 log = open(os.path.join(work, "library-server.log"), encoding="utf-8").read()
 assert nara not in log and zotero not in log, "the server's log holds a key"
 print(f"   Look Up: {len(lookup['candidates'])} readings of d3's note, {first['label']} first, the bundled {first['resolution']['naId']}; "
-      f"the search asked the stand-in once with the key and was kept, the second from the cache; d3 sent to Zotero's")
+      f"the search asked the stand-in once with the key and was kept, the second from the cache; d3 sent to Zotero's as a job")
 PY
 for name in nara zotero; do
   cleared=$(library_api DELETE "/api/v1/me/secrets/$name")

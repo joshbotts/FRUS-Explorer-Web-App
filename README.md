@@ -47,7 +47,7 @@ Every feature below runs on the app's own code, held to the app by parity tests.
   - Related Documents, ranked by provenance, cross-references, date, subjects, meaning and wording, with Beyond your library and feedback on a match;
   - the cross-reference graph;
   - Source Explorer, with the National Archives Catalog and Look Up in NARA;
-  - Send to Zotero Library.
+  - Send to Zotero Library, where a send that stops is finished from where it stopped.
 - **Analytics and language:**
   - Corpus, Person, Cross-Reference and Archival Analytics, Chronology and About the Series;
   - the Word Cloud, with Distinctive and Collocates, counted by a tagger of the web's own, since Linux has no NaturalLanguage;
@@ -80,7 +80,6 @@ SPEC gives the detail of each.
 - **Some sentences are the kit's, written for a device:** "you have not downloaded" in Beyond your library, "Downloaded" in the semantic map's export, and "on this device" in the map's export, an Archives Visit packet's coverage report, the analytics' corpus caveat, the archival scope lines and the method appendix. The web asked the app for a server's wording after 1.1 ([FRUS-Explorer#2197](https://github.com/joshbotts/FRUS-Explorer/issues/2197)).
 - **The cross-reference graph** has no control for its timeline's range. A graph of more than 40 nodes labels only its central document, its clusters and the selection's neighbours.
 - **NARA and Zotero have been tested only against stand-ins.**
-- **A Zotero send that stops part way** is reported by its cause, and can't yet be finished from where it stopped: sending again sends the whole collection (phase 5's S35b).
 - **A collection's preview** shows its first 20 documents until Render All. The app's preview also raises that cap to a document chosen past it, and brings the document into view (L36).
 - **The Collections editor is FRUS Explorer 1.1's in step 1 alone,** Documents, with its templates, Citation style and Wording (S33a). Phase 5's S33b to S33f bring the rest of 1.1's: step 2, its nine apparatus blocks, Selected passages, the page and saved templates. Until then, a collection file from 1.1 keeps its new blocks and its Selected passages, and they print as 1.0 prints them: each new block not at all, and each such document in full. Step 1 names the six templates alone until S33f, so a collection whose settings are a template saved in the app reads as the nearest of the six, with what differs.
 - **On an Import server,** a curator's corrections wait for its next export.
@@ -98,7 +97,7 @@ SPEC gives the detail of each.
 
 1. **Phase 5, the app's 1.1 and hardening** ([`docs/PLAN.md`](docs/PLAN.md), Phase 5):
    - the pin is at the app's index version 78 since S32a, and moves again at `1.1-release`; the JSON export is at format 8 since S32b;
-   - 1.1's Collections, working corpora, the map's own sets, Series Maps, page links and Zotero sends, with the names lenses;
+   - 1.1's Collections, working corpora, the map's own sets and Series Maps, with the names lenses; 1.1's page links and its Zotero sends that stop and finish are the web's since S35a and S35b;
    - remote backup, the upgrade drill, an accessibility audit and a 20-user load test, with checks 11 and 12 as its exit.
 2. **Check 8 and check 7 on the full corpus again,** at index 78: the app's fixes to [FRUS-Explorer#1974](https://github.com/joshbotts/FRUS-Explorer/issues/1974) to [#1977](https://github.com/joshbotts/FRUS-Explorer/issues/1977), which the web took at S32a's pin move, ask for it ([`docs/COORDINATION.md`](docs/COORDINATION.md) §5).
 

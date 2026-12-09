@@ -27,3 +27,7 @@ By S32a's pin move, at index version 78 (the log's entry, Session 32a, which sta
 - The browser's Document field takes the full keyboard, as the app's field has since this change (`.numbersAndPunctuation`), and keeps `inputMode="numeric"` for the page (`web/src/lookup/LookupScreen.tsx`): the keyboard PLAN's S35a names.
 - `CitationLookupAPIParityTests` and `CitationCheckTests` follow the kit, every fixture volume found first by its own citation, none excused (#2175).
 - Check 7's run over the full corpus is still to come (COORDINATION §5).
+
+The keyboards, since PLAN's S35a and S35b (the log's entries, Sessions 35a and 35b):
+- S35a holds each field's keyboard with tests: `CitationLookupViewParityTests.theFieldsKeyboardsAreTheApps` holds the app's iOS keyboards beside the browser's fields, and `LookupScreen.test.tsx` holds each field's `inputmode`.
+- S35b makes the Volume and Part fields capitalize what is typed (`autoCapitalize="characters"`), as the app's have since its Session 30 (`.textInputAutocapitalization(.characters)`). The same two tests hold it.

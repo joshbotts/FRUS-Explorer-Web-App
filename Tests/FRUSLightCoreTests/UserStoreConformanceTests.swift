@@ -109,7 +109,7 @@ import Testing
                 .compactMap { $0[0].text })
         }
         #expect(tables == Set(UserStoreSchema.tables.map(\.name) + ["users", "sessions", "secrets", "jobs", "library_volumes", "correction_log",
-                                                                     "semantic_feedback", "schema_migrations"]))
+                                                                     "semantic_feedback", "zotero_sends", "schema_migrations"]))
         #expect(PostgreSQLMigrations.all.count == UserStoreMigrations.all.count, "the same numbered migrations")
     }
 

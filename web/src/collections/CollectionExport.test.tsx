@@ -298,7 +298,13 @@ describe('the export sheet', () => {
       [path]: detail(),
       [`${path}/excerpt-check`]: { summary: '', hasFailures: false, verified: 0 },
       '/api/v1/me/secrets': () => keys(keyed),
-      [`POST ${path}/zotero`]: { addedItems: 2, failedItems: 1, addedNotes: 1, webURL: 'https://www.zotero.org/frus-stub/collections/COLL0000' },
+      [`${path}/zotero`]: {},
+      // A job (S35b), which the row follows to what it added.
+      [`POST ${path}/zotero`]: { job: { id: 'send-1', state: 'running', progress: 'Checking your Zotero key…' } },
+      '/api/v1/me/zotero/sends/send-1': {
+        job: { id: 'send-1', state: 'succeeded', progress: 'Added 2 documents and 1 notes to Zotero. 1 failed.' },
+        sent: { addedItems: 2, failedItems: 1, addedNotes: 1, itemsLeftInLibrary: 0, webURL: 'https://www.zotero.org/frus-stub/collections/COLL0000' },
+      },
       [`POST ${path}/export`]: () =>
         new Response('TY  - CHAP', {
           headers: { 'content-type': 'application/x-research-info-systems', 'content-disposition': 'attachment; filename="Berlin-zotero.ris"' },
@@ -329,12 +335,15 @@ describe('the export sheet', () => {
   });
 
   it('holds Export while the Zotero row sends, as the app’s one flag holds both, so neither runs over the other (S22e’s follow-up)', async () => {
-    let answer: (sent: unknown) => void = () => {};
+    let answer: (state: unknown) => void = () => {};
     const fetch = server({
       [path]: detail(),
       [`${path}/excerpt-check`]: { summary: '', hasFailures: false, verified: 0 },
       '/api/v1/me/secrets': { secrets: [{ name: 'nara', set: false }, { name: 'zotero', set: true }], instance: [] },
-      [`POST ${path}/zotero`]: () =>
+      [`${path}/zotero`]: {},
+      // Its job runs until the server says it has ended (S35b): Export waits for all of it.
+      [`POST ${path}/zotero`]: { job: { id: 'send-2', state: 'running' } },
+      '/api/v1/me/zotero/sends/send-2': () =>
         new Promise((resolve) => {
           answer = resolve;
         }),
@@ -355,13 +364,80 @@ describe('the export sheet', () => {
     await userEvent.click(exportHTML);
     const exports = () => fetch.mock.calls.filter(([url, init]) => String(url).endsWith(`${path}/export`) && init?.method === 'POST');
     expect(exports()).toHaveLength(0);
-    answer({ addedItems: 2, failedItems: 0, addedNotes: 0 });
+    answer({ job: { id: 'send-2', state: 'succeeded' }, sent: { addedItems: 2, failedItems: 0, addedNotes: 0, itemsLeftInLibrary: 0 } });
     expect(await within(sheet).findByText(/^Added 2 documents and 0 notes to Zotero\.$/)).toBeTruthy();
     expect(exportHTML.getAttribute('aria-disabled')).toBe('false');
     await userEvent.click(exportHTML);
     await waitFor(() => expect(within(sheet).getByText('Export Complete: Berlin.html')).toBeTruthy());
     expect(exports()).toHaveLength(1);
     click.mockRestore();
+  });
+
+  it('finishes a send that stopped, as the app’s row does, saying how far it got, and offers no RIS file after a stop (PLAN’s S35b)', async () => {
+    const stopped = (written: number, reason: string) => ({
+      writtenItemCount: written,
+      writtenNoteCount: 0,
+      writeInFlight: 'items',
+      updatedAt: '2026-12-09T15:04:00.000Z',
+      expiresAt: '2026-12-10T03:04:00.000Z',
+      reason,
+    });
+    const busy = 'Zotero returned an unexpected error (HTTP 503).';
+    let job = 0;
+    let posts = 0;
+    const fetch = server({
+      [path]: detail(),
+      [`${path}/excerpt-check`]: { summary: '', hasFailures: false, verified: 0 },
+      '/api/v1/me/secrets': { secrets: [{ name: 'nara', set: false }, { name: 'zotero', set: true }], instance: [] },
+      [`${path}/zotero`]: { stopped: stopped(50, busy) },
+      // The second press is refused before a job is made.
+      [`POST ${path}/zotero`]: () =>
+        ++posts === 2
+          ? new ProblemAnswer(409, 'OFFLINE', 'This server is offline (FRUS_OFFLINE=true), so it asks Zotero nothing.')
+          : { job: { id: `send-${++job}`, state: 'queued' } },
+      // The first finish stops again, its answer lost; the second sends the rest, one document having left the collection.
+      '/api/v1/me/zotero/sends/send-1': {
+        job: { id: 'send-1', state: 'failed', error: 'Couldn’t reach Zotero. Check your connection and try again.' },
+        failure: { code: 'ZOTERO_UNREACHABLE', detail: 'Couldn’t reach Zotero. Check your connection and try again.' },
+        stopped: stopped(55, 'Couldn’t reach Zotero. Check your connection and try again.'),
+      },
+      '/api/v1/me/zotero/sends/send-2': {
+        job: { id: 'send-2', state: 'succeeded' },
+        sent: { addedItems: 10, failedItems: 0, addedNotes: 0, itemsLeftInLibrary: 1, webURL: 'https://www.zotero.org/frus-stub/collections/COLL0000' },
+      },
+    });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Export…' }));
+    const sheet = screen.getByRole('dialog', { name: 'Export collection' });
+    const finish = await within(sheet).findByRole('button', { name: 'Finish Sending to Zotero Library' });
+    const caption = document.getElementById(finish.getAttribute('aria-describedby')!)!;
+    expect(caption.textContent).toMatch(
+      /^50 documents reached Zotero on Dec 9, 2026 at 3:04\sPM, before the send stopped\. Zotero returned an unexpected error \(HTTP 503\)\. Finish Sending sends the rest into the same Zotero collection, and nothing twice\.$/u,
+    );
+    await userEvent.click(finish);
+    expect((await within(sheet).findByRole('alert')).textContent).toBe('Couldn’t Send to Zotero. Couldn’t reach Zotero. Check your connection and try again.');
+    // Importing a file would put the documents already sent in Zotero twice.
+    expect(within(sheet).queryByRole('button', { name: 'Save a Zotero file instead' })).toBeNull();
+    expect(caption.textContent).toMatch(/^55 documents reached Zotero on Dec 9, 2026 at 3:04\sPM, before the send stopped\. Couldn’t reach Zotero\./u);
+    // A finish the server refuses before it begins offers no file either, beside the stopped send.
+    await userEvent.click(finish);
+    await waitFor(() =>
+      expect(within(sheet).getByRole('alert').textContent).toBe(
+        'Couldn’t Send to Zotero. This server is offline (FRUS_OFFLINE=true), so it asks Zotero nothing.',
+      ),
+    );
+    expect(within(sheet).queryByRole('button', { name: 'Save a Zotero file instead' })).toBeNull();
+    expect(finish.textContent).toBe('Finish Sending to Zotero Library');
+    await userEvent.click(finish);
+    await waitFor(() =>
+      expect(within(sheet).getByText('Sent to Zotero.').parentElement?.textContent).toBe(
+        'Sent to Zotero. Added 10 documents and 0 notes to Zotero. 1 document removed from this collection since the send stopped stays in your Zotero library. View in Zotero',
+      ),
+    );
+    expect(within(sheet).getByRole('button', { name: 'Send to Zotero Library' })).toBe(finish);
+    expect(caption.textContent).toBe('Over the Zotero web API — carries your tags & research notes.');
+    expect(within(sheet).queryByRole('alert')).toBeNull();
+    expect(fetch.mock.calls.filter(([url, init]) => String(url).endsWith(`${path}/zotero`) && init?.method === 'POST')).toHaveLength(3);
   });
 
   it('takes away a failed send’s error and its file when Export starts, as the app’s Export does, so the two never run together', async () => {

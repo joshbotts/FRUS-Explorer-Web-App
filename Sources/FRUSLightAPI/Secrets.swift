@@ -79,12 +79,19 @@ enum SecretRoutes {
                 throw APIProblem(.badRequest, code: "INVALID_FIELD", detail: "value: \(problem.reason)")
             }
         }
-        // Clears it. 204 whether or not one was set: either way the owner now has none.
+        // Clears it. 204 whether or not one was set: either way the owner now has none. A user's Zotero key taken away
+        // takes their sends to Zotero that stopped part-way with it, as the app's Disconnect drops them, and stops their
+        // sends that wait or run, which keep nothing after (S35b).
         group.delete("secrets/:name") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])
             let owner = try owner(try context.requireUser())
             let name = try name(context, for: owner)
-            _ = try await Blocking.run { try vault.remove(named: name, for: owner) }
+            let store = services.store
+            try await Blocking.run {
+                _ = try vault.remove(named: name, for: owner)
+                if name == .zotero, case .user(let id) = owner { try store.removeZoteroSends(of: id) }
+            }
+            if name == .zotero, case .user(let id) = owner { await ZoteroRoutes.stopSends(of: id, by: id, in: services.jobs) }
             return Response(status: .noContent, headers: [.cacheControl: "no-store"])
         }
     }

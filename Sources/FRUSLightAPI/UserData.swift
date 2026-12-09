@@ -207,7 +207,7 @@ final class CSRFTokens: Sendable {
 
 /// What the user store keeps for the routes under /api/v1/me.
 typealias UserDataStore = UserStore & TagStore & HighlightStore & NoteStore & SummaryStore & ProjectStore & ProjectLeadStore & ResearchImportStore
-    & SemanticFeedbackStore
+    & SemanticFeedbackStore & ZoteroSendStore
     & AnnotationReviewStore
     & CorrectionStore & CorrectionLogStore
     & ResearchExportStore & UserSearchStore & SearchSetStore & ResearchRowStore & TrailStore & PreferenceStore & CollectionStore

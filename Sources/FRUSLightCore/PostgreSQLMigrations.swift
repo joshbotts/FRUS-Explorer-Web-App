@@ -13,7 +13,7 @@
 /// reads as the order the store took its rows in. `user_search` is not here: search reads FTS5, in
 /// the store's local SQLite copy (`PostgreSQLUserStore`).
 enum PostgreSQLMigrations {
-    static let all: [[String]] = [one, two, three, four, five, six, seven, eight, nine, ten]
+    static let all: [[String]] = [one, two, three, four, five, six, seven, eight, nine, ten, eleven]
 
     /// S2's: the single user, and corrections as override rows.
     static let one = [
@@ -799,6 +799,26 @@ enum PostgreSQLMigrations {
             PRIMARY KEY (user_id, id)
         )
         """,
+    ]
+
+    /// S35b's: app.db's eleven, each user's sends to Zotero that stopped part-way, with `rowid`, as app.db's SQLite keeps
+    /// it for every table.
+    static let eleven = [
+        """
+        CREATE TABLE zotero_sends (
+            rowid BIGINT GENERATED ALWAYS AS IDENTITY,
+            user_id TEXT COLLATE "C" NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            subject TEXT COLLATE "C" NOT NULL,
+            zotero_user_id BIGINT NOT NULL,
+            progress TEXT COLLATE "C" NOT NULL,
+            reason TEXT COLLATE "C",
+            recorded_item_count BIGINT NOT NULL,
+            key_updated_at TEXT COLLATE "C" NOT NULL,
+            expires_at TEXT COLLATE "C" NOT NULL,
+            PRIMARY KEY (user_id, subject, zotero_user_id)
+        )
+        """,
+        "CREATE INDEX zotero_sends_by_expiry ON zotero_sends (expires_at)",
     ]
 
     /// Gives each constraint of `table` still named for the rebuild's table, `<table>_10_…`, the name it would have

@@ -14,10 +14,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { ApiError, errorMessage } from '../api/client';
 import { excerptCheckQuery, exportCollection, type CollectionDetail, type ExportFormat } from '../api/collections';
-import { sendCollectionToZotero } from '../api/nara';
+import { sendCollectionToZotero, zoteroCollectionPath } from '../api/nara';
 import { secretsQuery } from '../api/secrets';
 import { offersPdf, pdfServiceQuery } from '../api/pdf';
-import { holdsZoteroKey, useZoteroKey, ZoteroSendRow } from '../cite/ZoteroSend';
+import { holdsZoteroKey, useZoteroKey, useZoteroSend, ZoteroSendRow } from '../cite/ZoteroSend';
+import { collectionResult, stoppedCaption } from '../cite/zoteroRules';
 import { copy } from '../copy';
 import { Modal } from '../shell/Modal';
 import { saveFile } from '../shell/saveFile';
@@ -49,6 +50,9 @@ export function CollectionExportSheet({ detail, onClose }: { detail: CollectionD
   const [failure, setFailure] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const zoteroKey = useZoteroKey();
+  // The row's send, followed while its job waits or runs (S35b): Export waits for it too, as the app's one flag holds both.
+  const zotero = useZoteroSend(zoteroCollectionPath(detail.id), zoteroKey === true, true);
+  const zoteroBusy = zoteroWorking || zotero.job !== undefined;
   // The app's Export is disabled for a collection with nothing in it that is not smart.
   const unavailable = detail.entries.length === 0 && !smart;
   const label = words.grid[format]!.label;
@@ -71,7 +75,7 @@ export function CollectionExportSheet({ detail, onClose }: { detail: CollectionD
   }
 
   async function run() {
-    if (unavailable || exporting || zoteroWorking || !known) return;
+    if (unavailable || exporting || zoteroBusy || !known) return;
     setExporting(true);
     setFailure(null);
     setSaved(null);
@@ -137,10 +141,13 @@ export function CollectionExportSheet({ detail, onClose }: { detail: CollectionD
       {/* `zoteroSendRow` under its header: the web API's send with a key, the RIS file without one (`sendToZotero()`). */}
       <h3 className="export-section">{copy.zotero.section}</h3>
       <ZoteroSendRow
-        caption={zoteroKey ? copy.zotero.collectionCaption : copy.zotero.collectionCaptionNoAccount}
+        send={zotero}
+        caption={
+          zotero.stopped ? stoppedCaption(zotero.stopped) : zoteroKey ? copy.zotero.collectionCaption : copy.zotero.collectionCaptionNoAccount
+        }
         disabled={unavailable || exporting}
         working={zoteroKey ? copy.zotero.sending : words.exporting}
-        send={() =>
+        start={() =>
           holdingExport(async () => {
             setFailure(null);
             setSaved(null);
@@ -152,11 +159,7 @@ export function CollectionExportSheet({ detail, onClose }: { detail: CollectionD
           })
         }
         recovery={() => holdingExport(saveZoteroFile)}
-        message={(sent) =>
-          sent.failedItems > 0
-            ? `${copy.zotero.collectionResult(sent.addedItems, sent.addedNotes)} ${copy.zotero.failed(sent.failedItems)}`
-            : copy.zotero.collectionResult(sent.addedItems, sent.addedNotes)
-        }
+        message={collectionResult}
       />
       <p className="export-progress" role="status">
         {exporting ? words.exporting : saved ? `${words.complete}: ${saved}` : ''}
@@ -166,7 +169,7 @@ export function CollectionExportSheet({ detail, onClose }: { detail: CollectionD
           {words.close}
         </button>
         {/* aria-disabled, not disabled, so Export pressed by keyboard keeps its focus while the file is made. */}
-        <button type="button" className="primary" aria-disabled={unavailable || exporting || zoteroWorking || !known} onClick={() => void run()}>
+        <button type="button" className="primary" aria-disabled={unavailable || exporting || zoteroBusy || !known} onClick={() => void run()}>
           {words.exportFormat(label)}
         </button>
       </div>

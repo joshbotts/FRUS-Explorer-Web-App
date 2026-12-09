@@ -27,3 +27,5 @@ By S32a's pin move, at index version 78 (the log's entry, Session 32a, which sta
 - S22d's undated rule and S25b's year rule are gone, with the command's `--undated`, and not kept as tripwires: the check holds the API's year to the export's, so a record either rule held is a difference (`SourceExplorerYearRuleTests`). Over the fixtures, every one of the 245 source notes is the generator's record.
 - The full corpus's run is still to come (COORDINATION §5).
 - Step 4, the pre-1906 section's roll note, is PLAN's S35a.
+
+By PLAN's S35a (the log's entry, Session 35a), step 4: the pre-1906 section's answer carries `rollsNote`, the kit's `SourceExplorerResolution.documentRollsNote`. That is `CountrySeriesRollDates.indexedNote` where the dateline prints no date, and, since #2180, `correctedNote` where the Office of the Historian's editors mark the date misprinted. The browser shows it under the section's opening line, where both of the app's views print it.

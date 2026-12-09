@@ -1166,6 +1166,22 @@ export const copy = {
     documentResult: (items: number, notes: number) => `Added ${items} document and ${notes} notes to Zotero.`,
     collectionResult: (items: number, notes: number) => `Added ${items} documents and ${notes} notes to Zotero.`,
     failed: (count: number) => `${count} failed.`,
+    /**
+     * A send that stopped part-way, which the row finishes (S35b, FRUS-Explorer#2056), in the app's words; and the
+     * web's own line while a send's job waits behind another.
+     */
+    finish: 'Finish Sending to Zotero Library',
+    finishCaption: 'Finish Sending sends the rest into the same Zotero collection, and nothing twice.',
+    stoppedNone: (when: string) => `A send on ${when} stopped before Zotero confirmed any of its documents.`,
+    stoppedOne: (count: string, when: string) => `${count} document reached Zotero on ${when}, before the send stopped.`,
+    stoppedMany: (count: string, when: string) => `${count} documents reached Zotero on ${when}, before the send stopped.`,
+    stoppedAtNotes: 'The document is in your Zotero library, but not all of its notes are. Finish Sending adds the rest, and nothing twice.',
+    stoppedAtDocument: 'The document may not have reached your Zotero library. Finish Sending checks, and adds what did not arrive, nothing twice.',
+    notesOne: (count: string) => `Added ${count} note to Zotero.`,
+    notesMany: (count: string) => `Added ${count} notes to Zotero.`,
+    leftInLibraryOne: (count: string) => `${count} document removed from this collection since the send stopped stays in your Zotero library.`,
+    leftInLibraryMany: (count: string) => `${count} documents removed from this collection since the send stopped stay in your Zotero library.`,
+    waiting: 'Waiting for the server’s other jobs to finish.',
   },
   /**
    * Look Up (PLAN's S22e), the selection bar's fourth verb, in the words of the app's selection bar
@@ -3961,6 +3977,7 @@ export const copy = {
         indexCorrections: 'Corrections applied to the index',
         teiComparison: 'Comparison with the TEI folder',
         wordCloud: 'Word Cloud count',
+        zoteroSend: 'Send to Zotero Library',
       } as Record<string, string>,
       states: { queued: 'Waiting', running: 'Running', succeeded: 'Finished', failed: 'Failed', cancelled: 'Cancelled' },
       stopping: 'Stopping at its next step',
@@ -4309,6 +4326,8 @@ export const copy = {
       storedKeys: 'Stored Keys',
       /** The verdicts on semantic matches (S26d), which an erasure removes with the research. */
       semanticFeedback: 'Semantic Match Verdicts',
+      /** The sends to Zotero that stopped part-way (S35b), which an erasure removes with the research. */
+      stoppedZoteroSends: 'Stopped Zotero Sends',
       holding: (count: number, name: string) => `${count.toLocaleString('en-US')} ${name}`,
     },
     backups: {

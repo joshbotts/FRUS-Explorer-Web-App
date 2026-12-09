@@ -410,7 +410,7 @@ Not followed, by the assessments' recommendation: the word cloud in a collection
 - #2093 says the web needs nothing, but Gotenberg 8's `generateTaggedPdf` and `generateDocumentOutline` reach #2093's tags and #2194's outline; #2062's leaves out the PDF geometry hold and that the web's paper size is Gotenberg's fields.
 - #2051 and #2103 say nothing to take, but break three held lines; #2152's "nothing stops compiling" is true for Swift, not for its mirror suite.
 - L51's and L68's suggested `try?` around `citedReferences(forDocuments:)` would fall back to pageless references after an error; the app returns nil only without a store, and `?? []` after a throw.
-- `SourceExplorer.swift:517` calls `centralFilesClass(parsed:note:)` without #2112's `volumeYear:`; whether the app's Source Explorer reads the stored class instead is not verified.
+- `SourceExplorer.swift:517` calls `centralFilesClass(parsed:note:)` without #2112's `volumeYear:`. Answered by S35a (the log's entry, Session 35a): neither of the app's views reads a class, stored or derived. Their Digitized Scans read the file identifier (`DigitizedRangeIndex.classAndSerial(fromFileIdentifier:)`), as the server's do, and the answer's `decimalClass`, which no screen reads, stays the export's derivation for check 8.
 
 ## Files
 
