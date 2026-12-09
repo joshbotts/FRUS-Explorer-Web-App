@@ -245,8 +245,10 @@ import Testing
                 #expect(try await browser.send(.post, "/api/v1/me/tags", #"{"name":"Cuba"}"#).status == .created)
             }
             let counted = try decode(ResearchHoldings.self, try await alice.get("/api/v1/admin/users/bob/research"))
-            // The stored keys and, since S26d, the verdicts on semantic matches after the 21 tables.
-            #expect(counted.userId == "bob" && counted.total == 1 && counted.holdings.suffix(2).map(\.type) == ["StoredKey", "SemanticFeedbackEntry"])
+            // The stored keys, since S26d the verdicts on semantic matches, and since S35b the sends to Zotero that stopped
+            // part-way, after the 21 tables.
+            #expect(counted.userId == "bob" && counted.total == 1
+                && counted.holdings.suffix(3).map(\.type) == ["StoredKey", "SemanticFeedbackEntry", "StoppedZoteroSend"])
             #expect(counted.holdings.first { $0.table == "tags" } == ResearchHolding(type: "UserTag", table: "tags", count: 1))
             func confirmation(_ holdings: ResearchHoldings) -> String {
                 "{\"expected\":{" + holdings.holdings.map { "\"\($0.table)\":\($0.count)" }.joined(separator: ",") + "}}"

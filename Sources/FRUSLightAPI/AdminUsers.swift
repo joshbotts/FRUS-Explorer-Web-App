@@ -81,6 +81,8 @@ enum AdminUserRoutes {
     static let storedKeyType = "StoredKey"
     /// The type a holding of the verdicts on semantic matches names, the kit's entry (S26d).
     static let semanticFeedbackType = "SemanticFeedbackEntry"
+    /// The type a holding of the sends to Zotero that stopped part-way names, the app's record (S35b).
+    static let stoppedZoteroSendType = "StoppedZoteroSend"
 
     static func add(to admin: RouterGroup<APIRequestContext>, services: UserDataServices) {
         let store = services.store
@@ -177,6 +179,15 @@ enum AdminUserRoutes {
             // is refused while one is queued or running, the JSON import's or, for the store's single
             // user, an index import's, which may bring the owner's writing; and no JSON import begins
             // while it erases.
+            // A send of theirs to Zotero under way would write after it too, the documents that reach Zotero to their
+            // history: the erasure is refused while one waits or runs, as for an import.
+            let sending = await services.jobs.jobs().contains {
+                $0.kind == .zoteroSend && $0.requestedBy == id && !$0.state.isFinished
+            }
+            guard !sending else {
+                throw APIProblem(.conflict, code: "ZOTERO_SEND_IN_PROGRESS",
+                                 detail: "A send of \(id)'s to Zotero is queued or running: erase their research once it has ended, or cancel its job first.")
+            }
             let single = try await Blocking.run { try store.singleUserID() }
             let indexImporting = await services.jobs.jobs().contains { $0.kind == .indexImport && !$0.state.isFinished }
             guard !(id == single && indexImporting), await services.imports.beginErasure(of: id) else {
@@ -201,6 +212,8 @@ enum AdminUserRoutes {
             }
             let removed = holdings(erased, of: id)
             let by = try context.requireUser().id
+            // A send asked for while it erased, after the refusal's look, stops: the erasure took the key it sends with.
+            await ZoteroRoutes.stopSends(of: id, by: by, in: services.jobs)
             context.logger.info("\(by) erased \(id)'s research: \(removed.total) rows")
             return EditedResponse(headers: [.cacheControl: "no-store"], response: removed)
         }
@@ -270,11 +283,12 @@ enum AdminUserRoutes {
 
     private static func holdings(_ held: [String: Int], of user: String) -> ResearchHoldings {
         let types = Dictionary(MacImport.types.map { ($0.table, $0.model) }, uniquingKeysWith: { first, _ in first })
-        let tables = UserStoreSchema.erased.map(\.name) + [RelationalUserStore.secretsTable, RelationalUserStore.semanticFeedbackTable]
+        let kept = [RelationalUserStore.secretsTable: storedKeyType, RelationalUserStore.semanticFeedbackTable: semanticFeedbackType,
+                    RelationalUserStore.zoteroSendsTable: stoppedZoteroSendType]
+        let tables = UserStoreSchema.erased.map(\.name)
+            + [RelationalUserStore.secretsTable, RelationalUserStore.semanticFeedbackTable, RelationalUserStore.zoteroSendsTable]
         let rows = tables.map { table in
-            ResearchHolding(type: table == RelationalUserStore.secretsTable ? storedKeyType
-                                : table == RelationalUserStore.semanticFeedbackTable ? semanticFeedbackType : types[table] ?? table,
-                            table: table, count: held[table] ?? 0)
+            ResearchHolding(type: kept[table] ?? types[table] ?? table, table: table, count: held[table] ?? 0)
         }
         return ResearchHoldings(userId: user, holdings: rows, total: rows.reduce(0) { $0 + $1.count })
     }

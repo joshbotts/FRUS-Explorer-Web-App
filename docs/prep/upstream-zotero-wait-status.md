@@ -17,4 +17,9 @@ After a wait the step's own message is said again (`zotero.status.collection`, *
 
 ## Taken
 
-By S32a's pin move, at index version 78 (the log's entry, Session 32a, which stands for any follow-up entry the steps name), step 1 alone. Steps 2 and 3, the send as a job of S20d's queue whose lines say its waits, and the sheet that follows it, are PLAN's S35b.
+By S32a's pin move, at index version 78 (the log's entry, Session 32a, which stands for any follow-up entry the steps name), step 1 alone.
+
+By PLAN's S35b (the log's entry, Session 35b), steps 2 and 3:
+- Every send is a job of the server's queue, `zoteroSend`. The POST answers 202 with the job at once, and `GET /api/v1/me/zotero/sends/{job}` follows it. The job's line is what the kit's send last said through `status`, each step and each wait with its seconds, in the kit's words. No request waits on Zotero, so no proxy's read timeout is met.
+- Cite's row and the collection's export sheet follow the job each second until it ends, and say its line in their status region. The sheet's Export waits for the send's whole job, as the app's one `isExporting` holds both.
+- `ZoteroSendTests.aSendsWaitIsItsLineAndItsProgressOutlivesItsJob`: the stand-in answers a 429 with `Retry-After: 30`, and the job's line reads "Zotero is busy: trying again in 30 seconds…" until a cancel in Jobs ends it.

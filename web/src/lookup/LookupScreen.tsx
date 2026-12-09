@@ -34,11 +34,12 @@ const modes: CitationLookupMode[] = ['paste', 'structured', 'batch'];
 /**
  * The Parsed Fields' labels and prompts, in the app's order. Page takes numbers; Document no. takes the number as the
  * volume prints it, letters and all (`1190b`, `GT–6`), so its keyboard is the full one (FRUS-Explorer#1977, #2035).
+ * Volume and Part, which take a Roman numeral as often as a number, capitalize what is typed, as the app's do (S35b).
  */
-const fieldLabels: Record<keyof CitationFields, { label: string; placeholder: string; numeric?: true }> = {
+const fieldLabels: Record<keyof CitationFields, { label: string; placeholder: string; numeric?: true; capitals?: true }> = {
   subseries: { label: copy.lookup.subseries, placeholder: copy.lookup.subseriesPlaceholder },
-  volumeNumber: { label: copy.lookup.volume, placeholder: copy.lookup.volumePlaceholder },
-  partNumber: { label: copy.lookup.part, placeholder: copy.lookup.partPlaceholder },
+  volumeNumber: { label: copy.lookup.volume, placeholder: copy.lookup.volumePlaceholder, capitals: true },
+  partNumber: { label: copy.lookup.part, placeholder: copy.lookup.partPlaceholder, capitals: true },
   documentNumber: { label: copy.lookup.document, placeholder: copy.lookup.documentPlaceholder },
   pageNumber: { label: copy.lookup.page, placeholder: copy.lookup.pagePlaceholder, numeric: true },
 };
@@ -225,7 +226,7 @@ function ParsedFields({ fields }: { fields: CitationFields }) {
               placeholder={fieldLabels[name].placeholder}
               inputMode={fieldLabels[name].numeric ? 'numeric' : undefined}
               spellCheck={false}
-              autoCapitalize="off"
+              autoCapitalize={fieldLabels[name].capitals ? 'characters' : 'off'}
               autoComplete="off"
               onChange={(event) => setField(name, event.target.value)}
             />

@@ -4,7 +4,7 @@
 /// starting at 1. Never edit one that has shipped: add another, and with it any change to
 /// `UserStoreSchema`.
 public enum UserStoreMigrations {
-    public static let all: [String] = [one, two, three, four, five, six, seven, eight, nine, ten]
+    public static let all: [String] = [one, two, three, four, five, six, seven, eight, nine, ten, eleven]
 
     /// S2: the single user, and corrections as override rows.
     static let one = """
@@ -729,5 +729,29 @@ public enum UserStoreMigrations {
             last_modified TEXT,
             PRIMARY KEY (user_id, id)
         );
+        """
+
+    /// S35b's: the sends to Zotero that stopped part-way, which a finish resumes (FRUS-Explorer#2056, the app's
+    /// `ZoteroSendProgressStore`). The app keeps one file a device for what was sent, a collection or a document, and the
+    /// Zotero account it went to; the server keeps one row a user for each, its `subject` `collection:` and the
+    /// collection's id or `document:` and the document's `volumeId/documentId`. A row is the app's `StoppedZoteroSend`:
+    /// the kit's `ZoteroSendProgress` as the app's file encodes it, the sentence the send stopped with, none while it runs
+    /// or when the server ended first, and how many of its documents the export history counts; with the stored Zotero
+    /// key's time, so that a row is offered only for the key it was sent with, and when it can no longer be finished, the
+    /// progress's `expiresAt`, 12 hours after its write in flight was first sent. No research export carries a row, as the
+    /// app's carries none: its files are the device's alone.
+    static let eleven = """
+        CREATE TABLE zotero_sends (
+            user_id TEXT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            subject TEXT NOT NULL,
+            zotero_user_id INTEGER NOT NULL,
+            progress TEXT NOT NULL,
+            reason TEXT,
+            recorded_item_count INTEGER NOT NULL,
+            key_updated_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            PRIMARY KEY (user_id, subject, zotero_user_id)
+        );
+        CREATE INDEX zotero_sends_by_expiry ON zotero_sends (expires_at);
         """
 }

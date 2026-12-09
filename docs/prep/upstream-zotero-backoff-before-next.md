@@ -19,3 +19,5 @@ What changed in the kit:
 ## Taken
 
 By S32a's pin move, at index version 78 (the log's entry, Session 32a, which stands for any follow-up entry the steps name), steps 1 and 4: nothing in the server changes, as step 2 found. Step 3's test is not written: S22e's stand-in answers no `Backoff`, and PLAN's S35b, which runs the send as a job, is where its stand-in grows one.
+
+By PLAN's S35b (the log's entry, Session 35b), step 3: the stand-in answers a write with `Backoff: 30` (`ZoteroLibrary.Fault.pause`). `ZoteroSendTests.aBackoffHoldsTheNextSendWhoseLineSaysSo` holds that the send whose last write read it ends at once, and that the user's next send waits out what is left before its first write, its job's line reading "Zotero asked for a pause: continuing in 30 seconds…" until a cancel in Jobs ends it with nothing to finish.

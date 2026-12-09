@@ -437,6 +437,7 @@ function holdingLines(holdings: ResearchHoldings): string[] {
     ...copy.dataSettings.types,
     StoredKey: words.storedKeys,
     SemanticFeedbackEntry: words.semanticFeedback,
+    StoppedZoteroSend: words.stoppedZoteroSends,
   };
   return holdings.holdings.filter((holding) => holding.count > 0).map((holding) => words.holding(holding.count, names[holding.type] ?? holding.type));
 }

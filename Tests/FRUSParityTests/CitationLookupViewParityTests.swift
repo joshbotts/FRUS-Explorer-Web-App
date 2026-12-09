@@ -209,6 +209,8 @@ import Testing
     /// app gives the full keyboard, HTML having no keyboard that opens on numbers and punctuation; Page alone keeps the
     /// number pad, which the browser app asks for as `inputMode="numeric"`; and no other field names a keyboard. S32a's
     /// pin move gave the Document field the full keyboard (#1977's hand-over); PLAN's S35a holds both fields to the app's.
+    /// And Volume and Part capitalize what is typed, `autoCapitalize="characters"` in the browser app, as PLAN's S35b
+    /// holds them: the two fields of the app's that do, every other one capitalizing nothing.
     @Test func theFieldsKeyboardsAreTheApps() throws {
         let sources = NoteViewParityTests.Sources()
         let view = try sources.app(Self.view)
@@ -224,6 +226,17 @@ import Testing
             "inputMode={fieldLabels[name].numeric ? 'numeric' : undefined}",
         ], file: "LookupScreen.tsx")
         #expect(screen.components(separatedBy: "numeric: true").count == 2, "LookupScreen.tsx gives one field the number pad")
+        NoteViewParityTests.expect(view, holds: [
+            "text: $fields.volume) .focused($focusedField, equals: .volume) #if os(iOS) .submitLabel(.search) #endif #if os(iOS) .textInputAutocapitalization(.characters) #endif",
+            "text: $fields.part) .focused($focusedField, equals: .part) #if os(iOS) .submitLabel(.search) #endif #if os(iOS) .textInputAutocapitalization(.characters) #endif",
+        ], file: Self.view)
+        #expect(view.components(separatedBy: ".textInputAutocapitalization(.characters)").count == 3, "the app's view capitalizes two fields")
+        NoteViewParityTests.expect(screen, holds: [
+            "volumeNumber: { label: copy.lookup.volume, placeholder: copy.lookup.volumePlaceholder, capitals: true },",
+            "partNumber: { label: copy.lookup.part, placeholder: copy.lookup.partPlaceholder, capitals: true },",
+            "autoCapitalize={fieldLabels[name].capitals ? 'characters' : 'off'}",
+        ], file: "LookupScreen.tsx")
+        #expect(screen.components(separatedBy: "capitals: true").count == 3, "LookupScreen.tsx capitalizes two fields")
     }
 
     /// A file of the kit's, from the submodule.

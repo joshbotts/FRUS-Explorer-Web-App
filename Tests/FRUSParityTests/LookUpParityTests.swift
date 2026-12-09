@@ -100,7 +100,8 @@ import Testing
         #expect(NoteViewParityTests.writes(try sources.app(exportSheet), "export.zotero.result.failed %lld", "%lld failed."))
         #expect(zotero.contains("failed: (count: number) => `${count} failed.`"))
         let popover = try sources.app("App/SupportingViews.swift")
-        // The row's other name, Finish Sending to Zotero Library, is for a send stopped part-way (#2056), which S35b keeps.
+        // The row's other name, Finish Sending to Zotero Library, for a send stopped part-way (#2056), and the words of a
+        // stopped send are ZoteroSendParityTests'.
         #expect(popover.contains(#"actionRow(stoppedZoteroSend == nil ? "Send to Zotero Library""#))
         #expect(popover.contains(#"Text("Adds this document — with your tags and research notes — straight to your Zotero library.")"#))
         #expect(zotero.contains("documentCaption: 'Adds this document — with your tags and research notes — straight to your Zotero library.'"))
@@ -199,7 +200,7 @@ import Testing
         ], file: "NARACatalog.swift")
 
         // The Zotero sends: the document's tags and notes, its send with no collection; the collection's items in
-        // their order, its name and its history row.
+        // their order, its name and its history rows. How a stopped send is kept and finished is ZoteroSendParityTests'.
         let tagsAndNotes = try sources.app("Citation/ZoteroJSONExporter+App.swift")
         NoteViewParityTests.expect(tagsAndNotes, holds: [
             "for note in notes { for tagId in note.userTagIds { if let name = tagNameById[tagId] { tagNames.insert(name) } } }",
@@ -209,26 +210,29 @@ import Testing
         NoteViewParityTests.expect(send, holds: [
             "for id in note.userTagIds { if let name = names[UserSearchText.uuidString(id)] { tagNames.insert(name) } }",
             "return (tagNames.sorted(), notes.map(\\.bodyText).filter { !$0.isEmpty })",
-            "let result = try await send([item], collectionName: nil, key: key, services: services)",
+            "let work = ZoteroSendWork(subject: subject, items: [item], collectionName: nil, collection: nil)",
             "let items = ZoteroCollectionExporter.records(for: documents.map { .document($0) }, options: CollectionExportFormat.zoteroJSON.exportOptions(for: collection))",
             "collectionName: CollectionExportNaming.zoteroCollectionName(savedName: collection.name),",
-            #"try await CollectionExportRoutes.recordKept(format: "zotero-api", documents: result.addedItems, of: collection,"#,
+            // A collection's history rows, since #2056 (#1923) as many as the documents its send and finish wrote.
+            "await recordKept(StoppedZoteroSend.historyCount(finishing: earlier, addedItems: result.addedItems), of: collection,",
+            "let (count, kept) = StoppedZoteroSend.afterStop(stopped, reason: reason, earlier: earlier)",
+            "if count > 0 { await recordKept(count, of: collection, for: user, services: services, logger: logger) }",
+            #"try await CollectionExportRoutes.record(format: "zotero-api", documents: count, of: collection, for: user,"#,
         ], file: "ZoteroSend.swift")
         NoteViewParityTests.expect(try sources.app("DocumentView/DocumentView.swift"), holds: [
             "let result = try await ZoteroAPIClient().send( items: [item], collectionName: nil,",
         ], file: "DocumentView.swift")
         // Since FRUS-Explorer#2029 the send posts the records the RIS file prints, each document's notes only where they
-        // print. Since #2056 (#1923) a stopped send can be finished, and its history counts what the stopped send's rows
-        // did not: the server keeps no stopped send until S35b, so its history row counts the items Zotero took.
+        // print. Since #2056 (#1923) a stopped send can be finished, and the history counts what the stopped send's rows
+        // did not, as the server's does since S35b.
         let exportSheet = try sources.app("Collections/CollectionExportSheet.swift")
         NoteViewParityTests.expect(exportSheet, holds: [
             "let items = ZoteroCollectionExporter.records( for: docs.map(CollectionExportItem.document), options: ExportFormat.zoteroJSON.exportOptions(for: collection))",
             "collectionName: CollectionExportNaming.zoteroCollectionName(savedName: collection.name),",
             "if isZoteroConnected { await sendToZoteroLibrary() } else { await exportZoteroRIS() }",
-        ], file: "CollectionExportSheet.swift")
-        NoteViewParityTests.expect(exportSheet, retired: [
-            .init(row: "S35b", change: "FRUS-Explorer#2056",
-                  line: #"recordExport(format: "zotero-api", documentCount: result.addedItems)"#),
+            #"recordExport(format: "zotero-api", documentCount: StoppedZoteroSend.historyCount(finishing: earlier, with: result))"#,
+            "let (count, record) = StoppedZoteroSend.afterStop(stopped, earlier: earlier)",
+            #"if count > 0 { recordExport(format: "zotero-api", documentCount: count) }"#,
         ], file: "CollectionExportSheet.swift")
     }
 

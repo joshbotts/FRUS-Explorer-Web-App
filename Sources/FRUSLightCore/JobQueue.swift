@@ -42,6 +42,9 @@ public struct JobKind: RawRepresentable, Hashable, Sendable, Codable {
     /// An Import server's index compared with its TEI folder, a volume at a time, giving way to the jobs queued
     /// behind it (PLAN's S21f).
     public static let teiComparison = JobKind(rawValue: "teiComparison")
+    /// A send to Zotero with a user's own key, a document's from Cite or a collection's from its export sheet, whose
+    /// progress the user store keeps so that one that stops can be finished (PLAN's S35b).
+    public static let zoteroSend = JobKind(rawValue: "zoteroSend")
 }
 
 /// One job, as the queue holds it and the store keeps it.
