@@ -52,7 +52,7 @@ Not started: `PLAN.md`'s row S36b. The session that does it replaces this line, 
 
 ## Phase 5 paused
 
-9 December 2026 · branch `claude/phase-5-orchestrator` · this pull request · upstream `831a9b96`, S32a's, unchanged
+9 December 2026 · branch `claude/phase-5-orchestrator` · [#213](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/213) · upstream `831a9b96`, S32a's, unchanged
 
 This entry is not one of PLAN's rows. It records the owner's choice of 9 December: phase 5 pauses once the CI follow-up's #212 has merged, so that the app's own sessions can resume. PLAN's Where the plan stands and Where phase 5's rows stand say so. It changes only `docs/PLAN.md` and this log.
 
