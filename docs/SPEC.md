@@ -113,7 +113,7 @@ The web edition keeps the search, reader, annotation, collection, citation, arch
 | Collection export: HTML, Word, BibTeX, RIS, `.fruscollection` | Keep | Shared Swift exporters | 2 |
 | Collection and packet export: PDF | Adapt | HTML printed by headless Chromium (Gotenberg sidecar) | 3 |
 | Headnotes | Adapt | User-written only; imported AI headnotes keep their attribution | 2 |
-| Summary-only body depth, Summaries with overview template | Adapt | Use existing summaries; disabled with a reason where none exist | 2 |
+| Summary-only body depth, Summaries template | Adapt | Use existing summaries; disabled with a reason where none exist | 2 |
 | Zotero send | Keep | Server calls the Zotero Web API v3 with the user's key | 3 |
 | Citation formatting and Citation Lookup | Keep | Shared formatter and matcher | 1–2 |
 | Source Explorer, archival neighbors, collection authority | Keep | Bundled indexes offline; NARA calls proxied with a server-held key | 3 |

@@ -218,35 +218,43 @@ test('exports a PDF by keyboard through the server’s PDF service, named as the
 
 test('prints the PDF’s notes in the citation style chosen in the settings sheet, Chicago’s', async ({ page }) => {
   test.skip(!(await offersPdf(page)), 'the server under test offers no PDF: its PDF service is not running');
-  const id = await made(page, 'Chicago letters', letters(1));
-  // d1 as the server cites it: History at State's form, and Chicago's note, led by the document's heading.
-  const cited = async (style: string) =>
-    (await getJSON<{ plainText: string }>(page, `api/v1/volumes/${volume}/documents/d1/citation?style=${style}`)).plainText;
-  const historyAtState = await cited('historyAtState');
-  const chicago = await cited('chicago');
-  expect(chicago.startsWith('Telegram From the Embassy in the Soviet Union, in ')).toBe(true);
-  await page.goto(`collections/${id}`);
+  // A reader who has chosen no style in Settings, whatever Cite chose in an earlier spec: Cite's choice is the style
+  // chosen in Settings, which a new collection takes (decision 160). The style found is put back.
+  const found = (await getJSON<{ citationStyle: string }>(page, 'api/v1/me/preferences')).citationStyle;
+  await send(page, 'PATCH', 'api/v1/me/preferences', { citationStyle: '' });
+  try {
+    const id = await made(page, 'Chicago letters', letters(1));
+    // d1 as the server cites it: History at State's form, and Chicago's note, led by the document's heading.
+    const cited = async (style: string) =>
+      (await getJSON<{ plainText: string }>(page, `api/v1/volumes/${volume}/documents/d1/citation?style=${style}`)).plainText;
+    const historyAtState = await cited('historyAtState');
+    const chicago = await cited('chicago');
+    expect(chicago.startsWith('Telegram From the Embassy in the Soviet Union, in ')).toBe(true);
+    await page.goto(`collections/${id}`);
 
-  // A new collection's notes are in the style chosen in Settings, History at State for a reader who has chosen none, as
-  // the app's New Collection makes one (decision 160).
-  let pdf = await exportedPDF(page);
-  expect([holds(pdf, historyAtState), holds(pdf, chicago)]).toEqual([true, false]);
+    // A new collection's notes are in the style chosen in Settings, History at State for a reader who has chosen none, as
+    // the app's New Collection makes one (decision 160).
+    let pdf = await exportedPDF(page);
+    expect([holds(pdf, historyAtState), holds(pdf, chicago)]).toEqual([true, false]);
 
-  await page.getByRole('button', { name: 'Collection settings', exact: true }).click();
-  const settings = page.getByRole('dialog', { name: 'Collection settings' });
-  const style = settings.getByRole('region', { name: 'Citations & wording' }).getByRole('combobox', { name: 'Citation style' });
-  await expect(style).toHaveValue('historyAtState');
-  await expect(style.getByRole('option')).toHaveText(['History at State (Recommended)', 'Chicago', 'Turabian']);
-  await axeCheck(page);
-  await style.selectOption('chicago');
-  await expect.poll(async () => (await getJSON<{ citationStyle: string }>(page, `api/v1/me/collections/${id}`)).citationStyle).toBe('chicago');
-  await expect(style).toHaveValue('chicago');
-  await axeCheck(page);
-  await settings.getByRole('button', { name: 'Done' }).click();
-  await expect(settings).toHaveCount(0);
+    await page.getByRole('button', { name: 'Collection settings', exact: true }).click();
+    const settings = page.getByRole('dialog', { name: 'Collection settings' });
+    const style = settings.getByRole('region', { name: 'Citations & wording' }).getByRole('combobox', { name: 'Citation style' });
+    await expect(style).toHaveValue('historyAtState');
+    await expect(style.getByRole('option')).toHaveText(['History at State (Recommended)', 'Chicago', 'Turabian']);
+    await axeCheck(page);
+    await style.selectOption('chicago');
+    await expect.poll(async () => (await getJSON<{ citationStyle: string }>(page, `api/v1/me/collections/${id}`)).citationStyle).toBe('chicago');
+    await expect(style).toHaveValue('chicago');
+    await axeCheck(page);
+    await settings.getByRole('button', { name: 'Done' }).click();
+    await expect(settings).toHaveCount(0);
 
-  pdf = await exportedPDF(page);
-  expect([holds(pdf, chicago), holds(pdf, historyAtState)]).toEqual([true, false]);
+    pdf = await exportedPDF(page);
+    expect([holds(pdf, chicago), holds(pdf, historyAtState)]).toEqual([true, false]);
+  } finally {
+    await send(page, 'PATCH', 'api/v1/me/preferences', { citationStyle: found });
+  }
 });
 
 test('shows Outline or Preview, one at a time, in a narrow window', async ({ page }) => {

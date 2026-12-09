@@ -68,7 +68,140 @@ Not started: `PLAN.md`'s row S34b. The session that does it replaces this line, 
 
 ## Session 33a: Collections' step 1, Documents
 
-Not started: `PLAN.md`'s row S33a. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+9 December 2026 · branch `claude/distracted-poincare-a0c10a` · [#208](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/208) · upstream `831a9b96`, S32a's, unchanged
+
+Phase 5's row S33a, the Collections track's first, in wave 3 beside S34b and S35b. The Collections settings sheet now has step 1, Documents, as the app has it since FRUS-Explorer#2058 (L44), over the facts S32b's migration 10 stores, and a new collection starts as the app's New Collection makes one. The row also takes #2053's third step, which S32b found and left.
+
+The row has no upstream pull request, no pin move and no migration. It changes nothing in `Package.swift`, the lockfile, the image or `compose.yaml`. The worktree was cut from `main` at `113ac33`, #206's merge. `main` moved once during the row, by S34b's #207, which merges with this branch without a conflict, so the branch did not take it (rule 8).
+
+**Step 1 in the sheet** (`web/src/collections/CollectionSettings.tsx`), as the app's `CollectionSettingsSteps` and `CollectionDocumentsStep` draw it (`CollectionCompositionRows.swift`):
+- **The row.** Under Template, after the name, a row reads *1 · Documents*, named *Step 1, Documents*. It gives the template in force, or the nearest and how many settings differ, such as *Like Full text as printed · 2 differ* for a new collection (the kit's `CollectionSavedTemplates.summary(of:saved:)`).
+  - It opens the step under it, as the Mac's popover opens a step, and is closed when the sheet opens.
+  - The footer under it is the app's.
+- **The six templates** are the kit's `CollectionPreset`, in its order: Full text as printed, Full text with your annotations, Summaries, Citations with your notes, Citations with source notes and Full text with everything.
+  - The cards go two to a row, as the app's grid draws them on the Mac and the iPad, and one to a row in a narrow window, as on the iPhone.
+  - Each card gives its name, its line of what each document prints, and what it needs where it needs something: Summaries, and the two that print headnotes.
+  - The card in force is pressed, and is read as Active.
+- **A card writes the template's seven settings and nothing else** (`POST …/preset`, the app's `CollectionDocumentsStep.choose(_:as:)`). No block is added (decision 157). The summary prompt, See also, the citation style, the wording, the title page and a section's or a document's own settings stay as they were.
+- **The line a choice writes** goes under the chosen card's row, as the app's does. It says what changed, old to new, in the kit's words (`changeSentence(to:)`).
+  - Each row has a status region of its own, there before its words, so that the line is said as it appears.
+  - Its Undo is the stop after the row's cards. It writes the fields back as they were stored, a field left unset unset again (`POST …/preset/undo`), and takes the keyboard back to the card.
+  - The line and its Undo last while the step is open.
+  - Where no template is in force, a line under the cards names what differs (`differencesSentence(_:)`).
+- **Under the cards,** Document content: Opening, the kit's two (`CollectionDocumentSettings.openingName(_:)`), Body depth, the Summary prompt where the depth is Summary only, Footnotes, Archival source note, and See also with its line.
+- **Then Your annotations:** Research notes, Highlights in body and Headnotes.
+  - Highlights in body is dimmed where the body depth prints no text (`CollectionBodyDepth.printsText`, L46).
+  - It reads the depth the sheet shows, which a change sets before the server answers, as the app's switch reads its picker's binding.
+- **Every setting's label** is the kit's `CollectionSetting.displayName`, which the app's controls read since L44.
+- **Citations & wording** comes after the title page, where L44 places it (`CollectionCitationsRows`).
+  - Citation style offers the kit's three, by the reader's names for them, History at State recommended.
+  - Wording opens a field for each of the kit's thirteen labels (`CollectionWording.Label.allCases`). An empty field shows the app's word, which prints where the field is left empty, and a field is saved as it is typed.
+- **1.0's Analysis & apparatus stays after step 1** until S33b's step 2: the word cloud, the contents list, and the Add menu's five blocks (`CollectionEditing.sheetBlocks`).
+
+**The server** (`Collections.swift`, `CollectionEditing.swift`):
+- **The detail** gives:
+  - each template's `active`, which is true where its seven step-1 settings are the collection's (`CollectionPreset.matches`, L44);
+  - `bodyDepthsWithoutText`, the kit's depths whose body prints no text, by which the browser dims Highlights in body;
+  - step 1's row as `documentsSummary`, and the line `documentsDifferences` where no template is in force;
+  - the `opening`, `defaultIncludeRelatedDocuments` and `citationStyle` as the app's controls read them;
+  - `wording`, each label with the app's word and the collection's own.
+- **The PATCH** takes `opening`, `defaultIncludeRelatedDocuments`, `citationStyle` and `wording`.
+  - Each value must be one its control offers, or it is refused with 400 `INVALID_FIELD`.
+  - A wording text is written by the kit's `CollectionWording.updating`, trimmed. An empty text, or the app's word, removes the label's own.
+  - None of the four files the collection under the project the user works in, since the app's bindings call no `recordEdit()`.
+- **New Collection** (`POST /me/collections`) gives a new collection the volume's heading as its opening and the citation style chosen in Settings ▸ Display, History at State where none is chosen (`Collection.applyNewCollectionDefaults(citationStyle:)`, L43, decisions 159 and 160). Display's style is the user's synced `citationStyleRaw`, which the reader's Cite reads and writes, read as the app's `CitationStyle.current` reads it. A collection that arrives any other way keeps what it carries.
+- **The mirrors** of the app's `CollectionExporter+App.swift` are `documentSettings`, `applyDocuments`, `documentFields` both ways and `matches`. `applyDocuments` writes the footnote pair through the effective setters, which keep the legacy `footnoteStyle` for 1.0's readers.
+- **1.0's `applyPreset` is gone,** and with it the recipe's apparatus that a preset added.
+- **Undo's body** holds the eight stored fields alone, each of its type, and a key that names none of them is refused. Each value is written back as given, one the kit does not name among them, as an import keeps one, since the app's Undo writes back what it kept.
+
+**#2053's third step** (`Citation.swift`). A document the index does not hold is cited with the heading and the date line its TEI gives (`IndexingPipeline.extractHeader`, `extractDateline`).
+- Its Chicago or Turabian note now begins as the kit's `FRUSNoteHead` begins one (decision 232). Before, the note began at its volume.
+- Its BibTeX and RIS titles carry the heading.
+- The comment that said the formatters never read the header is gone.
+
+**The held lines.** The 26 lines S32a retired to S33a are each held again or gone:
+- **`CollectionParityTests`' table of words,** 20:
+  - 16 are held under the keys the app's step 1 reads them by: the six templates' names and lines by the kit's (`collection.preset.*` and its `.documents` lines), three of them renamed by L44, and the seven settings by the kit's `collection.setting.*`.
+  - 4 are gone, since step 1 writes none of them: the presets' header, the apply hint and the two groups' help. The test holds that `copy.ts` keeps none of them.
+- **The editor's two lines,** 1.0's preset applied with its blocks, are gone. The app's choice and Undo in `CollectionCompositionRows.swift` are held, with the server's mirrors beside them, and the editor holds no template's blocks.
+- **`CollectionExporter+App.swift`'s two lines,** 1.0's recipe applied and matched, are held as `applyDocuments` and `matches` write them now.
+- **Highlights' `.disabled`** is held as `.disabled(!bodyDepth.wrappedValue.printsText)`.
+- **`CollectionFileParityTests`' order of the editor's sections** is held as the app's at the pin, and the web's sheet is held to that order, with 1.0's Analysis & apparatus in step 2's place.
+- No line is retired to S33a any more, and `NoteViewParityTests`' later rows begin at S33b.
+- **Held too:** the app's rows of two and the line under the chosen card's row, `applyNewCollectionDefaults` and its two callers, `CitationStyle.current`, the synced style it reads, and each of the server's and the browser's mirrors.
+
+**The browser app:**
+- `web/src/api/collections.ts` reads the detail's new fields, the choice's answer and Undo.
+- `copy.ts`'s `collectionSettings` block takes the app's words for step 1 and for Citations & wording, and drops 1.0's.
+- `web/e2e/collections.spec.ts`'s templates test opens step 1 on a new collection, chooses a template, reads the line under its row, takes the next stop to Undo, undoes it, and reads Summaries' settings.
+- `web/e2e/collection-exports.spec.ts` holds the done-when (below), from a reader with no style chosen in Settings.
+- `web/e2e/collection-files.spec.ts` opens step 1 before it sets the body depth.
+
+**Records:**
+- SPEC's Collections section: the steps, the templates, the line and its Undo, Citations & wording, the new collection, and saved templates until S33f.
+- SPEC's routes: New Collection's defaults, the detail's fields, the PATCH's four and the choice's answer, with Undo.
+- README's Known gaps: the editor's step 1, saved templates until S33f, and the format 8 line.
+- INSTALL's Collections paragraph: step 1 with the six templates by their names since L44, *Summaries* for 1.0's *Summaries with overview*, and Citations & wording; and SPEC's table of features, the same name.
+
+**Left for S33f: saved templates in step 1.** A template the user saved in the app, which an import brings, is not read yet.
+- The app's row names a saved template in force, and its line under the cards then says nothing (`CollectionCompositionRows.swift`, `savedInForce`).
+- The web's row names the six alone (`saved: []`), so a collection whose settings are a saved template's reads as the nearest of the six, with the line of what differs.
+- S33f, saved templates, reads them, with the cards under *Your Templates*. README's Known gaps and SPEC say so until then.
+
+**Decided here, each the web's own:**
+- **Thirteen labels, not the row's ten.** L51 to L53 gave the kit three more after the plan was written. Wording offers each of `CollectionWording.Label.allCases`.
+- **Summaries only where a summary is stored.** The app's grid shows all six. The server writes no summary, so the card is offered only where a document of the collection has a summary stored, as 1.0's sheet offered it, and elsewhere the server refuses it with 409 `PRESET_NOT_OFFERED`.
+- **Step 1 opens in place,** under its row, as a section of the sheet, and the row is closed when the sheet opens. The Mac opens it in a popover, the iPhone on a pushed screen. The step has no *Next: Apparatus* until S33b gives step 2.
+- **Two cards to a row,** and one in a window narrower than 600 pixels, where the app draws one on the iPhone and at the largest text sizes.
+- **The citation styles' names** are the reader's own words for them, which are the app's.
+
+**For S33b, as given:**
+- `CollectionEditing.sheetBlocks` holds 1.0's five blocks, which the Add menu offers. Step 2's nine replace it.
+- 1.0's Analysis & apparatus section sits where step 2's row goes, after step 1's, and the file test holds that order. Step 2's row takes its place, beside step 1's, with the same step-row pattern and `copy.collectionSettings.step` and `stepName`.
+- A template adds no block. The suggested apparatus, the kit's `suggestedApparatus`, is step 2's to offer.
+- A new collection takes the user's style in Settings, which the reader's Cite writes, and the e2e user keeps one spec's choice for the next. A spec that reads a new collection's style sets the user's first, as `collection-exports.spec.ts`' Chicago test does.
+- **What is left of L44's `matches`:**
+  - The six templates' `active` and step 1's row read it, done here.
+  - A saved template in force, and the row's summary over saved templates, are S33f's.
+  - Step 2 is never compared (decision 157).
+  - The app's iPhone caption reads it too, which the web does not draw.
+
+**Tests:**
+- **`CollectionTests`:**
+  - `templatesAndSortByDateAreTheAppsOverTheIndex` replaces 1.0's test. A new collection's row and line are the kit's, and the app's words for one. Each choice writes the template's seven alone, and a heading or block the collection holds stays. The answer's line is the kit's and the app's words, choosing it again changes nothing, and Undo writes back every field as stored, unset ones unset and values the kit does not name as they were. A malformed Undo is refused and writes nothing. Summaries is offered once a document has a summary.
+  - `aCollectionIsMadeListedChangedAndDeletedAsTheAppDoes`: a new collection opens on the volume's heading in Display's style, History at State and then Turabian once it is chosen, and keeps the style it was made in. It sets and resets the opening, See also, the citation style and the wording, files nothing, and refuses a value no control offers.
+- **`CitationRouteTests`:** `theNoteLeadsWithTheHeadingAndTheDateline`, new, for a document the index holds and one it does not. The fixtures' Chicago and Turabian notes, and the BibTeX and RIS titles, carry the heading.
+- **`CollectionParityTests` and `CollectionFileParityTests`:** the 26 lines, and the holds above.
+- **The browser app's unit tests,** `Collections.test.tsx`:
+  - It chooses a template, reads the line and finds its Undo after the card's row and before the next row's, the next stop from the card. It undoes it, and offers Summaries only where the server does.
+  - It dims Highlights in body where the depth prints no text, by the depth shown while the server's answer is held. It sends See also, the opening and the citations.
+
+**The runs,** on the owner's Mac under the heavy lock, beside S34b's and S35b's sessions:
+- **Swift:** `scripts/swift --postgres test`, CI's swift job with its PostgreSQL, this package's own targets built clean once at the start. Before the review and again after its fixes, 6,410 tests in 21 targets pass, in 10 minutes and then 9, with the three named skips (#2198's two and `FTS5StoreTests`' `backupExclusion()`), each once in Swift Testing's results:
+  - FRUSCoreKitTests 3,782 in 466 suites;
+  - FRUSLightServerTests 515 in 77, FRUSParityTests 453 in 94 and FRUSLightCoreTests 333 in 50;
+  - SourceNoteKitTests 364, FTS5StoreTests 219, CentralFilesIndexGeneratorTests 182 and CollectionAuthorityGeneratorTests 88;
+  - CloudVectorsGeneratorTests and ManifestGeneratorTests 68 each, SemanticVectorsKitTests 58, WordCloudKitTests 55 and FRUSLanguageTests 54;
+  - FRUSRichTextTests and VolumeSourcesIndexGeneratorTests 42 each, SourceProvenanceIndexGeneratorTests 31 and SourceExplorerExportGeneratorTests 25;
+  - LotClaimantsIndexGeneratorTests 11, CrossRefKitTests 10, GeneratorKitTests 7 and FTS5CheckTests 3.
+  - The clean build gave one warning, `main`'s: `ReaderLinkParityTests.swift:254`'s `#require` of a value that is never `nil`, S35a's line, left since the file is not this row's.
+- **The changed suites' first runs** found three faults in the row's own tests: a constant declared twice in `CollectionFileParityTests`, a closure's argument misnamed in `CollectionTests`, and an outline that expected a block added after a heading at depth 0, where the kit's outline puts it in the heading's section. After the review's fixes they found two more: New Collection's `var`, which the store's closure captured and Swift 6 refuses, and a held line of the Undo route's that still named its old argument.
+- **The browser app:** `scripts/npm ci`, `run typecheck`, `run lint`, `test` and `run build` are clean before the review, with 907 tests in 93 files, and the typecheck, lint, tests and build again after its fixes.
+- **The images and the smoke test:** `frus-light:s33a`, built with the release's build arguments, with `frus-light:s33a-parity` beside it, and `scripts/compose-smoke --e2e` on them at port 18330.
+  - Before the review, the smoke test passed in 14 minutes. The browser suite passed 122 tests at the root and 122 under the path, with 14 skipped in each as gated. Each gated spec ran in its own step.
+  - After the fixes, the PDF step failed. It read each document's title from the HTML export's lead heading, which a new collection, led by the volume's heading, no longer prints: the citation is then a small line above that heading. The step now reads that line where the volume's heading leads (`scripts/compose-smoke`), and the lead heading where the citation leads.
+  - The next run's browser suite passed at the root and failed one test under the path. The Chicago test's new collection printed Chicago's notes before Chicago was chosen. Cite's choice is the user's style in Settings, which a new collection now takes, and `search-read-cite.spec.ts` leaves Chicago chosen for the second pass. The test now begins with no style chosen in Settings, and puts back the style it found.
+  - On the same images, the smoke test then passed in 14 minutes. The browser suite passed 122 tests at the root and 122 under the path, with 14 skipped in each as gated, and no retry. The Chicago test, step 1's templates test and the settings sheet's axe checks were among them.
+
+**A cold review** of the diff, by a fresh subagent given the code and not this session's conclusions, found five things. Four were fixed and the fifth is left for S33f:
+- **A new collection did not start as the app's does** (decisions 159 and 160), and the row's first tests held 1.0's start. This session had found it and meant to leave it for the owner. The review ranked it first, and since the row brings Opening and Citation style, it is taken here.
+- **Saved templates in step 1,** above: the row named the six alone with a comment that said none is saved on this server, which an import makes untrue. The comment and the records now say what is so, and it is left for S33f.
+- **Undo was not the next stop.** The line and its Undo came after every card, four or five stops past the chosen one. They now go under the chosen card's row, as the app's do.
+- **Highlights in body lagged the depth.** It was dimmed by the server's answer, so a switch pressed while a depth change was on its way stored highlights at a depth without text. It is now dimmed by the depth shown.
+- **Undo refused a value the kit does not name.** A stored value an import kept came back in the choice's fields and was refused on its way back, so the template's settings stayed. Undo now writes back what it is given, as the app's does. The review also found that Undo takes a value the PATCH would refuse, such as Selected passages, which is so by design: Undo puts back what was stored, and an import can store it.
+- **It found nothing else** in the templates, the in-force rule, the line, the pickers, Wording's thirteen fields, the PATCH's checks, the types against the JSON, the optimistic changes, `Citation.swift`'s heading or the parity tests' lists. Reading only, it ran nothing, and left the PDF's notes to the browser suite.
+
+**Next:** S33b, Collections' step 2, Apparatus, follows this row.
 
 ## Session 35a: page links, roll notes and Lookup at 78
 
