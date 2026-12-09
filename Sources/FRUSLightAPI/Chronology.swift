@@ -16,6 +16,18 @@
 // The hover magnifier is the Mac's alone, and the word cloud for the range waits for the Word Cloud (PLAN's S24i).
 // The chart's table and its CSV with the kit's method block, and its figure, are the web's own: the app's
 // Chronology exports nothing.
+//
+// Since PLAN's S34c the range is saved as a working corpus, as the app's This Range ▸ Save as Working Corpus… saves the
+// range its screen loaded (FRUS-Explorer#2051, L56): every document whose dates overlap it, read by the pipeline's
+// `documentDatesInDateRange`, which the list's limit does not cut, through the kit's rule
+// (`ChronologyRangeSave.plan(entries:startISO:endISO:limit:)`), which cuts a range of more than the 7,500 documents a
+// corpus keeps at the last whole day that fits, and saves nothing of a range whose first day with documents already
+// holds more. The question before the save says what it holds, and the kit's sentence is said in its place where it
+// saves nothing; the save writes the record the app's `WorkingCorpusCapture.save(in:indexedVolumeCount:name:)` writes.
+// The legend's filter does not narrow the save, and the question says so while one is on. Where the server keeps user
+// data:
+//   GET  /api/v1/me/working-corpora/chronology?from=&to=   the question, or the kit's sentence in its place
+//   POST /api/v1/me/working-corpora/chronology?from=&to=   the save
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -135,7 +147,7 @@ enum ChronologyRoutes {
     static let parameters: Set<String> = ["from", "to", "order", "colors", "series"]
 
     static func add(to router: Router<APIRequestContext>, provider: ServedIndexProvider, resources: ServerResources,
-                    users: SearchUsers) {
+                    users: SearchUsers, userData: UserDataServices? = nil) {
         router.get("/api/v1/chronology") { request, context -> ChronologyAnswer in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(parameters)
@@ -179,6 +191,82 @@ enum ChronologyRoutes {
             }
             return AnalyticsPlate(provenance, host: CorpusAnalyticsRoutes.host(timeZone: timeZone), date: now)
         }
+
+        // The range saved as a working corpus (PLAN's S34c, FRUS-Explorer#2051), where the server keeps user data: the
+        // question, named at the request's time in the reader's zone, or the kit's sentence in its place, and the save.
+        guard let services = userData else { return }
+        let me = router.group("/api/v1/me").add(middleware: UserDataGuard(services: services))
+        me.get("working-corpora/chronology") { request, context -> CorpusDerivation in
+            let query = try FormQuery(request.uri.query)
+            try query.refuseUnknown(["from", "to", "legendFiltered", "timeZone"])
+            _ = try context.requireUser()
+            let timeZone = try AnalyticsFigures.timeZone(query)
+            let legendFiltered = try query.bool("legendFiltered") ?? false
+            let range = try savedRange(query, resources: resources)
+            let served = try await provider.served()
+            defer { withExtendedLifetime(served) {} }
+            let plan = try await rangeSavePlan(range, pipeline: served.pipeline)
+            guard case .saves(let save) = plan else { return CorpusDerivation(refusal: refusal(of: plan)) }
+            return WorkingCorpusRoutes.question(capture(save, at: UserStoreDate.rounded(services.now()), in: timeZone),
+                                                notes: save.notes(legendFiltered: legendFiltered, locale: SearchItem.locale),
+                                                served: served)
+        }
+        me.post("working-corpora/chronology") { request, context -> EditedResponse<WorkingCorpus> in
+            let query = try FormQuery(request.uri.query)
+            try query.refuseUnknown(["from", "to"])
+            let user = try context.requireUser()
+            let body = try await JSONBody.decode(WorkingCorpusRoutes.CaptureSave.self, from: request, fields: ["timeZone"])
+            let timeZone = try CollectionExportRoutes.zone(body.timeZone, field: "timeZone")
+            let range = try savedRange(query, resources: resources)
+            let served = try await provider.served()
+            // The plan made again at the save, as the app's is made at its menu item: an index changed since the question
+            // may cut the range elsewhere, or leave it nothing to save.
+            let plan = try await rangeSavePlan(range, pipeline: served.pipeline)
+            guard case .saves(let save) = plan else { throw WorkingCorpusRoutes.refused(refusal(of: plan) ?? "") }
+            let time = UserStoreDate.rounded(services.now())
+            let corpus = WorkingCorpusRoutes.record(capture(save, at: time, in: timeZone), at: time, served: served)
+            return try await SemanticMapToolsRoutes.saved(corpus, served: served, for: user, services: services, context: context)
+        }
+    }
+
+    // MARK: The range saved as a working corpus (PLAN's S34c)
+
+    /// The range a save names: the request's two days as a load takes them (`loadedDays(_:)`), the days the screen
+    /// loaded, which the browser passes on from its answer as the app's save reads its `loadedRange`.
+    static func savedRange(_ query: FormQuery, resources: ServerResources) throws -> (startISO: String, endISO: String) {
+        let days = loadedDays(try ask(query, resources: resources))
+        return (days.startISO, days.endISO)
+    }
+
+    /// What a save of the range does, as the app's `rangeSavePlan()` asks it: every document whose dates overlap the
+    /// range, read by `documentDatesInDateRange`, which the list's limit does not cut, through the kit's rule, which runs
+    /// off the request's task as the app runs it off the main actor, since a range of the whole series reads every dated
+    /// document.
+    static func rangeSavePlan(_ range: (startISO: String, endISO: String),
+                              pipeline: IndexingPipeline) async throws -> ChronologyRangeSave.Plan {
+        let entries = try await pipeline.documentDatesInDateRange(DateRange(earliest: range.startISO, latest: range.endISO))
+        return try await Blocking.run {
+            ChronologyRangeSave.plan(entries: entries, startISO: range.startISO, endISO: range.endISO)
+        }
+    }
+
+    /// What the screen says in place of the question when the plan saves nothing (`saveRangeAsWorkingCorpus()`): the
+    /// kit's sentence for a range whose first day with documents holds more than a corpus keeps, or for a range that
+    /// holds none, which only an index changed since the screen loaded can leave. Nil for a plan that saves.
+    static func refusal(of plan: ChronologyRangeSave.Plan) -> String? {
+        switch plan {
+        case .saves: nil
+        case .empty: ChronologyRangeSave.nothingToSave
+        case .firstDayOverLimit(let day, let count):
+            ChronologyRangeSave.firstDayOverLimitSentence(day: day, count: count, locale: SearchItem.locale)
+        }
+    }
+
+    /// The capture the save writes, as the app's `saveRangeAsWorkingCorpus()` makes it: the kit's corpus of the range,
+    /// named for its two days with the stamp of `time` in the reader's `timeZone`, in US English.
+    static func capture(_ save: ChronologyRangeSave, at time: Date, in timeZone: TimeZone) -> WorkingCorpusCapture {
+        save.workingCorpus(stamp: WorkingCorpusCapture.stamp(for: time, locale: SearchItem.locale, timeZone: timeZone),
+                           locale: SearchItem.locale)
     }
 
     /// The request's range, two ISO days, either first, as the view model takes its two pickers' dates; its
@@ -247,16 +335,21 @@ enum ChronologyRoutes {
 
     // MARK: Loading
 
+    /// The range's bounds normalized to whole days, either first, so that the inclusive end day is captured, as `reload()`
+    /// takes them: the days a load shows (`loadedStartISO`, `loadedEndISO`), which its hand-offs and its save pass on.
+    static func loadedDays(_ ask: ChronologyAsk) -> (start: Date, end: Date, startISO: String, endISO: String) {
+        let cal = Calendar(identifier: .gregorian)
+        let start = cal.startOfDay(for: min(ask.start, ask.end))
+        let end = cal.startOfDay(for: max(ask.start, ask.end))
+        return (start, end, ChronologyGrouping.isoDay(start), ChronologyGrouping.isoDay(end))
+    }
+
     /// The range's documents and chart, as `reload()` loads them, with the legend's filter applied to the list, and
     /// each row's summary read from `summaries`.
     static func load(_ ask: ChronologyAsk, pipeline: IndexingPipeline, summaries: SearchUserSource,
                      resources: ServerResources) async throws -> ChronologyAnswer {
         let cal = Calendar(identifier: .gregorian)
-        // Normalize the bounds to whole days so the inclusive end day is captured.
-        let startDay = cal.startOfDay(for: min(ask.start, ask.end))
-        let endDay = cal.startOfDay(for: max(ask.start, ask.end))
-        let startISO = ChronologyGrouping.isoDay(startDay)
-        let endISO = ChronologyGrouping.isoDay(endDay)
+        let (startDay, endDay, startISO, endISO) = loadedDays(ask)
         let range = DateRange(earliest: startISO, latest: endISO)
 
         let rows = try await pipeline.documentsInDateRange(range, scopeVolumeIds: nil, ascending: ask.ascending,

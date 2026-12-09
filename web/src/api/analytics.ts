@@ -1,8 +1,11 @@
 // Corpus Analytics and Chronology (PLAN's S24f): a term's chart and a range's documents, computed on the server by
 // the kit's `CorpusAnalyticsService` and `ChronologyGrouping` over the served index, with the method block's CSV
 // and a figure's caption band (`AnalyticsProvenance`), and the context both screens open on.
-import { keepPreviousData, queryOptions } from '@tanstack/react-query';
+import { keepPreviousData, type QueryClient, queryOptions } from '@tanstack/react-query';
 import { getFile, getJSON } from './client';
+import type { CorpusDerivation, WorkingCorpus } from './searchSets';
+import { corporaChanged } from './semanticMap';
+import { change } from './userData';
 
 /** One of the app's six axes, `AnalyticsChartAxis`. */
 export type AnalyticsAxis = 'byDecade' | 'byYear' | 'byMonth' | 'byDay' | 'bySubseries' | 'byVolume';
@@ -261,4 +264,31 @@ export function corpusPlate(ask: CorpusAsk): Promise<AnalyticsPlate> {
 
 export function chronologyPlate(ask: ChronologyAsk): Promise<AnalyticsPlate> {
   return getJSON<AnalyticsPlate>('/api/v1/chronology/plate', withZone(chronologyParams(ask)));
+}
+
+/** The two days a load shows, which the range's hand-offs and its save pass on (`loadedRange`). */
+export interface ChronologyRange {
+  from: string;
+  to: string;
+}
+
+/**
+ * The range saved as a working corpus (S34c, FRUS-Explorer#2051): the save's question over the days the screen loaded,
+ * named at the moment in the browser's time zone, and saying, while the legend's filter is on, that it does not narrow
+ * the save; or the kit's sentence in its place where the save holds nothing.
+ */
+export function chronologyCorpusQuestion(range: ChronologyRange, legendFiltered: boolean): Promise<CorpusDerivation> {
+  const params = new URLSearchParams({ from: range.from, to: range.to });
+  if (legendFiltered) params.set('legendFiltered', 'true');
+  return getJSON<CorpusDerivation>('/api/v1/me/working-corpora/chronology', withZone(params));
+}
+
+/** The range's save, after which the lists that name the reader's corpora are asked again. */
+export async function saveChronologyCorpus(client: QueryClient, range: ChronologyRange): Promise<WorkingCorpus> {
+  const params = new URLSearchParams({ from: range.from, to: range.to });
+  const saved = (await change<WorkingCorpus>(client, 'POST', `/api/v1/me/working-corpora/chronology?${params.toString()}`, {
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+  }))!;
+  corporaChanged(client);
+  return saved;
 }

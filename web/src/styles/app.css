@@ -2629,6 +2629,11 @@ dialog.cross-volume {
   background: var(--tone-blue-tint);
 }
 
+/* The graph's saves under the reference list (PLAN's S34c), as the app's save bar sits under its list. */
+.graph-list-save-bar {
+  padding: 0.5rem 0;
+}
+
 .graph-row {
   display: flex;
   flex: 1;
@@ -6073,7 +6078,8 @@ html:has(.corpus-selection) {
   gap: 0.25rem 1rem;
 }
 
-.save-derived .statement p {
+.save-derived .statement p,
+.capture-save .statement p {
   margin: 0 0 0.25rem;
 }
 

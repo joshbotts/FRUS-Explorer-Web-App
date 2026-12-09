@@ -75,7 +75,9 @@ func buildRouter(state: ServerState, resources: ServerResources, reader: ReaderS
     ArchivalCollectionRoutes.add(to: router, provider: provider, resources: resources)
     VolumeSourcesRoutes.add(to: router, provider: provider, resources: resources)
     RelatedDocumentsRoutes.add(to: router, provider: provider, resources: resources, users: users, vectors: vectors)
-    CrossReferenceGraphRoutes.add(to: router, provider: provider, resources: resources)
+    // The graph, and since S34c its saves as a working corpus and as an Archives Visit's seeds where the server keeps user
+    // data.
+    CrossReferenceGraphRoutes.add(to: router, provider: provider, resources: resources, userData: userData)
     // The Word Cloud (PLAN's S24i), from the family's clouds and, since S29e, counted live over the served index, with the
     // reader's own settings where a request acts for one.
     WordCloudRoutes.add(to: router, provider: provider, resources: resources, users: users)
@@ -94,9 +96,10 @@ func buildRouter(state: ServerState, resources: ServerResources, reader: ReaderS
     // Person and Cross-Reference Analytics (PLAN's S24g).
     PersonAnalyticsRoutes.add(to: router, provider: provider, resources: resources)
     CrossReferenceAnalyticsRoutes.add(to: router, provider: provider, resources: resources)
-    // Corpus Analytics and Chronology (PLAN's S24f).
+    // Corpus Analytics and Chronology (PLAN's S24f), with, since S34c, a range saved as a working corpus where the server
+    // keeps user data.
     CorpusAnalyticsRoutes.add(to: router, provider: provider, resources: resources)
-    ChronologyRoutes.add(to: router, provider: provider, resources: resources, users: users)
+    ChronologyRoutes.add(to: router, provider: provider, resources: resources, users: users, userData: userData)
     CitationLookupRoutes.add(to: router, provider: provider, resources: resources)
     PDFRoutes.add(to: router, service: state.pdf)
     ReaderLinkRoutes.add(to: router, state: state, provider: provider, reader: reader, resources: resources)

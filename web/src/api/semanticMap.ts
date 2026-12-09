@@ -511,7 +511,7 @@ function timeZone(): string | undefined {
 }
 
 /** After a save, the lists that name the reader's corpora: their own, and the map's Your Research. */
-function corporaChanged(client: QueryClient) {
+export function corporaChanged(client: QueryClient) {
   void client.invalidateQueries({ queryKey: ['workingCorpora'] });
   void client.invalidateQueries({ queryKey: ['semanticMap', 'sets'] });
 }
