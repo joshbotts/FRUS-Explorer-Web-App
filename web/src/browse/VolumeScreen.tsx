@@ -1,10 +1,12 @@
 // A volume (SPEC, Browse): its title, publication and editors, how many of its documents this
 // server indexes, and its sections; or, when neither the index nor the TEI gives its sections, the
-// index's reading order. A page link that opened it is named first.
+// index's reading order. A page link that opened it says why first, with the printed page it was to.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, useLocation } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
 import { ApiError } from '../api/client';
 import { readingOrderQuery, volumeQuery, volumesQuery } from '../api/endpoints';
+import type { FollowedPage } from '../api/types';
 import { copy } from '../copy';
 import { useHeadingReady } from '../shell/headingFocus';
 import { plainTitle, useDocumentTitle } from '../shell/useDocumentTitle';
@@ -24,10 +26,11 @@ export function VolumeScreen() {
   const title = data?.displayTitle ?? listed?.displayTitle ?? volumeId;
   useDocumentTitle(title);
   useHeadingReady(!volume.isPending || listed !== undefined);
-  // The page a page link was to, when it opened this page since no document on it can be named
-  // without the volume (the kit's PageLink.volume): the visit that link made names it, as the app's
-  // volume page names FollowedPageLink, and a later visit, by any other route, does not.
-  const followedPage = useLocation({ select: (location) => location.state.followedPage });
+  // Why a page link opened this page, and the page it was to: nothing in the volume, which the index
+  // holds, opens the page (the kit's PageLink.unopenedPage), or no document on it can be named
+  // without the volume (PageLink.volume). The visit that link made says so, as the app's volume page
+  // shows FollowedPageLink, and a later visit, by any other route, does not.
+  const followed = useLocation({ select: (location) => location.state.followedPage });
 
   return (
     <section className="screen browse-volume">
@@ -42,8 +45,14 @@ export function VolumeScreen() {
       )}
       {data && (
         <>
-          {/* First, as the app puts it first, until the server indexes the volume. */}
-          {followedPage !== undefined && !data.indexed && <p>{copy.browse.followedPage(followedPage, data.teiAvailable)}</p>}
+          {/* First, as the app puts each first: above the volume's details and contents for a page nothing in it
+              opens, and, until the server indexes the volume, for a page it can name no document on. */}
+          {followed?.reason === 'unopened' && (
+            <FollowedPageNotice followed={followed}>{copy.browse.followedPageUnopened(followed.page)}</FollowedPageNotice>
+          )}
+          {followed?.reason === 'notIndexed' && followed.page !== undefined && !data.indexed && (
+            <FollowedPageNotice followed={followed}>{copy.browse.followedPage(followed.page, data.teiAvailable)}</FollowedPageNotice>
+          )}
           <div className="volume-meta">
             {data.publicationDate && <p>{copy.browse.published(data.publicationDate)}</p>}
             {data.editors.length > 0 && <p>{data.editors.join(', ')}</p>}
@@ -71,6 +80,26 @@ export function VolumeScreen() {
       )}
       {volume.isPending && <p role="status">{copy.browse.loading}</p>}
     </section>
+  );
+}
+
+/**
+ * The line a page link brought, and under it the page on history.state.gov where the server offers it, as the app's
+ * FollowedPrintedPageButton does: a page the link names, of a volume the catalogue holds, which this server's copy of
+ * the volume prints where the index holds the volume.
+ */
+function FollowedPageNotice({ followed, children }: { followed: FollowedPage; children: ReactNode }) {
+  return (
+    <div>
+      <p>{children}</p>
+      {followed.printedPage && followed.page !== undefined && (
+        <p>
+          <a href={followed.printedPage} target="_blank" rel="noopener noreferrer">
+            {copy.browse.followedPagePrinted(followed.page)}
+          </a>
+        </p>
+      )}
+    </div>
   );
 }
 

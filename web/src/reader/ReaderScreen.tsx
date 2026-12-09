@@ -225,11 +225,12 @@ export function ReaderScreen() {
 
   /**
    * Opens the volume a link opens where the kit's WholeVolumeLink sends it, as the server says: its
-   * page in Browse, which names the page a page link was to, or, outside the catalogue, its page on
-   * history.state.gov, which the notice offers.
+   * page in Browse, which says why a page link brought the reader there and names its page, or,
+   * outside the catalogue, its page on history.state.gov, which the notice offers.
    */
-  function openVolume(target: ReaderLinkTarget, followedPage?: number) {
+  function openVolume(target: ReaderLinkTarget) {
     if (target.wholeVolumeLink === 'browse' && target.volumeId) {
+      const followedPage = target.followedPage;
       void navigate({
         to: '/browse/$volumeId',
         params: { volumeId: target.volumeId },
@@ -269,12 +270,13 @@ export function ReaderScreen() {
         else say(copy.reader.linkBrokenUnknown);
         return;
       case 'page':
-        // Where the kit's PageLink sends it: the document on the page, which opens as a
-        // cross-reference's does, or, where none can be named without the volume, the volume, as a
-        // link to the whole volume opens it. A page of a volume the index holds may name neither.
+        // Where the kit's PageLink sends it: the document or division on the page, which opens as a
+        // cross-reference's does, or, where it names none, the volume, as a link to the whole volume
+        // opens it, whose page in Browse says why: the index does not hold the volume, or nothing
+        // in it opens the page.
         if (target.destination) open(target, target.destination);
-        else if (target.volumeId) openVolume(target, target.page);
-        else say(target.volume ? copy.reader.linkPageNotPlaced(target.page ?? 0) : copy.reader.linkUnknownVolume);
+        else if (target.volumeId) openVolume(target);
+        else say(copy.reader.linkUnknownVolume);
         return;
       case 'document':
         if (target.destination) open(target, target.destination);

@@ -88,6 +88,7 @@ describe('ReaderScreen', () => {
       wholeVolumeLink: 'browse',
       volume: { title: v14.title, teiAvailable: false, indexed: false },
       url: 'https://history.state.gov/historicaldocuments/frus1961-63v14',
+      followedPage: { reason: 'notIndexed', page: '859', printedPage: 'https://history.state.gov/historicaldocuments/frus1961-63v14/pg_859' },
     };
     const v15: Volume = { ...v14, volumeId: 'frus1961-63v15', title: 'Volume XV', displayTitle: 'Volume XV', titleMatchText: 'Volume XV', teiAvailable: true };
     stubServer({
@@ -106,15 +107,122 @@ describe('ReaderScreen', () => {
     window.dispatchEvent(new MessageEvent('message', { data: posted, origin: 'null', source: frame.contentWindow }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/browse/frus1961-63v14'));
     expect(await screen.findByText('You followed a link to page 859 of this volume, which isn’t on this server.')).toBeTruthy();
+    // Under it, the printed page on history.state.gov, as the app's FollowedPrintedPageButton offers it.
+    const printed = screen.getByRole('link', { name: 'Open Page 859 on history.state.gov' });
+    expect(printed.getAttribute('href')).toBe('https://history.state.gov/historicaldocuments/frus1961-63v14/pg_859');
+    expect(printed.getAttribute('target')).toBe('_blank');
 
     // A visit by any other route names no page.
     await router.navigate({ to: '/browse/$volumeId', params: { volumeId: 'frus1961-63v14' } });
     await screen.findByText('Its TEI isn’t on this server, so its documents can’t be read here.');
     expect(screen.queryByText(/You followed a link/)).toBeNull();
+    expect(screen.queryByRole('link', { name: /^Open Page/ })).toBeNull();
 
-    // A volume whose TEI is here, unindexed, is opened for the same reason, which the line gives.
-    await router.navigate({ to: '/browse/$volumeId', params: { volumeId: 'frus1961-63v15' }, state: { followedPage: 539 } });
+    // A volume whose TEI is here, unindexed, is opened for the same reason, which the line gives, and with no printed
+    // page where the server offers none.
+    await router.navigate({
+      to: '/browse/$volumeId',
+      params: { volumeId: 'frus1961-63v15' },
+      state: { followedPage: { reason: 'notIndexed', page: '539' } },
+    });
     expect(await screen.findByText('You followed a link to page 539 of this volume, which this server hasn’t indexed.')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /^Open Page/ })).toBeNull();
+  });
+
+  it('opens the volume’s page in Browse for a page nothing in it opens, which says so above its details, and a Contents line’s division in the reader', async () => {
+    const v06: Volume = {
+      volumeId: 'frus1961-63v06',
+      filename: 'frus1961-63v06.xml',
+      subseries: '1961-63',
+      title: 'Foreign Relations of the United States, 1961–1963, Volume VI, Kennedy-Khrushchev Exchanges',
+      displayTitle: 'Foreign Relations of the United States, 1961–1963, Volume VI, Kennedy-Khrushchev Exchanges',
+      titleMatchText: 'Foreign Relations of the United States, 1961–1963, Volume VI, Kennedy-Khrushchev Exchanges',
+      dateRange: {},
+      status: 'published',
+      editors: ['Charles S. Sampson'],
+      sizeBytes: 1,
+      tags: [],
+      indexed: true,
+      indexedDocuments: 2,
+      teiAvailable: true,
+      structure: [],
+    };
+    // A page of a volume this server indexes that no document or section it holds is printed on (the kit's
+    // PageLink.unopenedPage), which its copy of the volume prints; a break named by its id alone; and a Contents
+    // line, which opens the division that begins on its page.
+    const unopened = 'frusexplorer://doc/%23pg_313';
+    const chart = 'frusexplorer://doc/%23pg-seq-12-chart-1';
+    const contents = 'frusexplorer://doc/%23pg_315';
+    const opensVolume = (href: string, followedPage: ReaderLinkTarget['followedPage']): ReaderLinkTarget => ({
+      kind: 'page',
+      href,
+      target: decodeURIComponent(href.slice('frusexplorer://doc/'.length)),
+      pageVolumeId: 'frus1961-63v06',
+      volumeId: 'frus1961-63v06',
+      wholeVolumeLink: 'browse',
+      volume: { title: v06.title, teiAvailable: true, indexed: true },
+      url: 'https://history.state.gov/historicaldocuments/frus1961-63v06',
+      followedPage,
+    });
+    const answers: Record<string, ReaderLinkTarget> = {
+      [unopened]: {
+        ...opensVolume(unopened, { reason: 'unopened', page: '313', printedPage: 'https://history.state.gov/historicaldocuments/frus1961-63v06/pg_313' }),
+        page: 313,
+      },
+      [chart]: opensVolume(chart, { reason: 'unopened' }),
+      [contents]: {
+        kind: 'page',
+        href: contents,
+        target: '#pg_315',
+        page: 315,
+        pageVolumeId: 'frus1961-63v06',
+        destination: { volumeId: 'frus1961-63v06', documentId: 'index', canonicalURL: 'https://history.state.gov/historicaldocuments/frus1961-63v06/index' },
+        inPlace: false,
+        volume: { title: v06.title, teiAvailable: true, indexed: true },
+      },
+    };
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/volumes': { total: 0, limit: 1000, offset: 0, items: [], coverage },
+      '/api/v1/volumes/frus1961-63v06/documents/d1': d1,
+      '/api/v1/volumes/frus1961-63v06/documents/d1/html': {},
+      '/api/v1/volumes/frus1961-63v06/documents/d1/link': (url: URL) => answers[url.searchParams.get('href') ?? ''],
+      '/api/v1/volumes/frus1961-63v06': v06,
+    });
+    const { router } = renderAt('/doc/frus1961-63v06/d1');
+    const post = async (href: string) => {
+      const frame = (await screen.findByTitle('Document text: 1. Telegram From the Embassy in the Soviet Union')) as HTMLIFrameElement;
+      const posted = { source: 'frus-reader', kind: 'link', detail: { href } };
+      window.dispatchEvent(new MessageEvent('message', { data: posted, origin: 'null', source: frame.contentWindow }));
+    };
+    await post(unopened);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/browse/frus1961-63v06'));
+    const line = await screen.findByText(
+      'You followed a link to page 313 of this volume. No document or section that the app can open is printed on that page, so the volume’s contents are shown instead.',
+    );
+    // Above the volume's details, as the app's first section.
+    const editors = screen.getByText('Charles S. Sampson');
+    expect(line.compareDocumentPosition(editors) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open Page 313 on history.state.gov' }).getAttribute('href')).toBe(
+      'https://history.state.gov/historicaldocuments/frus1961-63v06/pg_313',
+    );
+
+    // A break named by its id names no page, and offers none on history.state.gov.
+    router.history.back();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/doc/frus1961-63v06/d1'));
+    await post(chart);
+    expect(
+      await screen.findByText(
+        'You followed a link to a page of this volume. No document or section that the app can open is printed on that page, so the volume’s contents are shown instead.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /^Open Page/ })).toBeNull();
+
+    // A Contents line opens the division that begins on its page, in the reader.
+    router.history.back();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/doc/frus1961-63v06/d1'));
+    await post(contents);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/doc/frus1961-63v06/index'));
   });
 
   it('scrolls an index to the entry a “See” reference names, in place, and opens nothing (FRUS-Explorer#1875)', async () => {

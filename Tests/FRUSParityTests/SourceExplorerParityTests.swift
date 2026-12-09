@@ -522,6 +522,10 @@ import Testing
             "} else if let seriesEntries = entry.seriesHmsMlrEntryNumbers, !seriesEntries.isEmpty {",
             "if citation.handbooks.count == 1, let handbook = citation.handbooks.first {",
             "switch countrySeriesOutcome { case .resolved: countrySeriesSection case .loading, .notChecked, .noMatch, .notApplicable: if !hasSourceNote { noSourceNoteSection } }",
+            // The kit's line above the document's own rolls, under the section's opening line and before the serial
+            // (FRUS-Explorer#1976, #2071), which the server sends as `rollsNote` (PLAN's S35a).
+            "the images for the document’s date.\")) .font(.caption) .foregroundStyle(.secondary) if let rollsNote = resolution?.documentRollsNote {",
+            "Text(rollsNote) .font(.caption) .foregroundStyle(.secondary) } if case .resolved(_, let serialLabel) = countrySeriesOutcome,",
             "countryResolutions.contains { $0.part.isEnclosure }",
             "case ..<1906:", "case 1906...1910:",
             "if hasSourceNote, let parsed { provenanceSection(parsed: parsed) }",
@@ -548,6 +552,7 @@ import Testing
             "if let entries = entry.hmsMlrEntryNumbers, !entries.isEmpty {",
             "} else if let seriesEntries = entry.seriesHmsMlrEntryNumbers, !seriesEntries.isEmpty {",
             "let showsPartLabels = homes.contains { $0.part.isEnclosure }",
+            "return SourceExplorerAnswer.CountrySeries( rollsNote: resolution.documentRollsNote,",
             #"case ..<1906: section.predictedSeries = "diplomatic" case 1906...1910: section.predictedSeries = "numerical""#,
             "let provenance = hasSourceNote ? panels.provenance(parsed) : []",
             "? IndexingPipeline.classificationMarking(sourceNote: note, stored: resolution.storedClassification) : nil,",
@@ -573,9 +578,11 @@ import Testing
             #"panels.append(catalogPanel(route: "presidentialMaterials", fallback: client.libraryFallbackURL(libraryName: library)))"#,
         ], file: "SourceExplorer.swift")
 
-        // The web's halves: a bundled lot's rows, the handbook rule and the access row.
+        // The web's halves: a bundled lot's rows, the handbook rule and the access row, and the pre-1906 section's roll
+        // note under its opening line (PLAN's S35a).
         let page = try sources.web("sources/SourcesScreen.tsx")
         NoteViewParityTests.expect(page, holds: [
+            "<Caption>{words.countrySeriesIntro}</Caption> {series.rollsNote && <Caption>{series.rollsNote}</Caption>}",
             "{handbooks.length === 1 && handbooks[0] ? (",
             "const seriesEntries = !entries && lot.seriesEntryNumbers && lot.seriesEntryNumbers.length > 0 ? lot.seriesEntryNumbers : undefined;",
             "{(entries || seriesEntries) && <Caption>{words.lotCite}</Caption>}",

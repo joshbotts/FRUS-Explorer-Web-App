@@ -79,7 +79,9 @@ public struct SourceExplorerAnswer: Codable, Equatable, Sendable, ResponseEncoda
         /// export derives it (`ExportClassification.derivedKeys(for:note:)`), with no volume's year, so that check 8
         /// holds it to the export's: since index version 77 the index's stored class takes the volume's year, by which
         /// a labelled three-digit class is read from the volumes of 1912 (FRUS-Explorer#2112), and there the two can
-        /// differ. No screen reads this key.
+        /// differ. No screen reads this key, and neither of the app's views reads a class, stored or derived: their
+        /// Digitized Scans read the file identifier (`DigitizedRangeIndex.classAndSerial(fromFileIdentifier:)`), as the
+        /// server's do (checked at pin 831a9b96 for PLAN's S35a).
         public var decimalClass: String?
         /// The marking the note prints (`SourceNoteParser.classificationMarking(fromSourceNote:)`).
         public var noteMarking: String?
@@ -270,6 +272,10 @@ public struct SourceExplorerAnswer: Codable, Equatable, Sendable, ResponseEncoda
 
     /// The pre-1906 section's homes (`CountrySeriesOutcome.resolved`), in the kit's words.
     public struct CountrySeries: Codable, Equatable, Sendable {
+        /// The kit's line above the document's own rolls where they were matched to the date the Office of the
+        /// Historian's editors gave it, not the dateline's (`SourceExplorerResolution.documentRollsNote`): the
+        /// dateline prints no date (FRUS-Explorer#1976) or misprints it (#2071).
+        public var rollsNote: String?
         /// The serial FRUS prints above the document, labelled by the lead home's direction.
         public var serial: Serial?
         /// Whether a row names the part of the page it is for (`showsPartLabels`), and the kit's note then.
@@ -1002,11 +1008,14 @@ extension SourceExplorerRoutes {
 
         // MARK: The other sections
 
-        /// `countrySeriesSection`: the homes the pre-1906 section found, with the serial to look for on the images.
+        /// `countrySeriesSection`: the homes the pre-1906 section found, with the line that says the document's own rolls
+        /// were matched to the editors' date, which the view prints under its opening line, and the serial to look for on
+        /// the images.
         func countrySeries(_ homes: [CentralFilesResolution], serialLabel: CentralFilesSerialLabel,
                            serial: String?) -> SourceExplorerAnswer.CountrySeries {
             let showsPartLabels = homes.contains { $0.part.isEnclosure }
             return SourceExplorerAnswer.CountrySeries(
+                rollsNote: resolution.documentRollsNote,
                 serial: serial.map { SourceExplorerAnswer.CountrySeries.Serial(title: serialLabel.title(serial: $0), caption: serialLabel.caption) },
                 enclosureNote: showsPartLabels ? CentralFilesDocumentPart.enclosureNote : nil,
                 homes: homes.map { home in

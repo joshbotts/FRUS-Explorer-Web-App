@@ -813,11 +813,15 @@ function PublishedGuidance({ panel }: { panel: SourcePanel }) {
 
 // MARK: - The other sections
 
-/** `countrySeriesSection`: the series a pre-1906 document was likely filed in, and the serial to look for. */
+/**
+ * `countrySeriesSection`: the series a pre-1906 document was likely filed in, the kit's line when its own rolls were
+ * matched to the editors' date rather than the dateline's, and the serial to look for.
+ */
 function CountrySeries({ series }: { series: NonNullable<SourceExplorer['countrySeries']> }) {
   return (
     <Section title={words.countrySeries}>
       <Caption>{words.countrySeriesIntro}</Caption>
+      {series.rollsNote && <Caption>{series.rollsNote}</Caption>}
       {series.serial && (
         <div className="se-record">
           <p className="se-record-title">

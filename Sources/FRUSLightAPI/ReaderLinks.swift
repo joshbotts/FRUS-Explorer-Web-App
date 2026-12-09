@@ -7,7 +7,9 @@
 // bundled broken-refs index an unresolved reference, `FRUSURLScheme.resolveCrossRefTarget` a
 // cross-reference, `PageLink` where a link to a printed page goes and `WholeVolumeLink` where a
 // link that opens a volume goes (joshbotts/FRUS-Explorer#1784), and, over the served index,
-// `PageRangeStore` a page's document and `PersonMentionStore` a person's mentions. An index's "See"
+// `PageRangeStore` a page's document or division and `PersonMentionStore` a person's mentions. A page
+// link that opens its volume's page says why and which page, as the app's `FollowedPageLink` does,
+// with the printed page the kit offers there (FRUS-Explorer#2075, #2107). An index's "See"
 // reference names an entry of the index it is in (joshbotts/FRUS-Explorer#1875), which both of the
 // app's readers scroll to on the page on screen, and the answer says where that entry's item is on
 // the index's page, which the reader parses alone, as the app's Read Index does
@@ -78,6 +80,20 @@ public struct ReaderLinkTarget: Codable, Equatable, Sendable {
         public var indexed: Bool
     }
 
+    /// Why a page link opens its volume's page in Browse, and the page it names there, as the app keeps them
+    /// (`FollowedPageLink`, app code, whose `notice` the browser app's volume page words).
+    public struct FollowedPage: Codable, Equatable, Sendable {
+        /// `notIndexed`, a page of a volume the served index does not hold on which the bundled page map names no
+        /// document (the kit's `PageLink.volume` with a page, the app's `notDownloaded`); or `unopened`, a page of a
+        /// volume it holds that nothing in the volume opens (`PageLink.unopenedPage`, FRUS-Explorer#2075).
+        public var reason: String
+        /// The page as the link names it (`1875`, `XLIV`); absent for a break the link names by its id alone.
+        public var page: String?
+        /// The page on history.state.gov that the volume's page offers (`PageLink.printedPage(inCatalogue:volumeFile:)`,
+        /// FRUS-Explorer#2107); absent where it offers none.
+        public var printedPage: String?
+    }
+
     /// `person`, `gloss`, `document`, `page`, `volume`, `indexEntry`, `external`, `unresolved` or
     /// `brokenReference`.
     public var kind: String
@@ -104,17 +120,22 @@ public struct ReaderLinkTarget: Codable, Equatable, Sendable {
     /// finds no such item, and nothing moves.
     public var inPlace: Bool?
     public var volume: DestinationVolume?
-    /// The page a page reference names, and its volume; for `page`. Its `destination` is the
-    /// document the kit's `PageLink` lands on: the one the served index's page ranges place on the
-    /// page, for a volume the index holds, else the one the bundled page map names there. Where
-    /// `PageLink` opens the volume instead, `volumeId` names it.
+    /// The arabic page a page reference names, and the page's volume; for `page`, whose links to a page of the front
+    /// matter (`#pg_III`) and to a break named by its id give the volume alone. Its `destination` is the document or
+    /// division the kit's `PageLink` lands on: for a volume the served index holds, the document its page ranges place
+    /// on the page, else the division that begins on it or prints it, and from a line of the volume's Contents what
+    /// begins on the page first; else the document the bundled page map names there. Where `PageLink` opens the volume
+    /// instead, `volumeId` names it, and `followedPage` says why.
     public var page: Int?
     public var pageVolumeId: String?
     /// The volume the link opens: for `volume`, the one a reference to a whole volume names, as its
-    /// target gives it; for `page`, the page's, when the kit's `PageLink` can name no document on
-    /// the page without the volume. Its `volume` is what this server holds of it, absent for a
-    /// volume outside the catalogue.
+    /// target gives it; for `page`, the page's, when the kit's `PageLink` names no document on
+    /// the page: a volume the served index does not hold, or a page of one it holds that nothing
+    /// opens. Its `volume` is what this server holds of it, absent for a volume outside the catalogue.
     public var volumeId: String?
+    /// For `page`, when it opens its volume's page in Browse for a page it names: why, the page, and the printed page
+    /// offered there.
+    public var followedPage: FollowedPage?
     /// Where the volume `volumeId` names opens, as the kit's `WholeVolumeLink` sends it: `browse`,
     /// its page in Browse, for a volume the catalogue holds, or `web`, its page on history.state.gov,
     /// `url`; absent when the id can name neither.
@@ -200,34 +221,54 @@ enum ReaderLinkRoutes {
                     // Where the kit's `PageLink` sends a link to a printed page, as both of the app's
                     // readers ask it, with the volumes the served index holds as the device's: for a
                     // volume it holds, the document its page ranges place on the page, of several the
-                    // one the footnote around the link names (`citing`); else the document the
+                    // one the footnote around the link names (`citing`), else the division that begins
+                    // on the page (L39), else the one that prints it (L72); else the document the
                     // bundled page map names there; else, for a volume it does not hold, the volume,
-                    // as a link to the whole volume opens it. Since the kit's L39 and L72 a page of a
-                    // volume it holds that no document holds opens the division that begins on it, or
-                    // else the one that prints it, and one that nothing opens is `.unopenedPage`, the
-                    // volume's page in Browse, which says so: here it still leads nowhere, as it did
-                    // before, until S35a gives it Browse's sentence.
+                    // as a link to the whole volume opens it, which names the page; and for a volume it
+                    // holds whose page nothing opens, the volume's page in Browse, which says so.
                     let pageVolume = otherVolume ?? volumeId
                     target.kind = "page"
                     target.page = page
                     target.pageVolumeId = pageVolume
-                    let held = (served?.corpus.documentsByVolume[pageVolume] ?? 0) > 0
-                    switch await PageLink.destination(page: page, volumeId: pageVolume, citing: citing, onDevice: held,
-                                                      store: served?.pages, map: { resources.citedPages }) {
-                    case .document(let landingVolume, let landingDocument):
-                        try await land(&target, volumeId: landingVolume, documentId: landingDocument, anchor: nil,
-                                       from: (volumeId, documentId), state: state, reader: reader, resources: resources)
-                    case .volume(let landingVolume, _):
-                        await openVolume(landingVolume, into: &target, state: state, reader: reader, resources: resources)
-                    case .unopenedPage:
-                        target.volume = await describe(pageVolume, state: state, reader: reader, resources: resources)
+                    // A line of the volume's own Contents opens what begins on its page, before a document
+                    // the page is printed in (FRUS-Explorer#2074, L72): the readers ask the structure of
+                    // the section they show, when the page is in its volume, as the index stores it.
+                    var fromContents = false
+                    if pageVolume == volumeId,
+                       let structure = try? await served?.pipeline.cachedVolumeStructure(forVolumeId: volumeId) {
+                        fromContents = structure.isContents(sectionId: documentId)
                     }
-                case .romanPage, .pageAnchor:
-                    // A page of the front matter (`#pg_III`, L39) and a break named by its id alone
-                    // (`#pg-seq-299-chart-1`, #2075, L72), which the kit's grammar read as `.unresolved`
-                    // until those rows, and this server still does, until S35a sends them where the kit's
-                    // `PageLink` does.
-                    target.kind = "unresolved"
+                    try await follow(await PageLink.destination(page: page, volumeId: pageVolume, citing: citing,
+                                                                onDevice: Self.holds(served, pageVolume),
+                                                                store: served?.pages, map: { resources.citedPages },
+                                                                fromContents: fromContents),
+                                     into: &target, from: (volumeId, documentId), state: state, reader: reader,
+                                     resources: resources)
+                case .romanPage(let otherVolume, let page):
+                    // A page of the front matter, numbered in Roman numerals (`#pg_III`, L39), as a volume's
+                    // Contents links its Preface and its lists: where the kit's `PageLink` sends it, the
+                    // document or section that begins on the page or prints it, for a volume the served
+                    // index holds, and otherwise the volume, which names no page.
+                    let pageVolume = otherVolume ?? volumeId
+                    target.kind = "page"
+                    target.pageVolumeId = pageVolume
+                    try await follow(await PageLink.destination(romanPage: page, volumeId: pageVolume,
+                                                                onDevice: Self.holds(served, pageVolume),
+                                                                store: served?.pages),
+                                     into: &target, from: (volumeId, documentId), state: state, reader: reader,
+                                     resources: resources)
+                case .pageAnchor(let otherVolume, let anchor):
+                    // A page break named by its id alone (`#pg-seq-299-chart-1`, a chart printed with no
+                    // page number, #2075, L72): where the kit's `PageLink` sends it, what holds the break,
+                    // for a volume the served index holds, and otherwise the volume, which names no page.
+                    let pageVolume = otherVolume ?? volumeId
+                    target.kind = "page"
+                    target.pageVolumeId = pageVolume
+                    try await follow(await PageLink.destination(pageAnchor: anchor, volumeId: pageVolume,
+                                                                onDevice: Self.holds(served, pageVolume),
+                                                                store: served?.pages),
+                                     into: &target, from: (volumeId, documentId), state: state, reader: reader,
+                                     resources: resources)
                 case .volume(let otherVolume):
                     // A whole volume (joshbotts/FRUS-Explorer#1603).
                     target.kind = "volume"
@@ -251,6 +292,49 @@ enum ReaderLinkRoutes {
             }
             return target
         }
+    }
+
+    /// Whether the served index holds `volumeId`, which a page link reads as the app reads a volume on the device.
+    private static func holds(_ served: ServedIndex?, _ volumeId: String) -> Bool {
+        (served?.corpus.documentsByVolume[volumeId] ?? 0) > 0
+    }
+
+    /// Goes where a page link's `PageLink` says, as the app's readers' `follow(_:printedPage:)` does: a document or a
+    /// division, which lands as a cross-reference's does, or the volume, as a link to the whole volume opens it, with
+    /// why the link opened it and the page it names (the app's `FollowedPageLink`) and the printed page the volume's page
+    /// offers (`PageLink.printedPage(inCatalogue:volumeFile:)`, FRUS-Explorer#2107), from this server's copy of the
+    /// volume's TEI, as the app reads the device's. A volume the link names no page of, a page of the front matter
+    /// or a break of a volume the index does not hold, opens with no reason, as the app's does.
+    private static func follow(_ link: PageLink, into target: inout ReaderLinkTarget,
+                               from origin: (volumeId: String, documentId: String), state: ServerState,
+                               reader: ReaderService, resources: ServerResources) async throws {
+        let opened: String
+        switch link {
+        case .document(let landingVolume, let landingDocument):
+            try await land(&target, volumeId: landingVolume, documentId: landingDocument, anchor: nil,
+                           from: origin, state: state, reader: reader, resources: resources)
+            return
+        case .volume(let landingVolume, let page):
+            opened = landingVolume
+            target.followedPage = page.map { .init(reason: "notIndexed", page: String($0)) }
+        case .unopenedPage(let landingVolume, let page):
+            opened = landingVolume
+            target.followedPage = .init(reason: "unopened", page: page)
+        }
+        await openVolume(opened, into: &target, state: state, reader: reader, resources: resources)
+        // Browse alone says why the link brought the reader there: a volume outside the catalogue opens on
+        // history.state.gov, and the app keeps no followed page for it.
+        guard target.wholeVolumeLink == "browse" else {
+            target.followedPage = nil
+            return
+        }
+        // As the app's `FollowedPageLink.printedPageSource` reads it: the catalogue publishes the volume where its entry
+        // is the manifest's, not a side-loaded volume's, which the site may not have; and the file, read, mapped, only
+        // for a page of a volume the index holds that nothing opens, is this server's copy.
+        let entry = resources.volume(opened)
+        target.followedPage?.printedPage = await link.printedPage(
+            inCatalogue: entry != nil && entry?.provenance != .sideloaded,
+            volumeFile: ReaderService.teiFile(for: opened, in: reader.volumesDirectory))?.absoluteString
     }
 
     /// Fills in a cross-reference's destination: where it lands, whether that is a note in the

@@ -83,10 +83,13 @@ private func formEncoded(_ fields: [String: String]) -> String {
             let khrushchev = try decode(ReaderLinkTarget.self, try await client.execute(uri: linkURI("frusexplorer://person/p_KNS2"), method: .get))
             #expect(khrushchev.person?.name == "Khrushchev, Nikita S." && khrushchev.mentionCount == nil)
             // Before an import no volume is the index's, so a page the bundled page map names nothing
-            // on opens its volume, where the kit's PageLink sends it, as a link to the whole volume.
+            // on opens its volume, where the kit's PageLink sends it, as a link to the whole volume,
+            // which names the page and offers it on history.state.gov (FRUS-Explorer#2107).
             let page = try decode(ReaderLinkTarget.self, try await client.execute(uri: linkURI("frusexplorer://doc/%23pg_1"), method: .get))
             #expect(page.destination == nil && page.volume?.indexed == false && page.volume?.teiAvailable == true)
             #expect(page.volumeId == v06 && page.wholeVolumeLink == "browse")
+            #expect(page.followedPage == .init(reason: "notIndexed", page: "1",
+                                               printedPage: "https://history.state.gov/historicaldocuments/frus1961-63v06/pg_1"))
         }
     }
 
@@ -119,15 +122,32 @@ private func formEncoded(_ fields: [String: String]) -> String {
             let page2 = try await resolve("frusexplorer://doc/%23pg_2", in: "d1")
             #expect(page2.kind == "page" && page2.page == 2 && page2.pageVolumeId == v06 && page2.inPlace == false)
             #expect(page2.destination?.documentId == "d2" && page2.destination?.footnoteAnchor == nil && page2.volume?.indexed == true)
-            #expect(page2.volumeId == nil && page2.wholeVolumeLink == nil)
+            #expect(page2.volumeId == nil && page2.wholeVolumeLink == nil && page2.followedPage == nil)
             #expect(try await resolve("frusexplorer://doc/%23pg_1", in: "d2").destination?.documentId == "d1")
             // Where they place nothing, the bundled page map answers: page 3 holds d4, which the
-            // synthetic index lacks. On page 313 the map names nothing either, so the link leads nowhere.
+            // synthetic index lacks.
             let mapped = try await resolve("frusexplorer://doc/%23pg_3", in: "d1")
             #expect(mapped.destination?.documentId == "d4" && mapped.volumeId == nil && mapped.volume?.indexed == true)
-            let unplaced = try await resolve("frusexplorer://doc/%23pg_313", in: "d2")
-            #expect(unplaced.pageVolumeId == v06 && unplaced.destination == nil && unplaced.volume?.indexed == true)
-            #expect(unplaced.volumeId == nil && unplaced.wholeVolumeLink == nil)
+            // On page 313 the map names nothing either, and no division of the synthetic index begins on it or
+            // prints it, so the link opens the volume's page in Browse, which says nothing in the volume opens the
+            // page (FRUS-Explorer#2075) and offers it on history.state.gov, since this server's copy of the volume
+            // prints it (#2107).
+            let unopened = try await resolve("frusexplorer://doc/%23pg_313", in: "d2")
+            #expect(unopened.kind == "page" && unopened.page == 313 && unopened.pageVolumeId == v06 && unopened.destination == nil)
+            #expect(unopened.volumeId == v06 && unopened.wholeVolumeLink == "browse" && unopened.volume?.indexed == true)
+            #expect(unopened.followedPage == .init(reason: "unopened", page: "313",
+                                                   printedPage: "https://history.state.gov/historicaldocuments/frus1961-63v06/pg_313"))
+            // A break named by its id alone, which nothing in the index holds, opens the same page, naming no page and
+            // offering none.
+            let chart = try await resolve("frusexplorer://doc/%23pg-seq-12-chart-1", in: "d2")
+            #expect(chart.kind == "page" && chart.page == nil && chart.pageVolumeId == v06 && chart.destination == nil)
+            #expect(chart.volumeId == v06 && chart.wholeVolumeLink == "browse")
+            #expect(chart.followedPage == .init(reason: "unopened", page: nil, printedPage: nil))
+            // A page of the front matter of a volume the index does not hold opens the volume, naming no page, as the
+            // app's Browse names none (L39).
+            let front = try await resolve("frusexplorer://doc/frus1961-63v14%23pg_XI/frus1961-63v14", in: "d21")
+            #expect(front.kind == "page" && front.page == nil && front.pageVolumeId == "frus1961-63v14" && front.destination == nil)
+            #expect(front.volumeId == "frus1961-63v14" && front.wholeVolumeLink == "browse" && front.followedPage == nil)
             // In a volume the index does not hold, on the document the map names: Volume XIV's
             // page 387, in d21, is d137, which this server can neither read nor search.
             let page = try await resolve("frusexplorer://doc/frus1961-63v14%23pg_387/frus1961-63v14", in: "d21")
@@ -142,11 +162,17 @@ private func formEncoded(_ fields: [String: String]) -> String {
             #expect(unmapped.volumeId == "frus1961-63v14" && unmapped.wholeVolumeLink == "browse")
             #expect(unmapped.url == "https://history.state.gov/historicaldocuments/frus1961-63v14")
             #expect(unmapped.volume?.indexed == false && unmapped.volume?.teiAvailable == false)
+            // ...which names the page and offers it on history.state.gov, which the editors cite as their volume prints it
+            // (FRUS-Explorer#2107)...
+            #expect(unmapped.followedPage == .init(reason: "notIndexed", page: "859",
+                                                   printedPage: "https://history.state.gov/historicaldocuments/frus1961-63v14/pg_859"))
             // ...and on history.state.gov for one outside it.
             let outside = try await resolve("frusexplorer://doc/frus1961-63v13-15mSupp%23pg_5/frus1961-63v13-15mSupp", in: "preface")
             #expect(outside.kind == "page" && outside.destination == nil && outside.volume == nil)
             #expect(outside.volumeId == "frus1961-63v13-15mSupp" && outside.wholeVolumeLink == "web")
             #expect(outside.url == "https://history.state.gov/historicaldocuments/frus1961-63v13-15mSupp")
+            // Browse alone says why a link brought the reader, so the site's page carries no reason.
+            #expect(outside.followedPage == nil)
             let external = try await resolve("frusexplorer://doc/https%3A%2F%2Fhistory.state.gov%2Fabout", in: "d1")
             #expect(external.kind == "external" && external.url == "https://history.state.gov/about")
             #expect(try await resolve("frusexplorer://doc/%23fn3", in: "d1").kind == "unresolved")
@@ -187,6 +213,43 @@ private func formEncoded(_ fields: [String: String]) -> String {
             #expect(other.indexEntry == .init(volumeId: "frus1961-63v05", anchor: "in4", elementId: "ix-in4"))
             // Only `in` and digits, the whole anchor: a longer one is a document's, as before.
             #expect(try await resolve("frusexplorer://doc/%23in2a", in: "index").kind == "document")
+        }
+    }
+
+    /// A line of the volume's own Contents opens what begins on its page, before a document the page is
+    /// printed in (FRUS-Explorer#2074, L72), as the app's readers ask the kit
+    /// (`PageLink.destination(page:volumeId:citing:onDevice:store:map:fromContents:)`, with the shown
+    /// section's `VolumeStructure.isContents(sectionId:)`). Here d2 begins on page 2 and runs onto page 4,
+    /// where chapter `ch2` begins: the Contents' link opens the chapter, and a document's opens d2. No line
+    /// of the three fixture volumes' Contents differs so (`ReaderLinkParityTests` counts them).
+    @Test func aContentsLineOpensWhatBeginsOnItsPage() async throws {
+        // The volume's structure as the index stores it (`volume_structures`), whose Contents is the section `toc`.
+        let structure = """
+            {"volumeId":"\(v06)","sections":[\
+            {"sectionId":"toc","divType":"table-of-contents","title":"Contents","documentIds":[],"subsections":[]},\
+            {"sectionId":"ch1","divType":"chapter","title":"One","documentIds":["d1","d2"],"subsections":[]},\
+            {"sectionId":"ch2","divType":"chapter","title":"Two","documentIds":[],"subsections":[]}]}
+            """
+        let fixture = try await servingSyntheticExport(volumes: [v06], edits: """
+            INSERT INTO page_ranges (volume_id, document_id, section_id, page_number_type, page_number_int, page_number_raw, is_start)
+            VALUES ('\(v06)', 'd2', 'd2', 'arabic', 4, '4', 0);
+            INSERT INTO division_start_pages (volume_id, division_id, division_order, page_number_type, page_number_int, page_number_raw)
+            VALUES ('\(v06)', 'ch2', 2, 'arabic', 4, '4');
+            INSERT INTO volume_structures (volume_id, structure_json) VALUES ('\(v06)', '\(structure)');
+            """)
+        try await fixture.app.test(.router) { client in
+            func opens(_ page: Int, from document: String) async throws -> String? {
+                let answer = try decode(ReaderLinkTarget.self,
+                                        try await client.execute(uri: linkURI("frusexplorer://doc/%23pg_\(page)", in: document), method: .get))
+                #expect(answer.kind == "page" && answer.page == page && answer.pageVolumeId == v06 && answer.destination?.volumeId == v06)
+                return answer.destination?.documentId
+            }
+            let chapter = try await opens(4, from: "toc"), printedIn = try await opens(4, from: "d1")
+            #expect(chapter == "ch2" && printedIn == "d2")
+            // A document that begins on the page comes first from the Contents too, and where nothing begins on
+            // it the Contents' link opens what a document's does.
+            let begins = try await opens(2, from: "toc"), runsOnto = try await opens(3, from: "toc")
+            #expect(begins == "d2" && runsOnto == "d2")
         }
     }
 

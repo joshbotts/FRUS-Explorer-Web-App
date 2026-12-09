@@ -160,6 +160,18 @@ export interface Neighbour {
   readable?: boolean;
 }
 
+/**
+ * Why a page link opens its volume's page in Browse, as the app keeps FollowedPageLink: `notIndexed`, a page of a volume
+ * the server's index does not hold on which the bundled page map names no document (the app's not downloaded), or
+ * `unopened`, a page of a volume it holds that nothing in the volume opens; the page as the link names it (`1875`,
+ * `XLIV`), absent for a break named by its id alone; and the page on history.state.gov the volume's page offers.
+ */
+export interface FollowedPage {
+  reason: 'notIndexed' | 'unopened';
+  page?: string;
+  printedPage?: string;
+}
+
 /** What a link in the reader's page leads to (GET …/documents/{d}/link). */
 export interface ReaderLinkTarget {
   kind: 'person' | 'gloss' | 'document' | 'page' | 'volume' | 'indexEntry' | 'external' | 'unresolved' | 'brokenReference';
@@ -182,14 +194,19 @@ export interface ReaderLinkTarget {
   /** Whether the destination is on the page the link is in: a note of this document, or an entry of this volume's index. */
   inPlace?: boolean;
   volume?: { title: string; teiAvailable: boolean; indexed: boolean };
-  /** For a page reference: the page and its volume; `destination` is the document the kit's PageLink lands on, if any. */
+  /**
+   * For a page reference: the arabic page, absent for a page of the front matter or a break named by its id, and the
+   * page's volume; `destination` is the document or division the kit's PageLink lands on, if any.
+   */
   page?: number;
   pageVolumeId?: string;
   /**
-   * The volume the link opens: a whole volume's, or a page's when PageLink can name no document on
-   * it without the volume; `volume` is absent for one outside the catalogue.
+   * The volume the link opens: a whole volume's, or a page's when PageLink names no document on it,
+   * in a volume the index does not hold or on a page nothing opens; `volume` is absent for one outside the catalogue.
    */
   volumeId?: string;
+  /** For a page reference that opens its volume's page in Browse for a page it names: why, the page and the printed page. */
+  followedPage?: FollowedPage;
   /** Where that volume opens, as the kit's WholeVolumeLink sends it: its page in Browse, or on history.state.gov (`url`). */
   wholeVolumeLink?: 'browse' | 'web';
   /** For `external`, its address; for a link that opens a volume, the volume's page on history.state.gov. */
