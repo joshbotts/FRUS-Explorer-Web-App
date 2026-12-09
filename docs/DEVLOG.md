@@ -64,9 +64,9 @@ The branch was cut from `main` at `710ab3d`, S34c's merge. It changes `web/e2e/e
   - The import's job reports the import `succeeded`, then asks for every project's leads (`leads.refreshAfterImport(of:)` in `Imports.swift`). The queue runs that computation once the import's job has ended.
   - The spec polled the import until `succeeded`, read Contents, and exported. A computation that landed between the two reads changed the count.
   - The file brings one lead, dismissed. The computation keeps it and adds the visible ones.
-- **When it bites.** The old spec read Contents about 60 ms after its poll saw `succeeded`, and failed whenever the leads landed later. Times here are from the import's queueing, on this Mac.
+- **When it bites.** The old spec read Contents about 65 ms after its poll saw `succeeded`, and failed whenever the leads landed later. Times here are from the import's queueing, on this Mac.
   - Warm, the import's status, the computation's queueing and its end all came within 17 to 30 ms, and the spec passed.
-  - A server's first research import was slower at both ends. Its status turned `succeeded` at 14 to 17 ms, but the computation was queued only at 57 to 63 ms. It then ran 30 ms, or 357 to 385 ms when the test began straight after `/readyz`.
+  - A server's first research import was slower at both ends. Its status turned `succeeded` at 14 to 17 ms, but the computation was queued only at 56 to 64 ms. It then ran about 30 ms, or 348 to 385 ms when the test began straight after `/readyz`.
   - Contents' answer fell inside that window each time, at 78 to 82 ms at full speed: the old spec failed all ten such runs.
   - CI's runs mostly missed the window; on 9 December, at the root, one did not.
 - **The fix.** After the import's status, `importEveryType` waits on the admin's Jobs list, `GET /api/v1/admin/jobs`, which the suite's one user, owner, may read, since owner holds every role.
