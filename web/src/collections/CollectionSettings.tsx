@@ -1,21 +1,28 @@
 // Collection settings (PLAN's S18d), the iPad editor's ⚙ sheet, in the app's order and words since L44
-// (FRUS-Explorer#2058, PLAN's S33a): the name; Template, whose row 1 · Documents opens step 1 under it, as the Mac's
-// popover opens a step in place, with its six templates and the seven settings a template sets, and See also; 1.0's
-// Analysis & apparatus, until S33b's step 2 takes its place; the note; the title page and introduction; Citations &
-// wording; and the Smart Collection rows. Each field saves as it is typed and each switch as it is turned, as the app's
-// commits each field from its binding.
+// (FRUS-Explorer#2058, PLAN's S33a and S33b): the name; Template, whose rows 1 · Documents and 2 · Apparatus each open
+// their step under them, one at a time, as the Mac's popover opens a step in place, with the one tap under them that
+// adds the blocks the template in force suggests; step 1's six templates and the seven settings a template sets, and
+// See also; step 2's shortcuts, contents list and word cloud, a tick for each of the nine blocks, and the three switches
+// no shortcut sets; the note; the title page and introduction; Citations & wording; and the Smart Collection rows. Each
+// field saves as it is typed and each switch as it is turned, as the app's commits each field from its binding.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Component, Fragment, lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react';
 import {
+  applyApparatus,
   applyPreset,
+  type ApparatusChoice,
+  type ApparatusUndo,
   type CollectionChanges,
   type CollectionDetail,
   type DocumentFields,
+  generatedBlockTypes,
+  type GeneratedBlockType,
   linkSavedSearch,
   type Opening,
   openings,
   type PresetId,
   tocStyles,
+  undoApparatus,
   undoPreset,
   updateCollection,
 } from '../api/collections';
@@ -25,6 +32,7 @@ import type { CitationStyleName, NoteRun } from '../api/types';
 import { projectsQuery } from '../api/userData';
 import { copy } from '../copy';
 import { runsText } from '../editor/runs';
+import { MenuButton } from '../shell/MenuButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
 import { ChosenCheckbox, ChosenSelect } from './chosen';
@@ -121,7 +129,7 @@ export function SavedText({
   );
 }
 
-/** A switch, as the note editor's Formatting is drawn. */
+/** A switch, as the note editor's Formatting is drawn, with the lines under it, each said with it. */
 export function Switch({
   label,
   detail,
@@ -130,12 +138,13 @@ export function Switch({
   onChange,
 }: {
   label: string;
-  detail?: string;
+  detail?: string | readonly string[];
   checked: boolean;
   disabled?: boolean;
   onChange: (on: boolean) => void;
 }) {
   const detailId = useId();
+  const lines = detail === undefined ? [] : typeof detail === 'string' ? [detail] : detail;
   return (
     <div className="switch-row">
       <label className="switch">
@@ -143,16 +152,16 @@ export function Switch({
           role="switch"
           checked={checked}
           disabled={disabled}
-          aria-describedby={detail ? detailId : undefined}
+          aria-describedby={lines.length > 0 ? lines.map((_, index) => `${detailId}-${index}`).join(' ') : undefined}
           onChoose={onChange}
         />{' '}
         {label}
       </label>
-      {detail && (
-        <p id={detailId} className="note">
-          {detail}
+      {lines.map((line, index) => (
+        <p key={line} id={`${detailId}-${index}`} className="note">
+          {line}
         </p>
-      )}
+      ))}
     </div>
   );
 }
@@ -163,9 +172,11 @@ const citationStyles: CitationStyleName[] = ['historyAtState', 'chicago', 'turab
 export function CollectionSettings({ detail, onClose }: { detail: CollectionDetail; onClose: () => void }) {
   const client = useQueryClient();
   const headingId = useId();
-  const tocId = useId();
   const introductionId = useId();
   const done = useRef<HTMLButtonElement>(null);
+  const apparatusRow = useRef<HTMLButtonElement>(null);
+  const offerButton = useRef<HTMLButtonElement>(null);
+  const offerUndoButton = useRef<HTMLButtonElement>(null);
   const projects = useQuery(projectsQuery);
   const active = useActiveProjectId(projects.data);
   const project = projects.data?.items.find((item) => item.id === active);
@@ -177,14 +188,47 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
   const introduction = useSaver((body: { text: string; runs: NoteRun[] | null }) =>
     updateCollection(client, detail.id, { introductionText: body.text, introductionRuns: body.runs }),
   );
-  // Step 1, open under the row, as the Mac's popover opens a step in place; closed, as the app's starts.
-  const [documentsOpen, setDocumentsOpen] = useState(false);
+  // The step open under the rows, one at a time, as the Mac's popover opens a step in place; none, as the app's starts.
+  const [openStep, setOpenStep] = useState<'documents' | 'apparatus' | null>(null);
+  // The one tap's line of what it added, and its Undo, while the sheet is open (`offerUndo`).
+  const [offerUndo, setOfferUndo] = useState<{ sentence: string; undo: ApparatusUndo } | null>(null);
+  // Where the keyboard goes once the one tap, or its Undo, has drawn what takes the pressed control's place: the
+  // tap's Undo; the tap again, once the answer that offers it again is drawn; or the step's row, where none is offered.
+  // A place not drawn yet is waited for over one more drawing, the answer's, and then the row takes the keyboard, so
+  // that where a change queued behind the answer leaves nothing to offer, no later offer takes the keyboard instead.
+  const focusAfterOffer = useRef<{ to: 'undo' | 'offer' | 'row'; waited: boolean } | null>(null);
   const words = copy.collectionSettings;
 
-  async function change(changes: CollectionChanges) {
+  useEffect(() => {
+    const pending = focusAfterOffer.current;
+    if (!pending) return;
+    const place = { undo: offerUndoButton.current, offer: offerButton.current, row: apparatusRow.current }[pending.to];
+    if (!place && !pending.waited) {
+      pending.waited = true;
+      return;
+    }
+    (place ?? apparatusRow.current)?.focus();
+    focusAfterOffer.current = null;
+  }, [offerUndo, detail]);
+
+  /** The one tap (`CollectionApparatusSettings.offer`): the template's suggested blocks added, with the line it writes. */
+  async function addOffered() {
     setFailure(null);
     try {
-      await updateCollection(client, detail.id, changes);
+      const edit = await applyApparatus(client, detail.id, { offer: true });
+      focusAfterOffer.current = { to: 'undo', waited: false };
+      setOfferUndo({ sentence: edit.sentence, undo: edit.undo });
+    } catch (error) {
+      setFailure(errorMessage(error));
+    }
+  }
+
+  async function undoOffered(kept: { undo: ApparatusUndo }) {
+    setFailure(null);
+    try {
+      const answer = await undoApparatus(client, detail.id, kept.undo);
+      focusAfterOffer.current = { to: answer.apparatusOffer ? 'offer' : 'row', waited: false };
+      setOfferUndo(null);
     } catch (error) {
       setFailure(errorMessage(error));
     }
@@ -222,38 +266,76 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
       </section>
       <section aria-labelledby={`${headingId}-steps`}>
         <h3 id={`${headingId}-steps`}>{words.stepsHeader}</h3>
-        {/* `CollectionSettingsSteps`' row: its number and name over what it holds, named Step 1, Documents. */}
+        {/* `CollectionSettingsSteps`' rows: each its number and name over what it holds, named Step 1, Documents. */}
         <button
           type="button"
           className="step-row"
-          aria-expanded={documentsOpen}
+          aria-expanded={openStep === 'documents'}
           aria-label={words.stepName(1, words.documents)}
           aria-describedby={`${headingId}-documents-value`}
-          onClick={() => setDocumentsOpen((open) => !open)}
+          onClick={() => setOpenStep((open) => (open === 'documents' ? null : 'documents'))}
         >
           <span className="step-title">{words.step(1, words.documents)}</span>
           <span id={`${headingId}-documents-value`} className="step-value">
             {detail.documentsSummary}
           </span>
         </button>
+        <button
+          ref={apparatusRow}
+          type="button"
+          className="step-row"
+          aria-expanded={openStep === 'apparatus'}
+          aria-label={words.stepName(2, words.apparatus)}
+          aria-describedby={`${headingId}-apparatus-value`}
+          onClick={() => setOpenStep((open) => (open === 'apparatus' ? null : 'apparatus'))}
+        >
+          <span className="step-title">{words.step(2, words.apparatus)}</span>
+          <span id={`${headingId}-apparatus-value`} className="step-value">
+            {detail.apparatusSummary}
+          </span>
+        </button>
+        {/*
+         * The one tap under the rows: its line and Undo once tapped, while the sheet is open, else the template's suggested
+         * blocks to add, where the collection lacks any. A status region there before its words, so the line is said as it
+         * appears.
+         */}
+        <div role="status" className="change-line">
+          {offerUndo && <p>{offerUndo.sentence}</p>}
+        </div>
+        {offerUndo ? (
+          <button ref={offerUndoButton} type="button" className="change-undo" onClick={() => void undoOffered(offerUndo)}>
+            {words.undo}
+          </button>
+        ) : (
+          detail.apparatusOffer && (
+            <>
+              <button
+                ref={offerButton}
+                type="button"
+                className="apparatus-offer"
+                aria-describedby={`${headingId}-offer-hint`}
+                onClick={() => void addOffered()}
+              >
+                <span aria-hidden="true">+</span> {detail.apparatusOffer.label}
+              </button>
+              <p id={`${headingId}-offer-hint`} className="visually-hidden">
+                {words.offerHint(words.presets[detail.apparatusOffer.template].name)}
+              </p>
+            </>
+          )
+        )}
         <p className="note">{words.stepsFooter}</p>
       </section>
-      {documentsOpen && <DocumentsStep detail={detail} />}
-      <section aria-labelledby={`${headingId}-analysis`}>
-        <h3 id={`${headingId}-analysis`}>{words.analysis}</h3>
-        <p className="note">{words.analysisHelp}</p>
-        <Switch label={words.wordCloud} checked={detail.includeWordCloud} onChange={(on) => void change({ includeWordCloud: on })} />
-        <div className="field">
-          <label htmlFor={tocId}>{words.tocStyle}</label>
-          <ChosenSelect id={tocId} value={detail.tocStyle} onChoose={(tocStyle) => void change({ tocStyle })}>
-            {tocStyles.map((style) => (
-              <option key={style} value={style}>
-                {words.tocStyles[style]}
-              </option>
-            ))}
-          </ChosenSelect>
-        </div>
-      </section>
+      {openStep === 'documents' && (
+        <DocumentsStep
+          detail={detail}
+          onNext={() => {
+            setOpenStep('apparatus');
+            apparatusRow.current?.focus();
+          }}
+        />
+      )}
+      {openStep === 'apparatus' && <ApparatusStep detail={detail} />}
       <section aria-labelledby={`${headingId}-note`}>
         <h3 id={`${headingId}-note`}>{words.noteHeader}</h3>
         {noteShown || (detail.note ?? '') !== '' ? (
@@ -336,18 +418,7 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
             </p>
           )}
         </div>
-        <Switch label={words.colophon} checked={detail.includeColophon} onChange={(on) => void change({ includeColophon: on })} />
-        <Switch
-          label={words.projectProvenance}
-          checked={detail.includeProjectProvenance}
-          onChange={(on) => void change({ includeProjectProvenance: on })}
-        />
-        <Switch
-          label={words.methodAppendix}
-          detail={words.methodAppendixDetail}
-          checked={detail.includeMethodAppendix}
-          onChange={(on) => void change({ includeMethodAppendix: on })}
-        />
+        {/* L44 (decision 170): the colophon, the project stamp and the query log are step 2's, under its blocks. */}
         <p className="note">{words.frontMatterFooter}</p>
       </section>
       <CitationsRows detail={detail} />
@@ -384,9 +455,10 @@ function templateRows<T>(templates: T[]): T[][] {
  * under them the seven settings a template sets, with the summary prompt and See also, which no template sets. A card
  * writes its seven and nothing else, and a line under its row says what changed, with Undo, which writes the fields
  * back as they were, while the step is open; where no template is in force, a line under the cards names what differs.
- * A section's or a document's own settings, their counts and lists, are S33c's; Next: Apparatus is S33b's.
+ * A section's or a document's own settings, their counts and lists, are S33c's. It ends with Next: Apparatus, which opens
+ * step 2 in its place.
  */
-function DocumentsStep({ detail }: { detail: CollectionDetail }) {
+function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: () => void }) {
   const client = useQueryClient();
   const stepId = useId();
   const openingId = useId();
@@ -576,6 +648,178 @@ function DocumentsStep({ detail }: { detail: CollectionDetail }) {
           onChange={(on) => void change({ applyHighlights: on })}
         />
         <Switch label={words.headnotes} checked={detail.defaultIncludeHeadnote} onChange={(on) => void change({ defaultIncludeHeadnote: on })} />
+      </section>
+      <div className="step-next">
+        <button type="button" onClick={onNext}>
+          {words.documentsNext}
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** Which of step 2's shortcuts made a change: the one its Undo gives the keyboard back to. */
+type ShortcutSource = 'suggested' | 'all' | 'none';
+
+/** A shortcut's change while the step is open: the shortcut, the line it wrote and what its Undo puts back. */
+interface ShortcutChange {
+  source: ShortcutSource;
+  sentence: string;
+  undo: ApparatusUndo;
+}
+
+/**
+ * Step 2, Apparatus (`CollectionApparatusStep`, L44): the three shortcuts, *Suggested for…* a template, the one for these
+ * documents first, *All* and *None*, each of which adds and removes in view, and the line under them that says what
+ * changed, with Undo, while the step is open; the contents list's style and the word cloud; a tick for each block, which
+ * says the outline has that block's row and keeps no Undo, with what the Note on the Text would say under its tick where
+ * the collection has none (L58) and each block's line of coverage (L50); and the colophon, the project stamp and the
+ * query log, which no shortcut sets (decision 170).
+ */
+function ApparatusStep({ detail }: { detail: CollectionDetail }) {
+  const client = useQueryClient();
+  const stepId = useId();
+  const tocId = useId();
+  const words = copy.collectionSettings;
+  const suggested = useRef<HTMLDivElement>(null);
+  const all = useRef<HTMLButtonElement>(null);
+  const none = useRef<HTMLButtonElement>(null);
+  // The last shortcut's line and Undo, while the step is open, and the shortcut that made it.
+  const [lastChange, setLastChange] = useState<ShortcutChange | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  async function change(changes: CollectionChanges) {
+    setFailure(null);
+    try {
+      await updateCollection(client, detail.id, changes);
+    } catch (error) {
+      setFailure(errorMessage(error));
+    }
+  }
+
+  async function shortcut(source: ShortcutSource, choice: ApparatusChoice) {
+    setFailure(null);
+    try {
+      const edit = await applyApparatus(client, detail.id, choice);
+      setLastChange({ source, sentence: edit.sentence, undo: edit.undo });
+    } catch (error) {
+      setFailure(errorMessage(error));
+    }
+  }
+
+  async function undo(kept: ShortcutChange) {
+    setFailure(null);
+    // The line and its Undo go at once, as the app's do (`CollectionChangeLine`), and the keyboard goes back to the
+    // shortcut that made the change, so that a second press, a double click's among them, sends no second Undo, which
+    // would put the rows the change removed back twice. They come back where the server refuses it.
+    setLastChange(null);
+    const back = { suggested: suggested.current?.querySelector('button'), all: all.current, none: none.current }[kept.source];
+    back?.focus();
+    try {
+      await undoApparatus(client, detail.id, kept.undo);
+    } catch (error) {
+      setLastChange((current) => current ?? kept);
+      setFailure(errorMessage(error));
+    }
+  }
+
+  async function tick(block: GeneratedBlockType, ticked: boolean) {
+    setFailure(null);
+    try {
+      await applyApparatus(client, detail.id, { block, ticked });
+    } catch (error) {
+      setFailure(errorMessage(error));
+    }
+  }
+
+  return (
+    <>
+      <section aria-labelledby={`${stepId}-shortcuts`}>
+        <h3 id={`${stepId}-shortcuts`}>{words.shortcutsHeader}</h3>
+        {failure && (
+          <p className="error" role="alert">
+            {failure}
+          </p>
+        )}
+        <div className="apparatus-shortcuts">
+          <div ref={suggested}>
+            <MenuButton
+              label={words.suggestedMenu}
+              entries={detail.apparatusSuggestions.map((offered) => ({
+                kind: 'item' as const,
+                label: offered.title,
+                onSelect: () => void shortcut('suggested', { suggested: offered.template }),
+              }))}
+            />
+          </div>
+          <button ref={all} type="button" onClick={() => void shortcut('all', { shortcut: 'all' })}>
+            {words.shortcutAll}
+          </button>
+          <button ref={none} type="button" onClick={() => void shortcut('none', { shortcut: 'none' })}>
+            {words.shortcutNone}
+          </button>
+        </div>
+        {/* `CollectionChangeLine`: a status region there before its words, so that the line is said as it appears. */}
+        <div role="status" className="change-line">
+          {lastChange && <p>{lastChange.sentence}</p>}
+        </div>
+        {lastChange && (
+          <button type="button" className="change-undo" onClick={() => void undo(lastChange)}>
+            {words.undo}
+          </button>
+        )}
+        <p className="note">{words.shortcutsFooter}</p>
+      </section>
+      <section aria-labelledby={`${stepId}-contents`}>
+        <h3 id={`${stepId}-contents`}>{words.contentsHeader}</h3>
+        <div className="field">
+          <label htmlFor={tocId}>{words.tocStyle}</label>
+          <ChosenSelect id={tocId} value={detail.tocStyle} onChoose={(tocStyle) => void change({ tocStyle })}>
+            {tocStyles.map((style) => (
+              <option key={style} value={style}>
+                {words.tocStyles[style]}
+              </option>
+            ))}
+          </ChosenSelect>
+        </div>
+        <Switch label={words.wordCloud} checked={detail.includeWordCloud} onChange={(on) => void change({ includeWordCloud: on })} />
+      </section>
+      <section aria-labelledby={`${stepId}-blocks`}>
+        <h3 id={`${stepId}-blocks`}>{words.blocksHeader}</h3>
+        {generatedBlockTypes.map((type) => {
+          const ticked = detail.apparatusBlocks.includes(type);
+          // Said with the block's name, as the app's are in its label: what the Note would say, where the collection has
+          // none, and what the collection's volumes give the block, ticked or not.
+          const lines = [
+            type === 'noteOnTheText' && !ticked && detail.wantsNoteOnTheText ? words.noteOnTheTextLine : undefined,
+            detail.blockCoverage.find((coverage) => coverage.type === type)?.line,
+          ].filter((line): line is string => line !== undefined);
+          return (
+            <Switch
+              key={type}
+              label={copy.collectionEditor.blocks[type]!}
+              detail={lines}
+              checked={ticked}
+              onChange={(on) => void tick(type, on)}
+            />
+          );
+        })}
+        <p className="note">{words.blocksFooter}</p>
+      </section>
+      <section aria-labelledby={`${stepId}-export`}>
+        <h3 id={`${stepId}-export`}>{words.exportHeader}</h3>
+        <Switch label={words.colophon} checked={detail.includeColophon} onChange={(on) => void change({ includeColophon: on })} />
+        <Switch
+          label={words.projectProvenance}
+          checked={detail.includeProjectProvenance}
+          onChange={(on) => void change({ includeProjectProvenance: on })}
+        />
+        <Switch
+          label={words.methodAppendix}
+          detail={words.methodAppendixDetail}
+          checked={detail.includeMethodAppendix}
+          onChange={(on) => void change({ includeMethodAppendix: on })}
+        />
       </section>
     </>
   );

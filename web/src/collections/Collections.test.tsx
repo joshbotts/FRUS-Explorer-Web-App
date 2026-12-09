@@ -70,6 +70,11 @@ function detail(fields: Partial<CollectionDetail> = {}): CollectionDetail {
     opening: 'citation',
     defaultIncludeRelatedDocuments: false,
     citationStyle: 'historyAtState',
+    apparatusSummary: 'Contents by citation',
+    apparatusBlocks: [],
+    blockCoverage: [],
+    wantsNoteOnTheText: false,
+    apparatusSuggestions: [],
     wording: [],
     presets: [
       { id: 'fullTextAsPrinted', active: false },
@@ -447,12 +452,17 @@ describe('a collection’s editor', () => {
     await userEvent.click(screen.getByRole('button', { name: /Add documents, a section heading/ }));
     const menu = screen.getByRole('menu');
     expect(within(menu).getByRole('menuitem', { name: 'Add Highlighted Passages…' }).getAttribute('aria-disabled')).toBe('true');
+    // The kit's nine since S33b, in step 2's order.
     expect(within(within(menu).getByRole('group', { name: 'Apparatus' })).getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
       'Bibliography',
       'Chronology',
       'Sources & Archives',
       'Persons Index',
       'Thematic Index',
+      'Documents Cited, Not Included',
+      'Abbreviations & Terms',
+      'Archival Files Cited',
+      'Note on the Text',
     ]);
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Add Section Heading' }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Section heading' })));

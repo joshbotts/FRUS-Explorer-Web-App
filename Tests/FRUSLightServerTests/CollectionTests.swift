@@ -320,12 +320,17 @@ import Testing
             #expect(bibliography.collection.entries.map(\.sortOrder) == Array(0..<bibliography.collection.entries.count))
             let unknown = try await owner.send(.post, "\(path)/blocks", #"{"generatedBlockType": "index"}"#)
             #expect(unknown.status == .badRequest && problemCode(unknown) == "INVALID_FIELD")
-            // The pin's other four blocks are S33b's, which prints them (PLAN's S32a): the Add menu offers 1.0's five.
-            for type in ["documentsCited", "abbreviations", "archivalFilesCited", "noteOnTheText"] {
-                let later = try await owner.send(.post, "\(path)/blocks", #"{"generatedBlockType": "\#(type)"}"#)
-                let detail = try decode(APIProblem.Body.self, later).detail
-                #expect(later.status == .badRequest && problemCode(later) == "INVALID_FIELD", "\(type)")
-                #expect(detail.hasSuffix("is no apparatus block: bibliography, chronology, archivalSources, personsIndex, thematicIndex."), "\(detail)")
+            #expect(try decode(APIProblem.Body.self, unknown).detail.hasSuffix(
+                "is no apparatus block: bibliography, chronology, archivalSources, personsIndex, thematicIndex, documentsCited, abbreviations, archivalFilesCited, noteOnTheText."))
+            // The kit's other four since S33b, each at its usual place (`CollectionApparatusRows.insertionIndex`): the Note on
+            // the Text last, and any other block at the end, ahead of the Note, so that it stays last.
+            let note = try await Self.edit(owner, "\(path)/blocks", #"{"generatedBlockType": "noteOnTheText"}"#)
+            #expect(note.collection.entries.last?.generatedBlockType == "noteOnTheText")
+            for type in ["documentsCited", "abbreviations", "archivalFilesCited"] {
+                let added = try await Self.edit(owner, "\(path)/blocks", #"{"generatedBlockType": "\#(type)"}"#)
+                let types = added.collection.entries.compactMap(\.generatedBlockType)
+                #expect(Array(types.suffix(2)) == [type, "noteOnTheText"], "\(types)")
+                #expect(added.collection.entries.map(\.sortOrder) == Array(0..<added.collection.entries.count))
             }
 
             // A smart collection takes no document, block or passage by hand, and keeps its apparatus.
@@ -339,6 +344,206 @@ import Testing
             #expect(!smart.collection.takesHandAddedEntries && smart.entryIds.count == 1)
             #expect(smart.collection.entries.filter(\.leftOut).map(\.kind) == ["document", "document", "excerpt", "document", "excerpt"])
             #expect(try decode(CollectionList.self, try await owner.get(Self.base)).items.first?.isSmart == true)
+        }
+    }
+
+    /// Step 2 (L44; PLAN's S33b), as the app's `CollectionApparatusRows` applies it: the collection's apparatus, the row's
+    /// words, a tick for each block the outline has a row of, and Suggested for… the templates, the nearest first; a
+    /// shortcut, All, None or a template's, which adds and removes in view, with the kit's line of what changed and what
+    /// Undo puts back; a block's tick alone, unticking every row of its type; and the one tap under the rows, which adds
+    /// the suggested blocks of the template in force. A block goes at its usual place, a Chronology first and the Note on
+    /// the Text last; Undo puts each removed row back in its place and the contents list and the word cloud as they were,
+    /// and takes out only blocks' rows; and none files the collection under the project, as none records an edit.
+    @Test func stepTwoAppliesTheAppsApparatus() async throws {
+        let fixture = try await UserDataFixture(indexed: true)
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let made = try await Self.made(owner, "Apparatus")
+            let path = "\(Self.base)/\(made.id)"
+            _ = try await Self.edit(owner, "\(path)/documents", try Self.documents(["d1", "d2"]))
+            func apparatus(_ body: String, sourceLocation: SourceLocation = #_sourceLocation) async throws -> CollectionApparatusEdit {
+                let response = try await owner.send(.post, "\(path)/apparatus", body)
+                #expect(response.status == .ok, "\(String(buffer: response.body))", sourceLocation: sourceLocation)
+                return try decode(CollectionApparatusEdit.self, response)
+            }
+            func undo(_ record: CollectionApparatusUndo) async throws -> CollectionDetail {
+                try await Self.detail(owner, .post, "\(path)/apparatus/undo",
+                                      String(decoding: try JSONEncoder().encode(["undo": record]), as: UTF8.self))
+            }
+            func blocks(_ detail: CollectionDetail) -> [String] { detail.entries.compactMap(\.generatedBlockType) }
+            // A project the user works in from here, which an edit that records itself would file the collection under.
+            _ = try decode(Project.self, try await owner.send(.post, "/api/v1/me/projects", #"{"name": "Apparatus"}"#))
+
+            // A new collection's: contents by citation, no word cloud, no block, and its seven no template's, so the one
+            // tap offers nothing; Suggested for… names the nearest template first.
+            let fresh = try decode(CollectionDetail.self, try await owner.get(path))
+            let none = CollectionApparatusSettings(contentsStyle: .citation, wordCloud: false, blocks: [])
+            let seven = CollectionDocumentSettings(opening: .volumeHeading, bodyDepth: .full, footnotes: true, sourceNote: false,
+                                                   notes: true, highlights: false, headnotes: false)
+            #expect(fresh.apparatusSummary == "Contents by citation" && fresh.apparatusSummary == none.summary)
+            #expect(fresh.apparatusBlocks.isEmpty && fresh.apparatusOffer == nil && !fresh.wantsNoteOnTheText)
+            #expect(fresh.apparatusSuggestions.map(\.template) == CollectionPreset.suggestionOrder(for: seven).map(\.rawValue))
+            #expect(fresh.apparatusSuggestions.first?.title == "Suggested for Full text as printed")
+            #expect(fresh.projectIds.isEmpty)
+
+            // All: every block at its usual place, in step 2's order, and the word cloud; the contents list as it was.
+            let all = try await apparatus(#"{"shortcut": "all"}"#)
+            let everything = CollectionApparatusShortcut.all.applied(to: none)
+            #expect(Self.outline(all.collection) == [
+                "generated:chronology@0", "document:d1@0", "document:d2@0", "generated:bibliography@0", "generated:archivalSources@0",
+                "generated:personsIndex@0", "generated:thematicIndex@0", "generated:documentsCited@0", "generated:abbreviations@0",
+                "generated:archivalFilesCited@0", "generated:noteOnTheText@0",
+            ])
+            #expect(all.collection.entries.map(\.sortOrder) == Array(0..<all.collection.entries.count))
+            #expect(all.collection.apparatusBlocks == CollectionGeneratedBlockType.allCases.map(\.rawValue))
+            #expect(all.collection.includeWordCloud && all.collection.tocStyle == "citation")
+            #expect(all.collection.apparatusSummary == everything.summary)
+            #expect(all.sentence == CollectionApparatusChange(from: none, to: everything).sentence)
+            #expect(all.sentence.hasPrefix("Added Bibliography, Chronology, ") && all.sentence.hasSuffix(" Word-cloud overview on."))
+            #expect(all.undo.removed.isEmpty && all.undo.added.count == 9)
+            #expect(all.collection.projectIds.isEmpty, "a change of step 2's files the collection under no project")
+            let again = try await apparatus(#"{"shortcut": "all"}"#)
+            #expect(again.sentence == "Nothing changed: this collection already had this apparatus.")
+            #expect(again.undo.added.isEmpty && again.undo.removed.isEmpty && blocks(again.collection) == blocks(all.collection))
+
+            // Undo puts back what the change found: no block and no word cloud.
+            let undone = try await undo(all.undo)
+            #expect(Self.outline(undone) == Self.outline(fresh) && !undone.includeWordCloud && undone.tocStyle == "citation")
+            #expect(undone.apparatusSummary == fresh.apparatusSummary)
+
+            // A tick: the block's row at its usual place, the Note last, a Chronology first.
+            _ = try await apparatus(#"{"block": "noteOnTheText", "ticked": true}"#)
+            let cited = try await apparatus(#"{"block": "documentsCited", "ticked": true}"#)
+            #expect(blocks(cited.collection) == ["documentsCited", "noteOnTheText"], "a block goes ahead of the Note")
+            #expect(cited.sentence == "Added Documents Cited, Not Included.")
+            let chronology = try await apparatus(#"{"block": "chronology", "ticked": true}"#)
+            #expect(chronology.collection.entries.first?.generatedBlockType == "chronology")
+            // A second row of a type, as the Add menu adds one; unticking removes both, and Undo puts each back in its place.
+            _ = try await Self.edit(owner, "\(path)/blocks", #"{"generatedBlockType": "documentsCited"}"#)
+            let twice = try decode(CollectionDetail.self, try await owner.get(path))
+            #expect(blocks(twice) == ["chronology", "documentsCited", "documentsCited", "noteOnTheText"])
+            let unticked = try await apparatus(#"{"block": "documentsCited", "ticked": false}"#)
+            #expect(blocks(unticked.collection) == ["chronology", "noteOnTheText"])
+            #expect(unticked.undo.removed == [.init(index: 3, type: "documentsCited"), .init(index: 4, type: "documentsCited")])
+            #expect(Self.outline(try await undo(unticked.undo)) == Self.outline(twice))
+
+            // Suggested for a template: its blocks and none other, its contents list and its word cloud.
+            let summaries = try await apparatus(#"{"suggested": "summaries"}"#)
+            #expect(blocks(summaries.collection) == ["chronology", "thematicIndex", "noteOnTheText"])
+            #expect(summaries.collection.tocStyle == "headerAndDateline" && summaries.collection.includeWordCloud)
+            #expect(summaries.undo.tocStyle == "citation" && summaries.undo.includeWordCloud == false)
+            let restored = try await undo(summaries.undo)
+            #expect(Self.outline(restored) == Self.outline(twice) && restored.tocStyle == "citation" && !restored.includeWordCloud)
+            // None: no block, no word cloud, the contents list kept.
+            _ = try await Self.detail(owner, .patch, path, #"{"tocStyle": "headerAndDateline"}"#)
+            let cleared = try await apparatus(#"{"shortcut": "none"}"#)
+            #expect(blocks(cleared.collection).isEmpty && cleared.collection.tocStyle == "headerAndDateline" && !cleared.collection.includeWordCloud)
+            #expect(cleared.collection.apparatusSummary == "Contents by heading and dateline")
+
+            // The one tap, once a template is in force: the template's suggested blocks added, nothing removed.
+            _ = try await owner.send(.post, "\(path)/preset", #"{"preset": "fullTextAsPrinted"}"#)
+            _ = try await apparatus(#"{"block": "personsIndex", "ticked": true}"#)
+            let offered = try decode(CollectionDetail.self, try await owner.get(path))
+            let current = CollectionApparatusSettings(contentsStyle: .headerAndDateline, wordCloud: false, blocks: [.personsIndex])
+            let offer = try #require(CollectionApparatusSettings.offer(documents: CollectionPreset.fullTextAsPrinted.documents, apparatus: current))
+            #expect(offered.apparatusOffer?.template == "fullTextAsPrinted")
+            #expect(offered.apparatusOffer?.label == CollectionApparatusChange(from: current, to: offer.adding).addLabel)
+            let tapped = try await apparatus(#"{"offer": true}"#)
+            #expect(blocks(tapped.collection) == ["personsIndex", "bibliography", "archivalSources", "noteOnTheText"])
+            #expect(tapped.collection.apparatusOffer == nil && tapped.undo.removed.isEmpty)
+            #expect(tapped.collection.tocStyle == "headerAndDateline", "the one tap leaves the contents list as it is")
+            #expect(try await undo(tapped.undo).apparatusOffer == offered.apparatusOffer)
+
+            // What the routes refuse, each writing nothing.
+            let before = try decode(CollectionDetail.self, try await owner.get(path))
+            for (body, code) in [(#"{}"#, "INVALID_FIELD"), (#"{"shortcut": "some"}"#, "INVALID_FIELD"),
+                                 (#"{"shortcut": "all", "offer": true}"#, "INVALID_FIELD"), (#"{"suggested": "everything"}"#, "INVALID_FIELD"),
+                                 (#"{"block": "index", "ticked": true}"#, "INVALID_FIELD"), (#"{"block": "chronology"}"#, "INVALID_FIELD"),
+                                 (#"{"ticked": true}"#, "INVALID_FIELD"), (#"{"offer": false}"#, "INVALID_FIELD"),
+                                 (#"{"block": "chronology", "ticked": "yes"}"#, "INVALID_FIELD"), (#"{"colour": "red"}"#, "UNKNOWN_FIELD")] {
+                let refused = try await owner.send(.post, "\(path)/apparatus", body)
+                #expect(refused.status == .badRequest && problemCode(refused) == code, "\(body)")
+            }
+            for (body, code) in [(#"{"undo": {"colour": 1}}"#, "INVALID_FIELD"), (#"{"undo": 5}"#, "INVALID_FIELD"), (#"{}"#, "INVALID_FIELD"),
+                                 (#"{"undo": {"removed": [], "added": []}, "offer": true}"#, "UNKNOWN_FIELD")] {
+                let refused = try await owner.send(.post, "\(path)/apparatus/undo", body)
+                #expect(refused.status == .badRequest && problemCode(refused) == code, "\(body)")
+            }
+            let after = try decode(CollectionDetail.self, try await owner.get(path))
+            #expect(after == before, "a refusal writes nothing")
+            #expect(after.projectIds.isEmpty)
+            // An Undo that names another kind of row among those to take out, which no change of step 2's inserts, takes
+            // none of them out: only a block's row is removed.
+            let document = try #require(after.entries.first { $0.kind == "document" })
+            let record = CollectionApparatusUndo(removed: [], added: [document.id], tocStyle: after.tocStyle, includeWordCloud: after.includeWordCloud)
+            #expect(Self.outline(try await undo(record)) == Self.outline(after), "the document stays")
+            let elsewhere = try await owner.send(.post, "\(Self.base)/\(Self.stranger)/apparatus", #"{"shortcut": "all"}"#)
+            #expect(elsewhere.status == .notFound)
+        }
+    }
+
+    /// Step 2's lines (L50, L58): under each block whose layer the collection's volumes do not all give, the kit's line
+    /// of coverage, which the outline's row of the block shows too; and under the Note on the Text's tick, where the
+    /// collection has no Note and its Note would say something, a line that says so: by the rule its export reads, its
+    /// headnotes looked up as the app looks them up, the summary an entry chose with words, else one of its document's
+    /// that is no headnote draft. Neither for a smart collection.
+    @Test func stepTwosLinesSayWhatItsBlocksWouldPrint() async throws {
+        let fixture = try await UserDataFixture(indexed: true)
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let made = try await Self.made(owner, "Lines")
+            let path = "\(Self.base)/\(made.id)"
+            func shown() async throws -> CollectionDetail { try decode(CollectionDetail.self, try await owner.get(path)) }
+            #expect(try await shown().blockCoverage.isEmpty, "no document, no volume to say anything of")
+            _ = try await Self.edit(owner, "\(path)/documents", try Self.documents(["d1"]))
+            #expect(try await shown().blockCoverage.isEmpty, "the fixture's volume gives each block its layer")
+
+            // A document of 1861, whose volume the editors tagged no person, abbreviation or reference in, and gave source
+            // notes: a line under the three blocks that read those, in the kit's words for the export's locale.
+            _ = try await Self.edit(owner, "\(path)/documents", try Self.documents(["d1"], volume: "frus1861"))
+            let two = try await shown()
+            let index = try #require(try TestResources.value().volumeAnnotations).index
+            #expect(two.blockCoverage.map(\.type) == ["personsIndex", "documentsCited", "abbreviations"])
+            for coverage in two.blockCoverage {
+                let layer = try #require(CollectionGeneratedBlockType(rawValue: coverage.type)?.coverageLayer)
+                let kit = CollectionBlockCoverage(layer: layer, volumeIds: [Self.volume, "frus1861"], index: index)?
+                    .line(locale: CollectionExportRoutes.locale)
+                #expect(coverage.line == kit, "\(coverage.type)")
+            }
+            #expect(two.blockCoverage.first?.line
+                    == "The editors tagged people in 1 of this collection’s 2 volumes, and only that volume’s people are listed.")
+
+            // The Note: nothing to say while the documents print in full with their footnotes and no headnote.
+            #expect(!two.wantsNoteOnTheText)
+            let footnotes = try await Self.detail(owner, .patch, path, #"{"includeFootnotes": false}"#)
+            #expect(footnotes.wantsNoteOnTheText, "the Note would say the footnotes are left out")
+            let noted = try await Self.edit(owner, "\(path)/blocks", #"{"generatedBlockType": "noteOnTheText"}"#)
+            #expect(!noted.collection.wantsNoteOnTheText, "a collection with a Note is offered none")
+            let unnoted = try decode(CollectionApparatusEdit.self, try await owner.send(.post, "\(path)/apparatus",
+                                                                                   #"{"block": "noteOnTheText", "ticked": false}"#))
+            #expect(unnoted.collection.wantsNoteOnTheText)
+            // A headnote the Note would name its writer of: none while the user has no summary of the document.
+            _ = try await Self.detail(owner, .patch, path, #"{"includeFootnotes": true, "defaultIncludeHeadnote": true}"#)
+            #expect(!(try await shown().wantsNoteOnTheText), "a headnote that is on, with nothing stored, prints none")
+            let summary = try await owner.send(.post, "/api/v1/me/volumes/\(Self.volume)/documents/d1/summaries", #"{"responseText": "Mine."}"#)
+            #expect(summary.status == .created || summary.status == .ok, "\(String(buffer: summary.body))")
+            #expect(try await shown().wantsNoteOnTheText, "the newest summary is the headnote the file carries")
+            // The headnote an entry chose, read only where no document whose headnote is on has a summary stored: here the
+            // one with a summary has its headnote off, and the document of 1861's entry chooses the user's own draft.
+            let entries = try await shown().entries
+            let summarized = try #require(entries.first { $0.volumeId == Self.volume && $0.documentId == "d1" })
+            let old = try #require(entries.first { $0.volumeId == "frus1861" })
+            _ = try await Self.detail(owner, .patch, "\(path)/entries/\(summarized.id)", #"{"includeHeadnote": false}"#)
+            #expect(!(try await shown().wantsNoteOnTheText), "no headnote is stored for the one document whose headnote is on")
+            _ = try await Self.detail(owner, .put, "\(path)/entries/\(old.id)/headnote", #"{"text": "Mine."}"#)
+            #expect(try await shown().wantsNoteOnTheText, "the entry's own draft, which no summary of its document backs")
+
+            // A smart collection: its documents are its saved search's, which neither step 2 nor the outline runs.
+            try fixture.rows.run("UPDATE collections SET saved_search_id = '\(Self.stranger)'")
+            let smart = try await shown()
+            #expect(smart.blockCoverage.isEmpty && !smart.wantsNoteOnTheText)
         }
     }
 

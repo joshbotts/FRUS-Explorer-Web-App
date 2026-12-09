@@ -5,7 +5,9 @@
 // where the kit puts it; and from the list Rename, the app's alert, where a name left empty keeps the
 // old one, and Delete…, which asks the app's question (FRUS-Explorer#1831). Step 1's templates, each writing its
 // seven settings and no block, the line a choice writes and its Undo, and Summaries offered once a document of the
-// collection has a summary (PLAN's S33a). By pointer: Excerpt from the selection bar
+// collection has a summary (PLAN's S33a). Step 2's ticks, each block's row at its usual place, with the lines under them,
+// what the collection's volumes give a block and what its Note on the Text would say; its shortcuts, each line with its
+// Undo; and the one tap a template in force offers (PLAN's S33b). By pointer: Excerpt from the selection bar
 // into a collection the picker makes; the Research rail's Collections section and its Add to
 // Collection; Add Documents' Browse; Move Up; Sort by Date across the whole collection; the document
 // inspector's overrides, each with what Default resolves to, and a section's defaults, which its
@@ -510,13 +512,165 @@ test('offers the app’s templates in step 1, says what a choice changed and und
   await expect(settings.getByRole('combobox', { name: 'Body depth' })).toHaveValue('summaryOnly');
   await expect(settings.getByRole('switch', { name: 'Headnotes' })).not.toBeChecked();
   await expect(settings.getByRole('switch', { name: 'Highlights in body' })).toBeDisabled();
-  await expect(settings.getByRole('switch', { name: 'Word-cloud overview' })).not.toBeChecked();
+  await expect(settings.getByRole('button', { name: 'Step 2, Apparatus' })).toHaveAccessibleDescription('Contents by citation');
   await axeCheck(page);
   await settings.getByRole('button', { name: 'Done' }).click();
   await expect(contents.getByRole('group', { name: `Document ${d1Header}` }).getByRole('listitem')).toHaveCount(0);
   const overview = await collection(page, id);
   expect([overview.defaultBodyDepth, overview.defaultIncludeHeadnote, overview.includeWordCloud]).toEqual(['summaryOnly', false, false]);
   expect(overview.presets.filter((preset) => preset.active).map((preset) => preset.id)).toEqual(['summaries']);
+});
+
+test('ticks step 2’s blocks with their lines, applies its shortcuts and undoes them, and adds a template’s suggested blocks in one tap, by pointer', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.goto('collections');
+  const id = await made(page, 'Apparatus briefing');
+  const path = `api/v1/me/collections/${id}`;
+  // A document of 1894, whose volume the editors tagged no person or abbreviation in and wrote no source note in; and the
+  // footnotes left out, which a Note on the Text would say. Its number is neither of the other two's: a new collection
+  // opens on the volume's heading, under which the kit names each document's region by its number alone (J16), so two
+  // documents of one number in two volumes give two regions of one name, which axe reports.
+  await send(page, 'POST', `${path}/documents`, { documents: [{ volumeId: 'frus1894Nicaragua', documentId: 'd3' }] });
+  await send(page, 'PATCH', path, { includeFootnotes: false });
+  await page.goto(`collections/${id}`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Apparatus briefing');
+  const contents = page.getByRole('list', { name: 'Contents' });
+  await expect(contents.getByRole('group', { name: /^Document / })).toHaveCount(3);
+
+  // Step 2's row, closed as the sheet opens, says what the collection has; opened, its ticks in step 2's order.
+  await page.getByRole('button', { name: 'Collection settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Collection settings' });
+  const row = settings.getByRole('button', { name: 'Step 2, Apparatus' });
+  await expect(row).toHaveAttribute('aria-expanded', 'false');
+  await expect(row).toHaveAccessibleDescription('Contents by citation');
+  await row.click();
+  await expect(row).toHaveAttribute('aria-expanded', 'true');
+  await expect(settings.getByRole('button', { name: 'Step 1, Documents' })).toHaveAttribute('aria-expanded', 'false');
+  const shortcuts = settings.getByRole('region', { name: 'Shortcuts' });
+  const blocks = settings.getByRole('region', { name: 'Blocks' });
+  const tick = (name: string) => blocks.getByRole('switch', { name, exact: true });
+  const blockNames = [
+    'Bibliography',
+    'Chronology',
+    'Sources & Archives',
+    'Persons Index',
+    'Thematic Index',
+    'Documents Cited, Not Included',
+    'Abbreviations & Terms',
+    'Archival Files Cited',
+    'Note on the Text',
+  ];
+  await expect(blocks.locator('label.switch')).toHaveText(blockNames);
+  for (const name of blockNames) await expect(tick(name)).not.toBeChecked();
+  // Under a tick, what the collection's two volumes give its block, and what the Note would say.
+  const noteLine =
+    'This collection’s export adds your own changes to what FRUS volumes printed: it adds your titles or headnotes, or leaves something out. A Note on the Text would say so.';
+  const peopleLine = 'The editors tagged people in 1 of this collection’s 2 volumes, and only that volume’s people are listed.';
+  await expect(tick('Persons Index')).toHaveAccessibleDescription(peopleLine);
+  await expect(tick('Sources & Archives')).toHaveAccessibleDescription(
+    'The editors wrote source notes in 1 of this collection’s 2 volumes, and only that volume’s sources are listed.',
+  );
+  await expect(tick('Abbreviations & Terms')).toHaveAccessibleDescription(
+    'The editors linked abbreviations in 1 of this collection’s 2 volumes, and only that volume’s terms are listed.',
+  );
+  await expect(tick('Documents Cited, Not Included')).toHaveAccessibleDescription('');
+  await expect(tick('Note on the Text')).toHaveAccessibleDescription(noteLine);
+  await axeCheck(page);
+
+  // A tick puts its block's row at its usual place: the Note last, another block at the end ahead of it, a Chronology
+  // first. The Note's line goes once the collection has one.
+  await tick('Note on the Text').click();
+  await expect(tick('Note on the Text')).toBeChecked();
+  await expect(tick('Note on the Text')).toHaveAccessibleDescription('');
+  await tick('Persons Index').click();
+  await expect(tick('Persons Index')).toBeChecked();
+  await tick('Chronology').click();
+  await expect(tick('Chronology')).toBeChecked();
+  await expect(row).toHaveAccessibleDescription('Contents by citation · Chronology · Persons Index · Note on the Text');
+  await expect
+    .poll(() => outline(page, id))
+    .toEqual([
+      ['generated', 'chronology', 0],
+      ['document', 'd1', 0],
+      ['document', 'd2', 0],
+      ['document', 'd3', 0],
+      ['generated', 'personsIndex', 0],
+      ['generated', 'noteOnTheText', 0],
+    ]);
+  await axeCheck(page);
+
+  // All: every block and the word cloud, said under the shortcuts, with Undo the stop after them; Undo puts back what was.
+  const all = shortcuts.getByRole('button', { name: 'All', exact: true });
+  const none = shortcuts.getByRole('button', { name: 'None', exact: true });
+  await all.click();
+  const line = shortcuts.getByRole('status');
+  await expect(line).toHaveText(
+    'Added Bibliography, Sources & Archives, Thematic Index, Documents Cited, Not Included, Abbreviations & Terms and Archival Files Cited. Word-cloud overview on.',
+  );
+  for (const name of blockNames) await expect(tick(name)).toBeChecked();
+  await expect(settings.getByRole('switch', { name: 'Word-cloud overview' })).toBeChecked();
+  await page.keyboard.press('Tab');
+  await expect(none).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(shortcuts.getByRole('button', { name: 'Undo' })).toBeFocused();
+  await axeCheck(page);
+  await shortcuts.getByRole('button', { name: 'Undo' }).click();
+  await expect(all).toBeFocused();
+  await expect(line).toHaveText('');
+  await expect(row).toHaveAccessibleDescription('Contents by citation · Chronology · Persons Index · Note on the Text');
+  await expect(settings.getByRole('switch', { name: 'Word-cloud overview' })).not.toBeChecked();
+  // Suggested for… a template, the nearest first, Summaries for these documents, which differ from its in their depth
+  // alone: Full text as printed's blocks, and none other.
+  await shortcuts.getByRole('button', { name: 'Suggested for…' }).click();
+  const suggestions = page.getByRole('menu', { name: 'Suggested for…' });
+  await expect(suggestions.getByRole('menuitem').first()).toHaveText('Suggested for Summaries');
+  await suggestions.getByRole('menuitem', { name: 'Suggested for Full text as printed' }).click();
+  await expect(line).toHaveText('Added Bibliography and Sources & Archives. Removed Chronology and Persons Index.');
+  await expect(row).toHaveAccessibleDescription('Contents by citation · Bibliography · Sources & Archives · Note on the Text');
+  // None: no block.
+  await none.click();
+  await expect(line).toHaveText('Removed Bibliography, Sources & Archives and Note on the Text.');
+  for (const name of blockNames) await expect(tick(name)).not.toBeChecked();
+  await expect.poll(async () => (await outline(page, id)).filter(([kind]) => kind === 'generated')).toEqual([]);
+
+  // Full text as printed in step 1, which closes step 2, and Next: Apparatus, which opens it again; then the one tap
+  // under the rows, which adds the template's suggested blocks and no other, with its line and Undo.
+  await settings.getByRole('button', { name: 'Step 1, Documents' }).click();
+  await expect(row).toHaveAttribute('aria-expanded', 'false');
+  const printed = settings.getByRole('region', { name: 'Templates' }).locator('button[aria-pressed]').filter({ hasText: 'Full text as printed' });
+  await printed.click();
+  await expect(printed).toHaveAttribute('aria-pressed', 'true');
+  await settings.getByRole('button', { name: 'Next: Apparatus' }).click();
+  await expect(row).toHaveAttribute('aria-expanded', 'true');
+  await expect(row).toBeFocused();
+  const offer = settings.getByRole('button', { name: 'Add Bibliography, Sources & Archives and Note on the Text' });
+  await expect(offer).toHaveAccessibleDescription('Suggested for Full text as printed. Adds and removes nothing else.');
+  await tick('Persons Index').click();
+  await expect(tick('Persons Index')).toBeChecked();
+  await axeCheck(page);
+  await offer.click();
+  const undo = settings.getByRole('button', { name: 'Undo' }).first();
+  await expect(undo).toBeFocused();
+  await expect(settings.getByRole('status').first()).toHaveText('Added Bibliography, Sources & Archives and Note on the Text.');
+  await expect(row).toHaveAccessibleDescription('Contents by citation · Bibliography · Sources & Archives · Persons Index · Note on the Text');
+  await expect(offer).toHaveCount(0);
+  await undo.click();
+  await expect(offer).toBeFocused();
+  await expect(row).toHaveAccessibleDescription('Contents by citation · Persons Index');
+
+  // Done: the outline's row of the block says what the collection's volumes give it, as its tick does.
+  await settings.getByRole('button', { name: 'Done' }).click();
+  await expect(settings).toHaveCount(0);
+  await expect(contents.getByRole('group', { name: 'Generated block: Persons Index' })).toContainText(peopleLine);
+  expect(await outline(page, id)).toEqual([
+    ['document', 'd1', 0],
+    ['document', 'd2', 0],
+    ['document', 'd3', 0],
+    ['generated', 'personsIndex', 0],
+  ]);
+  await axeCheck(page);
 });
 
 test('freezes an excerpt from the selection bar, adds the document from the rail, and configures it and its section, by pointer', async ({ page }) => {

@@ -1,11 +1,13 @@
 // How the collection editor carries a change through (S18d's review): focus back to what opened a
 // sheet, and kept on a row Move Down moves; a second Move Down worked out from where the first left
 // the row; a switch shown as it was turned, before the server answers, and a second press read from
-// it; a refused title kept and sent again; the picker's add made once however fast it is pressed, and
+// it; a block of step 2 ticked as it was turned, the Note on the Text's line going with it; step 2's Undo sent once
+// however fast it is pressed, and put back where it is refused; a refused title kept and
+// sent again; the picker's add made once however fast it is pressed, and
 // an add or a New Collection answered after its Cancel leaving a picker or sheet opened since alone; a
 // collection opened by its id in lower case; a note block the formatting editor cannot show edited
 // plain; and a note block's delete asked of the text typed, before the server has it (#1941).
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -88,6 +90,11 @@ function detail(fields: Partial<CollectionDetail> = {}): CollectionDetail {
     opening: 'citation',
     defaultIncludeRelatedDocuments: false,
     citationStyle: 'historyAtState',
+    apparatusSummary: 'Contents by citation',
+    apparatusBlocks: [],
+    blockCoverage: [],
+    wantsNoteOnTheText: false,
+    apparatusSuggestions: [],
     wording: [],
     presets: [],
     prompts: [],
@@ -144,7 +151,10 @@ describe('the collection editor', () => {
     const fetch = server({ [path]: detail(), [`PATCH ${path}`]: patches.answer });
     renderAt(`/collections/${berlinId}`);
     await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
-    const colophon = within(screen.getByRole('dialog', { name: 'Collection settings' })).getByRole('switch', { name: 'Include colophon' }) as HTMLInputElement;
+    const settings = within(screen.getByRole('dialog', { name: 'Collection settings' }));
+    // Include colophon, the first of step 2's three switches On export (L44).
+    await userEvent.click(settings.getByRole('button', { name: 'Step 2, Apparatus' }));
+    const colophon = settings.getByRole('switch', { name: 'Include colophon' }) as HTMLInputElement;
     await userEvent.click(colophon);
     expect(colophon.checked).toBe(true);
     await userEvent.click(colophon);
@@ -158,6 +168,97 @@ describe('the collection editor', () => {
     const bodies = fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => sent(init).body);
     expect(bodies).toEqual([{ includeColophon: true }, { includeColophon: false }]);
     await waitFor(() => expect(colophon.checked).toBe(false));
+  });
+
+  it('shows a block of step 2 ticked as it was turned, before the server answers, with the Note’s line until the Note is ticked', async () => {
+    const choices = held();
+    const noteLine =
+      'This collection’s export adds your own changes to what FRUS volumes printed: it adds your titles or headnotes, or leaves something out. A Note on the Text would say so.';
+    const people = 'The editors tagged people in 1 of this collection’s 2 volumes, and only that volume’s people are listed.';
+    const before = detail({
+      entries: [documentEntry('E1', 'd1')],
+      wantsNoteOnTheText: true,
+      blockCoverage: [{ type: 'personsIndex', line: people }],
+    });
+    const fetch = server({ [path]: before, [`POST ${path}/apparatus`]: choices.answer });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
+    const settings = within(screen.getByRole('dialog', { name: 'Collection settings' }));
+    await userEvent.click(settings.getByRole('button', { name: 'Step 2, Apparatus' }));
+    const blocks = within(settings.getByRole('region', { name: 'Blocks' }));
+    const note = blocks.getByRole('switch', { name: 'Note on the Text' }) as HTMLInputElement;
+    const persons = blocks.getByRole('switch', { name: 'Persons Index' }) as HTMLInputElement;
+    // The lines under the ticks, each said with its switch: what the Note would say, and what the volumes give a block.
+    expect(blocks.getAllByRole('switch')).toHaveLength(9);
+    expect(note.getAttribute('aria-describedby')?.split(' ').map((id) => document.getElementById(id)?.textContent)).toEqual([noteLine]);
+    expect(persons.getAttribute('aria-describedby')?.split(' ').map((id) => document.getElementById(id)?.textContent)).toEqual([people]);
+    expect(blocks.getByRole('switch', { name: 'Chronology' }).hasAttribute('aria-describedby')).toBe(false);
+    // Ticked: shown at once, and the Note's line goes, before the answer.
+    await userEvent.click(note);
+    expect(note.checked).toBe(true);
+    expect(note.hasAttribute('aria-describedby')).toBe(false);
+    await waitFor(() => expect(choices.waiting).toHaveLength(1));
+    const noted = detail({
+      ...before,
+      apparatusBlocks: ['noteOnTheText'],
+      apparatusSummary: 'Contents by citation · Note on the Text',
+      wantsNoteOnTheText: false,
+      entries: [documentEntry('E1', 'd1'), entry({ id: 'E2', kind: 'generated', generatedBlockType: 'noteOnTheText' })],
+    });
+    choices.waiting[0]!({ collection: noted, sentence: 'Added Note on the Text.', undo: { removed: [], added: ['E2'], tocStyle: 'citation', includeWordCloud: false } });
+    await waitFor(() => expect(settings.getByRole('button', { name: 'Step 2, Apparatus' }).textContent).toContain('Contents by citation · Note on the Text'));
+    expect(note.checked).toBe(true);
+    const bodies = fetch.mock.calls.filter(([url]) => String(url).endsWith('/apparatus')).map(([, init]) => sent(init).body);
+    expect(bodies).toEqual([{ block: 'noteOnTheText', ticked: true }]);
+  });
+
+  it('sends step 2’s Undo once however fast it is pressed, its line going at once and the keyboard back to the shortcut', async () => {
+    const undos = held();
+    const both = detail({
+      entries: [
+        entry({ id: 'E2', kind: 'generated', generatedBlockType: 'chronology' }),
+        documentEntry('E1', 'd1'),
+        entry({ id: 'E3', kind: 'generated', generatedBlockType: 'bibliography' }),
+      ],
+      apparatusBlocks: ['bibliography', 'chronology'],
+      apparatusSummary: 'Contents by citation · Bibliography · Chronology',
+    });
+    const removed = { removed: [{ index: 0, type: 'chronology' }, { index: 2, type: 'bibliography' }], added: [], tocStyle: 'citation', includeWordCloud: false };
+    const fetch = server({
+      [path]: both,
+      [`POST ${path}/apparatus`]: { collection: detail({ entries: [documentEntry('E1', 'd1')] }), sentence: 'Removed Bibliography and Chronology.', undo: removed },
+      [`POST ${path}/apparatus/undo`]: undos.answer,
+    });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
+    const settings = within(screen.getByRole('dialog', { name: 'Collection settings' }));
+    await userEvent.click(settings.getByRole('button', { name: 'Step 2, Apparatus' }));
+    const shortcuts = within(settings.getByRole('region', { name: 'Shortcuts' }));
+    const none = shortcuts.getByRole('button', { name: 'None' });
+    await userEvent.click(none);
+    // Two clicks on Undo, as fast as a double click gives them: the first takes the button away.
+    const undo = await shortcuts.findByRole('button', { name: 'Undo' });
+    fireEvent.click(undo);
+    fireEvent.click(undo);
+    // The line and its Undo went with the first press, before the answer, and the keyboard is back on None.
+    expect(shortcuts.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(shortcuts.getByRole('status').textContent).toBe('');
+    expect(document.activeElement).toBe(none);
+    await waitFor(() => expect(undos.waiting).toHaveLength(1));
+    undos.waiting[0]!(both);
+    await waitFor(() => expect((settings.getByRole('switch', { name: 'Bibliography' }) as HTMLInputElement).checked).toBe(true));
+    const undone = () => fetch.mock.calls.filter(([url]) => String(url).endsWith('/apparatus/undo')).map(([, init]) => sent(init).body);
+    expect(undone()).toEqual([{ undo: removed }]);
+
+    // A refused Undo puts the line and its Undo back, with the server's words, to be pressed again.
+    await userEvent.click(none);
+    await userEvent.click(await shortcuts.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(undos.waiting).toHaveLength(2));
+    undos.waiting[1]!(new ProblemAnswer(503, 'STORE_BUSY', 'The store is busy.'));
+    expect(await shortcuts.findByRole('alert')).toBeTruthy();
+    expect(shortcuts.getByRole('button', { name: 'Undo' })).toBeTruthy();
+    expect(shortcuts.getByRole('status').textContent).toBe('Removed Bibliography and Chronology.');
+    expect(undone()).toHaveLength(2);
   });
 
   it('keeps a title the server refused, and sends it again when the field is left', async () => {

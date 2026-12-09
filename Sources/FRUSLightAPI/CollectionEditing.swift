@@ -14,8 +14,10 @@
 // `SmartCollectionRule` (`Models/Collection.swift`); step 1's seven as a template writes them and its
 // Undo puts them back, `applyDocuments(_:)`, `documentFields` and `matches(_:)` (`CollectionExporter+App.swift`,
 // L44), and the choice that writes them (`CollectionDocumentsStep`, in `CollectionCompositionRows.swift`), from
-// PLAN's S33a; and the inspector's selections, resolved defaults and, from PLAN's S18f, its headnote card
-// (`CollectionEntryInspector.swift`).
+// PLAN's S33a; step 2's rows, a block's row at its usual place, a whole apparatus applied and its *Undo*, and the line
+// of coverage (`CollectionApparatusRows`, in `CollectionOutline+App.swift`, L44 and L50), with the line under the
+// Note's tick (`CollectionApparatusStep.wantsNoteOnTheText`, L58), from PLAN's S33b; and the inspector's selections,
+// resolved defaults and, from PLAN's S18f, its headnote card (`CollectionEntryInspector.swift`).
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -39,6 +41,31 @@ public struct CollectionDocumentFields: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey, CaseIterable {
         case opening, defaultBodyDepth, footnoteStyle, includeFootnotes, includeSourceNote, includeNotes, applyHighlights
         case defaultIncludeHeadnote
+    }
+}
+
+/// `CollectionApparatusRows.Undo` (L44): what *Undo* needs to put one of step 2's changes back, which the browser keeps
+/// while the step is open and sends back: each row the change removed, by its place before the change and its type, in
+/// the outline's order; the rows it inserted; and the contents list's style and the word cloud as they were stored, a
+/// field the record lacked none again.
+public struct CollectionApparatusUndo: Codable, Equatable, Sendable {
+    /// A row the change removed.
+    public struct Removed: Codable, Equatable, Sendable {
+        /// Its place in the outline before the change.
+        public var index: Int
+        /// A `CollectionGeneratedBlockType` raw value.
+        public var type: String
+    }
+
+    public var removed: [Removed]
+    /// The ids of the rows the change inserted.
+    public var added: [String]
+    public var tocStyle: String?
+    public var includeWordCloud: Bool?
+
+    /// The four, by the names a body gives them.
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case removed, added, tocStyle, includeWordCloud
     }
 }
 
@@ -259,19 +286,13 @@ enum CollectionEditing {
         return collection.entries.first { $0.id == entry.id }
     }
 
-    /// The editor's `addGeneratedEntry(type:)`: an apparatus block, which a smart collection takes too,
-    /// before the first entry for a front-matter type and after the last for a back-matter one, then
-    /// the outline renumbered.
+    /// The editor's `addGeneratedEntry(type:)`: an apparatus block, which a smart collection takes too, at the place
+    /// step 2's ticks put one (`CollectionApparatusRows.insert`, L44): a Chronology first, the others at the end, and
+    /// the Note on the Text last; then the outline renumbered (`reindexEntries()`).
     @discardableResult
     static func addGeneratedEntry(_ type: CollectionGeneratedBlockType, to collection: inout CollectionExport,
                                   at time: Date) -> CollectionEntryExport {
-        var entry = newEntry(documentId: "", volumeId: "", sortOrder: 0, at: time)
-        entry.kind = CollectionEntryKind.generated.rawValue
-        entry.generatedBlockType = type.rawValue
-        switch type.defaultPosition {
-        case .frontMatter: collection.entries.insert(entry, at: 0)
-        case .backMatter: collection.entries.append(entry)
-        }
+        let entry = insert(type, into: &collection.entries, time: time)
         renumber(&collection.entries)
         return entry
     }
@@ -596,11 +617,178 @@ enum CollectionEditing {
         return style
     }
 
-    /// 1.0's five blocks, the ones the editor's Add menu adds and the exports print until S33b: the Note on the Text,
-    /// which L44 suggests with every template, and L56's four are S33b's.
-    static let sheetBlocks: [CollectionGeneratedBlockType] = [
-        .bibliography, .chronology, .archivalSources, .personsIndex, .thematicIndex,
-    ]
+    // MARK: - Step 2, Apparatus (L44: `CollectionApparatusRows`, in `CollectionOutline+App.swift`)
+
+    /// `CollectionApparatusRows.blockType(of:)`: the block type `entry` is a row of, or none for any other row, a block
+    /// type this build does not know among them.
+    static func blockType(of entry: CollectionEntryExport) -> CollectionGeneratedBlockType? {
+        guard entry.entryKind == .generated, let raw = entry.generatedBlockType else { return nil }
+        return CollectionGeneratedBlockType(rawValue: raw)
+    }
+
+    /// `CollectionApparatusRows.blocks(in:)`: the block types `outline` has a row of.
+    static func blocks(in outline: [CollectionEntryExport]) -> Set<CollectionGeneratedBlockType> {
+        Set(outline.compactMap(blockType(of:)))
+    }
+
+    /// `CollectionApparatusRows.settings(of:outline:)`: step 2's state, the collection's contents list's style and word
+    /// cloud, each a stored value the model's default stands for where the record has none, and the blocks its outline
+    /// has a row of.
+    static func apparatus(_ collection: CollectionExport) -> CollectionApparatusSettings {
+        CollectionApparatusSettings(contentsStyle: CollectionToCStyle(rawValue: storedTocStyle(collection)) ?? .citation,
+                                    wordCloud: storedWordCloud(collection), blocks: blocks(in: collection.entries))
+    }
+
+    /// The contents list's style as the app's model stores it: the record's, or the model's default, `citation`, where a
+    /// record from before the field has none.
+    static func storedTocStyle(_ collection: CollectionExport) -> String {
+        collection.tocStyle ?? CollectionToCStyle.citation.rawValue
+    }
+
+    /// The word cloud as the app's model stores it: the record's, or the model's default, off.
+    static func storedWordCloud(_ collection: CollectionExport) -> Bool {
+        collection.includeWordCloud ?? false
+    }
+
+    /// `CollectionApparatusRows.insertionIndex(for:in:)`: where a new row of `type` goes in `outline` (the design's
+    /// §4.3), a Chronology first, the Note on the Text last, and any other block at the end, but ahead of the Note on the
+    /// Text where the outline ends with one, so that the Note stays last.
+    static func insertionIndex(for type: CollectionGeneratedBlockType, in outline: [CollectionEntryExport]) -> Int {
+        switch type.defaultPosition {
+        case .frontMatter:
+            return 0
+        case .backMatter:
+            guard type != .noteOnTheText else { return outline.count }
+            var index = outline.count
+            while index > 0, blockType(of: outline[index - 1]) == .noteOnTheText { index -= 1 }
+            return index
+        }
+    }
+
+    /// `CollectionApparatusRows.insert(_:into:outline:at:modelContext:)`: a new row of `type`, an entry with no
+    /// document, at `index`, held to the outline, or at its usual place. The caller renumbers, as after any outline
+    /// change.
+    @discardableResult
+    static func insert(_ type: CollectionGeneratedBlockType, into outline: inout [CollectionEntryExport], at index: Int? = nil,
+                       time: Date) -> CollectionEntryExport {
+        var entry = newEntry(documentId: "", volumeId: "", sortOrder: 0, at: time)
+        entry.kind = CollectionEntryKind.generated.rawValue
+        entry.generatedBlockType = type.rawValue
+        let place = min(max(index ?? insertionIndex(for: type, in: outline), 0), outline.count)
+        outline.insert(entry, at: place)
+        return entry
+    }
+
+    /// `CollectionApparatusRows.apply(_:to:outline:modelContext:)`, the editor's `applyApparatus(_:)`: every row of a
+    /// block type `target` does not have removed, a row of each type it has and the outline does not inserted at its
+    /// usual place, in step 2's order, and the contents list's style and the word cloud written where they differ; then
+    /// the outline renumbered and normalized (`finishOutlineMutation()`). What *Undo* needs, with the line that says
+    /// what changed (`CollectionApparatusChange`).
+    static func applyApparatus(_ target: CollectionApparatusSettings, to collection: inout CollectionExport,
+                               at time: Date) -> (undo: CollectionApparatusUndo, change: CollectionApparatusChange) {
+        let before = apparatus(collection)
+        let tocStyle = collection.tocStyle, wordCloud = collection.includeWordCloud
+        var removed: [(index: Int, type: CollectionGeneratedBlockType)] = []
+        for (index, entry) in collection.entries.enumerated() {
+            if let type = blockType(of: entry), !target.blocks.contains(type) { removed.append((index, type)) }
+        }
+        for item in removed.reversed() { collection.entries.remove(at: item.index) }
+        var added: [UUID] = []
+        for type in target.orderedBlocks where !blocks(in: collection.entries).contains(type) {
+            added.append(insert(type, into: &collection.entries, time: time).id)
+        }
+        if storedTocStyle(collection) != target.contentsStyle.rawValue { collection.tocStyle = target.contentsStyle.rawValue }
+        if storedWordCloud(collection) != target.wordCloud { collection.includeWordCloud = target.wordCloud }
+        finishOutlineMutation(&collection.entries)
+        let undo = CollectionApparatusUndo(removed: removed.map { .init(index: $0.index, type: $0.type.rawValue) },
+                                 added: added.map(\.uuidString), tocStyle: tocStyle, includeWordCloud: wordCloud)
+        return (undo, CollectionApparatusChange(from: before, to: target))
+    }
+
+    /// `CollectionApparatusRows.undo(_:collection:outline:modelContext:)`, the editor's `undoApparatus(_:)`: the rows the
+    /// change inserted removed, each row it removed inserted again at its place, and the contents list's style and the
+    /// word cloud written back as they were stored; then the outline renumbered and normalized. A row the change
+    /// inserted that is gone already is passed over, and a place past the outline's end is its end. Only a block's row is
+    /// removed: a change inserts nothing else, and since the browser keeps what Undo needs, an id that names a document,
+    /// a heading or any other entry is passed over too.
+    static func undoApparatus(_ undo: CollectionApparatusUndo, to collection: inout CollectionExport, at time: Date) {
+        let added = Set(undo.added.compactMap(UUID.init(uuidString:)))
+        for index in collection.entries.indices.reversed()
+            where added.contains(collection.entries[index].id) && collection.entries[index].entryKind == .generated {
+            collection.entries.remove(at: index)
+        }
+        for item in undo.removed {
+            guard let type = CollectionGeneratedBlockType(rawValue: item.type) else { continue }
+            insert(type, into: &collection.entries, at: item.index, time: time)
+        }
+        if collection.tocStyle != undo.tocStyle { collection.tocStyle = undo.tocStyle }
+        if collection.includeWordCloud != undo.includeWordCloud { collection.includeWordCloud = undo.includeWordCloud }
+        finishOutlineMutation(&collection.entries)
+    }
+
+    /// `CollectionApparatusRows.coverageLine(for:in:index:)` (L50): the line of coverage under `type`'s tick and on its
+    /// row in the outline, what the volumes of the collection's documents give the block, read from the editors'
+    /// annotations by the kit's rule (`CollectionBlockCoverage`), in the export's locale; none where there is nothing
+    /// to say, and none for a smart collection, whose documents come from its saved search, which neither step 2 nor
+    /// the outline runs.
+    static func coverageLine(for type: CollectionGeneratedBlockType, in collection: CollectionExport,
+                             index: VolumeAnnotationsIndex?, locale: Locale) -> String? {
+        guard let layer = type.coverageLayer, collection.savedSearchId == nil else { return nil }
+        // The blocks' own membership: the document rows with both ids (`CollectionContentAssembly.collectionDocumentRefs`).
+        let volumeIds = collection.entries
+            .filter { $0.entryKind == .document && !$0.volumeId.isEmpty && !$0.documentId.isEmpty }
+            .map(\.volumeId)
+        return CollectionBlockCoverage(layer: layer, volumeIds: volumeIds, index: index)?.line(locale: locale)
+    }
+
+    /// `CollectionApparatusStep.wantsNoteOnTheText(_:)` (L58): whether step 2 says under the Note's tick what the Note
+    /// would say, for a static collection with no Note whose Note would have something to say by the rule its export
+    /// reads (`CollectionContentAssembly.noteOnTheText(over:collection:options:headnote:)`). The headnotes are looked up
+    /// only where nothing else would be said, and only where a document's headnote is on, by the app's lookup
+    /// (`headnoteForFile`): an entry has a headnote where the summary it chose has words, else where a summary of its
+    /// document that is no headnote draft has words, which is what `summarized` holds, the set the detail reads for
+    /// Summaries (`summarizedDocuments(of:)`). An entry's chosen summary is read only where no document the rule asks
+    /// about is in that set, and the first with words ends the reads, so the line reads no summary's text for most
+    /// collections. Who wrote a headnote changes what the Note says of it, not whether it says anything
+    /// (`CollectionNoteOnTheText`'s headnotes paragraph), so the rule is asked with one writer for every headnote. Over the
+    /// collection as this server prints it (`CollectionExportRoutes.held(_:)`), so that the line speaks of the Note its
+    /// export would print. On the main actor, as the kit's rule is; the chosen summaries are read off it.
+    @MainActor
+    static func wantsNoteOnTheText(_ collection: CollectionExport, summarized: Set<String>,
+                                   chosenHasWords: @Sendable (UUID) async throws -> Bool) async throws -> Bool {
+        guard collection.savedSearchId == nil else { return false }
+        guard !collection.entries.contains(where: {
+            $0.entryKind == .generated && $0.generatedBlockType == CollectionGeneratedBlockType.noteOnTheText.rawValue
+        }) else { return false }
+        let export = CollectionExportRoutes.held(collection)
+        let options = CollectionExportOptions(composing: export)
+        let entries = export.entries.map { CollectionContentAssembly.Entry($0, proseParagraphs: nil) }
+        if CollectionContentAssembly.noteOnTheText(over: entries, collection: export, options: options,
+                                                   headnote: { _, _ in nil }).hasSomethingToSay {
+            return true
+        }
+        // The documents the rule asks a headnote of, those whose headnote is on, each with the summary its entry chose.
+        var asked: [(document: String, chosen: UUID?)] = []
+        _ = CollectionContentAssembly.noteOnTheText(over: entries, collection: export, options: options) { entry, _ in
+            asked.append(("\(entry.volumeId)/\(entry.documentId)", entry.headnoteSummaryId))
+            return nil
+        }
+        var chosenWithWords = Set<UUID>()
+        if !asked.contains(where: { summarized.contains($0.document) }) {
+            var read = Set<UUID>()
+            for id in asked.compactMap(\.chosen) where !read.contains(id) {
+                read.insert(id)
+                if try await chosenHasWords(id) {
+                    chosenWithWords.insert(id)
+                    break
+                }
+            }
+        }
+        return CollectionContentAssembly.noteOnTheText(over: entries, collection: export, options: options) { entry, _ in
+            let chosen = entry.headnoteSummaryId.map(chosenWithWords.contains) ?? false
+            return chosen || summarized.contains("\(entry.volumeId)/\(entry.documentId)") ? .appleIntelligence : nil
+        }.hasSomethingToSay
+    }
 
     // MARK: - The name (`CollectionEditorCommit`)
 
