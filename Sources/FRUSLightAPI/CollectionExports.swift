@@ -365,12 +365,11 @@ enum CollectionExportRoutes {
         }
     }
 
-    /// The collection as this server prints it until the rows that print what the pin added (PLAN's S32a): each
-    /// apparatus block but 1.0's five (`CollectionEditing.sheetBlocks`) left out, until S33b, as a build that does not
-    /// know a block's type keeps it and prints nothing for it, the editor's row calling it unsupported as the app's
-    /// does; and Selected passages read as Full, until S33d, as a build before L46 reads a depth it does not know
-    /// (`CollectionBodyDepth.resolve`), since a file's passages are not kept here. What the collection stores is
-    /// left as it is.
+    /// The collection as this server prints it until the row that prints what the pin added last (PLAN's S32a):
+    /// Selected passages read as Full, until S33d, as a build before L46 reads a depth it does not know
+    /// (`CollectionBodyDepth.resolve`), since a file's passages are not kept here. Every apparatus block prints, the
+    /// kit's nine since S33b, and one of a type this build does not know prints nothing, as the kit's resolve skips it.
+    /// What the collection stores is left as it is.
     static func held(_ collection: CollectionExport) -> CollectionExport {
         var held = collection
         held.defaultBodyDepth = heldDepth(collection.defaultBodyDepth)
@@ -378,14 +377,9 @@ enum CollectionExportRoutes {
         return held
     }
 
-    /// The entries as the collection's hold reads them: the blocks S33b prints left out, and Selected passages read as
-    /// Full, a section heading's included.
+    /// The entries as the collection's hold reads them: Selected passages read as Full, a section heading's included.
     static func held(_ entries: [CollectionEntryExport]) -> [CollectionEntryExport] {
-        entries.compactMap { entry in
-            if entry.entryKind == .generated, let type = entry.generatedBlockType.flatMap(CollectionGeneratedBlockType.init(rawValue:)),
-               !CollectionEditing.sheetBlocks.contains(type) {
-                return nil
-            }
+        entries.map { entry in
             var held = entry
             held.bodyDepthOverride = heldDepth(entry.bodyDepthOverride)
             return held
@@ -442,11 +436,21 @@ enum CollectionExportRoutes {
         return CollectionContentAssembly(collection: collection, notes: research.notes, source: source, locale: locale)
     }
 
-    /// The archival indexes, decoded before a collection with a Sources & Archives block is resolved,
-    /// off the main actor the assembly runs on, which would otherwise decode them there the first time.
+    /// What a collection's blocks read of the app's data files, decoded before it is resolved, off the main actor the
+    /// assembly runs on, which would otherwise decode each there the first time: the archival indexes a Sources &
+    /// Archives block links a lot through, with the label tables and the scans (L54); the editors' annotations, for the
+    /// line of coverage a block that fills from them prints (L50); and the administrations' terms, which head a
+    /// Chronology's documents (L54).
     static func warm(_ collection: CollectionExport, resources: ServerResources) async throws {
-        guard collection.entries.contains(where: { $0.generatedBlockType == CollectionGeneratedBlockType.archivalSources.rawValue }) else { return }
-        _ = try await Blocking.run { resources.archivalIndexes }
+        let types = Set(collection.entries.compactMap { entry in
+            entry.entryKind == .generated ? entry.generatedBlockType.flatMap(CollectionGeneratedBlockType.init(rawValue:)) : nil
+        })
+        guard !types.isEmpty else { return }
+        try await Blocking.run {
+            if types.contains(.archivalSources) { _ = resources.collectionArchivalIndexes }
+            if types.contains(where: { $0.coverageLayer != nil }) { _ = resources.volumeAnnotations }
+            if types.contains(.chronology) { _ = resources.administrationProfiles }
+        }
     }
 
     /// An entry as the assembly reads it: its values, and a prose block's paragraphs.

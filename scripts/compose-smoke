@@ -1432,6 +1432,15 @@ added=$(curl -s --max-time 30 -X POST "${as_app[@]}" -H "X-CSRF-Token: $token" -
   --data '{"documents":[{"volumeId":"frus1961-63v06","documentId":"d1"},{"volumeId":"frus1961-63v06","documentId":"d2"}]}' \
   -o /dev/null -w '%{http_code}' "$base/api/v1/me/collections/$collection/documents" || true)
 [ "$added" = 200 ] || fail "adding the collection's documents answered $added"
+# Step 2's ticks (PLAN's S33b): the four blocks 1.0 lacked, each row at its usual place, which the PDF below prints too.
+# The Note on the Text has nothing to say of a new collection's documents, printed in full with their footnotes, and
+# prints nothing.
+for block in documentsCited abbreviations archivalFilesCited noteOnTheText; do
+  ticked=$(curl -s --max-time 30 -X POST "${as_app[@]}" -H "X-CSRF-Token: $token" -H 'Content-Type: application/json' \
+    --data "{\"block\":\"$block\",\"ticked\":true}" -o /dev/null -w '%{http_code}' \
+    "$base/api/v1/me/collections/$collection/apparatus" || true)
+  [ "$ticked" = 200 ] || fail "ticking step 2's $block answered $ticked"
+done
 export_as() {  # $1: the format; $2: the file it writes, with its headers beside it. Prints the status and the type.
   curl -s --max-time 330 -X POST "${as_app[@]}" -H "X-CSRF-Token: $token" -H 'Content-Type: application/json' \
     --data "{\"format\":\"$1\",\"timeZone\":\"America/New_York\"}" -D "$2.headers" -o "$2" -w '%{http_code} %{content_type}' \
@@ -1483,6 +1492,12 @@ grep -qi '^content-disposition: attachment; filename="Smoke letters.pdf"' "$work
   || fail "the PDF is not named as the app names it: $(grep -i '^content-disposition' "$work/collection.pdf.headers")"
 [ "$(head -c 5 "$work/collection.pdf")" = "%PDF-" ] || fail "the collection's PDF is no PDF"
 python3 scripts/pdf-text "$work/collection.pdf" "${titles[@]}" || fail "the PDF does not hold its documents' titles: $(python3 scripts/pdf-text "$work/collection.pdf" | head -5)"
+for block in documentsCited abbreviations archivalFilesCited; do
+  grep -q "<section class=\"generated-block generated-$block\">" "$work/collection.html" || fail "the HTML export prints no $block block"
+done
+! grep -q 'generated-noteOnTheText' "$work/collection.html" || fail "the HTML export prints a Note on the Text with nothing to say"
+python3 scripts/pdf-text "$work/collection.pdf" --contains 'Documents Cited, Not Included' --contains 'Abbreviations & Terms' \
+  --contains 'Archival Files Cited' || fail "the PDF does not print step 2's blocks: $(python3 scripts/pdf-text "$work/collection.pdf" | tail -5)"
 # Each note prints as often as the page shows it, once in its document's list of notes, since FRUS-Explorer#2173 (for
 # #2015): until then Chromium printed every note's popover at the top of each printed page as well. A note's text is
 # counted, white space aside, in the PDF and in the page without its popovers; a short one, which other text may hold,
@@ -1506,7 +1521,7 @@ case "$kept" in *'"format":"pdf"'*'"formatName":"PDF"'*|*'"formatName":"PDF"'*'"
 code=$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' -X DELETE "${as_app[@]}" -H "X-CSRF-Token: $token" \
   "$base/api/v1/me/collections/$collection" || true)
 [ "$code" = 204 ] || fail "deleting the collection answered $code"
-echo "   $(wc -c < "$work/collection.pdf" | tr -d ' ') bytes, named Smoke letters.pdf, holding the titles $(printf '%s' "${titles[1]}") and $(printf '%s' "${titles[3]}") and its notes as the page shows them ($printed), and kept in the history; Gotenberg read-only and on its own network"
+echo "   $(wc -c < "$work/collection.pdf" | tr -d ' ') bytes, named Smoke letters.pdf, holding the titles $(printf '%s' "${titles[1]}") and $(printf '%s' "${titles[3]}"), step 2's three blocks with something to print and its notes as the page shows them ($printed), and kept in the history; Gotenberg read-only and on its own network"
 
 echo "== research: an Archives Visit's packet as PDF through the pdf profile's Gotenberg, holding the packet's headings (PLAN's S30d)"
 # A plan made with two documents, the picker's New row; its packet as text, the kit's exporter's, and as PDF, that text in a

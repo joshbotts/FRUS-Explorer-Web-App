@@ -7,8 +7,9 @@
 // editor's row shows and the outline the kit derives (`CollectionOutline`); changed field by field as
 // the editor commits each (`CollectionEditorCommit`); renamed as the list's Rename alert renames one;
 // deleted with its entries and their headnote drafts; duplicated as `Collection.duplicate(in:)`; given
-// a template's seven in step 1, with the choice's Undo (L44, PLAN's S33a); and listed in the Research
-// rail's Collections section for a document it holds. The entries' routes are CollectionEntries.swift.
+// a template's seven in step 1, with the choice's Undo (L44, PLAN's S33a); given step 2's apparatus, by a
+// shortcut, a block's tick or the one tap under its row, with the change's Undo (L44, PLAN's S33b); and listed in
+// the Research rail's Collections section for a document it holds. The entries' routes are CollectionEntries.swift.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -114,6 +115,29 @@ public struct CollectionDetail: Codable, Equatable, Sendable, ResponseEncodable 
     /// The style every citation in the collection's exports prints in, a `CitationStyle` raw value: History at State
     /// for none, or for one this build does not know (L43).
     public var citationStyle: String
+    /// Step 2's row's words (`CollectionApparatusSettings.summary`, L44): the contents list's style, the word cloud where
+    /// it prints, and the blocks the outline has a row of, *Contents by citation · Bibliography · Note on the Text*.
+    public var apparatusSummary: String
+    /// The block types the outline has a row of, in step 2's order (`CollectionApparatusSettings.orderedBlocks`): step
+    /// 2's ticks, each a `CollectionGeneratedBlockType` raw value.
+    public var apparatusBlocks: [String]
+    /// The line of coverage of each block that has one, in step 2's order (L50;
+    /// `CollectionApparatusRows.coverageLine(for:in:index:)`), which step 2 shows under the block's tick and the outline
+    /// on its row: none where the collection's every volume gives the block, or it has no document, and none for a
+    /// smart collection.
+    public var blockCoverage: [BlockCoverage]
+    /// Whether step 2 says under the Note on the Text's tick what the Note would say (L58;
+    /// `CollectionApparatusStep.wantsNoteOnTheText(_:)`): a static collection with no Note, whose Note would have
+    /// something to say.
+    public var wantsNoteOnTheText: Bool
+    /// *Suggested for…*'s templates, the one for these documents first (decision 168;
+    /// `CollectionPreset.suggestionOrder(for:)`), each with its shortcut's name (`CollectionApparatusShortcut.title`).
+    public var apparatusSuggestions: [ApparatusSuggestion]
+    /// The one tap under step 2's row (decision 157; `CollectionApparatusSettings.offer(documents:apparatus:)`): where
+    /// the collection's documents are a template's and it lacks part of that template's suggested set, the template
+    /// and the tap's label, which lists every block it adds and the word cloud (`CollectionApparatusChange.addLabel`);
+    /// absent where there is nothing to add.
+    public var apparatusOffer: ApparatusOffer?
     /// *Wording*'s labels, in the kit's order (`CollectionWording.Label.allCases`), each with the app's word and the
     /// collection's own, absent for none.
     public var wording: [Wording]
@@ -132,6 +156,29 @@ public struct CollectionDetail: Codable, Equatable, Sendable, ResponseEncodable 
         /// A `CollectionPreset` raw value.
         public var id: String
         public var active: Bool
+    }
+
+    /// A block's line of coverage (L50).
+    public struct BlockCoverage: Codable, Equatable, Sendable {
+        /// A `CollectionGeneratedBlockType` raw value.
+        public var type: String
+        public var line: String
+    }
+
+    /// One of *Suggested for…*'s templates (decision 168).
+    public struct ApparatusSuggestion: Codable, Equatable, Sendable {
+        /// A `CollectionPreset` raw value.
+        public var template: String
+        /// "Suggested for Summaries".
+        public var title: String
+    }
+
+    /// Step 2's row's one tap (decision 157).
+    public struct ApparatusOffer: Codable, Equatable, Sendable {
+        /// The template whose suggested set the tap adds, a `CollectionPreset` raw value.
+        public var template: String
+        /// "Add Bibliography, Sources & Archives and the word cloud".
+        public var label: String
     }
 
     /// One of *Wording*'s labels (`CollectionWording.Label`).
@@ -215,6 +262,15 @@ public struct CollectionTemplateChoice: Codable, Equatable, Sendable, ResponseEn
     public var before: CollectionDocumentFields
 }
 
+/// One of step 2's changes (L44), a shortcut, a tick or the one tap under its row: the collection as it then stands, the
+/// line that says what changed (`CollectionApparatusChange.sentence`), and what its *Undo* puts back.
+public struct CollectionApparatusEdit: Codable, Equatable, Sendable, ResponseEncodable {
+    public var collection: CollectionDetail
+    /// "Added Bibliography and Sources & Archives. Word-cloud overview on.", or that nothing changed.
+    public var sentence: String
+    public var undo: CollectionApparatusUndo
+}
+
 /// What the Add to Collection picker's add did: whether the collection took the document, or held it
 /// already, and the collection as it then stands.
 public struct CollectionAddResult: Codable, Equatable, Sendable, ResponseEncodable {
@@ -268,6 +324,74 @@ enum CollectionRoutes {
             }
             before = try container.decode(CollectionDocumentFields.self, forKey: .before)
         }
+    }
+
+    /// One of step 2's changes (L44), exactly one of: a shortcut, `all` or `none`; *Suggested for…* a template; a block's
+    /// tick, the block and whether it is ticked; or the one tap under step 2's row, `offer`.
+    struct ApparatusChoice: Decodable {
+        let shortcut: String?
+        let suggested: String?
+        let block: String?
+        let ticked: Bool?
+        let offer: Bool?
+    }
+
+    /// A change's *Undo*: what the change's answer gave, and nothing it does not know, as a body holds only the fields
+    /// its route takes.
+    struct ApparatusUndo: Decodable {
+        let undo: CollectionApparatusUndo
+
+        enum CodingKeys: String, CodingKey { case undo }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            let known = Set(CollectionApparatusUndo.CodingKeys.allCases.map(\.rawValue))
+            let keys = try container.nestedContainer(keyedBy: PresetUndo.AnyKey.self, forKey: .undo).allKeys.map(\.stringValue)
+            if let unknown = keys.sorted().first(where: { !known.contains($0) }) {
+                throw CollectionRoutes.invalidField("undo", "\(unknown) is not one of the fields a change's Undo holds.")
+            }
+            undo = try container.decode(CollectionApparatusUndo.self, forKey: .undo)
+        }
+    }
+
+    /// The apparatus a choice makes of `current`, the collection's as stored: a shortcut's
+    /// (`CollectionApparatusShortcut.applied(to:)`), `current` with a block ticked or not, as step 2's tick binds it, or
+    /// the one tap's (`CollectionApparatusSettings.offer(documents:apparatus:)`), `current` itself where the collection has
+    /// the whole set already, a change that changes nothing. A body that is none of these, or more than one, is refused.
+    static func target(of choice: ApparatusChoice, from current: CollectionApparatusSettings,
+                       documents: CollectionDocumentSettings) throws -> CollectionApparatusSettings {
+        let named = [choice.shortcut != nil, choice.suggested != nil, choice.block != nil || choice.ticked != nil,
+                     choice.offer != nil].filter { $0 }.count
+        guard named == 1 else {
+            throw invalidField("shortcut", "a change is one of a shortcut, suggested, a block with ticked, or offer.")
+        }
+        if let shortcut = choice.shortcut {
+            switch shortcut {
+            case "all": return CollectionApparatusShortcut.all.applied(to: current)
+            case "none": return CollectionApparatusShortcut.none.applied(to: current)
+            default: throw invalidField("shortcut", "\(shortcut) is no shortcut: all or none.")
+            }
+        }
+        if let suggested = choice.suggested {
+            guard let preset = CollectionPreset(rawValue: suggested) else {
+                let names = CollectionPreset.allCases.map(\.rawValue)
+                throw invalidField("suggested", "\(suggested) is no template: \(names.joined(separator: ", ")).")
+            }
+            return CollectionApparatusShortcut.suggested(preset).applied(to: current)
+        }
+        if let raw = choice.block {
+            guard let type = CollectionGeneratedBlockType(rawValue: raw) else {
+                let names = CollectionGeneratedBlockType.allCases.map(\.rawValue)
+                throw invalidField("block", "\(raw) is no apparatus block: \(names.joined(separator: ", ")).")
+            }
+            guard let ticked = choice.ticked else { throw invalidField("ticked", "a block's tick says whether it is ticked.") }
+            var target = current
+            if ticked { target.blocks.insert(type) } else { target.blocks.remove(type) }
+            return target
+        }
+        guard choice.ticked == nil else { throw invalidField("block", "a tick names its block.") }
+        guard choice.offer == true else { throw invalidField("offer", "the one tap is offer: true.") }
+        return CollectionApparatusSettings.offer(documents: documents, apparatus: current)?.adding ?? current
     }
 
     /// A change to a collection's own fields, each absent to leave it: a note, subtitle or author line
@@ -594,6 +718,43 @@ enum CollectionRoutes {
             }
             return try await detail(values(rows), for: user.id, in: store, resources: resources, provider: provider)
         }
+        // Step 2's changes (L44): a shortcut, *Suggested for…* a template, *All* or *None* (`CollectionApparatusStep.apply`),
+        // a block's tick, and the one tap under its row, each applied as the editor's `applyApparatus(_:)` applies one
+        // (`CollectionApparatusRows.apply`), from the collection as the write finds it, with the line that says what
+        // changed and what its Undo puts back. None files the collection under the project, as none records an edit.
+        me.post("collections/:collectionId/apparatus") { request, context -> CollectionApparatusEdit in
+            try FormQuery(request.uri.query).refuseUnknown([])
+            let user = try context.requireUser()
+            let id = try context.parameters.require("collectionId")
+            let body = try await JSONBody.decode(ApparatusChoice.self, from: request,
+                                                 fields: ["shortcut", "suggested", "block", "ticked", "offer"])
+            // Read inside its write, so that the target is made from the apparatus the change writes over.
+            let time = UserStoreDate.rounded(now())
+            let made = Mutex<(undo: CollectionApparatusUndo, change: CollectionApparatusChange)?>(nil)
+            let rows = try await changed(id, for: user.id, in: store, at: time) { collection in
+                let target = try Self.target(of: body, from: CollectionEditing.apparatus(collection),
+                                             documents: CollectionEditing.documentSettings(collection))
+                let applied = CollectionEditing.applyApparatus(target, to: &collection, at: time)
+                made.withLock { $0 = applied }
+            }
+            guard let applied = made.withLock({ $0 }) else { throw notFound(id) }
+            return CollectionApparatusEdit(
+                collection: try await detail(values(rows), for: user.id, in: store, resources: resources, provider: provider),
+                sentence: applied.change.sentence, undo: applied.undo)
+        }
+        // A change's *Undo* (`CollectionApparatusRows.undo`): the rows it inserted removed, those it removed put back in
+        // their places, and the contents list's style and the word cloud written back as they were stored.
+        me.post("collections/:collectionId/apparatus/undo") { request, context -> CollectionDetail in
+            try FormQuery(request.uri.query).refuseUnknown([])
+            let user = try context.requireUser()
+            let id = try context.parameters.require("collectionId")
+            let body = try await JSONBody.decode(ApparatusUndo.self, from: request, fields: ["undo"])
+            let time = UserStoreDate.rounded(now())
+            let rows = try await changed(id, for: user.id, in: store, at: time) { collection in
+                CollectionEditing.undoApparatus(body.undo, to: &collection, at: time)
+            }
+            return try await detail(values(rows), for: user.id, in: store, resources: resources, provider: provider)
+        }
         // The Research rail's Collections section: those that hold the document among their documents,
         // by the name each row prints, a tie by id (`ResearchRailView.distinctCollections(from:)`).
         me.get("volumes/:volumeId/documents/:documentId/collections") { request, context -> DocumentCollections in
@@ -758,6 +919,21 @@ enum CollectionRoutes {
                                                text: collection.introductionText ?? "")
         let settings = CollectionEditing.documentSettings(collection)
         let wording = CollectionWording(json: collection.labelsJSON)
+        // Step 2 (L44): the apparatus, the editors' annotations its lines of coverage read, decoded off the cooperative
+        // pool the first time and only for a static collection with a document, and the Note's line, which reads a
+        // summary an entry chose only where no document whose headnote is on has a summary in `summarized`.
+        let apparatus = CollectionEditing.apparatus(collection)
+        let annotations: VolumeAnnotationsIndex?
+        if collection.savedSearchId == nil, entries.contains(where: { $0.entryKind == .document }) {
+            _ = try await Blocking.run { resources.volumeAnnotations != nil }
+            annotations = resources.volumeAnnotations?.index
+        } else {
+            annotations = nil
+        }
+        let wantsNoteOnTheText = try await CollectionEditing.wantsNoteOnTheText(collection, summarized: summarized) { id in
+            try await Blocking.run { try store.summary(id.uuidString, of: user).map { !$0.responseText.isEmpty } ?? false }
+        }
+        let offer = CollectionApparatusSettings.offer(documents: settings, apparatus: apparatus)
         return CollectionDetail(
             id: collection.id.uuidString, name: collection.name, listName: CollectionEditorNaming.listName(savedName: collection.name),
             note: collection.note, subtitle: collection.subtitle, authorLine: collection.authorLine,
@@ -788,6 +964,19 @@ enum CollectionRoutes {
                 ? CollectionDocumentPlan.Opening.volumeHeading.rawValue : CollectionDocumentPlan.Opening.citation.rawValue,
             defaultIncludeRelatedDocuments: collection.defaultIncludeRelatedDocuments ?? false,
             citationStyle: (collection.citationStyle.flatMap(CitationStyle.init(rawValue:)) ?? .historyAtState).rawValue,
+            apparatusSummary: apparatus.summary,
+            apparatusBlocks: apparatus.orderedBlocks.map(\.rawValue),
+            blockCoverage: CollectionGeneratedBlockType.allCases.compactMap { type in
+                CollectionEditing.coverageLine(for: type, in: collection, index: annotations, locale: CollectionExportRoutes.locale)
+                    .map { .init(type: type.rawValue, line: $0) }
+            },
+            wantsNoteOnTheText: wantsNoteOnTheText,
+            apparatusSuggestions: CollectionPreset.suggestionOrder(for: settings).map {
+                .init(template: $0.rawValue, title: CollectionApparatusShortcut.suggested($0).title)
+            },
+            apparatusOffer: offer.map {
+                .init(template: $0.preset.rawValue, label: CollectionApparatusChange(from: apparatus, to: $0.adding).addLabel)
+            },
             wording: CollectionWording.Label.allCases.map { label in
                 .init(label: label.rawValue, appWord: label.appWord, ownWord: wording.ownWord(for: label))
             },

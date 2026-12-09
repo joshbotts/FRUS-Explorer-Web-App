@@ -113,7 +113,7 @@ import Testing
             // Every part of a composition: the title page, the introduction, the colophon, the project and
             // the method appendix; sections two deep; documents of three volumes, one at the index's depth,
             // two with their See also lines, one with a headnote, one with its figure; a note block; an
-            // excerpt; and the five apparatus blocks.
+            // excerpt; and the nine apparatus blocks.
             let base = "/api/v1/me/collections"
             let rich = try await session.json(CollectionDetail.self, .post, base, ["name": "Letters, every part"])
             let path = "\(base)/\(rich.id)"
@@ -141,8 +141,8 @@ import Testing
             _ = try await session.send(.post, "\(path)/entries/\(later.entryIds[0])/indent")
             let elsewhere = try await session.json(CollectionEdit.self, .post, "\(path)/documents",
                                                    ["documents": [["volumeId": Self.sahara, "documentId": "d87"], ["volumeId": Self.nicaragua, "documentId": "d1"]]])
-            // The blocks the Add menu offers, 1.0's five; the pin's other four are S33b's, which prints them (PLAN's S32a).
-            for type in CollectionEditing.sheetBlocks {
+            // The nine blocks the Add menu offers since S33b, each at its usual place.
+            for type in CollectionGeneratedBlockType.allCases {
                 _ = try await session.json(CollectionEdit.self, .post, "\(path)/blocks", ["generatedBlockType": type.rawValue])
             }
             for (entry, change) in [(letters.entryIds[1], ["includeRelatedDocuments": true]), (letters.entryIds[3], ["includeRelatedDocuments": true]),
@@ -180,9 +180,14 @@ import Testing
                         #expect(served == theirs, "\(collection) as \(format.rawValue): \(served.count) bytes, the kit's \(theirs.count)")
                         if format == .html, collection == rich.id {
                             let page = String(decoding: served, as: UTF8.self)
+                            // Since S33b the four blocks 1.0 lacked, the Note on the Text among them, which has something
+                            // to say of a document given at the index's depth and of d3's headnote; and the line of coverage
+                            // under a block's title, since the volume of 1894 gives no block its people.
                             for part in ["See also", "data:image/png;base64,", "Compiled with FRUS Explorer", "Query log — method appendix",
                                          "Kennedy and Khrushchev", "excerpt-block", "generated-thematicIndex", "<strong>in part bold.</strong>",
-                                         "Khrushchev answers the President.", "<mark class="] {
+                                         "Khrushchev answers the President.", "<mark class=", "generated-documentsCited",
+                                         "generated-abbreviations", "generated-archivalFilesCited", "generated-noteOnTheText",
+                                         "The editors tagged people in "] {
                                 #expect(page.contains(part), "the rich collection's page holds \(part)")
                             }
                         }
@@ -403,17 +408,39 @@ import Testing
             "if let existing = storedSummary(volumeId: doc.volumeId, documentId: doc.documentId, promptId: promptId) { result[key] = existing } else { toWrite.append(doc) }",
             "guard !toWrite.isEmpty else { return result }",
         ], file: "CollectionContentResolver.swift")
-        // The archival indexes with the four files Sources & Archives reads since L54, which the web's apparatus reads
-        // from S33b, a collection-only `ArchivalIndexes`.
-        NoteViewParityTests.expect(resolver, retired: [
-            .init(row: "S33b", change: "FRUS-Explorer#2066", line: "var archivalIndexes: ArchivalIndexes { .bundled }"),
+        // What the apparatus reads since L50, L51 and L54 (PLAN's S33b): the documents' references from the cross-reference
+        // store, `nil` only before it is open and none where it throws; the archival indexes with the four files Sources &
+        // Archives reads besides, a collection's alone; the editors' annotations; the pages each document is printed on, by
+        // volume; and the administrations. The server's mirrors, beside the app's.
+        NoteViewParityTests.expect(resolver, holds: [
+            "guard let store = resolver.appState.crossReferenceStore else { return nil } return (try? await store.citedReferences(forDocuments: documents)) ?? []",
+            "var archivalIndexes: ArchivalIndexes { .bundledForCollections }",
+            "var volumeAnnotations: VolumeAnnotationsIndex? { VolumeAnnotationsStore.shared }",
+            #"guard let store = resolver.appState.pageRangeStore else { return [:] } var pages: [String: ClosedRange<Int>] = [:] for (volumeId, members) in Dictionary(grouping: documents, by: \.volumeId) { let found = await store.printedPages(forDocuments: members.map(\.documentId), inVolume: volumeId) for (documentId, range) in found { pages["\(volumeId)/\(documentId)"] = range } } return pages"#,
+            "var administrationProfiles: AdministrationProfilesIndex? { resolver.appState.administrationProfilesStore.index }",
         ], file: "CollectionContentResolver.swift")
+        #expect(!resolver.contains("var archivalIndexes: ArchivalIndexes { .bundled }"), "the resolver reads the collection's archival indexes")
+        NoteViewParityTests.expect(try CollectionParityTests.app("SourceExplorer/ArchivalResolver+App.swift"), holds: [
+            "var indexes = bundled indexes.decimalClassLabels = DecimalClassLabelStore.shared indexes.subjectNumericLabels = SubjectNumericLabelStore.shared indexes.digitizedRanges = DigitizedRangeIndexStore.shared indexes.rollScans = RollScansIndexStore.shared return indexes",
+        ], file: "ArchivalResolver+App.swift")
+        NoteViewParityTests.expect(try CollectionParityTests.server("Sources/FRUSLightAPI/CollectionContent.swift"), holds: [
+            "guard let served else { return nil } return (try? await served.crossReferences.citedReferences(forDocuments: documents)) ?? []",
+            "var archivalIndexes: ArchivalIndexes { resources.collectionArchivalIndexes }",
+            "var volumeAnnotations: VolumeAnnotationsIndex? { resources.volumeAnnotations?.index }",
+            #"guard let served else { return [:] } var pages: [String: ClosedRange<Int>] = [:] for (volumeId, members) in Dictionary(grouping: documents, by: \.volumeId) { let found = await served.pages.printedPages(forDocuments: members.map(\.documentId), inVolume: volumeId) for (documentId, range) in found { pages["\(volumeId)/\(documentId)"] = range } } return pages"#,
+            "var administrationProfiles: AdministrationProfilesIndex? { resources.administrationProfiles }",
+            #"var indexes = archivalIndexes indexes.decimalClassLabels = bundledAnalytics.decimalLabels.value(in: directory) indexes.subjectNumericLabels = bundledAnalytics.subjectNumericLabels.value(in: directory) indexes.digitizedRanges = sourceExplorer(\.digitizedRanges) indexes.rollScans = sourceExplorer(\.rollScans) return indexes"#,
+        ], file: "CollectionContent.swift")
         NoteViewParityTests.expect(try CollectionParityTests.app("SourceExplorer/ArchivalResolver+App.swift"), holds: [
             "ArchivalIndexes(centralFiles: CentralFilesIndexStore.shared, volumeSources: VolumeSourcesIndexStore.shared, claimants: LotClaimantsIndexStore.shared)",
         ], file: "ArchivalResolver+App.swift")
-        for (file, type) in [("CentralFilesIndexStore", "CentralFilesIndex"), ("VolumeSourcesIndexStore", "VolumeSourcesIndex"),
-                             ("LotClaimantsIndexStore", "LotClaimantsIndex")] {
-            #expect(try CollectionParityTests.app("SourceExplorer/\(file).swift").contains("JSONDecoder().decode(\(type).self,"), "\(file) decodes with a plain JSONDecoder")
+        for (file, type) in [("SourceExplorer/CentralFilesIndexStore", "CentralFilesIndex"), ("SourceExplorer/VolumeSourcesIndexStore", "VolumeSourcesIndex"),
+                             ("SourceExplorer/LotClaimantsIndexStore", "LotClaimantsIndex"),
+                             ("SourceExplorer/DigitizedRangeIndexStore", "DigitizedRangeIndex"), ("SourceExplorer/RollScansIndexStore", "RollScansIndex"),
+                             ("Analytics/DecimalClassLabelStore", "DecimalClassLabelTable"), ("Analytics/SubjectNumericLabelStore", "SubjectNumericLabelTable"),
+                             ("Browser/VolumeAnnotationsStore", "VolumeAnnotationsIndex"),
+                             ("SeriesAnalytics/AdministrationProfilesStore", "AdministrationProfilesIndex")] {
+            #expect(try CollectionParityTests.app("\(file).swift").contains("JSONDecoder().decode(\(type).self,"), "\(file) decodes with a plain JSONDecoder")
         }
         NoteViewParityTests.expect(try CollectionParityTests.app("Models/ExportHistoryEntry.swift"), holds: [
             "guard AppState.isResearchLoggingEnabled(in: defaults) else {",
@@ -526,6 +553,14 @@ struct KitReference: Sendable {
     /// The kit's search over the index with the user's store attached, the user's notes and summaries its
     /// half, as the server runs the user's saved search (S18f).
     let search: SearchService
+    /// The reader's page store, which the app's resolver asks for the pages each document is printed on (L54).
+    let pages: PageRangeStore
+    /// The bundled files a collection's apparatus reads (L50, L54), each decoded once as the app's stores decode theirs:
+    /// the archival indexes with the four Sources & Archives reads besides (`ArchivalIndexes.bundledForCollections`), the
+    /// editors' annotations and the administrations.
+    let archivalIndexes: ArchivalIndexes
+    let volumeAnnotations: VolumeAnnotationsIndex?
+    let administrationProfiles: AdministrationProfilesIndex?
 
     /// The project the user works in, as the app's `AppState.activeProjectId` names it.
     let activeProject: ProjectExport?
@@ -547,6 +582,22 @@ struct KitReference: Sendable {
         persons = try PersonMentionStore(readingDatabaseAt: files.liveIndex)
         crossReferences = try CrossReferenceStore(readingDatabaseAt: files.liveIndex, volumes: resources.manifest,
                                                   resolvedEdgeIndex: nil, citedPageMap: resources.citedPages)
+        pages = try PageRangeStore(readingDatabaseAt: files.liveIndex)
+        var indexes = ArchivalIndexes(centralFiles: Self.decode(CentralFilesIndex.self, "central-files-index.json"),
+                                      volumeSources: Self.decode(VolumeSourcesIndex.self, "volume-sources-index.json"),
+                                      claimants: Self.decode(LotClaimantsIndex.self, "lot-claimants-index.json"))
+        indexes.decimalClassLabels = Self.decode(DecimalClassLabelTable.self, "decimal-class-labels.json")
+        indexes.subjectNumericLabels = Self.decode(SubjectNumericLabelTable.self, "subject-numeric-labels.json")
+        indexes.digitizedRanges = Self.decode(DigitizedRangeIndex.self, "digitized-ranges-index.json")
+        indexes.rollScans = Self.decode(RollScansIndex.self, "roll-scans-index.json")
+        archivalIndexes = indexes
+        volumeAnnotations = Self.decode(VolumeAnnotationsIndex.self, "volume-annotations-index.json")
+        administrationProfiles = Self.decode(AdministrationProfilesIndex.self, "administration-profiles-index.json")
+    }
+
+    /// A bundled file, decoded as the app's store decodes it, with a plain `JSONDecoder`; none where it does not decode.
+    static func decode<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
+        (try? Data(contentsOf: ServedFixture.resources.appendingPathComponent(name))).flatMap { try? JSONDecoder().decode(type, from: $0) }
     }
 
     func collection(_ id: String) throws -> CollectionExport {
@@ -745,16 +796,31 @@ struct KitSource: CollectionContentDataSource {
         return edges.map { (volumeId: $0.targetVolumeId, documentId: $0.targetDocumentId) }
     }
 
+    /// The documents' references as the index resolved them (L51), from the cross-reference store.
+    func citedReferences(for documents: [(volumeId: String, documentId: String)]) async -> [CitedReference]? {
+        (try? await reference.crossReferences.citedReferences(forDocuments: documents)) ?? []
+    }
+
     var personMentionStore: PersonMentionStore? { reference.persons }
 
-    var archivalIndexes: ArchivalIndexes {
-        func decode<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
-            (try? Data(contentsOf: ServedFixture.resources.appendingPathComponent(name))).flatMap { try? JSONDecoder().decode(type, from: $0) }
+    /// `ArchivalIndexes.bundledForCollections` (L54).
+    var archivalIndexes: ArchivalIndexes { reference.archivalIndexes }
+
+    /// `VolumeAnnotationsStore.shared` (L50).
+    var volumeAnnotations: VolumeAnnotationsIndex? { reference.volumeAnnotations }
+
+    /// The pages each document is printed on (L54), from the reader's page store, by volume.
+    func printedPages(for documents: [(volumeId: String, documentId: String)]) async -> [String: ClosedRange<Int>] {
+        var pages: [String: ClosedRange<Int>] = [:]
+        for (volumeId, members) in Dictionary(grouping: documents, by: \.volumeId) {
+            let found = await reference.pages.printedPages(forDocuments: members.map(\.documentId), inVolume: volumeId)
+            for (documentId, range) in found { pages["\(volumeId)/\(documentId)"] = range }
         }
-        return ArchivalIndexes(centralFiles: decode(CentralFilesIndex.self, "central-files-index.json"),
-                               volumeSources: decode(VolumeSourcesIndex.self, "volume-sources-index.json"),
-                               claimants: decode(LotClaimantsIndex.self, "lot-claimants-index.json"))
+        return pages
     }
+
+    /// The administrations (L54), as `AdministrationProfilesStore`'s index.
+    var administrationProfiles: AdministrationProfilesIndex? { reference.administrationProfiles }
 
     func highlights(volumeId: String, documentId: String) -> [DocumentHighlightExport] {
         reference.envelope.highlights.filter { $0.volumeId == volumeId && $0.documentId == documentId }

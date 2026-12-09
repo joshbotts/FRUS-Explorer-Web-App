@@ -434,7 +434,11 @@ export function ExcerptRow({ entry, actions }: { entry: CollectionEntry; actions
   );
 }
 
-/** An apparatus block's row (`CollectionGeneratedEntryRow`), with the documents a bibliography or chronology lists. */
+/**
+ * An apparatus block's row (`CollectionGeneratedEntryRow`), with the documents a bibliography or chronology lists, what
+ * the Note on the Text is written from (L58), and under the caption the block's line of coverage, where the collection's
+ * volumes give it nothing or only part (L50).
+ */
 export function GeneratedRow({ entry, collection, actions }: { entry: CollectionEntry; collection: CollectionDetail; actions: RowActions }) {
   const known = entry.generatedBlockType ? copy.collectionEditor.blocks[entry.generatedBlockType] : undefined;
   const title = known ?? copy.collectionEditor.generatedUnsupported;
@@ -442,12 +446,18 @@ export function GeneratedRow({ entry, collection, actions }: { entry: Collection
     collection.takesHandAddedEntries && (entry.generatedBlockType === 'bibliography' || entry.generatedBlockType === 'chronology')
       ? `${copy.collectionEditor.generatedCount(collection.documentCount)} `
       : '';
-  const caption = known ? `${counted}${copy.collectionEditor.generatedCaption}` : copy.collectionEditor.generatedUnsupportedDetail;
+  const caption = !known
+    ? copy.collectionEditor.generatedUnsupportedDetail
+    : entry.generatedBlockType === 'noteOnTheText'
+      ? copy.collectionEditor.generatedNoteCaption
+      : `${counted}${copy.collectionEditor.generatedCaption}`;
+  const coverage = known ? collection.blockCoverage.find((line) => line.type === entry.generatedBlockType)?.line : undefined;
   return (
     <div className="entry generated-entry" role="group" aria-label={copy.collectionEditor.generatedLabel(title)}>
       <div className="entry-body">
         <p className="entry-title">{title}</p>
         <p className="meta">{caption}</p>
+        {coverage && <p className="meta">{coverage}</p>}
       </div>
       <div className="entry-actions">
         <RowMenu label={title} kind="generated" actions={actions} />

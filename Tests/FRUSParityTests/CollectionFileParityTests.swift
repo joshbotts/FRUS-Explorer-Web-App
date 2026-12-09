@@ -355,19 +355,27 @@ import Testing
             "SmartCollectionLinkButton(hasSavedSearches: !allSavedSearches.isEmpty) {",
             "savedSearchName: allSavedSearches.first(where: { $0.id == searchId })?.name,",
         ], file: "CollectionEditorView.swift")
-        // Collection settings in two steps since L44 (PLAN's S33a): the name, the steps' rows, the note, the title page,
-        // Citations & wording, and the linked saved search last; and the web's sheet in that order, step 1 opening under
-        // its row, with 1.0's Analysis & apparatus where step 2's row goes until S33b.
+        // Collection settings in two steps since L44 (PLAN's S33a and S33b): the name, the steps' rows, the note, the title
+        // page, Citations & wording, and the linked saved search last; and the web's sheet in that order, the step open in
+        // place under the rows, one at a time, step 1's Next: Apparatus opening step 2 in its place.
         NoteViewParityTests.expect(try CollectionParityTests.app("Collections/CollectionEditorView.swift"), holds: [
             "nameSection CollectionSettingsSteps(collection: collection, host: settingsHost, presentation: .pushed) noteSection frontMatterSection CollectionCitationsRows(collection: collection, presentation: .pushed) smartCollectionSection",
         ], file: "CollectionEditorView.swift")
+        NoteViewParityTests.expect(try CollectionParityTests.app("Collections/CollectionCompositionRows.swift"), holds: [
+            "if presentation == .inPlace, let openStep { switch openStep { case .documents: CollectionDocumentsStep(collection: collection, host: host, presentation: .inPlace, onNext: { self.openStep = .apparatus }) case .apparatus: CollectionApparatusStep(collection: collection, host: host, presentation: .inPlace) } }",
+            "openStep = openStep == step ? nil : step",
+        ], file: "CollectionCompositionRows.swift")
         let settingsSheet = try CollectionParityTests.web("collections/CollectionSettings.tsx")
         let sheetStart = try #require(settingsSheet.range(of: "export function CollectionSettings("))
         let sheetBody = settingsSheet[sheetStart.upperBound...]
         let order = ["<section aria-labelledby={`${headingId}-name`}>", "<section aria-labelledby={`${headingId}-steps`}>",
-                     "{documentsOpen && <DocumentsStep detail={detail} />}", "<section aria-labelledby={`${headingId}-analysis`}>",
+                     "{openStep === 'documents' && (", "{openStep === 'apparatus' && <ApparatusStep detail={detail} />}",
                      "<section aria-labelledby={`${headingId}-note`}>", "<section aria-labelledby={`${headingId}-front`}>",
                      "<CitationsRows detail={detail} />", "<SmartCollectionRows detail={detail} />"]
+        #expect(sheetBody.contains("setOpenStep((open) => (open === 'documents' ? null : 'documents'))")
+                && sheetBody.contains("setOpenStep((open) => (open === 'apparatus' ? null : 'apparatus'))"),
+                "a step's row opens its step in place, and closes it")
+        #expect(sheetBody.contains("setOpenStep('apparatus');"), "Next: Apparatus opens step 2 in step 1's place")
         let places = order.map { sheetBody.range(of: $0)?.lowerBound }
         #expect(places.allSatisfy { $0 != nil }, "CollectionSettings.tsx draws each of \(order)")
         let found = places.compactMap { $0 }

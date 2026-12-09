@@ -15,13 +15,22 @@
 //
 // A document's cross-references, for its "See also" line, are the kit's `CrossReferenceStore.outboundEdges`
 // over the served index (upstream #1891, since S23c's pin move), which the app's resolver asks of its store.
+// Since PLAN's S33b the resolve reads what step 2's blocks print as the app's resolver reads it (FRUS-Explorer#2059 to
+// #2066): the references each document's notes make, with the page a page pass chose and what an open page names
+// (`CrossReferenceStore.citedReferences(forDocuments:)`), which *Documents Cited, Not Included*, the See also line by
+// page and a printed document's links read; the pages each document is printed on, which the Bibliography prints
+// under its volume (`PageRangeStore.printedPages(forDocuments:inVolume:)`); the administrations' terms, which head the
+// Chronology's documents; the editors' annotations, which the blocks' line of coverage reads; and the archival indexes
+// a collection alone reads, the label tables and the scans with the three (`ArchivalIndexes.bundledForCollections`).
 //
 // App code mirrored here, held to its source by CollectionExportParityTests and CollectionFileParityTests:
 // - `ZoteroJSONExporter.fetchTagsAndNotes`'s tags: the names of the document's own tags and of its
 //   notes' tags, sorted;
 // - `CollectionContentResolver.smartRefs(for:)`: the saved search run as it is stored, at
 //   `SearchViewModel.searchHardLimit`, which is the kit's `SmartCollectionSnapshot.resultLimit`, with the
-//   kit's sentence when no index is open or the search is gone.
+//   kit's sentence when no index is open or the search is gone;
+// - the resolver's `citedReferences(for:)`, `printedPages(for:)`, `volumeAnnotations`, `administrationProfiles` and
+//   `archivalIndexes`, and `ArchivalIndexes.bundledForCollections` (`ArchivalResolver+App.swift`), from PLAN's S33b.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -138,9 +147,35 @@ struct CollectionContentSource: CollectionContentDataSource {
         return edges.map { (volumeId: $0.targetVolumeId, documentId: $0.targetDocumentId) }
     }
 
+    /// The references the documents' notes make, as the app's resolver reads them (L51, L68): none without a served
+    /// index, as the app's are none without a store, and none read after a refusal, where the store throws.
+    func citedReferences(for documents: [(volumeId: String, documentId: String)]) async -> [CitedReference]? {
+        guard let served else { return nil }
+        return (try? await served.crossReferences.citedReferences(forDocuments: documents)) ?? []
+    }
+
     var personMentionStore: PersonMentionStore? { served?.persons }
 
-    var archivalIndexes: ArchivalIndexes { resources.archivalIndexes }
+    /// `ArchivalIndexes.bundledForCollections` (L54): the three with the label tables and the scans.
+    var archivalIndexes: ArchivalIndexes { resources.collectionArchivalIndexes }
+
+    /// `VolumeAnnotationsStore.shared` (L50): the editors' annotations, which the blocks' line of coverage reads.
+    var volumeAnnotations: VolumeAnnotationsIndex? { resources.volumeAnnotations?.index }
+
+    /// The pages each document is printed on (L54), keyed `volumeId/documentId`, read a volume at a time from the served
+    /// index, as the app's resolver reads its `PageRangeStore`; none without a served index.
+    func printedPages(for documents: [(volumeId: String, documentId: String)]) async -> [String: ClosedRange<Int>] {
+        guard let served else { return [:] }
+        var pages: [String: ClosedRange<Int>] = [:]
+        for (volumeId, members) in Dictionary(grouping: documents, by: \.volumeId) {
+            let found = await served.pages.printedPages(forDocuments: members.map(\.documentId), inVolume: volumeId)
+            for (documentId, range) in found { pages["\(volumeId)/\(documentId)"] = range }
+        }
+        return pages
+    }
+
+    /// `AdministrationProfilesStore`'s index (L54), whose terms head the Chronology's documents.
+    var administrationProfiles: AdministrationProfilesIndex? { resources.administrationProfiles }
 
     func highlights(volumeId: String, documentId: String) -> [DocumentHighlightExport] {
         research.highlights["\(volumeId)/\(documentId)"] ?? []
@@ -201,6 +236,22 @@ struct CollectionContentSource: CollectionContentDataSource {
         }
         guard missing.isEmpty else { throw SummariesNotStored(documents: missing) }
         return result
+    }
+}
+
+extension ServerResources {
+    /// `ArchivalIndexes.bundledForCollections`, app code (L54): `archivalIndexes` with the four files a collection's
+    /// Sources & Archives block reads besides, the two class label tables, which say a central file's class in words,
+    /// and the digitized ranges and roll scans, which give a document's row its scan. Only a collection's resolve asks
+    /// for them, so the Archives Visit packet and Source Explorer, which read the three, decode none of them. Each is
+    /// decoded once, by the store that holds it, and none for a file missing or malformed.
+    var collectionArchivalIndexes: ArchivalIndexes {
+        var indexes = archivalIndexes
+        indexes.decimalClassLabels = bundledAnalytics.decimalLabels.value(in: directory)
+        indexes.subjectNumericLabels = bundledAnalytics.subjectNumericLabels.value(in: directory)
+        indexes.digitizedRanges = sourceExplorer(\.digitizedRanges)
+        indexes.rollScans = sourceExplorer(\.rollScans)
+        return indexes
     }
 }
 

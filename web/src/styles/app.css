@@ -7212,6 +7212,27 @@ button.step-row[aria-expanded='true']::after {
   margin: 0.5rem 0 0.25rem;
 }
 
+/* Step 2's row under step 1's, and under them the one tap that adds the blocks the template in force suggests. */
+button.step-row + button.step-row {
+  margin-top: 0.25rem;
+}
+
+button.apparatus-offer {
+  margin-top: 0.5rem;
+}
+
+/* Step 2's three shortcuts side by side, wrapping in a narrow window. */
+.apparatus-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Step 1's Next: Apparatus, after its last section. */
+.step-next {
+  margin: 0.75rem 0;
+}
+
 .wording-fields {
   display: grid;
   gap: 0.25rem;

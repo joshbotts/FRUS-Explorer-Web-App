@@ -184,9 +184,10 @@ import Testing
         }
     }
 
-    /// What a file brings that a later row prints (PLAN's S32a) is stored as the file has it, and printed as before the
-    /// pin: a block of the four S33b prints not at all, as a build that does not know a block's type prints it, and
-    /// Selected passages, S33d's, as Full, as a build before L46 reads a depth it does not know.
+    /// What a file brings that a later row prints (PLAN's S32a) is stored as the file has it: Selected passages, S33d's,
+    /// print as Full, as a build before L46 reads a depth it does not know. The kit's other four blocks, which S33b prints,
+    /// are kept where the file places them and print as the server's own do (`CollectionExportParityTests` holds each to
+    /// the kit's byte for byte).
     @Test func whatALaterRowPrintsIsStoredAndPrintedAsBefore() async throws {
         let fixture = try await UserDataFixture(volumes: [Self.volume])
         defer { withExtendedLifetime(fixture) {} }
@@ -219,13 +220,15 @@ import Testing
                 return page[start.lowerBound..<end.upperBound]
             }
             let held = String(buffer: try await owner.get("\(Self.base)/\(imported.id)/preview").body)
-            #expect(held.contains("generated-bibliography") && !held.contains("generated-documentsCited"))
+            #expect(held.contains("generated-bibliography") && held.contains("generated-documentsCited"))
+            // The Note reads what the collection prints: a document printed in full, as the file's selected passages print
+            // until S33d, with its footnotes, leaves nothing out, so the Note has nothing to say and prints nothing.
             #expect(!held.contains("generated-noteOnTheText"))
             let printed = try #require(section(held))
             #expect(printed == section(whole) && printed.contains("Allow me to congratulate you"), "Selected passages print as Full")
             let exported = String(buffer: try await CollectionExportTests.export(owner, imported.id, "html").body)
             let wholeExport = String(buffer: try await CollectionExportTests.export(owner, berlin.id, "html").body)
-            #expect(exported.contains("generated-bibliography") && !exported.contains("generated-documentsCited"))
+            #expect(exported.contains("generated-bibliography") && exported.contains("generated-documentsCited"))
             #expect(section(exported) != nil && section(exported) == section(wholeExport), "and so in an export")
         }
     }
