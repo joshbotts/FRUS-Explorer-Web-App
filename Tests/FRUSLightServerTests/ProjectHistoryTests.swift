@@ -505,6 +505,11 @@ import Testing
             let unrecordedLine = CorpusCaptureTruncation(wasTruncated: nil, totalMatchCount: nil)
                 .line(documentCount: 2, isMeaningCapture: false, locale: SearchItem.locale)
             #expect(unrecorded.truncationLine == unrecordedLine && unrecordedLine != nil && unrecorded.truncationWarns)
+            // One made from others says so (L94), as the app's tile does.
+            try fixture.rows.run("UPDATE working_corpora SET source_description = ? WHERE user_id = 'owner' AND upper(id) = upper(?)",
+                                 [.text("Subtracted: the documents of Treaties that Talks does not hold"), .text(corpus.id)])
+            let derived = try #require(try decode(ProjectHome.self, try await owner.get("/api/v1/me/projects/\(grain.id)/home")).coverage.first)
+            #expect(derived.truncationLine == "Made from a capture whose completeness is not recorded" && derived.truncationWarns)
             #expect(home.leads.map(\.id) == [Self.entry(2), Self.entry(1)], "the dismissed gone, the most related first")
             #expect(home.leads.map(\.isNew) == [true, false] && home.leads.map(\.relatedCount) == [2, 1])
             #expect(home.leads.map(\.isEditorialNote) == [true, false], "the correction wins over the lead's snapshot")

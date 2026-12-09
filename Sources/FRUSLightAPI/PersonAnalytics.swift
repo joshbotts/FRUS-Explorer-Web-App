@@ -5,11 +5,12 @@
 // `datedDocumentTotalsByYear`, `coMentionTimeline`, `rollupsMatchingName`), in the order the view asks them; the
 // trajectory and relationship maths are the kit's `PersonAnalyticsMath` and `PersonRelationshipMath`, the network's
 // nodes, edges, partners and cap the kit's `PersonCoMentionNetwork` (FRUS-Explorer#1899), the tables the kit's
-// `AnalyticsChartTables` and the method block the kit's `AnalyticsProvenance`, all compiled from the submodule. What
-// the view decides between them is mirrored here under the view's names and held to the app's source by
+// `AnalyticsChartTables` and the method block the kit's `AnalyticsProvenance`, built with its caveats by the kit's
+// `PersonAnalyticsExport` as the view's exports build it since FRUS-Explorer#2181, all compiled from the submodule.
+// What the view decides between them is mirrored here under the view's names and held to the app's source by
 // `PersonAndCrossReferenceMirrorParityTests`: the two caps, the year range and `yearRangeIsCustom`,
-// `trajectoryPoints`, `trajectorySeriesBody`, `relationshipPoints`, the period's name, the export's statement with its
-// caveats, and the words. Each series is computed once for its index and kept (`ServedIndex.personAnalytics`).
+// `trajectoryPoints`, `trajectorySeriesBody`, `relationshipPoints`, the period's name, and the words. Each series is
+// computed once for its index and kept (`ServedIndex.personAnalytics`).
 //
 // The web's own: the browser shows a chart and its table at once, so the view's chart or table mode is not asked for;
 // the comparison is the address's, so a person added or removed is a new request; and the network's focus is the
@@ -254,7 +255,8 @@ enum PersonAnalyticsRoutes {
             let answer = try await answer(ask, served: served, resources: resources)
             let now = Date()
             withExtendedLifetime(served) {}
-            let (table, provenance) = try export(chart, ask: ask, answer: answer, indexedVolumeCount: served.indexedVolumeIds.count,
+            let (table, provenance) = try export(chart, ask: ask, answer: answer,
+                                                 indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds),
                                                  figure: false, date: now)
             let csv = table.provenancedCSV(provenance, for: CorpusAnalyticsRoutes.host(timeZone: timeZone))
             return AnalyticsFigures.csv(csv, name: CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: now))
@@ -273,7 +275,8 @@ enum PersonAnalyticsRoutes {
             let answer = try await answer(ask, served: served, resources: resources)
             let now = Date()
             withExtendedLifetime(served) {}
-            let (_, provenance) = try export(chart, ask: ask, answer: answer, indexedVolumeCount: served.indexedVolumeIds.count,
+            let (_, provenance) = try export(chart, ask: ask, answer: answer,
+                                             indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds),
                                              figure: true, date: now)
             return AnalyticsPlate(provenance, host: CorpusAnalyticsRoutes.host(timeZone: timeZone), date: now)
         }
@@ -406,11 +409,12 @@ enum PersonAnalyticsRoutes {
     /// `exportRelationshipCSV()`, `exportRankingFigure(_:)` and `exportTrajectoryFigure(_:)` make them, refused where the
     /// view's control is disabled.
     static func export(_ chart: PersonAnalyticsChart, ask: PersonAnalyticsAsk, answer: PersonAnalyticsAnswer,
-                       indexedVolumeCount: Int, figure: Bool, date: Date) throws -> (ChartInspectorData, AnalyticsProvenance) {
+                       indexedVolumes: AnalyticsProvenance.IndexedVolumes, figure: Bool,
+                       date: Date) throws -> (ChartInspectorData, AnalyticsProvenance) {
         let statement = { (title: String, periodGrain: String?, valueMode: String?, extra: [String]) in
             PersonAnalyticsView.personProvenance(figureTitle: title, periodGrain: periodGrain, valueMode: valueMode, extra: extra,
                                                  scopeLabel: ask.scope.volumeIds == nil ? nil : answer.scope.label,
-                                                 indexedVolumeCount: indexedVolumeCount, start: ask.start, end: ask.end, date: date)
+                                                 indexedVolumes: indexedVolumes, start: ask.start, end: ask.end, date: date)
         }
         let periodGrain = PersonAnalyticsView.periodGrainLabel(byDecade: ask.byDecade)
         switch chart {
@@ -547,37 +551,30 @@ struct PersonAnalyticsView {
         appWords("personAnalytics.ranking.subtitle", "Top people by tagged mentions in dated documents, \(String(years.lowerBound))–\(String(years.upperBound)). Select a person to compare them below.")
     }
 
-    /// The caveat a decade-grained **share** trajectory needs, and only that combination.
+    /// The caveat a decade-grained **share** trajectory needs, and only that combination: the kit's
+    /// (`PersonAnalyticsExport.decadeShareCaveat(byDecade:isNormalized:)`, row Copy-1b).
     static func decadeShareCaveat(byDecade: Bool, isNormalized: Bool) -> [String] {
-        guard byDecade, isNormalized else { return [] }
-        return [appWords("personAnalytics.export.caveat.decadeShare", "Decade shares: the share plotted for a decade is the average of the yearly shares for the years this person was tagged. Years with no tags are dropped from that average rather than counted as zero. The “Dated documents in period” column, by contrast, sums every year of the decade. So dividing this file’s columns gives the decade’s own share, which can be far lower than the plotted value. Someone tagged in one year of a decade plots that single year’s share for the whole decade. Use the columns for the decade’s share and the plotted value for the average across the tagged years. They answer different questions.")]
+        PersonAnalyticsExport.decadeShareCaveat(byDecade: byDecade, isNormalized: isNormalized)
     }
 
-    /// The methods statement for a Person Analytics export (`personProvenance`): dated documents only, the person
-    /// authority's identity, and the people register among the sources.
+    /// The methods statement for a Person Analytics export (`personProvenance`): the kit's
+    /// (`PersonAnalyticsExport.provenance`, row Copy-1b), with dated documents only, the person authority's identity,
+    /// and the people register among the sources, stamped with the export's date.
     static func personProvenance(figureTitle: String, periodGrain: String?, valueMode: String?, extra: [String],
-                                 scopeLabel: String?, indexedVolumeCount: Int, start: Int, end: Int, date: Date) -> AnalyticsProvenance {
-        AnalyticsProvenance(
-            figureTitle: figureTitle,
-            axisLabel: periodGrain ?? appWords("personAnalytics.export.axis.ranking", "Ranked by mentions"),
-            scopeLabel: scopeLabel,
-            indexedVolumeCount: indexedVolumeCount,
-            yearRange: start...end,
-            appliesDocumentDating: false,
-            valueMode: valueMode,
-            extraCaveats: [
-                appWords("personAnalytics.export.caveat.dated", "Population: person mentions are counted in dated documents only. The Corpus Analytics charts fall back to the volume’s start year for undated documents; these charts do not. Counts from the two views are therefore not directly comparable."),
-                appWords("personAnalytics.export.caveat.identity", "Identity: mentions are grouped by the app’s person authority, so spelling variants and name forms for one individual merge into a single identity. The person id column is that grouped identity."),
-            ] + extra,
-            sources: [.frusText, .ohPeopleRegister],
-            exportDate: date
-        )
+                                 scopeLabel: String?, indexedVolumes: AnalyticsProvenance.IndexedVolumes, start: Int, end: Int,
+                                 date: Date) -> AnalyticsProvenance {
+        var provenance = PersonAnalyticsExport.provenance(
+            figureTitle: figureTitle, periodGrain: periodGrain, valueMode: valueMode, scopeLabel: scopeLabel,
+            indexedVolumes: indexedVolumes, yearRange: start...end, extra: extra)
+        provenance.exportDate = date
+        return provenance
     }
 
-    /// The scope chip's name for the scope (`AnalyticsScopeBar.currentLabel`).
+    /// The scope chip's name for the scope (`AnalyticsScopeBar.currentLabel`), the scope with nothing narrowed named for
+    /// the volumes indexed, as the view's bar names it (`wholeScope: .indexed`, FRUS-Explorer#2187).
     var scopeLabel: String {
         ask.scope.volumeIds == nil
-            ? appWords("analytics.scope.wholeCorpus", "Whole corpus")
+            ? appWords("analytics.scope.indexed", "All indexed volumes")
             : (ask.scope.label ?? appWords("analytics.scope.custom", "Selected volumes"))
     }
 

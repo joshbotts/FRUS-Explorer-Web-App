@@ -1,10 +1,11 @@
 // The cross-reference graph's rules in the browser (PLAN's S23e), mirrored from the app's
 // `CrossReferenceGraphViewModel` and `CrossReferenceGraphView` and held to their source by
 // `CrossReferenceGraphParityTests`: a node's size by its connections; the network layouts, the three
-// columns of a small graph and the Fruchterman–Reingold layout of a larger one or one with nodes further
-// out (#1764); the passage a node's details show and the edge a reference list row reads; and the words
-// of a context's direction. The rest of the display, the nodes and edges themselves, their dates, the
-// timeline's clusters and places and the reference list's order, is the kit's, from the server.
+// columns of a small graph and the Fruchterman–Reingold layout of a larger one, one with nodes further
+// out (#1764) or one with archival nodes (#2182); the passage a node's details show and the edge a
+// reference list row reads; and the words of a context's direction. The rest of the display, the nodes
+// and edges themselves, their dates, the timeline's clusters and places and the reference list's order,
+// is the kit's, from the server.
 import type { GraphEdge, GraphNode, GraphNodeKind, GraphPoint } from '../api/graph';
 import { copy } from '../copy';
 
@@ -46,10 +47,14 @@ export function nodeRadius(node: GraphNode): number {
   return radius(node.kind, node.connectionCount ?? 1, node.count ?? 0);
 }
 
-/** Whether the network takes the force-directed layout (`rerunLayout`): more than 21 nodes, or any further out. */
+/**
+ * Whether the network takes the force-directed layout (`rerunLayout`): more than 21 nodes, any further out, or
+ * any archival, which the three columns place none of (FRUS-Explorer#2182).
+ */
 export function usesForceLayout(nodes: readonly GraphNode[]): boolean {
   const hasExtended = nodes.some((node) => node.kind === 'extended');
-  return nodes.length > 21 || hasExtended;
+  const hasArchival = nodes.some(terminatesWalk);
+  return nodes.length > 21 || hasExtended || hasArchival;
 }
 
 /**
@@ -258,8 +263,8 @@ export function forceDirectedLayout(
 
 /**
  * The network's places, as the app's `rerunLayout` chooses its layout: the three columns of a small graph
- * with no node further out, else the force-directed layout from the circle, all its steps at once, as the
- * app lays it out under Reduce Motion.
+ * with no node further out and no archival node (FRUS-Explorer#2182), else the force-directed layout from the
+ * circle, all its steps at once, as the app lays it out under Reduce Motion.
  */
 export function networkLayout(
   nodes: readonly GraphNode[],

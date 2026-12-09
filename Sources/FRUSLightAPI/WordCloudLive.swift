@@ -294,7 +294,7 @@ enum WordCloudLive {
     static func isHeavy(_ scope: WordCloudScope) -> Bool {
         switch scope {
         case .corpus, .subseries, .subjectCategory: true
-        case .document, .volume, .collection, .userTag, .savedSearch, .customScope, .dateRange: false
+        case .document, .volume, .collection, .userTag, .savedSearch, .customScope, .workingCorpus, .dateRange: false
         }
     }
 
@@ -384,6 +384,7 @@ enum WordCloudLive {
         case .userTag(let id): scope = "Tag \(id.uuidString)"
         case .savedSearch(let id): scope = "Saved search \(id.uuidString)"
         case .customScope(let id): scope = "Volume scope \(id.uuidString)"
+        case .workingCorpus(let id): scope = "Working corpus \(id.uuidString)"
         case .corpus, .subseries, .volume, .document, .subjectCategory, .dateRange: scope = resolution.title
         }
         return "\(scope.replacingOccurrences(of: "\n", with: " ").split(separator: " ").joined(separator: " ")) · \(CloudRules.label(lens))"
@@ -544,7 +545,7 @@ extension CloudRules {
             guard case .volumes(let ids) = resolution.documents, !ids.isEmpty else { return nil }
             return .init(label: appWords("wordcloud.word.analyze.subject", "Analyze within this subject"), volumeIds: ids.sorted(),
                          scopeLabel: resolution.title.isEmpty ? appWords("wordcloud.scope.subject", "Subject") : resolution.title)
-        case .corpus, .document, .collection, .userTag, .savedSearch, .dateRange:
+        case .corpus, .document, .collection, .userTag, .savedSearch, .workingCorpus, .dateRange:
             return nil
         }
     }

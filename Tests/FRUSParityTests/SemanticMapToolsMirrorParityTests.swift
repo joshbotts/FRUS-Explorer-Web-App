@@ -234,10 +234,13 @@ import Testing
         try ArchivalAndSeriesMirrorParityTests.expect([
             (Self.view, #"let clusters = model.labelledClusters let table = SemanticMapExport.regionsTable(clusters: clusters)"#,
              Self.tools, #"let table = SemanticMapExport.regionsTable(clusters: SemanticMapLabelLayout.labelledClusters(plane.clusters, scope: mask.mask))"#),
+            // The statement's counts. The app's passes a scope's own line after them (`scopeDescription`), a reader's set's
+            // since FRUS-Explorer#2123 and a president's term's since FRUS-Explorer#2163, which the web's scopes of volumes
+            // have none of: retired below to S34b, which brings the sets.
             (Self.view, #"""
              scopedDocumentCount: model.scope?.documentCount,
              lens: lens,
-             indexedVolumeCount: appState.indexedVolumeIds.count)
+             indexedVolumeCount: appState.indexedVolumeIds.count,
              """#,
              Self.tools, #"scopedDocumentCount: mask.mask?.documentCount, lens: lens, indexedVolumeCount: served.count)"#),
             (Self.view, #"let mapPoints = CGSize(width: AnalyticsFigureExporter.defaultWidth - 56, height: 900)"#,
@@ -259,9 +262,13 @@ import Testing
             (Self.view, #"""
              frame: SemanticMapExport.FigureFrame(camera: model.camera,
                                                   size: mapPoints,
-                                                  labelledRegionCount: labels.count))
+                                                  labelledRegionCount: labels.count),
              """#,
              Self.tools, #"frame: SemanticMapExport.FigureFrame(camera: camera, size: size, labelledRegionCount: labels.count))"#),
+            // The figure's short plate, which the app's figure prints in place of the method block since
+            // FRUS-Explorer#2191, is left off: it sends the reader to the method in the image's metadata, which the web's
+            // figures write from S37a. Until then the band keeps the method block.
+            (Self.view, #"scopeDescription: scopeExportSentence, plateScope: plateScope)"#, Self.tools, #"provenance.plate = nil"#),
             // The plate, the points drawn again at the raster's size, its names over it in the app's white.
             (Self.view, #"pixelSize: CGSize(width: mapPoints.width * scale, height: mapPoints.height * scale),"#,
              Self.figure, #"canvas.width = figure.width * figureScale; canvas.height = figure.height * figureScale;"#),
@@ -271,6 +278,16 @@ import Testing
             (Self.renderer, #"pointSize: pointSize * Float(height) / Float(max(1, drawablePixelSize.height)),"#,
              Self.figure, #"return (pointSize * height) / Math.max(1, screenHeight);"#),
         ])
+        // The CSV's and the figure's statements end with a scope's own line in the app (`scopeDescription:
+        // scopeExportSentence`), a reader's set's since FRUS-Explorer#2123 and a president's term's since
+        // FRUS-Explorer#2163. The web's map scopes volumes alone, whose count the statement gives itself, so its calls
+        // pass none until S34b scopes the map to a reader's sets and S34d to a president's term.
+        NoteViewParityTests.expect(try NoteViewParityTests.Sources().app(Self.view), retired: [
+            .init(row: "S34b", change: "FRUS-Explorer#2123",
+                  line: "scopedDocumentCount: model.scope?.documentCount, lens: lens, indexedVolumeCount: appState.indexedVolumeIds.count)"),
+            .init(row: "S34b", change: "FRUS-Explorer#2123",
+                  line: "frame: SemanticMapExport.FigureFrame(camera: model.camera, size: mapPoints, labelledRegionCount: labels.count))"),
+        ], file: "SemanticMapSpikeView.swift")
     }
 
     @Test func theWordsAreTheApps() throws {

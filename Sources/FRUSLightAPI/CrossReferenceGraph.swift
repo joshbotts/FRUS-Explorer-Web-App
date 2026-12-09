@@ -153,9 +153,11 @@ public struct DocumentGraph: Codable, Equatable, Sendable, ResponseEncodable {
         public var edges: [Edge]?
         /// Each node's place on the canvas; a dated node outside the brushed window has none.
         public var positions: [String: Point]
-        /// The date axis's ticks, its height, and whether an Undated column is drawn at its end.
+        /// The date axis's ticks, its height, where its line ends, short of the Undated band however many columns
+        /// it takes (`axisEndX`, FRUS-Explorer#2182), and whether the band holds any node.
         public var ticks: [Tick]
         public var axisY: Double
+        public var axisEndX: Double
         public var hasParkedNodes: Bool
         /// The dates of the graph's dated nodes, the earliest and the latest (`timelineFullDateRange`), or nil
         /// when they span no time.
@@ -371,12 +373,14 @@ enum CrossReferenceGraphRoutes {
                                 centralKey: String, request: GraphRequest, counts: [String: Int],
                                 metadata: [String: CrossReferenceNodeMetadata]) -> DocumentGraph.Timeline {
         let width = request.width
+        // The canvas's height and the clustered display's edges since FRUS-Explorer#2182: the Undated band takes as many
+        // columns as it holds nodes, an archival node among them only while the node it hangs off is drawn.
         let clustered = CrossReferenceGraphDisplay.dateClusteredDisplay(
-            nodes: nodes, edges: edges, dateValues: dateValues, canvasWidth: width,
+            nodes: nodes, edges: edges, dateValues: dateValues, canvasWidth: width, canvasHeight: request.height,
             expandedKeys: Set(request.expandedDateClusters), domain: request.domain)
         let layoutDates = dateValues.merging(clustered.clusterDateValues) { base, _ in base }
         let result = CrossReferenceGraphDisplay.timelineLayout(
-            nodes: clustered.nodes, dateValues: layoutDates, centralKey: centralKey,
+            nodes: clustered.nodes, edges: clustered.edges, dateValues: layoutDates, centralKey: centralKey,
             canvasWidth: width, canvasHeight: request.height, domain: request.domain)
         // The app's `timelineFullDateRange`: every dated node's, before any brush.
         let values = dateValues.values
@@ -393,7 +397,7 @@ enum CrossReferenceGraphRoutes {
             edges: clusters.isEmpty ? nil : clustered.edges.map(edge),
             positions: result.positions.mapValues { .init(x: $0.x, y: $0.y) },
             ticks: result.ticks.map { .init(x: $0.x, label: $0.label) },
-            axisY: result.axisY, hasParkedNodes: result.hasParkedNodes,
+            axisY: result.axisY, axisEndX: result.axisEndX, hasParkedNodes: result.hasParkedNodes,
             fullRange: full.map { .init(from: $0.0, to: $0.1) },
             domain: request.domain.map { .init(from: $0.lowerBound, to: $0.upperBound) },
             expandedDateClusters: request.expandedDateClusters)

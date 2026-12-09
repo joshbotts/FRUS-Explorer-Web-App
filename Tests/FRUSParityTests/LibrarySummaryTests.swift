@@ -20,10 +20,11 @@ enum UpgradedLibrary {
         PRAGMA legacy_alter_table = ON;
         CREATE TABLE cross_references_upgraded ( id INTEGER PRIMARY KEY AUTOINCREMENT, source_volume_id TEXT NOT NULL, \
         source_document_id TEXT NOT NULL, target_volume_id TEXT, target_document_id TEXT NOT NULL , reference_type TEXT, \
-        context TEXT, is_broken INTEGER NOT NULL DEFAULT 0);
+        context TEXT, is_broken INTEGER NOT NULL DEFAULT 0, cited_page_id TEXT, page_resolution TEXT);
         INSERT INTO cross_references_upgraded (id, source_volume_id, source_document_id, target_volume_id, target_document_id, \
-        reference_type, context, is_broken) SELECT id, source_volume_id, source_document_id, target_volume_id, \
-        target_document_id, reference_type, context, is_broken FROM cross_references ORDER BY id;
+        reference_type, context, is_broken, cited_page_id, page_resolution) SELECT id, source_volume_id, source_document_id, \
+        target_volume_id, target_document_id, reference_type, context, is_broken, cited_page_id, page_resolution \
+        FROM cross_references ORDER BY id;
         DROP TABLE cross_references;
         ALTER TABLE cross_references_upgraded RENAME TO cross_references;
         CREATE INDEX idx_crossref_source ON cross_references(source_volume_id, source_document_id);
@@ -139,23 +140,24 @@ enum UpgradedLibrary {
     }
 
     /// A new index's library summary gates every row a golden summary gates, by the same statements, but
-    /// for the revisions, which it takes of the documents the index holds, the schema, which it reads by
-    /// the tables' columns and the other statements' text, and the order of `document_cache`, which the kit
-    /// upserts, so that a library's is its history (`LibraryOrder`).
+    /// for the revisions, which it takes of the documents the index holds, and the schema, which it reads by
+    /// the tables' columns and the other statements' text. The order of `document_cache` gates in both, by
+    /// `document_order` since index version 76 (FRUS-Explorer#1978), where S25b found a library's rowids to be its
+    /// history of indexing passes.
     @Test func aNewIndexsLibrarySummaryGatesWhatAGoldenSummaryGates() throws {
         let golden = try summarize(ParityExport())
         let library = try summarize(ParityExport(), library: true)
-        for (name, digest) in golden.gating.digests where !["schema", "document_revisions", "document_cache.sequence"].contains(name) {
+        for (name, digest) in golden.gating.digests where !["schema", "document_revisions"].contains(name) {
             #expect(library.gating.digests[name] == digest, "\(name)")
         }
         #expect(library.gating.digests["document_revisions"]?.sha256 != nil)
         #expect(library.gating.digests["document_revisions"]?.rows == golden.gating.digests["document_revisions"]?.rows)
         #expect(library.information.digests["schema"] == golden.gating.digests["schema"])
-        #expect(library.information.digests["document_cache.sequence"] == golden.gating.digests["document_cache.sequence"])
-        // The order of the tables the kit writes again a volume at a time still gates.
-        #expect(library.gating.digests["page_ranges.sequence"] != nil && library.gating.digests["cross_references.sequence"] != nil)
+        // The order the app reads each table in gates, a volume's documents' as the others'.
+        #expect(library.gating.digests["document_cache.sequence"] != nil && library.gating.digests["page_ranges.sequence"] != nil
+                && library.gating.digests["cross_references.sequence"] != nil)
         #expect(Set(library.gating.digests.keys).subtracting(golden.gating.digests.keys) == ["schema.columns", "schema.statements"])
-        #expect(Set(golden.gating.digests.keys).subtracting(library.gating.digests.keys) == ["schema", "document_cache.sequence"])
+        #expect(Set(golden.gating.digests.keys).subtracting(library.gating.digests.keys) == ["schema"])
         #expect(library.gating.digests["schema.columns"].map { $0.rows > 0 } == true)
         #expect(library.gating.volumes == golden.gating.volumes)
         var checks = golden.gating.checks
@@ -189,8 +191,8 @@ enum UpgradedLibrary {
 
     // MARK: - The order of a library's documents
 
-    /// One document of a volume stored again after every other, as a later index version's pass appends a
-    /// document it began to hold.
+    /// One document of a volume stored again after every other, under a new rowid and its own place, as a later index
+    /// version's pass appends a document it began to hold.
     static func storedAgainLast(_ volume: String, _ document: String) -> String {
         """
         CREATE TEMP TABLE moved AS SELECT * FROM document_cache WHERE volume_id = '\(volume)' AND document_id = '\(document)';
@@ -200,55 +202,24 @@ enum UpgradedLibrary {
         """
     }
 
-    /// A library's order is reported volume by volume: the index's, runs of passes each in the index's order,
-    /// or out of order within a run; and refused only where the two hold other documents. A library summary
-    /// gates none of it, where a golden summary gates it.
-    @Test func theOrderOfALibrarysDocumentsIsReportedNotGated() throws {
-        let directory = try TemporaryDirectory()
-        try withExtendedLifetime(directory) {
-            func written(_ export: ParityExport, _ name: String) throws -> URL {
-                let url = directory.url.appendingPathComponent(name)
-                try export.write(to: url)
-                return url
-            }
-            let index = try written(ParityExport(), "index.sqlite")
-            let same = try LibraryOrder.compare(library: index, index: index)
-            #expect(same.volumes == 3 && same.sameOrder == 3 && same.passes.isEmpty && same.outOfOrder.isEmpty && same.holdsTheSameDocuments)
-
-            var appended = ParityExport()
-            appended.edits = [Self.storedAgainLast("frus1894Nicaragua", "d1")]
-            let later = try LibraryOrder.compare(library: try written(appended, "appended.sqlite"), index: index)
-            #expect(later.sameOrder == 2 && later.passes == ["frus1894Nicaragua": 2] && later.laterRows == 1 && later.outOfOrder.isEmpty)
-            #expect(later.singleRowRuns == 1)
-            #expect(later.summary().hasPrefix("3 volumes: 2 in the index's order; 1 in runs of consecutive rowids"))
-
-            var reversed = ParityExport()
-            reversed.reversedDocuments = "frus1961-63v06"
-            let backwards = try LibraryOrder.compare(library: try written(reversed, "reversed.sqlite"), index: index)
-            #expect(backwards.outOfOrder.keys.sorted() == ["frus1961-63v06"] && backwards.passes.isEmpty)
-            #expect(backwards.summary().contains("out of order within a run: frus1961-63v06:"))
-
-            var fewer = ParityExport()
-            fewer.edits = ["DELETE FROM document_cache WHERE volume_id = 'frus1894Nicaragua' AND document_id = 'd3'"]
-            let other = try LibraryOrder.compare(library: try written(fewer, "fewer.sqlite"), index: index)
-            #expect(!other.holdsTheSameDocuments && other.differentDocuments.keys.sorted() == ["frus1894Nicaragua"])
-
-            // A file whose log holds pages is refused, as the summary refuses it: `immutable=1` would not read them.
-            var logged = ParityExport()
-            logged.walMode = true
-            let open = try written(logged, "open.sqlite")
-            try Data("an uncheckpointed page".utf8).write(to: URL(fileURLWithPath: open.path + "-wal"))
-            let refusal = #expect(throws: SummaryRefusal.self) { _ = try LibraryOrder.compare(library: open, index: index) }
-            #expect(refusal?.kind == .inUse)
-        }
-
+    /// The app lists a volume's documents by their place in it, `document_order`, then rowid, since index version 76
+    /// (FRUS-Explorer#1978), so a library's rowids, the history of its indexing passes that S25b found, are no
+    /// difference in either summary, and a place that differs is one in both: in the rows, which hold the place, and
+    /// in their order.
+    @Test func aLibrarysDocumentsAreGatedInTheOrderTheAppListsThem() throws {
         var appended = ParityExport()
         appended.edits = [Self.storedAgainLast("frus1894Nicaragua", "d1")]
-        let golden = IndexSummaryComparison.differences(golden: try summarize(ParityExport()), candidate: try summarize(appended))
-        #expect(golden.map(\.item) == ["document_cache.sequence", "document_cache.sequence"], "\(golden)")
-        let library = IndexSummaryComparison.differences(golden: try summarize(ParityExport(), library: true),
-                                                         candidate: try summarize(appended, library: true))
-        #expect(library.isEmpty, "\(library)")
+        var moved = ParityExport()
+        moved.edits = ["UPDATE document_cache SET document_order = 2 - document_order WHERE volume_id = 'frus1894Nicaragua'"]
+        for library in [false, true] {
+            let base = try summarize(ParityExport(), library: library)
+            let history = IndexSummaryComparison.differences(golden: base, candidate: try summarize(appended, library: library))
+            #expect(history.isEmpty, "library \(library): \(history)")
+            let places = IndexSummaryComparison.differences(golden: base, candidate: try summarize(moved, library: library))
+            #expect(places.map(\.item) == ["document_cache", "document_cache", "document_cache.sequence", "document_cache.sequence"],
+                    "library \(library): \(places)")
+            #expect(places.allSatisfy { $0.volume == nil || $0.volume == "frus1894Nicaragua" }, "\(places)")
+        }
     }
 
     // MARK: - Corrections made in the app, given to another index

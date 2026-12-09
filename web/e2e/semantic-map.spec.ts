@@ -157,7 +157,7 @@ test('opens the map from the Analytics menu, zooms and pans it by keyboard, fits
   // The regions' table: the 140 regions, largest first, with the app's summary over it.
   await expect(
     page.getByText(
-      'Semantic map: 140 regions covering 226,557 documents. 88,059 more sit between regions and are not listed. Position shows similarity, not time — distances between far-apart regions are not meaningful.',
+      'Semantic map: 140 regions covering 226,557 documents. 88,059 more sit between regions and are not listed. Position shows similarity, not time; distances between far-apart regions are not meaningful.',
     ),
   ).toBeVisible();
   const table = page.getByRole('table', { name: 'Semantic map regions' });

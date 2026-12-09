@@ -37,10 +37,11 @@ import Testing
     static let options = ResearchExport.Options(includeGeneratedSummaries: true, includingInstanceWide: true,
                                                 exportedAt: Date(timeIntervalSince1970: 1_792_886_400))  // 2026-10-25
 
-    /// The files the done-when is held over: the kit's own of each version, envelopes it writes with
-    /// every type at 7 and at 6, and the browser suite's.
+    /// The files the done-when is held over: the kit's own of each version the web reads (`FormatAllowance`, 1 to 7
+    /// until S32b), envelopes it writes with every type at 7 and at 6, and the browser suite's.
     static func files() throws -> [(name: String, version: Int, data: Data)] {
-        try KitExportFixtures.files(layout: layout).map { ("the kit's version \($0.version)", $0.version, Data($0.json.utf8)) }
+        try KitExportFixtures.files(layout: layout).filter { MacImport.formatVersions.contains($0.version) }
+            .map { ("the kit's version \($0.version)", $0.version, Data($0.json.utf8)) }
             + [("every type at 7", 7, try ImportFixtures.file(ImportFixtures.everyType(formatVersion: 7))),
                ("every type at 6", 6, try ImportFixtures.file(ImportFixtures.everyType(formatVersion: 6))),
                ("the browser suite's", 7, try Data(contentsOf: layout.root.appendingPathComponent(ImportFixtures.browserSuitePath)))]
@@ -60,7 +61,8 @@ import Testing
     @Test func theExportOfAnImportedMacFileIsTheFileWithTheWebsKey() async throws {
         let macFiles: [(String, ResearchDataEnvelope)] = [
             ("every type at 7", ImportFixtures.everyType(formatVersion: 7)),
-            ("the kit's version 7", try MacImport.envelope(of: Data(try #require(try KitExportFixtures.files(layout: Self.layout).last).json.utf8))),
+            ("the kit's version 7", try MacImport.envelope(of: Data(try #require(try KitExportFixtures.files(layout: Self.layout)
+                .first { $0.version == FormatAllowance.writtenVersion }).json.utf8))),
             ("the browser suite's", try MacImport.envelope(of: try Data(contentsOf: Self.layout.root.appendingPathComponent(ImportFixtures.browserSuitePath)))),
         ]
         for (name, envelope) in macFiles {
@@ -475,7 +477,11 @@ import Testing
             "CustomVolumeScope": "sortBy: [\(sorted)createdAt)]", "DocumentClassificationOverride": "sortBy: [\(sorted)createdAt)]",
             "PersonClusterOverride": "sortBy: [\(sorted)createdAt)]", "AnnotationReview": "sortBy: [\(sorted)reviewedAt)]",
             "ProjectLeadEntry": "sortBy: [\(sorted)firstSurfacedAt)]", "SyncedPreferences": "sortBy: [\(sorted)createdAt)]",
+            // Format 8's templates (L47, FRUS-Explorer#2092), the type the web holds back until S32b, whose list its file
+            // at 7 carries empty.
+            "CollectionTemplate": "sortBy: [\(sorted)createdAt)]",
         ], "\(fetches)")
+        #expect(FormatAllowance.heldTypes == [.collectionTemplate])
         for line in [
             // Each record once since #1792, the copy last modified, of a record stored as several under
             // one id; a collection and a plan with every copy's children, one of each. The store keeps
@@ -483,7 +489,6 @@ import Testing
             "let notes = ResearchNote.oneCopyEach(try modelContext.fetch(FetchDescriptor<ResearchNote>()))",
             "let savedSearches = SavedSearch.oneCopyEach(try modelContext.fetch(FetchDescriptor<SavedSearch>(sortBy: [SortDescriptor(\\.createdAt)])))",
             "let collections = DuplicateCopies.oneEach(collectionCopies, id: \\.id, lastModified: \\.lastModified)",
-            "let summaries = includeGeneratedSummaries ? DuplicateCopies.oneEach(try modelContext.fetch(FetchDescriptor<GeneratedSummary>()), id: \\.id, lastModified: \\.lastModified) : []",
             #"let highlightsByNoteId = Dictionary(grouping: highlights, by: \.noteId)"#,
             "let activeProject = activeProjectId.flatMap { id in projects.first { $0.id == id } }",
             "exportedForProjectName: activeProject?.name, exportedForProjectResearchQuestion: activeProject?.researchQuestion,",
@@ -501,6 +506,13 @@ import Testing
         ] {
             #expect(exporter.contains(line), "ResearchDataExporter.swift holds \(line)")
         }
+        // J45 (FRUS-Explorer#2053): since format 8 a collection's headnote drafts travel whatever the switch says, which
+        // S32b follows; until then the web's export carries summaries, drafts among them, only with the switch.
+        #expect(exporter.contains("let storedSummaries = try modelContext.fetch(FetchDescriptor<GeneratedSummary>())"))
+        NoteViewParityTests.expect(exporter, retired: [
+            .init(row: "S32b", change: "FRUS-Explorer#2053",
+                  line: "let summaries = includeGeneratedSummaries ? DuplicateCopies.oneEach(try modelContext.fetch(FetchDescriptor<GeneratedSummary>()), id: \\.id, lastModified: \\.lastModified) : []"),
+        ], file: "ResearchDataExporter.swift")
         let savedSearch = try source("Models/SavedSearch.swift")
         for line in [
             // The watermark's getter reads the kit's decoder, which the export calls since S17c's pin move.

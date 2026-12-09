@@ -31,6 +31,15 @@ const VegaChart = lazy(() => import('./VegaChart').then((module) => ({ default: 
 /** `ChronologyView.denseThreshold`: the rows a section shows before its Show all. */
 const denseThreshold = 25;
 
+/**
+ * Whether a load holds a document dated inside its range, the app's `!groups.isEmpty`, which counts before the legend's
+ * filter. The server's groups are the filtered ones, so under a filter it reads the range's count, which counts the dated
+ * documents alone.
+ */
+function holdsDatedDocument(answer: ChronologyAnswer): boolean {
+  return answer.filter ? answer.totalShown > 0 : answer.groups.length > 0;
+}
+
 export function ChronologyScreen() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
@@ -128,16 +137,28 @@ export function ChronologyScreen() {
               {words.show}
             </button>
           </form>
-          {answer && answer.state === 'loaded' && answer.groups.length + (answer.spanning?.rows.length ?? 0) + (answer.overflow?.rows.length ?? 0) > 0 && (
+          {/* The summary line and its two hand-offs, as the app's view draws them (FRUS-Explorer#2051): once a load holds a
+              document dated inside the range, before the legend's filter, so a load of documents spanning more than a year
+              or reaching past it alone draws neither; and kept while the next range loads, its hand-offs then not offered
+              (`rangeHandOffsAvailable`), since the line still counts the range before. */}
+          {answer && answer.state === 'loaded' && holdsDatedDocument(answer) && (
             <p className="chronology-summary">
               <span>{answer.summary}</span>{' '}
-              <Link to="/search" search={{ dateRangeEarliest: answer.from, dateRangeLatest: answer.to }}>
-                {words.searchRange}
-              </Link>{' '}
+              {loaded.isPlaceholderData ? (
+                <a role="link" aria-disabled="true">{words.searchRange}</a>
+              ) : (
+                <Link to="/search" search={{ dateRangeEarliest: answer.from, dateRangeLatest: answer.to }}>
+                  {words.searchRange}
+                </Link>
+              )}{' '}
               {/* From S29e, the app's Word Cloud for this range: the range's documents counted live. */}
-              <Link to="/cloud" search={{ scope: `daterange:${answer.from}..${answer.to}` }} title={words.wordCloudHelp}>
-                {words.wordCloud}
-              </Link>
+              {loaded.isPlaceholderData ? (
+                <a role="link" aria-disabled="true" title={words.wordCloudHelp}>{words.wordCloud}</a>
+              ) : (
+                <Link to="/cloud" search={{ scope: `daterange:${answer.from}..${answer.to}` }} title={words.wordCloudHelp}>
+                  {words.wordCloud}
+                </Link>
+              )}
             </p>
           )}
           {answer && answer.state === 'loaded' && (

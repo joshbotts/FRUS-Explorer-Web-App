@@ -31,12 +31,15 @@ import { SymbolIcon } from './SymbolIcon';
 /** The modes in the app's order, `CitationLookupMode.allCases`. */
 const modes: CitationLookupMode[] = ['paste', 'structured', 'batch'];
 
-/** The Parsed Fields' labels and prompts, in the app's order; Document no. and Page take numbers. */
+/**
+ * The Parsed Fields' labels and prompts, in the app's order. Page takes numbers; Document no. takes the number as the
+ * volume prints it, letters and all (`1190b`, `GT–6`), so its keyboard is the full one (FRUS-Explorer#1977, #2035).
+ */
 const fieldLabels: Record<keyof CitationFields, { label: string; placeholder: string; numeric?: true }> = {
   subseries: { label: copy.lookup.subseries, placeholder: copy.lookup.subseriesPlaceholder },
   volumeNumber: { label: copy.lookup.volume, placeholder: copy.lookup.volumePlaceholder },
   partNumber: { label: copy.lookup.part, placeholder: copy.lookup.partPlaceholder },
-  documentNumber: { label: copy.lookup.document, placeholder: copy.lookup.documentPlaceholder, numeric: true },
+  documentNumber: { label: copy.lookup.document, placeholder: copy.lookup.documentPlaceholder },
   pageNumber: { label: copy.lookup.page, placeholder: copy.lookup.pagePlaceholder, numeric: true },
 };
 
@@ -287,7 +290,8 @@ function MatchRow({ match }: { match: CitationLookupMatch }) {
   const badge = strategyBadges[match.matchStrategy];
   const action = matchAction(match);
   const entry = match.volumeManifestEntry;
-  const title = entry ? plainTitle(entry.title) : match.documentId;
+  // The volume by the title its citation names (L119, the entry's `displayTitle`), as the app's row writes it.
+  const title = entry ? plainTitle(match.displayTitle ?? entry.title) : match.documentId;
   const volumeId = entry?.volumeId ?? match.volumeId;
   return (
     <li className="match">

@@ -5,12 +5,13 @@
 // `resolvedInDegrees`, `resolvedOutDegrees`, `volumeLevelConnections`, `resolvedCitationEdges`), in the order the
 // view's `loadAll()` asks them; the stats are the kit's `CrossReferenceStats` and `PageRank` (FRUS-Explorer#1891), the
 // tables the kit's `AnalyticsChartTables`, the volume labels the kit's `VolumeLabels` and the method block the kit's
-// `AnalyticsProvenance`, all compiled from the submodule. What the view and its label files decide between them is
-// app code, mirrored here under its names and held to the app's source by `PersonAndCrossReferenceMirrorParityTests`:
-// the three limits, `effectiveYearRange`, a row's label (`CrossReferenceTargetLabel`), the matrix's column codes and
-// row labels (`matrixColumnCodes`, `HeatMatrixColumnAxis`, `HeatMatrixRowAxis`), the cells' words, the export's
-// statement with its caveats, and the words. Each answer is computed once for its index, years and scope and kept
-// (`ServedIndex.crossReferenceAnalytics`).
+// `AnalyticsProvenance`, built with the matrix's and the landmarks' caveats by the kit's `CrossReferenceAnalyticsExport`
+// as the view's exports build it since FRUS-Explorer#2181, all compiled from the submodule. What the view and its label
+// files decide between them is app code, mirrored here under its names and held to the app's source by
+// `PersonAndCrossReferenceMirrorParityTests`: the three limits, `effectiveYearRange`, a row's label
+// (`CrossReferenceTargetLabel`), the matrix's column codes and row labels (`matrixColumnCodes`, `HeatMatrixColumnAxis`,
+// `HeatMatrixRowAxis`), the cells' words, and the words. Each answer is computed once for its index, years and scope
+// and kept (`ServedIndex.crossReferenceAnalytics`).
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -190,7 +191,8 @@ enum CrossReferenceAnalyticsRoutes {
             let answer = try await answer(ask, served: served, resources: resources)
             let now = Date()
             withExtendedLifetime(served) {}
-            let (table, provenance) = try export(chart, ask: ask, answer: answer, indexedVolumeCount: served.indexedVolumeIds.count, date: now)
+            let (table, provenance) = try export(chart, ask: ask, answer: answer,
+                                                 indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds), date: now)
             let csv = table.provenancedCSV(provenance, for: CorpusAnalyticsRoutes.host(timeZone: timeZone))
             return AnalyticsFigures.csv(csv, name: CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: now))
         }
@@ -208,7 +210,8 @@ enum CrossReferenceAnalyticsRoutes {
             let answer = try await answer(ask, served: served, resources: resources)
             let now = Date()
             withExtendedLifetime(served) {}
-            let (_, provenance) = try export(chart, ask: ask, answer: answer, indexedVolumeCount: served.indexedVolumeIds.count, date: now)
+            let (_, provenance) = try export(chart, ask: ask, answer: answer,
+                                             indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds), date: now)
             return AnalyticsPlate(provenance, host: CorpusAnalyticsRoutes.host(timeZone: timeZone), date: now)
         }
     }
@@ -298,12 +301,12 @@ enum CrossReferenceAnalyticsRoutes {
     /// A chart's table and statement, as the view's `exportRankingCSV()`, `exportDistributionCSV()`, `exportMatrixCSV()`,
     /// `exportLandmarkCSV()` and the three figures' make them, refused where the view's control is disabled.
     static func export(_ chart: CrossReferenceAnalyticsChart, ask: CrossReferenceAnalyticsAsk, answer: CrossReferenceAnalyticsAnswer,
-                       indexedVolumeCount: Int, date: Date) throws -> (ChartInspectorData, AnalyticsProvenance) {
+                       indexedVolumes: AnalyticsProvenance.IndexedVolumes, date: Date) throws -> (ChartInspectorData, AnalyticsProvenance) {
         let statement = { (title: String, axisLabel: String, extra: [String]) in
             CrossReferenceAnalyticsView.crossRefProvenance(
                 figureTitle: title, axisLabel: axisLabel, extra: extra, excludedBrokenCount: answer.excludedBrokenCount,
                 scopeLabel: ask.scope.volumeIds == nil ? nil : answer.scope.label,
-                indexedVolumeCount: indexedVolumeCount, start: ask.start, end: ask.end, date: date)
+                indexedVolumes: indexedVolumes, start: ask.start, end: ask.end, date: date)
         }
         func nothing(_ what: String) -> APIProblem {
             APIProblem(.notFound, code: "NOTHING_TO_EXPORT", detail: "\(what) holds nothing to export.")
@@ -326,7 +329,7 @@ enum CrossReferenceAnalyticsRoutes {
             guard !answer.landmarks.rows.isEmpty else { throw nothing(answer.landmarks.heading) }
             return (PersonAnalyticsRoutes.inspectorData(answer.landmarks.table, id: "crossref.landmarks"),
                     statement(answer.landmarks.heading, appWords("crossRefAnalytics.export.axis.pageRank", "Ranked by PageRank influence score"),
-                              [appWords("crossRefAnalytics.export.caveat.pageRank", "Score: an offline PageRank over the resolved citation graph — a structural measure of how often a document is cited by other well-cited documents. It is a measure of editorial handling, not a claim of historical importance.")]))
+                              [CrossReferenceAnalyticsExport.pageRankCaveat]))
         }
     }
 }
@@ -359,41 +362,29 @@ struct CrossReferenceAnalyticsView {
     }
 
     /// The methods statement for a Cross-Reference Analytics export (`crossRefProvenance`), which always discloses the
-    /// unresolvable-reference exclusion.
+    /// unresolvable-reference exclusion: the kit's (`CrossReferenceAnalyticsExport.provenance`, row Copy-1b), stamped
+    /// with the export's date.
     static func crossRefProvenance(figureTitle: String, axisLabel: String, extra: [String], excludedBrokenCount: Int,
-                                   scopeLabel: String?, indexedVolumeCount: Int, start: Int, end: Int, date: Date) -> AnalyticsProvenance {
-        let excluded = CountCopy.phrase(
-            excludedBrokenCount,
-            one: appWords("crossRefAnalytics.export.caveat.excluded.one", "Unresolvable references: %@ cross-reference is excluded from this analysis — a reference in the printed volumes that points to a document, page, or volume not present in this corpus."),
-            many: appWords("crossRefAnalytics.export.caveat.excluded.many", "Unresolvable references: %@ cross-references are excluded from this analysis — references in the printed volumes that point to a document, page, or volume not present in this corpus."),
-            locale: SearchItem.locale)
-        let sameVolume = appWords("crossRefAnalytics.export.caveat.sameVolume", "Attribution: the document-level figures count same-volume references, including resolved page references, toward the document’s own volume. The volume heat matrix counts only citations between different volumes, so it leaves same-volume references out.")
-        return AnalyticsProvenance(
-            figureTitle: figureTitle,
-            axisLabel: axisLabel,
-            scopeLabel: scopeLabel,
-            indexedVolumeCount: indexedVolumeCount,
-            yearRange: start...end,
-            appliesDocumentDating: false,
-            valueMode: nil,
-            extraCaveats: [excluded, sameVolume] + extra,
-            exportDate: date
-        )
+                                   scopeLabel: String?, indexedVolumes: AnalyticsProvenance.IndexedVolumes, start: Int, end: Int,
+                                   date: Date) -> AnalyticsProvenance {
+        var provenance = CrossReferenceAnalyticsExport.provenance(
+            figureTitle: figureTitle, axisLabel: axisLabel, excludedCount: excludedBrokenCount, scopeLabel: scopeLabel,
+            indexedVolumes: indexedVolumes, yearRange: start...end, extra: extra, locale: SearchItem.locale)
+        provenance.exportDate = date
+        return provenance
     }
 
-    /// The caveats every heat-matrix export carries, CSV and figure alike.
+    /// The caveats every heat-matrix export carries, CSV and figure alike: the kit's
+    /// (`CrossReferenceAnalyticsExport.matrixCaveats(volumeLimit:)`, row Copy-1b).
     static var matrixCaveats: [String] {
-        [
-            String(format: appWords("crossRefAnalytics.export.caveat.matrixLimit %lld", "Selection: the matrix covers the %lld volumes with the most references in and out. The CSV lists only pairs with at least one reference between them. The figure draws the whole grid and leaves the rest of the cells blank."),
-                   Int64(Self.matrixVolumeLimit)),
-            appWords("crossRefAnalytics.export.caveat.matrixAxes", "Axes: rows cite columns. In the figure the column headings are abbreviated volume codes and the row labels are shortened descriptive labels; both volumes’ full titles appear in this CSV."),
-        ]
+        CrossReferenceAnalyticsExport.matrixCaveats(volumeLimit: Self.matrixVolumeLimit)
     }
 
-    /// The scope chip's name for the scope (`AnalyticsScopeBar.currentLabel`).
+    /// The scope chip's name for the scope (`AnalyticsScopeBar.currentLabel`), the scope with nothing narrowed named for
+    /// the volumes indexed, as the view's bar names it (`wholeScope: .indexed`, FRUS-Explorer#2187).
     var scopeLabel: String {
         ask.scope.volumeIds == nil
-            ? appWords("analytics.scope.wholeCorpus", "Whole corpus")
+            ? appWords("analytics.scope.indexed", "All indexed volumes")
             : (ask.scope.label ?? appWords("analytics.scope.custom", "Selected volumes"))
     }
 
@@ -664,7 +655,7 @@ enum HeatMatrixColumnAxis {
     /// A volume's column, from its manifest entry: its topic the joined `distilledVolumeLabel`'s topic half.
     static func column(volumeId: String, entry: VolumeManifestEntry?) -> Column {
         let subseries = entry?.subseries ?? ""
-        let title = entry?.title ?? volumeId
+        let title = entry?.displayTitle ?? volumeId
         let distilled = VolumeLabels.distilledVolumeLabel(volumeId: volumeId, subseries: subseries, title: title)
         let topic = distilled.contains(" · ") ? String(distilled.components(separatedBy: " · ").first ?? "") : ""
         return (id: volumeId, subseries: subseries, title: title, topic: topic)
@@ -677,6 +668,6 @@ enum HeatMatrixRowAxis {
     static func label(volumeId: String, entry: VolumeManifestEntry?) -> VolumeLabelParts {
         // No entry, no title: an empty title yields an empty topic, and the tag reads the id alone.
         VolumeLabels.distilledVolumeLabelParts(volumeId: volumeId, subseries: entry?.subseries ?? "",
-                                               title: entry?.title ?? "")
+                                               title: entry?.displayTitle ?? "")
     }
 }

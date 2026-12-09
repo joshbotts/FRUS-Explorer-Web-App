@@ -160,7 +160,7 @@ enum ArchivalCollectionRoutes {
             id: record.id, name: record.name, repository: record.repository, recordGroup: record.recordGroup,
             lotFileNorm: record.lotFileNorm, aliases: record.aliases,
             documentCount: stats.documentCount, volumeCount: stats.volumeCount,
-            volumes: record.volumeIds.map { ArchivalCollectionAnswer.Volume(volumeId: $0, title: resources.volume($0)?.title) },
+            volumes: record.volumeIds.map { ArchivalCollectionAnswer.Volume(volumeId: $0, title: resources.volume($0)?.displayTitle) },
             children: record.children.map {
                 ArchivalCollectionAnswer.Child(name: $0.name, decimalClass: $0.decimalClass, volumeCount: $0.volumeIds.count)
             },
@@ -209,7 +209,7 @@ enum ArchivalCollectionRoutes {
             let total = index.referenceCount(forCollectionId: record.id)
             if total > 0 {
                 answer.pointers = .init(total: total, volumes: index.volumeCounts(forCollectionId: record.id).map {
-                    .init(volumeId: $0.volumeId, title: resources.volume($0.volumeId)?.title, count: $0.count)
+                    .init(volumeId: $0.volumeId, title: resources.volume($0.volumeId)?.displayTitle, count: $0.count)
                 })
             }
         }

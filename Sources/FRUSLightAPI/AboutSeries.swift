@@ -317,7 +317,7 @@ enum AboutSeriesRoutes {
             try query.refuseUnknown(parameters(for: dashboard).union(["dashboard", "chart", "timeZone"]))
             let timeZone = try AnalyticsFigures.timeZone(query)
             let now = Date()
-            let (table, provenance) = try await export(dashboard, chart: chart, query: query, resources: resources)
+            let (table, provenance) = try await export(dashboard, chart: chart, query: query, timeZone: timeZone, resources: resources)
             let csv = table.provenancedCSV(provenance, for: CorpusAnalyticsRoutes.host(timeZone: timeZone))
             return AnalyticsFigures.csv(csv, name: CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: now))
         }
@@ -327,7 +327,7 @@ enum AboutSeriesRoutes {
             try query.refuseUnknown(parameters(for: dashboard).union(["dashboard", "chart", "timeZone"]))
             let timeZone = try AnalyticsFigures.timeZone(query)
             let now = Date()
-            let (_, provenance) = try await export(dashboard, chart: chart, query: query, resources: resources)
+            let (_, provenance) = try await export(dashboard, chart: chart, query: query, timeZone: timeZone, resources: resources)
             return AnalyticsPlate(provenance, host: CorpusAnalyticsRoutes.host(timeZone: timeZone), date: now)
         }
     }
@@ -507,15 +507,16 @@ enum AboutSeriesRoutes {
     // MARK: The export
 
     /// A chart's table and statement, as its card's export control makes them; refused for a chart with no rows.
-    static func export(_ dashboard: SeriesDashboard, chart: String, query: FormQuery,
+    static func export(_ dashboard: SeriesDashboard, chart: String, query: FormQuery, timeZone: TimeZone,
                        resources: ServerResources) async throws -> (ChartInspectorData, AnalyticsProvenance) {
         let ask = try ask(dashboard, query: query, resources: resources)
         let exported: (ChartInspectorData, AnalyticsProvenance)?
         switch dashboard {
         case .production:
-            exported = SeriesProductionView(ask: ask, data: try await production(ask.scope, resources: resources), resources: resources).export(chart)
+            exported = SeriesProductionView(ask: ask, data: try await production(ask.scope, resources: resources), resources: resources).export(chart, timeZone: timeZone)
         case .geography:
-            exported = SeriesGeographyView(ask: ask, data: try await geography(ask.scope, resources: resources), resources: resources).export(chart)
+            exported = SeriesGeographyView(ask: ask, data: try await geography(ask.scope, resources: resources), resources: resources)
+                .export(chart, timeZone: timeZone)
         case .sourcing:
             exported = SourceProvenanceView(ask: ask, data: try await provenance(ask.scope, resources: resources), resources: resources).export(chart)
         case .administrations:
@@ -613,7 +614,7 @@ struct SeriesProductionView {
     let data: SeriesProductionData
     let resources: ServerResources
 
-    /// The catalogue's entries, which the statement counts whatever the scope (`entries.count`).
+    /// The catalogue's entries, which the figures count.
     var entries: [VolumeManifestEntry] { resources.manifest }
     var domain: ClosedRange<Int> { effectiveDomain(userStart: ask.start, userEnd: ask.end, kind: .production) }
 
@@ -621,24 +622,27 @@ struct SeriesProductionView {
     static let perYearTitle = appWords("series.chart.peryear.title", "Volumes published per year")
     static let cumulativeTitle = appWords("series.chart.cumulative.title", "Cumulative volumes published")
 
-    func statement(_ title: String, _ axisLabel: String) -> AnalyticsProvenance {
+    /// The statement's corpus line names the catalogue and the live listing as the library last read it (row L118,
+    /// `seriesCatalog`), the day of the read in the reader's time zone.
+    func statement(_ title: String, _ axisLabel: String, timeZone: TimeZone) -> AnalyticsProvenance {
         SeriesAnalyticsExport.production(
             figureTitle: title, axisLabel: axisLabel,
             scopeLabel: ask.scope.label, yearRange: ask.start...ask.end,
-            volumeCount: entries.count)
+            catalog: resources.seriesCatalog, locale: SearchItem.locale, timeZone: timeZone)
     }
 
-    func export(_ chart: String) -> (ChartInspectorData, AnalyticsProvenance)? {
+    func export(_ chart: String, timeZone: TimeZone) -> (ChartInspectorData, AnalyticsProvenance)? {
         switch chart {
         case "lag":
             (ChartInspectorAdapters.lagTable(data.lagPoints(in: domain)),
-             statement(Self.lagTitle, appWords("series.export.axis.lag", "By print year, lag in years")))
+             statement(Self.lagTitle, appWords("series.export.axis.lag", "By print year, lag in years"), timeZone: timeZone))
         case "perYear":
             (ChartInspectorAdapters.perYearTable(data.volumesPerPrintYearByEra(in: domain)),
-             statement(Self.perYearTitle, appWords("series.export.axis.perYear", "By print year")))
+             statement(Self.perYearTitle, appWords("series.export.axis.perYear", "By print year"), timeZone: timeZone))
         case "cumulative":
             (ChartInspectorAdapters.cumulativeTable(data.cumulativeByPrintYear(in: domain)),
-             statement(Self.cumulativeTitle, appWords("series.export.axis.cumulative", "By print year, running total")))
+             statement(Self.cumulativeTitle, appWords("series.export.axis.cumulative", "By print year, running total"),
+                       timeZone: timeZone))
         default: nil
         }
     }
@@ -719,24 +723,28 @@ struct SeriesGeographyView {
     static let totalsTitle = appWords("series.geography.totals.title", "Overall regional emphasis")
     static let countriesTitle = appWords("series.geography.countries.title", "Most-covered countries")
 
-    func statement(_ title: String, _ axisLabel: String, years: Bool) -> AnalyticsProvenance {
+    /// The statement's corpus line, as production's (row L118, `seriesCatalog`).
+    func statement(_ title: String, _ axisLabel: String, years: Bool, timeZone: TimeZone) -> AnalyticsProvenance {
         SeriesAnalyticsExport.geography(
             figureTitle: title, axisLabel: axisLabel,
             scopeLabel: ask.scope.label, yearRange: years ? ask.start...ask.end : nil,
-            volumeCount: entries.count)
+            catalog: resources.seriesCatalog, locale: SearchItem.locale, timeZone: timeZone)
     }
 
-    func export(_ chart: String) -> (ChartInspectorData, AnalyticsProvenance)? {
+    func export(_ chart: String, timeZone: TimeZone) -> (ChartInspectorData, AnalyticsProvenance)? {
         switch chart {
         case "trend":
             (ChartInspectorAdapters.regionTrendTable(data.regionShareByDecade(in: domain)),
-             statement(Self.trendTitle, appWords("series.export.axis.regionTrend", "By coverage decade, share of volumes"), years: true))
+             statement(Self.trendTitle, appWords("series.export.axis.regionTrend", "By coverage decade, share of volumes"), years: true,
+                       timeZone: timeZone))
         case "totals":
             (ChartInspectorAdapters.regionTotalsTable(data.regionTotals),
-             statement(Self.totalsTitle, appWords("series.export.axis.regionTotals", "By region, across the whole span"), years: false))
+             statement(Self.totalsTitle, appWords("series.export.axis.regionTotals", "By region, across the whole span"), years: false,
+                       timeZone: timeZone))
         case "countries":
             (ChartInspectorAdapters.topCountriesTable(data.topCountries, displayName: { displayName(forSlug: $0) }),
-             statement(Self.countriesTitle, appWords("series.export.axis.topCountries", "By country, volumes tagged"), years: false))
+             statement(Self.countriesTitle, appWords("series.export.axis.topCountries", "By country, volumes tagged"), years: false,
+                       timeZone: timeZone))
         default: nil
         }
     }
@@ -813,10 +821,10 @@ struct SourceProvenanceView {
             axisLabel: axisLabel,
             scopeLabel: ask.scope.label,
             yearRange: yearRange,
-            volumeCount: data.volumesCovered,
+            counted: data.seriesCount,
             noteCount: data.totalSourceNotes,
             hiddenCategories: hiddenCategories.map(\.displayName),
-            generated: data.generated)
+            locale: SearchItem.locale)
     }
 
     func export(_ chart: String) -> (ChartInspectorData, AnalyticsProvenance)? {
@@ -1086,7 +1094,7 @@ struct AdministrationProfilesView {
     }
 
     func volumeTitle(for volumeId: String) -> String {
-        resources.volume(volumeId)?.title ?? volumeId
+        resources.volume(volumeId)?.displayTitle ?? volumeId
     }
 
     static let documentsTitle = appWords("series.admin.docs.title", "Documents per administration")
@@ -1096,8 +1104,8 @@ struct AdministrationProfilesView {
         SeriesAnalyticsExport.administration(
             figureTitle: title, axisLabel: axisLabel,
             scopeLabel: ask.scope.label, yearRange: yearStart...yearEnd,
-            volumeCount: data.volumesCovered,
-            includesEditorialNotes: includeEditorialNotes)
+            counted: data.seriesCount,
+            includesEditorialNotes: includeEditorialNotes, locale: SearchItem.locale)
     }
 
     func export(_ chart: String) -> (ChartInspectorData, AnalyticsProvenance)? {

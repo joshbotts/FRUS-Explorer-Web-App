@@ -74,7 +74,10 @@ enum ZoteroRoutes {
                 return try await CollectionExportRoutes.resolveDocuments(collection, smartRefs: refs, research: research, served: served,
                                                                          resources: resources, parses: parses)
             }
-            let items = documents.sorted { $0.sortOrder < $1.sortOrder }.compactMap(\.zoteroItem)
+            // The records the RIS file prints, under the options it is written with: each document's research notes go
+            // only where they print (`ZoteroCollectionExporter.records(for:options:)`, FRUS-Explorer#2029).
+            let items = ZoteroCollectionExporter.records(for: documents.map { .document($0) },
+                                                         options: CollectionExportFormat.zoteroJSON.exportOptions(for: collection))
             guard !items.isEmpty else {
                 throw APIProblem(.conflict, code: "NOTHING_TO_EXPORT", detail: "This collection has no documents to send.")
             }
@@ -123,6 +126,12 @@ enum ZoteroRoutes {
                                          userID: account.userID, username: account.username)
         } catch let error as ZoteroAPIError {
             throw problem(error)
+        } catch let stopped as ZoteroSendStopped {
+            // Since #1923 the kit's send throws this once Zotero may have taken part of it, with what stopped it and how
+            // far it got. It is said as its cause, as the send's error was before; finishing from its progress is S35b's.
+            if let cause = stopped.cause as? ZoteroAPIError { throw problem(cause) }
+            if stopped.cause is CancellationError { throw CancellationError() }
+            throw problem(.network(""))
         } catch is CancellationError {
             // The kit's send throws it between its batches and from its back-off's wait; a call cancelled in flight is
             // its `network` error. A client's going cancels nothing here: only `whileClientConnected` watches for it.
@@ -142,6 +151,8 @@ enum ZoteroRoutes {
         case .invalidKey: return APIProblem(.conflict, code: "ZOTERO_KEY_REJECTED", detail: detail)
         case .insufficientPermissions: return APIProblem(.conflict, code: "ZOTERO_KEY_CANNOT_WRITE", detail: detail)
         case .rateLimited: return APIProblem(.serviceUnavailable, code: "ZOTERO_RATE_LIMITED", detail: detail)
+        // A 503 with a `Retry-After`, Zotero's maintenance (#2044), which the kit retries as a 429.
+        case .unavailable: return APIProblem(.serviceUnavailable, code: "ZOTERO_UNAVAILABLE", detail: detail)
         case .network: return APIProblem(.badGateway, code: "ZOTERO_UNREACHABLE", detail: detail)
         case .http, .decoding: return APIProblem(.badGateway, code: "ZOTERO_UNEXPECTED_ANSWER", detail: detail)
         }

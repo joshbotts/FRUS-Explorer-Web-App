@@ -25,7 +25,7 @@ export interface CloudContext {
   lenses: CloudLens[];
   /** "Size words by": Frequency and Distinctive. */
   measures: { id: string; label: string }[];
-  /** "Entire Corpus". */
+  /** The corpus's item, "All Indexed Volumes" (FRUS-Explorer#2187). */
   corpus: string;
   subseries: { id: string; volumes: { id: string; title: string }[] }[];
   /** By Subject's categories that narrow, each with its sub-categories, each a scope. */

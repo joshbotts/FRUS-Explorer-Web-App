@@ -103,7 +103,9 @@ function useMapScopes(reading: SemanticMapReadingContext | undefined): ScopeGrou
     const series = new Set(context.data?.seriesVolumeIds ?? []);
     const resolved = scopes.data?.items.map((scope) => ({ ...scope, indexedVolumeIds: scope.volumeIds.filter((id) => series.has(id)) }));
     const asContext = { subseries: context.data?.subseries ?? [], topics: context.data?.topics ?? [] } as AnalyticsContext;
-    const groups = scopeGroups(asContext, resolved);
+    // The map's scope with nothing narrowed is the series, "Whole corpus", as the app's bar names it here
+    // (`wholeScope: .series`, FRUS-Explorer#2187).
+    const groups = scopeGroups(asContext, resolved, 'series');
     const administrations = reading?.administrations ?? [];
     if (administrations.length > 0) {
       groups.push({
@@ -740,7 +742,7 @@ export function SemanticAnalyticsScreen() {
             </div>
             <div className="semantic-regions">
               <p className="semantic-regions-summary">
-                {words.summary(answer.regions.length, answer.documentCount - answer.unclusteredCount, answer.unclusteredCount)}
+                {words.summary(answer.regions.length, answer.documentCount - answer.unclusteredCount, answer.unclusteredCount, sliced?.poles)}
               </p>
               <DataTable
                 table={{

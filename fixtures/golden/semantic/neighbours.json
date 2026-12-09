@@ -6954,8 +6954,8 @@
   "generation" : "89481b1869da1880c599a6923df9a90bef19fc402c3db5a370ead2809b7e6101",
   "neighbourCount" : 10,
   "provenance" : {
-    "appBuild" : 1861,
-    "indexVersion" : 75,
+    "appBuild" : 1864,
+    "indexVersion" : 78,
     "inputs" : {
       "fixtures/semantic/SHA256SUMS" : "8f434a50e2c1af8a7fe0a4498034cfdd707a4c5a8c63645d698fef5d6d90fc82",
       "fixtures/semantic/frus1894Nicaragua.vec" : "9dfed106beaf2d0f618781f39d355a6b950397c3e8fcf71435978a0da9740192",
@@ -6969,9 +6969,9 @@
       "sqlite" : "3.54.0",
       "timeZone" : "America/New_York"
     },
-    "sourceDigest" : "e3d96d5fd38989d4569e27656b876608bbdf0de0ae4f6e9d293fc2037cf60100",
+    "sourceDigest" : "9d2d5a97d4f10c190336f4b3324a414271ab462123169fe812f06436aedf0b84",
     "tool" : "tools/mac-golden neighbours",
-    "upstreamCommit" : "efd73ecb0ced989eb9531576a6bc1c1f4e97560b"
+    "upstreamCommit" : "8795fd3cb9149e18e919db52cc4ebc7961b229ea"
   },
   "rerankPool" : 800
 }

@@ -210,6 +210,14 @@ import Testing
             #expect(list.items.map(\.id) == [corpus.id, imported.id.uuidString], "the most recently captured first")
             #expect(list.items[1].truncationLine == "Saved 2 of 9,000 matches" && list.items[1].truncationWarns)
             #expect(list.items[1].coverage?.indexedCount == 1 && list.items[1].coverage?.missingVolumeIds == ["frus1969-76v01"])
+            // One made from others, which says what it was made from (L94), as the app's list does.
+            let combined = WorkingCorpusExport(
+                id: UUID(), name: "Both", documentKeys: ["frus1961-63v06/d1"], capturedAt: UserDataFixture.now.addingTimeInterval(-172_800),
+                sourceDescription: "Combined from 2 working corpora, each document once: Talks, Treaties", wasTruncatedAtCapture: true)
+            try fixture.store.addSearchSet(.workingCorpora, MacImport.corpus(combined).values, for: "owner")
+            let derived = try await UserHalfSearchTests.answer(WorkingCorpusList.self, owner, "/api/v1/me/working-corpora").items[2]
+            #expect(derived.id == combined.id.uuidString && derived.truncationWarns)
+            #expect(derived.truncationLine == "Made from a truncated capture of a set of results that was too large to hold")
 
             let detail = try await UserHalfSearchTests.answer(WorkingCorpusDetail.self, owner, "/api/v1/me/working-corpora/\(imported.id)")
             #expect(detail.sections.map(\.volumeId) == ["frus1894Nicaragua", "frus1969-76v01"])

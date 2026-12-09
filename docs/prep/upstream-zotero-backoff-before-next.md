@@ -15,3 +15,7 @@ What changed in the kit:
 3. **Tests:** S22e's Zotero stand-in answers a `Backoff`. The send returns at once, and the next send waits.
    - The kit reads a fractional `Backoff` (`0.5` waits half a second), which keeps a test of real waits short.
 4. **Records:** a DEVLOG follow-up entry above Session 22e's.
+
+## Taken
+
+By S32a's pin move, at index version 78 (the log's entry, Session 32a, which stands for any follow-up entry the steps name), steps 1 and 4: nothing in the server changes, as step 2 found. Step 3's test is not written: S22e's stand-in answers no `Backoff`, and PLAN's S35b, which runs the send as a job, is where its stand-in grows one.

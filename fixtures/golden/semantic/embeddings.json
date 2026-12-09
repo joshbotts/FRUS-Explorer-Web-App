@@ -2,8 +2,8 @@
   "format" : 1,
   "ggufSHA256" : "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135",
   "provenance" : {
-    "appBuild" : 1861,
-    "indexVersion" : 75,
+    "appBuild" : 1864,
+    "indexVersion" : 78,
     "inputs" : {
       "model.sha256" : "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135",
       "queries.sha256" : "5f4a941ba235f2b02c03151d60c79b96c6b60cbd1d43fa40841377c5f095c6db",
@@ -16,9 +16,9 @@
       "sqlite" : "3.54.0",
       "timeZone" : "America/New_York"
     },
-    "sourceDigest" : "e3d96d5fd38989d4569e27656b876608bbdf0de0ae4f6e9d293fc2037cf60100",
+    "sourceDigest" : "9d2d5a97d4f10c190336f4b3324a414271ab462123169fe812f06436aedf0b84",
     "tool" : "tools/mac-golden embed",
-    "upstreamCommit" : "efd73ecb0ced989eb9531576a6bc1c1f4e97560b"
+    "upstreamCommit" : "8795fd3cb9149e18e919db52cc4ebc7961b229ea"
   },
   "queries" : [
     {

@@ -10,38 +10,23 @@
 // generator's record for the note the API returned, with each of those in place of the generator's own reading;
 // the rest of the record is the generator's classification of that note (its strategy, the live route it
 // records, why a lot missed the bundle, the volume-sources diagnostic), and the outcome is its precedence over
-// the record's resolutions. The two records must be equal, field for field, under two rules of the export's
-// own, each named where it is applied:
-// - a lot the bundle resolves is recorded as matched by the bundled lot-file index (`matchType` "lot", which
-//   the generator's `BundledLotResolver` writes for every one), where the kit's resolution keeps the bundle
-//   entry's own record of how NARA's harvest matched it: the API's must be that entry's, and every other field
-//   of the series is compared;
-// - the year: the API's is the one both of the app's views read, the dateline's
-//   (`CentralFilesClassifier.documentYear(fromDateline:)`, the reader's `extractYear(from:)`), where the export
-//   reads `frus:doc-dateTime-min`. Over the fixtures they differ only where a dateline is there and gives no year
-//   ("Moscow, undated"), for which the API gives none: such a record takes the export's year when that year
-//   resolves nothing, outside the Numerical File's 1906–1910, and the check counts it, which a caller may pin
-//   (`--undated`). A document with no dateline gets no year this way.
+// the record's resolutions. The two records must be equal, field for field, under one rule of the export's own:
+// a lot the bundle resolves is recorded as matched by the bundled lot-file index (`matchType` "lot", which the
+// generator's `BundledLotResolver` writes for every one), where the kit's resolution keeps the bundle entry's own
+// record of how NARA's harvest matched it: the API's must be that entry's, and every other field of the series is
+// compared.
 //
-// The API's year is held first to the kit's own reading of the dateline the API returns (`KitViewsYear`), the year
-// both of the app's views read: any other year is the server's difference, before any rule below applies.
+// The year comes first. Since FRUS-Explorer#2025 (for #1976) both of the app's views and the export read one year,
+// the kit's `SourceExplorerDocumentContext.year(dateline:indexDateISO:volumeId:datelineApparentTypo:)`: the
+// dateline's, else the document's own date's, and the date's where the dateline misprints its year (#2071). The
+// export reads it from its parse of the volume (`DocumentYearExtractor`), and the server from its index of the same
+// file, so the API's year is held to the export's: any other is the server's difference.
 //
-// The full corpus's run settled the rest (PLAN's S25b): across the corpus the two years also differ where a
-// dateline gives a year and the document has no attribute, where it has no dateline, or where the attribute's
-// instant at −05:00 falls in another year (FRUS-Explorer#1326). Wherever the years differ and the first rule
-// does not make the records equal, the API's record is held to the generator's record for the year both of the
-// app's views read, the API's: the server shows what the app shows. Each such record is counted by how the
-// years differ (`YearDisagreement`), and one whose note the export's own year would resolve otherwise than the
-// views' year does is listed, a question of the app's (its export reads another year than its views), never a
-// difference of the server's.
-//
-// The full corpus's run also found a third rule of the export's own (S25b): a 1906–1910 file number in the Decimal
-// File's form ("File No. 723.2515/110.") names no Numerical File case to the kit, both of the app's views' reading
-// since FRUS-Explorer#722 (for #354), which shows the coverage gap, where the export generator's own core, which
-// took no such rule, reads the digits before the point as a case and records that case's rolls. Such a record is
-// held to the generator's with the kit's reading of the file number, asked of the kit itself (`KitNumericalFile`):
-// no rolls, the gap, and the outcome by the generator's precedence; it is counted and listed, a question of the
-// app's (its export lags its views, FRUS-Explorer#1974), never a difference of the server's.
+// Until then the two read different years, and the full corpus's run (PLAN's S25b) held such records by three rules
+// of the export's own: the export's year for a dateline that gives none, the views' year wherever the two differed,
+// and the kit's reading of a 1906–1910 file number in the Decimal File's form, which the export's core read as a
+// Numerical File case (#1974). #2025 gave the export the kit's year and the kit's reading of a file number, so S32a's
+// pin move took the three out: a record any of them held is now a difference.
 //
 // The generator's cores declare eight public names FRUSCoreKit declares too, CentralFilesIndex,
 // CollectionAuthorityIndex, CountryRoll, LotFileEntry, NumericalFileIndex, NumericalFileRoll,
@@ -73,12 +58,15 @@ public enum SourceExplorerCheck {
     }
 
     /// Every document's source note in `volumes`, read from their TEI in `directory` as the generator's run reads
-    /// them, in each volume's order.
-    public static func notes(teiDirectory directory: URL, volumes: [String]) throws -> [Note] {
+    /// them, in each volume's order: each document's year from the kit's parse of its volume, as Source Explorer
+    /// reads it, since FRUS-Explorer#2025.
+    public static func notes(teiDirectory directory: URL, volumes: [String]) async throws -> [Note] {
         var notes: [Note] = []
         for volumeId in volumes {
-            let data = try Data(contentsOf: directory.appendingPathComponent("\(volumeId).xml"))
-            let years = DocumentYearExtractor.extract(fromXML: data)
+            let file = directory.appendingPathComponent("\(volumeId).xml")
+            let data = try Data(contentsOf: file)
+            let years = try await DocumentYearExtractor.extract(fromXML: data, named: file.lastPathComponent,
+                                                                volumeId: volumeId)
             for note in DocumentNoteExtractor.extract(fromXML: data) {
                 notes.append(Note(volumeId: volumeId, documentId: note.documentId, note: note.note,
                                   year: note.documentId.isEmpty ? nil : years[note.documentId]))
@@ -148,10 +136,6 @@ public enum SourceExplorerCheck {
         let centralFiles: CentralFilesIndexGeneratorCore.CentralFilesIndex
         let volumeSources: VolumeSourcesIndexGeneratorCore.VolumeSourcesIndex
         let authority: AuthorityLookup
-        /// The kit's Numerical File, for the third rule: what both of the app's views read from a file number.
-        let kit: KitNumericalFile
-        /// The kit's reading of a dateline's year, which the API's year is held to first.
-        let viewsYear = KitViewsYear()
 
         public init(resources: URL) throws {
             let central = resources.appendingPathComponent("central-files-index.json")
@@ -162,7 +146,6 @@ public enum SourceExplorerCheck {
                 VolumeSourcesIndexGeneratorCore.VolumeSourcesIndex.self,
                 from: Data(contentsOf: resources.appendingPathComponent("volume-sources-index.json")))
             authority = try AuthorityLookup(indexURL: resources.appendingPathComponent("collection-authority.json"))
-            kit = try KitNumericalFile(resources: resources)
         }
 
         /// The generator's record for a note and year.
@@ -172,37 +155,10 @@ public enum SourceExplorerCheck {
                 lotResolver: lotResolver, centralFiles: centralFiles, volumeSources: volumeSources, authority: authority)
         }
 
-        /// The generator's record with the kit's reading of a Decimal File-form file number (the third rule): where the
-        /// export's core found a case's rolls for a file number the kit reads no case from, no rolls, the coverage gap
-        /// the kit shows, and the outcome by the generator's precedence; and whether that changed the record.
-        func readByTheKit(_ record: SourceExplorerExportRecord) -> (record: SourceExplorerExportRecord, changed: Bool) {
-            let resolution = record.resolution
-            guard let rolls = resolution.numericalFileRolls, record.parsed.kind == "centralFiles",
-                  let file = record.parsed.fields["fileIdentifier"],
-                  kit.refusesDecimalForm(file, whereTheCaseFinds: rolls.map(\.naId)) else { return (record, false) }
-            let read = ResolutionResults(
-                liveLookupRoute: resolution.liveLookupRoute, lotBundle: resolution.lotBundle, lotBundleMiss: resolution.lotBundleMiss,
-                numericalFileRolls: nil, numericalFileCoverageGap: true, volumeSources: resolution.volumeSources,
-                volumeSourcesKey: resolution.volumeSourcesKey, collectionAuthority: resolution.collectionAuthority)
-            return (SourceExplorerExportRecord(id: record.id, rawNote: record.rawNote, documentYear: record.documentYear,
-                                               parsed: record.parsed, strategy: record.strategy, derived: record.derived,
-                                               resolution: read, offlineOutcome: Self.outcome(read).rawValue), true)
-        }
-
-        /// The generator's record for the note the API answered with, each resolution the API made in place of the
-        /// generator's own, and the outcome by the generator's precedence over them; and whether the year was the
-        /// export's, for a dateline that gives none (the file's second rule). `exportYear` is the generator's year for
-        /// the document, from its TEI.
-        public func record(from answer: Answer, exportYear: Int?) -> (record: SourceExplorerExportRecord, undated: Bool) {
-            // The year rule: the export's year, only where a dateline is there and gives none, and the year resolves
-            // nothing.
-            var year = answer.year
-            var undated = false
-            if year == nil, let exportYear, !(1906...1910).contains(exportYear), let dateline = answer.dateline,
-               !dateline.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !Self.namesYear(dateline) {
-                year = exportYear
-                undated = true
-            }
+        /// The generator's record for the note the API answered with, at the API's year, each resolution the API made
+        /// in place of the generator's own, and the outcome by the generator's precedence over them.
+        public func record(from answer: Answer) -> SourceExplorerExportRecord {
+            let year = answer.year
             let base = record(volumeId: answer.volumeId, documentId: answer.documentId, note: answer.rawSourceNote,
                               year: year)
             // The bundle's entry for the lot the note cites, as the generator's cores read it.
@@ -234,7 +190,7 @@ public enum SourceExplorerCheck {
                 numericalFileRolls: rolls, numericalFileCoverageGap: answer.offline.numericalFileCoverageGap,
                 volumeSources: base.resolution.volumeSources, volumeSourcesKey: base.resolution.volumeSourcesKey,
                 collectionAuthority: authority)
-            let record = SourceExplorerExportRecord(
+            return SourceExplorerExportRecord(
                 id: "\(answer.volumeId)/\(answer.documentId)", rawNote: answer.rawSourceNote, documentYear: year,
                 parsed: ParsedNoteDescription(kind: answer.parsed.kind, fields: answer.parsed.fields),
                 strategy: base.strategy,
@@ -243,13 +199,6 @@ public enum SourceExplorerCheck {
                                      lotFileNorm: answer.keys.lotFileNorm, decimalClass: answer.keys.decimalClass,
                                      classificationMarking: answer.keys.noteMarking),
                 resolution: resolution, offlineOutcome: Self.outcome(resolution).rawValue)
-            return (record, undated)
-        }
-
-        /// Whether a dateline names a year, by the pattern the app's rule falls back to, so that the year rule
-        /// applies only to a dateline that gives none.
-        static func namesYear(_ dateline: String) -> Bool {
-            dateline.range(of: #"\b(1[89][0-9]{2}|20[0-2][0-9])\b"#, options: .regularExpression) != nil
         }
 
         /// The record's outcome, the generator's precedence (`exportRecord`'s, which it keeps private): the strongest
@@ -263,11 +212,10 @@ public enum SourceExplorerCheck {
             return .noResolution
         }
 
-        /// What one note's answer gives against the generator's record: the export's own record, or the
-        /// generator's for the views' year where the two years differ, or a difference.
-        func compare(note: Note, response: Swift.Result<(status: Int, body: Data), any Error>) async -> Finding {
+        /// What one note's answer gives against the generator's record: the export's own record, or a difference.
+        func compare(note: Note, response: Swift.Result<(status: Int, body: Data), any Error>) -> Finding {
             let key = "\(note.volumeId)/\(note.documentId)"
-            let (expected, decimalForm) = readByTheKit(record(volumeId: note.volumeId, documentId: note.documentId, note: note.note, year: note.year))
+            let expected = record(volumeId: note.volumeId, documentId: note.documentId, note: note.note, year: note.year)
             let answer: Answer
             switch response {
             case .failure(let error):
@@ -280,77 +228,24 @@ public enum SourceExplorerCheck {
                     return .differs("\(key): \(error)")
                 }
             }
-            // The views' year is the API's own word, so it is held first to the kit's own reading of the dateline the
-            // API returned (`KitViewsYear`): any other year is the server's difference, whatever the export reads.
-            let kitYear = await viewsYear.year(dateline: answer.dateline)
-            guard kitYear == answer.year else {
+            // The year is the one rule's, which the export reads from its parse of the file the server indexed
+            // (FRUS-Explorer#2025): any other is the server's difference, whatever the records hold.
+            guard answer.year == note.year else {
                 let dateline = answer.dateline.map { "\"\($0)\"" } ?? "none"
                 return .differs("\(key): the API gives the year \(answer.year.map(String.init) ?? "none") for the dateline \(dateline), "
-                                + "where the views' rule, the kit's, reads \(kitYear.map(String.init) ?? "none")")
+                                + "where the export reads \(note.year.map(String.init) ?? "none"), the one rule's over the same file")
             }
-            let (actual, undated) = record(from: answer, exportYear: note.year)
-            if actual == expected { return .identical(actual, undated: undated, decimalForm: decimalForm) }
-            guard answer.year != note.year else { return .differs("\(key): " + SourceExplorerCheck.difference(actual, expected)) }
-            // The years differ: the API's record for the views' year, against the generator's for it.
-            let (atViewsYear, _) = record(from: answer, exportYear: nil)
-            let (generated, generatedDecimalForm) = readByTheKit(record(volumeId: note.volumeId, documentId: note.documentId, note: note.note, year: answer.year))
-            guard atViewsYear == generated else { return .differs("\(key): " + SourceExplorerCheck.difference(atViewsYear, generated)) }
-            let kind: YearDisagreement.Kind
-            switch (answer.year, note.year) {
-            case (nil, _):
-                let dateline = answer.dateline?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                kind = dateline.isEmpty ? .noDateline : .datelineGivesNoYear
-            case (_, nil): kind = .noExportYear
-            default: kind = .anotherYear
-            }
-            // What the export's own year resolves otherwise than the views' year, the year itself apart.
-            let otherwise = SourceExplorerCheck.differingFields(expected, generated.withYear(note.year)).map(\.name)
-            return .identicalAtViewsYear(atViewsYear, YearDisagreement(key: key, kind: kind, viewsYear: answer.year,
-                                                                       exportYear: note.year, resolvesOtherwise: otherwise),
-                                         decimalForm: decimalForm || generatedDecimalForm)
+            let actual = record(from: answer)
+            return actual == expected ? .identical(actual) : .differs("\(key): " + SourceExplorerCheck.difference(actual, expected))
         }
     }
 
     /// What one note's comparison found.
     public enum Finding: Sendable, Equatable {
-        /// The generator's own record, with whether the first year rule dated it and the third rule read its file number.
-        case identical(SourceExplorerExportRecord, undated: Bool, decimalForm: Bool)
-        /// The generator's record for the views' year, where the export reads another, with whether the third rule read
-        /// its file number.
-        case identicalAtViewsYear(SourceExplorerExportRecord, YearDisagreement, decimalForm: Bool)
+        /// The generator's own record.
+        case identical(SourceExplorerExportRecord)
         /// What differs, or why the answer could not be read.
         case differs(String)
-    }
-
-    /// A record whose year the API, as both of the app's views, reads otherwise than the export, held to the
-    /// generator's record for the views' year.
-    public struct YearDisagreement: Codable, Sendable, Equatable {
-        public enum Kind: String, Codable, Sendable, CaseIterable {
-            /// The document has a dateline that names no year ("undated"), and an attribute.
-            case datelineGivesNoYear
-            /// The document has no dateline, and an attribute.
-            case noDateline
-            /// The dateline names a year, and the document has no attribute.
-            case noExportYear
-            /// The dateline's year and the attribute's differ.
-            case anotherYear
-        }
-
-        public let key: String
-        public let kind: Kind
-        public let viewsYear: Int?
-        public let exportYear: Int?
-        /// The fields of the export's own record that its year makes other than the views' year makes them, the
-        /// year apart: empty where the year resolves nothing.
-        public let resolvesOtherwise: [String]
-
-        public init(key: String, kind: Kind, viewsYear: Int?, exportYear: Int?, resolvesOtherwise: [String]) {
-            self.key = key
-            self.kind = kind
-            self.viewsYear = viewsYear
-            self.exportYear = exportYear
-            self.resolvesOtherwise = resolvesOtherwise
-        }
     }
 
     /// What the check found.
@@ -360,14 +255,6 @@ public enum SourceExplorerCheck {
         public var withoutId = 0
         /// The notes whose records are the export's own.
         public var identical = 0
-        /// Of those, the documents whose datelines give no year, which the export dates from their TEI, by key.
-        public var undatedByDateline: [String] = []
-        /// The notes whose records are the generator's for the year both of the app's views read, where the
-        /// export reads another, each with how the years differ and what the export's year resolves otherwise.
-        public var yearDisagreements: [YearDisagreement] = []
-        /// The notes held with the kit's reading of a Decimal File-form file number, where the export's core reads a
-        /// Numerical File case from it (the third rule), by key: the app's question, its export lagging its views.
-        public var decimalFormFiles: [String] = []
         /// Each note whose records differ, or whose answer the API refused, with what differs.
         public var differences: [String] = []
         /// The records by strategy and by outcome, for the summary line.
@@ -376,26 +263,13 @@ public enum SourceExplorerCheck {
 
         public init() {}
 
-        public var passes: Bool {
-            let held = identical + yearDisagreements.count
-            return differences.isEmpty && held == notes - withoutId && held > 0
-        }
-
-        /// The year disagreements whose note the export's own year resolves otherwise: the app's question.
-        public var exportYearQuestions: [YearDisagreement] { yearDisagreements.filter { !$0.resolvesOtherwise.isEmpty } }
+        public var passes: Bool { differences.isEmpty && identical == notes - withoutId && identical > 0 }
 
         /// Takes one note's finding.
         mutating func take(_ finding: Finding) {
             switch finding {
-            case .identical(let record, let undated, let decimalForm):
+            case .identical(let record):
                 identical += 1
-                if undated { undatedByDateline.append(record.id) }
-                if decimalForm { decimalFormFiles.append(record.id) }
-                byStrategy[record.strategy, default: 0] += 1
-                byOutcome[record.offlineOutcome, default: 0] += 1
-            case .identicalAtViewsYear(let record, let disagreement, let decimalForm):
-                yearDisagreements.append(disagreement)
-                if decimalForm { decimalFormFiles.append(record.id) }
                 byStrategy[record.strategy, default: 0] += 1
                 byOutcome[record.offlineOutcome, default: 0] += 1
             case .differs(let difference):
@@ -408,20 +282,11 @@ public enum SourceExplorerCheck {
             let strategies = byStrategy.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
             let outcomes = byOutcome.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
             if passes {
-                var kinds: [String: Int] = [:]
-                for disagreement in yearDisagreements { kinds[disagreement.kind.rawValue, default: 0] += 1 }
-                let years = yearDisagreements.isEmpty ? "" :
-                    "; \(yearDisagreements.count) of them for the year both of the app's views read, where the export reads another ("
-                    + kinds.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
-                    + "), \(exportYearQuestions.count) of which the export's own year resolves otherwise, a question of the app's"
-                return "check 8 passes: \(identical + yearDisagreements.count) source notes of \(volumes) volumes, every record the export generator's; "
+                return "check 8 passes: \(identical) source notes of \(volumes) volumes, every record the export generator's; "
                     + "strategies: \(strategies); outcomes: \(outcomes)"
-                    + (undatedByDateline.isEmpty ? "" : "; \(undatedByDateline.count) of them dated by the export from frus:doc-dateTime-min, their datelines giving no year")
-                    + years
-                    + (decimalFormFiles.isEmpty ? "" : "; \(decimalFormFiles.count) of them with the kit's reading of a 1906–1910 file number in the Decimal File's form, which names no Numerical File case to the app's views, where the export's core reads one, a question of the app's")
                     + (withoutId > 0 ? "; \(withoutId) notes of documents with no id, which no address names" : "")
             }
-            return "check 8 fails: \(identical + yearDisagreements.count) of \(notes - withoutId) source notes held, \(differences.count) differ"
+            return "check 8 fails: \(identical) of \(notes - withoutId) source notes held, \(differences.count) differ"
         }
     }
 
@@ -447,7 +312,7 @@ public enum SourceExplorerCheck {
             } catch {
                 response = .failure(error)
             }
-            result.take(await comparator.compare(note: note, response: response))
+            result.take(comparator.compare(note: note, response: response))
         }
         return result
     }
@@ -468,7 +333,7 @@ public enum SourceExplorerCheck {
             let notes = Array(addressed[start..<min(start + batch, addressed.count)])
             let responses = await answers(paths: notes.map { path($0) }, width: width, get: get)
             for (note, response) in zip(notes, responses) {
-                result.take(await comparator.compare(note: note, response: response))
+                result.take(comparator.compare(note: note, response: response))
             }
             start += notes.count
             progress(start, result)
@@ -567,13 +432,5 @@ public enum SourceExplorerCheck {
     /// A path segment, its reserved characters escaped.
     static func segment(_ value: String) -> String {
         value.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? value
-    }
-}
-
-extension SourceExplorerExportRecord {
-    /// The record with another year, every other field as it is: for asking what a year changes.
-    func withYear(_ year: Int?) -> SourceExplorerExportRecord {
-        SourceExplorerExportRecord(id: id, rawNote: rawNote, documentYear: year, parsed: parsed, strategy: strategy,
-                                   derived: derived, resolution: resolution, offlineOutcome: offlineOutcome)
     }
 }

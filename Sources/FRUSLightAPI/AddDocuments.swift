@@ -172,7 +172,7 @@ enum AddDocumentsRoutes {
                 }
                 if let volumeId = line.volumeId, let documentId = line.documentId {
                     line.header = resolution.facts["\(volumeId)/\(documentId)"]?.header
-                    line.volumeTitle = resources.volume(volumeId)?.title
+                    line.volumeTitle = resources.volume(volumeId)?.displayTitle
                 }
                 return line
             })
@@ -204,7 +204,7 @@ enum AddDocumentsRoutes {
                 let volume = resources.volume(ref.volumeId)
                 return AddDocumentsTag.Document(volumeId: ref.volumeId, documentId: ref.documentId,
                                                 header: facts["\(ref.volumeId)/\(ref.documentId)"]?.header,
-                                                volumeTitle: volume?.title, catalogued: volume != nil)
+                                                volumeTitle: volume?.displayTitle, catalogued: volume != nil)
             })
         }
     }

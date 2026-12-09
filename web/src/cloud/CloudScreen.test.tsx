@@ -33,7 +33,7 @@ const context: CloudContext = {
     { id: 'frequency', label: 'Frequency' },
     { id: 'keyness', label: 'Distinctive' },
   ],
-  corpus: 'Entire Corpus',
+  corpus: 'All Indexed Volumes',
   subseries: [
     { id: '1961-63', volumes: [{ id: 'frus1961-63v06', title: 'Foreign Relations, 1961–1963,\n      Volume VI' }] },
     { id: '1969-76', volumes: [{ id: 'frus1969-76ve09p1', title: 'Documents on North Africa' }] },
@@ -62,7 +62,7 @@ function cloud(url: URL): CloudAnswer {
   return {
     scope: {
       signature: scope,
-      title: scope === 'corpus' ? 'Entire Corpus' : scope === 'vol:frus1961-63v06' || scope.startsWith('doc:') ? 'Foreign Relations, 1961–1963, Volume VI' : scope.slice(4),
+      title: scope === 'corpus' ? 'All Indexed Volumes' : scope === 'vol:frus1961-63v06' || scope.startsWith('doc:') ? 'Foreign Relations, 1961–1963, Volume VI' : scope.slice(4),
     },
     lens,
     chip: lens.shortLabel,
@@ -124,7 +124,7 @@ describe('the Word Cloud', () => {
     const lensBar = await screen.findByRole('group', { name: 'Show' });
     expect(within(lensBar).getAllByRole('radio').map((radio) => (radio as HTMLInputElement).labels?.[0]?.textContent)).toEqual(lenses.map((each) => each.label));
     expect((within(lensBar).getByRole('radio', { name: 'All terms' }) as HTMLInputElement).checked).toBe(true);
-    expect(await screen.findByRole('heading', { level: 2, name: 'Entire Corpus' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 2, name: 'All Indexed Volumes' })).toBeTruthy();
     expect(screen.getByText('5 terms')).toBeTruthy();
     expect(screen.getByText('All terms', { selector: '.cloud-chip' })).toBeTruthy();
     expect(screen.getByText('Your settings took 45 words out of this list of 50.')).toBeTruthy();

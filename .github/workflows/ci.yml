@@ -163,14 +163,17 @@ jobs:
         run: swift build --build-tests --scratch-path .build/linux
 
       # Every test at the pin must run, and a skip fails the job. SPEC's check 1 allows a Linux-only
-      # skip only if it is named, and there is one, allowed here by its suite and function:
-      # FTS5StoreTests' backup-exclusion test, which upstream disables where Darwin is missing, with a
-      # reason that begins "Linux: ". Swift Testing's skips are counted in the results it writes to a
-      # file of its own (--xunit-output), where each is a <skipped> element under its test's suite and
-      # function, a disabled suite's once for each of its tests. The log can lose lines: on 13 October
-      # a run on main lost about 240, the named skip's among them, while every test passed. So the
-      # named skip must be the file's only one: any other fails the job, and so does this test skipped
-      # for another reason, or run. The log is still read for what the file cannot show: XCTest's
+      # skip only if it is named, and there are three, allowed here by their suites and functions, each
+      # of which upstream disables where Darwin is missing, with a reason that begins "Linux: ":
+      # FTS5StoreTests' backup-exclusion test; and since S32a's pin, ManifestFetchFailureTests' truncated
+      # header, which Linux's XMLParser.parse() passes, and ThreeBlocksGapTests' Chronology heading, whose
+      # date the container's en_001 locale writes day first (FRUS-Explorer#2198).
+      # Swift Testing's skips are counted in the results it writes to a file of its own (--xunit-output),
+      # where each is a <skipped> element under its test's suite and function, a disabled suite's once
+      # for each of its tests. The log can lose lines: on 13 October a run on main lost about 240, the
+      # named skip's among them, while every test passed. So the named skips must be the file's only
+      # ones, each once: any other fails the job, and so does a named test skipped for another reason,
+      # or run. The log is still read for what the file cannot show: XCTest's
       # skips ("Test Case '…' skipped ("), for which no file is written here, and a test or suite that
       # cancels itself, which the file records as passed. A lost line can hide one of those, but never
       # fails the job. They are matched by the verb right after the test's or suite's name, quoted
@@ -206,18 +209,30 @@ jobs:
             echo "::error::swift test wrote no Swift Testing results to $results, so this step cannot count the skips."
             exit 1
           fi
-          named='<testcase classname="FTS5StoreTests.FTS5StoreTests" name="backupExclusion()">'
+          named=(
+            '<testcase classname="FTS5StoreTests.FTS5StoreTests" name="backupExclusion()">'
+            '<testcase classname="ManifestGeneratorTests.ManifestFetchFailureTests" name="anUnparseableHeaderWritesNothing()">'
+            '<testcase classname="FRUSCoreKitTests.ThreeBlocksGapTests" name="chronologyByAdministration()">'
+          )
           skipped=$(grep -ac '<skipped' "$results" || true)
-          allowed=$(grep -aA1 -F -e "$named" "$results" | grep -ac '^ *<skipped>Linux: ' || true)
-          if [ "$skipped" -ne 1 ] || [ "$allowed" -ne 1 ]; then
-            echo "::error::Skips in Swift Testing's results: $skipped; of them, the Linux-only skip SPEC's check 1 names: $allowed. Every test at the pin must run but that one, skipped with a reason that begins \"Linux: \"."
+          allowed=0
+          for name in "${named[@]}"; do
+            once=$(grep -aA1 -F -e "$name" "$results" | grep -ac '^ *<skipped>Linux: ' || true)
+            if [ "$once" -eq 1 ]; then allowed=$((allowed + 1)); fi
+          done
+          if [ "$skipped" -ne "${#named[@]}" ] || [ "$allowed" -ne "${#named[@]}" ]; then
+            echo "::error::Skips in Swift Testing's results: $skipped; of them, the Linux-only skips SPEC's check 1 names: $allowed of ${#named[@]}. Every test at the pin must run but those, each skipped once with a reason that begins \"Linux: \"."
             grep -aB1 '<skipped' "$results" || true
             exit 1
           fi
-          logged='Test "Database file has isExcludedFromBackupKey set after creation" skipped: "Linux: '
+          logged=(
+            -e 'Test "Database file has isExcludedFromBackupKey set after creation" skipped: "Linux: '
+            -e 'Test "A header that does not parse leaves the previous file and names the volume" skipped: "Linux: '
+            -e "Test \"The Chronology heads each president's documents, and gives 12 April 1945 a heading of its own\" skipped: \"Linux: "
+          )
           skips='(Test|Suite) (".*"|[^ "]+) (skipped([.:]|$)|was cancelled)|Test Case .* skipped \('
-          if grep -aE "$skips" test.log | grep -avF -e "$logged"; then
-            echo "::error::A test was skipped or cancelled. Every test at the pin must run, except the Linux-only skip SPEC's check 1 names."
+          if grep -aE "$skips" test.log | grep -avF "${logged[@]}"; then
+            echo "::error::A test was skipped or cancelled. Every test at the pin must run, except the Linux-only skips SPEC's check 1 names."
             exit 1
           fi
           echo "Named Linux-only skips (SPEC, check 1): $allowed"

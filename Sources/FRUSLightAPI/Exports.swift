@@ -65,7 +65,7 @@ enum ExportRoutes {
             let tables = ResearchExport.tables(.init(includeGeneratedSummaries: true,
                                                      includingInstanceWide: user.roles.contains(.curator), exportedAt: now()))
             let counts = try await Blocking.run { try store.researchCounts(for: user.id, tables: tables) }
-            let contents = ExportContents(formatVersion: ResearchDataEnvelope.currentFormatVersion,
+            let contents = ExportContents(formatVersion: FormatAllowance.writtenVersion,
                                           types: MacImport.types.map { ExportTypeCount(type: $0.model, count: counts[$0.table] ?? 0) })
             return EditedResponse(headers: [.cacheControl: "no-store"], response: contents)
         }

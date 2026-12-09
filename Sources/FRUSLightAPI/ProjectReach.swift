@@ -18,7 +18,8 @@ import SemanticVectorsKit
 struct ProjectReachAnswer: Codable, Equatable, Sendable, ResponseEncodable {
     struct Volume: Codable, Equatable, Sendable {
         var volumeId: String
-        /// Its title in the catalogue, or its id.
+        /// Its title as its citation names it, the catalogue entry's `displayTitle`, as the app's row names it since
+        /// FRUS-Explorer#2188 (L119), or its id.
         var title: String
         /// Its documents that read as close to one of the seeds as that seed's nearest neighbours in the served index.
         var documentCount: Int
@@ -35,7 +36,7 @@ struct ProjectReachAnswer: Codable, Equatable, Sendable, ResponseEncodable {
 
     init(_ reach: ProjectReach, resources: ServerResources) {
         volumes = reach.volumes.map {
-            .init(volumeId: $0.volumeID, title: resources.volume($0.volumeID)?.title ?? $0.volumeID, documentCount: $0.documentCount,
+            .init(volumeId: $0.volumeID, title: resources.volume($0.volumeID)?.displayTitle ?? $0.volumeID, documentCount: $0.documentCount,
                   reachingSeeds: $0.reachingSeeds)
         }
         documentCount = reach.documentCount

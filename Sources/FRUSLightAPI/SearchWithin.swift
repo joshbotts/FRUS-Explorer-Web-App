@@ -778,7 +778,7 @@ enum SearchWithinRoutes {
                 dateline: record?.dateline,
                 documentLabel: record.map { CitableDocumentNumber.captionLabel(printed: $0.documentNumber, documentId: hit.documentID) },
                 isEditorialNote: record?.isEditorialNote ?? false,
-                volumeTitle: resources.volume(hit.volumeID)?.title ?? hit.volumeID)
+                volumeTitle: resources.volume(hit.volumeID)?.displayTitle ?? hit.volumeID)
         }
         let run = FallbackRun(results: results, hits: hits, missingShards: asks.volumes)
         await served.fallbacks.keep(run, for: question)

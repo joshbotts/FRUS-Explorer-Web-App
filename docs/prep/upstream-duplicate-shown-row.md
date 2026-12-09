@@ -10,3 +10,11 @@ FRUS-Explorer#2028, merged as `24616a57`. `ArchiveVisitPlanWrites.duplicate(of:i
    - `aDuplicateIsTheKitsCopyUnderItsOwnDerivedIds` (`Tests/FRUSLightServerTests/ArchiveVisitTests.swift`, about :145) compares the stored copy with the kit's, row for row, so it holds across the move. Its doc comment's "made now" then covers the plan and its seeds alone.
    - A new test: a plan with two rows answering one target, neither under its own key and with different `created_at`, duplicated, shows the original's row. It fails before the pin move.
 4. **Records:** `ArchiveVisits.swift`'s opening comment (about :17) and SPEC's Archives Visits (`docs/SPEC.md`, about :515) say a duplicated plan's targets are created anew, as the app's are (FRUS-Explorer#1989). Both then say each keeps its source's creation date. A DEVLOG follow-up entry goes above Session 30c's.
+
+## Taken
+
+By S32a's pin move, at index version 78 (the log's entry, Session 32a, which stands for any follow-up entry the steps name), steps 1 to 4:
+- The route is unchanged, as step 2 found.
+- `aDuplicateIsTheKitsCopyUnderItsOwnDerivedIds` holds across the move, its comment saying the plan and its seeds are made now and each target keeps its creation date.
+- `aDuplicateShowsTheRowItsOriginalShows` duplicates a plan whose target two rows answer for, neither under its own key, the later created first: the copy shows the original's row, and keeps both creation dates.
+- `ArchiveVisits.swift`'s opening comment and SPEC's Archives Visits say a duplicated plan's targets keep their creation dates.

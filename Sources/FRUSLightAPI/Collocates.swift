@@ -341,7 +341,9 @@ enum CollocationRules {
             String(format: appWords("search.collocation.unavailable.floor %lld", "No word appears at least %lld times near your matches. A word used once or twice can top a ranking while telling you nothing about the documents, so nothing is ranked. Widen the window or run a broader search to give this more text to read."),
                    Int64(minimum))
         case .nothingDistinctive:
-            appWords("search.collocation.unavailable.nothingDistinctive", "Nothing near your matches is used more here than across the corpus. That is a real result, not an error: this query sits in ordinary FRUS prose.")
+            // Said of what the words near the matches are compared with, the family's reference over the whole series,
+            // as the app says it since FRUS-Explorer#2187.
+            appWords("search.collocation.unavailable.nothingDistinctive.v2", "Compared with the whole series, no word is used more often near your matches. That is a real result, not an error: this query sits in ordinary FRUS prose.")
         }
     }
 

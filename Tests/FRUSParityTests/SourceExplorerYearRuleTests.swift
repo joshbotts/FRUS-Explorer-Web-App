@@ -1,8 +1,9 @@
-// Check 8's year rule, as the full corpus's run settled it (PLAN's S25b): where the year both of the app's views
-// read, the API's, and the export's differ, the API's record is held to the generator's record for the views'
-// year, counted by how the years differ, and a note the export's own year would resolve otherwise is listed as
-// the app's question, never as a difference of the server's; a server that resolves otherwise still differs.
-// Each answer is the route's own, built from the kit's resolution over the server's bundled files.
+// Check 8's year, the one rule both of the app's views and the export read since FRUS-Explorer#2025 (for #1976): the
+// API's year is held to the export's, and any other is the server's difference, however the dateline reads, before the
+// records are compared; a server that resolves otherwise differs too. Until #2025 the two read different years, and
+// the full corpus's run (PLAN's S25b) held such records apart by rules S32a's pin move took out. Each answer is the
+// route's own, built from the kit's resolution over the server's bundled files, with no index, so that its year is the
+// dateline's.
 
 import FRUSCoreKit
 import FRUSLightTestSupport
@@ -32,32 +33,29 @@ import Testing
 
     static let lot = "S/S–NSC files, lot 63 D 351, NSC 140"
 
-    /// Each way the two years differ, for a note whose resolution no year changes: the generator's record for
-    /// the views' year, counted by kind, and no question of the app's.
+    /// Each way a year the API gives can be other than the export's, for a note whose resolution no year changes: a
+    /// dateline's year where the export reads another, none where the export reads one, and one where the export reads
+    /// none. Each is the server's difference, which names both years.
     @Test(arguments: [
-        ("Washington, January 1, 1953.", 1952, SourceExplorerCheck.YearDisagreement.Kind.anotherYear),
-        ("", 1953, .noDateline),
-        ("Washington, March 4, 1953.", nil, .noExportYear),
-    ] as [(String, Int?, SourceExplorerCheck.YearDisagreement.Kind)])
-    func aYearTheViewsReadOtherwiseIsHeldToTheGeneratorsRecordForIt(_ dateline: String, _ exportYear: Int?,
-                                                                     _ kind: SourceExplorerCheck.YearDisagreement.Kind) async throws {
+        ("Washington, January 1, 1953.", 1952),
+        ("", 1953),
+        ("Washington, March 4, 1953.", nil),
+    ] as [(String, Int?)])
+    func aYearOtherThanTheExportsIsTheServersDifference(_ dateline: String, _ exportYear: Int?) async throws {
         let resources = try ServerResources.load(from: ServedFixture.resources)
         let comparator = try SourceExplorerCheck.Comparator(resources: ServedFixture.resources)
         let body = try await Self.answer(Self.lot, dateline: dateline, resources: resources)
         let result = await SourceExplorerCheck.run(
             notes: [SourceExplorerCheck.Note(volumeId: "frus1953", documentId: "d1", note: Self.lot, year: exportYear)],
             comparator: comparator) { _ in (200, body) }
-        #expect(result.passes, "\(dateline): \(result.differences)")
-        #expect(result.identical == 0 && result.undatedByDateline.isEmpty)
-        #expect(result.yearDisagreements.map(\.kind) == [kind], "\(dateline)")
-        #expect(result.yearDisagreements.first?.exportYear == exportYear)
-        #expect(result.exportYearQuestions.isEmpty, "\(result.exportYearQuestions)")
-        #expect(result.byStrategy == ["lotFile": 1])
-        #expect(result.summary(volumes: 1).contains("1 of them for the year both of the app's views read, where the export reads another (\(kind.rawValue) 1), 0 of which"))
+        #expect(!result.passes && result.identical == 0, "\(dateline)")
+        #expect(result.differences.first?.contains("where the export reads \(exportYear.map(String.init) ?? "none")") == true,
+                "\(result.differences)")
+        #expect(result.summary(volumes: 1) == "check 8 fails: 0 of 1 source notes held, 1 differ")
     }
 
-    /// A server that resolves the note otherwise differs, whatever the years: the rule holds the API to the
-    /// generator for the views' year, and never lets an answer through that the generator does not give.
+    /// A server that resolves the note otherwise differs at the export's year, field by field, and never lets an
+    /// answer through that the generator does not give.
     @Test func aServerThatResolvesOtherwiseStillDiffers() async throws {
         let resources = try ServerResources.load(from: ServedFixture.resources)
         let comparator = try SourceExplorerCheck.Comparator(resources: ServedFixture.resources)
@@ -67,20 +65,17 @@ import Testing
         keys["lotFileNorm"] = "64D999"
         json["keys"] = keys
         let tampered = try JSONSerialization.data(withJSONObject: json)
-        for exportYear in [1953, 1952] as [Int?] {
-            let result = await SourceExplorerCheck.run(
-                notes: [SourceExplorerCheck.Note(volumeId: "frus1953", documentId: "d1", note: Self.lot, year: exportYear)],
-                comparator: comparator) { _ in (200, tampered) }
-            #expect(!result.passes && result.yearDisagreements.isEmpty)
-            #expect(result.differences.first?.contains("derived is") == true, "\(result.differences)")
-        }
+        let result = await SourceExplorerCheck.run(
+            notes: [SourceExplorerCheck.Note(volumeId: "frus1953", documentId: "d1", note: Self.lot, year: 1953)],
+            comparator: comparator) { _ in (200, tampered) }
+        #expect(!result.passes)
+        #expect(result.differences.first?.contains("derived is") == true, "\(result.differences)")
     }
 
-    /// The views' year is the API's own word, so it is held first to the kit's own reading of the dateline the API
-    /// returned (`KitViewsYear`): no year for a dateline that names one, a year the dateline does not hold, a year of
-    /// the dateline other than the kit's, as a received date's or a telegram number's, is the server's difference,
-    /// whatever the export's year, even the same.
-    @Test func aYearOtherThanTheKitsReadingIsTheServersDifference() async throws {
+    /// The API's year is held to the export's, not read again from the dateline: a year the dateline holds that is not
+    /// the export's is the server's difference, and the export's year passes where the dateline names another, as
+    /// a misprinted dateline's does, whose year the kit takes from the document's own day (FRUS-Explorer#2071).
+    @Test func theAPIsYearIsHeldToTheExports() async throws {
         let resources = try ServerResources.load(from: ServedFixture.resources)
         let comparator = try SourceExplorerCheck.Comparator(resources: ServedFixture.resources)
         let body = try await Self.answer(Self.lot, dateline: "Washington, March 4, 1953.", resources: resources)
@@ -90,30 +85,23 @@ import Testing
             if let dateline { json["dateline"] = dateline }
             return try JSONSerialization.data(withJSONObject: json)
         }
-        let cases: [(year: Int?, dateline: String?, exportYear: Int?)] = [
-            (nil, nil, 1953),
-            (1952, nil, 1952),
-            (1957, nil, 1957),
-            (1952, "Telegram 1952 from Washington, March 4, 1953.", 1952),
-            (1911, "Washington, December 31, 1910. [Received January 2, 1911.]", 1910),
+        let cases: [(year: Int?, dateline: String?, exportYear: Int?, passes: Bool)] = [
+            (nil, nil, 1953, false),
+            (1952, nil, 1953, false),
+            (1957, nil, 1953, false),
+            (1952, "Telegram 1952 from Washington, March 4, 1953.", 1953, false),
+            (1953, "Telegram 1952 from Washington, March 4, 1953.", 1953, true),
+            (1953, "Lisbon, May 19, 1913", 1953, true),
         ]
         for item in cases {
             let answer = try tampered(year: item.year, dateline: item.dateline)
             let result = await SourceExplorerCheck.run(
                 notes: [SourceExplorerCheck.Note(volumeId: "frus1953", documentId: "d1", note: Self.lot, year: item.exportYear)],
                 comparator: comparator) { _ in (200, answer) }
-            #expect(!result.passes && result.yearDisagreements.isEmpty, "\(String(describing: item.year))")
-            #expect(result.differences.first?.contains("where the views' rule, the kit's, reads") == true, "\(result.differences)")
-        }
-        // The kit's own reading of each passes: the sent date's year, where a telegram number or a received date names
-        // another.
-        for (year, dateline, exportYear) in [(1953, "Telegram 1952 from Washington, March 4, 1953.", 1953),
-                                             (1910, "Washington, December 31, 1910. [Received January 2, 1911.]", 1910)] {
-            let answer = try tampered(year: year, dateline: dateline)
-            let held = await SourceExplorerCheck.run(
-                notes: [SourceExplorerCheck.Note(volumeId: "frus1953", documentId: "d1", note: Self.lot, year: exportYear)],
-                comparator: comparator) { _ in (200, answer) }
-            #expect(held.passes && held.identical == 1, "\(dateline): \(held.differences)")
+            #expect(result.passes == item.passes, "\(String(describing: item.year)) \(String(describing: item.dateline)): \(result.differences)")
+            if !item.passes {
+                #expect(result.differences.first?.contains("the one rule's over the same file") == true, "\(result.differences)")
+            }
         }
     }
 
@@ -123,10 +111,10 @@ import Testing
         let comparator = try SourceExplorerCheck.Comparator(resources: ServedFixture.resources)
         let cases: [(id: String, note: String, dateline: String, year: Int?)] = [
             ("d1", Self.lot, "Washington, March 4, 1953.", 1953),
-            ("d2", Self.lot, "Washington, January 1, 1953.", 1952),
+            ("d2", Self.lot, "Washington, January 1, 1952.", 1952),
             ("d3", "Department of State, Central Files, 611.61/3–453", "Washington, March 4, 1953.", 1953),
-            ("d4", Self.lot, "", 1953),
-            ("d5", "Eisenhower Library, Whitman File, NSC Series", "Washington, undated.", 1953),
+            ("d4", Self.lot, "", nil),
+            ("d5", "Eisenhower Library, Whitman File, NSC Series", "Washington, undated.", nil),
             ("", Self.lot, "Washington, March 4, 1953.", 1953),
         ]
         var bodies: [String: Data] = [:]
@@ -143,8 +131,7 @@ import Testing
         }
         #expect(several == one)
         #expect(one.passes, "\(one.differences)")
-        #expect(one.withoutId == 1 && one.identical + one.yearDisagreements.count == 5)
-        #expect(one.undatedByDateline == ["frus1953/d5"])
+        #expect(one.withoutId == 1 && one.identical == 5)
         #expect(heard == [5])
     }
 

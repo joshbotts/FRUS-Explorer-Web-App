@@ -141,8 +141,9 @@ import Testing
             _ = try await session.send(.post, "\(path)/entries/\(later.entryIds[0])/indent")
             let elsewhere = try await session.json(CollectionEdit.self, .post, "\(path)/documents",
                                                    ["documents": [["volumeId": Self.sahara, "documentId": "d87"], ["volumeId": Self.nicaragua, "documentId": "d1"]]])
-            for type in CollectionGeneratedBlockType.allCases {
-                _ = try await session.send(.post, "\(path)/blocks", try Self.json(["generatedBlockType": type.rawValue]))
+            // The blocks the Add menu offers, 1.0's five; the pin's other four are S33b's, which prints them (PLAN's S32a).
+            for type in CollectionEditing.sheetBlocks {
+                _ = try await session.json(CollectionEdit.self, .post, "\(path)/blocks", ["generatedBlockType": type.rawValue])
             }
             for (entry, change) in [(letters.entryIds[1], ["includeRelatedDocuments": true]), (letters.entryIds[3], ["includeRelatedDocuments": true]),
                                     (letters.entryIds[2], ["includeHeadnote": true]), (elsewhere.entryIds[1], ["bodyDepthOverride": "index"])] {
@@ -266,7 +267,7 @@ import Testing
         let counted: [(source: String, line: String, block: String, web: String)] = [
             (preview, #"defaultValue: "\(count) volume\(count == 1 ? "" : "s") not downloaded")"#, "collectionPreview",
              "missingVolumes: (count: number) => `${count} volume${count === 1 ? '' : 's'} not downloaded`"),
-            (preview, #"defaultValue: "Showing first \(Self.initialDocumentCap) of \(totalDocumentCount) documents")"#, "collectionPreview",
+            (preview, #"defaultValue: "Showing first \(cap) of \(totalDocumentCount) documents")"#, "collectionPreview",
              "capNotice: (shown: number, total: number) => `Showing first ${shown} of ${total} documents`"),
             (sheet, #"String(format: String(localized: "export.button.format %@", defaultValue: "Export %@"), selectedFormat.gridLabel)"#,
              "collectionExport", "exportFormat: (format: string) => `Export ${format}`"),
@@ -278,17 +279,32 @@ import Testing
             #expect(blocks[format.block]?.contains(format.web) == true, "copy.ts's \(format.block) block holds \(format.web)")
         }
         // The grid's labels the app writes as they are, and its order, PDF first, which the web's grid offers
-        // while the server's PDF service answers (S25a); the format the app's sheet opens on, PDF, the grid's
-        // first, as the web's opens on its grid's first; and the PDF's name, the collection's with `.pdf`.
+        // while the server's PDF service answers (S25a); the format the app's sheet opens on for a collection not
+        // exported on the device, PDF, the grid's first, as the web's opens on its grid's first; and the PDF's
+        // name, the collection's with `.pdf`, on Letter with one-inch margins where no paper is chosen.
         NoteViewParityTests.expect(formats, holds: [
             #"case .pdf: return "PDF""#, #"case .html: return "HTML""#, #"case .bibtex: return "BibTeX""#,
             "let ordered: [ExportFormat] = [.pdf, .html, .docx, .bibtex, .zoteroJSON, .fruscollection]",
         ], file: "CollectionExporter+App.swift")
-        NoteViewParityTests.expect(sheet, holds: ["@State private var selectedFormat: ExportFormat = .pdf"], file: "CollectionExportSheet.swift")
-        NoteViewParityTests.expect(try CollectionParityTests.app("Collections/PDFCollectionExporter.swift"), holds: [
+        NoteViewParityTests.expect(sheet, holds: [
+            "guard let format = stored.flatMap(ExportFormat.init(rawValue:)), offered.contains(format) else { return .pdf }",
+        ], file: "CollectionExportSheet.swift")
+        // The sheet opens on the format the collection last exported as on the device since L35, which the web's
+        // opens on from S33f; until then it opens on its grid's first.
+        NoteViewParityTests.expect(sheet, retired: [
+            .init(row: "S33f", change: "FRUS-Explorer#2049", line: "@State private var selectedFormat: ExportFormat = .pdf"),
+        ], file: "CollectionExportSheet.swift")
+        let pdf = try CollectionParityTests.app("Collections/PDFCollectionExporter.swift")
+        NoteViewParityTests.expect(pdf, holds: [
             #"let url = CollectionExportNaming.temporaryFileURL(savedName: metadata.name, suffix: ".pdf")"#,
-            "private static let pageWidth: CGFloat = 612 private static let pageHeight: CGFloat = 792 private static let margin: CGFloat = 72",
+            "let margin: CGFloat = 72", "page = PageGeometry(paper: options.paperSize ?? .letter)",
         ], file: "PDFCollectionExporter.swift")
+        // The page is the device's paper, Letter or A4, since L48, which the web offers from S33e; until then Letter.
+        NoteViewParityTests.expect(pdf, retired: [
+            .init(row: "S33e", change: "FRUS-Explorer#2062",
+                  line: "private static let pageWidth: CGFloat = 612 private static let pageHeight: CGFloat = 792 private static let margin: CGFloat = 72"),
+        ], file: "PDFCollectionExporter.swift")
+        #expect(CollectionPaperSize.letter.widthInPoints == 612 && CollectionPaperSize.letter.heightInPoints == 792)
         NoteViewParityTests.expect(try CollectionParityTests.web("api/collections.ts"), holds: [
             "export const exportFormats = ['pdf', 'html', 'docx', 'bibtex', 'zoteroJSON', 'fruscollection'] as const;",
             "export const previewDocumentCap = 20;",
@@ -311,22 +327,27 @@ import Testing
             // capEntries
             "var documentCount = 0 var out: [CollectionEntry] = [] for entry in entries.sorted(by: { $0.sortOrder < $1.sortOrder }) {",
             "if entry.entryKind == .document { documentCount += 1 } if documentCount > cap { if entry.entryKind == .generated { out.append(entry) } continue } out.append(entry) } return out",
-            // previewOptions
-            "CollectionExportOptions(tocStyle: CollectionToCStyle(rawValue: collection.tocStyle) ?? .citation, includeFootnotes: collection.effectiveIncludeFootnotes, includeSourceNote: collection.effectiveIncludeSourceNote, applyHighlights: collection.applyHighlights, includeNotes: collection.includeNotes, summaryPromptId: collection.summaryPromptId, includeWordCloud: false)",
+            // previewOptions: the HTML export's, the word cloud off, since FRUS-Explorer#2050 (L36)
+            "var options = ExportFormat.html.exportOptions(for: collection) options.includeWordCloud = false return options",
             // what the preview resolves and renders
             "entries.filter { $0.entryKind == .document && !$0.volumeId.isEmpty } .map(\\.volumeId))",
             "renderer.citationOnlyVolumeIds = missing renderer.showsSummaryPlaceholders = true",
             "let page = renderer.pageHTML(metadata: metadata, items: items)",
             "let resolved = try await resolver.resolve( collection: collection, entries: cappedEntries, allNotes: allNotes, purpose: .preview)",
-            // the cap bar and the debounce
-            "if !renderAll && totalDocumentCount > Self.initialDocumentCap {",
+            // the cap the page is rendered through, the cap bar and the debounce. The app raises the cap to a row chosen
+            // past it, to bring that row's document into view (FRUS-Explorer#2050, L36); the web's editor brings no row's
+            // document into view, so its cap is the initial one until Render All.
+            "renderAll ? nil : max(Self.initialDocumentCap, place.revealedCap)",
+            "let cappedEntries = cap.map { docCount <= $0 ? entries : Self.capEntries(entries, cap: $0) } ?? entries",
+            "if let cap = documentCap, totalDocumentCount > cap {",
             "try? await Task.sleep(nanoseconds: 1_000_000_000)",
         ], file: "CollectionPreviewView.swift")
         let sheet = try CollectionParityTests.app("Collections/CollectionExportSheet.swift")
         NoteViewParityTests.expect(sheet, holds: [
-            // runExport
-            "let items = try await makeResolver().resolve( collection: collection, entries: entries, allNotes: allNotes, purpose: .export, printsFigureImages: selectedFormat.printsFigureImages)",
-            "let url = try await exporter.export( metadata: metadata, items: items, options: selectedFormat.exportOptions(for: collection))",
+            // runRenderedExport: BibTeX resolves the documents alone, as RIS does, since FRUS-Explorer#2049 (L35)
+            "if selectedFormat == .bibtex { items = try await resolvedZoteroDocuments().map(CollectionExportItem.document) } else {",
+            "items = try await makeResolver().resolve( collection: collection, entries: entries, allNotes: allNotes, purpose: .export, printsFigureImages: selectedFormat.printsFigureImages)",
+            "let url = try await exporter.export( metadata: metadata, items: items,",
             "recordExport(format: selectedFormat.rawValue, documentCount: items.documents.count)",
             // exportZoteroRIS
             #"guard !docs.isEmpty else { exportError = String(localized: "export.zotero.empty", defaultValue: "This collection has no documents to send.") return }"#,
@@ -345,14 +366,23 @@ import Testing
             "let provenance = projectProvenance( enabled: collection.includeProjectProvenance, projectName: activeProject?.name, researchQuestion: activeProject?.researchQuestion)",
             "return CollectionExportMetadata( name: collection.name, note: collection.note, subtitle: collection.subtitle, authorLine: collection.authorLine, projectName: provenance.name, projectResearchQuestion: provenance.question, includeColophon: collection.includeColophon, methodAppendixLines: appendixLines)",
         ], file: "CollectionExportSheet.swift")
+        // The export's options carry the device's paper since L48, which the web sends from S33e.
+        NoteViewParityTests.expect(sheet, retired: [
+            .init(row: "S33e", change: "FRUS-Explorer#2062",
+                  line: "let url = try await exporter.export( metadata: metadata, items: items, options: selectedFormat.exportOptions(for: collection))"),
+        ], file: "CollectionExportSheet.swift")
         let formats = try CollectionParityTests.app("Collections/CollectionExporter+App.swift")
         NoteViewParityTests.expect(formats, holds: [
-            "var options = CollectionExportOptions(composing: collection) options.includeWordCloud = options.includeWordCloud && drawsWordCloud return options",
+            "var options = CollectionExportOptions(composing: collection) options.includeWordCloud = options.includeWordCloud && drawsWordCloud",
             "var printsFigureImages: Bool { switch self { case .pdf, .html, .docx: return true",
             "var drawsWordCloud: Bool { switch self { case .pdf, .html, .docx: return true",
             "guard enabled, let appendix, !appendix.rows.isEmpty else { return [] } return appendix.plainTextLines",
             "if let ns = ProseRichText.decodedRTF(rtf) { return ns.length > 0 ? paragraphs(fromDecoded: ns) : [] }",
             "var paragraphs: [[ProseFormattedSpan]] = [[]]",
+        ], file: "CollectionExporter+App.swift")
+        NoteViewParityTests.expect(formats, retired: [
+            .init(row: "S33e", change: "FRUS-Explorer#2062",
+                  line: "var options = CollectionExportOptions(composing: collection) options.includeWordCloud = options.includeWordCloud && drawsWordCloud return options"),
         ], file: "CollectionExporter+App.swift")
         NoteViewParityTests.expect(try CollectionParityTests.app("Collections/CollectionRichTextEditor.swift"), holds: [
             "if let stored = richText, let decoded = decodedRTF(stored), decoded.length > 0 { return stored } guard let plain = plainText, !plain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil } return rtfData(from: NSAttributedString(string: plain))",
@@ -367,9 +397,16 @@ import Testing
             "guard let ast = try? await FRUSDocumentParser().parseDocument( documentId: documentId, volumeURL: volumeURL) else { return nil }",
             "s.volumeId == vid && s.documentId == did && s.isHeadnoteDraft == false",
             "let edges = (try? await store.outboundEdges(forDocumentId: documentId, volumeId: volumeId)) ?? [] return edges.map { (volumeId: $0.targetVolumeId, documentId: $0.targetDocumentId) }",
-            "var archivalIndexes: ArchivalIndexes { .bundled }",
-            "if let existing = storedSummary(volumeId: doc.volumeId, documentId: doc.documentId, promptId: promptId) { result[key] = existing continue }",
-            "guard AppleIntelligenceProvider.shared.isAvailable else { throw ExportError.renderingFailed }",
+            // resolveSummaries: each document once, its stored summary read first, and Apple Intelligence, the service
+            // and the prompt asked for only where one must be written, since FRUS-Explorer#2049 (L35)
+            "guard seen.insert(key).inserted else { continue }",
+            "if let existing = storedSummary(volumeId: doc.volumeId, documentId: doc.documentId, promptId: promptId) { result[key] = existing } else { toWrite.append(doc) }",
+            "guard !toWrite.isEmpty else { return result }",
+        ], file: "CollectionContentResolver.swift")
+        // The archival indexes with the four files Sources & Archives reads since L54, which the web's apparatus reads
+        // from S33b, a collection-only `ArchivalIndexes`.
+        NoteViewParityTests.expect(resolver, retired: [
+            .init(row: "S33b", change: "FRUS-Explorer#2066", line: "var archivalIndexes: ArchivalIndexes { .bundled }"),
         ], file: "CollectionContentResolver.swift")
         NoteViewParityTests.expect(try CollectionParityTests.app("SourceExplorer/ArchivalResolver+App.swift"), holds: [
             "ArchivalIndexes(centralFiles: CentralFilesIndexStore.shared, volumeSources: VolumeSourcesIndexStore.shared, claimants: LotClaimantsIndexStore.shared)",
@@ -398,7 +435,8 @@ import Testing
             "static let initialDocumentCap = 20",
             "var documentCount = 0 var out: [CollectionEntryExport] = [] for entry in entries.sorted(by: { $0.sortOrder < $1.sortOrder }) {",
             "if entry.entryKind == .document { documentCount += 1 } if documentCount > cap { if entry.entryKind == .generated { out.append(entry) } continue } out.append(entry) } return out",
-            "includeNotes: composed.includeNotes, summaryPromptId: composed.summaryPromptId, includeWordCloud: false)",
+            "var options = CollectionExportFormat.html.exportOptions(for: collection) options.includeWordCloud = false return options",
+            "let items: [CollectionExportItem] = format == .bibtex ? try await resolveDocuments(collection, smartRefs: refs, research: research, served: served, resources: resources, parses: parses).map(CollectionExportItem.document)",
             "var options = CollectionExportOptions(composing: collection) options.includeWordCloud = options.includeWordCloud && drawsWordCloud return options",
             #"case .html: ".html" case .docx: ".docx" case .bibtex: ".bib" case .zoteroJSON: "-zotero.ris""#,
             "guard entry.entryKind == .excerpt, let text = entry.text, !text.isEmpty, !entry.volumeId.isEmpty, !entry.documentId.isEmpty else { return nil }",
@@ -415,7 +453,9 @@ import Testing
             "guard !text.isEmpty else { return [] } var paragraphs: [[ProseFormattedSpan]] = [[]] for run in runs {",
         ], file: "CollectionExports.swift")
         NoteViewParityTests.expect(try CollectionParityTests.server("Sources/FRUSLightAPI/CollectionContent.swift"), holds: [
-            "guard research.promptIds.contains(promptId) else { throw ExportError.renderingFailed }",
+            // generateSummaries: each document once, its stored summary read first (FRUS-Explorer#2049, L35)
+            "guard seen.insert(key).inserted else { continue }",
+            "guard missing.isEmpty else { throw SummariesNotStored(documents: missing) }",
             // A document's "See also" line: the kit's store, asked as the app's resolver asks its own (above),
             // since S23c's pin move, where the server ran a copy of the store's query.
             "let edges = (try? await served.crossReferences.outboundEdges(forDocumentId: documentId, volumeId: volumeId)) ?? [] return edges.map { (volumeId: $0.targetVolumeId, documentId: $0.targetDocumentId) }",
@@ -446,8 +486,10 @@ import Testing
             "return !renderAll && documentCount > previewDocumentCap;",
             "export const previewSettleMilliseconds = 1_000;",
         ], file: "collections/exportRules.ts")
-        // The editor's columns: Contents at most 460 points, as the iPad's.
-        #expect(try CollectionParityTests.app("Collections/CollectionEditorView.swift").contains(".formStyle(.grouped) .frame(maxWidth: 460)"))
+        // The editor's columns: Contents at most 460 points, as the iPad's, whose widest it names since L59.
+        NoteViewParityTests.expect(try CollectionParityTests.app("Collections/CollectionEditorView.swift"), holds: [
+            ".frame(maxWidth: CollectionSettingsColumnMetrics.outlineWidest)", "static let outlineWidest: CGFloat = 460",
+        ], file: "CollectionEditorView.swift")
         #expect(try CollectionParityTests.server("web/src/styles/app.css").contains("grid-template-columns: minmax(0, 28.75rem) minmax(0, 1fr);"))
     }
 
@@ -523,13 +565,17 @@ struct KitReference: Sendable {
             let documents = try await assembly(collection).resolveDocuments(entries: entries(collection), purpose: .export)
             url = try await ZoteroCollectionExporter().export(metadata: CollectionExportMetadata(name: collection.name, note: collection.note),
                                                               documents: documents, options: options)
+        case .bibtex:
+            // `runRenderedExport()`: the documents alone, as RIS resolves them, since FRUS-Explorer#2049 (L35).
+            let documents = try await assembly(collection).resolveDocuments(entries: entries(collection), purpose: .export)
+            url = try await BibTeXCollectionExporter().export(metadata: try metadata(collection, on: day),
+                                                              items: documents.map(CollectionExportItem.document), options: options)
         default:
             let items = try await assembly(collection).resolve(entries: entries(collection), introduction: Self.introduction(of: collection),
-                                                               purpose: .export, printsFigureImages: format != .bibtex)
+                                                               purpose: .export, printsFigureImages: true)
             let exporter: any CollectionExporter = switch format {
-            case .html: HTMLCollectionExporter(figureImages: figures)
             case .docx: DocxCollectionExporter(figureImages: figures)
-            default: BibTeXCollectionExporter()
+            default: HTMLCollectionExporter(figureImages: figures)
             }
             url = try await exporter.export(metadata: try metadata(collection, on: day), items: items, options: options)
         }
@@ -578,13 +624,12 @@ struct KitReference: Sendable {
         return renderer.pageHTML(metadata: try metadata(collection, on: day), items: items)
     }
 
-    /// `previewOptions()`: the composition's, no word cloud.
+    /// `previewOptions()`: the HTML export's, `ExportFormat.html.exportOptions(for:)`, which are the composition's, with no
+    /// word cloud, as the app's preview takes them since FRUS-Explorer#2050 (L36).
     static func previewOptions(_ collection: CollectionExport) -> CollectionExportOptions {
-        let composed = CollectionExportOptions(composing: collection)
-        return CollectionExportOptions(
-            tocStyle: composed.tocStyle, includeFootnotes: composed.includeFootnotes, includeSourceNote: composed.includeSourceNote,
-            applyHighlights: composed.applyHighlights, includeNotes: composed.includeNotes, summaryPromptId: composed.summaryPromptId,
-            includeWordCloud: false)
+        var options = CollectionExportOptions(composing: collection)
+        options.includeWordCloud = false
+        return options
     }
 
     @MainActor

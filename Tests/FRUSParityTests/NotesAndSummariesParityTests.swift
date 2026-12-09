@@ -61,16 +61,23 @@ import Testing
                    selectedSummaryIds: [], createdAt: created.map(Date.init(timeIntervalSince1970:)), lastModified: nil)
     }
 
-    /// `SummaryOrder.ranksAbove` is the app's, statement for statement, and orders as it does: by
-    /// `createdAt`, one with none last, then `lastModified`, then the id in uppercase.
+    /// `SummaryOrder.ranksAbove` is the app's, which since L34 is the kit's `SummaryRecency.ranksAbove`, statement for
+    /// statement, and orders as it does: by `createdAt`, one with none last, then `lastModified`, then the id in
+    /// uppercase. The server keeps its own over the store's records, whose ids an import may write in any case.
     @Test func summariesAreOrderedByTheAppsRanksAbove() throws {
         let source = try Self.read("Models/GeneratedSummary.swift")
-        #expect(try Self.body(of: "static func ranksAbove(_ a: GeneratedSummary, _ b: GeneratedSummary) -> Bool {", in: source) == [
-            "let ca = a.createdAt ?? .distantPast, cb = b.createdAt ?? .distantPast",
-            "if ca != cb { return ca > cb }",
-            "let la = a.lastModified ?? .distantPast, lb = b.lastModified ?? .distantPast",
-            "if la != lb { return la > lb }",
-            "return a.id.uuidString < b.id.uuidString",
+        #expect(try Self.body(of: "static func ranksAbove(_ a: GeneratedSummary, _ b: GeneratedSummary) -> Bool {", in: source)
+            == ["a.recency.ranksAbove(b.recency)"])
+        #expect(Self.flattened(source).contains(
+            "var recency: SummaryRecency { SummaryRecency(createdAt: createdAt, lastModified: lastModified, id: id) }"))
+        let kit = try String(contentsOf: RepositoryFiles.root.appendingPathComponent(
+            "upstream/FRUS-Explorer/FRUSCoreKit/Models/SummaryRecency.swift"), encoding: .utf8)
+        #expect(try Self.body(of: "public func ranksAbove(_ other: SummaryRecency) -> Bool {", in: kit) == [
+            "let made = createdAt ?? .distantPast, otherMade = other.createdAt ?? .distantPast",
+            "if made != otherMade { return made > otherMade }",
+            "let saved = lastModified ?? .distantPast, otherSaved = other.lastModified ?? .distantPast",
+            "if saved != otherSaved { return saved > otherSaved }",
+            "return id.uuidString < other.id.uuidString",
         ])
         let samples = [
             Self.summary("10000000-0000-4000-8000-000000000001", created: 300, modified: 0),
@@ -84,6 +91,12 @@ import Testing
             Self.summary("50000000-0000-4000-8000-000000000005", created: nil, modified: nil),
         ]
         #expect(samples.reversed().sorted(by: SummaryOrder.ranksAbove).map(\.id) == samples.map(\.id))
+        // And as the kit's rule, run here, orders them.
+        let recencies = try samples.reversed().map { summary in
+            (summary.id, SummaryRecency(createdAt: summary.createdAt, lastModified: summary.lastModified,
+                                        id: try #require(UUID(uuidString: summary.id))))
+        }
+        #expect(recencies.sorted { $0.1.ranksAbove($1.1) }.map(\.0) == samples.map(\.id))
         // The carousel shows non-drafts, 20 at most, in this order.
         let carousel = Self.flattened(try Self.read("DocumentView/DocumentViewModel.swift"))
         #expect(carousel.contains("!s.isHeadnoteDraft") && carousel.contains("descriptor.fetchLimit = 20"))
@@ -197,8 +210,11 @@ import Testing
         let reserved = try #require(plan.firstMatch(of: /static let headnoteDraftPromptId = UUID\(uuidString: "([0-9A-F-]+)"\)!/)?.1)
         #expect(reserved == "0EAD0000-0000-4000-8000-000000000001")
         #expect(OwnSummary.promptId != String(reserved) && UUID(uuidString: OwnSummary.promptId)?.uuidString == OwnSummary.promptId)
+        // A draft's writer, since L43 (FRUS-Explorer#2053), is format 8's, which the web holds back until S32b
+        // (`FormatAllowance.heldFields`).
         #expect(Self.flattened(inspector).contains(
-            "promptId: Self.headnoteDraftPromptId, responseText: text, responseFormat: format, authorship: authorship, isHeadnoteDraft: true)"))
+            "promptId: Self.headnoteDraftPromptId, responseText: text, responseFormat: format, authorship: authorship, isHeadnoteDraft: true, writerName:"))
+        #expect(FormatAllowance.heldFields.contains { $0.field == .headnoteWriter && $0.property == "writerName" })
         #expect(OwnSummary.authorship == SummaryAuthorship.userWritten.rawValue)
         #expect(SummaryAuthorship.allCases.map(\.rawValue) == ["aiGenerated", "aiEdited", "userWritten"])
         // The app's own JSON for a general summary's format, which the store keeps as the kit encodes it.
@@ -233,8 +249,9 @@ import Testing
         #expect(try Self.body(of: "func setPlainBody(_ text: String) {", in: model) == ["bodyText = text", "richText = nil"])
         #expect(try Self.body(of: "func replaceBody(with text: String) {", in: model).contains("richText = nil"))
         let view = try Self.read("ResearchNoteEditor/ResearchNoteEditorView.swift")
+        // Its Tab types a tab, as it always has, where since L86 (FRUS-Explorer#2140) a collection's blocks' Tab leaves them.
         #expect(Self.flattened(view).contains(
-            "RichTextEditor(initialRTF: vm.richText, plainFallback: vm.bodyText) { rtf, plain in vm.richText = rtf vm.bodyText = plain }"),
+            "RichTextEditor(initialRTF: vm.richText, plainFallback: vm.bodyText, tabTypesTab: true) { rtf, plain in vm.richText = rtf vm.bodyText = plain }"),
                 "the formatted editor's edit, the one place the view writes the RTF")
         #expect(view.components(separatedBy: "vm.richText =").count == 2)
         let link = try Self.body(of: "private func linkNoteToHighlight(noteId: UUID) {", in: view)

@@ -446,7 +446,7 @@ export function SearchScreen() {
 
   // Kept from render to render, so the readings' long lists render again only when they change.
   const titles = useMemo(
-    () => new Map((volumes.data?.items ?? []).map((volume: Volume) => [volume.volumeId, volume.title])),
+    () => new Map((volumes.data?.items ?? []).map((volume: Volume) => [volume.volumeId, volume.displayTitle])),
     [volumes.data],
   );
   useDocumentTitle(state.keywords ? `${copy.search.title}: ${state.keywords}` : copy.search.title);

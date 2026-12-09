@@ -85,9 +85,10 @@ public struct CollectionDetail: Codable, Equatable, Sendable, ResponseEncodable 
     public var defaultIncludeHeadnote: Bool
     public var summaryPromptId: String?
     /// Whether summaries can be had for it: whether one of its documents has a summary stored, since
-    /// the server writes none. Summary only, and Summaries with overview, are offered only then.
+    /// the server writes none. Summary only, and Summaries, are offered only then.
     public var summariesAvailable: Bool
-    /// The body depths a picker offers, `CollectionBodyDepth.available(summariesAvailable:)`.
+    /// The body depths a picker offers, `CollectionBodyDepth.available(summariesAvailable:)` but Selected passages
+    /// until S33d (`CollectionRoutes.offeredBodyDepths`).
     public var bodyDepths: [String]
     /// The presets offered, in the kit's order, each with whether it is the collection's composition
     /// (`CollectionPreset.matches`).
@@ -383,10 +384,10 @@ enum CollectionRoutes {
                     collection.introductionRichText = introduction?.richText.map { Data($0) }
                 }
                 if let depth = body.defaultBodyDepth {
-                    guard CollectionBodyDepth(rawValue: depth) != nil else {
+                    guard Self.takenBodyDepth(depth) != nil else {
                         throw invalidField("defaultBodyDepth", "\(depth) is no body depth: full, summaryOnly or index.")
                     }
-                    // Offered by the kit's rule, as Summaries with overview is; a depth the collection holds stands.
+                    // Offered by the kit's rule, as Summaries is; a depth the collection holds stands.
                     guard depth != summaryOnly || summaryOnlyOffered || collection.defaultBodyDepth == depth else {
                     throw depthNotOffered(smart: collection.savedSearchId != nil)
                 }
@@ -653,7 +654,7 @@ enum CollectionRoutes {
             includeNotes: collection.includeNotes ?? true, includeWordCloud: collection.includeWordCloud ?? false,
             defaultIncludeHeadnote: collection.defaultIncludeHeadnote ?? false, summaryPromptId: collection.summaryPromptId?.uuidString,
             summariesAvailable: available,
-            bodyDepths: CollectionBodyDepth.available(summariesAvailable: available).map(\.rawValue),
+            bodyDepths: Self.offeredBodyDepths(summariesAvailable: available).map(\.rawValue),
             presets: offeredPresets(summariesAvailable: available).map {
                 .init(id: $0.rawValue, active: CollectionEditing.matches($0, collection))
             },
@@ -691,7 +692,7 @@ enum CollectionRoutes {
                     leftOut: CollectionEditing.leavesOut(kind, savedSearchId: collection.savedSearchId),
                     isDuplicate: kind == .document && duplicates.contains(key),
                     header: carriesDocument ? facts[key]?.header : nil,
-                    volumeTitle: carriesDocument ? resources.volume(entry.volumeId)?.title : nil,
+                    volumeTitle: carriesDocument ? resources.volume(entry.volumeId)?.displayTitle : nil,
                     dateISO: carriesDocument ? facts[key]?.dateISO : nil,
                     noteCount: kind == .document ? noteCounts[key] ?? 0 : nil,
                     holds: CollectionEditing.deletionHolding(entry, hasHeadnoteDraft: kind == .document
@@ -700,10 +701,21 @@ enum CollectionRoutes {
             createdAt: collection.createdAt.map(UserStoreDate.text), lastModified: collection.lastModified.map(UserStoreDate.text))
     }
 
-    /// The presets a collection is offered, the app's templates, in the kit's order: Summaries with
-    /// overview, which composes a summary of each document, only where summaries can be had.
+    /// The presets a collection is offered, the app's templates, in the kit's order: Summaries, which
+    /// composes a summary of each document, only where summaries can be had.
     static func offeredPresets(summariesAvailable: Bool) -> [CollectionPreset] {
-        CollectionPreset.allCases.filter { summariesAvailable || $0.recipe.bodyDepth != .summaryOnly }
+        CollectionPreset.allCases.filter { summariesAvailable || $0.documents.bodyDepth != .summaryOnly }
+    }
+
+    /// The body depths a collection is offered: the kit's (`CollectionBodyDepth.available(summariesAvailable:)`), but
+    /// Selected passages, whose passages the server cannot yet fill, until S33d (FRUS-Explorer#2069).
+    static func offeredBodyDepths(summariesAvailable: Bool) -> [CollectionBodyDepth] {
+        CollectionBodyDepth.available(summariesAvailable: summariesAvailable).filter { $0 != .selectedPassages }
+    }
+
+    /// The body depth a request names, where the server takes it: the kit's, but Selected passages until S33d.
+    static func takenBodyDepth(_ name: String) -> CollectionBodyDepth? {
+        CollectionBodyDepth(rawValue: name).flatMap { $0 == .selectedPassages ? nil : $0 }
     }
 
     /// Whether summaries can be had for a collection on a server that writes none: whether a document
@@ -806,7 +818,7 @@ enum CollectionRoutes {
         return text
     }
 
-    /// Summary only, set where the kit's rule does not offer it, as Summaries with overview's card is refused, with the
+    /// Summary only, set where the kit's rule does not offer it, as Summaries' card is refused, with the
     /// app's reason a summary must be had (PLAN's S18f).
     static func depthNotOffered(smart: Bool = false) -> APIProblem {
         let none = smart ? "you have no summary stored" : "none of this collection's documents has one stored"

@@ -168,7 +168,9 @@ describe('a volume’s Sources outline', () => {
     const entry = within(collections).getByText(row.text).closest('.vs-entry') as HTMLElement;
     const count = row.neighbours!.count!;
     expect(count).toBeGreaterThan(0);
-    const button = within(entry).getByRole('link', { name: `Archival Neighbors — ${count} indexed documents` });
+    const button = within(entry).getByRole('link', {
+      name: `Archival Neighbors, ${count.toLocaleString('en-US')} indexed ${count === 1 ? 'document' : 'documents'}`,
+    });
     expect(button.textContent).toBe(`Archival Neighbors${count.toLocaleString('en-US')}`);
     expect(button.getAttribute('title')).toBe('Show indexed documents drawn from this archival source');
     const query = new URL(button.getAttribute('href')!, 'http://localhost').searchParams;

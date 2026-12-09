@@ -79,15 +79,15 @@ SPEC gives the detail of each.
 - **The Word Cloud has no People, Places or Organizations lenses.** They need a tagger that recognizes names, and phase 5 teaches the web's own to recognize them (S34f).
 - **Some sentences are the kit's, written for a device:** "you have not downloaded" in Beyond your library, "Downloaded" in the semantic map's export, and "on this device" in the map's export, an Archives Visit packet's coverage report, the analytics' corpus caveat, the archival scope lines and the method appendix. The web asked the app for a server's wording after 1.1 ([FRUS-Explorer#2197](https://github.com/joshbotts/FRUS-Explorer/issues/2197)).
 - **The cross-reference graph** has no control for its timeline's range. A graph of more than 40 nodes labels only its central document, its clusters and the selection's neighbours.
-- **NARA and Zotero have been tested only against stand-ins,** and a series' scope note is not shown ([FRUS-Explorer#1970](https://github.com/joshbotts/FRUS-Explorer/issues/1970)).
+- **NARA and Zotero have been tested only against stand-ins.**
+- **A Zotero send that stops part way** is reported by its cause, and can't yet be finished from where it stopped: sending again sends the whole collection (phase 5's S35b).
+- **A collection's preview** shows its first 20 documents until Render All. The app's preview also raises that cap to a document chosen past it, and brings the document into view (L36).
+- **The Collections editor is FRUS Explorer 1.0's** until phase 5's S33a to S33f bring 1.1's: its two steps, its nine apparatus blocks and Selected passages. Until then, a collection file from 1.1 keeps its new blocks and its Selected passages, and they print as 1.0 prints them: each new block not at all, and each such document in full.
 - **On an Import server,** a curator's corrections wait for its next export.
 - **Import mode's first comparison with its TEI folder** parses again every volume indexed before index version 75: about 4 to 5 minutes for the full corpus ([FRUS-Explorer#1909](https://github.com/joshbotts/FRUS-Explorer/issues/1909)).
 - **A Standalone server seeded from an export** keeps a volume it holds no file for at the version it was indexed at, until that volume is downloaded again.
-- **Issues the app has fixed in `v2`, which the web takes at phase 5's first pin move (S32a):**
-  - a semantic map slice with no dated volume ([#1986](https://github.com/joshbotts/FRUS-Explorer/issues/1986)), which the server refuses before laying it out;
-  - a duplicated visit plan's shown row ([#1989](https://github.com/joshbotts/FRUS-Explorer/issues/1989));
-  - a collection's PDF printing its footnotes over each page ([#2015](https://github.com/joshbotts/FRUS-Explorer/issues/2015)), until the app's Collections overhaul;
-  - four on the Zotero client's sends ([#1923](https://github.com/joshbotts/FRUS-Explorer/issues/1923) to [#1926](https://github.com/joshbotts/FRUS-Explorer/issues/1926)).
+- **An Import server on `edge`** refuses every shipped build's export until a build at index version 78 ships: FRUS Explorer 1.0 (1861) indexes at 75, and TestFlight's 1.1 (1864) at 77. An install that serves an export from 1.0 (1861) stays on `:1.0-1861` ([`docs/INSTALL.md`](docs/INSTALL.md#upgrading)).
+- **The JSON export is format 7,** FRUS Explorer 1.0's, and a file in format 8, which FRUS Explorer 1.1 writes, is refused until phase 5's S32b.
 - **The `:1.0-1776` tag** names a build from 23 October, before the research layer. Follow `:1.0-1861` or `edge` instead.
 - **Later phases:**
   - an analytics figure as PDF;
@@ -97,13 +97,10 @@ SPEC gives the detail of each.
 ## Next
 
 1. **Phase 5, the app's 1.1 and hardening** ([`docs/PLAN.md`](docs/PLAN.md), Phase 5):
-   - the pin moves to the app's index version 78 and the JSON export's format 8 now, and again at `1.1-release`;
+   - the pin is at the app's index version 78 since S32a, and moves again at `1.1-release`; the JSON export's format 8 is next (S32b);
    - 1.1's Collections, working corpora, the map's own sets, Series Maps, page links and Zotero sends, with the names lenses;
    - remote backup, the upgrade drill, an accessibility audit and a 20-user load test, with checks 11 and 12 as its exit.
-2. **The app's fixes to this project's issues:**
-   - [FRUS-Explorer#1923](https://github.com/joshbotts/FRUS-Explorer/issues/1923) to [#1926](https://github.com/joshbotts/FRUS-Explorer/issues/1926), [#1970](https://github.com/joshbotts/FRUS-Explorer/issues/1970), [#1971](https://github.com/joshbotts/FRUS-Explorer/issues/1971), [#1973](https://github.com/joshbotts/FRUS-Explorer/issues/1973) to [#1978](https://github.com/joshbotts/FRUS-Explorer/issues/1978), [#1986](https://github.com/joshbotts/FRUS-Explorer/issues/1986), [#1989](https://github.com/joshbotts/FRUS-Explorer/issues/1989), [#2010](https://github.com/joshbotts/FRUS-Explorer/issues/2010) and [#2015](https://github.com/joshbotts/FRUS-Explorer/issues/2015), all closed in `v2`;
-   - the web takes them at S32a's pin move, from the hand-overs filed in `docs/prep/`;
-   - #1974's fix asks for check 8 to run again on the full corpus ([`docs/COORDINATION.md`](docs/COORDINATION.md) §5).
+2. **Check 8 and check 7 on the full corpus again,** at index 78: the app's fixes to [FRUS-Explorer#1974](https://github.com/joshbotts/FRUS-Explorer/issues/1974) to [#1977](https://github.com/joshbotts/FRUS-Explorer/issues/1977), which the web took at S32a's pin move, ask for it ([`docs/COORDINATION.md`](docs/COORDINATION.md) §5).
 
 ## Development plan
 

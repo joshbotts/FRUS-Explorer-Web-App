@@ -145,6 +145,12 @@ describe('the scope menu', () => {
     expect(scopeGroups(context, undefined).flatMap((group) => group.options).find((option) => option.value === scopeValue(scope))?.scope).toEqual(scope);
     expect(scopeValue(undefined)).toBe('whole');
   });
+
+  it('names the scope with nothing narrowed as the app’s bar does where it is drawn (FRUS-Explorer#2187)', () => {
+    // The volumes indexed, unless the page's population is the series, as Archival Analytics' and the map's are.
+    expect(scopeGroups(context, undefined)[0]?.options[0]?.label).toBe('All indexed volumes');
+    expect(scopeGroups(context, undefined, 'series')[0]?.options[0]?.label).toBe('Whole corpus');
+  });
 });
 
 describe('the addresses', () => {

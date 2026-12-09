@@ -79,7 +79,7 @@ test('changes the lens by keyboard and reads the list, then the scope, and sizes
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/cloud$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Word Cloud' })).toBeFocused();
-    await expect(page.getByRole('heading', { level: 2, name: 'Entire Corpus' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'All Indexed Volumes' })).toBeVisible();
     await expect(page.getByText('50 terms', { exact: true })).toBeVisible();
     expect((await terms(page)).slice(0, 5)).toEqual(['united', 'say', 'president', 'soviet', 'take']);
     await expect(page.locator('.cloud-chip')).toHaveText('All terms');
@@ -225,7 +225,7 @@ test('opens its document’s own cloud from the reader’s rail, and changes the
     const scope = page.getByRole('combobox', { name: 'Scope' });
     await backTabTo(page, scope);
     await scope.selectOption('corpus');
-    await expect(page.getByRole('heading', { level: 2, name: 'Entire Corpus' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'All Indexed Volumes' })).toBeVisible();
     // The synthetic export the smoke test imports holds seven documents: the fixtures' three and the own-text volume's four.
     await expect(page.getByText(/^\d+ terms? from 7 documents$/)).toBeVisible({ timeout: 20_000 });
     await expect.poll(async () => terms(page)).toContain('ambassador');

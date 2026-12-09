@@ -180,15 +180,17 @@ import Testing
             (Self.view, #"defaultValue: "%1$@, region"),"#, Self.reading, #"appWords("semanticMap.a11y.region.label %@", "%1$@, region")"#),
             (Self.view, #"defaultValue: "mostly %1$@"), era.label)"#, Self.reading, #"appWords("semanticMap.a11y.region.era %@", "mostly %1$@"), era.label)"#),
             (Self.view, #"let count = CountCopy.documents(cluster.documentCount)"#, Self.reading, #"let count = CountCopy.documents(cluster.documentCount)"#),
-            // A point's headline: the volume's title and the document's id, the ids where the catalogue has none.
+            // A point's headline: the volume's title and the document's id, the ids where the catalogue has none. The title
+            // is the one its citation names (`displayTitle`), since FRUS-Explorer#2188.
             (Self.view, #"""
+             let title = appState.manifestStore.entry(forVolumeId: selection.volumeID)?.displayTitle
              guard let title, !title.isEmpty else {
                  return "\(selection.volumeID) · \(selection.documentID)"
              }
              return "\(title) · \(selection.documentID)"
              """#,
              Self.reading, #"""
-             guard let title = resources.volume(volumeId)?.title, !title.isEmpty else { return "\(volumeId) · \(documentId)" }
+             guard let title = resources.volume(volumeId)?.displayTitle, !title.isEmpty else { return "\(volumeId) · \(documentId)" }
              return "\(title) · \(documentId)"
              """#),
             // A link's request lands in the app's order: the lens, the scope, then the document, else the region.
@@ -229,9 +231,13 @@ import Testing
         let appBlock = try NoteViewParityTests.block("app", of: copy)
         let server = try SearchSetParityTests.server(Self.server)
 
-        // The Mac's Analytics menu: Semantic Analytics after Archival Analytics, before the divider and Chronology.
-        #expect(NoteViewParityTests.writes(menu, "menu.analytics.semantic", "Semantic Analytics"))
-        let order = ["menu.analytics.archival", "menu.analytics.semantic", "menu.analytics.chronology"].compactMap { menu.range(of: $0)?.lowerBound }
+        // The Mac's Analytics menu: the map's window after Archival Analytics, before the divider and Chronology. The app
+        // names it Series Maps since FRUS-Explorer#2152, with its three maps; the web's page keeps the one map and its
+        // name, Semantic Analytics, until S34d makes it Series Maps.
+        NoteViewParityTests.expect(menu, retired: [
+            .init(row: "S34d", change: "FRUS-Explorer#2152", line: #"String(localized: "menu.analytics.semantic", defaultValue: "Semantic Analytics")"#),
+        ], file: "FRUSExplorerApp.swift")
+        let order = ["menu.analytics.archival", "menu.analytics.seriesMaps", "menu.analytics.chronology"].compactMap { menu.range(of: $0)?.lowerBound }
         #expect(order.count == 3 && order == order.sorted())
         #expect(appBlock.contains("semanticAnalytics: 'Semantic Analytics',"))
         let shell = try SearchSetParityTests.web("shell/AppShell.tsx")
@@ -242,8 +248,13 @@ import Testing
             { kind: 'separator' },
             """)))
 
+        // The window's title, Series Maps since FRUS-Explorer#2152, which the web's page takes with S34d's Timeline; until
+        // then its heading is Semantic Analytics.
+        NoteViewParityTests.expect(view, retired: [
+            .init(row: "S34d", change: "FRUS-Explorer#2152", line: #"String(localized: "semanticAnalytics.title", defaultValue: "Semantic Analytics")"#),
+        ], file: "SemanticMapSpikeView.swift")
+        #expect(block.contains("title: 'Semantic Analytics',"))
         for (source, key, words, line) in [
-            (view, "semanticAnalytics.title", "Semantic Analytics", "title: 'Semantic Analytics',"),
             (view, "semanticMap.pending", "Loading the map…", "loading: 'Loading the map…',"),
             (view, "semanticMap.unavailable", "Map unavailable", "unavailableTitle: 'Map unavailable',"),
             (view, "semanticMap.malformed", "The semantic map could not be read.", "unreadable: 'The semantic map could not be read.',"),
@@ -261,12 +272,36 @@ import Testing
         }
         #expect(block.contains("columns: { region: 'Region', terms: 'Terms', documents: 'Documents' },"))
 
-        // The summary the app's list of the regions opens with, its counts the web's grouped numbers.
-        #expect(NoteViewParityTests.writes(view, "semanticMap.a11y.summary %lld %lld %lld",
-            "Semantic map: %1$lld regions covering %2$lld documents. %3$lld more sit between regions and are not listed. Position shows similarity, not time — distances between far-apart regions are not meaningful."))
-        #expect(block.contains(NoteViewParityTests.flattened("""
-            `Semantic map: ${regions.toLocaleString('en-US')} regions covering ${documents.toLocaleString('en-US')} documents. ${between.toLocaleString('en-US')} more sit between regions and are not listed. Position shows similarity, not time — distances between far-apart regions are not meaningful.`,
-            """)))
+        // The summary the app's list of the regions opens with, in three sentences since FRUS-Explorer#2185: its counts the
+        // web's grouped numbers, in the singular for one, and its last what a point's position means, on the map or on a
+        // slice, whose two ends it names.
+        for (key, words) in [
+            ("semanticMap.a11y.summary.regions.one", "%@ region"),
+            ("semanticMap.a11y.summary.regions.many", "%@ regions"),
+            ("semanticMap.a11y.summary.counts", #"Semantic map: \(regionCount) covering \(CountCopy.documents(covered))."#),
+            ("semanticMap.a11y.summary.between.one", "%@ more sits between regions and is not listed."),
+            ("semanticMap.a11y.summary.between.many", "%@ more sit between regions and are not listed."),
+            ("semanticMap.a11y.summary.position.slice",
+             #"On this slice, left to right is how far each document leans from \($0.from) toward \($0.to). Up and down is the volume’s coverage midpoint, not each document’s own date."#),
+            ("semanticMap.a11y.summary.position.map", "Position shows similarity, not time; distances between far-apart regions are not meaningful."),
+        ] {
+            #expect(NoteViewParityTests.writes(view, key, words), "the app writes \(key)")
+        }
+        NoteViewParityTests.expect(view, holds: [
+            #"slice: model.slice.map { (from: $0.negativeLabel, to: $0.positiveLabel) })"#,
+            #"return [counts, unlisted, position].joined(separator: " ")"#,
+        ], file: "SemanticMapSpikeView.swift")
+        NoteViewParityTests.expect(block, holds: [
+            "`Semantic map: ${regions.toLocaleString('en-US')} ${regions === 1 ? 'region' : 'regions'} covering ${documents.toLocaleString('en-US')} ${documents === 1 ? 'document' : 'documents'}.`,",
+            "? `${between.toLocaleString('en-US')} more sits between regions and is not listed.`",
+            ": `${between.toLocaleString('en-US')} more sit between regions and are not listed.`,",
+            "? `On this slice, left to right is how far each document leans from ${slice.from} toward ${slice.to}. Up and down is the volume’s coverage midpoint, not each document’s own date.`",
+            ": 'Position shows similarity, not time; distances between far-apart regions are not meaningful.',",
+            "].join(' '),",
+        ], file: "copy.ts")
+        NoteViewParityTests.expect(try sources.web("analytics/SemanticAnalyticsScreen.tsx"), holds: [
+            "{words.summary(answer.regions.length, answer.documentCount - answer.unclusteredCount, answer.unclusteredCount, sliced?.poles)}",
+        ], file: "SemanticAnalyticsScreen.tsx")
 
         // The lenses' captions are the kit's, from the server, the Regions lens's naming the map, whose names are drawn.
         #expect(!block.contains("the names are in the table"))

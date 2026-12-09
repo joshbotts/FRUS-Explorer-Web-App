@@ -27,6 +27,9 @@ public struct CitationLookupMatch: Codable, Equatable, Sendable {
     public var requiresDownload: Bool
     public var awaitingIndex: Bool
     public var volumeManifestEntry: VolumeManifestEntry?
+    /// The title the app's result row names the volume by, the entry's `displayTitle` (L119, FRUS-Explorer#2188): the
+    /// title its full citation names, which eight volumes' manifest titles leave short. Null with no entry.
+    public var displayTitle: String?
     public var sharedPageTotal: Int?
     public var volumeIsBestGuess: Bool
     /// `CitationMatch.isBestGuess`.
@@ -58,6 +61,7 @@ public struct CitationLookupMatch: Codable, Equatable, Sendable {
         requiresDownload = match.requiresDownload
         awaitingIndex = match.awaitingIndex
         volumeManifestEntry = match.volumeManifestEntry
+        displayTitle = match.volumeManifestEntry?.displayTitle
         sharedPageTotal = match.sharedPageTotal
         volumeIsBestGuess = match.volumeIsBestGuess
         isBestGuess = match.isBestGuess
@@ -75,6 +79,7 @@ public struct CitationLookupMatch: Codable, Equatable, Sendable {
         try container.encode(requiresDownload, forKey: .requiresDownload)
         try container.encode(awaitingIndex, forKey: .awaitingIndex)
         try container.encode(volumeManifestEntry, forKey: .volumeManifestEntry)
+        try container.encode(displayTitle, forKey: .displayTitle)
         try container.encode(sharedPageTotal, forKey: .sharedPageTotal)
         try container.encode(volumeIsBestGuess, forKey: .volumeIsBestGuess)
         try container.encode(isBestGuess, forKey: .isBestGuess)

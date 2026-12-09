@@ -46,6 +46,9 @@ const envelopeKeys = [
   'annotationReviews',
   'projectLeads',
   'syncedPreferences',
+  // A collection's saved template, format 8's (FRUS-Explorer#2092), whose key the kit writes at every version: the
+  // web's file at 7 holds none until S32b (FormatAllowance).
+  'collectionTemplates',
 ];
 
 test.afterEach(async ({ page }) => {
@@ -124,6 +127,7 @@ test('counts what an export carries as the app’s Contents does, and saves the 
   expect(Object.keys(first).sort()).toEqual([...envelopeKeys, 'frusExplorerLight'].sort());
   expect(first.frusExplorerLight).toEqual({ formatVersion: 1, includesGeneratedSummaries: false, includesCorrections: true });
   expect(first.summaries).toEqual([]);
+  expect(first.collectionTemplates).toEqual([]);
   expect(counted(first)).toEqual(rows);
   for (const key of ['notes', 'tags', 'highlights', 'collections', 'projects', 'savedSearches', 'readingHistory']) {
     expect(ids(first, key), key).toEqual(expect.arrayContaining(ids(file, key)));

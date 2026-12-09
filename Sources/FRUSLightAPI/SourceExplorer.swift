@@ -75,7 +75,11 @@ public struct SourceExplorerAnswer: Codable, Equatable, Sendable, ResponseEncoda
         public var archivalNeighborKey: String?
         /// The compact lot key of the lot the note cites (`SourceNoteParser.lotFileNorm`).
         public var lotFileNorm: String?
-        /// The central-file class the note cites (`CollectionKeying.centralFilesClass`).
+        /// The central-file class the note cites (`CollectionKeying.centralFilesClass`), read as the Source Explorer
+        /// export derives it (`ExportClassification.derivedKeys(for:note:)`), with no volume's year, so that check 8
+        /// holds it to the export's: since index version 77 the index's stored class takes the volume's year, by which
+        /// a labelled three-digit class is read from the volumes of 1912 (FRUS-Explorer#2112), and there the two can
+        /// differ. No screen reads this key.
         public var decimalClass: String?
         /// The marking the note prints (`SourceNoteParser.classificationMarking(fromSourceNote:)`).
         public var noteMarking: String?
@@ -338,6 +342,9 @@ public struct SourceExplorerAnswer: Codable, Equatable, Sendable, ResponseEncoda
     public struct Unprinted: Codable, Equatable, Sendable {
         public var rows: [UnprintedRow]
         public var footer: String
+        /// How many of the rows an Archives Visit's packet takes (`SourceExplorerResolution.packetPointers`): all but
+        /// the Central Foreign Policy File's, which Add unprinted references counts and offers (FRUS-Explorer#2054).
+        public var packetCount: Int
     }
 
     /// One pointer's row (`UnprintedPointer.rowText`), and the record it opens, when it resolved to one.
@@ -463,9 +470,10 @@ enum SourceExplorerRoutes {
     static func answer(for entry: DocumentBrowserEntry, pipeline: IndexingPipeline, resources: ServerResources,
                        documents: any DocumentASTSource) async -> SourceExplorerAnswer {
         let note = entry.sourceNote ?? ""
-        // The app's route: the reader's header and dateline, and the year its `extractYear(from:)` reads from
-        // the dateline, which is the classifier's own `documentYear(fromDateline:)`, applied in the hydration
-        // when the route passes none.
+        // The app's route: the reader's header and dateline, and no year, so that the hydration reads the kit's one
+        // rule, `SourceExplorerDocumentContext.year(dateline:indexDateISO:volumeId:datelineApparentTypo:)`: the
+        // dateline's year, else the index's date for the document, and the date's where the dateline misprints its
+        // year (FRUS-Explorer#2025, #2071), the year the Source Explorer export reads from the same file.
         let route = CountrySeriesRoute(header: entry.header, dateline: entry.dateline, year: nil,
                                        volumeId: entry.volumeId, documentId: entry.documentId)
         let archival = resources.archivalIndexes
@@ -522,7 +530,8 @@ enum SourceExplorerRoutes {
             collection: resolution.authorityRecord.map(Self.row),
             unprinted: resolution.unprintedPointers.isEmpty ? nil : SourceExplorerAnswer.Unprinted(
                 rows: resolution.unprintedPointers.map(Self.row),
-                footer: SourceExplorerResolution.UnprintedPointer.sectionFooter),
+                footer: SourceExplorerResolution.UnprintedPointer.sectionFooter,
+                packetCount: resolution.packetPointers.count),
             offline: panels.offline(parsed, provenance: provenance))
     }
 

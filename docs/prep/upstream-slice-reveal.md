@@ -16,3 +16,7 @@ What changed in the app only, for the records:
 2. **The server:** the request route (`SemanticMapReading.request`, `Sources/FRUSLightAPI/SemanticMapReading.swift`) can take a slice's `from` and `to` and reveal at the slice's place, passing the slice's positions to `SemanticMapReveal.reveal`. The browser's `placed()` (`web/src/analytics/SemanticAnalyticsScreen.tsx`) can then go. `SemanticMapToolsMirrorParityTests` pairs the app's behaviour, and its notes on the reveal change with it.
 3. **The records:** COORDINATION §5, "What the map's rows leave upstream", can say the app and the web now reveal alike on a slice. The ring that follows a re-layout and the region focus that returns to the plane are app code, if the web mirrors either.
 4. **Runs:** `scripts/swift test --filter SemanticMap` and the browser suite's `semantic-map-tools.spec.ts`.
+
+## Taken
+
+By S32a's pin move, at index version 78 (the log's entry, Session 32a, which stands for any follow-up entry the steps name), steps 1, 3 and 4. Step 2 is left as it was: the server's request route reveals at the map's plane, and the browser's `placed()` moves a revealed point to where the slice draws it, so the web shows the document at its place on the slice, as the app now does. COORDINATION §5's map paragraph says the app and the web now reveal alike on a slice, and that the app's regions list on a slice opens a region's card as the web's list box does. The ring that follows a re-layout and a region focus that returns to the plane first are the app's own, and the web mirrors neither.

@@ -64,6 +64,9 @@ describe('the graph’s rules', () => {
     expect(places['v/d3']).toEqual({ x: 200, y: 390 });
     expect(places['v/d4']).toEqual({ x: 600, y: 300 });
     expect(usesForceLayout([...nodes, node('v/d5', 'extended', { degree: 2 })])).toBe(true);
+    // An archival node, which the three columns place none of, takes the force layout at any size (#2182).
+    expect(usesForceLayout([...nodes, node('unit:lot:64D199', 'unit')])).toBe(true);
+    expect(usesForceLayout([...nodes, node('class:611.61', 'centralFileClass')])).toBe(true);
     const many = [node(central, 'central'), ...Array.from({ length: 21 }, (_, i) => node(`v/x${i}`, 'inbound'))];
     expect(usesForceLayout(many)).toBe(true);
   });

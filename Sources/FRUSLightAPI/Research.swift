@@ -605,7 +605,7 @@ enum ResearchRoutes {
                     volumeId: entry.volumeId, documentId: entry.documentId,
                     title: DocumentDisplayTitle.text(facts[entry.id], documentId: entry.documentId),
                     numberLabel: naming.label, rowTitle: naming.title,
-                    volumeTitle: resources.volume(entry.volumeId)?.title ?? entry.volumeId,
+                    volumeTitle: resources.volume(entry.volumeId)?.displayTitle ?? entry.volumeId,
                     annotatedAt: entry.annotationDate.map(UserStoreDate.text),
                     latestNote: entry.latestNote.flatMap { $0.bodyText.isEmpty ? nil : $0.bodyText },
                     noteCount: entry.noteCount, summaryCount: entry.summaryCount, isInVisitPlan: entry.isInVisitPlan,

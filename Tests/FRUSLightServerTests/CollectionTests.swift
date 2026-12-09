@@ -79,8 +79,8 @@ import Testing
             #expect(berlin.tocStyle == "citation" && !berlin.applyHighlights && !berlin.includeWordCloud && !berlin.defaultIncludeHeadnote)
             #expect(berlin.createdAt == UserStoreDate.text(UserDataFixture.now) && berlin.lastModified == berlin.createdAt)
             #expect(!berlin.summariesAvailable && berlin.bodyDepths == ["full", "index"])
-            #expect(berlin.presets.map(\.id) == ["fullTextAsPrinted", "fullTextWithAnnotations", "citationsWithNotes", "citationsWithArchivalSources",
-                                                 "everythingIncluded"], "Summaries with overview only with summaries")
+            #expect(berlin.presets.map(\.id) == ["fullTextAsPrinted", "fullTextWithAnnotations", "citationsWithNotes", "citationsWithSourceNotes",
+                                                 "fullTextWithEverything"], "Summaries only with summaries")
 
             // In the project the user works in, from creation and from an edit of its own fields.
             let project = try decode(Project.self, try await owner.send(.post, "/api/v1/me/projects", #"{"name": "Cold War"}"#))
@@ -125,7 +125,9 @@ import Testing
             #expect(blank.introductionText == nil && blank.introductionRuns == nil, "an introduction of spaces is none")
 
             // Refusals.
-            for (body, code) in [(#"{"defaultBodyDepth": "most"}"#, "INVALID_FIELD"), (#"{"tocStyle": "list"}"#, "INVALID_FIELD"),
+            // Selected passages, the kit's fourth depth, is refused until S33d fills it (FRUS-Explorer#2069).
+            for (body, code) in [(#"{"defaultBodyDepth": "most"}"#, "INVALID_FIELD"), (#"{"defaultBodyDepth": "selectedPassages"}"#, "INVALID_FIELD"),
+                                 (#"{"tocStyle": "list"}"#, "INVALID_FIELD"),
                                  (#"{"summaryPromptId": "\#(Self.stranger)"}"#, "INVALID_FIELD"), (#"{"colour": "red"}"#, "UNKNOWN_FIELD"),
                                  (#"{"introductionText": "Runs?"}"#, "INVALID_FIELD")] {
                 let refused = try await owner.send(.patch, "\(Self.base)/\(berlin.id)", body)
@@ -286,6 +288,13 @@ import Testing
             #expect(bibliography.collection.entries.map(\.sortOrder) == Array(0..<bibliography.collection.entries.count))
             let unknown = try await owner.send(.post, "\(path)/blocks", #"{"generatedBlockType": "index"}"#)
             #expect(unknown.status == .badRequest && problemCode(unknown) == "INVALID_FIELD")
+            // The pin's other four blocks are S33b's, which prints them (PLAN's S32a): the Add menu offers 1.0's five.
+            for type in ["documentsCited", "abbreviations", "archivalFilesCited", "noteOnTheText"] {
+                let later = try await owner.send(.post, "\(path)/blocks", #"{"generatedBlockType": "\#(type)"}"#)
+                let detail = try decode(APIProblem.Body.self, later).detail
+                #expect(later.status == .badRequest && problemCode(later) == "INVALID_FIELD", "\(type)")
+                #expect(detail.hasSuffix("is no apparatus block: bibliography, chronology, archivalSources, personsIndex, thematicIndex."), "\(detail)")
+            }
 
             // A smart collection takes no document, block or passage by hand, and keeps its apparatus.
             try fixture.rows.run("UPDATE collections SET saved_search_id = '\(Self.stranger)'")
@@ -302,7 +311,7 @@ import Testing
     }
 
     /// A preset writes its recipe's fields and adds the apparatus it calls for that the collection does
-    /// not carry, at each type's place; Summaries with overview, and Summary only, are offered once a document of
+    /// not carry, at each type's place; Summaries, and Summary only, are offered once a document of
     /// the collection has a summary stored; and Sort by Date orders the documents by the index's days,
     /// across the collection or within each section, every other entry staying put.
     @Test func presetsAndSortByDateAreTheAppsOverTheIndex() async throws {
@@ -319,15 +328,15 @@ import Testing
             #expect(annotated.tocStyle == "headerAndDateline")
             #expect(annotated.presets.filter(\.active).map(\.id) == ["fullTextWithAnnotations"], "no two templates write the same fields")
             #expect(Self.outline(annotated) == ["generated:chronology@0", "document:d2@0", "document:d1@0", "generated:personsIndex@0"])
-            let again = try await Self.detail(owner, .post, "\(path)/preset", #"{"preset": "everythingIncluded"}"#)
+            let again = try await Self.detail(owner, .post, "\(path)/preset", #"{"preset": "fullTextWithEverything"}"#)
             #expect(Self.outline(again) == ["generated:chronology@0", "document:d2@0", "document:d1@0", "generated:personsIndex@0",
                                             "generated:bibliography@0", "generated:archivalSources@0", "generated:thematicIndex@0"],
                     "only the blocks it does not carry")
-            #expect(again.presets.filter(\.active).map(\.id) == ["everythingIncluded"])
-            let summaries = try await owner.send(.post, "\(path)/preset", #"{"preset": "summariesWithOverview"}"#)
+            #expect(again.presets.filter(\.active).map(\.id) == ["fullTextWithEverything"])
+            let summaries = try await owner.send(.post, "\(path)/preset", #"{"preset": "summaries"}"#)
             #expect(summaries.status == .conflict && problemCode(summaries) == "PRESET_NOT_OFFERED")
             #expect(try problem(summaries, .conflict).detail
-                    == "Summaries with overview composes a summary of each document, and none of this collection's documents has one stored.")
+                    == "Summaries composes a summary of each document, and none of this collection's documents has one stored.")
             let retired = try await owner.send(.post, "\(path)/preset", #"{"preset": "briefingPacket"}"#)
             #expect(retired.status == .badRequest && problemCode(retired) == "INVALID_FIELD", "the four templates before L25 are gone")
 
@@ -335,9 +344,9 @@ import Testing
             try fixture.rows.addSummary("5A000000-0000-4000-8000-000000000001", documentId: "d1", responseText: "A summary.")
             let summarized = try decode(CollectionDetail.self, try await owner.get(path))
             #expect(summarized.summariesAvailable && summarized.bodyDepths == ["full", "summaryOnly", "index"])
-            #expect(summarized.presets.map(\.id) == ["fullTextAsPrinted", "fullTextWithAnnotations", "summariesWithOverview", "citationsWithNotes",
-                                                     "citationsWithArchivalSources", "everythingIncluded"])
-            let overview = try await Self.detail(owner, .post, "\(path)/preset", #"{"preset": "summariesWithOverview"}"#)
+            #expect(summarized.presets.map(\.id) == ["fullTextAsPrinted", "fullTextWithAnnotations", "summaries", "citationsWithNotes",
+                                                     "citationsWithSourceNotes", "fullTextWithEverything"])
+            let overview = try await Self.detail(owner, .post, "\(path)/preset", #"{"preset": "summaries"}"#)
             #expect(overview.defaultBodyDepth == "summaryOnly" && overview.includeNotes && overview.includeWordCloud)
             #expect(!overview.defaultIncludeHeadnote && !overview.applyHighlights, "a summary-only template leaves highlights off (L25)")
 
@@ -426,6 +435,8 @@ import Testing
             #expect(detail.entries[1].titleOverride == nil && detail.entries[1].includeHeadnote == nil && detail.entries[1].bodyDepthOverride == nil)
             let summaryOnly = try await owner.send(.patch, "\(path)/entries/\(document)", #"{"bodyDepthOverride": "abstract"}"#)
             #expect(summaryOnly.status == .badRequest && problemCode(summaryOnly) == "INVALID_FIELD")
+            let passages = try await owner.send(.patch, "\(path)/entries/\(document)", #"{"bodyDepthOverride": "selectedPassages"}"#)
+            #expect(passages.status == .badRequest && problemCode(passages) == "INVALID_FIELD", "Selected passages, S33d's")
             let headnoteOnHeading = try await owner.send(.patch, "\(path)/entries/\(heading)", #"{"includeHeadnote": true}"#)
             #expect(headnoteOnHeading.status == .badRequest, "a section has no headnote default")
         }
@@ -570,7 +581,7 @@ import Testing
     /// What the server's own code adds around the app's rules: a text a collection or an entry keeps is
     /// refused with U+0000, where SQLite's text ends, or past a note's limit; null clears a note, a
     /// subtitle, an author line or a title override, and is refused for a field that cannot be none;
-    /// Summary only, set field by field, is refused where Summaries with overview's card is, and a depth held
+    /// Summary only, set field by field, is refused where Summaries' card is, and a depth held
     /// stands; an entry a newer build wrote does not move; an add after the highest position an edited
     /// import can leave renumbers the entries first, where the app's arithmetic would trap; and a
     /// duplicate leaves out a draft the server cannot read rather than share it.
@@ -612,7 +623,7 @@ import Testing
                 #expect(refused.status == .badRequest && problemCode(refused) == "INVALID_FIELD", "\(body)")
             }
 
-            // Summary only, field by field, where Summaries with overview's card is offered; a depth held stands.
+            // Summary only, field by field, where Summaries' card is offered; a depth held stands.
             for (target, body) in [(path, #"{"defaultBodyDepth": "summaryOnly"}"#),
                                    ("\(path)/entries/\(d1)", #"{"bodyDepthOverride": "summaryOnly"}"#)] {
                 let refused = try await owner.send(.patch, target, body)

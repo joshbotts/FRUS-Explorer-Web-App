@@ -348,7 +348,8 @@ export interface SemanticMapSlice {
   refusal?: SemanticMapPoleRefusal;
   /** Half the slice's grid. */
   gridExtent?: number;
-  scale?: { minYear: number; maxYear: number; undatedCount: number };
+  /** The slice's years, 0 and 0 when no volume on it has one (`hasDatedYears` false), and its undated documents. */
+  scale?: { minYear: number; maxYear: number; undatedCount: number; hasDatedYears: boolean };
   /** Each year the side names, at its place on the slice's grid. */
   ticks?: { year: number; y: number }[];
   /** The undated volumes' row on the grid, when any document is in it. */

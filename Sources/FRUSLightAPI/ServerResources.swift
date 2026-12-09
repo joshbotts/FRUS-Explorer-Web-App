@@ -54,6 +54,9 @@ public final class ServerResources: Sendable {
     /// The catalogue overlay (PLAN's S21e): the volumes a Standalone server's library holds that the published
     /// catalogue does not list, side-loaded, each described by the kit's `LocalVolumeCatalog` from its own header.
     private let local = LocalVolumes()
+    /// Where GitHub's listing, as the server's library last read it, is read from (PLAN's S32a): none until the server's
+    /// start names the library, and none in a test that names none.
+    private let listing = SeriesListingSource()
 
     /// The files the server cannot start without: those it reads here, and the five
     /// `IndexingResources` requires.
@@ -127,6 +130,31 @@ public final class ServerResources: Sendable {
     /// The volumes the catalogue overlay holds, by id: side-loaded, each marked `.sideloaded` (PLAN's S21e).
     public var localVolumes: [VolumeManifestEntry] { local.entries() }
 
+    /// Names where GitHub's listing, as the library last read it, is read from: the server's start names its library's
+    /// (`VolumeLibrary.seriesListing`), which reads none in Import mode or under `FRUS_OFFLINE`.
+    public func readSeriesListing(from read: @escaping @Sendable () -> SeriesListingRead?) { listing.set(read) }
+
+    /// The volumes About the Series counts, and GitHub's listing as the library last read it: what production's and
+    /// geography's corpus line checks its claim of the series against (row L118, PLAN's S32a). The app's dashboards
+    /// count the catalogue the live listing names (`SeriesProductionDashboard.seriesCatalog`); this server's count the
+    /// catalogue whatever the listing names, so the statement names the volumes its figures count.
+    var seriesCatalog: AnalyticsProvenance.SeriesCatalog {
+        AnalyticsProvenance.SeriesCatalog(offeredVolumeIds: Set(manifest.map(\.volumeId)), listing: listing.read()?.listing)
+    }
+
+    /// The volumes indexed here, set against the series as the library last checked it: what an export counted from
+    /// the served index says it covers (row L118, PLAN's S32a), as `AppState.indexedVolumes` sets the device's.
+    ///
+    /// The volumes offered are `AppState.catalogedVolumeIds`' rule: the catalogue's volumes the listing named, or
+    /// every one until it is read, each of 20,000 bytes or more, which excludes none of the 553.
+    func indexedVolumes(_ indexedVolumeIds: Set<String>) -> AnalyticsProvenance.IndexedVolumes {
+        let read = listing.read()
+        let source = read.map { read in manifest.filter { read.knownVolumeIds.contains($0.volumeId) } } ?? manifest
+        let catalog = AnalyticsProvenance.SeriesCatalog(
+            offeredVolumeIds: Set(source.filter { $0.sizeBytes >= 20_000 }.map(\.volumeId)), listing: read?.listing)
+        return AnalyticsProvenance.IndexedVolumes(indexedVolumeIds: indexedVolumeIds, catalog: catalog)
+    }
+
     /// Reads the catalogue overlay again from a Standalone server's volumes folder, through the kit's
     /// `LocalVolumeCatalog.reconcile(in:known:)`, as the app's boot and its corpus-change refresh do: a sidecar
     /// for each volume file the catalogue lacks that has none, minted from the file's own header, beside it;
@@ -184,6 +212,32 @@ public final class ServerResources: Sendable {
     /// what the app shows without it.
     func sourceExplorer<Value>(_ file: KeyPath<SourceExplorerFiles, DecodedFile<Value>>) -> Value? {
         sourceExplorerFiles[keyPath: file].value(in: directory)
+    }
+}
+
+/// Where GitHub's listing, as the library last read it, is read from: named once, at the server's start.
+private final class SeriesListingSource: @unchecked Sendable {
+    private let lock = NSLock()
+    private var source: (@Sendable () -> SeriesListingRead?)?
+
+    func set(_ read: @escaping @Sendable () -> SeriesListingRead?) {
+        lock.lock()
+        defer { lock.unlock() }
+        source = read
+    }
+
+    func read() -> SeriesListingRead? {
+        lock.lock()
+        let source = source
+        lock.unlock()
+        return source?()
+    }
+}
+
+extension SeriesListingRead {
+    /// The listing as the kit's statement reads it: its published volumes and when it was read.
+    var listing: AnalyticsProvenance.SeriesCatalog.Listing {
+        AnalyticsProvenance.SeriesCatalog.Listing(publishedVolumeIds: publishedVolumeIds, readAt: readAt)
     }
 }
 

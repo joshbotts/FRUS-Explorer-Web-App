@@ -366,7 +366,7 @@ export function ReaderScreen() {
   // that opened it is, or, for a document the index does not hold, by the head the server parses from
   // its TEI, as History names a visit to it.
   const header = entry?.displayTitle ?? documentId;
-  const volumeTitle = volumes.data?.items.find((volume) => volume.volumeId === volumeId)?.title ?? volumeId;
+  const volumeTitle = volumes.data?.items.find((volume) => volume.volumeId === volumeId)?.displayTitle ?? volumeId;
   useDocumentTitle(header);
   useHeadingReady(!detail.isPending);
   const previous = detail.data?.previous?.readable === false ? undefined : detail.data?.previous;

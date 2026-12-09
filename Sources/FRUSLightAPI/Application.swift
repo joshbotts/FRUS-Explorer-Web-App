@@ -77,6 +77,8 @@ struct ServerComponents: Sendable {
         let library = VolumeLibrary.make(configuration: configuration, files: files, store: userStore, jobs: jobs,
                                          catalogue: resources.manifest, log: { logger.info("\($0)") })
         try library.prepare()
+        // What an analytics export's claim of the series is checked against: the listing as the library last read it (S32a).
+        resources.readSeriesListing { library.seriesListing }
         // The volumes side-loaded under an id the catalogue lacks, which the catalogue overlay lists (PLAN's S21e).
         if configuration.mode == .standalone { await resources.refreshLocalVolumes(in: files.volumesDirectory) }
         // The corrections curators make (PLAN's S21g), kept in the store, which every writer and every export installed is given.

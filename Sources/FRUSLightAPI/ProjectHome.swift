@@ -248,7 +248,9 @@ enum ProjectHomeRoutes {
                 let isMeaning = WorkingCorpusProvenance.isMeaningCapture(corpus.sourceDescription)
                 let truncation = CorpusCaptureTruncation(wasTruncated: corpus.wasTruncatedAtCapture,
                                                          totalMatchCount: corpus.totalMatchCountAtCapture)
-                let line = truncation.line(documentCount: partition.totalCount, isMeaningCapture: isMeaning, locale: SearchItem.locale)
+                let line = truncation.line(documentCount: partition.totalCount, isMeaningCapture: isMeaning,
+                                           isDerived: WorkingCorpusDerivation.isDerivation(corpus.sourceDescription),
+                                           locale: SearchItem.locale)
                 return ProjectHome.Coverage(
                     corpusId: corpus.id.uuidString, corpusName: corpus.name, engagedCount: partition.engagedCount,
                     totalCount: partition.totalCount, untouched: partition.untouchedDescription(locale: SearchItem.locale),

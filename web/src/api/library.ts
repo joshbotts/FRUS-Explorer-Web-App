@@ -28,7 +28,10 @@ export interface LibraryIndexPass {
 /** One catalogue volume, as the Library lists it. */
 export interface LibraryVolume {
   volumeId: string;
+  /** The title the app's screens name it by, its citation's (L119). */
   title: string;
+  /** What the list's filter matches typed text against: the shown title, then the manifest's where it differs. */
+  titleMatchText: string;
   subseries: string;
   /** The catalogue's length of its file, in bytes. */
   catalogueBytes: number;

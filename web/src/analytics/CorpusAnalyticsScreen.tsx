@@ -245,7 +245,9 @@ function Filters({
   scopes: Parameters<typeof scopeGroups>[1];
   onChange: (fields: Partial<CorpusSearch>) => void;
 }) {
-  const groups = useMemo(() => scopeGroups(context, scopes), [context, scopes]);
+  // The scope with nothing narrowed is the volumes indexed, "All indexed volumes", as the app's bar names it here
+  // (`wholeScope: .indexed`, FRUS-Explorer#2187).
+  const groups = useMemo(() => scopeGroups(context, scopes, 'indexed'), [context, scopes]);
   const chosen = scopeValue(ask.scope);
   const options = groups.flatMap((group) => group.options);
   const missing = !options.some((option) => option.value === chosen);
@@ -267,8 +269,8 @@ function Filters({
     <div className="analytics-filters">
       <div className="analytics-field">
         <label htmlFor={scopeId}>{words.scope}</label>
-        <select id={scopeId} value={chosen} title={words.scopeHelp} onChange={(event) => chooseScope(event.target.value)}>
-          {missing && <option value={chosen}>{answer?.scope.label ?? words.wholeCorpus}</option>}
+        <select id={scopeId} value={chosen} title={words.scopeHelpIndexed} onChange={(event) => chooseScope(event.target.value)}>
+          {missing && <option value={chosen}>{answer?.scope.label ?? words.allIndexed}</option>}
           {groups.map((group, index) => (
             <ScopeOptions key={`${group.label}-${index}`} group={group} />
           ))}

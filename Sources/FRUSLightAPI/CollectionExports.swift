@@ -269,9 +269,14 @@ enum CollectionExportRoutes {
                 file = try await context.whileClientConnected {
                     let refs = collection.savedSearchId == nil ? nil
                         : try await smartRefs(of: collection, for: user.id, in: store, provider: provider)
-                    let items = try await resolve(collection, entries: collection.entries, smartRefs: refs, research: research,
-                                                  served: served, resources: resources, parses: parses, purpose: .export,
-                                                  printsFigureImages: format.printsFigureImages)
+                    // `runRenderedExport()`: BibTeX prints each document's citation and notes and nothing of its body, so
+                    // it resolves the documents alone, as RIS does, and asks for no summary (FRUS-Explorer#2049, L35).
+                    let items: [CollectionExportItem] = format == .bibtex
+                        ? try await resolveDocuments(collection, smartRefs: refs, research: research, served: served,
+                                                     resources: resources, parses: parses).map(CollectionExportItem.document)
+                        : try await resolve(collection, entries: collection.entries, smartRefs: refs, research: research,
+                                            served: served, resources: resources, parses: parses, purpose: .export,
+                                            printsFigureImages: format.printsFigureImages)
                     let page = try await Blocking.run { rendered(items, metadata: metadata, format: format, options: options, figures: figures) }
                     let data = format == .pdf ? try await printed(page, by: pdf, context: context) : page
                     return (data, items.documents.count, CollectionExportNaming.fileName(savedName: metadata.name, suffix: format.suffix))
@@ -316,7 +321,8 @@ enum CollectionExportRoutes {
     static func resolve(_ collection: CollectionExport, entries: [CollectionEntryExport], smartRefs: [SmartCollectionDocumentRef]? = nil,
                         research: CollectionResearch, served: ServedIndex?, resources: ServerResources, parses: CollectionDocumentParses,
                         purpose: CollectionContentAssembly.Purpose, printsFigureImages: Bool = false) async throws -> [CollectionExportItem] {
-        let entries = entries.map(entry)
+        let collection = held(collection)
+        let entries = held(entries).map(entry)
         do {
             return try await assembly(collection, reading: smartRefs.map { $0.map(CollectionContentAssembly.Entry.init) } ?? entries,
                                       smartRefs: smartRefs, research: research, served: served, resources: resources, parses: parses)
@@ -333,6 +339,7 @@ enum CollectionExportRoutes {
     static func resolve(_ collection: CollectionExport, smartRefs: [SmartCollectionDocumentRef], fullRefs: [SmartCollectionDocumentRef],
                         research: CollectionResearch, served: ServedIndex?, resources: ServerResources, parses: CollectionDocumentParses,
                         purpose: CollectionContentAssembly.Purpose) async throws -> [CollectionExportItem] {
+        let collection = held(collection)
         do {
             return try await assembly(collection, reading: smartRefs.map(CollectionContentAssembly.Entry.init), smartRefs: fullRefs,
                                       research: research, served: served, resources: resources, parses: parses)
@@ -347,6 +354,7 @@ enum CollectionExportRoutes {
     static func resolveDocuments(_ collection: CollectionExport, smartRefs: [SmartCollectionDocumentRef]? = nil, research: CollectionResearch,
                                  served: ServedIndex?, resources: ServerResources,
                                  parses: CollectionDocumentParses) async throws -> [CollectionExportDocument] {
+        let collection = held(collection)
         let entries = collection.entries.map(entry)
         do {
             return try await assembly(collection, reading: smartRefs.map { $0.map(CollectionContentAssembly.Entry.init) } ?? entries,
@@ -355,6 +363,38 @@ enum CollectionExportRoutes {
         } catch {
             throw refusal(error)
         }
+    }
+
+    /// The collection as this server prints it until the rows that print what the pin added (PLAN's S32a): each
+    /// apparatus block but 1.0's five (`CollectionEditing.sheetBlocks`) left out, until S33b, as a build that does not
+    /// know a block's type keeps it and prints nothing for it, the editor's row calling it unsupported as the app's
+    /// does; and Selected passages read as Full, until S33d, as a build before L46 reads a depth it does not know
+    /// (`CollectionBodyDepth.resolve`), since a file's passages are not kept here. What the collection stores is
+    /// left as it is.
+    static func held(_ collection: CollectionExport) -> CollectionExport {
+        var held = collection
+        held.defaultBodyDepth = heldDepth(collection.defaultBodyDepth)
+        held.entries = Self.held(collection.entries)
+        return held
+    }
+
+    /// The entries as the collection's hold reads them: the blocks S33b prints left out, and Selected passages read as
+    /// Full, a section heading's included.
+    static func held(_ entries: [CollectionEntryExport]) -> [CollectionEntryExport] {
+        entries.compactMap { entry in
+            if entry.entryKind == .generated, let type = entry.generatedBlockType.flatMap(CollectionGeneratedBlockType.init(rawValue:)),
+               !CollectionEditing.sheetBlocks.contains(type) {
+                return nil
+            }
+            var held = entry
+            held.bodyDepthOverride = heldDepth(entry.bodyDepthOverride)
+            return held
+        }
+    }
+
+    /// A stored depth as the hold reads it: Selected passages as Full, any other as it is.
+    private static func heldDepth(_ depth: String?) -> String? {
+        depth == CollectionBodyDepth.selectedPassages.rawValue ? CollectionBodyDepth.full.rawValue : depth
     }
 
     /// A smart collection's results (`CollectionSmartSearch`), its refusals as the sheet shows them.
@@ -465,14 +505,12 @@ enum CollectionExportRoutes {
         return out
     }
 
-    /// `CollectionPreviewView.previewOptions()`: the composition's options, the word cloud off, and the
-    /// headnote default left at its own, which the renderer does not read.
+    /// `CollectionPreviewView.previewOptions()`: the HTML export's options, every setting the page draws, with the
+    /// word cloud off, as the app's preview takes them since FRUS-Explorer#2050 (L36).
     static func previewOptions(_ collection: CollectionExport) -> CollectionExportOptions {
-        let composed = CollectionExportOptions(composing: collection)
-        return CollectionExportOptions(tocStyle: composed.tocStyle, includeFootnotes: composed.includeFootnotes,
-                                       includeSourceNote: composed.includeSourceNote, applyHighlights: composed.applyHighlights,
-                                       includeNotes: composed.includeNotes, summaryPromptId: composed.summaryPromptId,
-                                       includeWordCloud: false)
+        var options = CollectionExportFormat.html.exportOptions(for: collection)
+        options.includeWordCloud = false
+        return options
     }
 
     /// The volumes of the collection's documents the server cannot open, which the preview prints as

@@ -202,12 +202,12 @@ enum ArchivalFlowsRoutes {
     }
 
     /// The flows' table and statement (`export(_:)`).
-    static func export(query: FormQuery, resources: ServerResources, indexedVolumeCount: Int) async throws -> (ChartInspectorData, AnalyticsProvenance) {
+    static func export(query: FormQuery, resources: ServerResources) async throws -> (ChartInspectorData, AnalyticsProvenance) {
         let (index, authority) = try await files(resources)
         let ask = try ask(query, authority: authority, resources: resources)
         let data = try await flows(ask, index: index, authority: authority, resources: resources)
         let view = ArchivalFlowsView(ask: ask, data: data, authority: authority)
-        let (table, provenance) = view.export(indexedVolumeCount: indexedVolumeCount)
+        let (table, provenance) = view.export()
         guard !table.rows.isEmpty else {
             throw APIProblem(.notFound, code: "NOTHING_TO_EXPORT", detail: "\(table.title) holds nothing to export.")
         }
@@ -377,7 +377,7 @@ struct ArchivalFlowsView {
                Int64(candidate.references))
     }
 
-    func export(indexedVolumeCount: Int) -> (ChartInspectorData, AnalyticsProvenance) {
+    func export() -> (ChartInspectorData, AnalyticsProvenance) {
         let title: String
         let axis: String
         let columns: [String]
@@ -415,12 +415,11 @@ struct ArchivalFlowsView {
             rows = data.topPairs.map { [$0.source.label, $0.target.label, "\($0.source.count)"] }
         }
         return (ChartInspectorData(id: "archival.flows", title: title, columns: columns, rowCells: rows),
-                ArchivalAnalyticsExport.flows(title: title, axisLabel: axis, data: data,
-                                              indexedVolumeCount: indexedVolumeCount))
+                ArchivalAnalyticsExport.flows(title: title, axisLabel: axis, data: data, locale: SearchItem.locale))
     }
 
     func answer() -> ArchivalFlowsAnswer {
-        let (table, _) = export(indexedVolumeCount: 0)
+        let (table, _) = export()
         var answer = ArchivalFlowsAnswer(
             layer: data.layer.rawValue, direction: direction.rawValue,
             focus: data.focus.map { .init(id: $0.id, name: $0.name) },

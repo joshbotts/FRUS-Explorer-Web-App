@@ -57,7 +57,16 @@ import Testing
             ArchivalCollectionsData.make(
                 authority: authority.collections, usage: usage,
                 coverage: ArchivalVolumeCoverage.map(from: catalogue, limitedTo: scope),
-                external: external, labels: decimal, subjectNumericLabels: subjectNumeric)
+                external: external, labels: decimal, subjectNumericLabels: subjectNumeric,
+                authorityCount: seriesCount)
+        }
+
+        /// The authority's count and day, as the app's `CollectionAuthorityStore.seriesCount` reads it (row L118).
+        var seriesCount: AnalyticsProvenance.SeriesCount? { authority.seriesCount(countedWith: usage.seriesCount) }
+
+        /// The volumes this version offers, with no listing read, as the server's catalogue is in a test (row L118).
+        var catalog: AnalyticsProvenance.SeriesCatalog {
+            AnalyticsProvenance.SeriesCatalog(offeredVolumeIds: Set(catalogue.map(\.volumeId)), listing: nil)
         }
 
         var placeRegions: [String: GeographicRegion] {
@@ -728,12 +737,14 @@ import Testing
     }
 
     /// The ranking's statement as `rankingProvenance` writes it, over a scope or the series.
-    static func rankingStatement(_ ranking: ArchivalRanking, band: ArchivalEraBand, weight: ArchivalWeight, indexed: Int,
+    static func rankingStatement(_ ranking: ArchivalRanking, band: ArchivalEraBand, weight: ArchivalWeight,
                                  scopeLabel: String?) -> AnalyticsProvenance {
+        // Since L118 the statement names the file its ranking was read from, with the day it counted (`counted:`).
         ArchivalAnalyticsExport.ranking(
             band: band, lens: .namedCollections, weight: weight, hiddenUmbrella: ranking.hiddenUmbrellaValue,
-            unitsReached: ranking.unitsReached, bandVolumeCount: ranking.bandVolumeCount, indexedVolumeCount: indexed,
-            noteCount: ranking.bandNoteCount, shownValue: ranking.shownValue, scopeLabel: scopeLabel)
+            unitsReached: ranking.unitsReached, bandVolumeCount: ranking.bandVolumeCount,
+            noteCount: ranking.bandNoteCount, shownValue: ranking.shownValue, scopeLabel: scopeLabel,
+            counted: ranking.seriesCount, locale: SearchItem.locale)
     }
 
     @Test func everyCSVsPreambleIsTheKits() async throws {
@@ -745,8 +756,10 @@ import Testing
             copy.exportDate = date
             return copy
         } }
-        // The served index holds the three fixture volumes, which the statements count.
-        let indexed = 3
+        // The served index holds the three fixture volumes, which the library's statements count, set against the
+        // volumes the server's catalogue offers (L118).
+        let indexed = AnalyticsProvenance.IndexedVolumes(indexedVolumeIds: Set(ParityFixtures.volumes), catalog: host.catalog)
+        #expect(indexed.count == 3 && indexed.coverage == nil)
         let data = host.collections(nil)
         let band = ArchivalEraBand.all[1]
         let ranking = data.ranking(band: band, lens: .namedCollections, weight: .documents, hidingUmbrella: true)
@@ -775,10 +788,9 @@ import Testing
                                                   collectionGroups: try await pipeline.archivalLibraryCollectionGroups(),
                                                   coverage: ArchivalVolumeCoverage.map(from: host.catalogue, limitedTo: nil), authority: host.authority)
         let library = { (title: String, axis: String) in
-            dated(ArchivalAnalyticsExport.library(title: title, axisLabel: axis, profile: profile, indexedVolumeCount: indexed,
-                                                  corpusVolumeCount: host.catalogue.count))
+            dated(ArchivalAnalyticsExport.library(title: title, axisLabel: axis, profile: profile, indexedVolumes: indexed,
+                                                  locale: SearchItem.locale))
         }
-        let catalogue = host.catalogue.count
         let production = { (scope: Set<String>?) in SeriesProductionData(entries: host.entries(scope)) }
         let geography = SeriesGeographyData(entries: host.entries(nil), placeRegions: host.placeRegions)
         let provenance = SourceProvenanceData(index: host.sourceProvenance)
@@ -790,22 +802,23 @@ import Testing
         }
         let exports: [Export] = [
             Export(path: "analytics/archives", query: "chart=ranking&band=1",
-                   statement: dated(Self.rankingStatement(ranking, band: band, weight: .documents, indexed: indexed, scopeLabel: nil)),
+                   statement: dated(Self.rankingStatement(ranking, band: band, weight: .documents, scopeLabel: nil)),
                    table: Self.rankingTable(ranking, weight: .documents), figure: true),
             Export(path: "analytics/archives",
                    query: "chart=ranking&band=2&volumes=frus1961-63v06&volumes=frus1969-76ve09p1&scopeLabel=Mine",
-                   statement: dated(Self.rankingStatement(mine, band: sixties, weight: mineWeight, indexed: indexed, scopeLabel: "Mine")),
+                   statement: dated(Self.rankingStatement(mine, band: sixties, weight: mineWeight, scopeLabel: "Mine")),
                    table: Self.rankingTable(mine, weight: mineWeight), figure: true),
             Export(path: "analytics/archives", query: "chart=ranking&band=2&volumes=frus1961-63v06",
-                   statement: dated(Self.rankingStatement(selected, band: sixties, weight: selectedWeight, indexed: indexed,
+                   statement: dated(Self.rankingStatement(selected, band: sixties, weight: selectedWeight,
                                                           scopeLabel: "Selected volumes")),
                    table: Self.rankingTable(selected, weight: selectedWeight), figure: true),
             Export(path: "analytics/archives", query: "chart=units&band=0&lens=centralFileClasses&weight=volumes",
                    statement: dated(ArchivalAnalyticsExport.ranking(
                        band: ArchivalEraBand.all[0], lens: .centralFileClasses, weight: .volumes, hiddenUmbrella: classes.hiddenUmbrellaValue,
-                       unitsReached: classes.unitsReached, bandVolumeCount: classes.bandVolumeCount, indexedVolumeCount: indexed,
+                       unitsReached: classes.unitsReached, bandVolumeCount: classes.bandVolumeCount,
                        noteCount: classes.bandNoteCount, shownValue: classes.shownValue, rowCapApplied: false, scopeLabel: nil,
-                       glossesWritten: classes.rows.contains { $0.gloss != nil })),
+                       glossesWritten: classes.rows.contains { $0.gloss != nil }, counted: classes.seriesCount,
+                       locale: SearchItem.locale)),
                    // Each class with its gloss as the export reads it, "and N others" where it has more than one.
                    table: Self.table(["Archival unit", "Custodian", ArchivalWeight.volumes.title], classes.rows.map { row in
                        [[row.label, row.gloss.map { ArchivalCounts.exportReading(gloss: $0, alternates: row.glossAlternates.count) }]
@@ -814,19 +827,20 @@ import Testing
             Export(path: "analytics/archives", query: "chart=network",
                    statement: dated(ArchivalAnalyticsExport.network(
                        focusName: graph.focusLabel, measure: .sharedVolumes, drawn: graph.nodes.count,
-                       aboveThreshold: graph.nodesAboveThreshold, partnersTotal: graph.partnersTotal, indexedVolumeCount: indexed)),
+                       aboveThreshold: graph.nodesAboveThreshold, partnersTotal: graph.partnersTotal,
+                       counted: host.seriesCount, locale: SearchItem.locale)),
                    table: Self.table(["Archival unit", "Kind", "Custodian", "Shared volumes", "Jointly supplied documents", "Share of strongest link"],
                                      graph.nodes.map(ArchivalNetworkBuilder.exportCells(for:))), figure: false),
             Export(path: "analytics/archives", query: "chart=flows",
                    statement: dated(ArchivalAnalyticsExport.flows(
                        title: "The heaviest hand-offs in the series", axisLabel: "Ranked by references between the pair",
-                       data: flows, indexedVolumeCount: indexed)),
+                       data: flows, locale: SearchItem.locale)),
                    table: Self.table(["From", "To", "References"], flows.topPairs.map { [$0.source.label, $0.target.label, "\($0.source.count)"] }),
                    figure: false),
             Export(path: "analytics/archives", query: "chart=flows&layer=betweenPrinted&direction=outgoing&focus=\(Self.encode(focus.id))",
                    statement: dated(ArchivalAnalyticsExport.flows(
                        title: "\(focus.name) — Outgoing", axisLabel: "References out of this collection",
-                       data: focused, indexedVolumeCount: indexed)),
+                       data: focused, locale: SearchItem.locale)),
                    // Every endpoint, the ten the diagram draws and those it folds into its remainder.
                    table: Self.table(["Archival unit", "Custodian", "References"],
                                      focused.allEndpoints.map { [$0.label, $0.category.displayName, "\($0.count)"] }),
@@ -849,38 +863,43 @@ import Testing
             Export(path: "about", query: "dashboard=production&chart=lag&from=1945&to=2026&subseries=1969-76",
                    statement: dated(SeriesAnalyticsExport.production(
                        figureTitle: "Publication lag over time", axisLabel: "By print year, lag in years",
-                       scopeLabel: "1969-76", yearRange: 1945...2026, volumeCount: catalogue)),
+                       scopeLabel: "1969-76", yearRange: 1945...2026,
+                       catalog: host.catalog, locale: SearchItem.locale, timeZone: timeZone)),
                    table: ChartInspectorAdapters.lagTable(production(Set(host.catalogue.filter { $0.subseries == "1969-76" }.map(\.volumeId)))
                        .lagPoints(in: effectiveDomain(userStart: 1945, userEnd: 2026, kind: .production))), figure: true),
             Export(path: "about", query: "dashboard=production&chart=cumulative",
                    statement: dated(SeriesAnalyticsExport.production(
                        figureTitle: "Cumulative volumes published", axisLabel: "By print year, running total",
-                       scopeLabel: nil, yearRange: 1861...2026, volumeCount: catalogue)),
+                       scopeLabel: nil, yearRange: 1861...2026,
+                       catalog: host.catalog, locale: SearchItem.locale, timeZone: timeZone)),
                    table: ChartInspectorAdapters.cumulativeTable(production(nil)
                        .cumulativeByPrintYear(in: effectiveDomain(userStart: 1861, userEnd: 2026, kind: .production))), figure: true),
             Export(path: "about", query: "dashboard=production&chart=perYear&volumes=frus1961-63v06&volumes=frus1894Nicaragua",
                    statement: dated(SeriesAnalyticsExport.production(
                        figureTitle: "Volumes published per year", axisLabel: "By print year",
-                       scopeLabel: "Selected volumes", yearRange: 1861...2026, volumeCount: catalogue)),
+                       scopeLabel: "Selected volumes", yearRange: 1861...2026,
+                       catalog: host.catalog, locale: SearchItem.locale, timeZone: timeZone)),
                    table: ChartInspectorAdapters.perYearTable(production(["frus1961-63v06", "frus1894Nicaragua"])
                        .volumesPerPrintYearByEra(in: effectiveDomain(userStart: 1861, userEnd: 2026, kind: .production))), figure: true),
             Export(path: "about", query: "dashboard=geography&chart=trend&from=1900&to=1960",
                    statement: dated(SeriesAnalyticsExport.geography(
                        figureTitle: "Regional emphasis over time", axisLabel: "By coverage decade, share of volumes",
-                       scopeLabel: nil, yearRange: 1900...1960, volumeCount: catalogue)),
+                       scopeLabel: nil, yearRange: 1900...1960,
+                       catalog: host.catalog, locale: SearchItem.locale, timeZone: timeZone)),
                    table: ChartInspectorAdapters.regionTrendTable(
                        geography.regionShareByDecade(in: effectiveDomain(userStart: 1900, userEnd: 1960, kind: .coverage))), figure: true),
             Export(path: "about", query: "dashboard=geography&chart=countries",
                    statement: dated(SeriesAnalyticsExport.geography(
                        figureTitle: "Most-covered countries", axisLabel: "By country, volumes tagged",
-                       scopeLabel: nil, yearRange: nil, volumeCount: catalogue)),
+                       scopeLabel: nil, yearRange: nil,
+                       catalog: host.catalog, locale: SearchItem.locale, timeZone: timeZone)),
                    table: ChartInspectorAdapters.topCountriesTable(geography.topCountries, displayName: host.tagName), figure: true),
             Export(path: "about", query: "dashboard=sourcing&chart=mix&from=1900&to=1990&hidden=lotFile",
                    statement: dated(SeriesAnalyticsExport.provenance(
                        figureTitle: "Archival provenance over time", axisLabel: "By coverage decade, share of source notes",
                        scopeLabel: nil, yearRange: 1900...1990,
-                       volumeCount: provenance.volumesCovered, noteCount: provenance.totalSourceNotes,
-                       hiddenCategories: [SourceProvenanceCategory.lotFile.displayName], generated: provenance.generated)),
+                       counted: provenance.seriesCount, noteCount: provenance.totalSourceNotes,
+                       hiddenCategories: [SourceProvenanceCategory.lotFile.displayName], locale: SearchItem.locale)),
                    table: ChartInspectorAdapters.provenanceMixTable(
                        provenance.shareByDecade(in: effectiveDomain(userStart: 1900, userEnd: 1990, kind: .coverage), excluding: [.lotFile])),
                    figure: true),
@@ -888,20 +907,31 @@ import Testing
                    statement: dated(SeriesAnalyticsExport.provenance(
                        figureTitle: "Overall provenance composition", axisLabel: "By provenance, across the whole span",
                        scopeLabel: nil, yearRange: nil,
-                       volumeCount: provenance.volumesCovered, noteCount: provenance.totalSourceNotes,
-                       hiddenCategories: [], generated: provenance.generated)),
+                       counted: provenance.seriesCount, noteCount: provenance.totalSourceNotes,
+                       hiddenCategories: [], locale: SearchItem.locale)),
                    table: ChartInspectorAdapters.compositionTable(provenance.overallComposition(excluding: [])), figure: true),
+            // Three categories hidden, which the caveat lists with the serial comma of the US English the server writes
+            // in, on Linux too, by the kit's `locale:` (FRUS-Explorer#1973).
+            Export(path: "about", query: "dashboard=sourcing&chart=composition&hidden=lotFile&hidden=presidentialLibrary&hidden=intelligence",
+                   statement: dated(SeriesAnalyticsExport.provenance(
+                       figureTitle: "Overall provenance composition", axisLabel: "By provenance, across the whole span",
+                       scopeLabel: nil, yearRange: nil,
+                       counted: provenance.seriesCount, noteCount: provenance.totalSourceNotes,
+                       hiddenCategories: [SourceProvenanceCategory.lotFile, .presidentialLibrary, .intelligence].map(\.displayName),
+                       locale: SearchItem.locale)),
+                   table: ChartInspectorAdapters.compositionTable(
+                       provenance.overallComposition(excluding: [.lotFile, .presidentialLibrary, .intelligence])), figure: true),
             Export(path: "about", query: "dashboard=administrations&chart=documents&editorialNotes=true",
                    statement: dated(SeriesAnalyticsExport.administration(
                        figureTitle: "Documents per administration", axisLabel: "By administration, documents",
-                       scopeLabel: nil, yearRange: 1861...2026, volumeCount: administrations.volumesCovered,
-                       includesEditorialNotes: true)),
+                       scopeLabel: nil, yearRange: 1861...2026, counted: administrations.seriesCount,
+                       includesEditorialNotes: true, locale: SearchItem.locale)),
                    table: ChartInspectorAdapters.administrationDocumentsTable(visible), figure: true),
             Export(path: "about", query: "dashboard=administrations&chart=perYear&editorialNotes=true",
                    statement: dated(SeriesAnalyticsExport.administration(
                        figureTitle: "Volumes per administration-year", axisLabel: "By administration, volumes per term-year",
-                       scopeLabel: nil, yearRange: 1861...2026, volumeCount: administrations.volumesCovered,
-                       includesEditorialNotes: true)),
+                       scopeLabel: nil, yearRange: 1861...2026, counted: administrations.seriesCount,
+                       includesEditorialNotes: true, locale: SearchItem.locale)),
                    table: ChartInspectorAdapters.administrationVolumesPerYearTable(visible.filter { $0.termYears > 0 }), figure: true),
         ]
         let read = try await ServedFixture.run { client, _ in

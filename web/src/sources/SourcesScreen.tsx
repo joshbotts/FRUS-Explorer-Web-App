@@ -155,7 +155,8 @@ function AddToVisit({ sources }: { sources: SourceExplorer }) {
   const [request, setRequest] = useState<PlanPickerRequest | null>(null);
   const holder = useRef<HTMLDivElement>(null);
   if (me.data?.userData !== true) return null;
-  const references = sources.unprinted?.rows.length ?? 0;
+  // The rows a visit's packet takes (`packetPointers`), all but the Central Foreign Policy File's (FRUS-Explorer#2054).
+  const references = sources.unprinted?.packetCount ?? 0;
   const present = (includeSource: boolean, includeExternalRefs: boolean) =>
     setRequest({
       documents: [{ volumeId: sources.volumeId, documentId: sources.documentId }],

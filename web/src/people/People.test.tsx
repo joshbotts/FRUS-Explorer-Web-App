@@ -320,6 +320,10 @@ describe('the People screen’s rules', () => {
     expect(pickerRows(list, 1, 'adzhubei').map((row) => row.rollupId)).toEqual([2]);
     expect(pickerRows(list, 1, '').map((row) => row.rollupId)).toEqual([2, 3]);
     expect(rowLabel(list.sections[1]!.people[0]!)).toBe('Khrushchev, Nikita S.');
+    // The mentions in the one form at exactly one, grouped, as the app's `spokenMentionCount` (FRUS-Explorer#2185).
+    const row = list.sections[1]!.people[0]!;
+    expect(rowLabel({ ...row, mentionCount: 1 })).toBe('Khrushchev, Nikita S., 1 mention');
+    expect(rowLabel({ ...row, mentionCount: 1_204 })).toBe('Khrushchev, Nikita S., 1,204 mentions');
     expect(mergeQuestion({ name: 'B', authorityId: 1 }, { name: 'A', authorityId: 1 })).not.toContain('different entries');
     expect(mergeQuestion({ name: 'B', authorityId: null }, { name: 'A', authorityId: 1 })).not.toContain('different entries');
     expect(correctionTitle({ kind: 'split', nameA: 'Adzhubei' })).toBe('Adzhubei — separated');

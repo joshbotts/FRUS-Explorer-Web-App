@@ -186,7 +186,9 @@ extension CloudRules {
             String(format: appWords("wordcloud.keyness.unavailable.floor %lld", "No word occurs at least %lld times in this scope. A word appearing once or twice can top a keyness ranking without saying anything about the documents, so nothing is ranked."),
                    Int64(minimum))
         case .nothingOverRepresented:
-            appWords("wordcloud.keyness.unavailable.nothingDistinctive", "Nothing here is used more than it is across the corpus. This scope’s vocabulary is typical of the series.")
+            // Said of what the scope is compared with, the family's reference over the whole series, as the app says it
+            // since FRUS-Explorer#2187.
+            appWords("wordcloud.keyness.unavailable.nothingDistinctive.v2", "Compared with the whole series, no word is used more often in this scope. Its vocabulary is typical of the series.")
         }
     }
 

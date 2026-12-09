@@ -17,11 +17,16 @@ export function displaySections(list: PeopleList, query: string): PeopleList['se
     .filter((section) => section.people.length > 0);
 }
 
-/** `PersonIndexRow.accessibilityLabelText`: the name, the line, the mentions and the suggestion, one stop. */
+/**
+ * `PersonIndexRow.accessibilityLabelText`: the name, the line, the mentions and the suggestion, one stop; the mentions
+ * through `PersonIndexView.spokenMentionCount`, "1 mention" at one (FRUS-Explorer#2185).
+ */
 export function rowLabel(row: PersonRow): string {
   const parts = [row.name];
   if (row.subtitle) parts.push(row.subtitle);
-  if (row.mentionCount > 0) parts.push(copy.people.mentionCountSpoken(row.mentionCount));
+  if (row.mentionCount > 0) {
+    parts.push(counted(row.mentionCount, copy.people.mentionCountSpokenOne, copy.people.mentionCountSpokenMany));
+  }
   if (row.possibleDuplicate) parts.push(copy.people.possibleDuplicate);
   return parts.join(', ');
 }

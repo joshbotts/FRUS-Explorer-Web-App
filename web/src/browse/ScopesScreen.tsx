@@ -153,7 +153,7 @@ export function ScopeScreen() {
             {listed.map((volume) => (
               <li key={volume.volumeId} className="volume-row">
                 <Link to="/browse/$volumeId" params={{ volumeId: volume.volumeId }}>
-                  {volume.title}
+                  {volume.displayTitle}
                 </Link>
                 <p className="meta">{volume.volumeId}</p>
               </li>
@@ -282,7 +282,7 @@ export function ScopeEditorScreen() {
                   </button>{' '}
                   {volume ? (
                     <span>
-                      {volume.title}
+                      {volume.displayTitle}
                       <span className="meta">
                         {' '}
                         {volume.volumeId}
@@ -398,7 +398,7 @@ function VolumePicker({
                     setSelection(next);
                   }}
                 />{' '}
-                {volume.title} <span className="meta">{volume.volumeId}</span>
+                {volume.displayTitle} <span className="meta">{volume.volumeId}</span>
               </label>
             </li>
           ))}

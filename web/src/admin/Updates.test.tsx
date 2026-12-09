@@ -25,8 +25,8 @@ const library = (fields: Partial<AdminLibrary> = {}): AdminLibrary => ({
   indexing: { active: false },
   removing: [],
   volumes: [
-    { volumeId: 'frus1894Nicaragua', title: 'Nicaragua', subseries: '1894', catalogueBytes: 1, status: 'indexed', downloaded: true, indexed: true, sideloaded: false, catalogued: true },
-    { volumeId: 'frus1961-63v06', title: 'Kennedy-Khrushchev', subseries: '1961-63', catalogueBytes: 1, status: 'indexed', downloaded: true, indexed: true, sideloaded: true, catalogued: true },
+    { volumeId: 'frus1894Nicaragua', title: 'Nicaragua', titleMatchText: 'Nicaragua', subseries: '1894', catalogueBytes: 1, status: 'indexed', downloaded: true, indexed: true, sideloaded: false, catalogued: true },
+    { volumeId: 'frus1961-63v06', title: 'Kennedy-Khrushchev', titleMatchText: 'Kennedy-Khrushchev', subseries: '1961-63', catalogueBytes: 1, status: 'indexed', downloaded: true, indexed: true, sideloaded: true, catalogued: true },
   ],
   ...fields,
 });

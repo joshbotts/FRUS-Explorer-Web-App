@@ -24,25 +24,28 @@ import Testing
     /// Every arabic page of every fixture volume, one past the last and page 0, lands where the kit's
     /// `PageLink` sends a link to it with the app's `PageRangeStore` as the device's page index: on
     /// the document the store places there, and so do page links whose footnotes name a number or a
-    /// day, which choose among the documents that begin on one page. The index holds the three
+    /// day, which choose among the documents that begin on one page. Since the kit's L39 and L72
+    /// (FRUS-Explorer#2112) a page no document holds opens the division that begins on it, else the one
+    /// that prints it, and one that nothing opens is the kit's `.unopenedPage`, which leads nowhere here,
+    /// as such a page did before, until S35a gives it Browse's sentence. The index holds the three
     /// volumes, so no page of theirs opens the volume.
     @Test func everyPageLinkLandsWhereTheAppsStorePlacesIt() async throws {
         let built = try await FixtureIndex.value()
         let store = try PageRangeStore(databaseURL: built.index.database)
         let map = try JSONDecoder().decode(CitedPageMap.self,
                                            from: Data(contentsOf: ServedFixture.resources.appendingPathComponent("cited-page-map.json")))
-        /// Where the app's readers send a link to `page` of `volume`, a volume on the device.
+        /// Where the app's readers send a link to `page` of `volume`, a volume on the device, outside its Contents.
         func landing(_ page: Int, in volume: String, citing: PageCitationHint?) async throws -> String? {
-            let placed = try await store.document(forPage: page, inVolume: volume, citing: citing)
-            switch PageLink.destination(page: page, volumeId: volume, citing: citing, onDevice: true,
-                                        deviceDocument: placed, map: map) {
-            case .document(let landed, let document)?:
+            switch await PageLink.destination(page: page, volumeId: volume, citing: citing, onDevice: true,
+                                              store: store, map: { map }) {
+            case .document(let landed, let document):
                 #expect(landed == volume)
                 return document
-            case .volume?:
+            case .volume:
                 Issue.record("page \(page) of \(volume), on the device, opens the volume")
                 return nil
-            case nil:
+            case .unopenedPage(let landed, let named):
+                #expect(landed == volume && named == String(page))
                 return nil
             }
         }
@@ -162,7 +165,7 @@ import Testing
             // Where the app's readers send the link, with the volume not on the device.
             switch PageLink.destination(page: page, volumeId: pageVolume, citing: citing, onDevice: false,
                                         deviceDocument: nil, map: map) {
-            case .document(let landed, let document)?:
+            case .document(let landed, let document):
                 named += 1
                 #expect(landed == pageVolume)
                 #expect(answer.destination?.volumeId == pageVolume && answer.destination?.documentId == document, "\(link.href)")
@@ -171,15 +174,15 @@ import Testing
                 // Rule C stores it against the same document, or leaves an end of a range on the page.
                 if kept.contains(document) { storedAsNamed += 1 }
                 #expect(kept.contains(document) || kept.contains("pg_\(page)"), "\(link.volume)/\(link.document) \(link.href): \(kept)")
-            case .volume(let landed, let followed)?:
+            case .volume(let landed, let followed):
                 opened += 1
                 #expect(landed == pageVolume && followed == page)
                 // The catalogue holds every one of the six, so each opens in Browse.
                 #expect(answer.destination == nil && answer.volumeId == pageVolume && answer.wholeVolumeLink == "browse", "\(link.href)")
                 #expect(answer.url == FRUSCanonicalURL.volumeURL(volumeId: pageVolume)?.absoluteString)
                 #expect(kept.contains("pg_\(page)"), "\(link.volume)/\(link.document) \(link.href): \(kept)")
-            case nil:
-                Issue.record("\(link.href) leads nowhere, though its volume is not on the device")
+            case .unopenedPage:
+                Issue.record("\(link.href) leads to an unopened page, though its volume is not on the device")
             }
         }
         #expect(links.count == 31 && volumes.count == 6)

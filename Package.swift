@@ -375,11 +375,14 @@ let package = Package(
             path: "\(upstream)/SourceProvenanceIndexGeneratorCore",
             swiftSettings: swift6
         ),
+        // Since S32a's pin move (upstream #2025) it reads each document's year from FRUSCoreKit's parse of
+        // its volume, as Source Explorer reads it (#1976), so it has the kit, as upstream's target has; only
+        // its `DocumentYearExtractor.swift` imports it.
         .target(
             name: "SourceExplorerExportGeneratorCore",
             dependencies: [
                 "SourceNoteKit", "GeneratorKit", "SourceProvenanceIndexGeneratorCore", "CollectionAuthorityGeneratorCore",
-                "VolumeSourcesIndexGeneratorCore", "CentralFilesIndexGeneratorCore",
+                "VolumeSourcesIndexGeneratorCore", "CentralFilesIndexGeneratorCore", "FRUSCoreKit",
             ],
             path: "\(upstream)/SourceExplorerExportGeneratorCore",
             swiftSettings: swift6

@@ -60,7 +60,9 @@ import Testing
             (Self.view, #"ForEach(CorporaAxis.ordered(section.documents, dates: dates, volumeEarliest: entry?.dateRange.earliest)) { ref in"#,
              Self.server, #"let earliest = entry?.dateRange.earliest"#),
             (Self.corpora, #"if volumeIndexed { return .open }"#, Self.server, #"let indexed = served?.indexedVolumeIds.contains(volumeId) ?? false"#),
-            (Self.view, #"Section(entry?.title ?? section.volumeId) {"#, Self.screen, #"{section.title ?? section.volumeId}"#),
+            // A section named by its volume's citation title, which the server sends, since FRUS-Explorer#2188.
+            (Self.view, #"Section(entry?.displayTitle ?? section.volumeId) {"#, Self.screen, #"{section.title ?? section.volumeId}"#),
+            (Self.view, #"Section(entry?.displayTitle ?? section.volumeId) {"#, Self.server, #"title: entry?.displayTitle, indexed: indexed"#),
             (Self.view, #"Text(DocumentDisplayTitle.text(headers[ref.key], documentId: ref.documentId))"#,
              Self.server, #"titles[document.documentId] = DocumentEntry(document, inIndex: true, dateISO: nil).displayTitle"#),
             (Self.view, #"Text("\(ref.volumeId) · \(ref.documentId)")"#, Self.screen, #"{document.volumeId} · {document.documentId}"#),

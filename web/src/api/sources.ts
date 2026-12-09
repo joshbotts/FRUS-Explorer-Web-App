@@ -241,7 +241,8 @@ export interface SourceExplorer {
     matchKey?: string;
   };
   collection?: { id: string; name: string; volumeCount: number };
-  unprinted?: { rows: UnprintedRow[]; footer: string };
+  /** The Unprinted Material section, and how many of its rows a visit's packet takes, all but the CFPF's. */
+  unprinted?: { rows: UnprintedRow[]; footer: string; packetCount: number };
 }
 
 export function sourceExplorerQuery(volumeId: string, documentId: string) {

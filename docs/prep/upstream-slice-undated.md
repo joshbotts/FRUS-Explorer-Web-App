@@ -9,3 +9,7 @@ FRUS-Explorer#2030, merged as `5026ead5`. The scale's new property is `SemanticM
    - drop that guard;
    - keep a test that a catalogue with no coverage years lays out with every point in the gutter and no tick years (`SemanticMapSlice.tickYears(for:)` empty), as `SemanticMapHostTests.undatedSliceLaysOutInTheGutter` does here.
 3. **Records:** the pin move's DEVLOG entry names it.
+
+## Taken
+
+By S32a's pin move, at index version 78 (the log's entry, Session 32a, which stands for any follow-up entry the steps name), steps 1 to 3: the map's tools lay out a slice with no dated volume, every document in its gutter, where they refused it (`SLICE_UNAVAILABLE`), and the slice's answer carries the scale's `hasDatedYears`. `SemanticMapToolsRouteTests.aSliceWithNoVolumeDatedIsLaidOutInTheGutterWithNoYears` holds it: no tick years, the years 0 and 0. The README's Known gaps lose it.

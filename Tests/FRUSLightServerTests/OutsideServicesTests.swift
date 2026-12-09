@@ -335,7 +335,8 @@ private func body(_ response: TestResponse) -> String { String(buffer: response.
         #expect(ZoteroAPIError.missingCredentials.errorDescription == "Connect a Zotero account in Settings first.")
         #expect(ZoteroRoutes.problem(.missingCredentials).detail == "Connect a Zotero account in Settings ▸ Keys first.")
         // The rest name no place, and pass unchanged.
-        for error in [ZoteroAPIError.invalidKey, .insufficientPermissions, .network("x"), .http(500), .decoding, .rateLimited(retryAfter: 1)] {
+        for error in [ZoteroAPIError.invalidKey, .insufficientPermissions, .network("x"), .http(500), .decoding, .rateLimited(retryAfter: 1),
+                      .unavailable(retryAfter: 1)] {
             #expect(ZoteroRoutes.problem(error).detail == error.errorDescription)
         }
         for error in [NARACatalogError.rateLimited, .decodingError, .unexpectedResponse(statusCode: 502), .networkError(underlying: URLError(.timedOut))] {
@@ -491,6 +492,8 @@ private func body(_ response: TestResponse) -> String { String(buffer: response.
             let lot = try decode(NARASearchAnswer.self, try await browser.send(
                 .post, "/api/v1/nara/search", #"{"route": "lotVariants", "lot": "63 D 351", "recordGroup": "59"}"#))
             #expect(lot.results.map(\.naId) == ["4567"] && lot.results.first?.recordGroupNumber == "59", "\(lot)")
+            // The series' scope and content note, which the kit reads from the live answer since FRUS-Explorer#1970.
+            #expect(lot.results.first?.scopeNote == "Subject files.", "\(lot)")
             #expect(ServiceStub.requests(with: "stub-nara-ok-live").count == 1)
         }
     }

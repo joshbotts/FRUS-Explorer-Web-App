@@ -599,7 +599,8 @@ enum HistoryRoutes {
                                                                       isOpenedComplete: isOpenedComplete),
                         truncation: CorpusCaptureTruncation(wasTruncated: corpus.wasTruncatedAtCapture,
                                                             totalMatchCount: corpus.totalMatchCountAtCapture),
-                        isMeaningCapture: WorkingCorpusProvenance.isMeaningCapture(corpus.sourceDescription))
+                        isMeaningCapture: WorkingCorpusProvenance.isMeaningCapture(corpus.sourceDescription),
+                        isDerived: WorkingCorpusDerivation.isDerivation(corpus.sourceDescription))
                 }
             }
             return QueryMethodAppendix.make(recordedSearches: searches.map(recorded), corpusNames: names, projectName: project?.name,
@@ -649,7 +650,8 @@ enum HistoryRoutes {
 }
 
 /// What a recorded visit is called (`ReadingHistoryTitle`, #1361), mirrored: a stored title that is
-/// only its volume's title in the manifest, or only the visit's own identifier pair, names no document.
+/// only its volume's title, in the manifest's words or a screen's (L119), or only the visit's own identifier pair,
+/// names no document.
 enum ReadingHistoryTitle {
     /// `volumeId · documentId`, the pair a visit is always known by.
     static func identifier(volumeId: String, documentId: String) -> String { "\(volumeId) · \(documentId)" }
@@ -658,7 +660,12 @@ enum ReadingHistoryTitle {
     /// volume's title or the pair.
     static func documentTitle(stored: String?, volumeTitle: String?, volumeId: String, documentId: String) -> String? {
         guard let stored, !stored.isEmpty else { return nil }
-        if let volumeTitle, stored == volumeTitle { return nil }
+        // Either form of the volume's title (L119): the manifest's, or the one a screen shows.
+        if let volumeTitle,
+           stored == volumeTitle
+            || stored == VolumeManifestEntry.displayTitle(of: volumeTitle, volumeId: volumeId) {
+            return nil
+        }
         if stored == identifier(volumeId: volumeId, documentId: documentId) { return nil }
         return stored
     }

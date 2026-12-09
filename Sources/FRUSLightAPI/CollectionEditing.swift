@@ -11,9 +11,10 @@
 // first since FRUS-Explorer#1941 (`CollectionEntryDeletion`, in `CollectionEntryRows.swift`); the
 // document and excerpt appends (`CollectionDocumentDiscovery`,
 // `CollectionExcerpts`); `Collection.duplicate(in:)`, the footnote flags, `documentCount` and
-// `SmartCollectionRule` (`Models/Collection.swift`); `CollectionPreset.applyFields(to:)` and
-// `matches(_:)` (`CollectionExporter+App.swift`); and the inspector's selections, resolved defaults
-// and, from PLAN's S18f, its headnote card (`CollectionEntryInspector.swift`).
+// `SmartCollectionRule` (`Models/Collection.swift`); 1.0's `CollectionPreset.applyFields(to:)` and
+// `matches(_:)`, read over L44's two steps until S33a and S33b take them (`CollectionExporter+App.swift`,
+// PLAN's S32a); and the inspector's selections, resolved defaults and, from PLAN's S18f, its headnote card
+// (`CollectionEntryInspector.swift`).
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -463,41 +464,54 @@ enum CollectionEditing {
         collection.footnoteStyle = CollectionFootnoteStyle.bestFitRawValue(footnotes: footnotes, sourceNote: sourceNote)
     }
 
-    /// `CollectionPreset.applyFields(to:)`: the preset's recipe over the composition's fields.
+    /// 1.0's `CollectionPreset.applyFields(to:)`, the sheet's one choice, read over L44's two steps (FRUS-Explorer#2058,
+    /// PLAN's S32a): step 1's settings (`documents`) but the opening, which this server stores from S32b and 1.0's
+    /// template never wrote, and the two fields of step 2's (`suggestedApparatus`) that 1.0's template wrote, the
+    /// contents list's style and the word cloud. The eight are the ones 1.0's recipe set, with the values it set; S33a
+    /// takes step 1, and S33b step 2.
     static func applyFields(_ preset: CollectionPreset, to collection: inout CollectionExport) {
-        let r = preset.recipe
-        collection.defaultBodyDepth = r.bodyDepth.rawValue
-        writeFootnoteFlags(footnotes: r.footnotes, sourceNote: effectiveIncludeSourceNote(collection), to: &collection)
-        writeFootnoteFlags(footnotes: effectiveIncludeFootnotes(collection), sourceNote: r.sourceNote, to: &collection)
-        collection.includeNotes = r.notes
-        collection.defaultIncludeHeadnote = r.headnotes
-        collection.applyHighlights = r.highlights
-        collection.includeWordCloud = r.wordCloud
-        collection.tocStyle = r.toc.rawValue
+        let documents = preset.documents
+        let apparatus = preset.suggestedApparatus
+        collection.defaultBodyDepth = documents.bodyDepth.rawValue
+        writeFootnoteFlags(footnotes: documents.footnotes, sourceNote: effectiveIncludeSourceNote(collection), to: &collection)
+        writeFootnoteFlags(footnotes: effectiveIncludeFootnotes(collection), sourceNote: documents.sourceNote, to: &collection)
+        collection.includeNotes = documents.notes
+        collection.defaultIncludeHeadnote = documents.headnotes
+        collection.applyHighlights = documents.highlights
+        collection.includeWordCloud = apparatus.wordCloud
+        collection.tocStyle = apparatus.contentsStyle.rawValue
     }
 
-    /// `CollectionPreset.matches(_:)`: whether every composition field is the recipe's, the apparatus
-    /// not compared.
+    /// 1.0's `CollectionPreset.matches(_:)`, the sheet's *Active*: whether each of the eight fields `applyFields` writes
+    /// is the template's, the blocks not compared. L44's `matches` compares step 1's seven alone (S33a's).
     static func matches(_ preset: CollectionPreset, _ collection: CollectionExport) -> Bool {
-        let r = preset.recipe
-        return collection.defaultBodyDepth == r.bodyDepth.rawValue
-            && effectiveIncludeFootnotes(collection) == r.footnotes
-            && effectiveIncludeSourceNote(collection) == r.sourceNote
-            && collection.includeNotes == r.notes
-            && collection.defaultIncludeHeadnote == r.headnotes
-            && collection.applyHighlights == r.highlights
-            && collection.includeWordCloud == r.wordCloud
-            && collection.tocStyle == r.toc.rawValue
+        let documents = preset.documents
+        let apparatus = preset.suggestedApparatus
+        return collection.defaultBodyDepth == documents.bodyDepth.rawValue
+            && effectiveIncludeFootnotes(collection) == documents.footnotes
+            && effectiveIncludeSourceNote(collection) == documents.sourceNote
+            && collection.includeNotes == documents.notes
+            && collection.defaultIncludeHeadnote == documents.headnotes
+            && collection.applyHighlights == documents.highlights
+            && collection.includeWordCloud == apparatus.wordCloud
+            && collection.tocStyle == apparatus.contentsStyle.rawValue
     }
 
-    /// The editor's `applyPreset(_:)`: the fields, then each of the preset's apparatus blocks the
-    /// collection does not carry, added at its type's place.
+    /// The blocks the sheet adds: 1.0's five. The Note on the Text, which L44 suggests with every template, and L56's
+    /// four are S33b's, which prints them.
+    static let sheetBlocks: [CollectionGeneratedBlockType] = [
+        .bibliography, .chronology, .archivalSources, .personsIndex, .thematicIndex,
+    ]
+
+    /// The editor's `applyPreset(_:)` as 1.0 had it: the fields, then each of the template's suggested blocks among
+    /// `sheetBlocks` that the collection does not carry, in the kit's order, added at its type's place.
     static func applyPreset(_ preset: CollectionPreset, to collection: inout CollectionExport, at time: Date) {
         applyFields(preset, to: &collection)
         let present = Set(collection.entries.compactMap {
             $0.entryKind == .generated ? $0.generatedBlockType : nil
         })
-        for block in preset.apparatusBlocks(notAlreadyIn: present) {
+        for block in preset.suggestedApparatus.orderedBlocks
+        where sheetBlocks.contains(block) && !present.contains(block.rawValue) {
             addGeneratedEntry(block, to: &collection, at: time)
         }
     }

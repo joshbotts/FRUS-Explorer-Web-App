@@ -82,7 +82,7 @@ import Testing
             CollectionExport(id: collectionId, name: name, projectIds: [], savedSearchId: search, entries: entries)
         }
         var envelope = ResearchDataEnvelope(
-            formatVersion: ResearchDataEnvelope.currentFormatVersion, exportedAt: day(10), exportedForProjectName: nil,
+            formatVersion: FormatAllowance.writtenVersion, exportedAt: day(10), exportedForProjectName: nil,
             exportedForProjectResearchQuestion: nil, notes: notes, tags: tags, tagAssignments: assignments, highlights: highlights,
             collections: [
                 collection(briefing, "Briefing book", nil, [entry(60, "d1", "document", 0), entry(61, "d1", "excerpt", 1),

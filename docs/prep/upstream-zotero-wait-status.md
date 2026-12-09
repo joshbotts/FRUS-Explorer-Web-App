@@ -14,3 +14,7 @@ After a wait the step's own message is said again (`zotero.status.collection`, *
    - The send sheet follows the job.
 3. **Tests:** S22e's Zotero stand-in answers a 429 with `Retry-After`. The job's lines show the wait, and the send completes.
 4. **Records:** a DEVLOG follow-up entry above Session 22e's.
+
+## Taken
+
+By S32a's pin move, at index version 78 (the log's entry, Session 32a, which stands for any follow-up entry the steps name), step 1 alone. Steps 2 and 3, the send as a job of S20d's queue whose lines say its waits, and the sheet that follows it, are PLAN's S35b.

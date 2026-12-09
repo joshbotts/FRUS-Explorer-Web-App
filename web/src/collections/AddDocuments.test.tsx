@@ -5,13 +5,14 @@
 // sent at a time, and a refusal said with the last lines and their choices kept; and a tag's documents chosen as it
 // opens, but one of a volume the catalogue does not list, from what that opening gathered and never a sheet before's
 // answer, focus handed into and back out of it, and the app's words for no tags, a tag with no documents and nothing
-// to resolve.
+// to resolve; and Browse's volumes each named by the title its citation gives, and filtered by it (L119, S32a).
 import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CitationLines, DiscoveryTags, TagDocuments } from '../api/addDocuments';
 import type { CollectionDetail, CollectionEntry } from '../api/collections';
+import type { Volume } from '../api/types';
 import { renderWithClient, sent } from '../test/notes';
 import { ProblemAnswer, stubServer } from '../test/renderRoute';
 import { AddDocuments } from './AddDocuments';
@@ -165,6 +166,50 @@ describe("Add Documents' tabs", () => {
     renderWithClient(<AddDocuments detail={detail()} onClose={() => {}} />);
     const group = within(sheet()).getByRole('group', { name: 'Find documents' });
     expect(within(group).getAllByRole('button').map((button) => button.textContent)).toEqual(['Search', 'Browse', 'Citations', 'Tags']);
+  });
+});
+
+/** A catalogue volume the server has not indexed, with its manifest title and the title its citation gives. */
+function catalogued(volumeId: string, title: string, displayTitle: string): Volume {
+  return {
+    volumeId,
+    filename: `${volumeId}.xml`,
+    subseries: '',
+    title,
+    displayTitle,
+    titleMatchText: displayTitle === title ? title : `${displayTitle}\n${title}`,
+    dateRange: {},
+    status: 'published',
+    editors: [],
+    sizeBytes: 0,
+    tags: [],
+    indexed: false,
+    indexedDocuments: 0,
+    teiAvailable: false,
+  };
+}
+
+describe("Add Documents' Browse", () => {
+  it("names each volume by the title its citation gives, as the app's sheet lists it, and filters by it", async () => {
+    const papers = 'Papers Relating to the Foreign Relations of the United States, 1894';
+    const hawaii = `${papers}, Appendix II, Affairs in Hawaii`;
+    server({
+      '/api/v1/volumes': {
+        total: 2,
+        limit: 1000,
+        offset: 0,
+        items: [catalogued('frus1894', papers, papers), catalogued('frus1894app2', papers, hawaii)],
+        coverage: { indexedVolumes: 0, indexedDocuments: 0, manifestVolumes: 2 },
+      },
+    });
+    renderWithClient(<AddDocuments detail={detail()} onClose={() => {}} />);
+    await userEvent.click(within(sheet()).getByRole('button', { name: 'Browse' }));
+    const list = await within(sheet()).findByRole('list', { name: 'Browse' });
+    expect(within(list).getAllByRole('button').map((button) => button.textContent)).toEqual([papers, hawaii]);
+    await userEvent.type(within(sheet()).getByRole('searchbox', { name: 'Filter volumes by title or ID' }), 'Affairs in Hawaii');
+    expect(within(list).getAllByRole('button').map((button) => button.textContent)).toEqual([hawaii]);
+    await userEvent.click(within(list).getByRole('button', { name: hawaii }));
+    expect(within(sheet()).getByRole('heading', { level: 3 }).textContent).toBe(hawaii);
   });
 });
 

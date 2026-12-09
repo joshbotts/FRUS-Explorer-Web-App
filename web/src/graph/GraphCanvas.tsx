@@ -193,8 +193,8 @@ function elements(
     });
   }
   if (timeline) {
-    // The axis as the app draws it: from 40 points in to 64 short of the trailing edge, each tick a mark of
-    // 8 points with its label under it, and the Undated caption over the parked column.
+    // The axis as the app draws it: from 40 points in to where the layout ends it, short of the Undated band, each
+    // tick a mark of 8 points with its label under it, and the Undated caption over the band's first column.
     const decor = (id: string, x: number, y: number, classes: string, text = '') =>
       out.push({
         group: 'nodes',
@@ -205,7 +205,7 @@ function elements(
         grabbable: false,
       });
     decor('decor:axis-start', 40, timeline.axisY, 'axis-end');
-    decor('decor:axis-end', timeline.width - 64, timeline.axisY, 'axis-end');
+    decor('decor:axis-end', Math.max(timeline.axisEndX, 40), timeline.axisY, 'axis-end');
     out.push({
       group: 'edges',
       data: { id: 'decor:axis', source: 'decor:axis-start', target: 'decor:axis-end' },

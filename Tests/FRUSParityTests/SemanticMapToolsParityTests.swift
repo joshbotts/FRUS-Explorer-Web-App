@@ -190,8 +190,9 @@ import Testing
                 let answer = try await SemanticMapReadingParityTests.json(SemanticMapSliceAnswer.self, client, "/api/v1/semantic/map/slice", "from=\(from)&to=\(to)")
                 let extent = Float(SemanticAxis.sliceExtent)
                 #expect(answer.refusal == nil && answer.from == from && answer.to == to && answer.gridExtent == SemanticAxis.sliceExtent)
-                #expect(answer.scale == .init(minYear: layout.scale.minYear, maxYear: layout.scale.maxYear, undatedCount: layout.scale.undatedCount))
-                #expect(answer.ticks == SemanticMapSlice.tickYears(min: layout.scale.minYear, max: layout.scale.maxYear).map {
+                #expect(answer.scale == .init(minYear: layout.scale.minYear, maxYear: layout.scale.maxYear, undatedCount: layout.scale.undatedCount,
+                                              hasDatedYears: layout.scale.hasDatedYears))
+                #expect(answer.ticks == SemanticMapSlice.tickYears(for: layout.scale).map {
                     .init(year: $0, y: SemanticMapSlice.y(forYear: $0, scale: layout.scale) * extent)
                 })
                 #expect(answer.gutterY == (layout.scale.undatedCount > 0 ? SemanticMapSlice.gutterY * extent : nil))
@@ -374,6 +375,10 @@ import Testing
                             "This figure shows a SLICE (\($0.0) → \($0.1)), not a map: the horizontal axis is the slice projection and the vertical axis is time. The map’s region labels are omitted because a slice offers a totally different illustration of the series’s semantic space."
                         },
                         frame: SemanticMapExport.FigureFrame(camera: camera, size: size, labelledRegionCount: labels.count))
+                    // The kit's short plate left off until the web's figures carry their method in their metadata, S37a's
+                    // (FRUS-Explorer#2191): the band keeps the method block. The kit sets one on a map's figure alone.
+                    #expect((provenance.plate == nil) == (poles != nil), "the kit's short plate under '\(scope)'")
+                    provenance.plate = nil
                     provenance.exportDate = moment
                     return AnalyticsPlate(provenance, host: Self.host(timeZone), date: moment).lines
                 }

@@ -53,7 +53,7 @@ public enum ExportCheck {
         let export = try ResearchExport.file(from: store, for: user, options(for: file))
         let exportEnd = clock.now
         let exported = try MacImport.envelope(of: export)
-        let current = file.formatVersion == ResearchDataEnvelope.currentFormatVersion
+        let current = file.formatVersion == FormatAllowance.writtenVersion
         return Outcome(report: report, export: export,
                        comparison: .compare(file: file, stored: atVersion(exported, file.formatVersion)),
                        differentKeys: current
@@ -91,7 +91,7 @@ public enum ExportCheck {
                          + (keys.isEmpty ? "none" : keys.joined(separator: ", ")))
         } else {
             lines.append("a file of version \(outcome.report.formatVersion), which the export writes at "
-                         + "\(ResearchDataEnvelope.currentFormatVersion): its records compared at the file's version")
+                         + "\(FormatAllowance.writtenVersion): its records compared at the file's version")
         }
         return lines
     }

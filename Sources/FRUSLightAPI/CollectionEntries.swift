@@ -287,7 +287,8 @@ enum CollectionEntryRoutes {
             return CollectionAddResult(added: took.withLock { $0 }, collection: CollectionListItem(try CollectionRoutes.values(rows)))
         }
         // The Add menu's Add Section Heading and Add Note Block, `appendBlock(kind:)`, and its Apparatus
-        // items, `addGeneratedEntry(type:)`, which a smart collection takes too.
+        // items, `addGeneratedEntry(type:)`, which a smart collection takes too: 1.0's five
+        // (`CollectionEditing.sheetBlocks`), the pin's other four S33b's (PLAN's S32a).
         me.post("collections/:collectionId/blocks") { request, context -> CollectionEdit in
             try FormQuery(request.uri.query).refuseUnknown([])
             let user = try context.requireUser()
@@ -304,8 +305,8 @@ enum CollectionEntryRoutes {
                     guard CollectionEditing.appendBlock(block, to: &collection, at: time) != nil else { throw CollectionRoutes.smart() }
                 }
             case (nil, let raw?):
-                guard let type = CollectionGeneratedBlockType(rawValue: raw) else {
-                    let names = CollectionGeneratedBlockType.allCases.map(\.rawValue)
+                guard let type = CollectionGeneratedBlockType(rawValue: raw), CollectionEditing.sheetBlocks.contains(type) else {
+                    let names = CollectionEditing.sheetBlocks.map(\.rawValue)
                     throw CollectionRoutes.invalidField("generatedBlockType", "\(raw) is no apparatus block: \(names.joined(separator: ", ")).")
                 }
                 added = try await adding(id, for: user.id, at: time) { collection in
@@ -463,7 +464,7 @@ enum CollectionEntryRoutes {
                 // The inspector's binding: an emptied field is none.
                 if let title = body.titleOverride { edited.titleOverride = title.isEmpty ? nil : title }
                 if let depth = body.bodyDepthOverride {
-                    if let depth, CollectionBodyDepth(rawValue: depth) == nil {
+                    if let depth, CollectionRoutes.takenBodyDepth(depth) == nil {
                         throw CollectionRoutes.invalidField("bodyDepthOverride", "\(depth) is no body depth: full, summaryOnly or index.")
                     }
                     // Offered by the kit's rule, as the collection's own is; an override the entry holds stands.
@@ -665,7 +666,7 @@ enum CollectionEntryRoutes {
         let headnote = try await self.headnote(of: index, in: collection, for: user, in: store, stored: summaries)
         return EntryInspector(
             entryId: entry.id.uuidString, kind: CollectionEntryKind.document.rawValue, sectionTitle: nil,
-            documentId: entry.documentId, volumeId: entry.volumeId, header: facts?.header, volumeTitle: volume?.title,
+            documentId: entry.documentId, volumeId: entry.volumeId, header: facts?.header, volumeTitle: volume?.displayTitle,
             derivedTitle: derivedTitle(entry, volume: volume, printed: facts?.documentNumber),
             notes: notes.compactMap { note in
                 guard let id = UUID(uuidString: note.id) else { return nil }
@@ -732,7 +733,7 @@ enum CollectionEntryRoutes {
             let citation = HistoryAtStateCitationFormatter().format(document: metadata, volume: FRUSVolumeMetadata(volume))
             if !citation.isEmpty { return citation }
         }
-        return "\(volume?.title ?? entry.volumeId) — \(entry.documentId)"
+        return "\(volume?.displayTitle ?? entry.volumeId) — \(entry.documentId)"
     }
 
     /// A note's row in the inspector: its first 60 characters, trimmed, or "Untitled Note".

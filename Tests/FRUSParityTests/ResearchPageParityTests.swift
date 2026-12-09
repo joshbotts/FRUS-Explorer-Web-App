@@ -284,11 +284,13 @@ import Testing
     /// A row's title, as the app's `loadHeaders` reads it: the cross-reference store's
     /// `documentTitleFacts(for:)` over the index, an error giving nothing. The store is the kit's since
     /// FRUS-Explorer#1891, and the server asks the served stack's since S23c's pin move, where it ran a
-    /// copy of the store's query.
+    /// copy of the store's query. Since L38 (FRUS-Explorer#2048) the app's read is `ResearchRowHeads.facts(for:from:)`,
+    /// which its Research window reads too.
     @Test func aRowsTitleIsTheAppsQuery() throws {
         NoteViewParityTests.expect(try Self.app("Research/ResearchView.swift"), holds: [
-            "guard let store = appState.crossReferenceStore, let item = selectedItem else { return }",
-            "if let headers = try? await store.documentTitleFacts(for: pairs) {",
+            "if let headers = await ResearchRowHeads.facts(for: selectedItemDocumentIds, from: appState.crossReferenceStore) {",
+            "guard let store, !documentKeys.isEmpty else { return nil }",
+            "return try? await store.documentTitleFacts(for: pairs)",
         ], file: "ResearchView.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Research.swift"), holds: [
             "return (try? await served.crossReferences.documentTitleFacts(for: keys)) ?? [:]",

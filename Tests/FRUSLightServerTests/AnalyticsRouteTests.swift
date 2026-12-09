@@ -30,7 +30,7 @@ import Testing
             let volume = try #require(context.subseries.first?.volumes.first)
             let chart = try decode(CorpusAnalyticsAnswer.self, try await client.execute(uri: "/api/v1/analytics/corpus?term=the", method: .get))
             #expect(chart.axis == "byYear" && chart.years.start == 1861 && chart.years.end == context.corpusMaxYear && !chart.years.isCustom)
-            #expect(chart.scope.label == "Whole corpus" && chart.scope.volumeIds == nil && chart.colors == 8)
+            #expect(chart.scope.label == "All indexed volumes" && chart.scope.volumeIds == nil && chart.colors == 8)
             let scoped = try decode(CorpusAnalyticsAnswer.self, try await client.execute(
                 uri: "/api/v1/analytics/corpus?term=the&volume=\(volume.id)&from=1900&to=1950", method: .get))
             #expect(scoped.scope.label == volume.title && scoped.scope.volumeIds == [volume.id] && scoped.years.isCustom)

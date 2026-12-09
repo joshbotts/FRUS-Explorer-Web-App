@@ -398,22 +398,26 @@ import Testing
             }
             return read
         }
+        // The statement is the kit's builder's since Copy-1b (`CorpusAnalyticsExport.provenance`), over the volumes the
+        // fixture serves set against the catalogue the server reads (L118): no listing read, so the three volumes claim
+        // nothing of the series.
+        let resources = try ServerResources.load(from: ServedFixture.resources, language: RepositoryFiles.language)
+        let indexed = resources.indexedVolumes(Set(ParityFixtures.volumes))
+        #expect(indexed.count == ParityFixtures.volumes.count && indexed.coverage == nil)
         for (ask, (csv, answer, moments, disposition)) in zip(asks, read) {
             let unit: AnalyticsValueUnit = AnalyticsValueUnit(rawValue: answer.measure.effective) ?? .documents
-            let measured = ask.axis == .byYear || ask.axis == .byDecade
             let scopeLabel = ask.volumes == nil ? nil : "Selected volumes"
-            let title = "\"\(QueryQuoting.quotable(ask.term))\" — \(ask.axis.pickerLabel)"
+            #expect(answer.figureTitle == CorpusAnalyticsExport.figureTitle(terms: [ask.term], axis: ask.axis), "\(ask)")
             func preamble(_ date: Date) -> [String] {
-                AnalyticsProvenance(
-                    figureTitle: title, terms: [ask.term], axisLabel: ask.axis.pickerLabel, scopeLabel: scopeLabel,
-                    indexedVolumeCount: ParityFixtures.volumes.count,
-                    yearRange: ask.axis.isCategorical ? nil : ask.start...ask.end,
-                    valueMode: measured ? (answer.values.isNormalized ? ask.normalization.pickerLabel : AnalyticsNormalizationMode.raw.pickerLabel) : nil,
-                    countingUnit: unit.axisLabel, exportDate: date)
-                    .csvPreambleLines(for: AnalyticsProvenance.Host(appVersion: "Light \(FRUSLightVersion.string)",
-                                                                   locale: Locale(identifier: "en_US"),
-                                                                   calendar: Calendar(identifier: .gregorian),
-                                                                   timeZone: timeZone))
+                var statement = CorpusAnalyticsExport.provenance(
+                    terms: [ask.term], axis: ask.axis, scopeLabel: scopeLabel, indexedVolumes: indexed,
+                    yearRange: ask.start...ask.end, isNormalized: answer.values.isNormalized,
+                    normalizationMode: ask.normalization, unit: unit)
+                statement.exportDate = date
+                return statement.csvPreambleLines(for: AnalyticsProvenance.Host(appVersion: "Light \(FRUSLightVersion.string)",
+                                                                                locale: Locale(identifier: "en_US"),
+                                                                                calendar: Calendar(identifier: .gregorian),
+                                                                                timeZone: timeZone))
             }
             let lines = csv.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
             let written = Array(lines.prefix { $0.hasPrefix("#") })

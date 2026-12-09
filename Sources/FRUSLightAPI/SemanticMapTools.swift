@@ -25,9 +25,8 @@
 //   GET  /api/v1/semantic/map/plate?…                 the figure's caption band and its names, laid out for its plate
 //                                                     (`provenance(…frame:)`, `FigureFrame`), for the PNG the browser draws
 // A slice is the map laid out again, so whatever is drawn on it is asked of it: the lasso and a pick take its poles, and
-// scan its positions, as the app's scan the positions on screen. The slice's layout traps when no volume has a year
-// (FRUS-Explorer#1986, open); a slice is refused before it is laid out when no volume the map places has one in the
-// catalogue, which never happens at the pin, whose 553 volumes all have a coverage year.
+// scan its positions, as the app's scan the positions on screen. A slice whose volumes have no coverage year is laid out
+// too, every document in its gutter, as the kit lays it out since FRUS-Explorer#2030 (#1986).
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -73,6 +72,9 @@ public struct SemanticMapSliceAnswer: Codable, Equatable, Sendable, ResponseEnco
         public var minYear: Int
         public var maxYear: Int
         public var undatedCount: Int
+        /// Whether any volume on the slice has a year: without one every document is in the gutter, the years are 0
+        /// and 0, which name none, and the side names no year (FRUS-Explorer#1986, #2030).
+        public var hasDatedYears: Bool
     }
 
     /// A year the slice's side names (`tickYears`), at its place on the slice's grid (`y(forYear:scale:)`).
@@ -224,11 +226,8 @@ actor SemanticMapTools {
         case .incomplete, .deferred:
             return .failure(SemanticMapFiles.malformed("the poles \(from) and \(to) were neither refused nor resolved"))
         }
-        // FRUS-Explorer#1986: the layout's year span overflows when no volume it places has a year, so the slice is
-        // refused before it is laid out, rather than end the process.
-        guard index.volumes.contains(where: { index.rows(forVolume: $0.volumeID) != nil && yearForVolume($0.volumeID) != nil }) else {
-            return .failure(APIProblem(.serviceUnavailable, code: "SLICE_UNAVAILABLE", detail: undatedWords))
-        }
+        // A slice with no volume dated is laid out too, every document in the gutter, as the kit lays it out since
+        // FRUS-Explorer#2030 (#1986).
         let layout = SemanticMapSlice.layout(along: axis, map: plane.map.vectors, index: index, corpus: corpus,
                                              yearForVolume: yearForVolume)
         var points = ByteBufferAllocator().buffer(capacity: layout.positions.count * SemanticMapArtifacts.bytesPerDocument)
@@ -242,9 +241,6 @@ actor SemanticMapTools {
                                      shippingDims: index.provenance.shippingDims)))
     }
 
-    /// The server's words for a slice no volume's year can lay out, which the bundled catalogue never gives.
-    static let undatedWords = "No volume the map places has a coverage year in this server’s catalogue, so no slice can be laid out."
-
     func slice(from: String, to: String) async throws -> SemanticMapSliceAnswer {
         switch try await poles(from: from, to: to) {
         case .refused(let refusal):
@@ -254,8 +250,9 @@ actor SemanticMapTools {
             let extent = Float(SemanticAxis.sliceExtent)
             return SemanticMapSliceAnswer(
                 from: from, to: to, gridExtent: SemanticAxis.sliceExtent,
-                scale: .init(minYear: scale.minYear, maxYear: scale.maxYear, undatedCount: scale.undatedCount),
-                ticks: SemanticMapSlice.tickYears(min: scale.minYear, max: scale.maxYear).map {
+                scale: .init(minYear: scale.minYear, maxYear: scale.maxYear, undatedCount: scale.undatedCount,
+                             hasDatedYears: scale.hasDatedYears),
+                ticks: SemanticMapSlice.tickYears(for: scale).map {
                     .init(year: $0, y: SemanticMapSlice.y(forYear: $0, scale: scale) * extent)
                 },
                 gutterY: scale.undatedCount > 0 ? SemanticMapSlice.gutterY * extent : nil,
@@ -472,7 +469,9 @@ actor SemanticMapTools {
 
     /// The figure's caption band and names, as the app's `exportMapFigure` makes them: the plate's rectangle, the names
     /// laid out for it from the camera on screen, none on a slice, and the method block with the figure's title, the
-    /// slice's sentence and the frame (`FigureFrame`).
+    /// slice's sentence and the frame (`FigureFrame`). The kit's short plate is left off (FRUS-Explorer#2191): it points
+    /// the reader to the method in the image's metadata, which the web's figure does not write until S37a, so the band
+    /// keeps the method block.
     func figure(_ query: FormQuery, lens: SemanticMapLens, camera: SemanticMapCamera, timeZone: TimeZone) async throws -> SemanticMapFigure {
         let mask = try await reading.mask(query)
         let plane = try await reading.plane()
@@ -484,12 +483,13 @@ actor SemanticMapTools {
                                             camera: camera, size: size)
             : []
         let now = Date()
-        let provenance = SemanticMapExport.provenance(
+        var provenance = SemanticMapExport.provenance(
             index: plane.map.index, scopeLabel: mask.mask == nil ? nil : mask.scope.label,
             scopedDocumentCount: mask.mask?.documentCount, lens: lens, indexedVolumeCount: served.count,
             figureTitle: Self.figureTitle,
             sliceDescription: slice.map { String(format: Self.sliceDescription, $0.from, $0.to) },
             frame: SemanticMapExport.FigureFrame(camera: camera, size: size, labelledRegionCount: labels.count))
+        provenance.plate = nil
         return SemanticMapFigure(
             plate: AnalyticsPlate(provenance, host: CorpusAnalyticsRoutes.host(timeZone: timeZone), date: now),
             width: Int(Self.plateWidth), height: Int(Self.plateHeight),

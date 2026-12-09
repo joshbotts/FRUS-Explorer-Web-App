@@ -107,7 +107,7 @@ public struct CorpusAnalyticsAnswer: Codable, Equatable, Sendable, ResponseEncod
 
     /// The scope the chart counts, as the scope chip names it.
     public struct Scope: Codable, Equatable, Sendable {
-        /// The chip's name for it: Whole corpus, or the scope's label.
+        /// The chip's name for it: All indexed volumes, or the scope's label.
         public var label: String
         /// The volumes it holds, or nil for the whole corpus.
         public var volumeIds: [String]?
@@ -359,7 +359,8 @@ enum CorpusAnalyticsRoutes {
             let ask = try ask(query, served: served, resources: resources)
             let answer = try await answer(ask, served: served, resources: resources)
             let now = Date()
-            let provenance = provenance(ask, answer: answer, indexedVolumeCount: served.indexedVolumeIds.count, exportDate: now)
+            let provenance = provenance(ask, answer: answer, indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds),
+                                        exportDate: now)
             withExtendedLifetime(served) {}
             guard answer.state == "chart" else {
                 throw APIProblem(.notFound, code: "NOTHING_TO_EXPORT", detail: "The chart for \(ask.term) holds nothing to export.")
@@ -375,7 +376,8 @@ enum CorpusAnalyticsRoutes {
             let ask = try ask(query, served: served, resources: resources)
             let answer = try await answer(ask, served: served, resources: resources)
             let now = Date()
-            let provenance = provenance(ask, answer: answer, indexedVolumeCount: served.indexedVolumeIds.count, exportDate: now)
+            let provenance = provenance(ask, answer: answer, indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds),
+                                        exportDate: now)
             withExtendedLifetime(served) {}
             // The app exports a figure of a chart on a time view alone (`canExportFigure`).
             guard answer.state == "chart", ask.axis.isDateBased else {
@@ -603,14 +605,14 @@ enum CorpusAnalyticsRoutes {
 
     /// A volume's title from the catalogue, or its id (`AnalyticsView.volumeTitle`).
     static func volumeTitle(_ volumeId: String, resources: ServerResources) -> String {
-        resources.volume(volumeId)?.title ?? volumeId
+        resources.volume(volumeId)?.displayTitle ?? volumeId
     }
 
     /// A source series' title: a volume's distilled label, or Other volumes (`AnalyticsView.sourceTitle`).
     static func sourceTitle(_ key: String, resources: ServerResources) -> String {
         if key == AnalyticsSourceColoring.otherSourceKey { return CorpusAnalyticsView.otherVolumes }
         let subseries = CorpusAnalyticsService.subseries(fromVolumeId: key) ?? ""
-        let title = resources.volume(key)?.title ?? ""
+        let title = resources.volume(key)?.displayTitle ?? ""
         return VolumeLabels.distilledVolumeLabel(volumeId: key, subseries: subseries, title: title)
     }
 
@@ -651,26 +653,21 @@ enum CorpusAnalyticsRoutes {
                                  calendar: Calendar(identifier: .gregorian), timeZone: timeZone)
     }
 
-    /// The chart's statement (`AnalyticsView.exportProvenance`).
-    static func provenance(_ ask: CorpusAnalyticsAsk, answer: CorpusAnalyticsAnswer, indexedVolumeCount: Int,
-                           exportDate: Date) -> AnalyticsProvenance {
-        let axis = ask.axis
-        let normalizationApplies = CorpusAnalyticsView.normalizationApplies(axis)
-        return AnalyticsProvenance(
-            figureTitle: answer.figureTitle,
-            terms: [ask.term],
-            axisLabel: axis.pickerLabel,
+    /// The chart's statement: the kit's (`CorpusAnalyticsExport.provenance`, row Copy-1b), as the app's
+    /// `AnalyticsView.exportProvenance` calls it over what the screen holds, stamped with the export's date. The unit is
+    /// the effective one, the answer's, and the indexed volumes are the server's (`ServerResources.indexedVolumes`).
+    static func provenance(_ ask: CorpusAnalyticsAsk, answer: CorpusAnalyticsAnswer,
+                           indexedVolumes: AnalyticsProvenance.IndexedVolumes, exportDate: Date) -> AnalyticsProvenance {
+        var provenance = CorpusAnalyticsExport.provenance(
+            terms: [ask.term], axis: ask.axis,
             // The chip's name for a scope: the view passes its `scopeLabel`, which a hand-off may leave nil beside its
             // volumes, and the statement would then call a scoped chart the whole corpus; the chip says Selected volumes.
             scopeLabel: ask.scope.volumeIds == nil ? nil : answer.scope.label,
-            indexedVolumeCount: indexedVolumeCount,
-            // The categorical breakdowns ignore the range entirely — say so rather than implying it applied.
-            yearRange: axis.isCategorical ? nil : ask.start...ask.end,
-            valueMode: normalizationApplies
-                ? (answer.values.isNormalized ? ask.normalization.pickerLabel : AnalyticsNormalizationMode.raw.pickerLabel)
-                : nil,
-            countingUnit: AnalyticsValueUnit(rawValue: answer.measure.effective)?.axisLabel,
-            exportDate: exportDate)
+            indexedVolumes: indexedVolumes, yearRange: ask.start...ask.end,
+            isNormalized: answer.values.isNormalized, normalizationMode: ask.normalization,
+            unit: AnalyticsValueUnit(rawValue: answer.measure.effective) ?? .documents)
+        provenance.exportDate = exportDate
+        return provenance
     }
 
     /// The table as the kit's `ChartInspectorData`, whose CSV the method block heads.
@@ -747,9 +744,10 @@ struct CorpusAnalyticsView {
 
     var yearRangeIsCustom: Bool { Self.yearRangeIsCustom(start: yearRangeStart, end: yearRangeEnd, corpusMaxYear: corpusMaxYear) }
 
-    /// The date-based By-Year / By-Decade axes, which have a per-period corpus denominator.
+    /// The date-based By-Year / By-Decade axes, which have a per-period corpus denominator: the kit's rule
+    /// (`CorpusAnalyticsExport.normalizationApplies(to:)`, row Copy-1b), which the export reads too.
     static func normalizationApplies(_ chartAxis: AnalyticsChartAxis) -> Bool {
-        chartAxis == .byYear || chartAxis == .byDecade
+        CorpusAnalyticsExport.normalizationApplies(to: chartAxis)
     }
 
     /// By Year and By Decade only, the axes with a per-period series the service can produce.
@@ -767,8 +765,9 @@ struct CorpusAnalyticsView {
     /// `% of documents` plotting: the preference on, the axis supporting it, a chart on screen (always, here),
     /// and documents counted.
     var isNormalized: Bool {
-        Self.normalizationApplies(axis) && valueUnit == .documents
-            && ask.normalization == .percentOfDocuments
+        // The kit's rule (`CorpusAnalyticsExport.isNormalized(axis:showsChart:unit:mode:)`, row Copy-1b), with a chart
+        // on screen: the browser shows the chart and its table at once.
+        CorpusAnalyticsExport.isNormalized(axis: axis, showsChart: true, unit: valueUnit, mode: ask.normalization)
     }
 
     /// The plotted y-value for a raw `count` in `period`, or nil for a period with no denominator.
@@ -863,8 +862,9 @@ struct CorpusAnalyticsView {
 
     // MARK: Words
 
-    /// The chart heading's quoted term: `"term"`, a phrase quoted once (`chartHeadingTerms`).
-    var chartHeadingTerms: String { "\"\(QueryQuoting.quotable(committedTerm))\"" }
+    /// The chart heading's quoted term: `"term"`, a phrase quoted once (`chartHeadingTerms`, the kit's
+    /// `CorpusAnalyticsExport.headingTerms(_:)`, row Copy-1b).
+    var chartHeadingTerms: String { CorpusAnalyticsExport.headingTerms([committedTerm]) }
 
     /// The term as a sentence quotes it (`quotedTerm`).
     var quotedTerm: String { QueryQuoting.quotable(committedTerm) }
@@ -887,9 +887,10 @@ struct CorpusAnalyticsView {
         }
     }
 
-    /// The export's figure title: the quoted term and the active grouping (`exportFigureTitle`).
+    /// The export's figure title: the quoted term and the active grouping (`exportFigureTitle`, the kit's
+    /// `CorpusAnalyticsExport.figureTitle(terms:axis:)`, row Copy-1b).
     var exportFigureTitle: String {
-        "\(chartHeadingTerms) — \(axis.pickerLabel)"
+        CorpusAnalyticsExport.figureTitle(terms: [committedTerm], axis: axis)
     }
 
     /// The period column's header for the active axis (`exportPeriodColumn`).
@@ -977,10 +978,11 @@ struct CorpusAnalyticsView {
                      baseLabel, Int64(indexed), Int64(total))
     }
 
-    /// The scope chip's name for the scope (`AnalyticsScopeBar.currentLabel`).
+    /// The scope chip's name for the scope (`AnalyticsScopeBar.currentLabel`), the scope with nothing narrowed named for
+    /// the volumes indexed, as the view's bar names it (`wholeScope: .indexed`, FRUS-Explorer#2187).
     var scopeLabel: String {
         ask.scope.volumeIds == nil
-            ? appWords("analytics.scope.wholeCorpus", "Whole corpus")
+            ? appWords("analytics.scope.indexed", "All indexed volumes")
             : (ask.scope.label ?? appWords("analytics.scope.custom", "Selected volumes"))
     }
 

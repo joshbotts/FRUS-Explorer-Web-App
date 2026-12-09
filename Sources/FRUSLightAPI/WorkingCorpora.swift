@@ -62,7 +62,9 @@ public struct WorkingCorpus: Codable, Equatable, Sendable, ResponseEncodable {
         isMeaningCapture = WorkingCorpusProvenance.isMeaningCapture(corpus.sourceDescription)
         let truncation = CorpusCaptureTruncation(wasTruncated: corpus.wasTruncatedAtCapture,
                                                  totalMatchCount: corpus.totalMatchCountAtCapture)
+        // A corpus made from others says what it was made from (L94), as the app's list reads `corpus.isDerived`.
         truncationLine = truncation.line(documentCount: corpus.documentKeys.count, isMeaningCapture: isMeaningCapture,
+                                         isDerived: WorkingCorpusDerivation.isDerivation(corpus.sourceDescription),
                                          locale: SearchItem.locale)
         if case .truncated = truncation { truncationWarns = !isMeaningCapture } else { truncationWarns = false }
         coverage = served.map {
@@ -570,7 +572,7 @@ enum WorkingCorpusRoutes {
                 let (x, y) = (sortKey(a), sortKey(b))
                 return x != y ? x < y : a < b
             }
-            sections.append(.init(volumeId: volumeId, title: entry?.title, indexed: indexed, documents: ordered.map {
+            sections.append(.init(volumeId: volumeId, title: entry?.displayTitle, indexed: indexed, documents: ordered.map {
                 .init(volumeId: volumeId, documentId: $0, displayTitle: titles[$0], dateISO: dates["\(volumeId)/\($0)"])
             }))
         }

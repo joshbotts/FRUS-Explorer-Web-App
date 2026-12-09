@@ -123,11 +123,14 @@ import WordCloudKit
             #expect(context.lenses.filter(\.available).map(\.id) == Self.lenses.map(\.rawValue).sorted { a, b in
                 WordCloudLens.allCases.firstIndex { $0.rawValue == a }! < WordCloudLens.allCases.firstIndex { $0.rawValue == b }!
             }, "every lens the family's files carry, and no entity lens")
-            #expect(context.measures.map(\.label) == ["Frequency", "Distinctive"] && context.corpus == "Entire Corpus")
+            #expect(context.measures.map(\.label) == ["Frequency", "Distinctive"] && context.corpus == "All Indexed Volumes")
             #expect(context.subseries.map(\.id) == subseries)
             #expect(context.subseries.flatMap(\.volumes).map(\.id) == subseries.flatMap { id in host.catalogue.filter { $0.subseries == id }.map(\.volumeId) })
+            // Each volume by the title its citation names, the kit's `displayTitle`, as the app's scope menu names it since
+            // FRUS-Explorer#2188: eight of them say what their manifest titles leave out.
+            #expect(host.catalogue.filter { $0.displayTitle != $0.title }.count == 8, "the eight volumes FRUS-Explorer#2188 names in full")
             #expect(context.subseries.flatMap(\.volumes).map(\.title)
-                    == subseries.flatMap { id in host.catalogue.filter { $0.subseries == id }.map { $0.title.isEmpty ? $0.volumeId : $0.title } })
+                    == subseries.flatMap { id in host.catalogue.filter { $0.subseries == id }.map { $0.displayTitle.isEmpty ? $0.volumeId : $0.displayTitle } })
             let made = try #require(context.made)
             #expect(made.generated == host.core.generated && made.volumeCount == 553 && made.documentCount == host.core.provenance.documentCount)
             #expect(made.family == FamilyClouds.family.description && made.family.hasPrefix("FRUSLanguage "), "the account names the family")
@@ -137,9 +140,9 @@ import WordCloudKit
             var count = 0
             var fallbacks = 0
             for lens in Self.lenses {
-                var scopes: [(signature: String, scope: CloudScope, title: String)] = [("corpus", .corpus, "Entire Corpus")]
+                var scopes: [(signature: String, scope: CloudScope, title: String)] = [("corpus", .corpus, "All Indexed Volumes")]
                 scopes += subseries.map { ("sub:\($0)", .subseries($0), $0) }
-                scopes += host.catalogue.map { ("vol:\($0.volumeId)", .volume(volumeId: $0.volumeId, subseries: $0.subseries), $0.title) }
+                scopes += host.catalogue.map { ("vol:\($0.volumeId)", .volume(volumeId: $0.volumeId, subseries: $0.subseries), $0.displayTitle) }
                 for scope in scopes {
                     let path = "/api/v1/cloud?scope=\(scope.signature.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)&lens=\(lens.rawValue)"
                     let response = try await client.execute(uri: path, method: .get)

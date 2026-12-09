@@ -155,7 +155,7 @@ enum ChronologyRoutes {
             let served = try await provider.served()
             let answer = try await load(ask, pipeline: served.pipeline, summaries: .index, resources: resources)
             let now = Date()
-            let provenance = provenance(answer, indexedVolumeCount: served.indexedVolumeIds.count, exportDate: now)
+            let provenance = provenance(answer, indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds), exportDate: now)
             withExtendedLifetime(served) {}
             guard !answer.buckets.isEmpty else {
                 throw APIProblem(.notFound, code: "NOTHING_TO_EXPORT", detail: "No document of the range is placed on the chart.")
@@ -172,7 +172,7 @@ enum ChronologyRoutes {
             let served = try await provider.served()
             let answer = try await load(ask, pipeline: served.pipeline, summaries: .index, resources: resources)
             let now = Date()
-            let provenance = provenance(answer, indexedVolumeCount: served.indexedVolumeIds.count, exportDate: now)
+            let provenance = provenance(answer, indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds), exportDate: now)
             withExtendedLifetime(served) {}
             guard !answer.buckets.isEmpty else {
                 throw APIProblem(.notFound, code: "NOTHING_TO_EXPORT", detail: "No document of the range is placed on the chart.")
@@ -401,14 +401,16 @@ enum ChronologyRoutes {
 
     /// The chart's statement, written by the kit's method block: the documents placed on the chart, by the
     /// range's granularity, with the app's Chronology words for how its dates work, what it lists apart and
-    /// what it leaves out, as its caveats.
-    static func provenance(_ answer: ChronologyAnswer, indexedVolumeCount: Int, exportDate: Date) -> AnalyticsProvenance {
+    /// what it leaves out, as its caveats. Its corpus line says what the server's volumes cover of the series, as every
+    /// statement counted from the index does since L118 (`ServerResources.indexedVolumes`).
+    static func provenance(_ answer: ChronologyAnswer, indexedVolumes: AnalyticsProvenance.IndexedVolumes,
+                           exportDate: Date) -> AnalyticsProvenance {
         let axis: AnalyticsChartAxis = answer.granularity == "day" ? .byDay : answer.granularity == "month" ? .byMonth : .byYear
         var caveats = [ChronologyViewRules.spanningFooter, ChronologyViewRules.overflowFooter, ChronologyViewRules.undatedNote]
         if answer.isCapped { caveats.append(ChronologyViewRules.capDetail) }
         return AnalyticsProvenance(
             figureTitle: figureTitle(answer), terms: [], axisLabel: axis.pickerLabel, scopeLabel: nil,
-            indexedVolumeCount: indexedVolumeCount,
+            indexedVolumeCount: indexedVolumes.count, seriesCoverage: indexedVolumes.coverage,
             yearRange: (Int(answer.from.prefix(4)) ?? 1)...(Int(answer.to.prefix(4)) ?? 1),
             countingUnit: AnalyticsValueUnit.documents.axisLabel,
             datingRule: ChronologyViewRules.datesDetail, extraCaveats: caveats, exportDate: exportDate)
@@ -461,12 +463,12 @@ struct ChronologyViewRules {
     func seriesTitle(_ key: String) -> String {
         if key == chronologyOtherSeriesKey { return Self.other }
         let entry = resources.volume(key)
-        return VolumeLabels.distilledVolumeLabel(volumeId: key, subseries: entry?.subseries ?? "", title: entry?.title ?? key)
+        return VolumeLabels.distilledVolumeLabel(volumeId: key, subseries: entry?.subseries ?? "", title: entry?.displayTitle ?? key)
     }
 
     /// A volume's title from the catalogue, or its id (`volumeTitle`).
     func volumeTitle(_ volumeId: String) -> String {
-        resources.volume(volumeId)?.title ?? volumeId
+        resources.volume(volumeId)?.displayTitle ?? volumeId
     }
 
     /// A row as `ChronologyRowView` draws it.

@@ -140,8 +140,9 @@ import Testing
         }
     }
 
-    /// Duplicate: "<name> copy", every seed and target under the copy's derived id, made now, its tiers kept with their ids,
-    /// so its targets keep their tiers; the source as it was.
+    /// Duplicate: "<name> copy", every seed and target under the copy's derived id, the plan and its seeds made now and its
+    /// targets changed now, each with its creation date kept (FRUS-Explorer#1989), its tiers kept with their ids, so its
+    /// targets keep their tiers; the source as it was.
     @Test func aDuplicateIsTheKitsCopyUnderItsOwnDerivedIds() async throws {
         let fixture = try await UserDataFixture(indexed: true)
         defer { withExtendedLifetime(fixture) {} }
@@ -162,6 +163,35 @@ import Testing
             #expect(held.documents.map(\.id) == held.documents.map { ArchiveVisitPlanWrites.derivedChildId(planId: copyId, key: $0.documentKey) })
             #expect(held.inquiryText == "The letters" && held.deliverables.includeCitationCrib)
             #expect(try Self.held(fixture, plan.id.uuidString)?.name == "College Park")
+        }
+    }
+
+    /// A target two stored rows answer for, neither under its own key, shows the earlier created, and the duplicate's shows
+    /// the same row (FRUS-Explorer#1989): the copy keeps each row's creation date, where it once made both now and left the
+    /// choice to the ids it derives anew.
+    @Test func aDuplicateShowsTheRowItsOriginalShows() async throws {
+        let fixture = try await UserDataFixture(indexed: true)
+        defer { withExtendedLifetime(fixture) {} }
+        var plan = Self.macPlan()
+        // Two spellings of lot 66 D 204, neither the key `lot|66D204` the target derives under, the later created first.
+        let later = Self.earlier.addingTimeInterval(3_600)
+        plan.targets = [("lot|66 D204", later, "Box 9"), ("lot|66 D 204", Self.earlier, "Box 4")].map { key, created, note in
+            ArchiveVisitTargetExport(id: ArchiveVisitPlanWrites.derivedChildId(planId: plan.id, key: key), targetKey: key, tierId: nil,
+                                     included: true, userNote: note, createdAt: created, lastModified: created)
+        }
+        #expect(plan.targets.allSatisfy { ArchiveVisitTargetKeys.sameTarget(stored: $0.targetKey, derived: "lot|66D204") })
+        try Self.stored(fixture, plan)
+        let planId = plan.id.uuidString
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let copy = try Self.detail(try await owner.send(.post, "/api/v1/me/visits/\(planId)/duplicate"), .created)
+            let original = try #require(try Self.held(fixture, planId))
+            let held = try #require(try Self.held(fixture, copy.id))
+            #expect(ArchiveVisitTargetKeys.shownRow(among: original.targets, answeringFor: "lot|66D204")?.userNote == "Box 4")
+            #expect(ArchiveVisitTargetKeys.shownRow(among: held.targets, answeringFor: "lot|66D204")?.userNote == "Box 4",
+                    "the copy shows the row its original shows")
+            #expect(held.targets.compactMap(\.createdAt).sorted() == [UserStoreDate.rounded(Self.earlier), UserStoreDate.rounded(later)],
+                    "each row's creation date kept")
         }
     }
 

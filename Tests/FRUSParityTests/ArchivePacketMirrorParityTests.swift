@@ -163,16 +163,20 @@ import Testing
             // Source Explorer: the Source Note's three-way add, an option with nothing behind it absent.
             (Self.explorer, #"if hasSourceNote { Button { presentPlanPicker(volumeId: volumeId, documentId: docId, includeSource: true, includeExternalRefs: false)"#,
              Self.sourcesScreen, #"if (sources.hasSourceNote) entries.push({ kind: 'item', label: words.addVisitSource, onSelect: () => present(true, false) });"#),
-            (Self.explorer, #"if !unprintedPointers.isEmpty { Button { presentPlanPicker(volumeId: volumeId, documentId: docId, includeSource: false, includeExternalRefs: true)"#,
+            (Self.explorer, #"if !packetPointers.isEmpty { Button { presentPlanPicker(volumeId: volumeId, documentId: docId, includeSource: false, includeExternalRefs: true)"#,
              Self.sourcesScreen, #"if (references > 0) entries.push({ kind: 'item', label: words.addVisitRefs(references), onSelect: () => present(false, true) });"#),
-            (Self.explorer, #"if hasSourceNote && !unprintedPointers.isEmpty { Button { presentPlanPicker(volumeId: volumeId, documentId: docId, includeSource: true, includeExternalRefs: true)"#,
+            (Self.explorer, #"if hasSourceNote && !packetPointers.isEmpty { Button { presentPlanPicker(volumeId: volumeId, documentId: docId, includeSource: true, includeExternalRefs: true)"#,
              Self.sourcesScreen, #"if (sources.hasSourceNote && references > 0) entries.push({ kind: 'item', label: words.addVisitBoth, onSelect: () => present(true, true) });"#),
             (Self.explorer, #"documents: [(volumeId: volumeId, documentId: documentId)],"#,
              Self.sourcesScreen, #"documents: [{ volumeId: sources.volumeId, documentId: sources.documentId }],"#),
             (Self.explorer, #"Text(String(localized: "source.explorer.rawNote.header", defaultValue: "Source Note")) Spacer()"#,
              Self.sourcesScreen, #"<Section title={words.rawNote} action={<AddToVisit sources={sources} />}>"#),
-            (Self.explorer, #"if !hasSourceNote { addToVisitMenu }"#,
+            // Unprinted Material's header offers the menu to a document with no source note, since FRUS-Explorer#2019 only
+            // when the packet takes one of its rows: the web's menu draws nothing when it offers nothing.
+            (Self.explorer, #"if !hasSourceNote && !packetPointers.isEmpty { addToVisitMenu }"#,
              Self.sourcesScreen, #"action={sources.hasSourceNote ? undefined : <AddToVisit sources={sources} />}"#),
+            (Self.explorer, #"if !hasSourceNote && !packetPointers.isEmpty { addToVisitMenu }"#,
+             Self.sourcesScreen, #"if (entries.length === 0) return null;"#),
             // Archival Neighbors: the documents shown, the source alone.
             (Self.neighbors, #"documents: docs.map { (volumeId: $0.volumeId, documentId: $0.documentId) }, includeSource: true, includeExternalRefs: false,"#,
              Self.neighboursScreen, #"documents: data.documents.map((document) => ({ volumeId: document.volumeId, documentId: document.documentId })), includeSource: true, includeExternalRefs: false,"#),

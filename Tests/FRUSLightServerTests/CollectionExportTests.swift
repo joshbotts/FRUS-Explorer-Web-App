@@ -188,7 +188,8 @@ import Testing
 
     /// Summary only takes each document's stored summary under the collection's prompt, with the kit's
     /// attribution; a document with none fails the export, named, with the app's reason (S18f), and shows
-    /// the kit's placeholder in the preview; and with no prompt it is the kit's refusal.
+    /// the kit's placeholder in the preview; with no prompt it is the kit's refusal; and the summaries stored
+    /// print once the prompt is gone, as the app's do since FRUS-Explorer#2049 (L35).
     @Test func summaryOnlyTakesTheSummariesStoredAndRefusesTheRest() async throws {
         let fixture = try await UserDataFixture(volumes: [Self.volume])
         defer { withExtendedLifetime(fixture) {} }
@@ -204,7 +205,7 @@ import Testing
             let missing = try await Self.export(owner, brief.id, "html")
             #expect(missing.status == .conflict && problemCode(missing) == "SUMMARY_PROMPT_MISSING")
             #expect(try decode(APIProblem.Body.self, missing).detail
-                == "Choose a summarization prompt in the collection’s Composition section to export summaries.")
+                == "Choose a summary prompt in the collection’s settings, under Documents, to export summaries.")
 
             _ = try await CollectionTests.detail(owner, .patch, path, #"{"summaryPromptId": "\#(prompt)"}"#)
             let unwritten = try await Self.export(owner, brief.id, "docx")
@@ -222,10 +223,11 @@ import Testing
             #expect(try decode(HistoryPage.self, try await owner.get("/api/v1/me/history")).exports.map(\.format) == ["html"],
                     "only the export that was made")
 
-            // The app fetches the prompt first: one the user no longer has refuses, summaries stored or not.
+            // What is stored is read first, and the prompt's record is asked for only where a summary must be
+            // written (FRUS-Explorer#2049, L35): one the user no longer has leaves the stored summary printing.
             try fixture.rows.run("DELETE FROM prompts")
             let gone = try await Self.export(owner, brief.id, "html")
-            #expect(gone.status == .conflict && problemCode(gone) == "EXPORT_NOT_RENDERED")
+            #expect(gone.status == .ok && String(buffer: gone.body).contains("Kennedy writes to Khrushchev."))
         }
     }
 

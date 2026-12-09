@@ -63,11 +63,11 @@ public struct IndexSummarizer: Sendable {
     /// index (`IndexSchema`, A library summary): each table's columns are checked by name, the schema is
     /// gated by each table's columns and every other statement's text, and the revisions of the documents
     /// the index holds are gated, where the stored text of the tables, their constraints, the dropped
-    /// documents' rows, the revision history and the order of a volume's documents, which the kit's upserts
-    /// leave in the order of the library's indexing passes (`LibraryOrder`), are information. Every row and
-    /// hash still gates, and the order of every table the kit writes again a volume at a time. It reads
-    /// any set of volumes, and is never a golden file: two library summaries compare, as check 2 at full
-    /// scale compares a server's index with the owner's full export (PLAN's S25b).
+    /// documents' rows and the revision history are information. Every row and hash still gates, and so
+    /// does the order the app reads each table's rows in, a volume's documents by `document_order` since
+    /// index version 76 (FRUS-Explorer#1978), where S25b found a library's rowids to be its history of
+    /// indexing passes. It reads any set of volumes, and is never a golden file: two library summaries
+    /// compare, as check 2 at full scale compares a server's index with the owner's full export (PLAN's S25b).
     public var library: Bool
     public var upstreamCommit: String?
     public var fullCheckLimit: Int64
@@ -119,7 +119,7 @@ public struct IndexSummarizer: Sendable {
         }
         if stamp == nil { notes.append("No research_provenance: the exporter did not stamp this index.") }
         if library {
-            notes.append("A library summary: each table's columns read by name, the schema gated by each table's columns and every index, trigger and virtual table's text, and the revisions of the documents the index holds; the tables' stored text, their constraints, the revisions of documents the index no longer holds, the revision history and the order of the documents within each volume, which the kit's upserts leave as the library's indexing passes stored them (frus-parity compare-order reports it), are information. It is never a golden file.")
+            notes.append("A library summary: each table's columns read by name, the schema gated by each table's columns and every index, trigger and virtual table's text, and the revisions of the documents the index holds; the tables' stored text, their constraints, the revisions of documents the index no longer holds, and the revision history are information. It is never a golden file.")
             notes += layoutNotes
         }
 
@@ -222,8 +222,7 @@ public struct IndexSummarizer: Sendable {
             }
             if let sql = table.sequenceSQL {
                 var gating = false
-                // A library's order of a table the kit upserts is its history of indexing passes (`upserted`).
-                if case .gating = table.sequence { gating = !(library && table.upserted) }
+                if case .gating = table.sequence { gating = true }
                 statements.append(Statement(name: "\(table.name).sequence", sql: sql, volumeColumn: 0, gating: gating))
             }
         }
@@ -484,7 +483,7 @@ public struct IndexSummarizer: Sendable {
 }
 
 /// The summary's refusal of a database whose `-wal` holds pages or whose `-journal` is hot, for the other commands that
-/// read an index with `immutable=1` (`compare-order`, `check-citations`'s copy) or write one (`apply-corrections`).
+/// read an index with `immutable=1` (`check-citations`'s copy) or write one (`apply-corrections`).
 public enum IndexSummarizerFile {
     public static func refuseUnfinished(_ url: URL) throws {
         _ = try IndexSummarizer.checkFile(url.resolvingSymlinksInPath())

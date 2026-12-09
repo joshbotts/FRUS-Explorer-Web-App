@@ -5,9 +5,10 @@
 // request revealing its document's card, with Open Document, or saying that it has no place on the map; and a region's
 // card, the kit's rows from the server, whose documents each show their point. Since S28e, the map's tools: the axis's
 // two poles from points' cards, the slice in the address and Back to the map, a refusal in the app's words; a region's
-// save; a point's nearest in language; a lasso's card and its save; and the regions' CSV. jsdom has no WebGL, so the
+// save; a point's nearest in language; a lasso's card and its save; and the regions' CSV. Since S32a, the axis's card
+// says a slice's scale, a slice no volume's year can place among them (FRUS-Explorer#1986). jsdom has no WebGL, so the
 // canvas is the browser suite's: here the renderer stands in, drawing nothing.
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   SemanticMapLassoAnswer,
@@ -20,6 +21,7 @@ import type {
   SemanticMapSlice,
 } from '../api/semanticMap';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
+import { AxisCard } from './SemanticMapCards';
 
 const webGL2 = vi.hoisted(() => ({ supported: false, draws: false }));
 vi.mock('./semanticMapRenderer', () => ({
@@ -173,7 +175,7 @@ describe('Semantic Analytics', () => {
     ]);
     expect(
       screen.getByText(
-        'Semantic map: 3 regions covering 7 documents. 3 more sit between regions and are not listed. Position shows similarity, not time — distances between far-apart regions are not meaningful.',
+        'Semantic map: 3 regions covering 7 documents. 3 more sit between regions and are not listed. Position shows similarity, not time; distances between far-apart regions are not meaningful.',
       ),
     ).toBeTruthy();
     expect(screen.queryByRole('listbox', { name: 'Semantic map' })).toBeNull();
@@ -382,7 +384,7 @@ describe('the map’s tools (S28e)', () => {
     from: 'frus1961-63v06',
     to: 'frus1969-76v12',
     gridExtent: 30_000,
-    scale: { minYear: 1862, maxYear: 1988, undatedCount: 0 },
+    scale: { minYear: 1862, maxYear: 1988, undatedCount: 0, hasDatedYears: true },
     ticks: [{ year: 1875, y: -24_000 }, { year: 1925, y: -2_000 }, { year: 1975, y: 20_000 }],
     caveat: 'Left to right is how far each document leans from frus1961-63v06 toward frus1969-76v12. The reading is approximate.',
   };
@@ -455,6 +457,12 @@ describe('the map’s tools (S28e)', () => {
     const map = document.querySelector('.semantic-map-frame');
     await waitFor(() => expect(map?.getAttribute('data-marker')).toBe('1000 2000'));
     expect(map?.getAttribute('data-layout')).toBe('slice:frus1961-63v06|frus1969-76v12');
+    // The regions' summary says what a point's place on the slice means, between the slice's two ends (FRUS-Explorer#2185).
+    expect(
+      await screen.findByText(
+        /more sit between regions and are not listed\. On this slice, left to right is how far each document leans from frus1961-63v06 toward frus1969-76v12\. Up and down is the volume’s coverage midpoint, not each document’s own date\.$/,
+      ),
+    ).toBeTruthy();
     // On a slice, a point's card no longer says what a slice adds.
     expect(screen.queryByText(/^On the map no direction has a meaning\./)).toBeNull();
   });
@@ -706,5 +714,27 @@ describe('the map’s tools (S28e)', () => {
     expect(asked?.searchParams.get('volume')).toBe('frus1961-63v06');
     expect(asked?.searchParams.get('lens')).toBe('era');
     expect(asked?.searchParams.get('timeZone')).toBeTruthy();
+  });
+});
+
+describe('the axis’s card (S32a)', () => {
+  const said = (scale: { minYear: number; maxYear: number; undatedCount: number; hasDatedYears: boolean }) => {
+    render(<AxisCard slice={{ from: 'frus1861', to: 'frus1862' }} scale={scale} laying={false} onClear={() => {}} />);
+    const text = screen.getByRole('region', { name: 'Axis' }).querySelector('.visually-hidden')?.textContent;
+    cleanup();
+    return text;
+  };
+
+  it('says the slice’s years and its undated documents, or that no volume on it has a year to place it by', () => {
+    expect(said({ minYear: 1861, maxYear: 1862, undatedCount: 0, hasDatedYears: true })).toBe('Up the side, the years 1861 to 1862.');
+    expect(said({ minYear: 1861, maxYear: 1862, undatedCount: 1_204, hasDatedYears: true })).toBe(
+      'Up the side, the years 1861 to 1862, and 1,204 documents of undated volumes below them.',
+    );
+    expect(said({ minYear: 0, maxYear: 0, undatedCount: 1, hasDatedYears: false })).toBe(
+      'No volume on the slice has a coverage year, so its 1 document is in the undated row at the bottom.',
+    );
+    expect(said({ minYear: 0, maxYear: 0, undatedCount: 2_310, hasDatedYears: false })).toBe(
+      'No volume on the slice has a coverage year, so its 2,310 documents are in the undated row at the bottom.',
+    );
   });
 });

@@ -333,7 +333,7 @@ enum ClustersRoutes {
                 let (x, y) = (sortKey(a), sortKey(b))
                 return x != y ? x < y : a < b
             }
-            sections.append(.init(volumeId: volumeId, title: entry?.title, indexed: indexed, documents: ordered.map {
+            sections.append(.init(volumeId: volumeId, title: entry?.displayTitle, indexed: indexed, documents: ordered.map {
                 .init(volumeId: volumeId, documentId: $0, displayTitle: titles[$0], dateISO: dates["\(volumeId)/\($0)"])
             }))
         }

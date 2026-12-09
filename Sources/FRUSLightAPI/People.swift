@@ -244,11 +244,12 @@ struct PersonSheet: ResponseEncodable, Codable, Equatable, Sendable {
     let records: [Record]
 }
 
-/// A subject's covering volumes, which its chip opens, each with the catalogue's title.
+/// A subject's covering volumes, which its chip opens, each by the title its citation names (the kit's `displayTitle`,
+/// FRUS-Explorer#2188).
 struct SubjectVolumes: ResponseEncodable, Codable, Equatable, Sendable {
     struct Volume: Codable, Equatable, Sendable {
         let volumeId: String
-        /// The catalogue's title; nil for a volume the catalogue does not list, whose row names it by its id.
+        /// The entry's `displayTitle`; nil for a volume the catalogue does not list, whose row names it by its id.
         let title: String?
     }
 
@@ -350,7 +351,7 @@ enum PeopleRoutes {
             guard ref.utf8.count <= 256 else { throw APIProblem.invalidParameter("ref", "\(given.prefix(64))… is not a subject's ref.") }
             let (documents, profiles) = try await Blocking.run { (resources.documentSubjectIndex, resources.subjectProfiles.profiles) }
             let ids = SubjectPivot.coveringVolumes(ref: ref, excluding: "", documents: documents, profiles: profiles)
-            return SubjectVolumes(ref: ref, volumes: ids.map { SubjectVolumes.Volume(volumeId: $0, title: resources.volume($0)?.title) })
+            return SubjectVolumes(ref: ref, volumes: ids.map { SubjectVolumes.Volume(volumeId: $0, title: resources.volume($0)?.displayTitle) })
         }
     }
 

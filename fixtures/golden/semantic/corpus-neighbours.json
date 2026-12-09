@@ -10206,8 +10206,8 @@
   "generation" : "89481b1869da1880c599a6923df9a90bef19fc402c3db5a370ead2809b7e6101",
   "neighbourCount" : 10,
   "provenance" : {
-    "appBuild" : 1861,
-    "indexVersion" : 75,
+    "appBuild" : 1864,
+    "indexVersion" : 78,
     "inputs" : {
       "shards" : "553 of the bundled manifest's, each of its length and SHA-256"
     },
@@ -10218,9 +10218,9 @@
       "sqlite" : "3.54.0",
       "timeZone" : "America/New_York"
     },
-    "sourceDigest" : "e3d96d5fd38989d4569e27656b876608bbdf0de0ae4f6e9d293fc2037cf60100",
+    "sourceDigest" : "9d2d5a97d4f10c190336f4b3324a414271ab462123169fe812f06436aedf0b84",
     "tool" : "tools/mac-golden corpus-neighbours",
-    "upstreamCommit" : "efd73ecb0ced989eb9531576a6bc1c1f4e97560b"
+    "upstreamCommit" : "8795fd3cb9149e18e919db52cc4ebc7961b229ea"
   },
   "rerankPool" : 800,
   "shardManifest" : "a8ed3e8079e09907d29e9d4943909c94f06cee03f215de7798b1af65c3e95a11",

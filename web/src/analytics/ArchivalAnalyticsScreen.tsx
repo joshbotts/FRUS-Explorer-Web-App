@@ -186,7 +186,10 @@ function useArchivalScopes(context: ArchivalContext) {
       indexedVolumeIds: scope.volumeIds.filter((id) => series.has(id)),
     }));
     const asContext = { subseries: context.subseries, topics: context.topics } as AnalyticsContext;
-    const groups = scopeGroups(asContext, resolved);
+    // The scope with nothing narrowed is the series, from the data bundled with the app: "Whole corpus", as the app's
+    // bar names it on this page (`wholeScope: .series`), where Corpus Analytics' names "All indexed volumes"
+    // (FRUS-Explorer#2187).
+    const groups = scopeGroups(asContext, resolved, 'series');
     if (context.administrations.length > 0) {
       groups.push({
         label: words.administration,

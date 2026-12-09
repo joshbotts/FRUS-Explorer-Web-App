@@ -31,6 +31,10 @@ import Testing
             "if indexEntry.volumeCount > 1 {",
             #"parts.append(String(localized: "people.row.volumeCount", defaultValue: "\(indexEntry.volumeCount) volumes"))"#,
             #"return parts.isEmpty ? nil : parts.joined(separator: " · ")"#,
+            // PersonIndexRow.accessibilityLabelText's mentions, in the kit's one form at exactly one, grouped
+            // (`spokenMentionCount`, FRUS-Explorer#2185).
+            "parts.append(PersonIndexView.spokenMentionCount(indexEntry.mentionCount))",
+            #"CountCopy.phrase(count, one: String(localized: "people.row.mentionCount.a11y.one", defaultValue: "%@ mention"), many: String(localized: "people.row.mentionCount.a11y.many", defaultValue: "%@ mentions"))"#,
             // PersonIndexSection.makeSections
             ##"let letter = e.entry.name.isEmpty ? "#" : String(e.entry.name.prefix(1).uppercased())"##,
             "return dict.keys.sorted().map { PersonIndexSection(letter: $0, entries: dict[$0]!) }",
@@ -133,9 +137,10 @@ import Testing
             """
         #expect(sheet.contains(app), "VolumeSubjectsView.swift holds coveringVolumes(excluding:) whole")
         NoteViewParityTests.expect(sheet, holds: [
-            // The rows: the volumes but the one in hand, which the person sheet's pivot leaves as none, by their titles.
+            // The rows: the volumes but the one in hand, which the person sheet's pivot leaves as none, by the titles their
+            // citations name (FRUS-Explorer#2188).
             "var otherVolumeIds: [String] { coveringVolumes(excluding: currentVolumeId) }",
-            "Text(appState.manifestStore.entry(forVolumeId: volumeId)?.title ?? volumeId)",
+            "Text(appState.manifestStore.entry(forVolumeId: volumeId)?.displayTitle ?? volumeId)",
         ], file: "VolumeSubjectsView.swift")
         // The server's body is the app's, the two stores its parameters.
         let mirrored = app
@@ -169,7 +174,7 @@ import Testing
     /// The done-when, in Swift: over the fixture index served as the Mac's export, every identity's sheet has the
     /// lifespan line, Career and Subjects the app's sheet computes with the kit's calls over the same index and the
     /// bundled files, each read here apart from the server, and each chip's pivot lists the volumes the app's pivot
-    /// sheet lists, in its order, by the catalogue's titles.
+    /// sheet lists, in its order, by the titles the catalogue's citations name (`displayTitle`, FRUS-Explorer#2188).
     @Test func eachSheetsLifespanCareerSubjectsAndPivotAreTheAppSheetsOverTheFixtures() async throws {
         let resources = ServedFixture.resources
         func file<T: Decodable>(_ type: T.Type, _ name: String) throws -> T {
@@ -180,7 +185,7 @@ import Testing
         let profiles = try file(VolumeSubjectProfiles.self, "volume-subject-profiles-index.json")
         let documents = try file(DocumentSubjectIndex.self, "document-subject-index.json")
         let catalogue = try FixedVolumeCatalogue(contentsOf: resources.appendingPathComponent("manifest.json")).citableEntries
-        let titles = Dictionary(catalogue.map { ($0.volumeId, $0.title) }, uniquingKeysWith: { first, _ in first })
+        let titles = Dictionary(catalogue.map { ($0.volumeId, $0.displayTitle) }, uniquingKeysWith: { first, _ in first })
         let persons = try PersonMentionStore(readingDatabaseAt: try await FixtureIndex.value().copy)
 
         let (sheets, pivots) = try await ServedFixture.run { client, _ in
@@ -323,6 +328,9 @@ import Testing
             (view, "people.empty.title", "No People Indexed", people, "emptyTitle: 'No People Indexed'"),
             (view, "people.search.prompt", "Search people", people, "searchPrompt: 'Search people'"),
             (view, "people.corrections.toolbar", "Corrections", people, "corrections: 'Corrections'"),
+            // A row's mentions, spoken in the one form at exactly one (`spokenMentionCount`, FRUS-Explorer#2185).
+            (view, "people.row.mentionCount.a11y.one", "%@ mention", people, "mentionCountSpokenOne: (count: string) => `${count} mention`"),
+            (view, "people.row.mentionCount.a11y.many", "%@ mentions", people, "mentionCountSpokenMany: (count: string) => `${count} mentions`"),
             (view, "people.row.candidate.a11y", "Possible duplicate", people, "possibleDuplicate: 'Possible duplicate'"),
             (view, "people.row.candidate.help", "May be the same as another person — open to review", people,
              "candidateHelp: 'May be the same as another person — open to review'"),
@@ -393,7 +401,6 @@ import Testing
         #expect(facets.contains("`Subject data covers ${detected.toLocaleString('en-US')} of ${matches.toLocaleString('en-US')} matches.`"))
         // The app's sentences with a value, as copy.ts's functions say them.
         let formats: [(source: String, app: String, block: String, web: String)] = [
-            (view, #"defaultValue: "%lld mentions"), Int64(indexEntry.mentionCount))"#, people, "mentionCountSpoken: (count: number) => `${count} mentions`"),
             (view, #"defaultValue: "Merge %@ into this person"), candidate.name))"#, people, "mergeSpoken: (name: string) => `Merge ${name} into this person`"),
             (view, #"defaultValue: "Records in This Identity (\(members.count))"))"#, people,
              "recordsHeader: (count: number) => `Records in This Identity (${count})`"),
