@@ -223,6 +223,8 @@ export interface SourceExplorer {
   year?: number;
   provenance: SourcePanel[];
   countrySeries?: {
+    /** The kit's line above the document's own rolls where they were matched to the editors' date, not the dateline's. */
+    rollsNote?: string;
     serial?: { title: string; caption: string };
     enclosureNote?: string;
     homes: CountrySeriesHome[];

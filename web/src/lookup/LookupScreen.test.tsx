@@ -137,6 +137,9 @@ describe('Citation Lookup', () => {
       'Page',
     ]);
     expect(within(fields).getAllByRole('textbox').map((input) => input.getAttribute('placeholder'))).toEqual(['e.g. 1969-76', 'e.g. I or 1', 'e.g. 1 or I', 'e.g. 15', 'e.g. 47']);
+    // The keyboards: Page alone asks for the number pad, as the app's does; Document no. takes the number as the volume
+    // prints it, 1190b or GT–6, on the full keyboard, as the app's has since FRUS-Explorer#2035.
+    expect(within(fields).getAllByRole('textbox').map((input) => input.getAttribute('inputmode'))).toEqual([null, null, null, null, 'numeric']);
     expect(fields.textContent).toContain('Provide at least a document number, page number, or volume to search.');
     expect(lookUp().getAttribute('title')).toBe('Resolve the citation to matching FRUS documents');
   });

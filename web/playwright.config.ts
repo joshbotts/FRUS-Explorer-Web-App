@@ -27,6 +27,10 @@ const graphing = !!process.env.FRUS_E2E_GRAPH;
 // the three fixture volumes.
 const sources = /sources\.spec\.ts$/;
 const sourcing = !!process.env.FRUS_E2E_SOURCES;
+// Page links (PLAN's S35a): its spec's Standalone test, a volume's Contents to its Preface and its Index, on the smoke
+// test's Standalone server, over its index of the three fixture volumes.
+const pageLinks = /page-links\.spec\.ts$/;
+const followingPages = !!process.env.FRUS_E2E_PAGE_LINKS;
 // Look Up and Send to Zotero Library (PLAN's S22e): its spec, on the smoke test's Standalone server, whose stand-ins
 // of NARA and Zotero FRUS_SERVICES_MIRROR names.
 const lookUp = /look-up\.spec\.ts$/;
@@ -59,15 +63,17 @@ export default defineConfig({
             ? { testMatch: graph }
             : sourcing
               ? { testMatch: sources }
-              : lookingUp
-                ? { testMatch: lookUp }
-                : correcting
-                  ? { testMatch: people }
-                  : ranking
-                    ? { testMatch: language }
-                    : planning
-                      ? { testMatch: visits }
-                      : { testIgnore: [signIn, accounts, updateReview] }),
+              : followingPages
+                ? { testMatch: pageLinks }
+                : lookingUp
+                  ? { testMatch: lookUp }
+                  : correcting
+                    ? { testMatch: people }
+                    : ranking
+                      ? { testMatch: language }
+                      : planning
+                        ? { testMatch: visits }
+                        : { testIgnore: [signIn, accounts, updateReview] }),
   timeout: 30_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

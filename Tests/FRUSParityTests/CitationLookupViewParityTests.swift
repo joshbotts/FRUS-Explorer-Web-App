@@ -204,6 +204,28 @@ import Testing
         ], file: "lookupState.ts")
     }
 
+    /// The Parsed Fields' keyboards, the app's on iOS: Document no. takes the number as the volume prints it, letters and
+    /// dashes too (`1190b`, `GT–6`), on the numbers-and-punctuation keyboard since FRUS-Explorer#2035, which the browser
+    /// app gives the full keyboard, HTML having no keyboard that opens on numbers and punctuation; Page alone keeps the
+    /// number pad, which the browser app asks for as `inputMode="numeric"`; and no other field names a keyboard. S32a's
+    /// pin move gave the Document field the full keyboard (#1977's hand-over); PLAN's S35a holds both fields to the app's.
+    @Test func theFieldsKeyboardsAreTheApps() throws {
+        let sources = NoteViewParityTests.Sources()
+        let view = try sources.app(Self.view)
+        NoteViewParityTests.expect(view, holds: [
+            "text: $fields.document) .focused($focusedField, equals: .document) #if os(iOS) .submitLabel(.search) #endif #if os(iOS) .keyboardType(.numbersAndPunctuation) .textInputAutocapitalization(.never) #endif",
+            "text: $fields.page) .focused($focusedField, equals: .page) #if os(iOS) .submitLabel(.search) #endif #if os(iOS) .keyboardType(.numberPad) #endif",
+        ], file: Self.view)
+        #expect(view.components(separatedBy: ".keyboardType(").count == 3, "the app's view names two keyboards")
+        let screen = try sources.web("lookup/LookupScreen.tsx")
+        NoteViewParityTests.expect(screen, holds: [
+            "documentNumber: { label: copy.lookup.document, placeholder: copy.lookup.documentPlaceholder },",
+            "pageNumber: { label: copy.lookup.page, placeholder: copy.lookup.pagePlaceholder, numeric: true },",
+            "inputMode={fieldLabels[name].numeric ? 'numeric' : undefined}",
+        ], file: "LookupScreen.tsx")
+        #expect(screen.components(separatedBy: "numeric: true").count == 2, "LookupScreen.tsx gives one field the number pad")
+    }
+
     /// A file of the kit's, from the submodule.
     static func kit(_ path: String) -> URL {
         RepositoryFiles.root.appendingPathComponent("upstream/FRUS-Explorer/FRUSCoreKit").appendingPathComponent(path)

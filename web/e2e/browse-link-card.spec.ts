@@ -92,7 +92,7 @@ test('browses to a volume, opens a document, follows a link in it and opens a pe
   await expect(page).toHaveURL(/\/browse\/frus1961-63v06\/comp1$/);
 });
 
-test('a page link goes forward to the document on its page, and one nothing places says why', async ({ page }) => {
+test('a page link goes forward to the document on its page, and one nothing opens to the volume’s page, which says why', async ({ page }) => {
   // No fixture document links a page of its own volume, so the frame posts the link the kit writes
   // for one, as its host script posts a link: page 2 of frus1961-63v06, which d2 begins.
   await page.goto('doc/frus1961-63v06/d1');
@@ -105,10 +105,25 @@ test('a page link goes forward to the document on its page, and one nothing plac
   await expect(page).toHaveURL(/\/doc\/frus1961-63v06\/d2$/);
   await expect(page.frameLocator('iframe.reader-frame').getByText(d2Text)).toBeVisible();
 
-  // Page 313, on which neither the synthetic export's index nor the bundled page map names a
-  // document, so the kit's PageLink sends the link nowhere.
+  // Page 313, on which neither the synthetic export's index nor the bundled page map names a document or a
+  // division, so the kit's PageLink sends the link to the volume's page in Browse (FRUS-Explorer#2075), which
+  // says so above the volume's details, in the app's words, and offers the page on history.state.gov, which the
+  // server's copy of the volume prints (#2107).
   await post('d2', 'frusexplorer://doc/%23pg_313');
-  await expect(page.getByRole('status').filter({ hasText: 'page 313' })).toHaveText('This server’s index places no document on page 313.');
+  await expect(page).toHaveURL(/\/browse\/frus1961-63v06$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(v06Title);
+  await expect(
+    page.getByText(
+      'You followed a link to page 313 of this volume. No document or section that the app can open is printed on that page, so the volume’s contents are shown instead.',
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open Page 313 on history.state.gov' })).toHaveAttribute(
+    'href',
+    'https://history.state.gov/historicaldocuments/frus1961-63v06/pg_313',
+  );
+  await axeCheck(page);
+  // Back returns to the document the link was in.
+  await page.goBack();
   await expect(page).toHaveURL(/\/doc\/frus1961-63v06\/d2$/);
 });
 

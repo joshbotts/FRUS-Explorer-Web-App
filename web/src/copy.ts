@@ -785,8 +785,19 @@ export const copy = {
       `${indexed.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} ${total === 1 ? 'document' : 'documents'} indexed on this server`,
     noTEI: 'Its TEI isn’t on this server, so its documents can’t be read here.',
     /** The line the page shows when a page link opened it, as the app's FollowedPageLink.notice words it for a volume not downloaded. */
-    followedPage: (page: number, teiAvailable: boolean) =>
+    followedPage: (page: string, teiAvailable: boolean) =>
       `You followed a link to page ${page} of this volume, which ${teiAvailable ? 'this server hasn’t indexed' : 'isn’t on this server'}.`,
+    /**
+     * The line the page shows above its contents when a page link opened it because nothing in the volume opens the
+     * page: the app's FollowedPageLink.notice, word for word, with the page as the link names it or, for a break named
+     * by its id, none.
+     */
+    followedPageUnopened: (page?: string) =>
+      page === undefined
+        ? 'You followed a link to a page of this volume. No document or section that the app can open is printed on that page, so the volume’s contents are shown instead.'
+        : `You followed a link to page ${page} of this volume. No document or section that the app can open is printed on that page, so the volume’s contents are shown instead.`,
+    /** The link under either line to the page on history.state.gov, the app's FollowedPrintedPageButton, word for word. */
+    followedPagePrinted: (page: string) => `Open Page ${page} on history.state.gov`,
     sections: 'Sections',
     documents: (count: number) => `Documents (${count.toLocaleString('en-US')})`,
     /** The row of a section's own text, as the app's Browse names it, by the section's title. */
@@ -1013,7 +1024,6 @@ export const copy = {
     loading: 'Loading the document…',
     linkNotOnServer: (title: string) => `The linked document is in “${title}”, which isn’t on this server.`,
     linkUnknownVolume: 'The referenced volume isn’t part of this collection.',
-    linkPageNotPlaced: (page: number) => `This server’s index places no document on page ${page}.`,
     linkUnresolved: 'This reference has no destination that can be opened.',
     linkExternal: 'This link leads outside FRUS Explorer Light:',
     linkBrokenUnknown: 'This reference could not be resolved.',

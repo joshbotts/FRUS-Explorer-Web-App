@@ -2,11 +2,13 @@
 // for a document's sources, the archival neighbours and a collection's record, and the answer while no index is
 // served; how a neighbours request is read, as the app's sheet reads its own; and the panels the app's view draws
 // for notes of the kinds the fixture volumes lack, built from the kit's resolution with the server's files. Every
-// fixture note's record is held to the export generator's through the API in `SourceExplorerParityTests`.
+// fixture note's record is held to the export generator's through the API in `SourceExplorerParityTests`. And the
+// pre-1906 section's roll note over an index the kit builds of three despatches (PLAN's S35a).
 
 import FRUSCoreKit
 import FRUSLightCore
 import FRUSLightTestSupport
+import FTS5Store
 import Foundation
 import Hummingbird
 import HummingbirdTesting
@@ -337,4 +339,72 @@ import Testing
         #expect(noNote.provenance.isEmpty && noNote.noSourceNote?.state == "notChecked" && noNote.noSourceNote?.predictedSeries == "diplomatic")
         #expect(noNote.noSourceNote?.reason == "noDocumentIdentity")
     }
+
+    /// The pre-1906 section's line above the document's own rolls, the kit's (`SourceExplorerResolution.documentRollsNote`),
+    /// over an index the kit builds of three despatches from Paris in a `France.` chapter: d186 prints *August 9, 1846*
+    /// under the Office of the Historian's mark (FRUS-Explorer#2071), so its rolls are those of the Office's date, the same
+    /// as d187's, printed right, and the answer says the dateline misprints its date; d188 prints a year alone (#1976), so
+    /// its rolls are those of the index's date, and it says the dateline prints none; d187 says nothing (PLAN's S35a).
+    @Test func theRollsNoteSaysWhichDateTheRollsCover() async throws {
+        let resources = try TestResources.value()
+        let folder = try TemporaryDirectory()
+        let tei = folder.url.appendingPathComponent("tei", isDirectory: true)
+        try FileManager.default.createDirectory(at: tei, withIntermediateDirectories: true)
+        try Data(Self.parisDespatches.utf8).write(to: tei.appendingPathComponent("frus1864p3.xml"))
+        let database = folder.url.appendingPathComponent("frus.db")
+        let pipeline = try IndexingPipeline(fts5Store: try FTS5Store(databaseURL: database), databaseURL: database,
+                                            volumesDirectory: tei, resources: resources.indexing,
+                                            defaults: InMemoryIndexingStampStore())
+        try await pipeline.indexVolume("frus1864p3")
+        let reader = ReaderService(volumesDirectory: tei, resources: resources)
+        func series(_ document: String) async throws -> SourceExplorerAnswer.CountrySeries? {
+            let entry = try #require(try await pipeline.document(forDocumentId: document, inVolume: "frus1864p3"))
+            let answer = await SourceExplorerRoutes.answer(for: entry, pipeline: pipeline, resources: resources,
+                                                           documents: SourceExplorerRoutes.ReaderDocuments(reader: reader))
+            #expect(answer.year == 1864, "\(document): \(String(describing: answer.year))")
+            return answer.countrySeries
+        }
+        let misprinted = try #require(try await series("d186"), "d186's rolls")
+        let printed = try #require(try await series("d187"), "d187's rolls")
+        let undated = try #require(try await series("d188"), "d188's rolls")
+        #expect(misprinted.rollsNote == CountrySeriesRollDates.correctedNote)
+        #expect(undated.rollsNote == CountrySeriesRollDates.indexedNote)
+        #expect(printed.rollsNote == nil)
+        let rolls = printed.homes.flatMap(\.rolls)
+        #expect(!rolls.isEmpty && misprinted.homes.flatMap(\.rolls) == rolls, "the misprint is looked up as the despatch printed right is")
+    }
+
+    /// `frus1864p3`'s d186 and d187 as the kit's resolution tests print them (`ResolutionFixtures.d186XML`), and d188, the
+    /// same despatch with a dateline that prints its year alone, dated by the Office three days on.
+    static let parisDespatches = """
+        <?xml version="1.0"?>
+        <TEI xmlns:frus="http://history.state.gov/frus/ns/1.0"><text><body>
+        <div type="chapter" xml:id="ch1">
+          <head>France.</head>
+          <div type="document" xml:id="d186" frus:doc-dateTime-min="1864-08-09T00:00:00-05:00"
+               frus:doc-dateTime-max="1864-08-09T23:59:59-05:00">
+            <head>Mr. Dayton to Mr. Seward</head>
+            <opener><seg rendition="#left">No. 520.]</seg>
+              <dateline><placeName>Paris,</placeName> <date ana="#date_apparent-typo-based-on-sibling-dates"
+                calendar="gregorian" when="1864-08-09"><hi rend="italic">August</hi> 9, 1846.</date></dateline></opener>
+            <p>Sir: I have the honor to report to you the arrival of the American war steamer Iroquois at Brest.</p>
+          </div>
+          <div type="document" xml:id="d187" frus:doc-dateTime-min="1864-08-09T00:00:00-05:00"
+               frus:doc-dateTime-max="1864-08-09T23:59:59-05:00">
+            <head>Mr. Dayton to Mr. Seward</head>
+            <opener><seg rendition="#left">No. 520.]</seg>
+              <dateline><placeName>Paris,</placeName> <date calendar="gregorian"
+                when="1864-08-09"><hi rend="italic">August</hi> 9, 1864.</date></dateline></opener>
+            <p>Sir: I have the honor to report to you the arrival of the American war steamer Iroquois at Brest.</p>
+          </div>
+          <div type="document" xml:id="d188" frus:doc-dateTime-min="1864-08-12T00:00:00-05:00"
+               frus:doc-dateTime-max="1864-08-12T23:59:59-05:00">
+            <head>Mr. Dayton to Mr. Seward</head>
+            <opener><seg rendition="#left">No. 521.]</seg>
+              <dateline><placeName>Paris,</placeName> 1864.</dateline></opener>
+            <p>Sir: I have the honor to report to you the departure of the American war steamer Iroquois from Brest.</p>
+          </div>
+        </div>
+        </body></text></TEI>
+        """
 }

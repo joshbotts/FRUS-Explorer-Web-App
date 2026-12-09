@@ -940,6 +940,30 @@ if [ -n "$e2e" ]; then
     || fail "the sources spec failed; web/playwright-report has its report"
 fi
 
+echo "== the reader: page links over the Standalone server's index of the three fixture volumes (PLAN's S35a)"
+# frus1961-63v06's Contents links its Preface by a page of its front matter (#pg_III) and its Index by page 315: through
+# the link route, each line opens the section the kit's PageLink sends a line of the volume's own Contents to. With
+# --e2e, the page links spec follows both lines by keyboard, on Chromium with no axe violations.
+for line in "pg_III preface" "pg_315 index"; do
+  read -r page_anchor section <<<"$line"
+  linked=$(curl -s --max-time 30 -G -o "$work/link-$page_anchor.json" -w '%{http_code}' \
+    --data-urlencode "href=frusexplorer://doc/%23$page_anchor" \
+    "$library_base/api/v1/volumes/frus1961-63v06/documents/toc/link" || true)
+  [ "$linked" = 200 ] || fail "the link route did not answer for #$page_anchor: $linked $(head -c 400 "$work/link-$page_anchor.json")"
+  python3 - "$work/link-$page_anchor.json" "$section" <<'PY' || fail "the Contents line to #$page_anchor does not open $section: $(head -c 600 "$work/link-$page_anchor.json")"
+import json, sys
+answer = json.load(open(sys.argv[1], encoding="utf-8"))
+landed = answer.get("destination") or {}
+assert answer["kind"] == "page" and landed.get("volumeId") == "frus1961-63v06" and landed.get("documentId") == sys.argv[2], answer
+print(f"   frus1961-63v06's Contents line to {answer['target']} opens {landed['documentId']}")
+PY
+done
+if [ -n "$e2e" ]; then
+  echo "   the page links spec in Playwright on Chromium: frus1961-63v06's Contents to its Preface and its Index, by keyboard"
+  FRUS_E2E_PAGE_LINKS=1 FRUS_E2E_NETWORK="container:$(library_compose ps -q frus)" FRUS_E2E_BASE_URL=http://localhost:8080/ scripts/npm --playwright \
+    || fail "the page links spec failed; web/playwright-report has its report"
+fi
+
 echo "== research: an Archives Visit over the Standalone server's index of the three fixture volumes (PLAN's S30c)"
 # A project with notes on three of frus1961-63v06's documents, and a plan made under it and re-seeded from it, whose seeds'
 # source notes derive, by the kit's derivation over the index and the six bundled files the packet reads, two lots at

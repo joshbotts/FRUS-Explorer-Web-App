@@ -135,6 +135,20 @@ describe('Source Explorer', () => {
     expect(within(series).getByRole('img', { name: 'Source: FRUS joined to the National Archives catalog.' })).toBeTruthy();
     const roll = sources.pre1906!.countrySeries!.homes[0]!.rolls[0]!;
     expect(within(series).getByRole('link', { name: roll.title }).getAttribute('href')).toBe(roll.catalogURL);
+    // A dateline printed right raises no line about the date its rolls were matched to.
+    expect(within(series).queryByText(/^This document’s dateline/)).toBeNull();
+  });
+
+  it('says under the section’s opening line, in the kit’s words, that the document’s own rolls cover the editors’ date', async () => {
+    // FRUS-Explorer#2071's line, as the server sends it for frus1864p3's d186, whose dateline prints 1846.
+    const rollsNote =
+      'This document’s dateline misprints its date, so its rolls below are those that cover the date the Office of the Historian’s editors gave it.';
+    const pre1906 = sources.pre1906!;
+    await open({ ...pre1906, countrySeries: { ...pre1906.countrySeries!, rollsNote } });
+    const series = section('Digitized Department of State Records (pre-1906)');
+    const captions = Array.from(series.querySelectorAll('.se-caption')).map((caption) => caption.textContent);
+    expect(captions[0]).toMatch(/^This document predates the 1906 Numerical File/);
+    expect(captions[1]).toBe(rollsNote);
   });
 
   it('searches the NARA Catalog through the server once there is a key, as the app’s section does (PLAN’s S22e)', async () => {

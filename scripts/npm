@@ -89,6 +89,7 @@ if [ "$mode" = playwright ]; then
   # FRUS_E2E_UPDATE_REVIEW: the update review spec alone, before or after an update (web/e2e/update-review.spec.ts).
   # FRUS_E2E_GRAPH: the graph spec alone, on the smoke test's Standalone server's fixture index (web/e2e/graph.spec.ts).
   # FRUS_E2E_SOURCES: the sources spec alone, on the same server and index (web/e2e/sources.spec.ts).
+  # FRUS_E2E_PAGE_LINKS: the page links spec alone, a volume's Contents to its Preface and its Index on the same index (web/e2e/page-links.spec.ts).
   # FRUS_E2E_LOOK_UP: the look-up spec alone, on the same server, through stand-ins of NARA and Zotero (web/e2e/look-up.spec.ts).
   # FRUS_E2E_PEOPLE: the People spec alone, a merge on the same server and index (web/e2e/people.spec.ts).
   # FRUS_E2E_LANGUAGE: the language spec's Standalone tests, Distinctive and Collocates on the same index (web/e2e/distinctive-collocates.spec.ts).
@@ -98,6 +99,7 @@ if [ "$mode" = playwright ]; then
   run_args+=(-e FRUS_E2E_UPDATE_REVIEW)
   run_args+=(-e FRUS_E2E_GRAPH)
   run_args+=(-e FRUS_E2E_SOURCES)
+  run_args+=(-e FRUS_E2E_PAGE_LINKS)
   run_args+=(-e FRUS_E2E_LOOK_UP)
   run_args+=(-e FRUS_E2E_PEOPLE)
   run_args+=(-e FRUS_E2E_LANGUAGE)

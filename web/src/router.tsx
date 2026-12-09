@@ -10,6 +10,7 @@
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
 import { basePath } from './api/base';
 import { formDecode, formEncode, type FormValue } from './api/form';
+import type { FollowedPage } from './api/types';
 // ─── The shell ──────────────────────────────────────────────────────────────
 import { AppShell } from './shell/AppShell';
 import { NotFound } from './shell/NotFound';
@@ -677,9 +678,10 @@ declare module '@tanstack/react-router' {
 declare module '@tanstack/history' {
   interface HistoryState {
     /**
-     * The page a page link was to, when it opened the volume's page in Browse (the kit's
-     * PageLink.volume), which that visit to the page names, as the app keeps FollowedPageLink.
+     * Why a page link opened the volume's page in Browse (the kit's PageLink.volume or
+     * PageLink.unopenedPage), the page it was to and the printed page offered there, which that
+     * visit to the page names, as the app keeps FollowedPageLink.
      */
-    followedPage?: number;
+    followedPage?: FollowedPage;
   }
 }
