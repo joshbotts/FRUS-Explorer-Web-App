@@ -6008,6 +6008,81 @@ dialog.save-corpus .captured dd {
   color: var(--text-secondary);
 }
 
+/* Working corpora made from others (PLAN's S34a). The bar over a list while corpora or documents are chosen in it, as the
+   app's `WorkingCorpusSelectionBar` draws it: one row pinned above the list, so that the actions stay in reach however far
+   it is scrolled, with a row the focus reaches kept clear of it (WCAG 2.4.11). A row while choosing is chosen by a press
+   anywhere on it, as the app's `WorkingCorpusChoiceRow` is; a volume's header holds its Choose All; and the save's
+   question gives its message a sentence a line. */
+html:has(.corpus-selection) {
+  scroll-padding-top: 4.5rem;
+}
+
+.corpus-selection {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: 0.75rem 0;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.corpus-selection .selection-done {
+  font-weight: 600;
+}
+
+.corpus-selection .selected-count {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.choice-row label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.choice-row input[type='checkbox'] {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0.125rem 0 0;
+}
+
+.choice-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.choice-text.not-indexed {
+  color: var(--text-secondary);
+}
+
+.corpus-volume-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.save-derived .statement p {
+  margin: 0 0 0.25rem;
+}
+
+.save-derived form {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.75rem;
+}
+
 /* Browse's Clusters (PLAN's S28d): a region's row is its terms over its count beside its eras' histogram, the whole row
    its link, as the app's row is one button; a bar is 5 px wide and 3 apart, 2 to 18 tall, the two largest accented, as
    the app's `ClusterEraHistogramView` draws them. A region's page lists its facts as the app's card does. */

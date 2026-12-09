@@ -5,18 +5,33 @@
 // a volume the server holds opening in the reader and the rest named, never a dead end. Browse lists and
 // opens corpora; Search captures them. Rename and Delete are the web's own, where the Mac keeps them in
 // its Settings.
+//
+// Since PLAN's S34a a corpus is made from others here, as the app's list and a corpus's screen make one
+// (`CorpusDocumentsView`, `WorkingCorpusActions`): Select, and in the list Combine…, Documents in Common… and
+// Subtract…, or on a corpus's screen the documents chosen, a volume at a time or one by one, saved as a
+// corpus, or the rest of it (`CorpusDerivation.tsx`). A corpus's screen opens its Word Cloud (L65).
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { useId, useRef, useState } from 'react';
 import { ApiError, errorMessage } from '../api/client';
-import { deleteCorpus, renameCorpus, workingCorporaQuery, workingCorpusQuery, type WorkingCorpus } from '../api/searchSets';
+import {
+  type CorpusDerivationRequest,
+  deleteCorpus,
+  renameCorpus,
+  workingCorporaQuery,
+  workingCorpusQuery,
+  type WorkingCorpus,
+  type WorkingCorpusDetail,
+} from '../api/searchSets';
 import { copy } from '../copy';
 import { useHeadingReady } from '../shell/headingFocus';
+import type { MenuEntry } from '../shell/MenuButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { corpusName } from '../search/WorkingCorpora';
 import { BrowseAxes } from './BrowseAxes';
 import { Breadcrumb } from './Breadcrumb';
+import { SelectButton, SelectionBar, SubtractDialog, useChoosing, useDerivation } from './CorpusDerivation';
 
 /** A day as the Mac's lists print one, abbreviated: Oct 24, 2026. */
 export function shortDate(text: string | undefined): string | undefined {
@@ -35,11 +50,49 @@ export function corpusCaption(corpus: WorkingCorpus): string {
   return parts.join(' · ');
 }
 
+/** A document's key in a corpus, `volumeId/documentId`, as the corpus holds it. */
+function documentKey(document: { volumeId: string; documentId: string }): string {
+  return `${document.volumeId}/${document.documentId}`;
+}
+
 export function CorporaScreen() {
   const corpora = useQuery(workingCorporaQuery);
   useDocumentTitle(copy.corpora.title);
   useHeadingReady(!corpora.isPending);
   const items = corpora.data?.items;
+  const choosing = useChoosing();
+  const derivation = useDerivation(choosing);
+  const [subtracting, setSubtracting] = useState<{ first: WorkingCorpus; second: WorkingCorpus; opener: HTMLElement | null } | null>(null);
+  // The corpora chosen, in the list's order, as the app's actions take them (`WorkingCorpusSelectionMenu`).
+  const chosen = (items ?? []).filter((corpus) => choosing.chosen.has(corpus.id));
+  const ids = chosen.map((corpus) => corpus.id);
+  const [first, second] = chosen;
+  const entries: MenuEntry[] = [
+    {
+      kind: 'item',
+      label: copy.corpora.combine,
+      hint: copy.corpora.combineHelp,
+      disabled: chosen.length < 2,
+      onSelect: () => void derivation.derive({ action: 'combine', corpora: ids }),
+    },
+    {
+      kind: 'item',
+      label: copy.corpora.inCommon,
+      hint: copy.corpora.inCommonHelp,
+      disabled: chosen.length < 2,
+      onSelect: () => void derivation.derive({ action: 'inCommon', corpora: ids }),
+    },
+    {
+      kind: 'item',
+      label: copy.corpora.subtract,
+      hint: copy.corpora.subtractHelp,
+      disabled: chosen.length !== 2,
+      onSelect: () => {
+        // The menu has given the keyboard back to Actions, where Cancel returns it.
+        if (first && second && chosen.length === 2) setSubtracting({ first, second, opener: document.activeElement as HTMLElement | null });
+      },
+    },
+  ];
   return (
     <section className="screen browse corpora">
       <h1 tabIndex={-1}>{copy.corpora.title}</h1>
@@ -57,23 +110,63 @@ export function CorporaScreen() {
         </div>
       ) : (
         <>
-          <ul className="volume-list" aria-label={copy.corpora.title}>
-            {items.map((corpus) => (
-              <li key={corpus.id} className="volume-row">
-                <Link
-                  to="/browse/corpora/$corpusId"
-                  params={{ corpusId: corpus.id }}
-                  title={copy.corpora.rowHelp}
-                  aria-label={copy.corpora.rowLabel(corpusName(corpus), corpus.documentCount)}
-                >
-                  {corpusName(corpus)}
-                </Link>
-                <p className="meta">{corpusCaption(corpus)}</p>
-                {corpus.truncationLine && <p className={corpus.truncationWarns ? 'meta warning' : 'meta'}>{corpus.truncationLine}</p>}
-              </li>
-            ))}
+          {choosing.selecting ? (
+            <SelectionBar choosing={choosing} count={chosen.length} entries={entries} />
+          ) : (
+            <div className="manage">
+              <SelectButton choosing={choosing} />
+            </div>
+          )}
+          {derivation.view}
+          <ul className={choosing.selecting ? 'volume-list choosing' : 'volume-list'} aria-label={copy.corpora.title}>
+            {items.map((corpus) =>
+              choosing.selecting ? (
+                // While choosing, a press anywhere on the row chooses it or lets it go, as the app's row toggles
+                // (`WorkingCorpusChoiceRow`), and the row opens nothing.
+                <li key={corpus.id} className="volume-row choice-row">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={choosing.chosen.has(corpus.id)}
+                      aria-label={copy.corpora.rowLabel(corpusName(corpus), corpus.documentCount)}
+                      onChange={() => choosing.toggle(corpus.id)}
+                    />
+                    <span className="choice-text">
+                      <span className="name">{corpusName(corpus)}</span>
+                      <span className="meta">{corpusCaption(corpus)}</span>
+                      {corpus.truncationLine && <span className={corpus.truncationWarns ? 'meta warning' : 'meta'}>{corpus.truncationLine}</span>}
+                    </span>
+                  </label>
+                </li>
+              ) : (
+                <li key={corpus.id} className="volume-row">
+                  <Link
+                    to="/browse/corpora/$corpusId"
+                    params={{ corpusId: corpus.id }}
+                    title={copy.corpora.rowHelp}
+                    aria-label={copy.corpora.rowLabel(corpusName(corpus), corpus.documentCount)}
+                  >
+                    {corpusName(corpus)}
+                  </Link>
+                  <p className="meta">{corpusCaption(corpus)}</p>
+                  {corpus.truncationLine && <p className={corpus.truncationWarns ? 'meta warning' : 'meta'}>{corpus.truncationLine}</p>}
+                </li>
+              ),
+            )}
           </ul>
           <p className="note">{copy.corpora.listFooter}</p>
+          {subtracting && (
+            <SubtractDialog
+              first={subtracting.first}
+              second={subtracting.second}
+              onClose={(request: CorpusDerivationRequest | null) => {
+                const opener = subtracting.opener;
+                setSubtracting(null);
+                if (request) void derivation.derive(request);
+                else opener?.focus();
+              }}
+            />
+          )}
         </>
       )}
     </section>
@@ -93,6 +186,35 @@ export function CorpusScreen() {
   const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
+  const choosing = useChoosing();
+  const derivation = useDerivation(choosing);
+  // Its documents' keys, in the list's order, and those chosen, as the app's bar offers its two saves.
+  const keys = (detail.data?.sections ?? []).flatMap((section) => section.documents.map(documentKey));
+  const chosenKeys = keys.filter((key) => choosing.chosen.has(key));
+  const part = (kept: 'chosen' | 'rest'): CorpusDerivationRequest => ({
+    action: 'part',
+    corpora: [corpus?.id ?? corpusId],
+    chosen: chosenKeys,
+    kept,
+  });
+  const entries: MenuEntry[] = [
+    {
+      kind: 'item',
+      label: copy.corpora.saveChosen,
+      disabled: chosenKeys.length === 0,
+      onSelect: () => void derivation.derive(part('chosen')),
+    },
+    {
+      kind: 'item',
+      label: copy.corpora.saveRest,
+      // None chosen, or every one it names, a key the list passes over among them, would leave nothing to save
+      // (`chosen.isSuperset(of: corpus.documentKeys)`).
+      disabled: chosenKeys.length === 0 || chosenKeys.length === (corpus?.documentCount ?? keys.length),
+      onSelect: () => void derivation.derive(part('rest')),
+    },
+  ];
+  // The cloud reads indexed text, so a corpus none of whose documents is indexed has none (`WorkingCorpusCloudChoice`).
+  const cloudable = (corpus?.coverage?.indexedCount ?? 0) > 0;
   return (
     <section className="screen browse corpus">
       <Breadcrumb crumbs={[{ label: copy.corpora.title, axis: 'corpora' }]} current={title} />
@@ -118,6 +240,16 @@ export function CorpusScreen() {
           )}
           {corpus.truncationLine && <p className={corpus.truncationWarns ? 'note warning' : 'note'}>{corpus.truncationLine}</p>}
           <div className="manage">
+            {cloudable ? (
+              <Link to="/cloud" search={{ scope: `workingcorpus:${corpus.id}` }} title={copy.corpora.wordCloudHelp}>
+                {copy.corpora.wordCloud}
+              </Link>
+            ) : (
+              <a role="link" aria-disabled="true" title={copy.corpora.wordCloudHelp}>
+                {copy.corpora.wordCloud}
+              </a>
+            )}
+            {!choosing.selecting && <SelectButton choosing={choosing} />}
             <button
               type="button"
               onClick={(event) => {
@@ -138,29 +270,10 @@ export function CorpusScreen() {
               {copy.corpora.delete}
             </button>
           </div>
+          {choosing.selecting && <SelectionBar choosing={choosing} count={choosing.chosen.size} entries={entries} />}
+          {derivation.view}
           {detail.data.sections.map((section) => (
-            <section key={section.volumeId} className="corpus-volume" aria-labelledby={`corpus-${section.volumeId}`}>
-              <h2 id={`corpus-${section.volumeId}`}>{section.title ?? section.volumeId}</h2>
-              <ol className="document-list">
-                {section.documents.map((document) =>
-                  section.indexed ? (
-                    <li key={document.documentId}>
-                      <Link to="/doc/$volumeId/$documentId" params={{ volumeId: document.volumeId, documentId: document.documentId }}>
-                        {document.displayTitle ?? document.documentId}
-                      </Link>
-                      {document.dateISO && <p className="meta">{document.dateISO}</p>}
-                    </li>
-                  ) : (
-                    <li key={document.documentId} className="not-indexed">
-                      <span>
-                        {document.volumeId} · {document.documentId}
-                      </span>
-                      <p className="meta">{copy.corpora.notIndexed}</p>
-                    </li>
-                  ),
-                )}
-              </ol>
-            </section>
+            <CorpusVolume key={section.volumeId} section={section} choosing={choosing} />
           ))}
           {dialog === 'rename' && (
             <RenameCorpusDialog
@@ -183,6 +296,70 @@ export function CorpusScreen() {
           )}
         </>
       )}
+    </section>
+  );
+}
+
+/**
+ * A volume's run of a corpus's documents (`volumeSection`): those of a volume the server holds opening in the reader and
+ * the rest named. While choosing, its header chooses the whole run at once, or lets it go once all of it is chosen, and a
+ * row is its title and date where its volume is indexed and its ids where not, chosen by a press anywhere on it, and
+ * opens nothing (`chosenRow`).
+ */
+function CorpusVolume({ section, choosing }: { section: WorkingCorpusDetail['sections'][number]; choosing: ReturnType<typeof useChoosing> }) {
+  const heading = `corpus-${section.volumeId}`;
+  const keys = section.documents.map(documentKey);
+  const allChosen = keys.every((key) => choosing.chosen.has(key));
+  return (
+    <section className="corpus-volume" aria-labelledby={heading}>
+      <div className="corpus-volume-header">
+        <h2 id={heading}>{section.title ?? section.volumeId}</h2>
+        {choosing.selecting && (
+          <button type="button" aria-describedby={heading} onClick={() => choosing.chooseAll(keys, !allChosen)}>
+            {allChosen ? copy.corpora.unchooseVolume : copy.corpora.chooseVolume}
+          </button>
+        )}
+      </div>
+      <ol className="document-list">
+        {section.documents.map((document) =>
+          choosing.selecting ? (
+            <li key={document.documentId} className="choice-row">
+              <label>
+                <input type="checkbox" checked={choosing.chosen.has(documentKey(document))} onChange={() => choosing.toggle(documentKey(document))} />
+                {section.indexed ? (
+                  <span className="choice-text">
+                    <span>{document.displayTitle ?? document.documentId}</span>
+                    {document.dateISO && (
+                      <>
+                        {' '}
+                        <span className="meta">{document.dateISO}</span>
+                      </>
+                    )}
+                  </span>
+                ) : (
+                  <span className="choice-text not-indexed">
+                    {document.volumeId} · {document.documentId}
+                  </span>
+                )}
+              </label>
+            </li>
+          ) : section.indexed ? (
+            <li key={document.documentId}>
+              <Link to="/doc/$volumeId/$documentId" params={{ volumeId: document.volumeId, documentId: document.documentId }}>
+                {document.displayTitle ?? document.documentId}
+              </Link>
+              {document.dateISO && <p className="meta">{document.dateISO}</p>}
+            </li>
+          ) : (
+            <li key={document.documentId} className="not-indexed">
+              <span>
+                {document.volumeId} · {document.documentId}
+              </span>
+              <p className="meta">{copy.corpora.notIndexed}</p>
+            </li>
+          ),
+        )}
+      </ol>
     </section>
   );
 }

@@ -100,6 +100,19 @@ function ranking(lens: string, hidden: string[] = []): NonNullable<CloudAnswer['
 }
 
 const recordId = '5E17F000-0000-4000-8000-0000000000A1';
+const elsewhereId = '5E17F000-0000-4000-8000-0000000000A2';
+
+/** A working corpus as the list gives it, with what the served index holds of it. */
+function workingCorpus(id: string, name: string, indexedCount: number, totalCount: number) {
+  return {
+    id,
+    name,
+    documentCount: totalCount,
+    isMeaningCapture: false,
+    truncationWarns: false,
+    coverage: { indexedCount, totalCount, missingVolumeIds: indexedCount < totalCount ? ['frus1969-76v01'] : [], isComplete: indexedCount === totalCount },
+  };
+}
 
 function server(answers: Record<string, unknown> = {}, user: Me = me, held: Preferences = preferences) {
   return stubServer({
@@ -112,6 +125,8 @@ function server(answers: Record<string, unknown> = {}, user: Me = me, held: Pref
     '/api/v1/me/tags': { total: 1, items: [{ id: recordId, name: 'Canal' }] },
     '/api/v1/me/saved-searches': { total: 1, items: [{ id: recordId, name: 'Treaties', queryText: 'treaty', search: {} }] },
     '/api/v1/me/volume-scopes': { total: 1, items: [{ id: recordId, name: '', volumeIds: ['frus1961-63v06'] }] },
+    // Newest captured first, as the list gives them; the scope menu lists them by name.
+    '/api/v1/me/working-corpora': { total: 2, items: [workingCorpus(elsewhereId, 'Elsewhere', 0, 1), workingCorpus(recordId, 'Berlin', 2, 3)] },
     ...answers,
   });
 }
@@ -141,15 +156,47 @@ describe('the Word Cloud', () => {
     expect(scope.value).toBe('corpus');
     await waitFor(() =>
       expect(Array.from(scope.querySelectorAll('optgroup')).map((group) => group.label)).toEqual([
-        'Subseries', 'Volume: 1961-63', 'Volume: 1969-76', 'Collection', 'Tag', 'Saved Search', 'My Volume Scopes', 'By Subject: Economics', 'Date Range',
+        'Subseries', 'Volume: 1961-63', 'Volume: 1969-76', 'Collection', 'Tag', 'Saved Search', 'Working Corpus', 'My Volume Scopes', 'By Subject: Economics',
+        'Date Range',
       ]),
     );
     const id = '5E17F000-0000-4000-8000-0000000000A1';
     expect(Array.from(scope.options).map((option) => option.value)).toEqual(expect.arrayContaining([
-      `col:${id}`, `tag:${id}`, `search:${id}`, `scope:${id}`, 'subject:Economics\u001fTrade', 'subject:Economics\u001fAid', 'daterange',
+      `col:${id}`, `tag:${id}`, `search:${id}`, `workingcorpus:${id}`, `scope:${id}`, 'subject:Economics\u001fTrade', 'subject:Economics\u001fAid', 'daterange',
     ]));
     expect(Array.from(scope.options).find((option) => option.value === `scope:${id}`)?.textContent).toBe('Untitled');
     expect(Array.from(scope.options).map((option) => option.textContent)).toContain('Foreign Relations, 1961–1963, Volume VI');
+  });
+
+  it('offers the reader’s working corpora by name with how much of each is indexed, and says a corpus’s coverage under its count (S34a)', async () => {
+    server({
+      '/api/v1/cloud': (url: URL) => {
+        const answer = cloud(url);
+        return url.searchParams.get('scope') === `workingcorpus:${recordId}`
+          ? {
+              ...answer,
+              scope: { signature: `workingcorpus:${recordId}`, title: 'Berlin' },
+              source: 'live',
+              coverage: { indexedCount: 2, totalCount: 3, missingVolumeIds: ['frus1969-76v01'], isComplete: false },
+            }
+          : answer;
+      },
+    });
+    const user = userEvent.setup();
+    const { router } = renderAt('/cloud');
+    const scope = (await screen.findByRole('combobox', { name: 'Scope' })) as HTMLSelectElement;
+    await waitFor(() => expect(scope.querySelector('optgroup[label="Working Corpus"]')).toBeTruthy());
+    const group = scope.querySelector('optgroup[label="Working Corpus"]')!;
+    expect(Array.from(group.querySelectorAll('option')).map((option) => [option.value, option.textContent, option.disabled])).toEqual([
+      [`workingcorpus:${recordId}`, 'Berlin (2 of 3 indexed)', false],
+      [`workingcorpus:${elsewhereId}`, 'Elsewhere — none indexed yet', true],
+    ]);
+    expect(screen.queryByText(/documents indexed on this server/)).toBeNull();
+    await user.selectOptions(scope, `workingcorpus:${recordId}`);
+    expect(router.state.location.search).toMatchObject({ scope: `workingcorpus:${recordId}` });
+    expect(await screen.findByRole('heading', { level: 2, name: 'Berlin' })).toBeTruthy();
+    expect(screen.getByText('2 of 3 documents indexed on this server').className).toBe('analytics-caption cloud-coverage warning');
+    expect(scope.value).toBe(`workingcorpus:${recordId}`);
   });
 
   it('asks again for the lens and the scope chosen, each in the address', async () => {

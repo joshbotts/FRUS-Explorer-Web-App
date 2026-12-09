@@ -62,11 +62,13 @@ import Testing
                 ("/api/v1/cloud?scope=tag:5E17F000-0000-4000-8000-0000000000A1", .notFound, "TAG_NOT_FOUND"),
                 ("/api/v1/cloud?scope=search:5E17F000-0000-4000-8000-0000000000A1", .notFound, "SAVED_SEARCH_NOT_FOUND"),
                 ("/api/v1/cloud?scope=scope:5E17F000-0000-4000-8000-0000000000A1", .notFound, "SCOPE_NOT_FOUND"),
+                ("/api/v1/cloud?scope=workingcorpus:5E17F000-0000-4000-8000-0000000000A1", .notFound, "CORPUS_NOT_FOUND"),
                 ("/api/v1/cloud?scope=doc:frus1800v01/d1", .notFound, "VOLUME_NOT_FOUND"),
                 ("/api/v1/cloud?scope=daterange:1962-13-01..1962-10-31", .badRequest, "INVALID_PARAMETER"),
                 ("/api/v1/cloud?scope=sub:1800", .badRequest, "INVALID_PARAMETER"),
                 ("/api/v1/cloud?scope=doc:frus1961-63v06", .badRequest, "INVALID_PARAMETER"),
                 ("/api/v1/cloud?scope=col:not-a-uuid", .badRequest, "INVALID_PARAMETER"),
+                ("/api/v1/cloud?scope=workingcorpus:not-a-uuid", .badRequest, "INVALID_PARAMETER"),
                 ("/api/v1/cloud?scope=subject:", .badRequest, "INVALID_PARAMETER"),
                 ("/api/v1/cloud?scope=daterange:1962-10-01", .badRequest, "INVALID_PARAMETER"),
                 ("/api/v1/cloud?scope=vol:frus1800v01", .notFound, "VOLUME_NOT_FOUND"),
@@ -354,6 +356,64 @@ import Testing
             let unnamed = try decode(VolumeScope.self, try await owner.send(.post, "/api/v1/me/volume-scopes", #"{"volumeIds": ["frus1894Nicaragua"]}"#)).id
             let untitled = try await Self.cloud(client, Self.query("scope:\(unnamed)"))
             #expect(untitled.scope.title == "Untitled" && untitled.documentCount == 1 && untitled.analyzeWithin?.scopeLabel == "Volume Scope")
+        }
+    }
+
+    /// A working corpus as the cloud's scope (L65, PLAN's S34a): its record by its id, titled as its rows name it, counted
+    /// over the documents of it whose volume the served index holds, the kit's count of the same documents as a
+    /// collection of them is counted, and said beside the count in the resolver's words; one none of whose documents the
+    /// index holds has no indexed text; and one that is another reader's, or gone, is not found.
+    @Test func aWorkingCorpusIsCountedOverItsIndexedDocuments() async throws {
+        let fixture = try await UserDataFixture(indexed: true)
+        defer { withExtendedLifetime(fixture) {} }
+        try fixture.rows.addUser("reader")
+        let corpus = WorkingCorpusExport(id: UUID(), name: "Kennedy and the canal",
+                                         documentKeys: ["frus1961-63v06/d2", "frus1969-76v01/d5", "frus1894Nicaragua/d1"],
+                                         capturedAt: UserDataFixture.now, wasTruncatedAtCapture: false, totalMatchCountAtCapture: 3)
+        let unnamed = WorkingCorpusExport(id: UUID(), name: "", documentKeys: ["frus1961-63v06/d1"], capturedAt: UserDataFixture.now)
+        let elsewhere = WorkingCorpusExport(id: UUID(), name: "Elsewhere", documentKeys: ["frus1969-76v01/d5"], capturedAt: UserDataFixture.now)
+        let theirs = WorkingCorpusExport(id: UUID(), name: "Theirs", documentKeys: ["frus1961-63v06/d1"], capturedAt: UserDataFixture.now)
+        for record in [corpus, unnamed, elsewhere] {
+            try fixture.store.addSearchSet(.workingCorpora, MacImport.corpus(record).values, for: "owner")
+        }
+        try fixture.store.addSearchSet(.workingCorpora, MacImport.corpus(theirs).values, for: "reader")
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let scope = "workingcorpus:\(corpus.id.uuidString)"
+            let answer = try await Self.cloud(client, Self.query(scope))
+            #expect(answer.source == "live" && answer.state == "terms" && answer.documentCount == 2, "the two whose volumes are indexed")
+            #expect(answer.scope == .init(signature: scope, title: "Kennedy and the canal") && answer.analyzeWithin == nil)
+            #expect(answer.coverage == CorpusCoverage(WorkingCorpusResolution(
+                indexedKeys: ["frus1961-63v06/d2", "frus1894Nicaragua/d1"], totalCount: 3, missingVolumeIds: ["frus1969-76v01"])))
+            #expect(answer.coverage?.isComplete == false && answer.coverage?.indexedCount == 2)
+            #expect(answer.countLine == CloudRules.countLine(terms: answer.terms.count, documents: 2))
+            // The kit's count of the same documents: a collection of them draws the same words, with the same counts.
+            let same = try await Self.collection(owner, "Same", of: [("frus1961-63v06", "d2"), ("frus1894Nicaragua", "d1")])
+            let collected = try await Self.cloud(client, Self.query("col:\(same)"))
+            #expect(answer.terms == collected.terms && answer.listed == collected.listed && collected.coverage == nil)
+            #expect(try await Self.cloud(client, Self.query(scope, "topics")).terms == (try await Self.cloud(client, Self.query("col:\(same)", "topics"))).terms)
+            // Its count is kept by its documents, never by its signature alone (#2095's fourth point): a record whose
+            // documents change, as an import can change one, is counted again.
+            let narrowed = WorkingCorpusExport(id: corpus.id, name: corpus.name, documentKeys: ["frus1961-63v06/d2"], capturedAt: UserDataFixture.now)
+            #expect(try fixture.store.updateSearchSet(.workingCorpora, id: corpus.id.uuidString,
+                                                      MacImport.corpus(narrowed).values.filter { $0.key == "document_keys" }, for: "owner") != nil)
+            let again = try await Self.cloud(client, Self.query(scope))
+            #expect(again.documentCount == 1 && again.coverage?.totalCount == 1 && again.coverage?.isComplete == true)
+
+            let untitled = try await Self.cloud(client, Self.query("workingcorpus:\(unnamed.id.uuidString.lowercased())"))
+            #expect(untitled.scope.title == "Untitled Corpus" && untitled.documentCount == 1 && untitled.coverage?.isComplete == true)
+            let none = try await Self.cloud(client, Self.query("workingcorpus:\(elsewhere.id.uuidString)"))
+            #expect(none.state == "noIndexedText" && none.documentCount == 0 && none.coverage?.indexedCount == 0)
+            for gone in [theirs.id, UUID()] {
+                let refused = try await owner.get("/api/v1/cloud\(Self.query("workingcorpus:\(gone.uuidString)"))")
+                #expect(refused.status == .notFound && problemCode(refused) == "CORPUS_NOT_FOUND")
+            }
+            // A job's row names the corpus by its kind and id, never by its name, and its wait is in the app's words.
+            let resolution = CloudResolution(scope: .workingCorpus(id: corpus.id), title: corpus.name,
+                                             documents: .workingCorpus(corpus.documentKeys), owner: "owner", members: nil)
+            #expect(WordCloudLive.subject(resolution, lens: .topics) == "Working corpus \(corpus.id.uuidString) · Topics (nouns)")
+            #expect(CloudRules.countingMessage(.workingCorpus(id: corpus.id)).detail
+                    == "Reading this working corpus’s documents. A large corpus can take a few minutes.")
         }
     }
 

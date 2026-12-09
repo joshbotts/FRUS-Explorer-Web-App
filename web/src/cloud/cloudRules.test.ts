@@ -17,6 +17,7 @@ import {
   subjectScope,
   validateCloudSearch,
   wordColor,
+  workingCorpusChoice,
 } from './cloudRules';
 
 afterEach(() => window.localStorage.clear());
@@ -129,11 +130,13 @@ describe('the address', () => {
 
   it('reads every scope the app’s `WordCloudScope(signature:)` reads, and nothing else (S29e)', () => {
     const id = '5E17F000-0000-4000-8000-0000000000A1';
-    for (const scope of [`col:${id}`, `tag:${id.toLowerCase()}`, `search:${id}`, `scope:${id}`, 'subject:Economics', 'subject:Economics\u001fTrade',
-      'daterange:1962-10-01..1962-10-31']) {
+    for (const scope of [`col:${id}`, `tag:${id.toLowerCase()}`, `search:${id}`, `scope:${id}`, `workingcorpus:${id}`, 'subject:Economics',
+      'subject:Economics\u001fTrade', 'daterange:1962-10-01..1962-10-31']) {
       expect(validateCloudSearch({ scope }).scope).toBe(scope);
     }
-    for (const scope of ['col:abc', 'subject:', 'subject:\u001fTrade', 'daterange:1962-10-01', 'daterange:1962-10..1962-11', 'era:1969-76', 'everything']) {
+    // A working corpus by its record's id since S34a (L65), never by the series' `corpus` prefix.
+    for (const scope of ['col:abc', 'workingcorpus:', 'workingcorpus:not-a-uuid', 'workingcorpus', 'subject:', 'subject:\u001fTrade',
+      'daterange:1962-10-01', 'daterange:1962-10..1962-11', 'era:1969-76', 'everything']) {
       expect(validateCloudSearch({ scope }).scope).toBeUndefined();
     }
   });
@@ -149,5 +152,23 @@ describe('the address', () => {
     expect(documentScope('doc:frus1961-63v06/d5')).toEqual({ volumeId: 'frus1961-63v06', documentId: 'd5' });
     expect(documentScope('vol:frus1961-63v06')).toBeUndefined();
     expect(documentScope(undefined)).toBeUndefined();
+  });
+});
+
+describe('a working corpus in the scope menu (S34a)', () => {
+  it('offers a corpus with how much of it is indexed, as `WorkingCorpusCloudChoice` titles it, and none of whose documents is indexed, not at all', () => {
+    expect(workingCorpusChoice('Berlin 1961', { indexedCount: 1420, totalCount: 2670, missingVolumeIds: ['frus1961-63v14'], isComplete: false })).toEqual({
+      title: 'Berlin 1961 (1,420 of 2,670 indexed)',
+      isEnabled: true,
+    });
+    expect(workingCorpusChoice('Untitled Corpus', { indexedCount: 3, totalCount: 3, missingVolumeIds: [], isComplete: true }).title).toBe(
+      'Untitled Corpus (3 of 3 indexed)',
+    );
+    expect(workingCorpusChoice('Elsewhere', { indexedCount: 0, totalCount: 2, missingVolumeIds: ['frus1969-76v01'], isComplete: false })).toEqual({
+      title: 'Elsewhere — none indexed yet',
+      isEnabled: false,
+    });
+    // With no index served the server sends no coverage, and none of the corpus can be counted.
+    expect(workingCorpusChoice('Berlin 1961', undefined)).toEqual({ title: 'Berlin 1961 — none indexed yet', isEnabled: false });
   });
 });

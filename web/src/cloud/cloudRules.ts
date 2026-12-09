@@ -3,7 +3,10 @@
 // each word (`WordCloudLayout.place`), its sizes on a square-root scale and its estimate of a word's extent; the palette
 // the words take by rank (`WordCloudView.palette`) and the sentiment lens's colours; the typefaces and densities the
 // reader picks for this device (`WordCloudFontDesign`, `WordCloudDensity`), kept under the app's keys with the measure;
-// the settings pane's sample row (`SampleTermsRow`); and the page's address.
+// the settings pane's sample row (`SampleTermsRow`); the page's address; and a working corpus as the scope menu offers it
+// (`WorkingCorpusCloudChoice`, S34a).
+import type { CorpusCoverage } from '../api/searchSets';
+import { copy } from '../copy';
 
 /** A word placed on the canvas, `PlacedWord`. */
 export interface PlacedWord {
@@ -210,8 +213,8 @@ export function sampleFontSize(rank: number, count: number): number {
 export interface CloudSearch {
   /**
    * The app's signature (`WordCloudScope.signature`): `corpus`, `sub:<subseries>`, `vol:<volume>`, `doc:<volume>/<document>`
-   * from the reader's rail, `col:`, `tag:`, `search:` or `scope:<id>` of the reader's own, `subject:<category>␟<sub-category>`
-   * or `daterange:<from>..<to>`.
+   * from the reader's rail, `col:`, `tag:`, `search:`, `scope:` or `workingcorpus:<id>` of the reader's own,
+   * `subject:<category>␟<sub-category>` or `daterange:<from>..<to>`.
    */
   scope?: string;
   lens?: string;
@@ -237,6 +240,7 @@ export function isScopeSignature(scope: string): boolean {
     case 'tag':
     case 'search':
     case 'scope':
+    case 'workingcorpus':
       return uuid.test(value);
     case 'subject':
       return value.split('\u001f')[0] !== '';
@@ -280,4 +284,16 @@ export function dateRangeScope(from: string, to: string): string {
 export function dateRangeOf(scope: string | undefined): { from: string; to: string } | undefined {
   const match = scope ? /^daterange:(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/.exec(scope) : null;
   return match ? { from: match[1]!, to: match[2]! } : undefined;
+}
+
+/**
+ * A working corpus as the scope menu offers it (`WorkingCorpusCloudChoice`), under its name as its rows give it: how much of
+ * it the served index holds, or that none is, and then it cannot be chosen, since its cloud could only be empty. With no
+ * index served, none of it is.
+ */
+export function workingCorpusChoice(name: string, coverage: CorpusCoverage | undefined): { title: string; isEnabled: boolean } {
+  const indexed = coverage?.indexedCount ?? 0;
+  return indexed > 0
+    ? { title: copy.wordCloud.workingCorpusItem(name, indexed, coverage?.totalCount ?? 0), isEnabled: true }
+    : { title: copy.wordCloud.workingCorpusNone(name), isEnabled: false };
 }

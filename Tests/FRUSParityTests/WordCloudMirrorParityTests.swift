@@ -141,8 +141,8 @@ import Testing
              Self.server, #"let volumeIds = resources.manifest .filter { $0.subseries == subseriesId } .map(\.volumeId) guard !volumeIds.isEmpty else { return nil }"#),
             (Self.view, #"case .corpus, .document, .collection, .userTag, .savedSearch, .workingCorpus, .dateRange: return nil"#,
              Self.server, #"case .corpus: return nil"#),
-            // A working corpus offers no scoped hand-off either since FRUS-Explorer#2095, as the live count's switch has it,
-            // though this server refuses one as a cloud's scope until S34a.
+            // A working corpus offers no scoped hand-off either since FRUS-Explorer#2095, as the live count's switch has it;
+            // since S34a this server counts a corpus's cloud (`theLiveCountIsTheApps`).
             (Self.view, #"case .corpus, .document, .collection, .userTag, .savedSearch, .workingCorpus, .dateRange: return nil"#,
              Self.live, #"case .corpus, .document, .collection, .userTag, .savedSearch, .workingCorpus, .dateRange: return nil"#),
             (Self.scope, #"public init?(signature: String) {"#,
@@ -177,6 +177,18 @@ import Testing
              "kit:FRUSCoreKit/Collections/SmartCollectionSnapshot.swift", #"public static let resultLimit = 1_000"#),
             (Self.resolver, #"for volumeId in record?.volumeIds ?? [] {"#,
              Self.server, #"documents: .volumes(record.volumeIds), owner: user,"#),
+            // A working corpus (L65, S34a): its record by its id, named as its rows name it, and its documents those whose
+            // volume the index holds, by the resolver its coverage line is worded from, split at their first slash. A
+            // record that has gone is refused as not found on this server, as a collection's is, where the app counts
+            // nothing under the scope's own name.
+            (Self.resolver, #"return Resolved(scope: scope, title: CorporaAxis.displayName(record), keys: Self.documentKeys(coverage.indexedKeys), isCorpus: false, coverage: coverage)"#,
+             Self.server, #"return CloudResolution(scope: scope, title: WorkingCorpusRoutes.displayName(corpus), documents: .workingCorpus(corpus.documentKeys), owner: user, members: nil)"#),
+            (Self.resolver, #"let coverage = WorkingCorpusResolver(indexedVolumeIds: indexedVolumeIds).resolve(record)"#,
+             Self.live, #"return documentKeys(WorkingCorpusResolver(indexedVolumeIds: served.indexedVolumeIds).resolve(documentKeys: keys).indexedKeys)"#),
+            (Self.resolver, #"composite.compactMap { key in let parts = key.split(separator: "/", maxSplits: 1) guard parts.count == 2 else { return nil } return WordCloudDocumentKey(volumeId: String(parts[0]), documentId: String(parts[1])) }"#,
+             Self.live, #"composite.compactMap { key in let parts = key.split(separator: "/", maxSplits: 1) guard parts.count == 2 else { return nil } return WordCloudDocumentKey(volumeId: String(parts[0]), documentId: String(parts[1])) }"#),
+            (Self.view, #"case .workingCorpus: return String(localized: "wordcloud.loading.workingCorpus","#,
+             Self.live, #"case .workingCorpus: detail = appWords("wordcloud.loading.workingCorpus","#),
             (Self.resolver, #"volumeIds = ScopeFacets.volumeIds(forCategory: category, subcategory: subcategory, resolvedByVolume: resolved) } else { volumeIds = ScopeFacets.volumeIds(forCategory: category, resolvedByVolume: resolved) }"#,
              Self.server, #"ScopeFacets.volumeIds(forCategory: category, subcategory: $0, resolvedByVolume: resolved) } ?? ScopeFacets.volumeIds(forCategory: category, resolvedByVolume: resolved)"#),
             (Self.resolver, #"for volumeId in volumeIds.sorted() {"#,
@@ -332,6 +344,19 @@ import Testing
              Self.screen, #"search: { term: term.term, volumes: within.volumeIds, scopeLabel: within.scopeLabel }"#),
             (Self.menu, #"appState.openWordCloud(.corpus, from: nil) // corpus scope, matching the toolbar affordance"#,
              Self.shell, #"{ kind: 'item', label: copy.app.wordCloud, onSelect: () => openTool('/cloud') },"#),
+            // S34a: the reader's working corpora in the scope menu, after the saved searches, by name, each with how much
+            // of it is indexed and listed but not chosen where none is (L65, `WorkingCorpusCloudChoice`); one the menu no
+            // longer lists, as one gone since, under the scope's own name.
+            (Self.view, #"if !corpora.isEmpty { Menu(String(localized: "wordcloud.scope.workingCorpus", defaultValue: "Working Corpus")) { ForEach(corpora) { corpus in workingCorpusItem(corpus) } } }"#,
+             Self.screen, #"{records.workingCorpora.length > 0 && ( <optgroup label={words.workingCorpus}>"#),
+            (Self.view, #"@Query(sort: \WorkingCorpus.name) private var corpora: [WorkingCorpus]"#,
+             Self.screen, #".sort((a, b) => a.name.localeCompare(b.name, 'en-US'))"#),
+            (Self.view, #"let choice = WorkingCorpusCloudChoice(corpus, indexedVolumeIds: appState.indexedVolumeIds) Button(choice.title) { scope = .workingCorpus(id: corpus.id) } .disabled(!choice.isEnabled)"#,
+             Self.screen, #"<option key={each.id} value={`workingcorpus:${each.id}`} disabled={!choice.isEnabled}> {choice.title}"#),
+            (Self.resolver, #"isEnabled = coverage.indexedCount > 0 if isEnabled {"#,
+             Self.rules, #"return indexed > 0 ? { title: copy.wordCloud.workingCorpusItem(name, indexed, coverage?.totalCount ?? 0), isEnabled: true }"#),
+            (Self.view, #"return corpora.first { $0.id == id }.map(CorporaAxis.displayName) ?? String(localized: "wordcloud.scope.workingCorpus", defaultValue: "Working Corpus")"#,
+             Self.screen, #"scope.startsWith('workingcorpus:') ? words.workingCorpus : scope"#),
             (Self.menu, #"Button(String(localized: "menu.analytics.chronology", defaultValue: "Chronology")) { appState.bindTool(.chronology, to: nil) openWindow.fronting(id: "frus.chronology") } Button(String(localized: "menu.analytics.wordcloud", defaultValue: "Word Cloud")) {"#,
              Self.shell, #"{ kind: 'item', label: copy.app.chronology, onSelect: () => openTool('/chronology') }, // From S24i, the Word Cloud after Chronology, as the Mac's menu has it, on the whole corpus. { kind: 'item', label: copy.app.wordCloud, onSelect: () => openTool('/cloud') },"#),
             (Self.rail, #"railTile(WordCloudGlyph.symbol, RailTileCopy.wordCloud, action: openWordCloud) railTile("archivebox", RailTileCopy.sources, action: openSources)"#,
@@ -354,6 +379,7 @@ import Testing
             (v, "wordcloud.scope.collection", "Collection", "wordCloud", "collection"),
             (v, "wordcloud.scope.tag", "Tag", "wordCloud", "tag"),
             (v, "wordcloud.scope.savedSearch", "Saved Search", "wordCloud", "savedSearch"),
+            (v, "wordcloud.scope.workingCorpus", "Working Corpus", "wordCloud", "workingCorpus"),
             (v, "analytics.scope.customScopes", "My Volume Scopes", "wordCloud", "customScopes"),
             (v, "wordcloud.scope.bySubject", "By Subject", "wordCloud", "bySubject"),
             (v, "wordcloud.scope.subject.experimental", "Subjects — experimental", "wordCloud", "subjectExperimental"),
@@ -447,6 +473,13 @@ import Testing
         // S29e's: a document's scope as the scope bar names it, and a count's line.
         #expect(NoteViewParityTests.writes(view, "wordcloud.scope.document %@", "Document %@")
                 && cloud.contains("document: (documentId: string) => `Document ${documentId}`"))
+        // S34a's: a working corpus in the scope menu, with how much of it is indexed, or that none is
+        // (`WorkingCorpusCloudChoice`), its counts grouped.
+        let resolver = try ArchivalAndSeriesMirrorParityTests.source(Self.resolver)
+        #expect(NoteViewParityTests.writes(resolver, "wordcloud.scope.workingCorpus.item %@ %@ %@", "%1$@ (%2$@ of %3$@ indexed)")
+                && cloud.contains("workingCorpusItem: (name: string, indexed: number, total: number) => `${name} (${indexed.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} indexed)`"))
+        #expect(NoteViewParityTests.writes(resolver, "wordcloud.scope.workingCorpus.none %@", "%@ — none indexed yet")
+                && cloud.contains("workingCorpusNone: (name: string) => `${name} — none indexed yet`"))
         #expect(NoteViewParityTests.writes(view, "wordcloud.provenance %@ %@", "%1$@ from %2$@")
                 && cloud.contains("${count === 1 ? 'term' : 'terms'} from ${documents.toLocaleString('en-US')} ${documents === 1 ? 'document' : 'documents'}`"))
     }

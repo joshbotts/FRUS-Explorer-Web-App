@@ -8,6 +8,7 @@
 import { keepPreviousData, type QueryClient, queryOptions } from '@tanstack/react-query';
 import { getJSON } from './client';
 import { type Preferences, preferencesQuery } from './research';
+import type { CorpusCoverage } from './searchSets';
 import { change } from './userData';
 
 export interface CloudLens {
@@ -79,6 +80,8 @@ export interface CloudAnswer {
   job?: CloudJob;
   /** Under Distinctive (S29f), for a scope with words to draw: the kit's ranking of them, or why there is none. */
   distinctive?: CloudDistinctive;
+  /** A working corpus's cloud (S34a): what the served index holds of the corpus, said under the count. */
+  coverage?: CorpusCoverage;
 }
 
 /** A word of a Distinctive ranking: the kit's `KeynessScore`, with the multiple the app's row says. */
