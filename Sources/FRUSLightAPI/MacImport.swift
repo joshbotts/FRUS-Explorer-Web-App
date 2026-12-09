@@ -29,10 +29,10 @@ public struct ResearchImportReport: Codable, Equatable, Sendable {
     /// The file's `formatVersion`, and when the Mac wrote it.
     public var formatVersion: Int
     public var exportedAt: String
-    /// Each of the 23 model types, in the user store's order.
+    /// Each of the 24 model types, in the user store's order.
     public var types: [ImportTypeCount]
-    /// The notes the import wrote with formatting, RTF, which only a file of version 7 carries, or a note an older file
-    /// replaced keeps with a text it left as it was.
+    /// The notes the import wrote with formatting, RTF, which a file of version 7 or later carries, or a note an older
+    /// file replaced keeps with a text it left as it was.
     public var formattedNotes: Int
     /// Of those, the notes whose RTF the codec cannot offer, which open as plain text until their body is edited on the
     /// web, their RTF kept as it is (`Note.formattingKept`).
@@ -107,11 +107,10 @@ public enum MacImportError: Error, Equatable, CustomStringConvertible {
 /// The import, public for the parity harness, which imports an export it is given as the route's job does
 /// (`frus-parity import-check`).
 public enum MacImport {
-    /// The format versions an import reads: the kit's, up to the one the web writes, 1 to 7 until S32b
-    /// (`FormatAllowance`), so that a file of the kit's version 8 is refused as one the server does not read.
-    static let formatVersions = FormatAllowance.readVersions
+    /// The format versions an import reads: the kit's, 1 to the one it writes, 8 since S32b, FRUS Explorer 1.1's.
+    static let formatVersions = ResearchImportFile.supportedFormatVersions
 
-    /// The model types, each with its table, in the user store's order: the kit's 23, `ResearchImportPlan.ModelType`,
+    /// The model types, each with its table, in the user store's order: the kit's 24, `ResearchImportPlan.ModelType`,
     /// whose names are the app's.
     static let types: [(model: String, table: String)] = UserStoreSchema.tables.map { ($0.model, $0.name) }
 
@@ -239,7 +238,7 @@ public enum MacImport {
             var ids: [String]
         }
 
-        /// Every row of the 23 tables `rows` holds, each read as the export reads it: a row that does not read as the
+        /// Every row of the 24 tables `rows` holds, each read as the export reads it: a row that does not read as the
         /// kit's record, which only a damaged store holds, refuses the import, as it refuses the export. The instance's
         /// two tables are read only `includingInstanceWide`, for a curator: anyone else's import writes no correction,
         /// and so neither reads one, as their export does not.
@@ -250,6 +249,7 @@ public enum MacImport {
             try hold(rows, "tag_assignments", \DocumentTagAssignmentExport.id, ResearchExport.assignment)
             try hold(rows, "collections", \CollectionExport.id) { try ResearchExport.collection($0, entries: []) }
             try hold(rows, "collection_entries", \CollectionEntryExport.id, ResearchExport.entry)
+            try hold(rows, "collection_templates", \CollectionTemplateExport.id, ResearchExport.template)
             try hold(rows, "projects", \ProjectExport.id, ResearchExport.project)
             try hold(rows, "project_leads", \ProjectLeadEntryExport.id, ResearchExport.lead)
             try hold(rows, "saved_searches", \SavedSearchExport.id, ResearchExport.savedSearch)
@@ -341,6 +341,7 @@ public enum MacImport {
             try write(plan.collectionEntries, to: "collection_entries", held, \.id) { record, parent in
                 MacImport.entry(record, of: try Self.parent(parent, of: "collection_entries"))
             }
+            try write(plan.collectionTemplates, to: "collection_templates", held, \.id) { record, _ in MacImport.template(record) }
             try write(plan.projects, to: "projects", held, \.id) { record, _ in MacImport.project(record) }
             try write(plan.projectLeads, to: "project_leads", held, \.id) { record, _ in MacImport.lead(record) }
             try write(plan.savedSearches, to: "saved_searches", held, \.id) { record, _ in MacImport.savedSearch(record) }
@@ -459,10 +460,9 @@ public enum MacImport {
     // summary, are read as the kit reads a record of the current version that leaves them out (`resolvedForImport`),
     // so that no default here is the web's own.
 
-    /// A record as a file of the version the web writes gives it (`FormatAllowance`), by the kit's reading of what it
-    /// leaves out.
+    /// A record as a file of the version the kit writes gives it, by the kit's reading of what it leaves out.
     private static func resolved<Record: ResearchImportRecord>(_ record: Record) -> Record {
-        record.resolvedForImport(fromFormatVersion: FormatAllowance.writtenVersion)
+        record.resolvedForImport(fromFormatVersion: ResearchDataEnvelope.currentFormatVersion)
     }
 
     static func note(_ note: ResearchNoteExport) -> ImportRow {
@@ -496,7 +496,8 @@ public enum MacImport {
                            "created_at": date(assignment.createdAt)])
     }
 
-    /// A collection without its entries, which are rows of their own, with its front matter, composition and settings.
+    /// A collection without its entries, which are rows of their own, with its front matter, composition and settings,
+    /// and its own facts and the page's two choices, format 8's.
     static func collection(_ collection: CollectionExport) -> ImportRow {
         let collection = resolved(collection)
         return ImportRow(values: [
@@ -511,11 +512,15 @@ public enum MacImport {
             "include_source_note": bool(collection.includeSourceNote), "toc_style": text(collection.tocStyle),
             "apply_highlights": bool(collection.applyHighlights), "include_notes": bool(collection.includeNotes),
             "include_word_cloud": bool(collection.includeWordCloud), "default_include_headnote": bool(collection.defaultIncludeHeadnote),
-            "summary_prompt_id": uuid(collection.summaryPromptId),
+            "summary_prompt_id": uuid(collection.summaryPromptId), "citation_style": text(collection.citationStyle),
+            "opening": text(collection.opening), "labels_json": text(collection.labelsJSON),
+            "default_include_related_documents": bool(collection.defaultIncludeRelatedDocuments),
+            "document_break": text(collection.documentBreak), "page_numbers_in_word": bool(collection.pageNumbersInWord),
         ])
     }
 
-    /// An entry of the collection `collectionId`, with its kind, text and overrides.
+    /// An entry of the collection `collectionId`, with its kind, text and overrides, its date line and a heading's
+    /// headnote default.
     static func entry(_ entry: CollectionEntryExport, of collectionId: UUID) -> ImportRow {
         let entry = resolved(entry)
         return ImportRow(values: [
@@ -534,11 +539,23 @@ public enum MacImport {
             "excerpt_end": int(entry.excerptEnd), "excerpt_rendering_version": text(entry.excerptRenderingVersion),
             "excerpt_color_tag": text(entry.excerptColorTag), "kind": text(entry.kind),
             "generated_block_type": text(entry.generatedBlockType), "text": text(entry.text), "rich_text": blob(entry.richText),
+            "date_line": text(entry.dateLine), "headnote_default": bool(entry.headnoteDefault),
         ])
     }
 
     static func entry(_ entry: CollectionEntryExport, of collection: CollectionExport) -> ImportRow {
         self.entry(entry, of: collection.id)
+    }
+
+    /// A template the reader saved with Save as Template…, its seven settings under its name.
+    static func template(_ template: CollectionTemplateExport) -> ImportRow {
+        ImportRow(values: [
+            "id": uuid(template.id), "name": .text(template.name), "opening": .text(template.opening),
+            "body_depth": .text(template.bodyDepth), "include_footnotes": bool(template.includeFootnotes),
+            "include_source_note": bool(template.includeSourceNote), "include_notes": bool(template.includeNotes),
+            "apply_highlights": bool(template.applyHighlights), "include_headnotes": bool(template.includeHeadnotes),
+            "created_at": date(template.createdAt), "last_modified": date(template.lastModified),
+        ])
     }
 
     static func project(_ project: ProjectExport) -> ImportRow {
@@ -644,8 +661,9 @@ public enum MacImport {
         ], defaults: ["state_data": .null])
     }
 
-    /// A summary, with its authorship and headnote flag as the kit reads them; the hash of the text it was made from,
-    /// which the export does not carry, none in a new row and the store's in a replaced one.
+    /// A summary, with its authorship and headnote flag as the kit reads them, and a headnote draft's writer; the hash
+    /// of the text it was made from, which the export does not carry, none in a new row and the store's in a replaced
+    /// one.
     static func summary(_ summary: GeneratedSummaryExport) -> ImportRow {
         let summary = resolved(summary)
         return ImportRow(values: [
@@ -653,7 +671,7 @@ public enum MacImport {
             "prompt_id": uuid(summary.promptId), "response_text": .text(summary.responseText),
             "response_format": json(summary.responseFormat), "was_chunked": bool(summary.wasChunked),
             "authorship": text(summary.authorship?.rawValue), "is_headnote_draft": bool(summary.isHeadnoteDraft),
-            "project_id": uuid(summary.projectId), "created_at": date(summary.createdAt), "last_modified": date(summary.lastModified),
+            "writer_name": text(summary.writerName), "project_id": uuid(summary.projectId), "created_at": date(summary.createdAt), "last_modified": date(summary.lastModified),
         ], defaults: ["source_content_hash": .null])
     }
 

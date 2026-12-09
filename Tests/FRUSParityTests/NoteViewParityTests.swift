@@ -77,9 +77,10 @@ import Testing
         }
     }
 
-    /// The rows of PLAN's phase 5 after S32a's pin move, each of which takes app changes the web follows later.
+    /// The rows of PLAN's phase 5 after S32a's pin move and S32b's format 8, each of which takes app changes the web
+    /// follows later.
     static let laterRows: Set<String> = [
-        "S32b", "S33a", "S33b", "S33c", "S33d", "S33e", "S33f", "S33g", "S34a", "S34b", "S34c", "S34d", "S34e", "S34f",
+        "S33a", "S33b", "S33c", "S33d", "S33e", "S33f", "S33g", "S34a", "S34b", "S34c", "S34d", "S34e", "S34f",
         "S35a", "S35b", "S37a",
     ]
 
@@ -96,12 +97,10 @@ import Testing
     }
 
     /// Expects `source` no longer to hold each of `retired`, so that a line the app keeps again goes back among the
-    /// holds, and each to name a row that follows; a line retired to S32b names a change `FormatAllowance` holds.
+    /// holds, and each to name a row that follows.
     static func expect(_ source: String, retired lines: [Retired], file: String) {
         for retired in lines {
-            #expect(laterRows.contains(retired.row), "\(file): \(retired.row) is not a row after S32a")
-            #expect(retired.row != "S32b" || FormatAllowance.heldChanges[retired.change] != nil,
-                    "\(file): S32b holds only the changes FormatAllowance names, not \(retired.change)")
+            #expect(laterRows.contains(retired.row), "\(file): \(retired.row) is not a row after S32b")
             #expect(!source.contains(flattened(retired.line)),
                     "\(file) holds \(retired.line) again: hold it rather than retire it to \(retired.row)")
         }
@@ -227,14 +226,11 @@ import Testing
             #expect(Self.writes(try sources.app(word.file), word.key, word.value), "\(word.file) writes \(word.key) as \(word.value)")
             #expect(try Self.block(word.block, of: copy).contains("\(word.web): '\(word.value)'"), "copy.\(word.block).\(word.web) is \(word.value)")
         }
-        // The JSON row's footer since format 8 (`…json.footer.templates`, L47, FRUS-Explorer#2092) names the type the web
-        // holds back until S32b (`FormatAllowance.heldTypes`), whose list the web's file at 7 carries empty: the web's
-        // footer is the app's without it.
+        // The JSON row's footer since format 8 (`…json.footer.templates`, L47, FRUS-Explorer#2092), which names the
+        // collection templates the web's file carries since S32b.
         let footer = "One JSON file with your notes, tags, highlights, collections, collection templates, custom prompts, projects, archive visit plans, saved searches, working corpora, volume scopes, corrections, reviewed changes, Suggested Next leads, and synced settings. It also holds your research trail: every document you opened, every search you ran and how many results it returned, and every collection you exported."
         #expect(Self.writes(try sources.app("Export/ResearchDataExportView.swift"), "settings.export.json.footer.templates", footer))
-        #expect(FormatAllowance.heldTypes == [.collectionTemplate])
-        let heldFooter = footer.replacingOccurrences(of: " collection templates,", with: "")
-        #expect(try Self.block("dataSettings", of: copy).contains("jsonFooter: '\(heldFooter)'"), "copy.dataSettings.jsonFooter is \(heldFooter)")
+        #expect(try Self.block("dataSettings", of: copy).contains("jsonFooter: '\(footer)'"), "copy.dataSettings.jsonFooter is \(footer)")
     }
 
     /// The app's format strings, each a function in copy.ts that writes what the format writes: a
@@ -285,7 +281,7 @@ import Testing
     /// counting what the web's row counts, and `ExportSection.tsx`'s rows in the same order: the
     /// researcher's own prompts, as the export carries them; tags with their assignments in one row;
     /// the trail's three, the eight of version 7 and version 8's templates by the counts the sheet takes from its read,
-    /// the templates' row left out of the web's until S32b (`FormatAllowance.heldTypes`). Since
+    /// the templates' row the web's too since S32b. Since
     /// #1792 each counts distinct ids (`DuplicateCopies.count`), the records the file writes, as the
     /// web counts the store's rows, one for each id.
     @Test func theExportSheetsContentsAreTheWebs() throws {
@@ -322,10 +318,7 @@ import Testing
         let webRows = web.matches(of: /\{ types: \[('[^\]]*)\]/).map { match in
             match.1.split(separator: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "' ")) }
         }
-        // Format 8's row (L47, FRUS-Explorer#2092) counts the type the web holds back until S32b, which its sheet leaves out.
-        let held = Set(FormatAllowance.heldTypes.map(\.rawValue))
-        #expect(held == ["CollectionTemplate"])
-        #expect(webRows == expected.map(\.types).filter { Set($0).isDisjoint(with: held) }, "\(webRows)")
+        #expect(webRows == expected.map(\.types), "\(webRows)")
         #expect(web.contains("{ types: ['UserTag', 'DocumentTagAssignment'], label: words.tagsAndAssignments },"))
         // Each count as the sheet's `value: "\(…)"` writes it, an interpolated number, no digit grouped.
         #expect(web.contains("<td>{String(row.types.reduce((sum, type) => sum + countOf(contents.data, type), 0))}</td>"))

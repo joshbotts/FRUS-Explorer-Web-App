@@ -16,7 +16,7 @@ export const documentPaths = {
   summaries: '/api/v1/me/volumes/frus1961-63v06/documents/d1/summaries',
 };
 
-/** The 23 model types, in the user store's order, as the server lists them. */
+/** The 24 model types, in the user store's order, as the server lists them. */
 export const storeOrder: ResearchType[] = [
   'ResearchNote',
   'DocumentHighlight',
@@ -24,6 +24,7 @@ export const storeOrder: ResearchType[] = [
   'DocumentTagAssignment',
   'Collection',
   'CollectionEntry',
+  'CollectionTemplate',
   'Project',
   'ProjectLeadEntry',
   'SavedSearch',
@@ -45,7 +46,7 @@ export const storeOrder: ResearchType[] = [
 
 /** What GET /api/v1/me/export/contents answers: `counts` of each type, none of the rest. */
 export function exportContents(counts: Partial<Record<ResearchType, number>> = {}): ExportContents {
-  return { formatVersion: 7, types: storeOrder.map((type) => ({ type, count: counts[type] ?? 0 })) };
+  return { formatVersion: 8, types: storeOrder.map((type) => ({ type, count: counts[type] ?? 0 })) };
 }
 
 export function noteSummary(fields: Partial<NoteSummary> & Pick<NoteSummary, 'id'>): NoteSummary {

@@ -36,6 +36,7 @@ export const reportOrder: ResearchType[] = [
   'AnnotationReview',
   'ProjectLeadEntry',
   'SyncedPreferences',
+  'CollectionTemplate',
   'ReadingHistoryEntry',
   'SearchHistoryEntry',
   'ExportHistoryEntry',

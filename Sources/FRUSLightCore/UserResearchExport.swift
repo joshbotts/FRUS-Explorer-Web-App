@@ -38,7 +38,7 @@ public struct ResearchRows: Sendable, Equatable {
 public protocol ResearchExportStore: Sendable {
     /// The rows of each of `tables` an export of `user`'s carries, read at one moment: a user
     /// table's rows of the user's, an instance-wide table's every row. A name that is none of the
-    /// 23 tables is passed over.
+    /// 24 tables is passed over.
     func researchRows(for user: String, tables: Set<String>) throws -> ResearchRows
     /// The same rows of each table `columns` names, with only the columns it names of each, of
     /// those the table has, for a reader that needs a few of them: the Research page (S19b), which

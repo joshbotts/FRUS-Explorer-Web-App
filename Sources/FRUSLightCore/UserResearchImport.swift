@@ -1,5 +1,5 @@
 // The import of a Mac JSON export (PLAN's S16c), the store's half: in one transaction, what the importing user holds
-// of the 23 tables is read, given to the import's plan, and what the plan decides is written, each addition a new row
+// of the 24 tables is read, given to the import's plan, and what the plan decides is written, each addition a new row
 // under the user with the Mac's id and each replacement the columns it names of the row the store holds. Since #1915's
 // follow-up the plan is the kit's, `ResearchImportPlan`, which the API's `MacImport` makes from these rows: which
 // record is added, replaced or kept, and what a replacement writes, are the kit's to say, and the SQL that writes them
@@ -131,6 +131,7 @@ public enum ImportStamp {
         "tag_assignments": ["created_at"],
         "collections": ["last_modified", "created_at"],
         "collection_entries": ["last_modified", "created_at"],
+        "collection_templates": ["last_modified", "created_at"],
         "projects": ["last_modified", "created_at"],
         "project_leads": ["last_computed_at", "first_surfaced_at"],
         "saved_searches": ["last_modified", "created_at"],

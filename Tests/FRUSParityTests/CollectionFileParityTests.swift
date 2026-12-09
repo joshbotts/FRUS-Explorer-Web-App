@@ -80,6 +80,9 @@ import Testing
             try await Task.sleep(for: .milliseconds(1_100))
             _ = try await note("d2", "The second letter's second note.")
             _ = try await session.send(.patch, "\(path)/entries/\(letters.entryIds[1])", try Self.json(["note": ["id": leftOut.id, "included": false]]))
+            // The first letter's headnote, the researcher's own, which a file carries as its text since L58
+            // (FRUS-Explorer#2055), named by the author line.
+            _ = try await session.send(.put, "\(path)/entries/\(letters.entryIds[0])/headnote", try Self.json(["text": "The first letter, in brief."]))
 
             // A smart collection of a saved search past the preview's cap, with two apparatus blocks, one of whose
             // results only a note of the user's finds; and a plain one.
@@ -118,6 +121,8 @@ import Testing
             let d2 = try #require(shared.entries.first { $0.documentId == "d2" && $0.kind == "document" })
             #expect(d2.notes == ["The second letter's second note.", "The second letter's first note."], "the selection, newest first")
             #expect(RTFReader.read([UInt8](try #require(shared.entries.first { $0.kind == "prose" }?.richText)))?.text == "Read these together.")
+            let headnote = try #require(shared.entries.first { $0.documentId == "d1" && $0.kind == "document" }?.headnote)
+            #expect(headnote.text == "The first letter, in brief." && headnote.authorship == "userWritten" && headnote.writerName == "A. Historian")
 
             // Each file imports as the kit reads it, into a collection whose file is the same file again.
             for (collection, file) in written {
@@ -159,24 +164,27 @@ import Testing
             kit = try await KitReference(files: files, session: session, activeProject: active)
             let made = try kit.collection(snapshot.id)
             let refs = results.items.map { (documentId: $0.documentId, volumeId: $0.volumeId) }
-            // Of the smart collection without its entries, as 1.0's app made it: since FRUS-Explorer#2029 (L29) the app's
-            // snapshot keeps the smart collection's apparatus blocks and every setting, which the web follows in S32b.
-            #expect(FormatAllowance.heldChanges["FRUS-Explorer#2029"] != nil)
-            var source = try kit.collection(smart.id)
-            source.entries = []
-            let theirs = SmartCollectionSnapshot.snapshot(of: source, results: refs)
+            // Of the smart collection with its entries: since FRUS-Explorer#2029 (L29) the snapshot keeps its apparatus blocks
+            // and every setting, as the web's does since S32b, each record as the store fills it when it writes one.
+            let theirs = SmartCollectionSnapshot.snapshot(of: try kit.collection(smart.id), results: refs)
             #expect(made.name == theirs.name && made.savedSearchId == nil && made.note == theirs.note)
-            #expect(made.entries.map { [$0.documentId, $0.volumeId, $0.kind ?? ""] } == theirs.entries.map { [$0.documentId, $0.volumeId, $0.kind ?? ""] })
+            let shape: (CollectionEntryExport) -> [String] = { [$0.documentId, $0.volumeId, $0.kind ?? "", $0.generatedBlockType ?? ""] }
+            #expect(made.entries.map(shape) == theirs.entries.map(shape))
+            #expect(theirs.entries.filter { $0.entryKind == .generated }.count == 2, "the smart collection's two blocks")
             #expect(made.entries.map(\.sortOrder) == theirs.entries.map(\.sortOrder))
-            #expect(made.defaultBodyDepth == theirs.defaultBodyDepth && made.includeNotes == theirs.includeNotes && made.tocStyle == theirs.tocStyle)
+            let version = ResearchDataEnvelope.currentFormatVersion
+            var filled = theirs.resolvedForImport(fromFormatVersion: version)
+            filled.entries = theirs.entries.map { $0.resolvedForImport(fromFormatVersion: version) }
+            #expect(Self.normalized(made) == Self.normalized(filled), "every setting and entry as the kit's snapshot has it")
+            #expect(made.includeNotes == false, "the smart collection's own setting, kept")
             #expect(made.projectIds == [try #require(UUID(uuidString: project.id))], "the source's projects and the one worked in")
         }
     }
 
     /// A collection's values with what an import or a write mints left out: the ids, the times and the
-    /// projects, and the notes each entry is pinned to, which are new; and the facts of format 8, which the kit's
-    /// reading of a file gives and the web keeps nowhere until S32b (`FormatAllowance.heldFields`, held to these by
-    /// `theHeldFieldsAreTheOnesLeftOut`).
+    /// projects, and the notes and the headnote draft each entry names, which are new; and See also and Word's page
+    /// numbers, which the app's model keeps without an optional, as their default where a file leaves them out, as
+    /// `apply(_:into:)` takes them and the store keeps them since S32b's migration 10.
     static func normalized(_ collection: CollectionExport) -> CollectionExport {
         let none = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
         var values = collection
@@ -184,31 +192,18 @@ import Testing
         values.createdAt = nil
         values.lastModified = nil
         values.projectIds = []
-        values.citationStyle = nil
-        values.opening = nil
-        values.labelsJSON = nil
-        values.defaultIncludeRelatedDocuments = nil
-        values.documentBreak = nil
-        values.pageNumbersInWord = nil
+        values.defaultIncludeRelatedDocuments = values.defaultIncludeRelatedDocuments ?? false
+        values.pageNumbersInWord = values.pageNumbersInWord ?? false
         values.entries = values.entries.sorted { $0.sortOrder < $1.sortOrder }.map { entry in
             var entry = entry
             entry.id = none
             entry.createdAt = nil
             entry.lastModified = nil
             entry.selectedNoteIds = entry.selectedNoteIds.map { _ in none }
-            entry.dateLine = nil
-            entry.headnoteDefault = nil
+            entry.headnoteSummaryId = entry.headnoteSummaryId.map { _ in none }
             return entry
         }
         return values
-    }
-
-    /// `normalized(_:)` leaves out the collection's and the entry's fields the allowance holds back, and no others: when
-    /// S32b stores them and empties the allowance, this fails until `normalized(_:)` compares them again.
-    @Test func theHeldFieldsAreTheOnesLeftOut() {
-        #expect(FormatAllowance.heldProperties["Collection"]
-            == ["citationStyle", "opening", "labelsJSON", "defaultIncludeRelatedDocuments", "documentBreak", "pageNumbersInWord"])
-        #expect(FormatAllowance.heldProperties["CollectionEntry"] == ["dateLine", "headnoteDefault"])
     }
 
     /// The app code the server mirrors for the file, the smart collection and the headnote card, each
@@ -237,6 +232,19 @@ import Testing
             "let data = try Data(contentsOf: url) let file = try decode(data) return apply(file, into: context)",
             "collection.includeColophon = values.includeColophon ?? collection.includeColophon",
             "let note = ResearchNote( documentId: noteValues.documentId, volumeId: noteValues.volumeId, bodyText: noteValues.bodyText )",
+            // A document's headnote as the file carries it since L58 (FRUS-Explorer#2055), as the web's writes and reads it
+            // since S32b: the summary its entry chose, where it has words, else the fallback over the document's stored
+            // summaries, drafts left out; and on import a draft of the import's own, with its writer, which its entry names.
+            "return headnoteForFile(volumeId: value.volumeId, documentId: value.documentId, summaryId: value.headnoteSummaryId, preferredPromptId: preferredPromptId, authorLine: collection.authorLine, in: context)",
+            "!chosen.responseText.isEmpty { return FRUSCollectionFile.Headnote(summary: GeneratedSummaryExport(chosen), authorLine: authorLine) }",
+            "predicate: #Predicate { $0.volumeId == vid && $0.documentId == did && !$0.isHeadnoteDraft }))) ?? []) .filter { !$0.responseText.isEmpty }",
+            "return SummaryRecency.headnoteFallback(stored, preferredPromptId: preferredPromptId, promptId: { $0.promptId }, recency: { $0.recency }) .flatMap { FRUSCollectionFile.Headnote(summary: GeneratedSummaryExport($0), authorLine: authorLine) }",
+            "let draftsById = Dictionary(imported.headnoteDrafts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })",
+            "wasChunked: draft.wasChunked, authorship: draft.authorship ?? .aiGenerated, isHeadnoteDraft: true, writerName: draft.writerName) context.insert(summary) entry.headnoteSummaryId = summary.id } else { GeneratedSummary.duplicateHeadnoteDraft(id: value.headnoteSummaryId, to: entry, in: context) }",
+            // The collection's own facts and the page's two choices, and an entry's date line and headnote default (L58).
+            "collection.citationStyle = values.citationStyle collection.opening = values.opening collection.labelsJSON = values.labelsJSON collection.defaultIncludeRelatedDocuments = values.defaultIncludeRelatedDocuments ?? collection.defaultIncludeRelatedDocuments",
+            "collection.documentBreak = values.documentBreak collection.pageNumbersInWord = values.pageNumbersInWord ?? collection.pageNumbersInWord",
+            "entry.dateLine = value.dateLine entry.headnoteDefault = value.headnoteDefault",
         ], file: "NativeCollectionFormat+App.swift")
         NoteViewParityTests.expect(try CollectionParityTests.app("Collections/CollectionRichTextEditor.swift"), holds: [
             "guard let stored = entry.richText, decodedRTF(stored) == nil, let legacy = legacyNSAttributedString(fromJSON: stored), let rtf = rtfData(from: legacy) else { return }",
@@ -265,13 +273,13 @@ import Testing
             "let snapshot = create(from: smart, results: refs, into: context)",
             "if let pid = appState.activeProjectId, !snapshot.projectIds.contains(pid) { snapshot.projectIds.append(pid) }",
         ], file: "SmartCollectionSnapshot+App.swift")
-        // The snapshot keeps the smart collection's apparatus blocks and every setting since L29, which the web's keeps
-        // from S32b; until then it is 1.0's, of the results alone with the name, the note, the projects and the prompt.
-        NoteViewParityTests.expect(snapshot, retired: [
-            .init(row: "S32b", change: "FRUS-Explorer#2029", line: "let value = snapshot(of: CollectionExport(smart, entries: []), results: results)"),
-            .init(row: "S32b", change: "FRUS-Explorer#2029",
-                  line: "let snapshot = Collection(name: value.name, note: value.note, projectIds: value.projectIds)"),
-            .init(row: "S32b", change: "FRUS-Explorer#2029", line: "snapshot.summaryPromptId = value.summaryPromptId"),
+        // The snapshot keeps the smart collection's apparatus blocks and every setting since L29 (FRUS-Explorer#2029), and
+        // gives each entry's headnote draft a copy, as the web's does since S32b.
+        NoteViewParityTests.expect(snapshot, holds: [
+            "let entries = (smart.documentEntries ?? []).filter { !$0.isDeleted } .sorted { $0.sortOrder < $1.sortOrder } .map(CollectionEntryExport.init)",
+            "let value = snapshot(of: CollectionExport(smart, entries: entries), results: results)",
+            "let snapshot = Collection.newForImport(value)",
+            "GeneratedSummary.duplicateHeadnoteDraft(id: entryValue.headnoteSummaryId, to: entry, in: context)",
         ], file: "SmartCollectionSnapshot+App.swift")
         // The ceiling a smart collection's search runs at, the app's, which is the kit's own limit.
         #expect(try CollectionParityTests.app("Search/SearchViewModel.swift").contains("static let searchHardLimit: Int = 1_000"))
@@ -370,6 +378,12 @@ import Testing
             "let documents = collection.entries.filter { $0.entryKind == .document }.count",
             "collection.projectIds = projectId.map { [$0] } ?? []",
             "if let projectId, !made.projectIds.contains(projectId) { made.projectIds.append(projectId) }",
+            // the snapshot of the smart collection with its entries, and the copies of its entries' drafts (#2029)
+            "var made = SmartCollectionSnapshot.snapshot(of: smart, results: results.map { (documentId: $0.documentId, volumeId: $0.volumeId) })",
+            "let copies = copyingDrafts(&made, drafts: drafts, unreadable: unreadable, at: time)",
+            // the file's headnotes, as `headnoteForFile` reads them (#2055)
+            "if let id = entry.headnoteSummaryId, let chosen = byId[id], !chosen.responseText.isEmpty { return FRUSCollectionFile.Headnote(summary: chosen, authorLine: authorLine) }",
+            "return SummaryRecency.headnoteFallback(stored[\"\\(entry.volumeId)/\\(entry.documentId)\"] ?? [], preferredPromptId: preferredPromptId, promptId: { $0.promptId }, recency: { $0.recency }) .flatMap { FRUSCollectionFile.Headnote(summary: $0, authorLine: authorLine) }",
         ], file: "CollectionFiles.swift")
         NoteViewParityTests.expect(try CollectionParityTests.server("Sources/FRUSLightAPI/CollectionContent.swift"), holds: [
             "guard let served = try await provider.servedIfReady() else { throw CollectionResolveError.searchServiceUnavailable }",
@@ -428,6 +442,12 @@ import Testing
              "fruscollection: { label: '.fruscollection', caption: 'Editable copy for a colleague' }"),
             (sheet, "CollectionExportSheet", "export.native.includeNotes", "Include my research notes", "collectionExport",
              "includeNotes: 'Include my research notes'"),
+            // The file's hint, which names its headnotes since L58 (FRUS-Explorer#2055), as the web's file carries them
+            // since S32b.
+            (sheet, "CollectionExportSheet", "export.native.hint",
+             "Shares an editable copy of this collection: its documents, settings, sections, prose and headnotes, each headnote named by who wrote it. Recipients open it in FRUS Explorer and download any volumes they don’t have. Your research notes stay private unless you include them above.",
+             "collectionExport",
+             "nativeHint: 'Shares an editable copy of this collection: its documents, settings, sections, prose and headnotes, each headnote named by who wrote it. Recipients open it in FRUS Explorer and download any volumes they don’t have. Your research notes stay private unless you include them above.'"),
             (rows, "CollectionCompositionRows", "composition.summaryPrompt.hint", SummariesNotStored.appsReason, "collectionSettings",
              "summaryOnlyReason: '\(SummariesNotStored.appsReason)'"),
             (editor, "CollectionEditorView", "collection.editor.smart.header", "Smart Collection", "collectionSettings", "smartHeader: 'Smart Collection'"),
@@ -484,22 +504,6 @@ import Testing
             #expect(NoteViewParityTests.writes(word.source, word.key, word.value), "\(word.file) writes \(word.key) as \(word.value)")
             #expect(blocks[word.block]?.contains(word.web) == true, "copy.ts's \(word.block) block holds \(word.web)")
         }
-        // The words a later row takes, which the web keeps as 1.0 wrote them until then: the file's hint, which names its
-        // headnotes since L58, whose file the web writes from S32b.
-        let retiredWords: [(row: String, change: String, source: String, file: String, key: String, value: String, block: String,
-                            web: String)] = [
-            ("S32b", "FRUS-Explorer#2055", sheet, "CollectionExportSheet", "export.native.hint",
-             "Shares an editable copy of this collection: its documents, composition, sections, and prose. Recipients open it in FRUS Explorer and download any volumes they don’t have. Your research notes stay private unless you include them above.",
-             "collectionExport",
-             "nativeHint: 'Shares an editable copy of this collection: its documents, composition, sections, and prose. Recipients open it in FRUS Explorer and download any volumes they don’t have. Your research notes stay private unless you include them above.'"),
-        ]
-        for word in retiredWords {
-            #expect(NoteViewParityTests.laterRows.contains(word.row), "\(word.key): \(word.row) is not a row after S32a")
-            #expect(word.row != "S32b" || FormatAllowance.heldChanges[word.change] != nil, "\(word.key): S32b holds only the allowance's changes")
-            #expect(!NoteViewParityTests.writes(word.source, word.key, word.value),
-                    "\(word.file) writes \(word.key) as \(word.value) again: hold it rather than retire it to \(word.row)")
-            #expect(blocks[word.block]?.contains(word.web) == true, "copy.ts's \(word.block) block keeps \(word.web) until \(word.row)")
-        }
         // The browser app's mirrors: the grid's order, the notes' switch off until turned on, the preview's count of
         // a smart collection's results, the Export a smart collection offers with no entry, and New Note…'s rule.
         NoteViewParityTests.expect(try CollectionParityTests.web("api/collections.ts"), holds: [
@@ -552,13 +556,15 @@ import Testing
 extension KitReference {
     /// The export sheet's native file, `runNativeExport()`: the kit's writer over the collection as the
     /// user's JSON export records it, each document entry's notes as the sheet's `resolveNoteTexts` gives
-    /// them from the editor's notes, the last changed first, and the kit's encoder.
+    /// them from the editor's notes, the last changed first, its headnote as `headnoteForFile` reads it from the
+    /// summaries the export holds (L58, FRUS-Explorer#2055), and the kit's encoder.
     func nativeFile(_ id: String, includeNotes: Bool) throws -> Data {
         let collection = try collection(id)
         let notes = envelope.notes.sorted {
             ($0.lastModified ?? .distantPast, $1.id.uuidString) > ($1.lastModified ?? .distantPast, $0.id.uuidString)
         }
-        let file = NativeCollectionSerializer.makeFile(from: collection, includeNotes: includeNotes) { entry in
+        let summaries = envelope.summaries
+        let file = NativeCollectionSerializer.makeFile(from: collection, includeNotes: includeNotes, resolveNoteTexts: { entry in
             if !entry.selectedNoteIds.isEmpty {
                 return entry.selectedNoteIds.compactMap { id in notes.first { $0.id == id }?.bodyText }.filter { !$0.isEmpty }
             }
@@ -566,7 +572,17 @@ extension KitReference {
                 return legacy.bodyText.isEmpty ? [] : [legacy.bodyText]
             }
             return notes.filter { $0.documentId == entry.documentId && $0.volumeId == entry.volumeId }.map(\.bodyText).filter { !$0.isEmpty }
-        }
+        }, resolveHeadnote: { entry, preferredPromptId in
+            if let sid = entry.headnoteSummaryId, let chosen = summaries.first(where: { $0.id == sid }), !chosen.responseText.isEmpty {
+                return FRUSCollectionFile.Headnote(summary: chosen, authorLine: collection.authorLine)
+            }
+            let stored = summaries.filter {
+                $0.volumeId == entry.volumeId && $0.documentId == entry.documentId && $0.isHeadnoteDraft != true && !$0.responseText.isEmpty
+            }
+            return SummaryRecency.headnoteFallback(stored, preferredPromptId: preferredPromptId, promptId: { $0.promptId },
+                                                   recency: { $0.recency })
+                .flatMap { FRUSCollectionFile.Headnote(summary: $0, authorLine: collection.authorLine) }
+        })
         return try NativeCollectionSerializer.encode(file)
     }
 }

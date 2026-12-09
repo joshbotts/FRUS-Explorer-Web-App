@@ -1,6 +1,6 @@
 // The export's done-when in tests (PLAN's S16d): import, export and import again is the identity over
 // every type, and the export of an imported Mac file differs from it only by the added key. Over the
-// kit's own files of every format version, envelopes the kit writes with every type at 6 and at 7, and
+// kit's own files of every format version, envelopes the kit writes with every type at 6, 7 and 8, and
 // the browser suite's export; and over what the web writes itself, which comes back through its own
 // export at the file's whole seconds. Then that every column of every table reaches the file, but
 // those the app's own export leaves out and those made from another, and that every table of the
@@ -37,17 +37,17 @@ import Testing
     static let options = ResearchExport.Options(includeGeneratedSummaries: true, includingInstanceWide: true,
                                                 exportedAt: Date(timeIntervalSince1970: 1_792_886_400))  // 2026-10-25
 
-    /// The files the done-when is held over: the kit's own of each version the web reads (`FormatAllowance`, 1 to 7
-    /// until S32b), envelopes it writes with every type at 7 and at 6, and the browser suite's.
+    /// The files the done-when is held over: the kit's own of each version, envelopes it writes with
+    /// every type at 8, 7 and 6, and the browser suite's, at 7.
     static func files() throws -> [(name: String, version: Int, data: Data)] {
-        try KitExportFixtures.files(layout: layout).filter { MacImport.formatVersions.contains($0.version) }
-            .map { ("the kit's version \($0.version)", $0.version, Data($0.json.utf8)) }
-            + [("every type at 7", 7, try ImportFixtures.file(ImportFixtures.everyType(formatVersion: 7))),
+        try KitExportFixtures.files(layout: layout).map { ("the kit's version \($0.version)", $0.version, Data($0.json.utf8)) }
+            + [("every type at 8", 8, try ImportFixtures.file(ImportFixtures.everyType(formatVersion: 8))),
+               ("every type at 7", 7, try ImportFixtures.file(ImportFixtures.everyType(formatVersion: 7))),
                ("every type at 6", 6, try ImportFixtures.file(ImportFixtures.everyType(formatVersion: 6))),
                ("the browser suite's", 7, try Data(contentsOf: layout.root.appendingPathComponent(ImportFixtures.browserSuitePath)))]
     }
 
-    /// Every row a store holds for `owner` in the 23 tables, in the store's order.
+    /// Every row a store holds for `owner` in the 24 tables, in the store's order.
     static func ordered(_ url: URL) throws -> [String: [[String: SQLiteValue]]] {
         let rows = try UserStoreRows(url)
         return try Dictionary(uniqueKeysWithValues: UserStoreSchema.tables.map { ($0.name, try rows.rows(of: $0.name)) })
@@ -57,14 +57,28 @@ import Testing
 
     /// The done-when's second half: an imported Mac file of the kit's version, as the Mac writes one,
     /// its records in its exporter's order and one set of synced settings, exported at the file's time
-    /// under the project it names, is the file, with the web's key beside it and nothing else.
+    /// under the project it names, is the file, with the web's key beside it and nothing else. S32b's
+    /// done-when among them: the kit's file of version 8, which holds a saved template and every fact
+    /// format 8 added, goes from the app to the web and back unchanged. The browser suite's file, at 7,
+    /// is not the kit's version, and comes back through the identity below.
     @Test func theExportOfAnImportedMacFileIsTheFileWithTheWebsKey() async throws {
+        let kits = try KitExportFixtures.files(layout: Self.layout)
+        let kit = try #require(kits.last)
+        #expect(kit.version == ResearchDataEnvelope.currentFormatVersion && kit.version == 8)
         let macFiles: [(String, ResearchDataEnvelope)] = [
-            ("every type at 7", ImportFixtures.everyType(formatVersion: 7)),
-            ("the kit's version 7", try MacImport.envelope(of: Data(try #require(try KitExportFixtures.files(layout: Self.layout)
-                .first { $0.version == FormatAllowance.writtenVersion }).json.utf8))),
-            ("the browser suite's", try MacImport.envelope(of: try Data(contentsOf: Self.layout.root.appendingPathComponent(ImportFixtures.browserSuitePath)))),
+            ("every type at 8", ImportFixtures.everyType(formatVersion: 8)),
+            ("the kit's version 8", try MacImport.envelope(of: Data(kit.json.utf8))),
         ]
+        // The kit's file of version 8 holds what format 8 added: a template, and each of the nine facts somewhere.
+        let eight = macFiles[1].1
+        #expect(!eight.collectionTemplates.isEmpty, "a saved template")
+        let collections = eight.collections, entries = eight.collections.flatMap(\.entries)
+        #expect(collections.contains { $0.citationStyle != nil } && collections.contains { $0.opening != nil }
+                && collections.contains { $0.labelsJSON != nil } && collections.contains { $0.defaultIncludeRelatedDocuments == true }
+                && collections.contains { $0.documentBreak != nil } && collections.contains { $0.pageNumbersInWord == true },
+                "a collection's six facts")
+        #expect(entries.contains { $0.dateLine != nil } && entries.contains { $0.headnoteDefault != nil }, "an entry's two")
+        #expect(eight.summaries.contains { $0.writerName != nil }, "a draft's writer")
         for (name, envelope) in macFiles {
             // As the Mac writes it: the kit's encoder over its exporter's records, each once.
             let file = try ExportCheck.macOrdered(ExportCheck.asStored(envelope)).jsonData()
@@ -89,7 +103,7 @@ import Testing
     /// settings, the earliest; and a record the file repeats under one id once, the newer copy in the
     /// first's place, as the owner's Mac writes such files (FRUS-Explorer#1791).
     @Test func aFileTheExportRewritesComesBackAsTheStoreKeepsIt() async throws {
-        let everyType = ImportFixtures.everyType(formatVersion: 7)
+        let everyType = ImportFixtures.everyType(formatVersion: 8)
         #expect(ExportCheck.macOrdered(everyType) != everyType && everyType.syncedPreferences.count == 2,
                 "a file out of the app's order, with a second set of synced settings")
         var repeated = everyType
@@ -99,7 +113,7 @@ import Testing
         repeated.notes += [repeated.notes[1], newer]
         repeated.readingHistory.append(repeated.readingHistory[0])
         repeated.collections[0].entries.append(repeated.collections[0].entries[0])
-        for (name, envelope) in [("every type at 7", everyType), ("every type at 7, some records twice", repeated)] {
+        for (name, envelope) in [("every type at 8", everyType), ("every type at 8, some records twice", repeated)] {
             let directory = try TemporaryDirectory()
             let outcome = try await ExportCheck.run(try envelope.jsonData(), in: directory.url)
             #expect(outcome.comparison.isWhole, "\(name): \(outcome.comparison.types.filter { !$0.isWhole })")
@@ -117,7 +131,7 @@ import Testing
     }
 
     /// The done-when's first half: a file imported, exported and the export imported into another
-    /// store leaves the two stores holding the same, every row of the 23 tables column by column; the
+    /// store leaves the two stores holding the same, every row of the 24 tables column by column; the
     /// export imported into the first store again keeps every record as it is; and the second store's
     /// export is the first's, byte for byte. A summary with no authorship, from a file before version
     /// 5, the kit's plan adds as an AI summary, as every reader takes it and as the app's exporter
@@ -213,7 +227,7 @@ import Testing
     /// a prompt made standard leaves the file, as the app's exporter leaves a standard prompt out.
     @Test func everyColumnReachesTheFileButWhatTheExportLeavesOut() async throws {
         let directory = try TemporaryDirectory()
-        let (store, url) = try await Self.imported(try ImportFixtures.file(ImportFixtures.everyType(formatVersion: 7)), directory, "store")
+        let (store, url) = try await Self.imported(try ImportFixtures.file(ImportFixtures.everyType(formatVersion: 8)), directory, "store")
         let rows = try UserStoreRows(url)
         // A child's parent changed to another the store holds, so that the child moves rather than
         // goes: a second plan, the first's copy, beside the fixture's one.
@@ -248,7 +262,7 @@ import Testing
         #expect(try ResearchExport.file(from: store, for: "owner", Self.options) == base, "every value as it was")
     }
 
-    /// Every table of the store is one of the 23 the export reads, or holds no one's research.
+    /// Every table of the store is one of the 24 the export reads, or holds no one's research.
     @Test func everyTableOfTheStoreIsExportedOrNoOnesResearch() async throws {
         let directory = try TemporaryDirectory()
         let (_, url) = try await Self.store(directory, "store")
@@ -272,7 +286,7 @@ import Testing
     /// the store's order.
     @Test func theExportsOrdersAreTheAppExportersOverTheStoresRows() async throws {
         let directory = try TemporaryDirectory()
-        let (store, url) = try await Self.imported(try ImportFixtures.file(ImportFixtures.everyType(formatVersion: 7)), directory, "store")
+        let (store, url) = try await Self.imported(try ImportFixtures.file(ImportFixtures.everyType(formatVersion: 8)), directory, "store")
         let rows = try UserStoreRows(url)
         // Every sorted table's times, the later the row the earlier its time, and one time none.
         for (table, column) in [("trail_search", "executed_at"), ("trail_export", "exported_at"), ("saved_searches", "created_at"),
@@ -280,7 +294,8 @@ import Testing
                                 ("classification_overrides", "created_at"), ("person_overrides", "created_at"),
                                 ("annotation_reviews", "reviewed_at"), ("project_leads", "first_surfaced_at"),
                                 ("notes", "created_at"), ("tags", "created_at"), ("highlights", "created_at"),
-                                ("collections", "created_at"), ("projects", "created_at"), ("summaries", "created_at")] {
+                                ("collections", "created_at"), ("projects", "created_at"), ("summaries", "created_at"),
+                                ("collection_templates", "created_at")] {
             let rowids = try Self.rowids(table, atLeast: 2, rows: rows)
             let optional = UserStoreSchema.tables.first { $0.name == table }?.columns.first { $0.name == column }?.optional == true
             for (index, rowid) in rowids.enumerated() {
@@ -371,7 +386,7 @@ import Testing
     /// highlights, a collection's entries and a plan's documents and targets by the UUID itself.
     @Test func aStoresIdsInAnyCaseExportTheSameFile() async throws {
         let directory = try TemporaryDirectory()
-        let (store, url) = try await Self.imported(try ImportFixtures.file(ImportFixtures.everyType(formatVersion: 7)), directory, "store")
+        let (store, url) = try await Self.imported(try ImportFixtures.file(ImportFixtures.everyType(formatVersion: 8)), directory, "store")
         let base = try ResearchExport.file(from: store, for: "owner", Self.options)
         let rows = try UserStoreRows(url)
         let lists: Set<String> = ["project_ids", "user_tag_ids", "selected_summary_ids", "selected_note_ids", "selected_highlight_ids",
@@ -477,11 +492,9 @@ import Testing
             "CustomVolumeScope": "sortBy: [\(sorted)createdAt)]", "DocumentClassificationOverride": "sortBy: [\(sorted)createdAt)]",
             "PersonClusterOverride": "sortBy: [\(sorted)createdAt)]", "AnnotationReview": "sortBy: [\(sorted)reviewedAt)]",
             "ProjectLeadEntry": "sortBy: [\(sorted)firstSurfacedAt)]", "SyncedPreferences": "sortBy: [\(sorted)createdAt)]",
-            // Format 8's templates (L47, FRUS-Explorer#2092), the type the web holds back until S32b, whose list its file
-            // at 7 carries empty.
+            // Format 8's templates (L47, FRUS-Explorer#2092), oldest first, as the web's export reads them since S32b.
             "CollectionTemplate": "sortBy: [\(sorted)createdAt)]",
         ], "\(fetches)")
-        #expect(FormatAllowance.heldTypes == [.collectionTemplate])
         for line in [
             // Each record once since #1792, the copy last modified, of a record stored as several under
             // one id; a collection and a plan with every copy's children, one of each. The store keeps
@@ -489,6 +502,9 @@ import Testing
             "let notes = ResearchNote.oneCopyEach(try modelContext.fetch(FetchDescriptor<ResearchNote>()))",
             "let savedSearches = SavedSearch.oneCopyEach(try modelContext.fetch(FetchDescriptor<SavedSearch>(sortBy: [SortDescriptor(\\.createdAt)])))",
             "let collections = DuplicateCopies.oneEach(collectionCopies, id: \\.id, lastModified: \\.lastModified)",
+            // The templates since L47, one copy of each, as the store keeps one row for each id.
+            "let collectionTemplates = CollectionTemplate.oneCopyEach(try modelContext.fetch(FetchDescriptor<CollectionTemplate>(sortBy: [SortDescriptor(\\.createdAt)])))",
+            "collectionTemplates: collectionTemplates.map(CollectionTemplateExport.init)",
             #"let highlightsByNoteId = Dictionary(grouping: highlights, by: \.noteId)"#,
             "let activeProject = activeProjectId.flatMap { id in projects.first { $0.id == id } }",
             "exportedForProjectName: activeProject?.name, exportedForProjectResearchQuestion: activeProject?.researchQuestion,",
@@ -506,12 +522,11 @@ import Testing
         ] {
             #expect(exporter.contains(line), "ResearchDataExporter.swift holds \(line)")
         }
-        // J45 (FRUS-Explorer#2053): since format 8 a collection's headnote drafts travel whatever the switch says, which
-        // S32b follows; until then the web's export carries summaries, drafts among them, only with the switch.
-        #expect(exporter.contains("let storedSummaries = try modelContext.fetch(FetchDescriptor<GeneratedSummary>())"))
-        NoteViewParityTests.expect(exporter, retired: [
-            .init(row: "S32b", change: "FRUS-Explorer#2053",
-                  line: "let summaries = includeGeneratedSummaries ? DuplicateCopies.oneEach(try modelContext.fetch(FetchDescriptor<GeneratedSummary>()), id: \\.id, lastModified: \\.lastModified) : []"),
+        // J45 (FRUS-Explorer#2053): since format 8 a collection's headnote drafts travel whatever the switch says, and the
+        // switch chooses the other summaries alone, as the web's export reads them since S32b.
+        NoteViewParityTests.expect(exporter, holds: [
+            "let storedSummaries = try modelContext.fetch(FetchDescriptor<GeneratedSummary>())",
+            "let summaries = DuplicateCopies.oneEach(includeGeneratedSummaries ? storedSummaries : storedSummaries.filter(\\.isHeadnoteDraft), id: \\.id, lastModified: \\.lastModified)",
         ], file: "ResearchDataExporter.swift")
         let savedSearch = try source("Models/SavedSearch.swift")
         for line in [
@@ -552,7 +567,7 @@ import Testing
         case json(ExportCheck.JSONValue?)
     }
 
-    /// Every row a store holds for `owner` in the 23 tables, by table and then by its key, the Mac's
+    /// Every row a store holds for `owner` in the 24 tables, by table and then by its key, the Mac's
     /// id in uppercase, or the user for the synced settings: the store's order apart, which the export
     /// gives in the app's.
     static func held(_ url: URL) throws -> [String: [String: [String: Cell]]] {

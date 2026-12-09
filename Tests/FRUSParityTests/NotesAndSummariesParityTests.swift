@@ -210,11 +210,11 @@ import Testing
         let reserved = try #require(plan.firstMatch(of: /static let headnoteDraftPromptId = UUID\(uuidString: "([0-9A-F-]+)"\)!/)?.1)
         #expect(reserved == "0EAD0000-0000-4000-8000-000000000001")
         #expect(OwnSummary.promptId != String(reserved) && UUID(uuidString: OwnSummary.promptId)?.uuidString == OwnSummary.promptId)
-        // A draft's writer, since L43 (FRUS-Explorer#2053), is format 8's, which the web holds back until S32b
-        // (`FormatAllowance.heldFields`).
+        // A draft's writer, since L43 (FRUS-Explorer#2053), is format 8's, which the store keeps since S32b's migration 10
+        // and the import and export carry; the inspector's stamp of it at Edit is S33c's (CollectionFileParityTests).
         #expect(Self.flattened(inspector).contains(
             "promptId: Self.headnoteDraftPromptId, responseText: text, responseFormat: format, authorship: authorship, isHeadnoteDraft: true, writerName:"))
-        #expect(FormatAllowance.heldFields.contains { $0.field == .headnoteWriter && $0.property == "writerName" })
+        #expect(UserStoreSchema.tables.first { $0.name == "summaries" }?.columns.contains { $0.name == "writer_name" && $0.optional } == true)
         #expect(OwnSummary.authorship == SummaryAuthorship.userWritten.rawValue)
         #expect(SummaryAuthorship.allCases.map(\.rawValue) == ["aiGenerated", "aiEdited", "userWritten"])
         // The app's own JSON for a general summary's format, which the store keeps as the kit encodes it.

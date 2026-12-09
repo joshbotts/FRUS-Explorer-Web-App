@@ -1,9 +1,8 @@
 // The user store's tables against the app's models at the pin (S14a): a table for each model type in
 // `frusModelTypes`, and a column for each stored property, of the property's type. A pin move that
-// adds a model or a stored property fails here until a migration and `UserStoreSchema` follow it, or
-// until `FormatAllowance` names it as S32b's, which holds back format 8's type and fields alone.
+// adds a model or a stored property fails here until a migration and `UserStoreSchema` follow it, as
+// S32b's migration 10 followed format 8's template and nine fields.
 
-import FRUSCoreKit
 @testable import FRUSLightCore
 import FRUSLightTestSupport
 import FTS5Store
@@ -27,11 +26,8 @@ import Testing
         #expect(types.count == 24, "frusModelTypes at the pin names 24 types")
         #expect(Set(types).count == types.count)
         #expect(Set(inventory.keys) == Set(types), "the CloudKit inventory names the same types as frusModelTypes")
-        let held = Set(FormatAllowance.heldTypes.map(\.rawValue))
-        #expect(held.isSubset(of: Set(types)) && held.isDisjoint(with: UserStoreSchema.tables.map(\.model)),
-                "the allowance holds back only a type the app holds and the store does not")
-        #expect(Set(UserStoreSchema.tables.map(\.model)) == Set(types).subtracting(held),
-                "a table for each model type but format 8's template, S32b's: a type the pin adds needs a migration and a table")
+        #expect(Set(UserStoreSchema.tables.map(\.model)) == Set(types),
+                "a table for each model type: a type the pin adds needs a migration and a table")
         #expect(Set(UserStoreSchema.tables.map(\.name)).count == UserStoreSchema.tables.count)
         #expect(UserStoreSchema.tables.filter { $0.scope == .instance }.map(\.model).sorted()
                 == ["DocumentClassificationOverride", "PersonClusterOverride"],
@@ -40,17 +36,12 @@ import Testing
 
     @Test func everyStoredPropertyHasAColumnOrARelationship() throws {
         let inventory = try AppModelSource.storedProperties()
-        let held = FormatAllowance.heldProperties
-        #expect(Set(held.keys).isSubset(of: UserStoreSchema.tables.map(\.model)), "the allowance's fields are of types the store holds")
         var named = 0
         for table in UserStoreSchema.tables {
             let stored = inventory[table.model] ?? []
             let kept = table.properties
-            let waiting = held[table.model] ?? []
             #expect(Set(kept).count == kept.count, "\(table.model) names a property twice")
-            #expect(waiting.isSubset(of: stored) && waiting.isDisjoint(with: kept),
-                    "\(table.model): the allowance holds back only stored properties at the pin that the store does not keep")
-            for property in stored.subtracting(kept).subtracting(waiting).sorted() {
+            for property in stored.subtracting(kept).sorted() {
                 Issue.record("\(table.model).\(property) is a stored property at the pin with no column in \(table.name): add a migration, and the column to UserStoreSchema")
             }
             for property in Set(kept).subtracting(stored).sorted() {
@@ -58,22 +49,8 @@ import Testing
             }
             named += Set(kept).intersection(stored).count
         }
-        #expect(named == 249, "the 23 types' stored properties at the pin, relationships included, but format 8's")
-        let heldOfTypes = FormatAllowance.heldTypes.map { inventory[$0.rawValue]?.count ?? 0 }.reduce(0, +)
-        #expect(held.values.map(\.count).reduce(0, +) == 9 && heldOfTypes == 11,
-                "S32b's: the nine fields and the template's eleven, which with the 249 make the 24 types' 269")
-    }
-
-    /// The allowance holds back the kit's version 8 and nothing else: the one version past the web's, by the kit's
-    /// own account of what it adds, its one type and its nine fields (PLAN's S32a; S32b empties it).
-    @Test func theFormatAllowanceNamesWhatVersion8AddsAndNothingElse() {
-        #expect(ResearchDataEnvelope.currentFormatVersion == FormatAllowance.heldVersion)
-        #expect(FormatAllowance.writtenVersion == FormatAllowance.heldVersion - 1)
-        #expect(FormatAllowance.readVersions == 1...FormatAllowance.writtenVersion)
-        #expect(FormatAllowance.heldTypes == [.collectionTemplate])
-        #expect(FormatAllowance.heldFields.map { $0.field }
-                == ResearchImportPlan.Fields.allCases.filter { $0.since == FormatAllowance.heldVersion })
-        #expect(Set(FormatAllowance.heldFields.map { $0.property }).count == FormatAllowance.heldFields.count)
+        #expect(named == 269,
+                "the 24 types' stored properties at the pin, relationships included: format 8's nine fields and the template's eleven since S32b")
     }
 
     /// The inventory is the app's own list, which only the app's Xcode tests hold to its classes,
@@ -216,7 +193,7 @@ import Testing
         let shadows = ["data", "idx", "content", "docsize", "config"].map { "user_search_\($0)" }
         #expect(tables == Set(UserStoreSchema.tables.map(\.name) + ["users", "sessions", "secrets", "jobs", "library_volumes", "correction_log",
                                                                      "semantic_feedback", "schema_migrations", "user_search"] + shadows),
-                "the store holds the users, their sessions (S20b), the stored keys (S20c), the jobs (S20d), the library's volumes (S21c), the corrections' log (S21g), the verdicts on semantic matches (S26d), its migrations, the 23 tables and user_search, and nothing else")
+                "the store holds the users, their sessions (S20b), the stored keys (S20c), the jobs (S20d), the library's volumes (S21c), the corrections' log (S21g), the verdicts on semantic matches (S26d), its migrations, the 24 tables and user_search, and nothing else")
     }
 
     @Test func userSearchHoldsTheIndexedColumnsOfTheMacsUserContent() async throws {

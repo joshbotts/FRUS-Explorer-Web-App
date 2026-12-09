@@ -625,11 +625,27 @@ import Testing
             #"let aDate = documentDates["\(a.volumeId)/\(a.documentId)"] ?? volumeDateMap[a.volumeId] ?? "9999""#,
             "return entries.map { $0.entryKind == .document ? (docs.next() ?? $0) : $0 }",
         ], file: "CollectionEntryData.swift")
-        // An added entry lands before the back matter since FRUS-Explorer#2029 (L29), which the server follows with S32b.
-        NoteViewParityTests.expect(data, retired: [
-            .init(row: "S32b", change: "FRUS-Explorer#2029",
-                  line: "let highest = ((collection.documentEntries ?? []) + outline).map(\\.sortOrder).max() return (highest ?? -1) + 1"),
+        // An added entry lands before the back matter since FRUS-Explorer#2029 (L29), as the server's appends do since S32b:
+        // the back matter is the apparatus after the last entry of another kind, moved up past what is added, with room.
+        NoteViewParityTests.expect(data, holds: [
+            "static let backMatterRoom = CollectionDocumentDiscovery.bulkDocumentLimit",
+            "if let last = ordered.lastIndex(where: { $0.entryKind != .generated }) { return ordered[(last + 1)...] }",
+            #"let leads = ordered.prefix { entry in CollectionGeneratedBlockType(rawValue: entry.generatedBlockType ?? "")?.defaultPosition == .frontMatter } return ordered[leads.endIndex...]"#,
+            "static func nextSortOrder(in collection: Collection, outline: [CollectionEntry] = [], count: Int = 1) -> Int {",
+            "let back = backMatter(of: ordered) let next = (ordered[..<back.startIndex].map(\\.sortOrder).max() ?? -1) + 1",
+            "if let first = back.first, first.sortOrder < next + count { for (offset, block) in back.enumerated() { block.sortOrder = next + count + backMatterRoom + offset } } return next",
+            "outline.insert(entry, at: outline.firstIndex { $0.sortOrder > entry.sortOrder } ?? outline.endIndex)",
+            "modelContext.insert(entry) insertAppended(entry, into: &outline) return entry",
         ], file: "CollectionEntryData.swift")
+        #expect(try Self.app("Collections/CollectionDocumentAppend.swift").contains("static let bulkDocumentLimit = 1_000"))
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/CollectionEditing.swift"), holds: [
+            "static let bulkDocumentLimit = 1_000", "static let backMatterRoom = bulkDocumentLimit",
+            "if let last = ordered.lastIndex(where: { $0.entryKind != .generated }) { return (last + 1)..<ordered.endIndex }",
+            #"let leads = ordered.prefix { entry in CollectionGeneratedBlockType(rawValue: entry.generatedBlockType ?? "")?.defaultPosition == .frontMatter } return leads.endIndex..<ordered.endIndex"#,
+            "let back = backMatter(of: collection.entries) let next = (collection.entries[..<back.lowerBound].map(\\.sortOrder).max() ?? -1) + 1",
+            "if let first = back.first, collection.entries[first].sortOrder < next + count { for (offset, index) in back.enumerated() { collection.entries[index].sortOrder = next + count + backMatterRoom + offset } } return next",
+            "collection.entries.insert(entry, at: collection.entries.firstIndex { $0.sortOrder > entry.sortOrder } ?? collection.entries.endIndex)",
+        ], file: "CollectionEditing.swift")
         let editor = try Self.app("Collections/CollectionEditorView.swift")
         NoteViewParityTests.expect(editor, holds: [
             // finishOutlineMutation: renumbered, then normalized
@@ -687,11 +703,10 @@ import Testing
         #expect(CollectionEditing.rename("\tBonn ", to: &named) && named.name == "Bonn")
         #expect(CollectionEditing.name("  ", to: &named) && named.name == "", "the editor's Name writes an empty one")
         let discovery = try Self.app("Collections/CollectionAddDocumentsSheet.swift")
-        NoteViewParityTests.expect(discovery, retired: [
-            .init(row: "S32b", change: "FRUS-Explorer#2029",
-                  line: "var next = CollectionEntryOrdering.nextSortOrder(in: collection, outline: sortedEntries) for ref in refs {"),
-        ], file: "CollectionAddDocumentsSheet.swift")
         NoteViewParityTests.expect(discovery, holds: [
+            // Since FRUS-Explorer#2029 the add makes room for every document ahead of the back matter, each put in its place.
+            "var next = CollectionEntryOrdering.nextSortOrder(in: collection, outline: sortedEntries, count: refs.count) for ref in refs {",
+            "modelContext.insert(entry) CollectionEntryOrdering.insertAppended(entry, into: &sortedEntries) next += 1",
             "let nextOrder = CollectionEntryOrdering.nextSortOrder(in: collection)",
             "for entry in entries where entry.entryKind == .document { counts[documentKey(volumeId: entry.volumeId, documentId: entry.documentId), default: 0] += 1 } return Set(counts.filter { $0.value > 1 }.keys)",
         ], file: "CollectionAddDocumentsSheet.swift")
@@ -700,11 +715,10 @@ import Testing
             "CollectionExcerpts.appendToCollection(excerpt, collection: collection, modelContext: modelContext)",
         ], file: "CollectionPickerSheet.swift")
         let excerpts = try Self.app("Collections/CollectionExcerpts.swift")
-        NoteViewParityTests.expect(excerpts, retired: [
-            .init(row: "S32b", change: "FRUS-Explorer#2029",
-                  line: "var next = CollectionEntryOrdering.nextSortOrder(in: collection, outline: sortedEntries) for capture in captures {"),
-        ], file: "CollectionExcerpts.swift")
         NoteViewParityTests.expect(excerpts, holds: [
+            "var next = CollectionEntryOrdering.nextSortOrder(in: collection, outline: sortedEntries, count: captures.count) for capture in captures {",
+            "modelContext.insert(entry) CollectionEntryOrdering.insertAppended(entry, into: &sortedEntries) next += 1",
+            "let nextOrder = CollectionEntryOrdering.nextSortOrder(in: collection) let entry = makeEntry(from: capture, collectionId: collection.id, sortOrder: nextOrder)",
             "guard !highlight.selectedText.isEmpty else { return nil }",
             "renderingVersion: highlight.renderingVersion.isEmpty ? nil : highlight.renderingVersion, colorTag: highlight.colorTag)",
             "entry.entryKind = .excerpt entry.text = capture.text entry.excerptStart = capture.start entry.excerptEnd = capture.end entry.excerptRenderingVersion = capture.renderingVersion entry.excerptColorTag = capture.colorTag",
@@ -724,21 +738,21 @@ import Testing
             "GeneratedSummary.duplicateHeadnoteDraft(from: entry, to: e, in: context)",
         ], file: "Collection.swift")
         // Since FRUS-Explorer#2029 (L29) the app's copy keeps every setting, the two export stamps and format 8's facts
-        // among them, which the server's follows with S32b; until then it leaves the stamps at their defaults, as 1.0's did.
-        #expect(model.contains("copy.includeProjectProvenance = includeProjectProvenance")
-                    && model.contains("copy.includeMethodAppendix = includeMethodAppendix"),
-                "the app's copy keeps the two export stamps")
-        NoteViewParityTests.expect(model, retired: [
-            .init(row: "S32b", change: "FRUS-Explorer#2029", line: "copy.summaryPromptId = summaryPromptId context.insert(copy)"),
+        // among them, and each entry's date line and headnote default, as the server's does since S32b.
+        NoteViewParityTests.expect(model, holds: [
+            "copy.includeProjectProvenance = includeProjectProvenance copy.includeMethodAppendix = includeMethodAppendix",
+            "copy.citationStyle = citationStyle copy.opening = opening copy.labelsJSON = labelsJSON copy.defaultIncludeRelatedDocuments = defaultIncludeRelatedDocuments",
+            "copy.documentBreak = documentBreak copy.pageNumbersInWord = pageNumbersInWord context.insert(copy)",
+            "e.titleOverride = entry.titleOverride e.dateLine = entry.dateLine e.headnoteDefault = entry.headnoteDefault e.level = entry.level",
         ], file: "Collection.swift")
         let summaries = try Self.app("Models/GeneratedSummary.swift")
         NoteViewParityTests.expect(summaries, holds: [
             "predicate: #Predicate { $0.id == sid && $0.isHeadnoteDraft }))) ?? [] for draft in drafts { context.delete(draft) }",
         ], file: "GeneratedSummary.swift")
-        // A duplicate's headnote draft keeps its writer since FRUS-Explorer#2029, a format 8 field, S32b's.
-        NoteViewParityTests.expect(summaries, retired: [
-            .init(row: "S32b", change: "FRUS-Explorer#2029",
-                  line: "authorship: draft.authorship ?? .aiGenerated, isHeadnoteDraft: true) context.insert(copyDraft) copyEntry.headnoteSummaryId = copyDraft.id"),
+        // A duplicate's headnote draft keeps its writer since FRUS-Explorer#2029, a format 8 field the server keeps since
+        // S32b's migration 10.
+        NoteViewParityTests.expect(summaries, holds: [
+            "authorship: draft.authorship ?? .aiGenerated, isHeadnoteDraft: true, writerName: draft.writerName) context.insert(copyDraft) copyEntry.headnoteSummaryId = copyDraft.id",
         ], file: "GeneratedSummary.swift")
         // A template's recipe as 1.0 applied and matched it, which the kit divides into its documents and its apparatus
         // since FRUS-Explorer#2058 (L44); the server's 1.0-shaped sheet keeps 1.0's until S33a.

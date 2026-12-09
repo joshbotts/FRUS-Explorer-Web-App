@@ -94,7 +94,8 @@ import Testing
             #expect(done.state == .succeeded && done.problem == nil)
             let report = try #require(done.report)
             #expect(report.formatVersion == 7 && report.exportedAt == "2026-10-24T20:00:00.000Z")
-            #expect(report.types.count == 23 && report.types.allSatisfy(\.carried))
+            #expect(report.types.count == 24 && report.types.filter { !$0.carried }.map(\.type) == ["CollectionTemplate"],
+                    "a version-7 file can carry every type but version 8's templates")
             let counts = Dictionary(uniqueKeysWithValues: report.types.map { ($0.type, ($0.inFile, $0.added)) })
             #expect(counts["ResearchNote"]! == (1, 1) && counts["DocumentHighlight"]! == (1, 1) && counts["UserTag"]! == (1, 1))
             #expect(counts["GeneratedSummary"]! == (2, 2) && counts["SummarizationPrompt"]! == (1, 1))
@@ -141,12 +142,12 @@ import Testing
             let browser = Browser(client: client)
             for (body, code) in [("not json", "INVALID_EXPORT"), ("[7]", "INVALID_EXPORT"), (#"{"notes": []}"#, "INVALID_EXPORT"),
                                  (#"{"formatVersion": "7"}"#, "INVALID_EXPORT"), (#"{"formatVersion": 6.5}"#, "INVALID_EXPORT"),
-                                 (#"{"formatVersion": 0}"#, "INVALID_EXPORT"), (#"{"formatVersion": 8}"#, "UNSUPPORTED_FORMAT_VERSION")] {
+                                 (#"{"formatVersion": 0}"#, "INVALID_EXPORT"), (#"{"formatVersion": 9}"#, "UNSUPPORTED_FORMAT_VERSION")] {
                 let refused = try await browser.send(.post, Self.path, body)
                 #expect(refused.status == .badRequest && problemCode(refused) == code, "\(body)")
             }
-            let newer = try decode(APIProblem.Body.self, try await browser.send(.post, Self.path, #"{"formatVersion": 8}"#))
-            #expect(newer.detail == "This export is format version 8, and this server reads versions 1 to 7. Update the server, then import it again.")
+            let newer = try decode(APIProblem.Body.self, try await browser.send(.post, Self.path, #"{"formatVersion": 9}"#))
+            #expect(newer.detail == "This export is format version 9, and this server reads versions 1 to 8. Update the server, then import it again.")
             let bodiless = try await browser.send(.post, Self.path)
             #expect(problemCode(bodiless) == "INVALID_EXPORT")
             #expect(try await browser.get("/api/v1/me/import/1").status == .notFound, "nothing queued")

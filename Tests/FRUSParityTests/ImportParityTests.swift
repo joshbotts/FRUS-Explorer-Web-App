@@ -60,7 +60,8 @@ enum ImportServer {
         [
             "ResearchNote": envelope.notes.count, "DocumentHighlight": envelope.highlights.count, "UserTag": envelope.tags.count,
             "DocumentTagAssignment": envelope.tagAssignments.count, "Collection": envelope.collections.count,
-            "CollectionEntry": envelope.collections.flatMap(\.entries).count, "Project": envelope.projects.count,
+            "CollectionEntry": envelope.collections.flatMap(\.entries).count, "CollectionTemplate": envelope.collectionTemplates.count,
+            "Project": envelope.projects.count,
             "ProjectLeadEntry": envelope.projectLeads.count, "SavedSearch": envelope.savedSearches.count,
             "WorkingCorpus": envelope.workingCorpora.count, "CustomVolumeScope": envelope.customVolumeScopes.count,
             "ReadingHistoryEntry": envelope.readingHistory.count, "SearchHistoryEntry": envelope.searchHistory.count,
@@ -78,7 +79,7 @@ enum ImportServer {
         "ReadingHistoryEntry": 3, "SearchHistoryEntry": 3, "ExportHistoryEntry": 3, "ArchiveVisitPlan": 6,
         "ArchiveVisitDocument": 6, "ArchiveVisitTarget": 6, "ProjectLeadEntry": 7, "SavedSearch": 7, "WorkingCorpus": 7,
         "CustomVolumeScope": 7, "AnnotationReview": 7, "SyncedPreferences": 7, "PersonClusterOverride": 7,
-        "DocumentClassificationOverride": 7,
+        "DocumentClassificationOverride": 7, "CollectionTemplate": 8,
     ]
 
     /// A fresh store's report: every record of the file came in, but what is set aside.
@@ -94,9 +95,9 @@ enum ImportServer {
         }
     }
 
-    /// The done-when: an envelope the kit writes with every type, at 7 and at 6, imports through the
+    /// The done-when: an envelope the kit writes with every type, at 8, 7 and 6, imports through the
     /// route's job field for field, every record held as the file has it.
-    @Test(arguments: [7, 6]) func anEnvelopeTheKitWritesWithEveryTypeImportsFieldForField(version: Int) async throws {
+    @Test(arguments: [8, 7, 6]) func anEnvelopeTheKitWritesWithEveryTypeImportsFieldForField(version: Int) async throws {
         let envelope = ImportFixtures.everyType(formatVersion: version)
         let file = try ImportFixtures.file(envelope)
         if version < 7 {
@@ -152,19 +153,13 @@ enum ImportServer {
         }
     }
 
-    /// Each of the kit's own files of a version the web reads, one of each from 1 to 7 with a record of every type it
-    /// carried, imports whole: every record of every type held as the file has it. The kit's file of version 8, which
-    /// `FormatAllowance` holds back until S32b, is refused as a version the server does not read.
+    /// Each of the kit's own files, one of each version from 1 to 8 with a record of every type it
+    /// carried, imports whole: every record of every type held as the file has it, and version 8's
+    /// saved template and the nine facts it added among them, in the columns of S32b's migration 10.
     @Test func theKitsOwnFileOfEachVersionImportsWhole() async throws {
-        let every = try KitExportFixtures.files(layout: Self.layout)
-        #expect(every.map(\.version) == Array(1...FormatAllowance.heldVersion))
-        let files = every.filter { MacImport.formatVersions.contains($0.version) }
+        let files = try KitExportFixtures.files(layout: Self.layout)
         #expect(files.map(\.version) == Array(MacImport.formatVersions))
-        for held in every where !MacImport.formatVersions.contains(held.version) {
-            #expect(throws: MacImportError.unsupportedVersion(held.version), "version \(held.version), S32b's") {
-                try MacImport.envelope(of: Data(held.json.utf8))
-            }
-        }
+        #expect(MacImport.formatVersions.upperBound == ResearchDataEnvelope.currentFormatVersion)
         for (version, json) in files {
             let directory = try TemporaryDirectory()
             let outcome = try await ImportCheck.run(Data(json.utf8), in: directory.url)
@@ -179,6 +174,26 @@ enum ImportServer {
             let authorships = try UserStoreRows(outcome.store).column("SELECT authorship FROM summaries")
             #expect(!authorships.isEmpty && authorships.allSatisfy { !$0.isEmpty }, "version \(version)")
             if version < 5 { #expect(authorships.allSatisfy { $0 == SummaryAuthorship.aiGenerated.rawValue }, "version \(version)") }
+            if version == 8 {
+                // The template and the facts in their columns, as the file has them.
+                let rows = try UserStoreRows(outcome.store)
+                #expect(try rows.column("SELECT count(*) FROM collection_templates") == [String(decoded.collectionTemplates.count)])
+                #expect(!decoded.collectionTemplates.isEmpty)
+                let collection = try #require(decoded.collections.first { $0.citationStyle != nil })
+                let stored = try rows.firstRow("""
+                    SELECT citation_style, opening, labels_json, default_include_related_documents, document_break,
+                           page_numbers_in_word FROM collections WHERE upper(id) = ?
+                    """, [collection.id.uuidString])
+                #expect(stored == [collection.citationStyle, collection.opening, collection.labelsJSON,
+                                   collection.defaultIncludeRelatedDocuments == true ? "1" : "0", collection.documentBreak,
+                                   collection.pageNumbersInWord == true ? "1" : "0"].map { $0 ?? "" }, "\(stored)")
+                let dated = try #require(decoded.collections.flatMap(\.entries).first { $0.dateLine != nil })
+                #expect(try rows.column("SELECT date_line FROM collection_entries WHERE upper(id) = ?", [.text(dated.id.uuidString)])
+                        == [dated.dateLine!])
+                let writer = try #require(decoded.summaries.first { $0.writerName != nil })
+                #expect(try rows.column("SELECT writer_name FROM summaries WHERE upper(id) = ?", [.text(writer.id.uuidString)])
+                        == [writer.writerName!])
+            }
             withExtendedLifetime(directory) {}
         }
     }
@@ -280,7 +295,7 @@ enum ImportServer {
     @Test func theWebsExportPlannedByTheKitIntoAnEmptyLibraryGivesBackEveryRecord() async throws {
         let directory = try TemporaryDirectory()
         defer { withExtendedLifetime(directory) {} }
-        let (store, url) = try await ExportParityTests.imported(try ImportFixtures.file(ImportFixtures.everyType(formatVersion: 7)),
+        let (store, url) = try await ExportParityTests.imported(try ImportFixtures.file(ImportFixtures.everyType(formatVersion: 8)),
                                                                 directory, "user")
         let file = try ResearchImportFile(data: try ResearchExport.file(from: store, for: "owner", ExportParityTests.options))
         #expect(file.webKey == ResearchImportFile.WebKey(formatVersion: 1, includesGeneratedSummaries: true, includesCorrections: true))
@@ -295,16 +310,14 @@ enum ImportServer {
             #expect(items.map(\.parentId) == named, "\(name)")
             return items.count
         }
-        // The web's file at 7 holds none of format 8's facts (`FormatAllowance.heldProperties`), and the kit's plan gives
-        // the two the app's model keeps without an optional, See also and Word's page numbers, their default, false.
-        #expect(export.collections.allSatisfy {
-            $0.citationStyle == nil && $0.defaultIncludeRelatedDocuments == nil && $0.pageNumbersInWord == nil
-        })
+        // The web's file at 8 holds format 8's facts, each as the store keeps it: See also and Word's page numbers, which
+        // the app's model keeps without an optional, on every collection.
+        #expect(export.formatVersion == 8 && !export.collectionTemplates.isEmpty)
+        #expect(export.collections.contains { $0.citationStyle != nil && $0.labelsJSON != nil && $0.documentBreak != nil })
+        #expect(export.collections.allSatisfy { $0.defaultIncludeRelatedDocuments != nil && $0.pageNumbersInWord != nil })
         let bare = export.collections.map { collection in
             var collection = collection
             collection.entries = []
-            collection.defaultIncludeRelatedDocuments = false
-            collection.pageNumbersInWord = false
             return collection
         }
         let plans = export.archiveVisits.map { visit in
@@ -339,6 +352,7 @@ enum ImportServer {
         records += added(plan.personClusterOverrides, export.personClusterOverrides, "person corrections")
         records += added(plan.annotationReviews, export.annotationReviews, "reviews")
         records += added(plan.projectLeads, export.projectLeads, "leads")
+        records += added(plan.collectionTemplates, export.collectionTemplates, "templates")
         #expect(plan.syncedPreferences?.action == .add && plan.syncedPreferences?.record == export.syncedPreferences.first)
         #expect(export.syncedPreferences.count == 1)
         records += 1
@@ -528,7 +542,7 @@ enum ImportServer {
         #expect(!CollectionEntryKind.allCases.contains(.unrecognized), "a kind the app never writes")
     }
 
-    /// A field a file before version 7 cannot carry takes, in a new row, the initial value the app's model gives the
+    /// A field a file before version 7 or 8 cannot carry takes, in a new row, the initial value the app's model gives the
     /// property: the kit's plan gives it (`resolvedForImport`), and the server's row writes it, held here to the app's
     /// model source, as the kit's own `ResearchImportDefaultsTests` holds it to fresh models in Xcode.
     @Test func whatAnOlderFileCannotCarryTakesTheModelsDefault() throws {
@@ -553,7 +567,7 @@ enum ImportServer {
         let settings = MacImport.collection(bare).values.filter {
             !["id", "name", "note", "project_ids", "saved_search_id", "created_at", "last_modified"].contains($0.key)
         }
-        #expect(settings.count == 17, "the front matter, composition and settings, which version 7 added")
+        #expect(settings.count == 23, "the front matter, composition and settings, which version 7 added, and 8's six facts")
         for (column, value) in settings {
             let property = try #require(UserStoreSchema.table(for: "Collection")?.columns.first { $0.name == column }?.property)
             #expect(initial(property, in: collection) == expected(value), "Collection.\(property)")
@@ -566,7 +580,7 @@ enum ImportServer {
             !["id", "collection_id", "document_id", "volume_id", "sort_order", "research_note_id", "selected_note_ids", "created_at",
               "last_modified"].contains($0.key)
         }
-        #expect(content.count == 20, "the kind, level, text, excerpt, block type and overrides, which version 7 added")
+        #expect(content.count == 22, "the kind, level, text, excerpt, block type and overrides, which version 7 added, and 8's two")
         for (column, value) in content {
             let property = try #require(UserStoreSchema.table(for: "CollectionEntry")?.columns.first { $0.name == column }?.property)
             // `level` is an integer, written as one.

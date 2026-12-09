@@ -2582,7 +2582,7 @@ export const copy = {
     /** `nativeShareOptions`: the notes' switch, off unless turned on, and what the file carries. */
     includeNotes: 'Include my research notes',
     nativeHint:
-      'Shares an editable copy of this collection: its documents, composition, sections, and prose. Recipients open it in FRUS Explorer and download any volumes they don’t have. Your research notes stay private unless you include them above.',
+      'Shares an editable copy of this collection: its documents, settings, sections, prose and headnotes, each headnote named by who wrote it. Recipients open it in FRUS Explorer and download any volumes they don’t have. Your research notes stay private unless you include them above.',
     /** `Collection.compositionSummarySentence`: the default body depth, then what the composition turns on. */
     lead: {
       full: 'Exports the full text of each document',
@@ -3450,7 +3450,7 @@ export const copy = {
     exportJSON: 'Export as JSON',
     jsonError: (detail: string) => `Couldn’t prepare the export: ${detail}`,
     jsonFooter:
-      'One JSON file with your notes, tags, highlights, collections, custom prompts, projects, archive visit plans, saved searches, working corpora, volume scopes, corrections, reviewed changes, Suggested Next leads, and synced settings. It also holds your research trail: every document you opened, every search you ran and how many results it returned, and every collection you exported.',
+      'One JSON file with your notes, tags, highlights, collections, collection templates, custom prompts, projects, archive visit plans, saved searches, working corpora, volume scopes, corrections, reviewed changes, Suggested Next leads, and synced settings. It also holds your research trail: every document you opened, every search you ran and how many results it returned, and every collection you exported.',
     exportMarkdown: (count: number) => `Export Notes as Markdown (${count.toLocaleString('en-US')})`,
     preparing: 'Preparing export…',
     empty: 'No research notes to export.',
@@ -3542,6 +3542,7 @@ export const copy = {
       AnnotationReview: 'Reviewed Changes',
       ProjectLeadEntry: 'Suggested Next Leads',
       SyncedPreferences: 'Synced Settings',
+      CollectionTemplate: 'Collection Templates',
       ReadingHistoryEntry: 'Documents Visited',
       SearchHistoryEntry: 'Searches Executed',
       ExportHistoryEntry: 'Collections Exported',
