@@ -82,12 +82,12 @@ SPEC gives the detail of each.
 - **NARA and Zotero have been tested only against stand-ins.**
 - **A Zotero send that stops part way** is reported by its cause, and can't yet be finished from where it stopped: sending again sends the whole collection (phase 5's S35b).
 - **A collection's preview** shows its first 20 documents until Render All. The app's preview also raises that cap to a document chosen past it, and brings the document into view (L36).
-- **The Collections editor is FRUS Explorer 1.0's** until phase 5's S33a to S33f bring 1.1's: its two steps, its nine apparatus blocks and Selected passages. Until then, a collection file from 1.1 keeps its new blocks and its Selected passages, and they print as 1.0 prints them: each new block not at all, and each such document in full.
+- **The Collections editor is FRUS Explorer 1.1's in step 1 alone,** Documents, with its templates, Citation style and Wording (S33a). Phase 5's S33b to S33f bring the rest of 1.1's: step 2, its nine apparatus blocks, Selected passages, the page and saved templates. Until then, a collection file from 1.1 keeps its new blocks and its Selected passages, and they print as 1.0 prints them: each new block not at all, and each such document in full.
 - **On an Import server,** a curator's corrections wait for its next export.
 - **Import mode's first comparison with its TEI folder** parses again every volume indexed before index version 75: about 4 to 5 minutes for the full corpus ([FRUS-Explorer#1909](https://github.com/joshbotts/FRUS-Explorer/issues/1909)).
 - **A Standalone server seeded from an export** keeps a volume it holds no file for at the version it was indexed at, until that volume is downloaded again.
 - **An Import server on `edge`** refuses every shipped build's export until a build at index version 78 ships: FRUS Explorer 1.0 (1861) indexes at 75, and TestFlight's 1.1 (1864) at 77. An install that serves an export from 1.0 (1861) stays on `:1.0-1861` ([`docs/INSTALL.md`](docs/INSTALL.md#upgrading)).
-- **The JSON export is format 8,** FRUS Explorer 1.1's, which the App Store's 1.0 (1861) refuses: research goes back to the app through TestFlight's 1.1 (1864) until 1.1 ships. A collection's 1.1 settings and saved templates come and go with the file, and the web's editor sets them from phase 5's S33a.
+- **The JSON export is format 8,** FRUS Explorer 1.1's, which the App Store's 1.0 (1861) refuses: research goes back to the app through TestFlight's 1.1 (1864) until 1.1 ships. A collection's 1.1 settings and saved templates come and go with the file. The web's editor sets its citation style, opening, wording and See also since S33a; the document break and Word's page numbers wait for S33e, and saved templates for S33f.
 - **The `:1.0-1776` tag** names a build from 23 October, before the research layer. Follow `:1.0-1861` or `edge` instead.
 - **Later phases:**
   - an analytics figure as PDF;

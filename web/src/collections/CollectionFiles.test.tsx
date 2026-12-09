@@ -71,6 +71,12 @@ function detail(fields: Partial<CollectionDetail> = {}): CollectionDetail {
     defaultIncludeHeadnote: false,
     summariesAvailable: false,
     bodyDepths: ['full', 'index'],
+    bodyPrintsText: true,
+    documentsSummary: 'Like Full text as printed · 2 differ',
+    opening: 'citation',
+    defaultIncludeRelatedDocuments: false,
+    citationStyle: 'historyAtState',
+    wording: [],
     presets: [],
     prompts: [],
     documentCount: 1,
@@ -272,6 +278,7 @@ describe('Summary only where no summary is stored', () => {
     renderAt(`/collections/${berlinId}`);
     await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
     const settings = screen.getByRole('dialog', { name: 'Collection settings' });
+    await userEvent.click(within(settings).getByRole('button', { name: 'Step 1, Documents' }));
     const depth = within(settings).getByRole('combobox', { name: 'Body depth' });
     const summaryOnly = within(depth).getByRole('option', { name: 'Summary only' }) as HTMLOptionElement;
     expect(summaryOnly.disabled).toBe(true);

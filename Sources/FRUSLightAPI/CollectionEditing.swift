@@ -1,24 +1,59 @@
 // The collection editor's rules (PLAN's S18d), over the research data export's values of a collection,
 // `CollectionExport` and its `CollectionEntryExport`s, which the store's rows map to. The outline's
 // core is FRUSCoreKit's (`CollectionOutline`: the depths, the section ranges and the move order, over
-// `StructuralRef`), and so are the presets' recipes, the kinds, the block types and the naming; what
-// the app keeps over its SwiftData models is mirrored here, each rule from the file and type the
-// comment names, and `CollectionParityTests` holds each to the app's source at the pin:
-// `CollectionOutline+App.swift`'s normalize, indent and outdent; `CollectionEntryData.swift`'s
-// `CollectionEntryOrdering` and `sortedByDate`; the editor's appends, deletes, moves and presets, and
-// the name as its Name commits it and as the Rename alert does (`CollectionEditorCommit`, in
+// `StructuralRef`), and so are the templates' seven settings and the lines that say what they change,
+// the kinds, the block types and the naming; what the app keeps over its SwiftData models is mirrored
+// here, each rule from the file and type the comment names, and `CollectionParityTests` holds each to
+// the app's source at the pin: `CollectionOutline+App.swift`'s normalize, indent and outdent;
+// `CollectionEntryData.swift`'s `CollectionEntryOrdering` and `sortedByDate`; the editor's appends,
+// deletes and moves, and the name as its Name commits it and as the Rename alert does (`CollectionEditorCommit`, in
 // `CollectionEditorView.swift`); what a row holds that its delete would take, which the app asks about
 // first since FRUS-Explorer#1941 (`CollectionEntryDeletion`, in `CollectionEntryRows.swift`); the
 // document and excerpt appends (`CollectionDocumentDiscovery`,
 // `CollectionExcerpts`); `Collection.duplicate(in:)`, the footnote flags, `documentCount` and
-// `SmartCollectionRule` (`Models/Collection.swift`); 1.0's `CollectionPreset.applyFields(to:)` and
-// `matches(_:)`, read over L44's two steps until S33a and S33b take them (`CollectionExporter+App.swift`,
-// PLAN's S32a); and the inspector's selections, resolved defaults and, from PLAN's S18f, its headnote card
+// `SmartCollectionRule` (`Models/Collection.swift`); step 1's seven as a template writes them and its
+// Undo puts them back, `applyDocuments(_:)`, `documentFields` and `matches(_:)` (`CollectionExporter+App.swift`,
+// L44), and the choice that writes them (`CollectionDocumentsStep`, in `CollectionCompositionRows.swift`), from
+// PLAN's S33a; and the inspector's selections, resolved defaults and, from PLAN's S18f, its headnote card
 // (`CollectionEntryInspector.swift`).
 
 import FRUSCoreKit
 import FRUSLightCore
 import Foundation
+
+/// `Collection.DocumentFields` (L44): the stored fields step 1's seven are read from, each as it is stored, so that a
+/// template choice's *Undo* puts back exactly what was there: a footnote flag left unset, which reads from the legacy
+/// `footnoteStyle`, is unset again, where writing the seven back would set it. A field the record lacks, as an imported
+/// one can, is none here too.
+public struct CollectionDocumentFields: Codable, Equatable, Sendable {
+    public var opening: String?
+    public var defaultBodyDepth: String?
+    public var footnoteStyle: String?
+    public var includeFootnotes: Bool?
+    public var includeSourceNote: Bool?
+    public var includeNotes: Bool?
+    public var applyHighlights: Bool?
+    public var defaultIncludeHeadnote: Bool?
+
+    /// The eight, by the names a body gives them.
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case opening, defaultBodyDepth, footnoteStyle, includeFootnotes, includeSourceNote, includeNotes, applyHighlights
+        case defaultIncludeHeadnote
+    }
+
+    /// The fields an *Undo* may write back: each text one the kit reads, as the choice's answer gave it.
+    func validated() throws -> CollectionDocumentFields {
+        func known(_ value: String?, _ field: String, _ isKnown: (String) -> Bool) throws {
+            if let value, !isKnown(value) {
+                throw CollectionRoutes.invalidField("before.\(field)", "\(value) is not a value a collection stores.")
+            }
+        }
+        try known(opening, "opening") { CollectionDocumentPlan.Opening(rawValue: $0) != nil }
+        try known(defaultBodyDepth, "defaultBodyDepth") { CollectionBodyDepth(rawValue: $0) != nil }
+        try known(footnoteStyle, "footnoteStyle") { CollectionFootnoteStyle(rawValue: $0) != nil }
+        return self
+    }
+}
 
 enum CollectionEditing {
 
@@ -497,57 +532,72 @@ enum CollectionEditing {
         collection.footnoteStyle = CollectionFootnoteStyle.bestFitRawValue(footnotes: footnotes, sourceNote: sourceNote)
     }
 
-    /// 1.0's `CollectionPreset.applyFields(to:)`, the sheet's one choice, read over L44's two steps (FRUS-Explorer#2058,
-    /// PLAN's S32a): step 1's settings (`documents`) but the opening, which this server stores since S32b's migration
-    /// 10 and 1.0's template never wrote, and the two fields of step 2's (`suggestedApparatus`) that 1.0's template
-    /// wrote, the contents list's style and the word cloud. The eight are the ones 1.0's recipe set, with the values it
-    /// set; S33a takes step 1, the opening with it, and S33b step 2.
-    static func applyFields(_ preset: CollectionPreset, to collection: inout CollectionExport) {
-        let documents = preset.documents
-        let apparatus = preset.suggestedApparatus
-        collection.defaultBodyDepth = documents.bodyDepth.rawValue
-        writeFootnoteFlags(footnotes: documents.footnotes, sourceNote: effectiveIncludeSourceNote(collection), to: &collection)
-        writeFootnoteFlags(footnotes: effectiveIncludeFootnotes(collection), sourceNote: documents.sourceNote, to: &collection)
-        collection.includeNotes = documents.notes
-        collection.defaultIncludeHeadnote = documents.headnotes
-        collection.applyHighlights = documents.highlights
-        collection.includeWordCloud = apparatus.wordCloud
-        collection.tocStyle = apparatus.contentsStyle.rawValue
+    // MARK: - Step 1, Documents (L44: `CollectionExporter+App.swift`, `CollectionCompositionRows.swift`)
+
+    /// `Collection.documentSettings`: the collection's seven step-1 settings, read as its export reads them, which a
+    /// template's card is compared with and step 1's line says changed.
+    static func documentSettings(_ collection: CollectionExport) -> CollectionDocumentSettings {
+        CollectionDocumentSettings(composing: collection)
     }
 
-    /// 1.0's `CollectionPreset.matches(_:)`, the sheet's *Active*: whether each of the eight fields `applyFields` writes
-    /// is the template's, the blocks not compared. L44's `matches` compares step 1's seven alone (S33a's).
+    /// `Collection.applyDocuments(_:)`: writes step 1's seven settings, which choosing a document template does, and
+    /// nothing else: not the apparatus, the summary prompt, a section's or a document's own settings, the citation
+    /// style, the wording or the title page. The footnote pair goes through the effective setters, which keep the
+    /// legacy `footnoteStyle` for 1.0's readers.
+    static func applyDocuments(_ settings: CollectionDocumentSettings, to collection: inout CollectionExport) {
+        collection.opening = (settings.opening == .volumeHeading ? CollectionDocumentPlan.Opening.volumeHeading
+                                                                 : CollectionDocumentPlan.Opening.citation).rawValue
+        collection.defaultBodyDepth = settings.bodyDepth.rawValue
+        writeFootnoteFlags(footnotes: settings.footnotes, sourceNote: effectiveIncludeSourceNote(collection), to: &collection)
+        writeFootnoteFlags(footnotes: effectiveIncludeFootnotes(collection), sourceNote: settings.sourceNote, to: &collection)
+        collection.includeNotes = settings.notes
+        collection.applyHighlights = settings.highlights
+        collection.defaultIncludeHeadnote = settings.headnotes
+    }
+
+    /// `Collection.documentFields`' getter: the fields as stored.
+    static func documentFields(of collection: CollectionExport) -> CollectionDocumentFields {
+        CollectionDocumentFields(opening: collection.opening, defaultBodyDepth: collection.defaultBodyDepth,
+                                 footnoteStyle: collection.footnoteStyle, includeFootnotes: collection.includeFootnotes,
+                                 includeSourceNote: collection.includeSourceNote, includeNotes: collection.includeNotes,
+                                 applyHighlights: collection.applyHighlights,
+                                 defaultIncludeHeadnote: collection.defaultIncludeHeadnote)
+    }
+
+    /// `Collection.documentFields`' setter: writes each back as given, *Undo*'s write.
+    static func setDocumentFields(_ fields: CollectionDocumentFields, to collection: inout CollectionExport) {
+        collection.opening = fields.opening
+        collection.defaultBodyDepth = fields.defaultBodyDepth
+        collection.footnoteStyle = fields.footnoteStyle
+        collection.includeFootnotes = fields.includeFootnotes
+        collection.includeSourceNote = fields.includeSourceNote
+        collection.includeNotes = fields.includeNotes
+        collection.applyHighlights = fields.applyHighlights
+        collection.defaultIncludeHeadnote = fields.defaultIncludeHeadnote
+    }
+
+    /// `CollectionPreset.matches(_:)`: whether this template is the one in force for `collection`, its seven step-1
+    /// settings the collection's. Step 2 is not compared, since a template's apparatus is only suggested (decision 157).
     static func matches(_ preset: CollectionPreset, _ collection: CollectionExport) -> Bool {
-        let documents = preset.documents
-        let apparatus = preset.suggestedApparatus
-        return collection.defaultBodyDepth == documents.bodyDepth.rawValue
-            && effectiveIncludeFootnotes(collection) == documents.footnotes
-            && effectiveIncludeSourceNote(collection) == documents.sourceNote
-            && collection.includeNotes == documents.notes
-            && collection.defaultIncludeHeadnote == documents.headnotes
-            && collection.applyHighlights == documents.highlights
-            && collection.includeWordCloud == apparatus.wordCloud
-            && collection.tocStyle == apparatus.contentsStyle.rawValue
+        preset.documents == documentSettings(collection)
     }
 
-    /// The blocks the sheet adds: 1.0's five. The Note on the Text, which L44 suggests with every template, and L56's
-    /// four are S33b's, which prints them.
+    /// `CollectionDocumentsStep.choose(_:as:)`: writes the template's seven, and keeps what was there for *Undo* with
+    /// the line that says what changed, old to new (`CollectionDocumentSettings.changeSentence(to:)`). No block is
+    /// added, since a template sets step 1 alone (decision 157).
+    static func choose(_ preset: CollectionPreset,
+                       in collection: inout CollectionExport) -> (before: CollectionDocumentFields, sentence: String) {
+        let before = documentFields(of: collection)
+        let old = documentSettings(collection)
+        applyDocuments(preset.documents, to: &collection)
+        return (before, old.changeSentence(to: preset.documents))
+    }
+
+    /// 1.0's five blocks, the ones the editor's Add menu adds and the exports print until S33b: the Note on the Text,
+    /// which L44 suggests with every template, and L56's four are S33b's.
     static let sheetBlocks: [CollectionGeneratedBlockType] = [
         .bibliography, .chronology, .archivalSources, .personsIndex, .thematicIndex,
     ]
-
-    /// The editor's `applyPreset(_:)` as 1.0 had it: the fields, then each of the template's suggested blocks among
-    /// `sheetBlocks` that the collection does not carry, in the kit's order, added at its type's place.
-    static func applyPreset(_ preset: CollectionPreset, to collection: inout CollectionExport, at time: Date) {
-        applyFields(preset, to: &collection)
-        let present = Set(collection.entries.compactMap {
-            $0.entryKind == .generated ? $0.generatedBlockType : nil
-        })
-        for block in preset.suggestedApparatus.orderedBlocks
-        where sheetBlocks.contains(block) && !present.contains(block.rawValue) {
-            addGeneratedEntry(block, to: &collection, at: time)
-        }
-    }
 
     // MARK: - The name (`CollectionEditorCommit`)
 

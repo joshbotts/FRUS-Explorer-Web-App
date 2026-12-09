@@ -9,7 +9,7 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { servedPath } from './base';
 import { ApiError, getJSON, sendFile, sendForFile } from './client';
-import type { NoteRun, SummaryReading } from './types';
+import type { CitationStyleName, NoteRun, SummaryReading } from './types';
 import { change, meQuery, searchesChanged } from './userData';
 
 const segment = encodeURIComponent;
@@ -63,6 +63,10 @@ export type PresetId =
 /** The contents list's two styles (`CollectionToCStyle.allCases`). */
 export const tocStyles = ['citation', 'headerAndDateline'] as const;
 export type TocStyle = (typeof tocStyles)[number];
+
+/** Step 1's two openings, in its picker's order (`[CollectionDocumentPlan.Opening.volumeHeading, .citation]`, L43). */
+export const openings = ['volumeHeading', 'citation'] as const;
+export type Opening = (typeof openings)[number];
 
 /** One entry, as stored, with what its row shows and the outline's facts for it. */
 export interface CollectionEntry {
@@ -148,8 +152,22 @@ export interface CollectionDetail {
   summariesAvailable: boolean;
   /** The body depths a picker offers. */
   bodyDepths: string[];
-  /** The presets offered, with whether each is the collection's composition. */
+  /** Whether the body depth prints the text (`CollectionBodyDepth.printsText`), which Highlights in body needs (L46). */
+  bodyPrintsText: boolean;
+  /** The templates offered, with whether each is in force: its seven step-1 settings the collection's (L44). */
   presets: { id: PresetId; active: boolean }[];
+  /** Step 1's row's words, the kit's: the template in force, or the nearest and how many settings differ. */
+  documentsSummary: string;
+  /** The kit's line under step 1's templates for documents no template's, naming each setting that differs. */
+  documentsDifferences?: string;
+  /** Which line leads a document with no title of the author's (L43). */
+  opening: Opening;
+  /** See also for the collection (L43). */
+  defaultIncludeRelatedDocuments: boolean;
+  /** The style every citation in its exports prints in (L43). */
+  citationStyle: CitationStyleName;
+  /** Wording's labels in the kit's order, each with the app's word and the collection's own (L43). */
+  wording: { label: string; appWord: string; ownWord?: string }[];
   /** The user's summary prompts, by name. */
   prompts: { id: string; name: string }[];
   documentCount: number;
@@ -228,6 +246,33 @@ export interface CollectionChanges {
   summaryPromptId?: string | null;
   /** Link to Saved Search…'s pick, or null for Unlink. */
   savedSearchId?: string | null;
+  opening?: Opening;
+  defaultIncludeRelatedDocuments?: boolean;
+  citationStyle?: CitationStyleName;
+  /** Wording's fields, a label's name to its text: an empty one, or the app's word, prints the app's word. */
+  wording?: Record<string, string>;
+}
+
+/**
+ * The stored fields step 1's seven are read from, as a template's choice found them, each absent where it was unset:
+ * its Undo writes them back exactly (`Collection.DocumentFields`, L44).
+ */
+export interface DocumentFields {
+  opening?: string;
+  defaultBodyDepth?: string;
+  footnoteStyle?: string;
+  includeFootnotes?: boolean;
+  includeSourceNote?: boolean;
+  includeNotes?: boolean;
+  applyHighlights?: boolean;
+  defaultIncludeHeadnote?: boolean;
+}
+
+/** A template chosen in step 1: the collection then, the kit's line of what changed, and what Undo writes back. */
+export interface TemplateChoice {
+  collection: CollectionDetail;
+  sentence: string;
+  before: DocumentFields;
 }
 
 /** An entry's fields as its row and the inspector send a change to them; null is Default. */
@@ -457,7 +502,7 @@ function shown(id: string, detail: CollectionDetail): CollectionDetail {
 }
 
 /** Sends a collection's change, its answer taking the held one's place; one deleted elsewhere leaves. */
-async function send<T extends CollectionDetail | CollectionEdit>(
+async function send<T extends CollectionDetail | CollectionEdit | TemplateChoice>(
   client: QueryClient,
   id: string,
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
@@ -481,7 +526,7 @@ async function send<T extends CollectionDetail | CollectionEdit>(
 }
 
 /** A collection's change, sent in its turn. */
-function changed<T extends CollectionDetail | CollectionEdit>(
+function changed<T extends CollectionDetail | CollectionEdit | TemplateChoice>(
   client: QueryClient,
   id: string,
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
@@ -533,6 +578,9 @@ const shownCollectionFields = [
   'includeWordCloud',
   'defaultIncludeHeadnote',
   'summaryPromptId',
+  'opening',
+  'defaultIncludeRelatedDocuments',
+  'citationStyle',
 ] as const;
 
 /** An entry's overrides, which a change shows at once; null is Default, which the entry holds as none. */
@@ -623,8 +671,14 @@ export function linkSavedSearch(client: QueryClient, id: string, savedSearchId: 
   return changed(client, id, 'PATCH', `${base}/${segment(id)}`, { savedSearchId });
 }
 
-export function applyPreset(client: QueryClient, id: string, preset: PresetId): Promise<CollectionDetail> {
+/** A template's card in step 1: its seven settings written and nothing else, with the line of what changed (L44). */
+export function applyPreset(client: QueryClient, id: string, preset: PresetId): Promise<TemplateChoice> {
   return changed(client, id, 'POST', `${base}/${segment(id)}/preset`, { preset });
+}
+
+/** The choice's Undo: the fields written back as the choice found them. */
+export function undoPreset(client: QueryClient, id: string, before: DocumentFields): Promise<CollectionDetail> {
+  return changed(client, id, 'POST', `${base}/${segment(id)}/preset/undo`, { before });
 }
 
 /** Add Documents: each at the end, in the order chosen, one the collection holds added again. */

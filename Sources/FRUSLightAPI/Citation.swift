@@ -187,10 +187,15 @@ enum CitationRoutes {
                 let parsed = try await reader.document(volume: volumeId, document: documentId)
                 number = given(readersNumber(of: parsed.ast))
                 if number != nil { numberSource = "tei" }
-                // The formatters read the number and the volume, never the header; the records
-                // take the id for a title when the header is empty, as the kit's exporters do.
+                // Chicago's and Turabian's note leads with the document's heading and dateline since
+                // FRUS-Explorer#2053 (decision 232), so a document the index lacks is cited with the two
+                // the index would hold for it, read from its TEI by the pipeline's own rules, as the
+                // app's reader titles one (FRUS-Explorer#2053's step 3); the records take the heading
+                // for a title, as they do an indexed document's.
                 if entry == nil {
-                    entry = DocumentBrowserEntry(documentId: parsed.ast.documentId, volumeId: volumeId, header: "")
+                    entry = DocumentBrowserEntry(documentId: parsed.ast.documentId, volumeId: volumeId,
+                                                 header: IndexingPipeline.extractHeader(from: parsed.ast.nodes),
+                                                 dateline: IndexingPipeline.extractDateline(from: parsed.ast.nodes))
                 }
             } catch where entry != nil {
                 // An indexed document whose TEI is not mounted: the id's number, as the Mac's popover cites it.

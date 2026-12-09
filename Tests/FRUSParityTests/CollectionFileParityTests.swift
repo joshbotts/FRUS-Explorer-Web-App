@@ -355,11 +355,23 @@ import Testing
             "SmartCollectionLinkButton(hasSavedSearches: !allSavedSearches.isEmpty) {",
             "savedSearchName: allSavedSearches.first(where: { $0.id == searchId })?.name,",
         ], file: "CollectionEditorView.swift")
-        // Collection settings in two steps since L44, which the web's sheet takes from S33a; until then the linked saved
-        // search stays the last of 1.0's sections, after the composition.
-        NoteViewParityTests.expect(try CollectionParityTests.app("Collections/CollectionEditorView.swift"), retired: [
-            .init(row: "S33a", change: "FRUS-Explorer#2058", line: "nameSection noteSection frontMatterSection compositionSection smartCollectionSection"),
+        // Collection settings in two steps since L44 (PLAN's S33a): the name, the steps' rows, the note, the title page,
+        // Citations & wording, and the linked saved search last; and the web's sheet in that order, step 1 opening under
+        // its row, with 1.0's Analysis & apparatus where step 2's row goes until S33b.
+        NoteViewParityTests.expect(try CollectionParityTests.app("Collections/CollectionEditorView.swift"), holds: [
+            "nameSection CollectionSettingsSteps(collection: collection, host: settingsHost, presentation: .pushed) noteSection frontMatterSection CollectionCitationsRows(collection: collection, presentation: .pushed) smartCollectionSection",
         ], file: "CollectionEditorView.swift")
+        let settingsSheet = try CollectionParityTests.web("collections/CollectionSettings.tsx")
+        let sheetStart = try #require(settingsSheet.range(of: "export function CollectionSettings("))
+        let sheetBody = settingsSheet[sheetStart.upperBound...]
+        let order = ["<section aria-labelledby={`${headingId}-name`}>", "<section aria-labelledby={`${headingId}-steps`}>",
+                     "{documentsOpen && <DocumentsStep detail={detail} />}", "<section aria-labelledby={`${headingId}-analysis`}>",
+                     "<section aria-labelledby={`${headingId}-note`}>", "<section aria-labelledby={`${headingId}-front`}>",
+                     "<CitationsRows detail={detail} />", "<SmartCollectionRows detail={detail} />"]
+        let places = order.map { sheetBody.range(of: $0)?.lowerBound }
+        #expect(places.allSatisfy { $0 != nil }, "CollectionSettings.tsx draws each of \(order)")
+        let found = places.compactMap { $0 }
+        #expect(found == found.sorted(), "CollectionSettings.tsx draws the app's sections in its order")
         NoteViewParityTests.expect(try CollectionParityTests.app("Collections/CollectionEntryRows.swift"), holds: [
             "let trimmed = bodyText.trimmingCharacters(in: .whitespacesAndNewlines) let note = ResearchNote( documentId: documentId, volumeId: volumeId, bodyText: trimmed, projectIds: activeProjectId.map { [$0] } ?? [] )",
             ".disabled(bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)",

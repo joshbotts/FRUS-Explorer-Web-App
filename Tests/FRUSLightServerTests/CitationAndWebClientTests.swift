@@ -13,21 +13,23 @@ import Testing
 @testable import FRUSLightAPI
 
 @Suite struct CitationRouteTests {
-    /// frus1961-63v06 d1 as the kit cites it, from the manifest's entry: the plain text Copy
-    /// writes, in each style. A pin move that changes the entry or the formatters changes these: since
+    /// frus1961-63v06 d1 as the kit cites it, from the manifest's entry and, with no index, the TEI: the plain
+    /// text Copy writes, in each style. A pin move that changes the entry or the formatters changes these: since
     /// FRUS-Explorer#2053, Chicago and Turabian give the note the Chicago Manual of Style gives, with the
-    /// subseries' general editor.
+    /// subseries' general editor, led by the document's heading and its dateline's place and date (decision 232),
+    /// which for a document the index lacks are its TEI's, read by the pipeline's own rules (#2053's step 3).
     static let plain = [
         "historyAtState": "Foreign Relations of the United States, 1961–1963, Volume VI, Kennedy-Khrushchev Exchanges, ed. Charles S. Sampson (Washington, D.C.: Government Printing Office, 1996), Document 1.",
-        "chicago": "Foreign Relations of the United States, 1961–1963, ed. Glenn W. LaFantasie, vol. 6, Kennedy-Khrushchev Exchanges, ed. Charles S. Sampson (Government Printing Office, 1996), doc. 1.",
-        "turabian": "Foreign Relations of the United States, 1961–1963, ed. Glenn W. LaFantasie, vol. 6, Kennedy-Khrushchev Exchanges, ed. Charles S. Sampson (Washington, D.C.: Government Printing Office, 1996), doc. 1.",
+        "chicago": "Chairman Khrushchev to President-elect Kennedy, message, Moscow, November 9, 1960, in Foreign Relations of the United States, 1961–1963, ed. Glenn W. LaFantasie, vol. 6, Kennedy-Khrushchev Exchanges, ed. Charles S. Sampson (Government Printing Office, 1996), doc. 1.",
+        "turabian": "Chairman Khrushchev to President-elect Kennedy, message, Moscow, November 9, 1960, in Foreign Relations of the United States, 1961–1963, ed. Glenn W. LaFantasie, vol. 6, Kennedy-Khrushchev Exchanges, ed. Charles S. Sampson (Washington, D.C.: Government Printing Office, 1996), doc. 1.",
     ]
 
     static func uri(_ volume: String = "frus1961-63v06", document: String = "d1", query: String = "") -> String {
         "/api/v1/volumes/\(volume)/documents/\(document)/citation\(query.isEmpty ? "" : "?\(query)")"
     }
 
-    /// With no index, the citation takes the TEI's printed number, in each of the kit's styles.
+    /// With no index, the citation takes the TEI's printed number, in each of the kit's styles, and the note its
+    /// heading and dateline.
     @Test func eachStyleCitesTheDocumentAsTheKitDoes() async throws {
         let fixture = try await ServerFixture(volumes: ["frus1961-63v06"])
         try await fixture.app.test(.router) { client in
@@ -74,6 +76,27 @@ import Testing
         try await unmounted.app.test(.router) { client in
             let fromId = try decode(DocumentCitation.self, try await client.execute(uri: Self.uri(document: "d2"), method: .get))
             #expect(fromId.numberSource == "documentId" && fromId.documentNumber == "2" && fromId.plainText.hasSuffix("Document 2."))
+        }
+    }
+
+    /// Chicago's and Turabian's note leads with the document's heading and its dateline's place and date
+    /// (FRUS-Explorer#2053, decision 232): from the index's row for a document the index holds, here d1's, whose
+    /// row gives a heading of its own and a dateline; and for one it lacks, d3, from its TEI, by the rules the
+    /// pipeline stores the two by (#2053's step 3), where the note began at the volume.
+    @Test func theNoteLeadsWithTheHeadingAndTheDateline() async throws {
+        let fixture = try await servingSyntheticExport(volumes: ["frus1961-63v06"], edits: """
+            UPDATE document_cache SET dateline = 'Moscow, November 9, 1960.' WHERE volume_id = 'frus1961-63v06' AND document_id = 'd1'
+            """)
+        try await fixture.app.test(.router) { client in
+            for (style, place) in [("chicago", ""), ("turabian", "Washington, D.C.: ")] {
+                let indexed = try decode(DocumentCitation.self, try await client.execute(uri: Self.uri(query: "style=\(style)"), method: .get))
+                #expect(indexed.plainText == "Telegram From the Embassy in the Soviet Union, Moscow, November 9, 1960, in Foreign Relations of the United States, 1961–1963, ed. Glenn W. LaFantasie, vol. 6, Kennedy-Khrushchev Exchanges, ed. Charles S. Sampson (\(place)Government Printing Office, 1996), doc. 1.",
+                        "\(style)")
+                let unindexed = try decode(DocumentCitation.self, try await client.execute(uri: Self.uri(document: "d3", query: "style=\(style)"),
+                                                                                           method: .get))
+                #expect(unindexed.plainText == "Chairmen Khrushchev and Brezhnev to President Kennedy, message, Moscow, January 20, 1961, in Foreign Relations of the United States, 1961–1963, ed. Glenn W. LaFantasie, vol. 6, Kennedy-Khrushchev Exchanges, ed. Charles S. Sampson (\(place)Government Printing Office, 1996), doc. 3.",
+                        "\(style)")
+            }
         }
     }
 
@@ -174,8 +197,8 @@ import Testing
         ER  -\u{20}
         """
 
-    /// Every style carries the same records, and a document the index lacks takes its id for a
-    /// title, as the kit's exporters do for a document with no header.
+    /// Every style carries the same records, and a document the index lacks takes its TEI's heading for a
+    /// title, as an indexed document takes its row's (FRUS-Explorer#2053's step 3).
     @Test func theRecordsAreTheKitsBibTeXAndRIS() async throws {
         let fixture = try await servingSyntheticExport(volumes: ["frus1961-63v06"])
         try await fixture.app.test(.router) { client in
@@ -185,8 +208,9 @@ import Testing
                 #expect(cited.ris == Self.ris, "\(style)")
             }
             let d3 = try decode(DocumentCitation.self, try await client.execute(uri: Self.uri(document: "d3"), method: .get))
-            #expect(d3.bibtex.hasPrefix("@incollection{frus1961-63v06_d3,\n  title     = {d3},\n"))
-            #expect(d3.ris.hasPrefix("TY  - CHAP\nTI  - d3\n") && d3.ris.contains("M2  - FRUS Document 3\n"))
+            #expect(d3.bibtex.hasPrefix("@incollection{frus1961-63v06_d3,\n  title     = {3. Message From Chairmen Khrushchev and Brezhnev to President Kennedy},\n"))
+            #expect(d3.ris.hasPrefix("TY  - CHAP\nTI  - 3. Message From Chairmen Khrushchev and Brezhnev to President Kennedy\n")
+                    && d3.ris.contains("M2  - FRUS Document 3\n"))
         }
     }
 

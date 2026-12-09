@@ -7145,6 +7145,70 @@ button.preset-card.active {
   font-size: 0.75rem;
 }
 
+.preset-needs {
+  color: var(--text-secondary);
+  font-size: 0.6875rem;
+}
+
+/* A step's row (`CollectionSettingsSteps`), and Wording's: its name over what it holds, opening what it names under it. */
+button.step-row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.125rem;
+  width: 100%;
+  padding-block: 0.5rem;
+  padding-inline: 0.75rem 2rem;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+}
+
+/* The chevron the Mac's row draws in place: to the side while the step is closed, down while it is open. */
+button.step-row::after {
+  content: '›';
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 0.75rem;
+  color: var(--text-secondary);
+  transform: translateY(-50%);
+}
+
+button.step-row[aria-expanded='true']::after {
+  transform: translateY(-50%) rotate(90deg);
+}
+
+.step-value {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.change-line p {
+  margin: 0.5rem 0 0.25rem;
+}
+
+.wording-fields {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.5rem 0;
+}
+
+.wording-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.wording-field span {
+  color: var(--text-secondary);
+}
+
+.wording-field .error {
+  grid-column: 1 / -1;
+}
+
 .facts {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
