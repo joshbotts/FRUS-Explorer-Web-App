@@ -14,7 +14,7 @@ Phases 0 to 4 are done:
 | 3. The library and the archives | 23 November |
 | 4. Semantic and language | 26 November, check 9 passing at full scale |
 
-Phase 5, the app's 1.1 and hardening, was planned on 8 December ([`docs/PLAN.md`](docs/PLAN.md), Phase 5). Eleven of its rows were done when it paused on 9 December, so that the app's own sessions could finish 1.1. It resumed on 13 December with the pin's move to the app's 1.1 release, and its other rows follow, two at a time.
+Phase 5, the app's 1.1 and hardening, was planned on 8 December ([`docs/PLAN.md`](docs/PLAN.md), Phase 5). Eleven of its rows were done when it paused on 9 December, so that the app's own sessions could finish 1.1. It resumed on 13 December with the pin's move to the app's 1.1 release, and holds after it until the owner resumes it; its other rows follow then, two at a time.
 
 **The image** is `ghcr.io/joshbotts/frus-explorer-light:edge`, for amd64 and arm64, and the first release, `1.0-1861.1`, came on 22 November. The image holds every semantic vector and the search model.
 
