@@ -532,11 +532,20 @@ import Testing
         var counted = 0
         for (person, answer) in zip(list, answers) where answer.person != nil {
             #expect(answer.mentionCount == person.expected, "\(person.volume) \(person.ref)")
+            // The card's line is the kit's (Copy-6m) where the app's sheet gives it, for a person mentioned at all.
+            #expect(answer.mentionLine == (person.expected > 0
+                ? ReaderCopy.personMentionCount(person.expected, locale: Locale(identifier: "en_US")) : nil), "\(person.volume) \(person.ref)")
             counted += 1
         }
         let khrushchev = zip(list, answers).first { $0.0.ref == "p_KNS2" }?.1
         #expect(khrushchev?.mentionCount == 120 && khrushchev?.person?.name == "Khrushchev, Nikita S.")
         #expect(counted >= list.count - 4, "the reader's lists hold nearly every person the index holds")
+        NoteViewParityTests.expect(try SearchSetParityTests.app("DocumentView/DocumentView.swift"), holds: [
+            #"if mentionCount > 0 { Label(ReaderCopy.personMentionCount(mentionCount), systemImage: "doc.text.magnifyingglass")"#,
+            #"String(localized: "document.persons.noMentions", defaultValue: "Not found in indexed documents")"#,
+        ], file: "DocumentView.swift")
+        #expect(try NoteViewParityTests.block("card", of: try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts"))
+            .contains("notMentioned: 'Not found in indexed documents'"))
         print("person counts through the API: \(counted) of \(list.count) persons in the reader's lists, each as the app counts them")
     }
 }

@@ -788,9 +788,9 @@ enum SearchWithinRoutes {
 
 // MARK: - The app's words for a layer
 
-/// What the app's search screen says of a layer beyond the kit's sentences, mirrored: `SearchLayerEmptyState`'s statics,
-/// `SearchLayerCopy`'s line over a ranking's unranked rows and its Swap help, and `SearchLayerSwap`'s rule, which
-/// `SearchWithinParityTests` holds to the app's source.
+/// What the app's search screen says of a layer beyond the kit's sentences: `SearchLayerEmptyState`'s statics and
+/// `SearchLayerSwap`'s rule, mirrored, which `SearchWithinParityTests` holds to the app's source, and `SearchLayerCopy`'s
+/// line over a ranking's unranked rows and its Swap help, the kit's since FRUS-Explorer#2202.
 enum LayerWords {
     /// "Search the Whole Library for These Words" (`SearchLayerEmptyState.searchLibraryTitle`).
     static let searchLibraryTitle = "Search the Whole Library for These Words"
@@ -810,9 +810,9 @@ enum LayerWords {
             volumes: disclosure.unscoredVolumes, downloading: disclosure.downloadingVolumes, locale: MeaningSearchWords.locale))
     }
 
-    /// The line over a ranking's rows it could not rank (`SearchLayerCopy.unrankedHeader`).
+    /// The line over a ranking's rows it could not rank: the kit's (`SearchLayerCopy.unrankedHeader`, FRUS-Explorer#2202).
     static func unrankedHeader(_ count: Int) -> String {
-        count == 1 ? "1 result not ranked by meaning" : "\(CorpusCapture.grouped(count)) results not ranked by meaning"
+        SearchLayerCopy.unrankedHeader(count, locale: SearchItem.locale)
     }
 
     /// The swap of `heldList` and the layer on screen (`SearchLayerSwap.init(heldList:route:layerQuery:)`): none before a
@@ -822,21 +822,17 @@ enum LayerWords {
         let own = heldList.query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard route.isLayer, !layer.isEmpty, !own.isEmpty else { return nil }
         let direction = heldList.direction.swapped
-        let list = PinnedResultBase.quotable(layer)
-        let inside = PinnedResultBase.quotable(own)
-        let help = switch direction {
-        case .rankByMeaning: "Search for “\(list)” first, then rank what it finds by “\(inside)”"
-        case .wordsInMatches: "Ask “\(list)” first, then find “\(inside)” among its closest matches"
-        }
+        // What Swap will do: the kit's (`SearchLayerCopy.swapHelp`, FRUS-Explorer#2202).
+        let help = SearchLayerCopy.swapHelp(direction: direction, listQuery: layer, layerQuery: own)
         return LayerSwap(direction: SearchWithinRoutes.name(direction), listQuery: layer, layerQuery: own, help: help)
     }
 }
 
 // MARK: - ResultSetScope for a layer
 
-/// What the app's `ResultSetScope` says of a layer's rows (`ResultSetScope.swift`, #1577 lanes 2 to 6), mirrored for the two
-/// layered routes, as the app's view models compose it (`describingLayer(over:filtersNarrowed:sortOrder:)`): the results
-/// header and a capture's warnings, provenance and partial flag. `SearchWithinParityTests` holds each sentence to the app's.
+/// What the app's `ResultSetScope` says of a layer's rows, the kit's since FRUS-Explorer#2202 (Copy-6m), over the values
+/// the app's view models give it for the two layered routes (`describingLayer(over:filtersNarrowed:sortOrder:)`): the
+/// results header and a capture's warnings, provenance and partial flag.
 struct LayerScope: Sendable {
     /// What the layer listed, and those Checklist Mode leaves.
     let loaded: Int
@@ -874,176 +870,31 @@ struct LayerScope: Sendable {
         layerBaseHiddenByChecklist = ranking ? run.base.hiddenByChecklist : 0
     }
 
-    var hiddenByChecklist: Int { max(0, loaded - shown) }
-
-    var capturedHiddenByChecklist: Int {
-        guard case .rankedByMeaning = route else { return hiddenByChecklist }
-        return hiddenByChecklist + layerBaseHiddenByChecklist
+    /// The kit's scope over these values, in the server's locale.
+    var kit: ResultSetScope {
+        ResultSetScope(loaded: loaded, shown: shown, fetchLimit: fetchLimit, totalMatchCount: totalMatchCount,
+                       documentsOnPage: shown, pageCount: 1,
+                       appliedCorpusTruncation: insideTruncatedCorpus ? .truncated(total: nil) : nil, route: route,
+                       layerFiltersNarrowed: layerFiltersNarrowed, listIsInRankOrder: listIsInRankOrder,
+                       layerBaseLabel: layerBaseLabel, layerBaseWasCut: layerBaseWasCut,
+                       layerBaseHiddenByChecklist: layerBaseHiddenByChecklist, narrowing: narrowing, locale: SearchItem.locale)
     }
 
-    var didHitFetchLimit: Bool {
-        switch route {
-        case .meaning, .wordsInMatches: return false
-        case .rankedByMeaning(_, let wholeMatch?): return wholeMatch.isCut
-        case .rankedByMeaning: if let layerBaseWasCut { return layerBaseWasCut }
-        case .keywords: break
-        }
-        if loaded >= fetchLimit { return true }
-        if let totalMatchCount { return totalMatchCount > loaded }
-        return false
-    }
-
-    var isPartialEvidence: Bool {
-        if didHitFetchLimit { return true }
-        if insideTruncatedCorpus { return true }
-        if case .wordsInMatches = route { return true }
-        return false
-    }
-
+    var hiddenByChecklist: Int { kit.hiddenByChecklist }
+    var capturedHiddenByChecklist: Int { kit.capturedHiddenByChecklist }
+    var didHitFetchLimit: Bool { kit.didHitFetchLimit }
+    var isPartialEvidence: Bool { kit.isPartialEvidence }
     /// `isCapturePartial`: a layer is never a Meaning search's list itself.
-    var isCapturePartial: Bool { isPartialEvidence }
-
-    private func grouped(_ value: Int) -> String { CorpusCapture.grouped(value) }
-
-    private func resultsPhrase(_ count: Int) -> String {
-        count == 1 ? "1 result" : "\(grouped(count)) results"
-    }
-
+    var isCapturePartial: Bool { kit.isCapturePartial }
     /// `layeredHeaderClause`.
-    var layeredHeaderClause: String? {
-        switch route {
-        case .keywords, .meaning:
-            return nil
-        case .wordsInMatches(let base):
-            if layerFiltersNarrowed { return wordsInMatchesClauseWithFilters(base: base) }
-            if base == 1 {
-                return loaded == 0 ? "Your closest match does not contain these words" : "Your closest match contains these words"
-            }
-            switch loaded {
-            case 0: return "None of your \(grouped(base)) closest matches contains these words"
-            case 1: return "1 of your \(grouped(base)) closest matches contains these words"
-            default: return "\(grouped(loaded)) of your \(grouped(base)) closest matches contain these words"
-            }
-        case .rankedByMeaning(let unranked, let wholeMatch):
-            guard loaded > 0 else { return nil }
-            if let wholeMatch, wholeMatch.isCut { return wholeMatchClause(wholeMatch) }
-            guard unranked > 0 else {
-                guard listIsInRankOrder else { return resultsPhrase(loaded) }
-                return "\(resultsPhrase(loaded)), closest first"
-            }
-            return "\(resultsPhrase(loaded)) · \(grouped(max(0, loaded - unranked))) ranked · \(grouped(unranked)) not ranked"
-        }
-    }
-
-    private func wholeMatchClause(_ wholeMatch: WholeMatchRanking) -> String {
-        let filtered = wholeMatch.filteredOut > 0
-        guard wholeMatch.closest > 0 else {
-            return filtered
-                ? "None of the \(grouped(wholeMatch.size)) results that pass your filters could be ranked"
-                : "None of the \(grouped(wholeMatch.size)) results could be ranked"
-        }
-        var parts = [filtered
-            ? "Closest \(grouped(wholeMatch.closest)) of the \(grouped(wholeMatch.size)) results that pass your filters"
-            : "Closest \(grouped(wholeMatch.closest)) of \(grouped(wholeMatch.size)) results"]
-        if wholeMatch.notRanked > 0 { parts.append("\(grouped(wholeMatch.notRanked)) not ranked") }
-        return parts.joined(separator: " · ")
-    }
-
-    private func wordsInMatchesClauseWithFilters(base: Int) -> String {
-        if base == 1 {
-            return loaded == 0
-                ? "Your closest match does not both contain these words and pass your filters"
-                : "Your closest match contains these words and passes your filters"
-        }
-        switch loaded {
-        case 0: return "None of your \(grouped(base)) closest matches both contains these words and passes your filters"
-        case 1: return "1 of your \(grouped(base)) closest matches contains these words and passes your filters"
-        default: return "\(grouped(loaded)) of your \(grouped(base)) closest matches contain these words and pass your filters"
-        }
-    }
-
+    var layeredHeaderClause: String? { kit.layeredHeaderClause }
     /// `headerDescription` for a layer's rows: its clause, with what the checklist hides beside it; "No results" for a
     /// ranking of no row.
-    var headerDescription: String {
-        if let layered = layeredHeaderClause {
-            guard hiddenByChecklist > 0 else { return layered }
-            return ["\(grouped(shown)) shown", layered].joined(separator: " · ")
-        }
-        return "No results"
-    }
-
+    var headerDescription: String { kit.headerDescription }
     /// `captureTruncationWarning` for the two layered routes.
-    var captureTruncationWarning: String? {
-        if case .wordsInMatches = route {
-            return shown == 1
-                ? "This document is the one among a Meaning search’s closest matches that contains your words, not every document that contains them. Counts taken inside this corpus are counts inside that set."
-                : "These documents are the ones among a Meaning search’s closest matches that contain your words, not every document that contains them. Counts taken inside this corpus are counts inside that set."
-        }
-        guard didHitFetchLimit else { return nil }
-        if case .rankedByMeaning(let unranked, let wholeMatch?) = route {
-            guard wholeMatch.closest > 0 else { return highestScoringWarning(of: wholeMatch.size) }
-            guard unranked > 0 else {
-                return wholeMatch.closest == 1
-                    ? "This document is the closest to your question of \(grouped(wholeMatch.size)) matching documents, not all of them. Counts taken inside this corpus are counts inside that subset."
-                    : "These \(grouped(wholeMatch.closest)) documents are the closest to your question of \(grouped(wholeMatch.size)) matching documents, not all of them. Counts taken inside this corpus are counts inside that subset."
-            }
-            return "These \(grouped(loaded)) documents are the \(grouped(wholeMatch.closest)) closest to your question of \(grouped(wholeMatch.size)) matching documents, and \(grouped(unranked)) that it could not rank. Counts taken inside this corpus are counts inside that subset."
-        }
-        if let totalMatchCount { return highestScoringWarning(of: totalMatchCount) }
-        return "These \(grouped(loaded)) documents are the highest-scoring of a larger match, not all of it. Counts taken inside this corpus are counts inside that subset."
-    }
-
-    private func highestScoringWarning(of total: Int) -> String {
-        "These \(grouped(loaded)) documents are the highest-scoring of \(grouped(total)) matching documents. Counts taken inside this corpus are counts inside that subset."
-    }
-
-    private func highestScoringClause(of total: Int) -> String {
-        " — the highest-scoring \(grouped(loaded)) of \(grouped(total)) matches"
-    }
-
+    var captureTruncationWarning: String? { kit.captureTruncationWarning }
     /// `captureChecklistWarning`.
-    var captureChecklistWarning: String? {
-        guard capturedHiddenByChecklist > 0 else { return nil }
-        return capturedHiddenByChecklist == 1
-            ? "Checklist mode is hiding 1 reviewed document. It will not be in this corpus."
-            : "Checklist mode is hiding \(grouped(capturedHiddenByChecklist)) reviewed documents. They will not be in this corpus."
-    }
-
+    var captureChecklistWarning: String? { kit.captureChecklistWarning }
     /// `captureProvenanceDescription` for the two layered routes.
-    var captureProvenanceDescription: String {
-        var description: String
-        if case .wordsInMatches(let base) = route {
-            if let label = layerBaseLabel {
-                description = "Words found in a Meaning search’s closest matches to \(label) — \(grouped(loaded)) of \(grouped(base))"
-            } else {
-                description = "Words found in a Meaning search’s closest matches — \(grouped(loaded)) of \(grouped(base))"
-            }
-        } else if case .rankedByMeaning = route {
-            description = layerBaseLabel.map { "Search results for \($0), ranked by a question" }
-                ?? "Search results, ranked by a question"
-        } else {
-            description = "Search results"
-        }
-        if !narrowing.isEmpty { description = "\(description) (\(narrowing.joined(separator: "; ")))" }
-        if didHitFetchLimit, case .rankedByMeaning(let unranked, let wholeMatch?) = route {
-            if wholeMatch.closest == 0 {
-                description += highestScoringClause(of: wholeMatch.size)
-            } else if unranked > 0 {
-                description += " — the closest \(grouped(wholeMatch.closest)) of \(grouped(wholeMatch.size)) matches, and \(grouped(unranked)) not ranked"
-            } else {
-                description += " — the closest \(grouped(wholeMatch.closest)) of \(grouped(wholeMatch.size)) matches"
-            }
-        } else if didHitFetchLimit {
-            if let totalMatchCount {
-                description += highestScoringClause(of: totalMatchCount)
-            } else {
-                description += " — the highest-scoring \(grouped(loaded)) of a larger match"
-            }
-        }
-        if capturedHiddenByChecklist > 0 {
-            description += capturedHiddenByChecklist == 1
-                ? "; 1 reviewed document excluded" : "; \(grouped(capturedHiddenByChecklist)) reviewed documents excluded"
-        }
-        return description
-    }
+    var captureProvenanceDescription: String { kit.captureProvenanceDescription }
 }

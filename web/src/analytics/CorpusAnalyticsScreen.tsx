@@ -132,14 +132,14 @@ export function CorpusAnalyticsScreen() {
     if (!ask || !answer) return;
     setExportError(undefined);
     try {
-      const [{ renderFigure }, plate] = await Promise.all([import('./VegaChart'), corpusPlate(ask)]);
+      const [{ renderFigure }, plate] = await Promise.all([import('./VegaChart'), corpusPlate(ask, fitLine)]);
       const legend = answer.series.map((series, index) => ({
         title: series.title,
         label: `${series.title}  ${series.totalLabel}`,
         color: seriesColor(series.key, index),
       }));
       const spec = figureSpec(corpusSpec(answer, { fitLine, dark: false }), plate, legend);
-      saveFile(await renderFigure(spec, format), `${plate.fileName}.${format}`);
+      saveFile(await renderFigure(spec, format, plate), `${plate.fileName}.${format}`);
     } catch (error) {
       setExportError(error instanceof ApiError ? errorMessage(error) : words.renderError);
     }

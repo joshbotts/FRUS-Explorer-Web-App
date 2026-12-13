@@ -26,6 +26,7 @@ import Testing
     static let screen = "web:analytics/SemanticAnalyticsScreen.tsx"
     static let figure = "web:analytics/semanticMapFigure.ts"
     static let tools = "Sources/FRUSLightAPI/SemanticMapTools.swift"
+    static let reading = "Sources/FRUSLightAPI/SemanticMapReading.swift"
     static let renderer = "Semantic/Map/SemanticMapRenderer.swift"
 
     @Test func theLassoIsTheApps() throws {
@@ -294,11 +295,35 @@ import Testing
              """#,
              Self.tools, #"""
              labelledRegionCount: labels.count),
-             scopeDescription: mask.exportSentence)
+             scopeDescription: mask.exportSentence, plateScope: mask.plateScope, locale: SearchItem.locale)
              """#),
+            // Row Copy-5: a slice's two volumes, each by its short citation as the catalogue gives it (row 1.1's copy pass,
+            // answer 382); the kit writes the slice's plate and its method's lead sentence.
+            (Self.view, #"""
+             slice: model.slice.map {
+                 SemanticMapExport.sliceVolumeNames(
+                     negative: ($0.negativeLabel, appState.manifestStore.entry(forVolumeId: $0.negativeLabel)),
+                     positive: ($0.positiveLabel, appState.manifestStore.entry(forVolumeId: $0.positiveLabel)))
+             },
+             """#,
+             Self.tools, #"""
+             slice: slice.map {
+                 SemanticMapExport.sliceVolumeNames(negative: ($0.from, resources.volume($0.from)),
+                                                    positive: ($0.to, resources.volume($0.to)))
+             },
+             """#),
+            // What the plate calls the scope (row Copy-3): a set by its kind and name, or a scope of volumes by the bar's
+            // label and its volumes on the map. The web's map has no president's term until S34d.
+            (Self.view, #"""
+             if let kind = scopeRecord?.kind, let scopeLabel {
+                 return .set(kind, name: scopeLabel)
+             }
+             """#,
+             Self.reading, #"if let set, let label { return .set(set.kind, name: label) }"#),
+            (Self.view, #"return .volumes(name: scopeLabel, volumeCount: scope.volumeCount)"#,
+             Self.reading, #"return .volumes(name: label, volumeCount: mask.volumeCount)"#),
             // L81: a small scope's markers are drawn larger than the points, and the figure says so in sentences of its
-            // own, the kit's, over the rows the figure draws. The app's plate says it too (`plateSentence`), which goes
-            // with the plate the web leaves off until S37a.
+            // own, the kit's, over the rows the figure draws: in the method, and on the plate after the scope's sentence.
             (Self.view, #"""
              if let markers = SemanticMapMarkers.figureCaveat(markedDocumentCount: model.markedDocumentCount) {
                  provenance.extraCaveats.append(markers)
@@ -310,14 +335,25 @@ import Testing
              }
              """#),
             (Self.view, #"""
+             if let markers = SemanticMapMarkers.plateSentence(markedDocumentCount: model.markedDocumentCount) {
+                 provenance.plate?.scope.append(markers)
+             }
+             """#,
+             Self.tools, #"""
+             if let markers = SemanticMapMarkers.plateSentence(markedDocumentCount: marked) {
+                 provenance.plate?.scope.append(markers)
+             }
+             """#),
+            (Self.view, #"""
              renderer?.setMarkers(rows: SemanticMapMarkers.rows(scopeFlags: scope?.flags ?? []))
              markedDocumentCount = renderer?.uploadedMarkerCount ?? 0
              """#,
              Self.tools, #"let marked = SemanticMapMarkers.rows(scopeFlags: mask.mask?.flags ?? []).count"#),
-            // The figure's short plate, which the app's figure prints in place of the method block since
-            // FRUS-Explorer#2191, is left off: it sends the reader to the method in the image's metadata, which the web's
-            // figures write from S37a. Until then the band keeps the method block.
-            (Self.view, #"scopeDescription: scopeExportSentence, plateScope: plateScope)"#, Self.tools, #"provenance.plate = nil"#),
+            // The figure's short plate, which the app's figure prints in place of the method block since Copy-3, and which
+            // the web's prints since S37a (FRUS-Explorer#2191): it sends the reader to the method in the image's metadata,
+            // which each figure's file holds, as the app's `AnalyticsFigureMetadata` writes it (decision 633).
+            (Self.figureExport, #"kCGImagePropertyPNGDescription as String: method,"#,
+             "web:analytics/figureFile.ts", #"['Description', file.method],"#),
             // The plate, the points drawn again at the raster's size, its names over it in the app's white.
             (Self.view, #"pixelSize: CGSize(width: mapPoints.width * scale, height: mapPoints.height * scale),"#,
              Self.figure, #"canvas.width = figure.width * figureScale; canvas.height = figure.height * figureScale;"#),
@@ -431,12 +467,12 @@ import Testing
             "No nearest documents yet. The vectors for this volume may still be downloading — try again in a moment."))
         #expect(block.contains("none: 'No nearest documents were found among the volumes on this server.',"))
 
-        // The figure's title and a slice's sentence, which the server writes into the kit's statement.
+        // The figure's title, which the server writes into the kit's statement. A slice's sentence is the kit's since Copy-5
+        // (`SemanticMapExport.sliceCaveat`), which the server calls through the statement, so neither the view nor the
+        // server words it.
         #expect(NoteViewParityTests.writes(view, "semanticMap.export.figureTitle", "Semantic map"))
         #expect(tools.contains(#"static let figureTitle = "Semantic map""#))
-        let sliceWords = "This figure shows a SLICE (%1$@ → %2$@), not a map: the horizontal axis is the slice projection and the vertical axis is time. The map’s region labels are omitted because a slice offers a totally different illustration of the series’s semantic space."
-        #expect(NoteViewParityTests.writes(view, "semanticMap.export.caveat.slice %@ %@", sliceWords))
-        #expect(tools.contains("static let sliceDescription = \"\(sliceWords)\""))
+        #expect(!view.contains("semanticMap.export.caveat.slice") && !tools.contains("sliceDescription"))
 
         // The lasso's chip: the kit's label for the app's model, its tier computed, and the app's spoken words.
         #expect(NoteViewParityTests.writes(source, "provenance.source.model", "This app's model"))

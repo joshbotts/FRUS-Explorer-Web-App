@@ -327,10 +327,10 @@ import Testing
             }
         }
         #expect(kit.map(MeaningSearchWords.server).prefix(5) == [
-            "12 possible matches in 3 volumes could not be scored. This server does not hold their match files.",
+            "The server couldn’t rank 12 possible matches in 3 volumes. It doesn’t hold their match files.",
             "Match files for 3 volumes are required. This server does not hold them.",
-            "5 documents in 2 volumes could not be ranked: their match files are not on this server.",
-            "3 close matches are not listed: this server's index does not hold those documents.",
+            "The server couldn’t rank 5 documents in 2 volumes: their match files aren’t on this server.",
+            "Of the close matches, 3 aren’t listed: this server’s index doesn’t hold those documents.",
             "The set you are searching within holds no documents on this server, so there is nothing to rank.",
         ])
         #expect(MeaningSearchWords.beyondHeader(2) == "In volumes this server does not serve (2)")
@@ -348,7 +348,6 @@ import Testing
         let sources = NoteViewParityTests.Sources()
         let models = try sources.app("Search/SearchModels.swift")
         let sheet = try sources.app("App/SearchSheet.swift")
-        let scope = try sources.app("Search/ResultSetScope.swift")
         let views = try sources.app("Search/SemanticMeaningModeViews.swift")
         let shared = try sources.app("Search/SemanticSearchSharedViews.swift")
         let copy = try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts")
@@ -361,10 +360,8 @@ import Testing
         #expect(block.contains("placeholder: 'A question in your own words…'"))
         let tip = "These tips are for Keywords search. A Meaning search reads your words as a whole, so quotation marks, AND, OR, NOT, a minus sign, parentheses, *, NEAR and = have no special effect."
         #expect(NoteViewParityTests.writes(models, "search.tips.note.meaningMode", tip) && block.contains("tip: '\(tip)'"))
-        #expect(NoteViewParityTests.writes(scope, "search.count.closest.one", "1 closest match"))
-        #expect(NoteViewParityTests.writes(scope, "search.count.closest %@", "%@ closest matches"))
-        #expect(block.contains("closest: (count: number) => (count === 1 ? '1 closest match' : `${count.toLocaleString('en-US')} closest matches`)"))
-        #expect(NoteViewParityTests.writes(scope, "search.count.none", "No results") && block.contains("noResults: 'No results'"))
+        // The header's count is the kit's (`ResultSetScope.headerDescription`, FRUS-Explorer#2202), which the server sends.
+        #expect(!block.contains("closest:") && !block.contains("noResults:"))
         #expect(NoteViewParityTests.writes(views, "search.semantic.empty.title", "No semantic matches yet"))
         #expect(block.contains("emptyTitle: 'No semantic matches yet'"))
         #expect(shared.contains(#"localized: "search.semantic.row.undownloaded %@ %@", defaultValue: "Document %1$@ in %2$@")"#))
@@ -379,29 +376,28 @@ import Testing
         }
     }
 
-    /// What a capture says of a search by meaning's list, as `ResultSetScope` says it for the Meaning route and the
-    /// server's `CorpusCapture` mirrors it: its provenance, the kit's sentence, by which a corpus is read back as a Meaning
-    /// search's; its warning, which is never none; and a capture that is never the whole answer, with no total.
+    /// What a capture says of a search by meaning's list, as the kit's `ResultSetScope` says it for the Meaning route
+    /// (in the kit since FRUS-Explorer#2202, Copy-6m), which the server's `CorpusCapture` builds: its provenance, by which
+    /// a corpus is read back as a Meaning search's; its warning, which is never none; and a capture that is never the
+    /// whole answer, with no total.
     @Test func aMeaningCapturesAccountIsTheMirror() throws {
-        NoteViewParityTests.expect(try SearchSetParityTests.app("Search/ResultSetScope.swift"), holds: [
-            #"description = loaded == 1 ? String(localized: "corpus.save.source.meaning.one", defaultValue: "Meaning search — the closest match") : String(format: Self.meaningProvenance, grouped(loaded))"#,
-            #"? String(localized: "corpus.save.meaning.one", defaultValue: "This document is the closest match a Meaning search found, not every document on your subject. Counts taken inside this corpus are counts inside that set.")"#,
-            #": String(localized: "corpus.save.meaning", defaultValue: "These documents are the closest matches a Meaning search found, not every document on your subject. Counts taken inside this corpus are counts inside that set.")"#,
-            "var isCapturePartial: Bool { isMeaningSearch || isPartialEvidence }",
-            "case .meaning, .wordsInMatches: return false",
+        NoteViewParityTests.expect(try SearchSetParityTests.kit("FRUSCoreKit/Search/ResultSetScope.swift"), holds: [
+            #"? String(localized: "corpus.save.meaning.one", defaultValue: "This document is the closest match a Meaning search found, not every document on your subject. Counts you take inside this corpus cover only this document.")"#,
+            #": String(localized: "corpus.save.meaning", defaultValue: "These documents are the closest matches a Meaning search found, not every document on your subject. Counts you take inside this corpus cover only these documents.")"#,
             "WorkingCorpusProvenance.meaningSearch",
         ], file: "ResultSetScope.swift")
         NoteViewParityTests.expect(try SearchSetParityTests.server("Sources/FRUSLightAPI/WorkingCorpora.swift"), holds: [
-            #"description = loaded == 1 ? "Meaning search — the closest match" : String(format: WorkingCorpusProvenance.meaningSearch, Self.grouped(loaded))"#,
-            #"? "This document is the closest match a Meaning search found, not every document on your subject. Counts taken inside this corpus are counts inside that set.""#,
-            #": "These documents are the closest matches a Meaning search found, not every document on your subject. Counts taken inside this corpus are counts inside that set.""#,
-            // A layer's rows say what they record by the app's layered routes (PLAN's S27e), `SearchWithinParityTests`'.
-            "var isCapturePartial: Bool { layer?.isCapturePartial ?? (isMeaning || didHitFetchLimit || insideTruncatedCorpus) }",
-            "var totalMatchCount: Int? { layer.map(\\.totalMatchCount) ?? (isMeaning ? nil : total) }",
+            "totalMatchCount: isMeaning ? nil : total,",
+            "route: isMeaning ? .meaning : .keywords,",
         ], file: "WorkingCorpora.swift")
+        let empty = CorpusCapture(meaning: [], reviewed: [], sourceQuery: "q", narrowing: [])
+        let kit = ResultSetScope(loaded: 0, shown: 0, fetchLimit: CorpusCapture.fetchLimit, totalMatchCount: nil,
+                                 documentsOnPage: 0, pageCount: 1, route: .meaning, locale: SearchItem.locale)
+        #expect(empty.provenance == kit.captureProvenanceDescription && empty.truncationWarning == kit.captureTruncationWarning)
+        #expect(empty.truncationWarning != nil)
         // The kit reads the sentence back as a Meaning search's, and says its line so.
         let capture = CorpusCapture(meaning: [], reviewed: [], sourceQuery: "q", narrowing: [])
         #expect(WorkingCorpusProvenance.isMeaningCapture(capture.provenance))
-        #expect(!capture.didHitFetchLimit && capture.isCapturePartial && capture.totalMatchCount == nil)
+        #expect(!capture.scope.didHitFetchLimit && capture.isCapturePartial && capture.totalMatchCount == nil)
     }
 }

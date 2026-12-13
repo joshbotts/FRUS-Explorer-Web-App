@@ -45,6 +45,7 @@ import Testing
             let added = try await CollectionTests.edit(owner, "\(path)/documents",
                                                        try CollectionTests.documents(["d1"], volume: "frus1894Nicaragua"))
             #expect(added.collection.volumesNotHeld == ["frus1894Nicaragua"], "the folder holds frus1961-63v06 alone")
+            #expect(added.collection.volumesNotHeldLine == "1 volume not on this server", "the kit's bar, in the server's words")
 
             let preview = try await owner.get("\(path)/preview?timeZone=America/New_York")
             #expect(preview.status == .ok && preview.headers[.contentType] == "text/html; charset=utf-8")

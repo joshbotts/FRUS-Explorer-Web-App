@@ -46,6 +46,9 @@ public struct MeaningSearchResult: Codable, Equatable, Sendable, ResponseEncodab
     public var items: [SearchItem]
     /// With `reviewed`: how many of the run's rows the pages leave out as reviewed, as for a keyword search.
     public var hidden: Int?
+    /// What the results header says of the rows: the kit's (`ResultSetScope.headerDescription` for the Meaning route, since
+    /// FRUS-Explorer#2202), the closest matches Checklist Mode leaves, or "No results".
+    public var header: String
     public var coverage: Coverage
     public var meaning: MeaningRunSummary
 }
@@ -222,15 +225,21 @@ final class ShardAsks: Sendable {
 /// asks: the remedies that name Settings' downloads are replaced by what is so. `MeaningSearchParityTests` holds each
 /// replacement to a sentence the kit says, so that a pin move that rewords one fails until the web follows it.
 enum MeaningSearchWords {
-    /// Each phrase of a device and the server's, in the order they are replaced: the remedies first, then the places.
+    /// Each phrase of a device and the server's, in the order they are replaced: the remedies first, then the places, and
+    /// what the kit says the app did, which a server does. The kit's sentences are contracted where they are on screen since
+    /// FRUS-Explorer#2205, and so are the server's that join them.
     static let replacements: [(device: String, server: String)] = [
-        (" Try Download Vectors for Every Volume in Settings to enable scoring.", " This server does not hold their match files."),
+        (" Download Vectors for Every Volume in Settings fetches their match files.", " It doesn’t hold their match files."),
         (" Use Download Vectors for Every Volume in Settings to get the data needed to run this search.", " This server does not hold them."),
+        (" Download Missing Vectors in Settings fetches the files for volumes you’ve downloaded.", ""),
         (" Download Missing Vectors in Settings fetches the files for volumes you have downloaded.", ""),
-        ("this device's index", "this server's index"),
+        ("The app couldn’t rank", "The server couldn’t rank"),
+        ("this device’s index", "this server’s index"),
         ("on this device", "on this server"),
+        ("volumes you haven’t downloaded", "volumes this server does not serve"),
+        // A held list's row, of a Meaning list with hits beyond the library (PLAN's S27e), which the copy pass left
+        // uncontracted (`SearchLayering`'s, FRUS-Explorer#2205).
         ("volumes you have not downloaded", "volumes this server does not serve"),
-        // A held list's row, of a Meaning list with one hit beyond the library (PLAN's S27e).
         ("a volume you have not downloaded", "a volume this server does not serve"),
         ("the app has no match data", "the server has no match data"),
     ]
@@ -407,6 +416,8 @@ enum MeaningSearchRoutes {
             sortChoices: SearchSortOrder.allCases.map { Choice(value: $0.rawValue, title: $0.label) },
             items: shown.dropFirst(asked.offset).prefix(asked.limit).map(SearchItem.init),
             hidden: asked.reviewed.isEmpty ? nil : rows.count - shown.count,
+            header: ResultSetScope(loaded: rows.count, shown: shown.count, fetchLimit: SemanticSearchBackend.hitLimit, totalMatchCount: nil,
+                                   documentsOnPage: shown.count, pageCount: 1, route: .meaning, locale: SearchItem.locale).headerDescription,
             coverage: Coverage(index: served.corpus, resources: resources),
             meaning: summary(run))
     }

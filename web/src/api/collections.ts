@@ -22,6 +22,8 @@ export interface CollectionListItem {
   listName: string;
   /** Its document entries. */
   documentCount: number;
+  /** What a row says of them, "1 document" or "1,234 documents", in the kit's words. */
+  countLine: string;
   /** Linked to a saved search: its row says Smart collection where another counts its documents. */
   isSmart: boolean;
   projectIds: string[];
@@ -198,6 +200,8 @@ export interface CollectionDetail {
   documentCount: number;
   /** The volumes of its documents the server's folder lacks, which the preview shows as citations (S18e). */
   volumesNotHeld: string[];
+  /** The preview's bar over them, the kit's sentence in the server's words; absent for none. */
+  volumesNotHeldLine?: string;
   entries: CollectionEntry[];
   createdAt?: string;
   lastModified?: string;

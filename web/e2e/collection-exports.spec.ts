@@ -88,13 +88,13 @@ test('previews a collection beside its contents, the first 20 documents until Re
   await expect(frame.locator('header h1')).toHaveText('Twenty-two letters');
   await expect(frame.locator('section[id^="doc-"]')).toHaveCount(20);
   await expect(frame.locator('#doc-frus1961-63v06-d1')).toContainText('Allow me to congratulate you');
-  await expect(page.getByText('Showing first 20 of 22 documents')).toBeVisible();
+  await expect(page.getByText('Showing the first 20 of 22 documents')).toBeVisible();
   await expect(page.getByText('Preview of the HTML export — PDF and Word pagination will differ')).toBeVisible();
   await axeCheck(page);
 
   await page.getByRole('button', { name: 'Render All' }).click();
   await expect(frame.locator('section[id^="doc-"]')).toHaveCount(22);
-  await expect(page.getByText('Showing first 20 of 22 documents')).toBeHidden();
+  await expect(page.getByText('Showing the first 20 of 22 documents')).toBeHidden();
   // Its bar gone, focus is on the preview, which says what it shows.
   await expect(page.getByRole('region', { name: 'Preview' })).toBeFocused();
   await expect(page.getByText('Showing all 22 documents')).toBeAttached();
@@ -113,7 +113,7 @@ test('previews a collection beside its contents, the first 20 documents until Re
   // A volume the server's folder lacks: its document as the citation card, and the bar names it.
   const away = await made(page, 'A volume away', [{ volumeId: 'frus1961-63v05', documentId: 'd1' }]);
   await page.goto(`collections/${away}`);
-  await expect(page.getByText('1 volume not downloaded')).toBeVisible();
+  await expect(page.getByText('1 volume not on this server')).toBeVisible();
   await expect(page.frameLocator('iframe.preview-frame').locator('.citation-card-note')).toHaveText('Volume not downloaded — citation only');
   await axeCheck(page);
 });

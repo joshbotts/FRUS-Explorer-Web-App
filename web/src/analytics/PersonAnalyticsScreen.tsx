@@ -212,7 +212,7 @@ function useExport(ask: PersonAsk) {
     setFailure(undefined);
     try {
       const [{ renderFigure }, plate] = await Promise.all([import('./VegaChart'), personPlate(ask, chart)]);
-      saveFile(await renderFigure(figureSpec(spec, plate, legend), format), `${plate.fileName}.${format}`);
+      saveFile(await renderFigure(figureSpec(spec, plate, legend), format, plate), `${plate.fileName}.${format}`);
     } catch (error) {
       setFailure(error instanceof ApiError ? errorMessage(error) : corpus.renderError);
     }

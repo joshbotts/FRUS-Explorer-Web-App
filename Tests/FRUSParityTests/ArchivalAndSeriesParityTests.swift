@@ -864,42 +864,42 @@ import Testing
                    statement: dated(SeriesAnalyticsExport.production(
                        figureTitle: "Publication lag over time", axisLabel: "By print year, lag in years",
                        scopeLabel: "1969-76", yearRange: 1945...2026,
-                       catalog: host.catalog, locale: SearchItem.locale, timeZone: timeZone)),
+                       catalog: host.catalog, figure: .lag, locale: SearchItem.locale, timeZone: timeZone)),
                    table: ChartInspectorAdapters.lagTable(production(Set(host.catalogue.filter { $0.subseries == "1969-76" }.map(\.volumeId)))
                        .lagPoints(in: effectiveDomain(userStart: 1945, userEnd: 2026, kind: .production))), figure: true),
             Export(path: "about", query: "dashboard=production&chart=cumulative",
                    statement: dated(SeriesAnalyticsExport.production(
                        figureTitle: "Cumulative volumes published", axisLabel: "By print year, running total",
                        scopeLabel: nil, yearRange: 1861...2026,
-                       catalog: host.catalog, locale: SearchItem.locale, timeZone: timeZone)),
+                       catalog: host.catalog, figure: .cumulative, locale: SearchItem.locale, timeZone: timeZone)),
                    table: ChartInspectorAdapters.cumulativeTable(production(nil)
                        .cumulativeByPrintYear(in: effectiveDomain(userStart: 1861, userEnd: 2026, kind: .production))), figure: true),
             Export(path: "about", query: "dashboard=production&chart=perYear&volumes=frus1961-63v06&volumes=frus1894Nicaragua",
                    statement: dated(SeriesAnalyticsExport.production(
                        figureTitle: "Volumes published per year", axisLabel: "By print year",
                        scopeLabel: "Selected volumes", yearRange: 1861...2026,
-                       catalog: host.catalog, locale: SearchItem.locale, timeZone: timeZone)),
+                       catalog: host.catalog, figure: .perYear, locale: SearchItem.locale, timeZone: timeZone)),
                    table: ChartInspectorAdapters.perYearTable(production(["frus1961-63v06", "frus1894Nicaragua"])
                        .volumesPerPrintYearByEra(in: effectiveDomain(userStart: 1861, userEnd: 2026, kind: .production))), figure: true),
             Export(path: "about", query: "dashboard=geography&chart=trend&from=1900&to=1960",
                    statement: dated(SeriesAnalyticsExport.geography(
                        figureTitle: "Regional emphasis over time", axisLabel: "By coverage decade, share of volumes",
                        scopeLabel: nil, yearRange: 1900...1960,
-                       catalog: host.catalog, locale: SearchItem.locale, timeZone: timeZone)),
+                       catalog: host.catalog, figure: .regionTrend, locale: SearchItem.locale, timeZone: timeZone)),
                    table: ChartInspectorAdapters.regionTrendTable(
                        geography.regionShareByDecade(in: effectiveDomain(userStart: 1900, userEnd: 1960, kind: .coverage))), figure: true),
             Export(path: "about", query: "dashboard=geography&chart=countries",
                    statement: dated(SeriesAnalyticsExport.geography(
                        figureTitle: "Most-covered countries", axisLabel: "By country, volumes tagged",
                        scopeLabel: nil, yearRange: nil,
-                       catalog: host.catalog, locale: SearchItem.locale, timeZone: timeZone)),
+                       catalog: host.catalog, figure: .topCountries, locale: SearchItem.locale, timeZone: timeZone)),
                    table: ChartInspectorAdapters.topCountriesTable(geography.topCountries, displayName: host.tagName), figure: true),
             Export(path: "about", query: "dashboard=sourcing&chart=mix&from=1900&to=1990&hidden=lotFile",
                    statement: dated(SeriesAnalyticsExport.provenance(
                        figureTitle: "Archival provenance over time", axisLabel: "By coverage decade, share of source notes",
                        scopeLabel: nil, yearRange: 1900...1990,
                        counted: provenance.seriesCount, noteCount: provenance.totalSourceNotes,
-                       hiddenCategories: [SourceProvenanceCategory.lotFile.displayName], locale: SearchItem.locale)),
+                       hiddenCategories: [SourceProvenanceCategory.lotFile.displayName], figure: .provenanceTrend, locale: SearchItem.locale)),
                    table: ChartInspectorAdapters.provenanceMixTable(
                        provenance.shareByDecade(in: effectiveDomain(userStart: 1900, userEnd: 1990, kind: .coverage), excluding: [.lotFile])),
                    figure: true),
@@ -908,7 +908,7 @@ import Testing
                        figureTitle: "Overall provenance composition", axisLabel: "By provenance, across the whole span",
                        scopeLabel: nil, yearRange: nil,
                        counted: provenance.seriesCount, noteCount: provenance.totalSourceNotes,
-                       hiddenCategories: [], locale: SearchItem.locale)),
+                       hiddenCategories: [], figure: .composition, locale: SearchItem.locale)),
                    table: ChartInspectorAdapters.compositionTable(provenance.overallComposition(excluding: [])), figure: true),
             // Three categories hidden, which the caveat lists with the serial comma of the US English the server writes
             // in, on Linux too, by the kit's `locale:` (FRUS-Explorer#1973).
@@ -918,20 +918,20 @@ import Testing
                        scopeLabel: nil, yearRange: nil,
                        counted: provenance.seriesCount, noteCount: provenance.totalSourceNotes,
                        hiddenCategories: [SourceProvenanceCategory.lotFile, .presidentialLibrary, .intelligence].map(\.displayName),
-                       locale: SearchItem.locale)),
+                       figure: .composition, locale: SearchItem.locale)),
                    table: ChartInspectorAdapters.compositionTable(
                        provenance.overallComposition(excluding: [.lotFile, .presidentialLibrary, .intelligence])), figure: true),
             Export(path: "about", query: "dashboard=administrations&chart=documents&editorialNotes=true",
                    statement: dated(SeriesAnalyticsExport.administration(
                        figureTitle: "Documents per administration", axisLabel: "By administration, documents",
                        scopeLabel: nil, yearRange: 1861...2026, counted: administrations.seriesCount,
-                       includesEditorialNotes: true, locale: SearchItem.locale)),
+                       includesEditorialNotes: true, figure: .adminDocuments, locale: SearchItem.locale)),
                    table: ChartInspectorAdapters.administrationDocumentsTable(visible), figure: true),
             Export(path: "about", query: "dashboard=administrations&chart=perYear&editorialNotes=true",
                    statement: dated(SeriesAnalyticsExport.administration(
                        figureTitle: "Volumes per administration-year", axisLabel: "By administration, volumes per term-year",
                        scopeLabel: nil, yearRange: 1861...2026, counted: administrations.seriesCount,
-                       includesEditorialNotes: true, locale: SearchItem.locale)),
+                       includesEditorialNotes: true, figure: .adminPerYear, locale: SearchItem.locale)),
                    table: ChartInspectorAdapters.administrationVolumesPerYearTable(visible.filter { $0.termYears > 0 }), figure: true),
         ]
         let read = try await ServedFixture.run { client, _ in

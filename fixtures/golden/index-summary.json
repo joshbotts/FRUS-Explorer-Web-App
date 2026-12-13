@@ -762,11 +762,11 @@
     },
     "sqliteVersion" : "3.45.1",
     "timings" : {
-      "cross_references" : 0.001,
+      "cross_references" : 0.002,
       "cross_references.sequence" : 0.001,
       "division_start_pages" : 0,
       "division_start_pages.sequence" : 0,
-      "document_cache" : 0.004,
+      "document_cache" : 0.005,
       "document_cache.sequence" : 0.001,
       "document_dates" : 0.001,
       "document_dates.sequence" : 0.001,
@@ -774,7 +774,7 @@
       "document_revisions.sequence" : 0.001,
       "document_sources" : 0.001,
       "document_sources.sequence" : 0,
-      "document_subject_refs" : 0.002,
+      "document_subject_refs" : 0.003,
       "document_subject_volumes" : 0,
       "document_subjects" : 0.002,
       "external_citations" : 0,
@@ -782,17 +782,17 @@
       "frus_documents.averages" : 0,
       "frus_documents.config" : 0,
       "frus_documents.docsize" : 0.001,
-      "frus_documents.vocab_col" : 0.021,
-      "frus_documents.vocab_instance" : 1.067,
+      "frus_documents.vocab_col" : 0.022,
+      "frus_documents.vocab_instance" : 1.195,
       "frus_documents.vocab_row" : 0.029,
-      "integrity" : 0.027,
+      "integrity" : 0.038,
       "page_break_holders" : 0,
       "page_break_holders.sequence" : 0,
-      "page_ranges" : 0.003,
+      "page_ranges" : 0.004,
       "page_ranges.sequence" : 0.003,
       "person_cluster_candidate" : 0,
       "person_list_sources" : 0,
-      "person_mentions" : 0.001,
+      "person_mentions" : 0.002,
       "person_rollup" : 0.001,
       "person_rollup.ids" : 0,
       "person_rollup_member" : 0,
@@ -804,8 +804,8 @@
       "term_mentions.sequence" : 0.001,
       "terms" : 0,
       "terms.sequence" : 0,
-      "total" : 1.207,
-      "user_content.averages" : 0.004,
+      "total" : 1.349,
+      "user_content.averages" : 0.003,
       "user_content.config" : 0,
       "user_content.docsize" : 0.001,
       "user_content.vocab_col" : 0,
@@ -824,7 +824,7 @@
     ]
   },
   "provenance" : {
-    "appBuild" : 1864,
+    "appBuild" : 1865,
     "indexVersion" : 78,
     "inputs" : {
       "fixtures/tei/SHA256SUMS" : "41609437167f6e54228471ac8f6638d3fe3db6d55045dbcd242b006c7301ae87",
@@ -849,8 +849,8 @@
       "sqlite" : "3.45.1",
       "timeZone" : "Etc/UTC"
     },
-    "sourceDigest" : "9d2d5a97d4f10c190336f4b3324a414271ab462123169fe812f06436aedf0b84",
+    "sourceDigest" : "7921da263b5943b7c0c817b0e783eb0527ffb70f8f7b3ab243023e72f52e7ccb",
     "tool" : "frus-parity summarize",
-    "upstreamCommit" : "8795fd3cb9149e18e919db52cc4ebc7961b229ea"
+    "upstreamCommit" : "a07411b731b946a6c20db096873da33a29539b84"
   }
 }

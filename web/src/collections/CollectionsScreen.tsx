@@ -34,7 +34,7 @@ import { hiddenCollectionCount, managerDefaultShowAllCollections, visibleCollect
 
 /** A row's caption, as `CollectionRow` gives it: Smart collection or its documents, then its day. */
 export function collectionCaption(collection: CollectionListItem): string {
-  const holds = collection.isSmart ? copy.collections.smartLabel : copy.collections.documentCount(collection.documentCount);
+  const holds = collection.isSmart ? copy.collections.smartLabel : collection.countLine;
   const day = shortDate(collection.lastModified);
   return day ? `${holds} · ${day}` : holds;
 }

@@ -566,28 +566,25 @@ export function CollocatesReading({
 /** The neighbours in the order chosen, which the server gives as positions, so a change of order asks nothing. */
 const CollocatesList = memo(function CollocatesList({ collocates, order }: { collocates: SearchCollocates; order: CollocationOrder }) {
   const positions = collocates.orders[order] ?? collocates.items.map((_, index) => index);
-  const cutoff = collocates.referenceCutoffCount ?? 1;
   return (
     <ol className="collocates-list" aria-label={copy.collocates.list}>
       {positions.map((position, rank) => {
         const neighbour = collocates.items[position];
-        return neighbour ? <CollocatesRow key={neighbour.term} neighbour={neighbour} rank={rank + 1} order={order} cutoff={cutoff} /> : null;
+        return neighbour ? <CollocatesRow key={neighbour.term} neighbour={neighbour} rank={rank + 1} order={order} /> : null;
       })}
     </ol>
   );
 });
 
 /**
- * One neighbour, as the Mac's row draws it: its rank, the word, its multiple and two counts, unpriced said plainly, and
- * the number the list is ordered on. The word opens its search; the row's numbers are its description, read with it.
+ * One neighbour, as the Mac's row draws it: its rank, the word, its multiple and two counts, unpriced said plainly, the
+ * kit's sentence from the server, and the number the list is ordered on. The word opens its search; the row's numbers
+ * are its description, read with it.
  */
-function CollocatesRow({ neighbour, rank, order, cutoff }: { neighbour: CollocatesNeighbour; rank: number; order: CollocationOrder; cutoff: number }) {
+function CollocatesRow({ neighbour, rank, order }: { neighbour: CollocatesNeighbour; rank: number; order: CollocationOrder }) {
   const captionId = useId();
   const multiple = copy.collocates.multiple(neighbour.fold);
-  const caption =
-    neighbour.unpriced && cutoff > 1
-      ? copy.collocates.rowUnpriced(multiple, neighbour.nearby, cutoff)
-      : copy.collocates.row(multiple, neighbour.nearby, neighbour.corpusWide);
+  const caption = neighbour.counts;
   return (
     <li>
       <span className="collocates-rank" aria-hidden="true">

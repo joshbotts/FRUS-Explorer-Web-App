@@ -624,25 +624,30 @@ struct SeriesProductionView {
 
     /// The statement's corpus line names the catalogue and the live listing as the library last read it (row L118,
     /// `seriesCatalog`), the day of the read in the reader's time zone.
-    func statement(_ title: String, _ axisLabel: String, timeZone: TimeZone) -> AnalyticsProvenance {
+    /// Each chart's statement names its figure, whose short plate the figure prints and the CSV leaves out (row Copy-5),
+    /// as the dashboard's chart cards pass it.
+    func statement(_ title: String, _ axisLabel: String, figure: SeriesAnalyticsExport.Figure,
+                   timeZone: TimeZone) -> AnalyticsProvenance {
         SeriesAnalyticsExport.production(
             figureTitle: title, axisLabel: axisLabel,
             scopeLabel: ask.scope.label, yearRange: ask.start...ask.end,
-            catalog: resources.seriesCatalog, locale: SearchItem.locale, timeZone: timeZone)
+            catalog: resources.seriesCatalog, figure: figure, locale: SearchItem.locale, timeZone: timeZone)
     }
 
     func export(_ chart: String, timeZone: TimeZone) -> (ChartInspectorData, AnalyticsProvenance)? {
         switch chart {
         case "lag":
             (ChartInspectorAdapters.lagTable(data.lagPoints(in: domain)),
-             statement(Self.lagTitle, appWords("series.export.axis.lag", "By print year, lag in years"), timeZone: timeZone))
+             statement(Self.lagTitle, appWords("series.export.axis.lag", "By print year, lag in years"), figure: .lag,
+                       timeZone: timeZone))
         case "perYear":
             (ChartInspectorAdapters.perYearTable(data.volumesPerPrintYearByEra(in: domain)),
-             statement(Self.perYearTitle, appWords("series.export.axis.perYear", "By print year"), timeZone: timeZone))
+             statement(Self.perYearTitle, appWords("series.export.axis.perYear", "By print year"), figure: .perYear,
+                       timeZone: timeZone))
         case "cumulative":
             (ChartInspectorAdapters.cumulativeTable(data.cumulativeByPrintYear(in: domain)),
              statement(Self.cumulativeTitle, appWords("series.export.axis.cumulative", "By print year, running total"),
-                       timeZone: timeZone))
+                       figure: .cumulative, timeZone: timeZone))
         default: nil
         }
     }
@@ -724,11 +729,12 @@ struct SeriesGeographyView {
     static let countriesTitle = appWords("series.geography.countries.title", "Most-covered countries")
 
     /// The statement's corpus line, as production's (row L118, `seriesCatalog`).
-    func statement(_ title: String, _ axisLabel: String, years: Bool, timeZone: TimeZone) -> AnalyticsProvenance {
+    func statement(_ title: String, _ axisLabel: String, years: Bool, figure: SeriesAnalyticsExport.Figure,
+                   timeZone: TimeZone) -> AnalyticsProvenance {
         SeriesAnalyticsExport.geography(
             figureTitle: title, axisLabel: axisLabel,
             scopeLabel: ask.scope.label, yearRange: years ? ask.start...ask.end : nil,
-            catalog: resources.seriesCatalog, locale: SearchItem.locale, timeZone: timeZone)
+            catalog: resources.seriesCatalog, figure: figure, locale: SearchItem.locale, timeZone: timeZone)
     }
 
     func export(_ chart: String, timeZone: TimeZone) -> (ChartInspectorData, AnalyticsProvenance)? {
@@ -736,15 +742,15 @@ struct SeriesGeographyView {
         case "trend":
             (ChartInspectorAdapters.regionTrendTable(data.regionShareByDecade(in: domain)),
              statement(Self.trendTitle, appWords("series.export.axis.regionTrend", "By coverage decade, share of volumes"), years: true,
-                       timeZone: timeZone))
+                       figure: .regionTrend, timeZone: timeZone))
         case "totals":
             (ChartInspectorAdapters.regionTotalsTable(data.regionTotals),
              statement(Self.totalsTitle, appWords("series.export.axis.regionTotals", "By region, across the whole span"), years: false,
-                       timeZone: timeZone))
+                       figure: .regionTotals, timeZone: timeZone))
         case "countries":
             (ChartInspectorAdapters.topCountriesTable(data.topCountries, displayName: { displayName(forSlug: $0) }),
              statement(Self.countriesTitle, appWords("series.export.axis.topCountries", "By country, volumes tagged"), years: false,
-                       timeZone: timeZone))
+                       figure: .topCountries, timeZone: timeZone))
         default: nil
         }
     }
@@ -814,8 +820,8 @@ struct SourceProvenanceView {
     static let compositionTitle = appWords("series.provenance.composition.title", "Overall provenance composition")
     static let densityTitle = appWords("series.provenance.density.title", "The documentary base by decade")
 
-    func provenanceStatement(figureTitle: String, axisLabel: String,
-                             yearRange: ClosedRange<Int>?) -> AnalyticsProvenance {
+    func provenanceStatement(figureTitle: String, axisLabel: String, yearRange: ClosedRange<Int>?,
+                             figure: SeriesAnalyticsExport.Figure) -> AnalyticsProvenance {
         SeriesAnalyticsExport.provenance(
             figureTitle: figureTitle,
             axisLabel: axisLabel,
@@ -823,7 +829,7 @@ struct SourceProvenanceView {
             yearRange: yearRange,
             counted: data.seriesCount,
             noteCount: data.totalSourceNotes,
-            hiddenCategories: hiddenCategories.map(\.displayName),
+            hiddenCategories: hiddenCategories.map(\.displayName), figure: figure,
             locale: SearchItem.locale)
     }
 
@@ -834,17 +840,17 @@ struct SourceProvenanceView {
             return (ChartInspectorAdapters.provenanceMixTable(data.shareByDecade(in: domain, excluding: hiddenCategories)),
                     provenanceStatement(figureTitle: Self.mixTitle,
                                         axisLabel: appWords("series.export.axis.provenanceMix", "By coverage decade, share of source notes"),
-                                        yearRange: domain.lowerBound...domain.upperBound))
+                                        yearRange: domain.lowerBound...domain.upperBound, figure: .provenanceTrend))
         case "composition":
             return (ChartInspectorAdapters.compositionTable(data.overallComposition(excluding: hiddenCategories)),
                     provenanceStatement(figureTitle: Self.compositionTitle,
                                         axisLabel: appWords("series.export.axis.composition", "By provenance, across the whole span"),
-                                        yearRange: nil))
+                                        yearRange: nil, figure: .composition))
         case "density":
             return (ChartInspectorAdapters.densityTable(data.notesByDecade(in: domain)),
                     provenanceStatement(figureTitle: Self.densityTitle,
                                         axisLabel: appWords("series.export.axis.density", "By coverage decade, source notes"),
-                                        yearRange: domain.lowerBound...domain.upperBound))
+                                        yearRange: domain.lowerBound...domain.upperBound, figure: .density))
         default:
             return nil
         }
@@ -1100,22 +1106,24 @@ struct AdministrationProfilesView {
     static let documentsTitle = appWords("series.admin.docs.title", "Documents per administration")
     static let perYearTitle = appWords("series.admin.perYear.title", "Volumes per administration-year")
 
-    func statement(_ title: String, _ axisLabel: String) -> AnalyticsProvenance {
+    func statement(_ title: String, _ axisLabel: String, figure: SeriesAnalyticsExport.Figure) -> AnalyticsProvenance {
         SeriesAnalyticsExport.administration(
             figureTitle: title, axisLabel: axisLabel,
             scopeLabel: ask.scope.label, yearRange: yearStart...yearEnd,
             counted: data.seriesCount,
-            includesEditorialNotes: includeEditorialNotes, locale: SearchItem.locale)
+            includesEditorialNotes: includeEditorialNotes, figure: figure, locale: SearchItem.locale)
     }
 
     func export(_ chart: String) -> (ChartInspectorData, AnalyticsProvenance)? {
         switch chart {
         case "documents":
             (ChartInspectorAdapters.administrationDocumentsTable(visibleProfiles),
-             statement(Self.documentsTitle, appWords("series.export.axis.adminDocuments", "By administration, documents")))
+             statement(Self.documentsTitle, appWords("series.export.axis.adminDocuments", "By administration, documents"),
+                       figure: .adminDocuments))
         case "perYear":
             (ChartInspectorAdapters.administrationVolumesPerYearTable(visibleProfiles.filter { $0.termYears > 0 }),
-             statement(Self.perYearTitle, appWords("series.export.axis.adminPerYear", "By administration, volumes per term-year")))
+             statement(Self.perYearTitle, appWords("series.export.axis.adminPerYear", "By administration, volumes per term-year"),
+                       figure: .adminPerYear))
         default: nil
         }
     }

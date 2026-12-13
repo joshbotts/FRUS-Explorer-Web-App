@@ -119,7 +119,7 @@ test('sizes a fixture volume’s cloud by Distinctive by keyboard', async ({ pag
   try {
     const ranking = await sizeByDistinctive(page, 'vol:frus1961-63v06');
     // A volume's thousand words are a pool the limit cut, as the caveat says.
-    expect(ranking.caveat).toMatch(/^Ranked among this scope’s 1000 most frequent words\. Words occurring fewer than \d+ times corpus-wide are unpriced/);
+    expect(ranking.caveat).toMatch(/^Ranked among this scope’s 1000 most frequent words\. Unpriced: a word used fewer than [\d,]+ times in the whole series has no series-wide count/);
   } finally {
     await reset(page);
   }

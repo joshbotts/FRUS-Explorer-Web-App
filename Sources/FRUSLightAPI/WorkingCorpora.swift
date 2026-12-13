@@ -236,58 +236,34 @@ struct CorpusCapture {
                   insideTruncatedCorpus: false, isMeaning: true)
     }
 
-    /// `didHitFetchLimit`, the keyword route's: the fetch reached its ceiling, or the count exceeds it.
-    var didHitFetchLimit: Bool { loaded >= Self.fetchLimit || total > loaded }
+    /// The kit's `ResultSetScope` over the capture's values (FRUS-Explorer#2202, Copy-6m), as the Mac's sheet reads it: a
+    /// layer's, or a keyword search's or a search by meaning's, whose sentences the capture records.
+    var scope: ResultSetScope {
+        if let layer { return layer.kit }
+        return ResultSetScope(loaded: loaded, shown: shown, fetchLimit: Self.fetchLimit, totalMatchCount: isMeaning ? nil : total,
+                              documentsOnPage: shown, pageCount: 1,
+                              appliedCorpusTruncation: insideTruncatedCorpus ? .truncated(total: nil) : nil,
+                              route: isMeaning ? .meaning : .keywords, narrowing: narrowing, locale: SearchItem.locale)
+    }
 
     /// `isCapturePartial`, which the corpus records: a search by meaning's list, which is never every matching
     /// document, or a fetch that stopped short, or the corpus it ran inside was itself a capture cut short.
-    var isCapturePartial: Bool { layer?.isCapturePartial ?? (isMeaning || didHitFetchLimit || insideTruncatedCorpus) }
+    var isCapturePartial: Bool { scope.isCapturePartial }
 
     /// What the corpus records as the total it was captured from: the search's count, or none for a search by meaning's.
-    var totalMatchCount: Int? { layer.map(\.totalMatchCount) ?? (isMeaning ? nil : total) }
-
-    /// `hiddenByChecklist`.
-    var hiddenByChecklist: Int { max(0, loaded - shown) }
+    var totalMatchCount: Int? { scope.totalMatchCount }
 
     /// `captureTruncationWarning`: never none for a search by meaning's list, which is not every document on its
-    /// subject; and the keyword route's.
-    var truncationWarning: String? {
-        if let layer { return layer.captureTruncationWarning }
-        if isMeaning {
-            return shown == 1
-                ? "This document is the closest match a Meaning search found, not every document on your subject. Counts taken inside this corpus are counts inside that set."
-                : "These documents are the closest matches a Meaning search found, not every document on your subject. Counts taken inside this corpus are counts inside that set."
-        }
-        guard didHitFetchLimit else { return nil }
-        return "These \(Self.grouped(loaded)) documents are the highest-scoring of \(Self.grouped(total)) matching documents. Counts taken inside this corpus are counts inside that subset."
-    }
+    /// subject.
+    var truncationWarning: String? { scope.captureTruncationWarning }
 
     /// `captureChecklistWarning`.
-    var checklistWarning: String? {
-        if let layer { return layer.captureChecklistWarning }
-        guard hiddenByChecklist > 0 else { return nil }
-        return hiddenByChecklist == 1
-            ? "Checklist mode is hiding 1 reviewed document. It will not be in this corpus."
-            : "Checklist mode is hiding \(Self.grouped(hiddenByChecklist)) reviewed documents. They will not be in this corpus."
-    }
+    var checklistWarning: String? { scope.captureChecklistWarning }
 
-    /// `captureProvenanceDescription`: a search by meaning's names its engine and its count, the kit's sentence
+    /// `captureProvenanceDescription`: a search by meaning's names its engine and its count
     /// (`WorkingCorpusProvenance.meaningSearch`), by which a corpus is read back as a Meaning search's; a keyword
     /// search's is "Search results".
-    var provenance: String {
-        if let layer { return layer.captureProvenanceDescription }
-        var description = "Search results"
-        if isMeaning {
-            description = loaded == 1 ? "Meaning search — the closest match" : String(format: WorkingCorpusProvenance.meaningSearch, Self.grouped(loaded))
-        }
-        if !narrowing.isEmpty { description = "\(description) (\(narrowing.joined(separator: "; ")))" }
-        if didHitFetchLimit { description += " — the highest-scoring \(Self.grouped(loaded)) of \(Self.grouped(total)) matches" }
-        if hiddenByChecklist > 0 {
-            description += hiddenByChecklist == 1
-                ? "; 1 reviewed document excluded" : "; \(Self.grouped(hiddenByChecklist)) reviewed documents excluded"
-        }
-        return description
-    }
+    var provenance: String { scope.captureProvenanceDescription }
 
     var preview: CorpusCapturePreview {
         CorpusCapturePreview(documentCount: keys.count, sourceQuery: sourceQuery, narrowing: narrowing,
@@ -295,39 +271,11 @@ struct CorpusCapture {
                              sourceDescription: provenance, wasTruncated: isCapturePartial, totalMatchCount: totalMatchCount)
     }
 
-    /// `ResultSetScope.narrowing(ofRowsSignedBy:)`: what narrowed a list beyond its words, from the
-    /// scope signature of the filters its rows were found under (`SearchScopeSignature.signature(for:)`),
-    /// in the method appendix's words (`SearchScopeSignature.describe`), the fields searched said only
-    /// when they are not every field, and a set of volumes or of documents in the capture's own words.
+    /// What narrowed a list beyond its words, from the scope signature of the filters its rows were found under
+    /// (`SearchScopeSignature.signature(for:)`): the kit's (`ResultSetScope.narrowing(ofRowsSignedBy:resources:locale:)`,
+    /// FRUS-Explorer#2202).
     static func narrowing(ofRowsSignedBy signature: String, resources: IndexingResources) -> [String] {
-        var parts: [String: String] = [:]
-        for part in signature.split(separator: ";") {
-            guard let split = part.firstIndex(of: "=") else { return [] }
-            parts[String(part[..<split])] = String(part[part.index(after: split)...])
-        }
-        func counted(_ key: String) -> Int? {
-            guard let component = parts[key], let slash = component.firstIndex(of: "/") else { return nil }
-            return Int(component[..<slash])
-        }
-        let volumes = counted("vols")
-        let documents = counted("docs")
-        let others = signature.split(separator: ";").map { part -> String in
-            if part.hasPrefix("vols="), volumes != nil { return "vols=none" }
-            if part.hasPrefix("docs="), documents != nil { return "docs=none" }
-            return String(part)
-        }.joined(separator: ";")
-        guard var phrases = SearchScopeSignature.describe(others, resources: resources, locale: SearchItem.locale),
-              !phrases.isEmpty else { return [] }
-        if ["text", "summ", "notes", "front"].allSatisfy({ parts[$0] == "1" }) {
-            phrases.removeFirst()
-        }
-        if let volumes {
-            phrases.append(volumes == 1 ? "within 1 volume" : "within \(grouped(volumes)) volumes")
-        }
-        if let documents {
-            phrases.append(documents == 1 ? "within a set of 1 document" : "within a set of \(grouped(documents)) documents")
-        }
-        return phrases
+        ResultSetScope.narrowing(ofRowsSignedBy: signature, resources: resources, locale: SearchItem.locale)
     }
 
     /// A count grouped as the browser app's words group one.

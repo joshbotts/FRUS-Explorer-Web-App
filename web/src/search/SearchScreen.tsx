@@ -1179,16 +1179,16 @@ function Results({
         <p className="count" role="status">
           {failed ? '' : list ? (
             <>
-              {/* A search by meaning's list is the shape of its answer, the closest matches, not a count of a match;
-                  one that listed no row says the heading over its matches beyond the library, where it found some, as
-                  the app's finished search says it (A11Y-2). */}
+              {/* A search by meaning's list is the shape of its answer, the closest matches, not a count of a match, in
+                  the kit's words from the server; one that listed no row says the heading over its matches beyond the
+                  library, where it found some, as the app's finished search says it (A11Y-2). */}
               {/* A layer's header is the app's sentence for it: what its words or question kept of the list (S27e). */}
               {layer
                 ? layer.header
                 : meaning
                   ? list.total === 0
-                    ? (meaning.beyondHeader ?? copy.meaningSearch.noResults)
-                    : copy.meaningSearch.closest(Math.max(0, list.total - hidden))
+                    ? (meaning.beyondHeader ?? (list as MeaningSearchResult).header)
+                    : (list as MeaningSearchResult).header
                   : copy.search.count(list.total, list.countBasis)}
               {narrowedFrom !== undefined && <> · {copy.search.narrowedFrom(narrowedFrom)}</>}
               {list.items.length > 0 && <> · {copy.search.showing(first, last)}</>} ·{' '}

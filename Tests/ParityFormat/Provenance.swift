@@ -52,6 +52,39 @@ public enum ParityFixtures {
     }
 }
 
+/// The three-volume exports the owner chose to reuse at a pin whose app build moved past the build that made them
+/// (COORDINATION §6, item 4). A golden file made from an export records the export's `research_provenance` beside the
+/// pin's build, and an export from another build is refused, by `tools/mac-golden` as it reads the export and by the
+/// validation as it reads the file, except for an export listed here, by its stamp, with the one pin build it serves.
+/// Each is the owner's choice, made for a move whose index version stayed and whose indexing path changed nothing
+/// an index holds.
+public enum ReusedExports {
+    /// One reuse: the export's `exported_at` and `app_build`, and the pin's build, `CURRENT_PROJECT_VERSION`.
+    public struct Reuse: Equatable, Sendable {
+        public let exportedAt: String
+        public let exportBuild: String
+        public let pinBuild: String
+
+        public init(exportedAt: String, exportBuild: String, pinBuild: String) {
+            self.exportedAt = exportedAt
+            self.exportBuild = exportBuild
+            self.pinBuild = pinBuild
+        }
+    }
+
+    /// S37a's pin move to `1.1-release`, `a07411b7`, build 1865, by the owner's choice of 13 December 2026: S32a's
+    /// export, made on 8 December by a build of `8795fd3c`, 1.1 (1864), at index version 78. Between that commit and
+    /// the pin the indexing path changed only the access of `FTS5InlineQueryParser.maximumGroupDepth`, made public.
+    public static let all = [
+        Reuse(exportedAt: "2026-12-08T16:20:26Z", exportBuild: "1864", pinBuild: "1865"),
+    ]
+
+    /// Whether an export stamped at `exportedAt` by build `exportBuild` stands for a pin at build `pinBuild`.
+    public static func allows(exportedAt: String?, exportBuild: String?, pinBuild: String) -> Bool {
+        all.contains { $0.exportedAt == exportedAt && $0.exportBuild == exportBuild && $0.pinBuild == pinBuild }
+    }
+}
+
 /// What made a golden file, and from which inputs. A test compares `sourceDigest` and the input
 /// digests with the checkout, so a golden file made before a pin move, or from another query
 /// list or other fixtures, fails as stale rather than as a parity difference.

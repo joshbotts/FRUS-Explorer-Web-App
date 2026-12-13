@@ -181,7 +181,7 @@ describe('working corpora and volume scopes in Search', () => {
         sourceQuery: 'treaties',
         narrowing: ['years 1960'],
         indexedVolumeCount: 3,
-        truncationWarning: 'These 7,500 documents are the highest-scoring of 9,000 matching documents. Counts taken inside this corpus are counts inside that subset.',
+        truncationWarning: 'These 7,500 documents are the highest-scoring of 9,000 matching documents. Counts you take inside this corpus cover only these documents.',
         sourceDescription: 'Search results (years 1960) — the highest-scoring 7,500 of 9,000 matches',
         wasTruncated: true,
         totalMatchCount: 9000,

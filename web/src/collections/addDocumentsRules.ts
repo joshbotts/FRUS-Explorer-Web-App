@@ -28,17 +28,6 @@ export function preselected<T extends DocumentChoice>(held: T[], picks: readonly
   return added.length > 0 ? [...held, ...added] : held;
 }
 
-/** `citationResultsHeader(_:)`'s counts: the lines that resolved, and the ambiguous ones, which the reader reviews. */
-export function citationCounts(lines: readonly CitationLine[]): { resolved: number; toReview: number } {
-  let resolved = 0;
-  let toReview = 0;
-  for (const line of lines) {
-    if (line.outcome === 'resolved') resolved += 1;
-    if (line.outcome === 'ambiguous') toReview += 1;
-  }
-  return { resolved, toReview };
-}
-
 /** What Resolve chooses at once (`resolveCitations()`): the documents of the lines that resolved, in line order. An ambiguous line waits for the reader. */
 export function resolvedDocuments(lines: readonly CitationLine[]): CitationLine[] {
   return lines.filter((line) => line.outcome === 'resolved' && line.volumeId !== undefined && line.documentId !== undefined);

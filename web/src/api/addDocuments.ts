@@ -28,6 +28,10 @@ export interface CitationLine {
 export interface CitationLines {
   total: number;
   items: CitationLine[];
+  /** The tally over the lines, "2 of 4 matched", in the kit's words; absent for no line. */
+  tally?: string;
+  /** Beside it, the lines to review, "· 1 to review"; absent for none. */
+  toReview?: string;
 }
 
 /** A tag, with how many documents its union gathers. */

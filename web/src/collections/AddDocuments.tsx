@@ -17,7 +17,7 @@ import { matchesFilter } from '../browse/CatalogueScreen';
 import { copy } from '../copy';
 import { validateSearch } from '../search/searchState';
 import { closeAtOnce, Modal } from '../shell/Modal';
-import { citationCounts, type DocumentChoice, pickLabel, preselected, resolvedDocuments } from './addDocumentsRules';
+import { type DocumentChoice, pickLabel, preselected, resolvedDocuments } from './addDocumentsRules';
 import { documentKey } from './collectionRules';
 
 /** One document chosen, with what its row shows. */
@@ -44,6 +44,8 @@ interface Citations {
   text: string;
   /** The lines the last Resolve gave; null before one. */
   lines: CitationLine[] | null;
+  /** Its tally, in the kit's words, as the server sends it (Copy-6m). */
+  tally: string;
   resolving: boolean;
   failure: string | null;
 }
@@ -60,7 +62,7 @@ export function AddDocuments({ detail, onClose }: { detail: CollectionDetail; on
   const [picks, setPicks] = useState<Chosen[]>([]);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const [citations, setCitations] = useState<Citations>({ text: '', lines: null, resolving: false, failure: null });
+  const [citations, setCitations] = useState<Citations>({ text: '', lines: null, tally: '', resolving: false, failure: null });
   // The keys the reader unchose in this sheet, which a pass that chooses at once passes over, and which choosing
   // one again forgets (`explicitlyDeselectedKeys`).
   const unchosen = useRef(new Set<string>());
@@ -89,7 +91,8 @@ export function AddDocuments({ detail, onClose }: { detail: CollectionDetail; on
     setCitations((state) => ({ ...state, resolving: true, failure: null }));
     try {
       const answer = await resolveCitations(client, text);
-      setCitations((state) => ({ ...state, lines: answer.items, resolving: false }));
+      const tally = [answer.tally, answer.toReview].filter(Boolean).join(' ');
+      setCitations((state) => ({ ...state, lines: answer.items, tally, resolving: false }));
       preselect(resolvedDocuments(answer.items).map((line) => choice({ ...line, volumeId: line.volumeId ?? '', documentId: line.documentId ?? '' })));
     } catch (error) {
       // The last Resolve's lines stay, with the documents chosen from them, which the reader can still see and unchoose.
@@ -318,7 +321,7 @@ function BrowseTab({ row }: { row: Row }) {
 /**
  * The Citations tab: the paste, Resolve, and a row for every line, as the app's sheet lists them: a line that names a
  * document is a row to choose, with the line under it and the resolver's note, a warning on a line to review; a line
- * that names none says why. A status line says how many resolved and how many are to review.
+ * that names none says why. A status line says how many matched and how many are to review, as the server words it.
  */
 function CitationsTab({ state, onText, onResolve, row }: { state: Citations; onText: (text: string) => void; onResolve: () => void; row: Row }) {
   const fieldId = useId();
@@ -328,10 +331,7 @@ function CitationsTab({ state, onText, onResolve, row }: { state: Citations; onT
   let summary = '';
   if (state.resolving) summary = words.resolving;
   else if (state.lines?.length === 0) summary = words.citationsEmpty;
-  else if (state.lines) {
-    const counts = citationCounts(state.lines);
-    summary = words.resolvedCount(counts.resolved, state.lines.length) + (counts.toReview > 0 ? ` ${words.toReview(counts.toReview)}` : '');
-  }
+  else if (state.lines) summary = state.tally;
   return (
     <div className="tab-panel">
       <div className="pick-paste">

@@ -116,7 +116,7 @@ const ranked: LayeredSearchResult = {
     filtersNarrowed: false,
     unrankedTail: { firstKey: 'frus1961-63v06/d1', count: 1, line: '1 result not ranked by meaning' },
     strip: [
-      'Meaning search (experimental): ranked by what your question means, inside the 2 documents you are searching within — your exact words may not appear. Front matter and chapter headings are not reachable this way.',
+      'Meaning search (experimental): ranked by what an AI model detects your question to mean, inside the 2 documents you’re searching within — your exact words may not appear. Front matter and chapter headings aren’t reachable this way.',
     ],
     disclosure,
     swap: {
@@ -174,7 +174,7 @@ describe('search within these results', () => {
     const asked = query(calls(fetch, 'GET', '/api/v1/search/within')[0]![0]);
     expect(asked.get('keywords')).toBe('the Soviet note on Berlin');
     expect(asked.get('within')).toBe('keywords=treaties&members=abc');
-    expect(screen.getByRole('region', { name: 'About this Meaning search' }).textContent).toContain('inside the 2 documents you are searching within');
+    expect(screen.getByRole('region', { name: 'About this Meaning search' }).textContent).toContain('inside the 2 documents you’re searching within');
     const results = within(screen.getByRole('list', { name: 'Results' }));
     expect(results.getByText('Semantic match · 61%')).toBeTruthy();
     expect(results.getByText('1 result not ranked by meaning')).toBeTruthy();
@@ -194,6 +194,7 @@ describe('search within these results', () => {
     const meaningList: MeaningSearchResult = {
       ...list([item('d1', 'Telegram From the Embassy', { semanticScore: 0.64, chip: 'Semantic match · 64%' })]),
       retainedLimit: 100,
+      header: '1 closest match',
       meaning: {
         question: 'Berlin',
         strip: ['Meaning search (experimental)'],
@@ -431,7 +432,7 @@ describe('search within these results', () => {
   it('lists the Semantic matches (experimental) under a keyword search that found nothing', async () => {
     const fallback: MeaningFallback = {
       question: 'zeppelin',
-      caption: 'Ranked by meaning, not keywords, across the whole series — your exact words may not appear. Your filters are not applied here.',
+      caption: 'Ranked by meaning, not keywords, across the whole series, so your exact words may not appear. Your filters aren’t applied here.',
       hits: [
         {
           volumeId: 'frus1961-63v06',

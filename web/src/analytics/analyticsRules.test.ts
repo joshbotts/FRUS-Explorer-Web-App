@@ -242,6 +242,8 @@ describe('the exported figure', () => {
         { role: 'attribution', text: 'Public domain.' },
         { role: 'dataPointer', text: 'The underlying numbers are available as a CSV export.' },
       ],
+      method: 'FRUS Explorer — analytics export',
+      software: 'FRUS Explorer Light 0.1',
     };
     const spec = figureSpec(corpusSpec(answer(), { fitLine: true, dark: false }), plate, [{ title: 'V', label: 'V  5 docs', color: '#007AFF' }]) as {
       title: { text: string; subtitle: string[] };

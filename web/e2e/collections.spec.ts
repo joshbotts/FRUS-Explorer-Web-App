@@ -205,7 +205,7 @@ test('makes a collection three sections deep, with documents, a note block and a
   await page.keyboard.press('Space');
   await expect(d1Box).toBeChecked();
   await expect(d2Box).toBeChecked();
-  await tabTo(page, picker.getByRole('button', { name: 'Add 2 Document(s)' }));
+  await tabTo(page, picker.getByRole('button', { name: 'Add 2 Documents' }));
   await page.keyboard.press('Enter');
   await expect(picker).toHaveCount(0);
   await expect(page.getByRole('status').filter({ hasText: 'Added 2 documents' })).toBeAttached();
@@ -739,7 +739,7 @@ test('freezes an excerpt from the selection bar, adds the document from the rail
   await expect(browse.getByRole('listitem').filter({ hasText: d1Header })).toContainText('In collection');
   await browse.getByRole('checkbox', { name: d2Header }).check();
   await axeCheck(page);
-  await browse.getByRole('button', { name: 'Add 1 Document(s)' }).click();
+  await browse.getByRole('button', { name: 'Add 1 Document' }).click();
   await expect(browse).toHaveCount(0);
   await expect.poll(() => names(documents)).toEqual([`Document ${d1Header}`, `Document ${d2Header}`]);
 

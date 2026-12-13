@@ -309,6 +309,8 @@ enum ArchivePacketRoutes {
         exporter.seededDocumentCount = derived.seededDocumentCount
         exporter.resolvedDocumentCount = derived.indexedDocumentCount
         exporter.generatedOn = day
+        // The day the packet was made is the reader's (row Copy-5): the day the request names, in UTC, as its noon.
+        exporter.timeZone = TimeZone(secondsFromGMT: 0) ?? exporter.timeZone
         return exporter.export()
     }
 

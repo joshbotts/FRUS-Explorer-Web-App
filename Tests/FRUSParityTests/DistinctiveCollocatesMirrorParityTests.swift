@@ -2,10 +2,10 @@
 // held to the app's source at the pin, line beside line, where the kit does not hold it: the Word Cloud's ranking of the
 // terms it shows (`WordCloudView.recomputeKeyness`), its caveat, its count line and its bar; Collocates' rebuild over the
 // results kept (`SearchView.rebuildCollocation`), the panel's windows, orders and caveat (`CollocationView`,
-// `CollocationOrder`, `CollocationCaveatCopy`), and what it says of the set it measured
-// (`ResultSetScope.collocationScopeDescription`); the browser's keys for the window and the order
-// (`SearchCollocationDefaults`) and its rows' numbers; and every word the server writes and copy.ts holds, under the
-// app's key.
+// `CollocationOrder`), whose note, what it says of the set it measured (`ResultSetScope.collocationNote`), and rows
+// are the kit's since FRUS-Explorer#2205 (`CollocationCaveatCopy`), which the server calls where the app does; the
+// browser's keys for the window and the order (`SearchCollocationDefaults`) and its rows' numbers; and every word the
+// server writes and copy.ts holds, under the app's key.
 
 import FRUSLightCore
 import FRUSLightTestSupport
@@ -16,7 +16,8 @@ import Testing
     static let collocationView = "Search/CollocationView.swift"
     static let searchView = "Search/SearchView.swift"
     static let searchSheet = "App/SearchSheet.swift"
-    static let scope = "Search/ResultSetScope.swift"
+    static let scope = "kit:FRUSCoreKit/Search/ResultSetScope.swift"
+    static let macSearch = "App/MacSearchViewModel.swift"
     static let cloudView = "Analytics/WordCloud/WordCloudView.swift"
     static let collocates = "Sources/FRUSLightAPI/Collocates.swift"
     static let distinctive = "Sources/FRUSLightAPI/WordCloudDistinctive.swift"
@@ -75,29 +76,35 @@ import Testing
             (Self.collocationView, #"ForEach(Array(order.apply(to: result.scores, cutoffCount: result.referenceCutoffCount)"#,
              Self.collocates, #"order.apply(to: result.scores, cutoffCount: result.referenceCutoffCount)"#),
             (Self.collocationView, #"if score.referenceCount == 0, result.referenceCutoffCount > 1 {"#,
-             Self.collocates, #"unpriced: score.referenceCount == 0 && result.referenceCutoffCount > 1)"#),
-            (Self.collocationView, #"CollocationCaveatCopy.scanned(matches: result.anchorCount, documents: result.documentsScanned)"#,
-             Self.collocates, #"scanned(matches: result.anchorCount, documents: result.documentsScanned),"#),
+             Self.collocates, #"unpriced: score.referenceCount == 0 && result.referenceCutoffCount > 1,"#),
+            // The note and a row's numbers, the kit's sentences since FRUS-Explorer#2205, called as the app calls them: the
+            // set measured and how much of it the scan read, in one sentence, where the scan stopped, the occurrences the
+            // per-document bound left out, and first the reference's cut.
+            (Self.collocationView, #"scope.collocationNote(occurrences: result.anchorCount, documents: result.documentsScanned)"#,
+             Self.collocates, #"facts.scope.collocationNote(occurrences: result.anchorCount, documents: result.documentsScanned),"#),
             (Self.collocationView, #"if result.wasBounded { parts.append(CollocationCaveatCopy.bounded(offered: result.documentsOffered, inScope: result.documentsInScope)) }"#,
-             Self.collocates, #"if result.wasBounded { parts.append(bounded(offered: result.documentsOffered, inScope: result.documentsInScope)) }"#),
-            (Self.collocationView, #"if result.omittedAnchorCount > 0 {"#, Self.collocates, #"if result.omittedAnchorCount > 0 {"#),
-            (Self.collocationView, #"Int64(result.referenceCutoffCount)), at: 0)"#, Self.collocates, #"Int64(result.referenceCutoffCount)), at: 0)"#),
+             Self.collocates, #"if result.wasBounded { parts.append(CollocationCaveatCopy.bounded(offered: result.documentsOffered, inScope: result.documentsInScope, locale: SearchItem.locale)) }"#),
+            (Self.collocationView, #"if result.omittedAnchorCount > 0 { parts.append(CollocationCaveatCopy.omitted(result.omittedAnchorCount)) }"#,
+             Self.collocates, #"if result.omittedAnchorCount > 0 { parts.append(CollocationCaveatCopy.omitted(result.omittedAnchorCount, locale: SearchItem.locale)) }"#),
+            (Self.collocationView, #"if result.referenceCutoffCount > 1 { parts.insert(CollocationCaveatCopy.unpriced(cutoff: result.referenceCutoffCount), at: 0) }"#,
+             Self.collocates, #"if result.referenceCutoffCount > 1 { parts.insert(CollocationCaveatCopy.unpriced(cutoff: result.referenceCutoffCount, locale: SearchItem.locale), at: 0) }"#),
             (Self.collocationView, #"let text = parts.joined(separator: " ")"#, Self.collocates, #"return parts.joined(separator: " ")"#),
-            (Self.collocationView, #"CountCopy.documents(documents, locale: locale))"#, Self.collocates, #"CountCopy.documents(documents, locale: SearchItem.locale))"#),
-            (Self.collocationView, #"offered.formatted(.number.locale(locale)), inScope.formatted(.number.locale(locale)))"#,
-             Self.collocates, #"grouped(offered), grouped(inScope))"#),
+            (Self.collocationView, #"let formatted = fold >= 10 ? fold.formatted(.number.precision(.fractionLength(0))) : fold.formatted(.number.precision(.fractionLength(1)))"#,
+             Self.collocates, #"let formatted = fold >= 10 ? fold.formatted(.number.precision(.fractionLength(0)).locale(SearchItem.locale)) : fold.formatted(.number.precision(.fractionLength(1)).locale(SearchItem.locale))"#),
+            (Self.collocationView, #"if score.referenceCount == 0, result.referenceCutoffCount > 1 { return CollocationCaveatCopy.rowCountsUnpriced(fold: formatted, nearby: score.scopeCount, cutoff: result.referenceCutoffCount) }"#,
+             Self.collocates, #"if score.referenceCount == 0, result.referenceCutoffCount > 1 { return CollocationCaveatCopy.rowCountsUnpriced(fold: formatted, nearby: score.scopeCount, cutoff: result.referenceCutoffCount, locale: SearchItem.locale) }"#),
+            (Self.collocationView, #"return CollocationCaveatCopy.rowCounts(fold: formatted, nearby: score.scopeCount, seriesWide: score.referenceCount)"#,
+             Self.collocates, #"return CollocationCaveatCopy.rowCounts(fold: formatted, nearby: score.scopeCount, seriesWide: score.referenceCount, locale: SearchItem.locale)"#),
             (Self.collocationView, #"Text(String(format: String(localized: "search.collocation.window %lld", defaultValue: "±%lld words"), Int64($0))).tag($0)"#,
              Self.collocates, #"String(format: appWords("search.collocation.window %lld", "±%lld words"), Int64(size))"#),
-            // What the set measured over says of itself, the keyword route's.
-            (Self.scope, #"var hiddenByChecklist: Int { max(0, loaded - shown) }"#, Self.collocates, #"var hiddenByChecklist: Int { max(0, loaded - shown) }"#),
-            (Self.scope, #"if didHitFetchLimit { return true } if case .truncated = appliedCorpusTruncation { return true }"#,
-             Self.collocates, #"var isPartialEvidence: Bool { didHitFetchLimit || insideTruncatedCorpus }"#),
-            (Self.scope, #"case .keywords: break } if loaded >= fetchLimit { return true } if let totalMatchCount { return totalMatchCount > loaded }"#,
-             Self.collocates, #"var didHitFetchLimit: Bool { loaded >= SearchRequest.retainedLimit || total > loaded }"#),
-            (Self.scope, #"description = isPartialEvidence ? String(localized: "search.collocation.caveat.scope.loaded.capped","#,
-             Self.collocates, #"var description = facts.isPartialEvidence ? appWords("search.collocation.caveat.scope.loaded.capped","#),
-            (Self.scope, #"if hiddenByChecklist > 0 { // #1683: one excluded document read "1 reviewed documents are excluded." description += CountCopy.phrase(hiddenByChecklist,"#,
-             Self.collocates, #"if facts.hiddenByChecklist > 0 { description += CountCopy.phrase( facts.hiddenByChecklist,"#),
+            // What the set measured over says of itself: the kit's scope over the keyword route's values, as the Mac's
+            // window builds it, whose note says whether the fetch stopped short and what Checklist Mode excludes.
+            (Self.macSearch, #"ResultSetScope(loaded: results.count, shown: displayedResults.count, fetchLimit: lastFetchLimit, totalMatchCount: totalMatchCount,"#,
+             Self.collocates, #"ResultSetScope(loaded: loaded, shown: shown, fetchLimit: SearchRequest.retainedLimit, totalMatchCount: total,"#),
+            (Self.macSearch, #"appliedCorpusTruncation: filterVM?.appliedWorkingCorpusTruncation, route: executedRoute,"#,
+             Self.collocates, #"appliedCorpusTruncation: insideTruncatedCorpus ? .truncated(total: nil) : nil, route: .keywords,"#),
+            (Self.scope, #"public func collocationNote(occurrences: Int, documents: Int) -> String {"#,
+             Self.collocates, #"facts.scope.collocationNote(occurrences:"#),
         ])
     }
 
@@ -117,6 +124,8 @@ import Testing
             (Self.cloudView, #"Int64(ranking.candidateCount)))"#, Self.distinctive, #"Int64(ranking.candidateCount)))"#),
             (Self.cloudView, #"Int64(ranking.minimumScopeCount)))"#, Self.distinctive, #"Int64(ranking.minimumScopeCount)))"#),
             (Self.cloudView, #"if ranking.referenceCutoffCount > 1 {"#, Self.distinctive, #"if ranking.referenceCutoffCount > 1 {"#),
+            (Self.cloudView, #"ranking.referenceCutoffCount.formatted()))"#,
+             Self.distinctive, #"ranking.referenceCutoffCount.formatted(.number.locale(SearchItem.locale))))"#),
             (Self.cloudView, #"if ranking?.isUnpriced(score) == true, let cutoff = ranking?.referenceCutoffCount {"#,
              Self.distinctive, #"unpriced: ranking.isUnpriced(score),"#),
             (Self.cloudView, #"Self.mismatchDescription(mismatches))"#, Self.distinctive, #"mismatchDescription(mismatches))"#),
@@ -161,7 +170,8 @@ import Testing
         let words = pattern.matches(in: server, range: NSRange(server.startIndex..., in: server)).map { match in
             (key: String(server[Range(match.range(at: 1), in: server)!]), value: String(server[Range(match.range(at: 2), in: server)!]))
         }
-        #expect(words.count >= 30, "the server writes \(words.count) of the app's words")
+        // Fewer since FRUS-Explorer#2205, whose note and rows the server takes from the kit.
+        #expect(words.count >= 20, "the server writes \(words.count) of the app's words")
         for word in words {
             #expect(NoteViewParityTests.writes(apps, word.key, word.value), "the app writes \(word.key) as \(word.value)")
         }
@@ -194,18 +204,15 @@ import Testing
         // The Within picker's choices.
         #expect(view.contains(#"Text(String(format: String(localized: "search.collocation.window %lld", defaultValue: "±%lld words"), Int64($0))).tag($0)"#)
                 && collocates.contains("window: (size: number) => `±${size} words`"))
-        // A neighbour's row, the app's two forms, its counts grouped as #1683 grouped the caveat's.
-        #expect(NoteViewParityTests.writes(view, "search.collocation.row.counts %@ %lld %lld", "%@× more often here · %lld nearby · %lld corpus-wide")
-                && collocates.contains("`${multiple}× more often here · ${nearby.toLocaleString('en-US')} nearby · ${corpusWide.toLocaleString('en-US')} corpus-wide`"))
-        #expect(NoteViewParityTests.writes(view, "search.collocation.row.unpriced %@ %lld %lld", "%@× more often here · %lld nearby · fewer than %lld corpus-wide (unpriced)")
-                && collocates.contains("`${multiple}× more often here · ${nearby.toLocaleString('en-US')} nearby · fewer than ${cutoff.toLocaleString('en-US')} corpus-wide (unpriced)`"))
+        // A neighbour's row is the kit's since FRUS-Explorer#2205 (`CollocationCaveatCopy.rowCounts`), which the server sends.
+        #expect(!collocates.contains("nearby ·") && !collocates.contains("row:") && !collocates.contains("rowUnpriced:"))
         // A Distinctive row's multiple, its counts in their two forms, and the app's reading of it aloud.
         #expect(NoteViewParityTests.writes(cloud, "wordcloud.keyness.row.fold %@", "%@× more often here")
                 && wordCloud.contains("foldPhrase: (multiple: string) => `${multiple}× more often here`"))
-        #expect(NoteViewParityTests.writes(cloud, "wordcloud.keyness.row.counts %lld %lld", "%lld here · %lld corpus-wide")
-                && wordCloud.contains("`${here.toLocaleString('en-US')} here · ${corpusWide.toLocaleString('en-US')} corpus-wide`"))
-        #expect(NoteViewParityTests.writes(cloud, "wordcloud.keyness.row.counts.unpriced %lld %lld", "%lld here · fewer than %lld corpus-wide (unpriced)")
-                && wordCloud.contains("`${here.toLocaleString('en-US')} here · fewer than ${cutoff.toLocaleString('en-US')} corpus-wide (unpriced)`"))
+        #expect(NoteViewParityTests.writes(cloud, "wordcloud.keyness.row.counts %@ %@", "%1$@ here · %2$@ series-wide")
+                && wordCloud.contains("`${here.toLocaleString('en-US')} here · ${seriesWide.toLocaleString('en-US')} series-wide`"))
+        #expect(NoteViewParityTests.writes(cloud, "wordcloud.keyness.row.counts.unpriced %@ %@", "%1$@ here · fewer than %2$@ series-wide (unpriced)")
+                && wordCloud.contains("`${here.toLocaleString('en-US')} here · fewer than ${cutoff.toLocaleString('en-US')} series-wide (unpriced)`"))
         #expect(NoteViewParityTests.writes(cloud, "wordcloud.keyness.row.a11y %@ %@ %@", "keyness %@; %@; %@")
                 && wordCloud.contains("keynessA11y: (value: string, fold: string, counts: string) => `keyness ${value}; ${fold}; ${counts}`"))
         // The refusal S24i offered in the picker's place is gone, and so is Distinctive's.

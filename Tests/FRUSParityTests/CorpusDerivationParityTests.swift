@@ -15,7 +15,9 @@ import Testing
     static let actions = "Settings/WorkingCorpusActions.swift"
     static let browse = "Browser/CorpusBrowseView.swift"
     static let sheet = "Search/SaveWorkingCorpusSheet.swift"
-    static let selection = "Search/ResultSelection.swift"
+    /// The selection bar's words, in the kit since Copy-6m (FRUS-Explorer#2202). The browser keeps them: it counts the
+    /// selection as the reader makes it, with no request.
+    static let selection = "kit:FRUSCoreKit/Search/ResultSelectionCopy.swift"
     static let resolver = "kit:FRUSCoreKit/Models/WorkingCorpusResolver.swift"
     static let server = "Sources/FRUSLightAPI/WorkingCorpora.swift"
     static let screen = "web:browse/CorporaScreen.tsx"

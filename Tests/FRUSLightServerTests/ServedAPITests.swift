@@ -269,17 +269,44 @@ func servingSyntheticExport(volumes: [String] = [], edits: String? = nil, includ
             #expect(negotiating.stem == "negoti" && negotiating.isStemBroadening)
             #expect(negotiating.corpusDocumentFrequency == 2 && negotiating.corpusOccurrences == 2 && negotiating.scopedCount == nil)
             #expect(inspection.operands.last?.operand.isNegated == true && cheap.emptyConjuncts == nil)
+            // The strip's sentences are the kit's (Copy-6m), in the server's words where the kit's speak of the device.
+            #expect(negotiating.countLine == "2 across everything this server has indexed")
+            #expect(negotiating.stemWarning == "\u{201C}negotiating\u{201D} is searched as \u{201C}negoti\u{201D}, so other words with that root match too")
+            #expect(inspection.operands.last?.countLine.hasPrefix("excluded: ") == true && inspection.operands.last?.stemWarning == nil)
+            #expect(inspection.words.denominator == "Counts are over the 2 volumes indexed on this server, not the whole published series.")
+            #expect(inspection.words.noExpression == nil && inspection.words.approximateCaption == nil && cheap.zeroResult == nil)
 
             // Within the filters: of the two negotiating documents, one is dated by the 9th.
             let counted = try decode(SearchInspection.self, try await client.execute(uri: "/api/v1/search/inspect?keywords=negotiating+-canal&dateRangeLatest=1960-11-09&scopedCounts=true", method: .get))
             #expect(counted.inspection?.operands.map(\.scopedCount) == [1, nil], "an excluded term has no count")
+            #expect(counted.inspection?.operands.first?.countLine == "1 in your current scope · 2 across everything this server has indexed")
             #expect(counted.inspection?.operands.first?.corpusDocumentFrequency == 2, "the corpus count ignores the filters")
             #expect(counted.inspection?.hasUncountedOperands == false)
 
             let blamed = try decode(SearchInspection.self, try await client.execute(uri: "/api/v1/search/inspect?keywords=negotiating+formosa&emptyConjuncts=true", method: .get))
             #expect(blamed.emptyConjuncts?.map(\.text) == ["formosa"])
+            // What the view of a search that found nothing says, the kit's sentence from the same counts (L122).
+            #expect(blamed.zeroResult == .init(
+                explanation: "\u{201C}formosa\u{201D} matches no document in your current scope. Each of the other terms you searched for matches documents on its own.",
+                denominator: "No results here means none in what this server has indexed: the 2 volumes."))
             let none = try decode(SearchInspection.self, try await client.execute(uri: "/api/v1/search/inspect?keywords=negotiating+canal&emptyConjuncts=true", method: .get))
             #expect(none.emptyConjuncts == [], "each term matches something; only the combination matches nothing")
+            #expect(none.zeroResult?.explanation == "Each term you searched for matches documents on its own, but no document matches your whole query.")
+
+            // With the reader's notes out of scope, their summaries are searched with an expression of their own, which
+            // the strip says under the expression, as the app's does (`QueryInspectorCopy.expressionsDiffer`).
+            let notesOff = try #require(try decode(SearchInspection.self, try await client.execute(
+                uri: "/api/v1/search/inspect?keywords=negotiating&includeNotes=false", method: .get)).inspection)
+            #expect(notesOff.expression?.expressionsDiffer == true && notesOff.words.expressionsDiffer
+                == "Documents and your own summaries and notes are searched with different expressions, because only some of them are in scope.")
+            #expect(inspection.expression?.expressionsDiffer == false && inspection.words.expressionsDiffer == nil)
+            // A NEAR that refused the query is quoted as typed: the server's words reword only the kit's around it.
+            let near = try #require(try decode(SearchInspection.self, try await client.execute(
+                uri: "/api/v1/search/inspect?keywords=NEAR%28across+everything+you%E2%80%99ve+indexed+OR+canal%29", method: .get)).inspection)
+            let typed = try #require(near.malformedProximity)
+            #expect(typed.contains("across everything you’ve indexed"))
+            #expect(near.words.noExpression == QueryInspectorCopy.refusedNear(typed)
+                .replacingOccurrences(of: "The app refused the query", with: "The server refused the query"))
 
             let bad = try problem(try await client.execute(uri: "/api/v1/search/inspect?keywords=x&scopedCounts=yes", method: .get), .badRequest)
             #expect(bad.code == "INVALID_PARAMETER" && bad.detail.contains("scopedCounts"))

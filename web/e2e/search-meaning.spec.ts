@@ -29,7 +29,7 @@ test('a question of the whole series lists the hits this server does not serve a
   await page.goto('search?keywords=the%20Soviet%20note%20on%20Berlin&by=meaning');
   const strip = page.getByRole('region', { name: 'About this Meaning search' });
   // The first search by meaning starts the encoder.
-  await expect(strip).toContainText('Meaning search (experimental): ranked by what your question means, across the whole series', {
+  await expect(strip).toContainText('Meaning search (experimental): ranked by what an AI model detects your question to mean, across the whole series', {
     timeout: 60_000,
   });
   const beyond = page.getByRole('region', { name: /^In volumes this server does not serve \(\d+\)$/ });
@@ -69,7 +69,7 @@ test('asks a question by keyboard inside a corpus, opens a hit, and saves the cl
     for (const title of treatiesResults) await expect(results.getByRole('link', { name: title })).toBeVisible();
     await expect(results.locator('.semantic-chip')).toHaveText([/^Semantic match · \d+%$/, /^Semantic match · \d+%$/]);
     await expect(page.getByRole('region', { name: 'About this Meaning search' })).toContainText(
-      'inside the 2 documents you are searching within',
+      'inside the 2 documents you’re searching within',
     );
     await axeCheck(page);
 
@@ -92,7 +92,7 @@ test('asks a question by keyboard inside a corpus, opens a hit, and saves the cl
     await expect(name).toBeFocused();
     await expect(
       sheet.getByText(
-        'These documents are the closest matches a Meaning search found, not every document on your subject. Counts taken inside this corpus are counts inside that set.',
+        'These documents are the closest matches a Meaning search found, not every document on your subject. Counts you take inside this corpus cover only these documents.',
       ),
     ).toBeVisible();
     await axeCheck(page);

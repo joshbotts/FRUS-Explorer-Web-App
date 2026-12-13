@@ -133,15 +133,17 @@ describe('the grid’s formats', () => {
 
 describe('the live preview', () => {
   it('sends its frame to the server’s page, the first 20 documents until Render All, and names the volumes the server lacks', async () => {
-    server({ [path]: detail({ entries: documents(22), volumesNotHeld: ['frus1961-63v05'] }) });
+    server({
+      [path]: detail({ entries: documents(22), volumesNotHeld: ['frus1961-63v05'], volumesNotHeldLine: '1 volume not on this server' }),
+    });
     renderAt(`/collections/${berlinId}`);
     await waitFor(() => expect(frameAddress().pathname).toBe(`${path}/preview`));
     expect(frameAddress().searchParams.get('renderAll')).toBe('false');
     expect(frameAddress().searchParams.get('timeZone')).toBeTruthy();
     const frame = screen.getByTitle('Preview of the collection’s HTML export');
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-popups allow-popups-to-escape-sandbox');
-    expect(screen.getByText('Showing first 20 of 22 documents')).toBeTruthy();
-    expect(screen.getByText('1 volume not downloaded')).toBeTruthy();
+    expect(screen.getByText('Showing the first 20 of 22 documents')).toBeTruthy();
+    expect(screen.getByText('1 volume not on this server')).toBeTruthy();
     expect(screen.getByText('Preview of the HTML export — PDF and Word pagination will differ')).toBeTruthy();
 
     // Render All, at once, for as long as the editor is open; its bar goes, and focus with it to the
@@ -150,7 +152,7 @@ describe('the live preview', () => {
     renderAll.focus();
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(frameAddress().searchParams.get('renderAll')).toBe('true'));
-    expect(screen.queryByText('Showing first 20 of 22 documents')).toBeNull();
+    expect(screen.queryByText('Showing the first 20 of 22 documents')).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Preview' })));
     expect(screen.getByText('Showing all 22 documents')).toBeTruthy();
     expect(navigations).toHaveLength(2);
@@ -189,13 +191,14 @@ describe('the live preview', () => {
         takesHandAddedEntries: false,
         entries: [],
         volumesNotHeld: ['frus1961-63v05'],
+        volumesNotHeldLine: '1 volume not on this server',
       }),
       [`${path}/results`]: { total: results.length, items: results },
     });
     renderAt(`/collections/${berlinId}`);
     await waitFor(() => expect(frameAddress().pathname).toBe(`${path}/preview`));
-    expect(await screen.findByText('Showing first 20 of 25 documents')).toBeTruthy();
-    expect(screen.queryByText(/not downloaded/)).toBeNull();
+    expect(await screen.findByText('Showing the first 20 of 25 documents')).toBeTruthy();
+    expect(screen.queryByText(/not on this server/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Render All' }));
     await waitFor(() => expect(frameAddress().searchParams.get('renderAll')).toBe('true'));
     expect(screen.getByText('Showing all 25 documents')).toBeTruthy();

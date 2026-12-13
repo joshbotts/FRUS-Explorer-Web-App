@@ -20,7 +20,9 @@ const project = { id: 'P0000000-0000-4000-8000-000000000001', name: 'Cold War' }
 const base = '/api/v1/me/collections';
 
 function listed(fields: Partial<CollectionListItem> & Pick<CollectionListItem, 'id' | 'name'>): CollectionListItem {
-  return { listName: fields.name || 'Untitled Collection', documentCount: 0, isSmart: false, projectIds: [], ...fields };
+  const count = fields.documentCount ?? 0;
+  const countLine = count === 1 ? '1 document' : `${count.toLocaleString('en-US')} documents`;
+  return { listName: fields.name || 'Untitled Collection', documentCount: 0, countLine, isSmart: false, projectIds: [], ...fields };
 }
 
 function entry(fields: Partial<CollectionEntry> & Pick<CollectionEntry, 'id' | 'kind'>): CollectionEntry {

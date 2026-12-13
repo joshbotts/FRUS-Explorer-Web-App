@@ -183,7 +183,7 @@ import Testing
                 owner, "/api/v1/me/working-corpora/capture",
                 ["search": "keywords=treaties&yearKeys=1960", "reviewed": ["\(Self.volume)/d2"]]))
             #expect(hiding.documentCount == 1)
-            #expect(hiding.checklistWarning == "Checklist mode is hiding 1 reviewed document. It will not be in this corpus.")
+            #expect(hiding.checklistWarning == "Checklist mode is hiding 1 reviewed document. It won’t be in this corpus.")
             #expect(hiding.narrowing == ["years 1960"])
             #expect(hiding.sourceDescription == "Search results (years 1960); 1 reviewed document excluded")
 
@@ -238,6 +238,35 @@ import Testing
             #expect(try await owner.send(.delete, "/api/v1/me/working-corpora/\(imported.id)").status == .noContent)
             let gone = try await owner.get("/api/v1/me/working-corpora/\(imported.id)")
             #expect(gone.status == .notFound && problemCode(gone) == "CORPUS_NOT_FOUND")
+        }
+    }
+
+    /// The facet panel says what share of a match the three largest volumes hold only of whole evidence, as the app's
+    /// does (`ResultSetScope.isPartialEvidence`, Copy-6m's `FacetPanelCopy.concentration`): inside a working corpus
+    /// whose capture was cut short, it says nothing of it; inside a whole one, it does.
+    @Test func aCorpusCutShortAtCaptureHasNoConcentrationLine() async throws {
+        let fixture = try await UserDataFixture(indexed: true)
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let keys = ["\(Self.volume)/d1", "\(Self.volume)/d2"]
+            let whole = WorkingCorpusExport(id: UUID(), name: "Whole", documentKeys: keys, wasTruncatedAtCapture: false,
+                                            totalMatchCountAtCapture: 2)
+            let cut = WorkingCorpusExport(id: UUID(), name: "Cut", documentKeys: keys, wasTruncatedAtCapture: true,
+                                          totalMatchCountAtCapture: 40)
+            for corpus in [whole, cut] {
+                try fixture.store.addSearchSet(.workingCorpora, MacImport.corpus(corpus).values, for: "owner")
+            }
+            func volumes(inside corpus: WorkingCorpusExport) async throws -> SearchFacetSection {
+                try await UserHalfSearchTests.answer(SearchFacetSection.self, owner,
+                                                     "/api/v1/search/facets?keywords=treaties+OR+canal&section=volumes&workingCorpusId=\(corpus.id)")
+            }
+            let inWhole = try await volumes(inside: whole)
+            #expect(inWhole.matchCount > 0 && inWhole.topVolumeShare == 1)
+            #expect(inWhole.words.concentration == FacetPanelCopy.concentration(1))
+            let inCut = try await volumes(inside: cut)
+            #expect(inCut.matchCount == inWhole.matchCount && inCut.topVolumeShare == 1)
+            #expect(inCut.words.concentration == nil)
         }
     }
 

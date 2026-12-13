@@ -106,11 +106,20 @@ function collocates(fields: Partial<SearchCollocates> = {}): SearchCollocates {
     ],
     state: 'ranked',
     caveat:
-      'Words occurring fewer than 114 times corpus-wide are unpriced and score as if new. Measured over every result this search loaded, which is every matching document. 12 matches, in 3 documents that had indexed text.',
+      'Unpriced: a word used fewer than 114 times in the whole series has no series-wide count, so it scores as if the series never used it. Measured over every result this search loaded, which is every matching document: 12 occurrences of your terms, in 3 documents that had indexed text.',
     items: [
-      { term: 'treaty', nearby: 9, corpusWide: 41_234, logLikelihood: 1234.56, logRatio: 4.2, fold: 18.38, unpriced: false },
-      { term: 'ratify', nearby: 4, corpusWide: 2_310, logLikelihood: 87.04, logRatio: 6.1, fold: 68.6, unpriced: false },
-      { term: 'zorin', nearby: 3, corpusWide: 0, logLikelihood: 40.31, logRatio: 9.3, fold: 630.4, unpriced: true },
+      {
+        term: 'treaty', nearby: 9, corpusWide: 41_234, logLikelihood: 1234.56, logRatio: 4.2, fold: 18.38, unpriced: false,
+        counts: '18× more often here · 9 nearby · 41,234 series-wide',
+      },
+      {
+        term: 'ratify', nearby: 4, corpusWide: 2_310, logLikelihood: 87.04, logRatio: 6.1, fold: 68.6, unpriced: false,
+        counts: '69× more often here · 4 nearby · 2,310 series-wide',
+      },
+      {
+        term: 'zorin', nearby: 3, corpusWide: 0, logLikelihood: 40.31, logRatio: 9.3, fold: 630.4, unpriced: true,
+        counts: '630× more often here · 3 nearby · fewer than 114 series-wide (unpriced)',
+      },
     ],
     orders: { evidence: [0, 1, 2], effect: [1, 0, 2] },
     documentsScanned: 3,
@@ -223,7 +232,7 @@ describe('the timeline', () => {
     });
     renderAt('/search?keywords=soviet&reading=timeline');
     expect(
-      await screen.findByText('These are the highest-scoring matches, not a sample across time — this shape is theirs, not the whole match’s.'),
+      await screen.findByText('These are the highest-scoring matches, not a sample across time, so the whole match may fall differently over the years.'),
     ).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Documents per year: 7,500 in 1961' })).toBeTruthy();
   });
@@ -435,16 +444,16 @@ describe('Collocates', () => {
     const words = await screen.findByRole('list', { name: 'Words near your matches' });
     const rows = within(words).getAllByRole('listitem');
     expect(rows.map((row) => row.textContent)).toEqual([
-      '1treaty18× more often here · 9 nearby · 41,234 corpus-wide1,234.6',
-      '2ratify69× more often here · 4 nearby · 2,310 corpus-wide87.0',
-      '3zorin630× more often here · 3 nearby · fewer than 114 corpus-wide (unpriced)40.3',
+      '1treaty18× more often here · 9 nearby · 41,234 series-wide1,234.6',
+      '2ratify69× more often here · 4 nearby · 2,310 series-wide87.0',
+      '3zorin630× more often here · 3 nearby · fewer than 114 series-wide (unpriced)40.3',
     ]);
     // The word is a link whose description is its row's numbers, read with it.
     const treaty = within(words).getByRole('link', { name: 'treaty' });
     expect(treaty.getAttribute('href')).toBe('/search?keywords=treaty');
-    expect(document.getElementById(treaty.getAttribute('aria-describedby')!)?.textContent).toBe('18× more often here · 9 nearby · 41,234 corpus-wide');
+    expect(document.getElementById(treaty.getAttribute('aria-describedby')!)?.textContent).toBe('18× more often here · 9 nearby · 41,234 series-wide');
     // What the scan saw, in the server's words, the Mac's.
-    expect(screen.getByText(/Measured over every result this search loaded, which is every matching document\. 12 matches, in 3 documents/)).toBeTruthy();
+    expect(screen.getByText(/Measured over every result this search loaded, which is every matching document: 12 occurrences of your terms, in 3 documents/)).toBeTruthy();
     const within10 = within(screen.getByRole('group', { name: 'Within' })).getByRole('button', { name: '±10 words' });
     expect(within10.getAttribute('aria-pressed')).toBe('true');
     expect(within(screen.getByRole('group', { name: 'Rank by' })).getByRole('button', { name: 'Evidence' }).getAttribute('aria-pressed')).toBe('true');

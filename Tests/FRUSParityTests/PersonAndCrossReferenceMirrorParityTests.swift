@@ -114,20 +114,23 @@ import Testing
             // FRUS-Explorer#2181, over the volumes indexed set against the series (#2186).
             (p, "PersonAnalyticsExport.decadeShareCaveat(byDecade: byDecade, isNormalized: isNormalized)",
              s, "PersonAnalyticsExport.decadeShareCaveat(byDecade: byDecade, isNormalized: isNormalized)"),
-            (p, "PersonAnalyticsExport.provenance( figureTitle: figureTitle, periodGrain: periodGrain, valueMode: valueMode, scopeLabel: scopeLabel, indexedVolumes: appState.indexedVolumes, yearRange: yearRangeStart...yearRangeEnd, extra: extra)",
-             s, "PersonAnalyticsExport.provenance( figureTitle: figureTitle, periodGrain: periodGrain, valueMode: valueMode, scopeLabel: scopeLabel, indexedVolumes: indexedVolumes, yearRange: start...end, extra: extra)"),
+            (p, "PersonAnalyticsExport.provenance( figureTitle: figureTitle, periodGrain: periodGrain, valueMode: valueMode, scopeLabel: scopeLabel, indexedVolumes: appState.indexedVolumes, yearRange: yearRangeStart...yearRangeEnd, extra: extra, figure: figure)",
+             s, "PersonAnalyticsExport.provenance( figureTitle: figureTitle, periodGrain: periodGrain, valueMode: valueMode, scopeLabel: scopeLabel, indexedVolumes: indexedVolumes, yearRange: start...end, extra: extra, figure: figure, locale: SearchItem.locale, timeZone: timeZone)"),
             (p, "indexedVolumes: appState.indexedVolumes,", s, "indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds),"),
             // The scope with nothing narrowed, named for the volumes indexed (FRUS-Explorer#2187).
             (p, "wholeScope: .indexed,", s, #"? appWords("analytics.scope.indexed", "All indexed volumes")"#),
             // The statements each export writes: the ranking's, the trajectories' with the decade caveat on the CSV alone,
-            // and the relationship's.
-            (p, "personProvenance(figureTitle: title, periodGrain: nil, valueMode: nil)", s, "statement(answer.ranking.heading, nil, nil, [])"),
+            // and the relationship's; a figure's with its short plate (FRUS-Explorer#2201, decision 633), a CSV's none.
+            (p, "personProvenance(figureTitle: title, periodGrain: nil, valueMode: nil)", s, "statement(answer.ranking.heading, nil, nil, [], .ranking))"),
+            (p, "personProvenance(figureTitle: title, periodGrain: nil, valueMode: nil, figure: .ranking)", s, "figure: figure ? shown : nil,"),
             (p, "personProvenance(figureTitle: title, periodGrain: periodGrainLabel, valueMode: normalization.pickerLabel, extra: decadeShareCaveat))",
-             s, "statement(answer.comparison.heading, periodGrain, ask.normalization.pickerLabel, extra))"),
-            (p, "personProvenance(figureTitle: title, periodGrain: periodGrainLabel, valueMode: normalization.pickerLabel), chartHeight: 420)",
+             s, "statement(answer.comparison.heading, periodGrain, ask.normalization.pickerLabel, extra,"),
+            (p, "personProvenance(figureTitle: title, periodGrain: periodGrainLabel, valueMode: normalization.pickerLabel, figure: .trajectories(byDecade: byDecade, isNormalized: isNormalized)), chartHeight: 420)",
              s, "let extra = figure ? [] : PersonAnalyticsView.decadeShareCaveat("),
+            (p, "figure: .trajectories(byDecade: byDecade, isNormalized: isNormalized)),",
+             s, ".trajectories(byDecade: ask.byDecade, isNormalized: ask.normalization == .percentOfDocuments)))"),
             (p, "deliver(table, personProvenance(figureTitle: title, periodGrain: periodGrainLabel, valueMode: nil))",
-             s, "statement(relationship.heading, periodGrain, nil, [])"),
+             s, "statement(relationship.heading, periodGrain, nil, [], nil))"),
             // The queries, in the view's order.
             (p, "store.topPeopleByMentions(inYearRange: range, limit: Self.rankingLimit, volumeIds: scopeVolumeIds)",
              s, "store.topPeopleByMentions(inYearRange: range, limit: PersonAnalyticsView.rankingLimit, volumeIds: scope)"),
@@ -221,14 +224,18 @@ import Testing
             (x, "if excludedBrokenCount > 0 {", s, "excludedBrokenCaption: excluded > 0"),
             // The statement every export carries, the matrix's caveats and the landmarks' score caveat: the server calls the
             // kit's `CrossReferenceAnalyticsExport` since FRUS-Explorer#2181, over the volumes indexed (#2186).
-            (x, "CrossReferenceAnalyticsExport.provenance( figureTitle: figureTitle, axisLabel: axisLabel, excludedCount: excludedBrokenCount, scopeLabel: scopeLabel, indexedVolumes: appState.indexedVolumes, yearRange: yearRangeStart...yearRangeEnd, extra: extra)",
-             s, "CrossReferenceAnalyticsExport.provenance( figureTitle: figureTitle, axisLabel: axisLabel, excludedCount: excludedBrokenCount, scopeLabel: scopeLabel, indexedVolumes: indexedVolumes, yearRange: start...end, extra: extra, locale: SearchItem.locale)"),
-            (x, "indexedVolumes: appState.indexedVolumes,", s, "indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds), date: now)"),
+            (x, "CrossReferenceAnalyticsExport.provenance( figureTitle: figureTitle, axisLabel: axisLabel, excludedCount: excludedBrokenCount, scopeLabel: scopeLabel, indexedVolumes: appState.indexedVolumes, yearRange: yearRangeStart...yearRangeEnd, extra: extra, figure: figure)",
+             s, "CrossReferenceAnalyticsExport.provenance( figureTitle: figureTitle, axisLabel: axisLabel, excludedCount: excludedBrokenCount, scopeLabel: scopeLabel, indexedVolumes: indexedVolumes, yearRange: start...end, extra: extra, locale: SearchItem.locale, figure: figure, timeZone: timeZone)"),
+            (x, "indexedVolumes: appState.indexedVolumes,", s, "indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds), figure: false, timeZone: timeZone, date: now)"),
+            // Each figure's short plate (FRUS-Explorer#2201, decision 633), and a CSV's none.
+            (x, "figure: .ranking),", s, "[], .ranking))"),
+            (x, "figure: .distribution(showsOutbound: showOutDegree)),", s, ".distribution(showsOutbound: ask.showOutDegree)))"),
+            (x, "extra: matrixCaveats, figure: .matrix(volumes: matrixVolumes.count)),", s, "CrossReferenceAnalyticsView.matrixCaveats, .matrix(volumes: answer.matrix.volumes.count)))"),
             (x, "CrossReferenceAnalyticsExport.matrixCaveats(volumeLimit: Self.matrixVolumeLimit)",
              s, "CrossReferenceAnalyticsExport.matrixCaveats(volumeLimit: Self.matrixVolumeLimit)"),
-            (x, "extra: [CrossReferenceAnalyticsExport.pageRankCaveat]))", s, "[CrossReferenceAnalyticsExport.pageRankCaveat]))"),
+            (x, "extra: [CrossReferenceAnalyticsExport.pageRankCaveat]))", s, "[CrossReferenceAnalyticsExport.pageRankCaveat], nil))"),
             (x, "axisLabel: String(localized: \"crossRefAnalytics.export.axis.matrix\", defaultValue: \"Cross-volume citation counts\"), extra: matrixCaveats))",
-             s, "appWords(\"crossRefAnalytics.export.axis.matrix\", \"Cross-volume citation counts\"), CrossReferenceAnalyticsView.matrixCaveats))"),
+             s, "appWords(\"crossRefAnalytics.export.axis.matrix\", \"Cross-volume citation counts\"), CrossReferenceAnalyticsView.matrixCaveats,"),
             // The scope with nothing narrowed, named for the volumes indexed (FRUS-Explorer#2187).
             (x, "wholeScope: .indexed,", s, #"? appWords("analytics.scope.indexed", "All indexed volumes")"#),
             // The heat matrix's labels (`RankingChartLabels.swift`).

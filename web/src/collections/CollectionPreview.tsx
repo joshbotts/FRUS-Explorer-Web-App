@@ -59,15 +59,15 @@ export function CollectionPreview({ detail, renderAll, onRenderAll }: { detail: 
     };
   }, [fingerprint, renderAll, detail.id, client]);
 
-  const missing = smart ? 0 : detail.volumesNotHeld.length;
+  const missing = smart ? undefined : detail.volumesNotHeldLine;
   return (
     <section ref={region} className="collection-preview" aria-label={copy.collectionEditor.preview} tabIndex={-1}>
       <p className="visually-hidden" role="status">
         {said}
       </p>
-      {missing > 0 && (
+      {missing !== undefined && (
         <div className="preview-bar">
-          <p>{words.missingVolumes(missing)}</p>
+          <p>{missing}</p>
           <p className="note">{words.missingVolumesNote}</p>
         </div>
       )}

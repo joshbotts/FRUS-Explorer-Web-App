@@ -192,7 +192,8 @@ enum CrossReferenceAnalyticsRoutes {
             let now = Date()
             withExtendedLifetime(served) {}
             let (table, provenance) = try export(chart, ask: ask, answer: answer,
-                                                 indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds), date: now)
+                                                 indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds),
+                                                 figure: false, timeZone: timeZone, date: now)
             let csv = table.provenancedCSV(provenance, for: CorpusAnalyticsRoutes.host(timeZone: timeZone))
             return AnalyticsFigures.csv(csv, name: CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: now))
         }
@@ -211,7 +212,8 @@ enum CrossReferenceAnalyticsRoutes {
             let now = Date()
             withExtendedLifetime(served) {}
             let (_, provenance) = try export(chart, ask: ask, answer: answer,
-                                             indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds), date: now)
+                                             indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds),
+                                             figure: true, timeZone: timeZone, date: now)
             return AnalyticsPlate(provenance, host: CorpusAnalyticsRoutes.host(timeZone: timeZone), date: now)
         }
     }
@@ -301,12 +303,15 @@ enum CrossReferenceAnalyticsRoutes {
     /// A chart's table and statement, as the view's `exportRankingCSV()`, `exportDistributionCSV()`, `exportMatrixCSV()`,
     /// `exportLandmarkCSV()` and the three figures' make them, refused where the view's control is disabled.
     static func export(_ chart: CrossReferenceAnalyticsChart, ask: CrossReferenceAnalyticsAsk, answer: CrossReferenceAnalyticsAnswer,
-                       indexedVolumes: AnalyticsProvenance.IndexedVolumes, date: Date) throws -> (ChartInspectorData, AnalyticsProvenance) {
-        let statement = { (title: String, axisLabel: String, extra: [String]) in
+                       indexedVolumes: AnalyticsProvenance.IndexedVolumes, figure: Bool, timeZone: TimeZone,
+                       date: Date) throws -> (ChartInspectorData, AnalyticsProvenance) {
+        // A figure's statement carries its short plate (row Copy-5), and a CSV's none, as the view's exports pass them.
+        let statement = { (title: String, axisLabel: String, extra: [String], shown: CrossReferenceAnalyticsExport.Figure?) in
             CrossReferenceAnalyticsView.crossRefProvenance(
-                figureTitle: title, axisLabel: axisLabel, extra: extra, excludedBrokenCount: answer.excludedBrokenCount,
+                figureTitle: title, axisLabel: axisLabel, extra: extra, figure: figure ? shown : nil,
+                excludedBrokenCount: answer.excludedBrokenCount,
                 scopeLabel: ask.scope.volumeIds == nil ? nil : answer.scope.label,
-                indexedVolumes: indexedVolumes, start: ask.start, end: ask.end, date: date)
+                indexedVolumes: indexedVolumes, start: ask.start, end: ask.end, timeZone: timeZone, date: date)
         }
         func nothing(_ what: String) -> APIProblem {
             APIProblem(.notFound, code: "NOTHING_TO_EXPORT", detail: "\(what) holds nothing to export.")
@@ -315,21 +320,23 @@ enum CrossReferenceAnalyticsRoutes {
         case .ranking:
             guard !answer.ranking.rows.isEmpty else { throw nothing(answer.ranking.heading) }
             return (PersonAnalyticsRoutes.inspectorData(answer.ranking.table, id: "crossref.ranking"),
-                    statement(answer.ranking.heading, appWords("crossRefAnalytics.export.axis.inDegree", "Ranked by inbound references"), []))
+                    statement(answer.ranking.heading, appWords("crossRefAnalytics.export.axis.inDegree", "Ranked by inbound references"), [],
+                              .ranking))
         case .distribution:
             guard !answer.distribution.inDegree.isEmpty else { throw nothing(answer.distribution.heading) }
             return (PersonAnalyticsRoutes.inspectorData(answer.distribution.table, id: "crossref.distribution"),
-                    statement(answer.distribution.heading, appWords("crossRefAnalytics.export.axis.degree", "Grouped by references received"), []))
+                    statement(answer.distribution.heading, appWords("crossRefAnalytics.export.axis.degree", "Grouped by references received"), [],
+                              .distribution(showsOutbound: ask.showOutDegree)))
         case .matrix:
             guard !answer.matrix.table.rows.isEmpty else { throw nothing(answer.matrix.heading) }
             return (PersonAnalyticsRoutes.inspectorData(answer.matrix.table, id: "crossref.matrix"),
                     statement(answer.matrix.heading, appWords("crossRefAnalytics.export.axis.matrix", "Cross-volume citation counts"),
-                              CrossReferenceAnalyticsView.matrixCaveats))
+                              CrossReferenceAnalyticsView.matrixCaveats, .matrix(volumes: answer.matrix.volumes.count)))
         case .landmarks:
             guard !answer.landmarks.rows.isEmpty else { throw nothing(answer.landmarks.heading) }
             return (PersonAnalyticsRoutes.inspectorData(answer.landmarks.table, id: "crossref.landmarks"),
                     statement(answer.landmarks.heading, appWords("crossRefAnalytics.export.axis.pageRank", "Ranked by PageRank influence score"),
-                              [CrossReferenceAnalyticsExport.pageRankCaveat]))
+                              [CrossReferenceAnalyticsExport.pageRankCaveat], nil))
         }
     }
 }
@@ -363,13 +370,16 @@ struct CrossReferenceAnalyticsView {
 
     /// The methods statement for a Cross-Reference Analytics export (`crossRefProvenance`), which always discloses the
     /// unresolvable-reference exclusion: the kit's (`CrossReferenceAnalyticsExport.provenance`, row Copy-1b), stamped
-    /// with the export's date.
-    static func crossRefProvenance(figureTitle: String, axisLabel: String, extra: [String], excludedBrokenCount: Int,
+    /// with the export's date; a figure's carries its short plate (row Copy-5), the day of an online check in the
+    /// reader's time zone.
+    static func crossRefProvenance(figureTitle: String, axisLabel: String, extra: [String],
+                                   figure: CrossReferenceAnalyticsExport.Figure?, excludedBrokenCount: Int,
                                    scopeLabel: String?, indexedVolumes: AnalyticsProvenance.IndexedVolumes, start: Int, end: Int,
-                                   date: Date) -> AnalyticsProvenance {
+                                   timeZone: TimeZone, date: Date) -> AnalyticsProvenance {
         var provenance = CrossReferenceAnalyticsExport.provenance(
             figureTitle: figureTitle, axisLabel: axisLabel, excludedCount: excludedBrokenCount, scopeLabel: scopeLabel,
-            indexedVolumes: indexedVolumes, yearRange: start...end, extra: extra, locale: SearchItem.locale)
+            indexedVolumes: indexedVolumes, yearRange: start...end, extra: extra, locale: SearchItem.locale, figure: figure,
+            timeZone: timeZone)
         provenance.exportDate = date
         return provenance
     }

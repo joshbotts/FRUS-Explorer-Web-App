@@ -23,7 +23,9 @@ const cubaId = 'C0110000-0000-4000-8000-000000000002';
 const project = { id: 'P0000000-0000-4000-8000-000000000001', name: 'Cold War' };
 
 function listed(fields: Partial<CollectionListItem> & Pick<CollectionListItem, 'id' | 'name'>): CollectionListItem {
-  return { listName: fields.name || 'Untitled Collection', documentCount: 0, isSmart: false, projectIds: [], ...fields };
+  const count = fields.documentCount ?? 0;
+  const countLine = count === 1 ? '1 document' : `${count.toLocaleString('en-US')} documents`;
+  return { listName: fields.name || 'Untitled Collection', documentCount: 0, countLine, isSmart: false, projectIds: [], ...fields };
 }
 
 function entry(fields: Partial<CollectionEntry> & Pick<CollectionEntry, 'id' | 'kind'>): CollectionEntry {
@@ -152,7 +154,7 @@ describe('the Collections tab', () => {
     renderAt('/collections');
     expect(await screen.findByText('Showing collections from every project, including ones outside “Cold War”.')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Scope to “Cold War”' }));
-    expect(screen.getByText('Showing collections for “Cold War” — 1 other collection hidden.')).toBeTruthy();
+    expect(screen.getByText('Showing collections for “Cold War”. 1 other collection is hidden.')).toBeTruthy();
     expect(within(screen.getByRole('list', { name: 'Collections' })).getAllByRole('link').map((link) => link.textContent)).toEqual(['Berlin']);
     await userEvent.click(screen.getByRole('button', { name: 'Show All' }));
     expect(within(screen.getByRole('list', { name: 'Collections' })).getAllByRole('link')).toHaveLength(2);

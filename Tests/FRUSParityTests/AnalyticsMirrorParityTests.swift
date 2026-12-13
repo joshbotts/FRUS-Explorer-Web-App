@@ -74,8 +74,9 @@ import Testing
             // (FRUS-Explorer#2186).
             ("CorpusAnalyticsExport.provenance( terms: committedTerms, axis: chartAxis, scopeLabel: scopeLabel,",
              "CorpusAnalyticsExport.provenance( terms: [ask.term], axis: ask.axis,"),
-            ("indexedVolumes: appState.indexedVolumes, yearRange: yearRangeStart...yearRangeEnd, isNormalized: isNormalized, normalizationMode: effectiveNormalizationMode, unit: valueUnit)",
-             "indexedVolumes: indexedVolumes, yearRange: ask.start...ask.end, isNormalized: answer.values.isNormalized, normalizationMode: ask.normalization, unit: AnalyticsValueUnit(rawValue: answer.measure.effective) ?? .documents)"),
+            // The figure's plate says whether it draws the fit line (FRUS-Explorer#2201, decision 633).
+            ("indexedVolumes: appState.indexedVolumes, yearRange: yearRangeStart...yearRangeEnd, isNormalized: isNormalized, normalizationMode: effectiveNormalizationMode, unit: valueUnit, showsFitLine: showFitLine)",
+             "indexedVolumes: indexedVolumes, yearRange: ask.start...ask.end, isNormalized: answer.values.isNormalized, normalizationMode: ask.normalization, unit: AnalyticsValueUnit(rawValue: answer.measure.effective) ?? .documents, showsFitLine: showsFitLine,"),
             // A volume named by its citation's title (`displayTitle`), since FRUS-Explorer#2188.
             (#"let subseries = CorpusAnalyticsService.subseries(fromVolumeId: key) ?? "" let title = appState.manifestStore.entry(forVolumeId: key)?.displayTitle ?? "" return ChronologyViewModel.distilledVolumeLabel(volumeId: key, subseries: subseries, title: title)"#,
              #"let subseries = CorpusAnalyticsService.subseries(fromVolumeId: key) ?? "" let title = resources.volume(key)?.displayTitle ?? "" return VolumeLabels.distilledVolumeLabel(volumeId: key, subseries: subseries, title: title)"#),

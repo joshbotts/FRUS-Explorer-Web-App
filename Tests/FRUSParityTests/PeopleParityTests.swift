@@ -396,9 +396,12 @@ import Testing
         #expect(try Self.app("Search/FacetPanelView.swift").contains("Text(SubjectDataCaption.text)"))
         let facets = try NoteViewParityTests.block("facets", of: raw)
         #expect(facets.contains("subjectsSource: subjectDataCaption,"), "the facet panel's caption alone")
-        #expect(try Self.app("Search/FacetPanelView.swift").contains(
-            #"defaultValue: "Subject data covers \(facets.subjectCoverage.formatted()) of \(facets.matchCount.formatted()) matches.")"#))
-        #expect(facets.contains("`Subject data covers ${detected.toLocaleString('en-US')} of ${matches.toLocaleString('en-US')} matches.`"))
+        // The coverage line beside it is the kit's since FRUS-Explorer#2202 (Copy-6m), which the server sends in the section's
+        // answer (`SearchFacetSection.Words.subjectsCoverage`), so copy.ts says it no more.
+        #expect(try Self.app("Search/FacetPanelView.swift").contains("Text(FacetPanelCopy.subjectsCoverage(facets))"))
+        #expect(try Self.server("Sources/FRUSLightAPI/Facets.swift").contains(
+            "words.subjectsCoverage = server(FacetPanelCopy.subjectsCoverage(facets, locale: locale))"))
+        #expect(!facets.contains("Subject data covers"), "copy.ts says the coverage line no more")
         // The app's sentences with a value, as copy.ts's functions say them.
         let formats: [(source: String, app: String, block: String, web: String)] = [
             (view, #"defaultValue: "Merge %@ into this person"), candidate.name))"#, people, "mergeSpoken: (name: string) => `Merge ${name} into this person`"),

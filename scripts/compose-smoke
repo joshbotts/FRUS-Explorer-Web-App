@@ -1018,7 +1018,8 @@ packet = json.load(open(sys.argv[1], encoding="utf-8"))
 text = packet["text"]
 for heading in ["# Archive visit packet: Untitled Archives Visit", "## National Archives at College Park", "Plan your visit:",
                 "## Advance inquiry", "### National Archives at College Park", "### Confirm before you travel",
-                "## What this packet covers", "Generated 2026-11-25.", "Files, Lot 66 D 204, RG 59, Department of State"]:
+                "## What this packet covers", "FRUS Explorer made this packet on November 25, 2026.",
+                "Files, Lot 66 D 204, RG 59, Department of State"]:
     assert heading in text, heading
 assert packet["repositories"] == ["National Archives at College Park"], packet["repositories"]
 assert packet["drafts"][0]["text"].startswith("## Advance inquiry"), packet["drafts"][0]["text"][:80]
@@ -1382,7 +1383,7 @@ assert answer["total"] + len(beyond) + disclosure["notIndexedHere"] == 100, (ans
 assert all(item["chip"].startswith("Semantic match · ") and item["semanticScore"] for item in items), items
 assert all(hit["volumeId"] not in ("frus1961-63v06", "frus1894Nicaragua") and hit["volumeTitle"] for hit in beyond), beyond
 assert meaning["renderedExpression"] == "route=semantic; model=embeddinggemma-2-Q8_0; top=100", meaning["renderedExpression"]
-assert meaning["strip"][0].startswith("Meaning search (experimental): ranked by what your question means, across the whole series")
+assert meaning["strip"][0].startswith("Meaning search (experimental): ranked by what an AI model detects your question to mean, across the whole series"), meaning["strip"][0]
 print(f"   the hundred nearest: {answer['total']} listed, {disclosure['notIndexedHere']} in served volumes the index lacks, "
       f"{len(beyond)} in volumes this server does not serve; none unscored")
 PY
@@ -1550,7 +1551,7 @@ grep -qi "^content-disposition: attachment; .*filename\*=UTF-8''Archives%20Visit
   || fail "the packet's PDF is not named by the kit's rule: $(grep -i '^content-disposition' "$work/packet.pdf.headers")"
 [ "$(head -c 5 "$work/packet.pdf")" = "%PDF-" ] || fail "the packet's PDF is no PDF"
 python3 scripts/pdf-text "$work/packet.pdf" --contains "# Archive visit packet: Smoke packet" --contains "## Advance inquiry" \
-  --contains "## What this packet covers" --contains "2 of 2 seeding documents indexed on this device." \
+  --contains "## What this packet covers" --contains "All 2 documents this plan is built from are indexed on this device." \
   || fail "the packet's PDF does not hold its headings: $(python3 scripts/pdf-text "$work/packet.pdf" | head -8)"
 code=$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' -X DELETE "${as_app[@]}" -H "X-CSRF-Token: $token" \
   "$base/api/v1/me/visits/$packet_plan" || true)

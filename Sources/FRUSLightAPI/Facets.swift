@@ -68,6 +68,31 @@ public struct SearchFacetSection: Codable, Equatable, Sendable {
         public var matchCount: Int
     }
 
+    /// What the app's panel says beside a section's rows, each sentence the kit's (`FacetPanelCopy`, FRUS-Explorer#2202,
+    /// Copy-6m), by the panel's rules for when it says it (`FacetPanelView`), and in the server's words where the kit's
+    /// name the app (PLAN's rule 5). Each is absent where the panel says nothing.
+    public struct Words: Codable, Equatable, Sendable {
+        /// Under a page that is not every row: "Showing 1–10 of 40", or under a filter "1–10 of 12 matching, 40 in all"
+        /// (`pageRange(_:)`).
+        public var range: String?
+        /// In place of the rows, for a filter no row of a section that has rows matches (`filterMatchesNothing`).
+        public var filterMatchesNothing: String?
+        /// Under years: the matched documents that carry no date (`undated(_:)`).
+        public var undated: String?
+        /// Under a section the fetch's ceiling cut (`stoppedAt(_:)`).
+        public var stoppedAt: String?
+        /// Under provenance: how many source notes were read and name a record group, and that the rows only describe
+        /// (`provenanceCoverage(_:)`, `provenanceDescriptiveOnly`).
+        public var provenanceCoverage: String?
+        public var provenanceDescriptiveOnly: String?
+        /// Under subjects: what the subject data covers, or that it is still being prepared (`subjectsCoverage(_:)`).
+        public var subjectsCoverage: String?
+        /// Under volumes: the share the three largest hold, said only of a concentration, a quarter or more, and never
+        /// over partial evidence: a match larger than the server keeps, or one inside a working corpus whose capture was
+        /// cut short (`concentration(_:)`).
+        public var concentration: String?
+    }
+
     /// `years`, `volumes`, `people`, `documentType`, `provenance` or `subjects`.
     public var section: String
     /// What a click on a row does: `staged` for years and volumes, whose rows are chosen and then
@@ -92,6 +117,8 @@ public struct SearchFacetSection: Codable, Equatable, Sendable {
     /// ready (`subjectsPrepared`).
     public var subjectCoverage: Int?
     public var subjectsPrepared: Bool?
+    /// What the panel says beside the rows, in the kit's words.
+    public var words: Words
     public var coverage: Coverage
 }
 
@@ -109,6 +136,55 @@ extension SearchFacetSection: ResponseEncodable {}
 extension SearchFacetSelection: ResponseEncodable {}
 
 enum FacetRoutes {
+    /// What the app's panel says beside `section`'s `page` of `facets`, by the rules `FacetPanelView` draws each line by.
+    /// `isPartialEvidence` is the app's `ResultSetScope.isPartialEvidence` for the search: a match larger than the server
+    /// keeps, or one inside a working corpus whose capture was cut short.
+    static func words(_ section: FacetSection, facets: ResultSetFacets, page: FacetPage,
+                      isPartialEvidence: Bool) -> SearchFacetSection.Words {
+        let locale = SearchItem.locale
+        var words = SearchFacetSection.Words()
+        // A section with no rows says only that it has nothing to break down, in the browser's own words, as the app's
+        // says nothing else there.
+        guard page.totalCount > 0 else { return words }
+        // The page's line, unless the reader sees every row (`pageFooter`); and the filter named as the cause where it
+        // leaves no row.
+        if page.hasMultiplePages || page.isFiltered, !page.rows.isEmpty {
+            words.range = FacetPanelCopy.pageRange(page, locale: locale)
+        }
+        if page.rows.isEmpty {
+            words.filterMatchesNothing = FacetPanelCopy.filterMatchesNothing(totalCount: page.totalCount, locale: locale)
+        }
+        if section == .years, facets.undatedCount > 0 {
+            words.undated = FacetPanelCopy.undated(facets.undatedCount, locale: locale)
+        }
+        if let bound = facets.bounds[section], bound.isTruncated {
+            words.stoppedAt = FacetPanelCopy.stoppedAt(bound, locale: locale)
+        }
+        if section == .provenance {
+            words.provenanceCoverage = server(FacetPanelCopy.provenanceCoverage(facets.provenanceCoverage, locale: locale))
+            words.provenanceDescriptiveOnly = FacetPanelCopy.provenanceDescriptiveOnly
+        }
+        if section == .subjects {
+            words.subjectsCoverage = server(FacetPanelCopy.subjectsCoverage(facets, locale: locale))
+        }
+        // Never of partial evidence, which no caveat repairs a concentration over.
+        if section == .volumes, !isPartialEvidence, let share = facets.topVolumeShare(3), share >= 0.25 {
+            words.concentration = FacetPanelCopy.concentration(share)
+        }
+        return words
+    }
+
+    /// The kit's sentences that name the app as the doer, in the server's words (PLAN's rule 5; listed in
+    /// `docs/prep/upstream-copy-6m-strings.md` for FRUS-Explorer#2197).
+    static let replacements: [(app: String, server: String)] = [
+        ("The app read the source notes of ", "The server read the source notes of "),
+        ("The app is still preparing subjects for your library", "The server is still preparing subjects for its library"),
+    ]
+
+    static func server(_ sentence: String) -> String {
+        replacements.reduce(sentence) { $0.replacingOccurrences(of: $1.app, with: $1.server) }
+    }
+
     /// The fields `/search/facets` takes beside the search's.
     static let sectionFields: Set<String> = ["section", "facetSort", "facetPageSize", "facetPage", "facetFilter"]
 
@@ -126,7 +202,9 @@ enum FacetRoutes {
             let served = try await provider.served()
             // Inside the working corpus the search runs inside (S17e), whose gate no field says, so a
             // row's narrowing is of the fields alone.
-            let parameters = try await users.inside(SearchRequest.workingCorpusId(in: form), asked, for: user, served: served)
+            let corpusId = try SearchRequest.workingCorpusId(in: form)
+            let parameters = try await users.inside(corpusId, asked, for: user, served: served)
+            let insideTruncated = try await CollocatesRoutes.truncatedCorpus(corpusId, of: user, users: users)
             let facets = try await computed(section, parameters: parameters, served: served, scoped: try served.search(for: user))
             let page = FacetPaging.page(buckets(section, in: facets), with: display)
             let narrowable = FacetNarrowing.isNarrowable(section) && !FacetSelectionApplier.stagedSections.contains(section)
@@ -160,6 +238,8 @@ enum FacetRoutes {
                     : nil,
                 subjectCoverage: section == .subjects ? facets.subjectCoverage : nil,
                 subjectsPrepared: section == .subjects ? facets.subjectsPrepared : nil,
+                words: words(section, facets: facets, page: page,
+                             isPartialEvidence: facets.matchCount >= SearchRequest.retainedLimit || insideTruncated),
                 coverage: Coverage(index: served.corpus, resources: resources))
         }
 

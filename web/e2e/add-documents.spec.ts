@@ -84,7 +84,7 @@ test("resolves a paste and adds what resolved, then a tag's documents, by keyboa
   const resolve = sheet.getByRole('button', { name: 'Resolve', exact: true });
   await tabTo(page, resolve);
   await page.keyboard.press('Enter');
-  await expect(sheet.getByRole('status')).toHaveText('1 of 3 resolved · 1 to review');
+  await expect(sheet.getByRole('status')).toHaveText('1 of 3 matched · 1 to review');
   await expect(resolve).toBeFocused();
   const lines = sheet.getByRole('list', { name: 'Citations' }).locator('xpath=./li');
   await expect(lines).toHaveCount(3);
@@ -101,7 +101,7 @@ test("resolves a paste and adds what resolved, then a tag's documents, by keyboa
   await tabTo(page, telegram);
   await page.keyboard.press('Space');
   await expect(telegram).toBeChecked();
-  await tabTo(page, sheet.getByRole('button', { name: 'Add 2 Document(s)' }));
+  await tabTo(page, sheet.getByRole('button', { name: 'Add 2 Documents' }));
   await page.keyboard.press('Enter');
   await expect(sheet).toHaveCount(0);
   await expect(opener(page)).toBeFocused();
@@ -123,7 +123,7 @@ test("resolves a paste and adds what resolved, then a tag's documents, by keyboa
   await expect(gathered.locator('.pick-title')).toHaveText(['2. Memorandum', 'No. 1. Mr. Baker to Mr. Gresham']);
   for (const box of await gathered.getByRole('checkbox').all()) await expect(box).toBeChecked();
   await axeCheck(page);
-  await tabTo(page, sheet.getByRole('button', { name: 'Add 2 Document(s)' }));
+  await tabTo(page, sheet.getByRole('button', { name: 'Add 2 Documents' }));
   await page.keyboard.press('Enter');
   await expect(sheet).toHaveCount(0);
   await expect(opener(page)).toBeFocused();

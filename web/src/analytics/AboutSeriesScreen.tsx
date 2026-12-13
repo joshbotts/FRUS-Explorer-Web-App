@@ -160,7 +160,7 @@ function Dashboard({
     try {
       const [{ renderFigure }, plate] = await Promise.all([import('./VegaChart'), seriesPlate(dashboard, chart.id, ask)]);
       const spec = seriesSpec(dashboard, chart, false);
-      saveFile(await renderFigure(figureSpec(spec, plate, seriesLegend(dashboard, chart)), format), `${plate.fileName}.${format}`);
+      saveFile(await renderFigure(figureSpec(spec, plate, seriesLegend(dashboard, chart)), format, plate), `${plate.fileName}.${format}`);
     } catch (error) {
       setFailure(error instanceof ApiError ? errorMessage(error) : corpus.renderError);
     }

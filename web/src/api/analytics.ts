@@ -171,6 +171,10 @@ export interface ChronologyAnswer {
 export interface AnalyticsPlate {
   lines: { role: 'title' | 'facts' | 'caveat' | 'attribution' | 'dataPointer'; text: string }[];
   fileName: string;
+  /** The figure's whole method, which a short plate points to, for its file's Description (decision 633). */
+  method: string;
+  /** The app and the version that wrote the figure, for its file's Software. */
+  software: string;
 }
 
 /** A chart's request as the routes read it. */
@@ -257,9 +261,11 @@ export function chronologyCSV(ask: ChronologyAsk): Promise<{ blob: Blob; name: s
   return getFile(`/api/v1/chronology/export?${withZone(chronologyParams(ask)).toString()}`, 'FRUS-Analytics.csv');
 }
 
-/** A figure's caption band, written at the moment of its export. */
-export function corpusPlate(ask: CorpusAsk): Promise<AnalyticsPlate> {
-  return getJSON<AnalyticsPlate>('/api/v1/analytics/corpus/plate', withZone(corpusParams(ask)));
+/** A figure's caption band, written at the moment of its export, which says whether the figure draws the fit line. */
+export function corpusPlate(ask: CorpusAsk, fitLine: boolean): Promise<AnalyticsPlate> {
+  const params = withZone(corpusParams(ask));
+  params.set('fitLine', String(fitLine));
+  return getJSON<AnalyticsPlate>('/api/v1/analytics/corpus/plate', params);
 }
 
 export function chronologyPlate(ask: ChronologyAsk): Promise<AnalyticsPlate> {

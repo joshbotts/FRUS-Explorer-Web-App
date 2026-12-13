@@ -76,12 +76,63 @@ import Testing
                     #expect(api.subjectsPrepared == (section == .subjects ? facets.subjectsPrepared : nil), "\(context)")
                     #expect(api.selection == (FacetSelectionApplier.stagedSections.contains(section) ? "staged"
                         : section == .provenance ? "descriptive" : "immediate"), "\(context)")
+                    // What the panel says beside the rows: the kit's sentences (FRUS-Explorer#2202, Copy-6m), by the rules
+                    // the app's panel draws each by, held below, and where the kit names the app as the doer, the server.
+                    let english = Locale(identifier: "en_US")
+                    let server = { (sentence: String) in
+                        sentence.replacingOccurrences(of: "The app read the source notes of ", with: "The server read the source notes of ")
+                            .replacingOccurrences(of: "The app is still preparing subjects for your library",
+                                                  with: "The server is still preparing subjects for its library")
+                    }
+                    let share = facets.topVolumeShare(3)
+                    // A section with no rows says nothing but that, in the browser's own words.
+                    let said: SearchFacetSection.Words = page.totalCount == 0 ? .init() : .init(
+                        range: (page.hasMultiplePages || page.isFiltered) && !page.rows.isEmpty ? FacetPanelCopy.pageRange(page, locale: english) : nil,
+                        filterMatchesNothing: page.rows.isEmpty && page.totalCount > 0
+                            ? FacetPanelCopy.filterMatchesNothing(totalCount: page.totalCount, locale: english) : nil,
+                        undated: section == .years && facets.undatedCount > 0 ? FacetPanelCopy.undated(facets.undatedCount, locale: english) : nil,
+                        stoppedAt: facets.bounds[section].flatMap { $0.isTruncated ? FacetPanelCopy.stoppedAt($0, locale: english) : nil },
+                        provenanceCoverage: section == .provenance
+                            ? server(FacetPanelCopy.provenanceCoverage(facets.provenanceCoverage, locale: english)) : nil,
+                        provenanceDescriptiveOnly: section == .provenance ? FacetPanelCopy.provenanceDescriptiveOnly : nil,
+                        subjectsCoverage: section == .subjects ? server(FacetPanelCopy.subjectsCoverage(facets, locale: english)) : nil,
+                        concentration: section == .volumes && facets.matchCount < 7_500 && (share ?? 0) >= 0.25
+                            ? share.map(FacetPanelCopy.concentration) : nil)
+                    #expect(api.words == said, "\(context)")
                     if !api.rows.isEmpty { sectionsWithRows.insert(section) }
                 }
             }
             // Each section is tested on rows, not on an empty breakdown.
             #expect(sectionsWithRows == Set(FacetSection.allCases))
         }
+        // The panel's rules for each line, as the app's view draws them.
+        NoteViewParityTests.expect(try SearchSetParityTests.app("Search/FacetPanelView.swift"), holds: [
+            #"if buckets.isEmpty { Text(String(localized: "facets.none", defaultValue: "Nothing to break down here."))"#,
+            "if page.rows.isEmpty { // Only reachable through the filter field",
+            "Text(FacetPanelCopy.filterMatchesNothing(totalCount: page.totalCount))",
+            "if kind == .years, facets.undatedCount > 0 {", "if let bound = facets.bounds[kind], bound.isTruncated {",
+            "if kind == .provenance { provenanceCaveat(facets.provenanceCoverage) }",
+            "Text(FacetPanelCopy.provenanceCoverage(coverage)) Text(FacetPanelCopy.provenanceDescriptiveOnly)",
+            "Text(FacetPanelCopy.subjectsCoverage(facets))",
+            "if kind == .volumes, !isPartialEvidence, let share = facets.topVolumeShare(3) {", "if share >= 0.25 { Text(FacetPanelCopy.concentration(share))",
+            "let isShowingEverything = !page.hasMultiplePages && !page.isFiltered if !isShowingEverything, !page.rows.isEmpty {",
+        ], file: "FacetPanelView.swift")
+        // Partial evidence, over which the panel claims no concentration, is a fetch cut short or a search inside a working
+        // corpus whose capture was (`aCorpusCutShortAtCaptureHasNoConcentrationLine`).
+        let scope = try SearchSetParityTests.kit("FRUSCoreKit/Search/ResultSetScope.swift")
+        #expect(scope.contains("if didHitFetchLimit { return true } if case .truncated = appliedCorpusTruncation { return true }"))
+        // Over the sections, the kit's headline for a keyword search and the line under it (Copy-6m), which the browser
+        // keeps word for word: its count is the search's, another answer than a section's. It says the headline once the
+        // search has its count; the kit's sentence for a total it couldn't count is not one a loading search has earned.
+        let screenCopy = try SearchSetParityTests.kit("FRUSCoreKit/Search/SearchScreenCopy.swift")
+        let copy = try NoteViewParityTests.block("facets", of: try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts"))
+        #expect(screenCopy.contains(#"String(localized: "facets.preamble.one", defaultValue: "Describing the 1 match")"#))
+        #expect(screenCopy.contains(#"String(localized: "facets.preamble", defaultValue: "Describing all \(matchCount.formatted(.number.locale(locale))) matches")"#))
+        #expect(copy.contains("count === 1 ? 'Describing the 1 match' : `Describing all ${count.toLocaleString('en-US')} matches`"))
+        #expect(screenCopy.contains(#"String(localized: "facets.preamble.detail", defaultValue: "Facets read the whole match, before any narrowing you apply below.")"#))
+        #expect(copy.contains("wholeMatch: 'Facets read the whole match, before any narrowing you apply below.'"))
+        #expect(try SearchSetParityTests.web("search/FacetPanel.tsx").contains(
+            #"{total !== undefined && <p className="caption">{copy.facets.describing(total)}</p>} <p className="caption">{copy.facets.wholeMatch}</p>"#))
     }
 
     /// A sort, page size, page and filter of the browser app's choosing cut the rows as the kit cuts them.

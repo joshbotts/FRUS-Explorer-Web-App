@@ -5,9 +5,11 @@
 // Working Corpus sheet, the window's banner and the filter's corpora and scopes; Browse's Working
 // Corpora and My Scopes and the scope editor; the checklist's strip and toggle; and the rules mirrored,
 // the lists' orders, the checklist's marks and anchor (web/src/search/checklist.ts), and the capture's
-// account of what it saved (`CorpusCapture`, from `ResultSetScope`). A pin move that changes one fails
+// account of what it saved (`CorpusCapture`, the kit's `ResultSetScope`). A pin move that changes one fails
 // here until the web follows it.
 
+import FRUSCoreKit
+import FRUSLightAPI
 import FRUSLightTestSupport
 import Foundation
 import Testing
@@ -44,7 +46,9 @@ import Testing
         let corpora = try Self.app("Browser/CorpusBrowseView.swift")
         let scopes = try Self.app("Browser/ScopeBrowseView.swift")
         let editor = try Self.app("Browser/ScopeEditorView.swift")
-        let strip = try Self.app("Search/ChecklistStrip.swift")
+        // The checklist strip's words, in the kit since Copy-6m (FRUS-Explorer#2202). The browser keeps them: they answer
+        // the reader's marks as they make them, with no request.
+        let strip = try Self.kit("FRUSCoreKit/Search/ChecklistCopy.swift")
         let browser = try Self.app("App/MacCorpusBrowserWindow.swift")
         let words: [(source: String, file: String, key: String, value: String, block: String, web: String)] = [
             (sheet, "SearchSheet", "search.saveSearch.a11y", "Save this search", "savedSearches", "save: 'Save this search'"),
@@ -249,24 +253,10 @@ import Testing
         ], file: "checklist.ts")
     }
 
-    /// What a capture says of the rows it saved, as `ResultSetScope` says it for a keyword search and
-    /// the server's `CorpusCapture` mirrors it: the sentence the corpus records, the sheet's two
-    /// warnings, what narrowed the search, and when the capture is partial.
+    /// What a capture says of the rows it saved, as the kit's `ResultSetScope` says it (FRUS-Explorer#2202, Copy-6m, moved
+    /// it into the kit): the server builds the kit's scope over the capture's values, as the Mac's sheet reads its view
+    /// model's, and records its sentences, the sheet's two warnings and when the capture is partial.
     @Test func theCapturesAccountIsTheMirror() throws {
-        NoteViewParityTests.expect(try Self.app("Search/ResultSetScope.swift"), holds: [
-            #"description = String(localized: "corpus.save.source.search", defaultValue: "Search results")"#,
-            #"description = String(format: String(localized: "corpus.save.source.narrowed %@ %@", defaultValue: "%1$@ (%2$@)"), description, narrowing.joined(separator: "; "))"#,
-            #"defaultValue: " — the highest-scoring %1$@ of %2$@ matches"), grouped(loaded), grouped(total))"#,
-            #"one: String(localized: "corpus.save.source.checklist.one", defaultValue: "; %@ reviewed document excluded"), many: String(localized: "corpus.save.source.checklist %@", defaultValue: "; %@ reviewed documents excluded"))"#,
-            #"defaultValue: "These %1$@ documents are the highest-scoring of %2$@ matching documents. Counts taken inside this corpus are counts inside that subset."), grouped(loaded), grouped(total))"#,
-            #"one: String(localized: "corpus.save.checklistHiding.one", defaultValue: "Checklist mode is hiding %@ reviewed document. It will not be in this corpus."), many: String(localized: "corpus.save.checklistHiding %@", defaultValue: "Checklist mode is hiding %@ reviewed documents. They will not be in this corpus."))"#,
-            "if loaded >= fetchLimit { return true } if let totalMatchCount { return totalMatchCount > loaded }",
-            "if didHitFetchLimit { return true } if case .truncated = appliedCorpusTruncation { return true }",
-            "var hiddenByChecklist: Int { max(0, loaded - shown) }",
-            #"if ["text", "summ", "notes", "front"].allSatisfy({ parts[$0] == "1" }) { phrases.removeFirst() }"#,
-            #"one: String(localized: "corpus.save.narrowing.volumes.one", defaultValue: "within %@ volume"), many: String(localized: "corpus.save.narrowing.volumes %@", defaultValue: "within %@ volumes")))"#,
-            #"one: String(localized: "corpus.save.narrowing.documents.one", defaultValue: "within a set of %@ document"), many: String(localized: "corpus.save.narrowing.documents %@", defaultValue: "within a set of %@ documents")))"#,
-        ], file: "ResultSetScope.swift")
         NoteViewParityTests.expect(try Self.app("Search/SaveWorkingCorpusSheet.swift"), holds: [
             #"Array(Set(results.map { "\($0.volumeId)/\($0.documentId)" })).sorted()"#,
             "sourceQuery: queryText.isEmpty ? nil : queryText,",
@@ -274,22 +264,41 @@ import Testing
             "indexedVolumeCountAtCapture: indexedVolumeCount,",
             "wasTruncatedAtCapture: scope.isCapturePartial, totalMatchCountAtCapture: scope.totalMatchCount)",
         ], file: "SaveWorkingCorpusSheet.swift")
+        // The Mac's scope: the rows loaded and shown, the fetch's ceiling, the count, a capture cut short, the route and
+        // what narrowed the rows.
+        NoteViewParityTests.expect(try Self.app("App/MacSearchViewModel.swift"), holds: [
+            "ResultSetScope(loaded: results.count, shown: displayedResults.count, fetchLimit: lastFetchLimit, totalMatchCount: totalMatchCount,",
+            "appliedCorpusTruncation: filterVM?.appliedWorkingCorpusTruncation, route: executedRoute,",
+            "narrowing: ResultSetScope.narrowing(ofRowsSignedBy: filterSignatureOfTheRows))",
+        ], file: "MacSearchViewModel.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/WorkingCorpora.swift"), holds: [
             #"keys = Array(Set(shown.map { "\($0.volumeId)/\($0.documentId)" })).sorted()"#,
-            #"var description = "Search results""#,
-            #"if !narrowing.isEmpty { description = "\(description) (\(narrowing.joined(separator: "; ")))" }"#,
-            #"if didHitFetchLimit { description += " — the highest-scoring \(Self.grouped(loaded)) of \(Self.grouped(total)) matches" }"#,
-            #"? "; 1 reviewed document excluded" : "; \(Self.grouped(hiddenByChecklist)) reviewed documents excluded""#,
-            #"return "These \(Self.grouped(loaded)) documents are the highest-scoring of \(Self.grouped(total)) matching documents. Counts taken inside this corpus are counts inside that subset.""#,
-            #"? "Checklist mode is hiding 1 reviewed document. It will not be in this corpus." : "Checklist mode is hiding \(Self.grouped(hiddenByChecklist)) reviewed documents. They will not be in this corpus.""#,
-            "var didHitFetchLimit: Bool { loaded >= Self.fetchLimit || total > loaded }",
-            // A search by meaning's list is partial too (PLAN's S27d, MeaningSearchParityTests).
-            // A layer's rows say what they record by the app's layered routes (PLAN's S27e), `SearchWithinParityTests`'.
-            "var isCapturePartial: Bool { layer?.isCapturePartial ?? (isMeaning || didHitFetchLimit || insideTruncatedCorpus) }",
-            #"if ["text", "summ", "notes", "front"].allSatisfy({ parts[$0] == "1" }) { phrases.removeFirst() }"#,
-            #"phrases.append(volumes == 1 ? "within 1 volume" : "within \(grouped(volumes)) volumes")"#,
-            #"phrases.append(documents == 1 ? "within a set of 1 document" : "within a set of \(grouped(documents)) documents")"#,
+            "if let layer { return layer.kit }",
+            "return ResultSetScope(loaded: loaded, shown: shown, fetchLimit: Self.fetchLimit, totalMatchCount: isMeaning ? nil : total,",
+            "appliedCorpusTruncation: insideTruncatedCorpus ? .truncated(total: nil) : nil, route: isMeaning ? .meaning : .keywords, narrowing: narrowing, locale: SearchItem.locale)",
+            "var isCapturePartial: Bool { scope.isCapturePartial }",
+            "var totalMatchCount: Int? { scope.totalMatchCount }",
+            "var truncationWarning: String? { scope.captureTruncationWarning }",
+            "var checklistWarning: String? { scope.captureChecklistWarning }",
+            "var provenance: String { scope.captureProvenanceDescription }",
+            "ResultSetScope.narrowing(ofRowsSignedBy: signature, resources: resources, locale: SearchItem.locale)",
         ], file: "WorkingCorpora.swift")
+        // Each case's sentences are the kit's: a complete search, one the fetch cut short, one Checklist Mode hides rows of,
+        // one narrowed and one inside a corpus cut short, in the server's locale with its counts grouped.
+        let english = Locale(identifier: "en_US")
+        for (loaded, shown, total, narrowing, truncated) in [(3, 3, 3, [String](), false), (7_500, 7_500, 12_345, [], false),
+                                                             (40, 38, 40, ["within 2 volumes"], false), (5, 5, 5, [], true)] {
+            let kit = ResultSetScope(loaded: loaded, shown: shown, fetchLimit: SearchRequest.retainedLimit, totalMatchCount: total,
+                                     documentsOnPage: shown, pageCount: 1,
+                                     appliedCorpusTruncation: truncated ? .truncated(total: nil) : nil,
+                                     route: .keywords, narrowing: narrowing, locale: english)
+            #expect(kit.captureTruncationWarning == nil || kit.captureTruncationWarning?.contains(loaded.formatted(.number.locale(english))) == true)
+            if shown < loaded {
+                #expect(kit.captureChecklistWarning?.contains((loaded - shown).formatted(.number.locale(english))) == true)
+            }
+            #expect(kit.isCapturePartial == (loaded >= SearchRequest.retainedLimit || total > loaded || truncated), "\(loaded) of \(total)")
+            #expect(kit.captureProvenanceDescription.hasPrefix("Search results"), "\(kit.captureProvenanceDescription)")
+        }
         // The ceiling the app fetched under, which the server keeps of a search.
         NoteViewParityTests.expect(try Self.app("App/MacSearchViewModel.swift"), holds: [
             "static let searchHardLimit: Int = 7_500",
