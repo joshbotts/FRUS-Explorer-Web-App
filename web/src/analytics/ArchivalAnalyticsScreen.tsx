@@ -256,7 +256,7 @@ function CollectionsMode({
       const [{ renderFigure }, plate] = await Promise.all([import('./VegaChart'), archivalPlate(ask)]);
       // A figure is drawn on white, whatever the page's appearance, as every other page's is.
       const light = rankingSpec(answer, false, customNames(answer)) as ChartSpec;
-      saveFile(await renderFigure(figureSpec(light, plate, []), format), `${plate.fileName}.${format}`);
+      saveFile(await renderFigure(figureSpec(light, plate, []), format, plate), `${plate.fileName}.${format}`);
     } catch (error) {
       onFailure(error instanceof ApiError ? errorMessage(error) : corpus.renderError);
     }

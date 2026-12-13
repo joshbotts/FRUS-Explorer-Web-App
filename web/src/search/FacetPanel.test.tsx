@@ -47,6 +47,7 @@ function section(
     display: { sort: 'count', pageSize: 'all', page: 0, filter: '' },
     sortChoices: [],
     pageSizeChoices,
+    words: {},
     coverage,
     ...fields,
   };
@@ -60,6 +61,7 @@ const years = section({
     { key: '1894', label: '1894', count: 1 },
   ],
   undatedCount: 4,
+  words: { undated: '4 matched documents carry no date and appear in no year above.' },
   display: { sort: 'labelDescending', pageSize: 'all', page: 0, filter: '' },
   sortChoices: [
     { value: 'count', title: 'Most documents' },
@@ -87,6 +89,7 @@ const subjects = section({
   rows: [{ key: '40', label: 'Berlin', count: 2, narrowing: { subjectBucket: ['40'], subjectBucketKey: ['Germany/Berlin'] } }],
   subjectCoverage: 2,
   subjectsPrepared: true,
+  words: { subjectsCoverage: 'Subject data covers 2 of 3 matches.' },
 });
 
 const documentTypes = section({
@@ -213,6 +216,7 @@ describe('the facet panel', () => {
       ...people,
       rows: people.rows,
       page: { matchingCount: 30, totalCount: 30, pageIndex: 0, pageCount: 2, firstRowNumber: 1 },
+      words: { range: 'Showing 1–1 of 30' },
       display: { sort: 'count', pageSize: 'top25', page: 0, filter: '' },
       sortChoices: [
         { value: 'count', title: 'Most documents' },
@@ -270,25 +274,32 @@ describe('the facet panel', () => {
     expect(await within(panel).findByText('Nothing to break down here.')).toBeTruthy();
   });
 
-  it('says how much the three largest volumes hold only of a match the app keeps whole, as the Mac says it', async () => {
+  it('says how much the three largest volumes hold where the server says it, and nothing where it does not', async () => {
     let matchCount = 3;
     server({
       '/api/v1/search': () => results(3),
       '/api/v1/search/facets': () =>
-        section({ section: 'volumes', selection: 'staged', rows: [{ key: 'frus1961-63v06', label: 'Volume VI', count: 2 }], topVolumeShare: 0.6, matchCount }),
+        section({
+          section: 'volumes',
+          selection: 'staged',
+          rows: [{ key: 'frus1961-63v06', label: 'Volume VI', count: 2 }],
+          topVolumeShare: 0.6,
+          matchCount,
+          words: matchCount < 7_500 ? { concentration: 'The top three volumes hold 60% of the match.' } : {},
+        }),
     });
     renderAt('/search?keywords=treaty&panel=facets');
     let panel = await screen.findByRole('complementary', { name: 'Result-set facets' });
     await userEvent.click(within(panel).getByRole('button', { name: 'Volumes' }));
-    await waitFor(() => expect(panel.textContent).toContain('The top three hold 60% of the match.'));
+    await waitFor(() => expect(panel.textContent).toContain('The top three volumes hold 60% of the match.'));
     cleanup();
 
-    // A match of 7,500 or more is more than the app keeps, and the figure is not given of it.
+    // A match of 7,500 or more is more than the server keeps, and the server says nothing of it.
     matchCount = 7_500;
     renderAt('/search?keywords=treaty&panel=facets');
     panel = await screen.findByRole('complementary', { name: 'Result-set facets' });
     await userEvent.click(within(panel).getByRole('button', { name: 'Volumes' }));
     await within(panel).findByRole('button', { name: /^Volume VI 2/ });
-    expect(panel.textContent).not.toContain('The top three hold');
+    expect(panel.textContent).not.toContain('The top three volumes hold');
   });
 });

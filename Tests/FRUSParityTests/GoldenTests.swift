@@ -310,6 +310,29 @@ import Testing
         ])
     }
 
+    /// An export the owner chose to reuse past a build's move stands for the one pin build it names, by its stamp, and
+    /// for no other: S37a's, S32a's export from 1.1 (1864) at the tag `1.1-release`, build 1865.
+    @Test(arguments: [GoldenFile.results, .indexSummary])
+    func aReusedExportStandsForThePinBuildItNames(_ file: GoldenFile) throws {
+        let reuse = try #require(ReusedExports.all.first)
+        #expect(reuse == .init(exportedAt: "2026-12-08T16:20:26Z", exportBuild: "1864", pinBuild: "1865"))
+        let repository = try GoldenRepository()
+        try writePending(in: repository.layout.golden, except: file)
+        func made(pin: Int, exportedAt: String) throws -> [String] {
+            try repository.write(file) {
+                $0.appBuild = pin
+                $0.inputs["research_provenance.app_build"] = reuse.exportBuild
+                $0.inputs["research_provenance.exported_at"] = exportedAt
+            }
+            return GoldenValidation.validate(repository.layout, sourceDigest: "current").problems
+        }
+        #expect(try made(pin: 1865, exportedAt: reuse.exportedAt) == [])
+        #expect(try made(pin: 1866, exportedAt: reuse.exportedAt)
+            == ["\(file.rawValue): its export was made by app build 1864, but it records the pin's build as 1866: export from the pinned build"])
+        #expect(try made(pin: 1865, exportedAt: "2026-12-08T16:20:27Z")
+            == ["\(file.rawValue): its export was made by app build 1864, but it records the pin's build as 1865: export from the pinned build"])
+    }
+
     /// The results and the index summary must come from one export.
     @Test func theTwoExportFilesMustComeFromOneExport() throws {
         let repository = try GoldenRepository()

@@ -3,7 +3,7 @@
 // to the app's source.
 import { describe, expect, it } from 'vitest';
 import type { CitationLine } from '../api/addDocuments';
-import { citationCounts, pickLabel, preselected, resolvedDocuments } from './addDocumentsRules';
+import { pickLabel, preselected, resolvedDocuments } from './addDocumentsRules';
 
 const pick = (documentId: string, volumeId = 'frus1961-63v06') => ({ volumeId, documentId });
 
@@ -31,11 +31,6 @@ describe("Add Documents' Citations", () => {
     { line: 'c', outcome: 'unresolved', reason: 'No match found in the local manifest or index' },
     { line: 'd', outcome: 'resolved', volumeId: 'frus1964-68v30', documentId: 'd12' },
   ];
-
-  it('counts the lines that resolved and those to review', () => {
-    expect(citationCounts(lines)).toEqual({ resolved: 2, toReview: 1 });
-    expect(citationCounts([])).toEqual({ resolved: 0, toReview: 0 });
-  });
 
   it('chooses at once the lines that resolved, in line order', () => {
     expect(resolvedDocuments(lines).map((line) => line.line)).toEqual(['a', 'd']);

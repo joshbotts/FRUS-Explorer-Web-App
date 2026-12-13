@@ -764,11 +764,13 @@ enum CollectionEntryRoutes {
     // MARK: - Helpers
 
     /// The documents a request names, each a manifest volume's and a document's id, at most the app's
-    /// bulk limit (`CollectionDocumentDiscovery.bulkDocumentLimit`) at a time.
+    /// bulk limit (`CollectionDocumentDiscovery.bulkDocumentLimit`) at a time, refused over it in the Add to Collection
+    /// picker's words (`CollectionPickerCopy.addFailureOverLimit`, the kit's since FRUS-Explorer#2202).
     static func keys(_ given: [Key], resources: ServerResources) throws -> [DocumentKey] {
         let limit = 1_000
         guard given.count <= limit else {
-            throw CollectionRoutes.invalidField("documents", "A collection takes up to \(limit) documents at a time, and \(given.count) were chosen.")
+            throw CollectionRoutes.invalidField("documents", CollectionPickerCopy.addFailureOverLimit(count: given.count, limit: limit,
+                                                                                                     locale: SearchItem.locale))
         }
         return try given.map { key in
             guard resources.volume(key.volumeId) != nil else { throw APIProblem.volumeNotFound(key.volumeId) }

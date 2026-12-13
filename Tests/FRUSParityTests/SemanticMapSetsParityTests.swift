@@ -168,20 +168,27 @@ import Testing
                 let end = Date()
                 let labels = SemanticMapLabelLayout.labels(for: SemanticMapLabelLayout.labelledClusters(kit.clusters, scope: mask), camera: camera, size: size)
                 let marked = SemanticMapMarkers.rows(scopeFlags: mask.flags).count
+                // The app's `exportMapFigure` under a set: the kit's short plate calls the scope by the set's kind and name, and
+                // says its markers after the scope's sentence (L81); the method ends with the set's line and the markers'.
                 func lines(_ moment: Date) -> [AnalyticsPlate.Line] {
                     var provenance = SemanticMapExport.provenance(
                         index: kit.map.index, scopeLabel: each.name, scopedDocumentCount: mask.documentCount, lens: .era,
-                        indexedVolumeCount: Self.served.count, figureTitle: "Semantic map", sliceDescription: nil,
+                        indexedVolumeCount: Self.served.count, figureTitle: "Semantic map",
                         frame: SemanticMapExport.FigureFrame(camera: camera, size: size, labelledRegionCount: labels.count),
-                        scopeDescription: line)
+                        scopeDescription: line, plateScope: .set(each.reading.kind, name: each.name), locale: SearchItem.locale)
                     if let markers = SemanticMapMarkers.figureCaveat(markedDocumentCount: marked, locale: SearchItem.locale) {
                         provenance.extraCaveats.append(markers)
                     }
-                    provenance.plate = nil
+                    if let markers = SemanticMapMarkers.plateSentence(markedDocumentCount: marked) {
+                        provenance.plate?.scope.append(markers)
+                    }
                     provenance.exportDate = moment
-                    return AnalyticsPlate(provenance, host: SemanticMapToolsParityTests.host(timeZone), date: moment).lines
+                    let plate = AnalyticsPlate(provenance, host: SemanticMapToolsParityTests.host(timeZone), date: moment)
+                    #expect(plate.method.contains(line), "the method ends the statement with \(each.name)'s line")
+                    return plate.lines
                 }
                 #expect(figure.plate.lines == lines(start) || figure.plate.lines == lines(end), "the figure's band under \(each.name)")
+                #expect(figure.plate.method.contains(line), "the figure's file says the set's line")
                 #expect(figure.labels.map(\.id) == labels.map(\.id))
                 // Its documents ringed while it has the kit's 100 at most: the tag, the collection and the corpus, but not the
                 // search for Khrushchev, nor the collection that follows it.

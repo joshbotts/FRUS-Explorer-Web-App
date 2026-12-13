@@ -77,6 +77,10 @@ private func formEncoded(_ fields: [String: String]) -> String {
             let khrushchev = try decode(ReaderLinkTarget.self, try await client.execute(uri: linkURI("frusexplorer://person/p_KNS2"), method: .get))
             let kennedy = try decode(ReaderLinkTarget.self, try await client.execute(uri: linkURI("frusexplorer://person/p_KJF2"), method: .get))
             #expect(khrushchev.mentionCount == 120 && kennedy.mentionCount == 2)
+            // The card's line, the kit's (Copy-6m), and none for a person no indexed document mentions.
+            #expect(khrushchev.mentionLine == "Mentioned in 120 indexed documents" && kennedy.mentionLine == "Mentioned in 2 indexed documents")
+            let zorin = try decode(ReaderLinkTarget.self, try await client.execute(uri: linkURI("frusexplorer://person/p_ZVA1"), method: .get))
+            #expect(zorin.mentionCount == 0 && zorin.mentionLine == nil)
         }
         let before = try await ServerFixture(volumes: [v06])
         try await before.app.test(.router) { client in

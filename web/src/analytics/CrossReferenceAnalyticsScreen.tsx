@@ -79,7 +79,7 @@ export function CrossReferenceAnalyticsScreen() {
     setFailure(undefined);
     try {
       const [{ renderFigure }, plate] = await Promise.all([import('./VegaChart'), crossReferencePlate(ask, chart)]);
-      saveFile(await renderFigure(figureSpec(spec, plate, []), format), `${plate.fileName}.${format}`);
+      saveFile(await renderFigure(figureSpec(spec, plate, []), format, plate), `${plate.fileName}.${format}`);
     } catch (error) {
       setFailure(error instanceof ApiError ? errorMessage(error) : corpus.renderError);
     }

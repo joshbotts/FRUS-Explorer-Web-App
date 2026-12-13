@@ -367,22 +367,40 @@ import Testing
                 #expect(figure.width == 1_144 && figure.height == 900)
                 #expect(figure.labels.map(\.id) == labels.map(\.id) && figure.labels.map(\.text) == labels.map(\.text))
                 #expect(figure.labels.map(\.x) == labels.map { Double($0.position.x) } && figure.labels.map(\.y) == labels.map { Double($0.position.y) })
-                func lines(_ moment: Date) -> [AnalyticsPlate.Line] {
+                // The app's `exportMapFigure`: the slice's two volumes by their short citations, the scope as the plate calls
+                // it, a scope of volumes here, and the markers' sentence after the scope's on the plate (L81).
+                let catalogue = try FixedVolumeCatalogue(contentsOf: ServedFixture.resources.appendingPathComponent("manifest.json"))
+                    .citableEntries
+                func entry(_ id: String) -> VolumeManifestEntry? { catalogue.first { $0.volumeId == id } }
+                let marked = SemanticMapMarkers.rows(scopeFlags: mask?.flags ?? []).count
+                func provenance(_ moment: Date) -> AnalyticsProvenance {
                     var provenance = SemanticMapExport.provenance(
                         index: kit.map.index, scopeLabel: mask == nil ? nil : label, scopedDocumentCount: mask?.documentCount,
                         lens: .era, indexedVolumeCount: Self.served.count, figureTitle: "Semantic map",
-                        sliceDescription: poles.map {
-                            "This figure shows a SLICE (\($0.0) → \($0.1)), not a map: the horizontal axis is the slice projection and the vertical axis is time. The map’s region labels are omitted because a slice offers a totally different illustration of the series’s semantic space."
+                        slice: poles.map {
+                            SemanticMapExport.sliceVolumeNames(negative: ($0.0, entry($0.0)), positive: ($0.1, entry($0.1)))
                         },
-                        frame: SemanticMapExport.FigureFrame(camera: camera, size: size, labelledRegionCount: labels.count))
-                    // The kit's short plate left off until the web's figures carry their method in their metadata, S37a's
-                    // (FRUS-Explorer#2191): the band keeps the method block. The kit sets one on a map's figure alone.
-                    #expect((provenance.plate == nil) == (poles != nil), "the kit's short plate under '\(scope)'")
-                    provenance.plate = nil
+                        frame: SemanticMapExport.FigureFrame(camera: camera, size: size, labelledRegionCount: labels.count),
+                        plateScope: mask.map { .volumes(name: label, volumeCount: $0.volumeCount) },
+                        locale: Locale(identifier: "en_US"))
+                    if let markers = SemanticMapMarkers.figureCaveat(markedDocumentCount: marked, locale: Locale(identifier: "en_US")) {
+                        provenance.extraCaveats.append(markers)
+                    }
+                    if let markers = SemanticMapMarkers.plateSentence(markedDocumentCount: marked) {
+                        provenance.plate?.scope.append(markers)
+                    }
+                    // The kit's short plate, a slice's its own (row Copy-5), which the band prints since S37a, when the web's
+                    // figures came to carry the method in their files (decision 633, FRUS-Explorer#2191).
+                    #expect(provenance.plate != nil, "the kit's short plate under '\(scope)'")
                     provenance.exportDate = moment
-                    return AnalyticsPlate(provenance, host: Self.host(timeZone), date: moment).lines
+                    return provenance
                 }
-                #expect(figure.plate.lines == lines(before) || figure.plate.lines == lines(after), "the figure's band under '\(scope)'")
+                let made = try #require([before, after].first { figure.plate == AnalyticsPlate(provenance($0), host: Self.host(timeZone), date: $0) },
+                                        "the figure's band, method and software under '\(scope)'")
+                let kept = provenance(made)
+                #expect(figure.plate.method == kept.methodText(for: Self.host(timeZone)))
+                #expect(figure.plate.software == AnalyticsProvenance.appCredit(for: Self.host(timeZone)))
+                #expect(figure.plate.lines.last?.text == AnalyticsProvenance.plateMethodPointer, "the plate points to the method")
                 #expect(figure.plate.lines.first?.text == "Semantic map")
                 #expect(figure.plate.fileName.hasPrefix("FRUS-Analytics-Semantic-map-"))
                 #expect((poles == nil) == !figure.labels.isEmpty, "a slice's figure names no region")

@@ -9,10 +9,11 @@
 // counted in that form. The configuration is the kit's over the reader's own Word Cloud settings and the app's word
 // lists (`CollocationConfiguration.configured`: All terms, the reader's tuning and diplomatic layer, the tagger's
 // verdict), and the reference the kit's lookup for it (`KeynessReferences.baseline`), whose refusals map to Collocates'
-// as the app's rebuild maps them. What the app's panel says of a ranking and of each refusal is app code
-// (`CollocationView`, `CollocationCaveatCopy`, `ResultSetScope.collocationScopeDescription`, `CollocationOrder`),
-// mirrored here under its names and held to the app's source by `CollocatesParityTests`; a count in a form no reference
-// this server holds was counted in is said in the server's words, since the app's are a device's (FRUS-Explorer#1972).
+// as the app's rebuild maps them. What the app's panel says of each refusal is app code (`CollocationView`,
+// `CollocationOrder`), mirrored here under its names and held to the app's source by `CollocatesParityTests`; its note and
+// each row's numbers are the kit's since FRUS-Explorer#2205 (`ResultSetScope.collocationNote`, `CollocationCaveatCopy`),
+// which the server calls as the app does; a count in a form no reference this server holds was counted in is said in the
+// server's words, since the app's are a device's (FRUS-Explorer#1972).
 //
 // The scan tags for a second or more over a full index, on its search service's actor: the request has a service of
 // its own, so the corpus's shared one is never held, takes a turn of the counts' gate (S29e), and prefers an executor of
@@ -90,24 +91,28 @@ public struct SearchCollocates: Codable, Equatable, Sendable, ResponseEncodable 
         public var logRatio: Double
         public var fold: Double
         public var unpriced: Bool
+        /// The row's numbers, the multiple and both counts with unpriced said plainly: the kit's
+        /// (`CollocationCaveatCopy.rowCounts` and `rowCountsUnpriced`, FRUS-Explorer#2205), as the app's row says them.
+        public var counts: String
     }
 }
 
 /// What the results the panel measured over say of themselves (`ResultSetScope`'s keyword route): how many the app kept,
 /// how many Checklist Mode left, the match's count, and whether the working corpus the search ran inside was itself a
-/// capture cut short.
+/// capture cut short. The kit's scope over them decides whether the fetch stopped short and what Checklist Mode excludes.
 struct CollocationScopeFacts: Equatable, Sendable {
     let loaded: Int
     let shown: Int
     let total: Int
     let insideTruncatedCorpus: Bool
 
-    /// `didHitFetchLimit`, the keyword route's: the fetch reached its ceiling, or the count exceeds it.
-    var didHitFetchLimit: Bool { loaded >= SearchRequest.retainedLimit || total > loaded }
-    /// `isPartialEvidence` for a keyword search.
-    var isPartialEvidence: Bool { didHitFetchLimit || insideTruncatedCorpus }
-    /// `hiddenByChecklist`.
-    var hiddenByChecklist: Int { max(0, loaded - shown) }
+    /// The kit's scope over these values (FRUS-Explorer#2202), whose collocation note the caveat opens with.
+    var scope: ResultSetScope {
+        ResultSetScope(loaded: loaded, shown: shown, fetchLimit: SearchRequest.retainedLimit, totalMatchCount: total,
+                       documentsOnPage: shown, pageCount: 1,
+                       appliedCorpusTruncation: insideTruncatedCorpus ? .truncated(total: nil) : nil, route: .keywords,
+                       locale: SearchItem.locale)
+    }
 }
 
 enum CollocatesRoutes {
@@ -227,7 +232,8 @@ enum CollocatesRoutes {
                 SearchCollocates.Neighbour(term: score.term, nearby: score.scopeCount, corpusWide: score.referenceCount,
                                            logLikelihood: score.logLikelihood, logRatio: score.logRatio,
                                            fold: score.foldOverRepresentation,
-                                           unpriced: score.referenceCount == 0 && result.referenceCutoffCount > 1)
+                                           unpriced: score.referenceCount == 0 && result.referenceCutoffCount > 1,
+                                           counts: CollocationRules.counts(score, result))
             }
             let position = Dictionary(result.scores.enumerated().map { ($0.element.term, $0.offset) }, uniquingKeysWith: { first, _ in first })
             answer.orders = Dictionary(uniqueKeysWithValues: CollocationRules.Order.allCases.map { order in
@@ -365,58 +371,40 @@ enum CollocationRules {
         }
     }
 
-    /// `CollocationView.caveat(_:)`: what the scan could and could not see, stated, never implied by a short list: which
-    /// set was measured, then how much of it was seen, where it stopped, the matches the per-document bound skipped, and
-    /// first the reference's cut, below which a word is unpriced.
+    /// `CollocationView.caveat(_:)`: what the scan could and could not see, stated, never implied by a short list: first
+    /// the reference's cut, below which a word is unpriced, then which set was measured and how much of it the scan read,
+    /// in one sentence, where it stopped, and the occurrences the per-document bound left out, each the kit's sentence
+    /// (`ResultSetScope.collocationNote` and `CollocationCaveatCopy`, FRUS-Explorer#2202 and #2205).
     static func caveat(_ result: CollocationResult, facts: CollocationScopeFacts) -> String {
         var parts: [String] = [
-            scopeDescription(facts),
-            scanned(matches: result.anchorCount, documents: result.documentsScanned),
+            facts.scope.collocationNote(occurrences: result.anchorCount, documents: result.documentsScanned),
         ]
         if result.wasBounded {
-            parts.append(bounded(offered: result.documentsOffered, inScope: result.documentsInScope))
+            parts.append(CollocationCaveatCopy.bounded(offered: result.documentsOffered, inScope: result.documentsInScope,
+                                                       locale: SearchItem.locale))
         }
         if result.omittedAnchorCount > 0 {
-            parts.append(String(format: appWords("search.collocation.caveat.perDocument %lld", "%lld further matches were skipped so no single document can dominate."),
-                                Int64(result.omittedAnchorCount)))
+            parts.append(CollocationCaveatCopy.omitted(result.omittedAnchorCount, locale: SearchItem.locale))
         }
         if result.referenceCutoffCount > 1 {
-            parts.insert(String(format: appWords("search.collocation.caveat.unpriced %lld", "Words occurring fewer than %lld times corpus-wide are unpriced and score as if new."),
-                                Int64(result.referenceCutoffCount)), at: 0)
+            parts.insert(CollocationCaveatCopy.unpriced(cutoff: result.referenceCutoffCount, locale: SearchItem.locale), at: 0)
         }
         return parts.joined(separator: " ")
     }
 
-    /// `ResultSetScope.collocationScopeDescription` for a keyword search, the readings' route: what the collocation
-    /// measured over, with no numbers, and the reviewed documents Checklist Mode excludes.
-    static func scopeDescription(_ facts: CollocationScopeFacts) -> String {
-        var description = facts.isPartialEvidence
-            ? appWords("search.collocation.caveat.scope.loaded.capped", "Measured over every result this search loaded, not the page on screen — those are the highest-scoring matches, not a sample of all of them.")
-            : appWords("search.collocation.caveat.scope.loaded.complete", "Measured over every result this search loaded, which is every matching document.")
-        if facts.hiddenByChecklist > 0 {
-            description += CountCopy.phrase(
-                facts.hiddenByChecklist,
-                one: appWords("search.collocation.caveat.scope.checklist.one", " %@ reviewed document is excluded."),
-                many: appWords("search.collocation.caveat.scope.checklist %@", " %@ reviewed documents are excluded."),
-                locale: SearchItem.locale)
+    /// The row's numbers (`CollocationView.counts(_:_:)`): the effect size, then both raw counts, with *unpriced* said
+    /// plainly, the multiple to no place from ten up and to one below it.
+    static func counts(_ score: KeynessScore, _ result: CollocationResult) -> String {
+        let fold = score.foldOverRepresentation
+        let formatted = fold >= 10
+            ? fold.formatted(.number.precision(.fractionLength(0)).locale(SearchItem.locale))
+            : fold.formatted(.number.precision(.fractionLength(1)).locale(SearchItem.locale))
+        if score.referenceCount == 0, result.referenceCutoffCount > 1 {
+            return CollocationCaveatCopy.rowCountsUnpriced(fold: formatted, nearby: score.scopeCount,
+                                                           cutoff: result.referenceCutoffCount, locale: SearchItem.locale)
         }
-        return description
-    }
-
-    /// `CollocationCaveatCopy.scanned(matches:documents:locale:)`: "6,387 matches, in 1,512 documents that had indexed text."
-    static func scanned(matches: Int, documents: Int) -> String {
-        String(format: appWords("search.collocation.caveat.scope.v3 %@ %@", "%1$@, in %2$@ that had indexed text."),
-               CountCopy.phrase(matches,
-                                one: appWords("search.collocation.caveat.matches.one", "%@ match"),
-                                many: appWords("search.collocation.caveat.matches.many", "%@ matches"),
-                                locale: SearchItem.locale),
-               CountCopy.documents(documents, locale: SearchItem.locale))
-    }
-
-    /// `CollocationCaveatCopy.bounded(offered:inScope:locale:)`: the scan read fewer of the results than there are.
-    static func bounded(offered: Int, inScope: Int) -> String {
-        String(format: appWords("search.collocation.caveat.bounded.v3 %@ %@", "The scan stopped at %1$@ of your %2$@ results, so this ranking covers part of them, not all."),
-               grouped(offered), grouped(inScope))
+        return CollocationCaveatCopy.rowCounts(fold: formatted, nearby: score.scopeCount, seriesWide: score.referenceCount,
+                                               locale: SearchItem.locale)
     }
 }
 

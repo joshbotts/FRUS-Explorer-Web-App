@@ -538,7 +538,7 @@ import Testing
         ], file: "collections/CollectionExportSheet.tsx")
         NoteViewParityTests.expect(try CollectionParityTests.web("collections/CollectionPreview.tsx"), holds: [
             "const documentCount = smart ? (results.data?.total ?? 0) : detail.documentCount;",
-            "const missing = smart ? 0 : detail.volumesNotHeld.length;",
+            "const missing = smart ? undefined : detail.volumesNotHeldLine;",
         ], file: "collections/CollectionPreview.tsx")
         // The many message, `CountCopy.phrase` with its count grouped, and the group's rules.
         #expect(model.contains(NoteViewParityTests.flattened(

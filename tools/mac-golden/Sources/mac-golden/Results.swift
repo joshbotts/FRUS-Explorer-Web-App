@@ -49,7 +49,8 @@ func resultsGolden(repo: Repository, export: URL, queries queriesURL: URL, out: 
 }
 
 /// Opens the copy read-only and refuses anything but an export without the owner's writing, from
-/// the pin's build at its index version, of exactly the fixture volumes unless `anyVolumes`.
+/// the pin's build, or an earlier one `ReusedExports` lists for it, at its index version, of exactly
+/// the fixture volumes unless `anyVolumes`.
 /// Returns the export's `research_provenance`, and how many volumes and documents it holds.
 func checkExport(_ url: URL, appBuild: Int?, anyVolumes: Bool = false) throws -> (stamp: [String: String], volumes: Int, documents: Int) {
     var handle: OpaquePointer?
@@ -98,7 +99,9 @@ func checkExport(_ url: URL, appBuild: Int?, anyVolumes: Bool = false) throws ->
         }
     }
     let build = appBuild.map(String.init) ?? "none"
-    guard stamp["app_build"] == build else {
+    // An export the owner chose to reuse past a build's move stands for the pin it names (`ReusedExports`).
+    guard stamp["app_build"] == build
+            || ReusedExports.allows(exportedAt: stamp["exported_at"], exportBuild: stamp["app_build"], pinBuild: build) else {
         throw ToolError("the export's app_build is \(stamp["app_build"] ?? "missing"); this pin's is \(build): export from the pinned build")
     }
     return (stamp, volumes.count, documents)

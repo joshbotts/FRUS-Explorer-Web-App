@@ -4,7 +4,9 @@
 // and no actions menu, and shows a mark's values through its own title, the browser's tooltip.
 import { useEffect, useEffectEvent, useRef } from 'react';
 import embed, { type EmbedOptions, type Result, type VisualizationSpec } from 'vega-embed';
+import type { AnalyticsPlate } from '../api/analytics';
 import type { ChartSpec } from './analyticsRules';
+import { figureFile, pngText, withPngText, withSvgMetadata } from './figureFile';
 
 const options: EmbedOptions = {
   mode: 'vega-lite',
@@ -65,16 +67,21 @@ export function VegaChart({
   );
 }
 
-/** A figure drawn apart from the page, at its own width, as a PNG twice its size or as SVG text. */
-export async function renderFigure(spec: ChartSpec, format: 'png' | 'svg'): Promise<Blob> {
+/**
+ * A figure drawn apart from the page, at its own width, as a PNG twice its size or as SVG text, its file carrying the
+ * plate's title, the whole method and the app that wrote it (decision 633, `AnalyticsFigureMetadata`).
+ */
+export async function renderFigure(spec: ChartSpec, format: 'png' | 'svg', plate: AnalyticsPlate): Promise<Blob> {
   const holder = document.createElement('div');
   const made = await embed(holder, spec as VisualizationSpec, options);
+  const file = figureFile(plate);
   try {
-    if (format === 'svg') return new Blob([await made.view.toSVG()], { type: 'image/svg+xml' });
+    if (format === 'svg') return new Blob([withSvgMetadata(await made.view.toSVG(), file)], { type: 'image/svg+xml' });
     const canvas = await made.view.toCanvas(2);
-    return await new Promise<Blob>((resolve, reject) =>
+    const png = await new Promise<Blob>((resolve, reject) =>
       canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The figure could not be rendered.'))), 'image/png'),
     );
+    return new Blob([withPngText(new Uint8Array(await png.arrayBuffer()), pngText(file))], { type: 'image/png' });
   } finally {
     made.finalize();
   }

@@ -106,6 +106,9 @@ public struct ReaderLinkTarget: Codable, Equatable, Sendable {
     /// For a person the volume's list has, how many indexed documents mention them; absent while no
     /// index is served.
     public var mentionCount: Int?
+    /// Where they are mentioned at all, the card's line, the kit's `ReaderCopy.personMentionCount` (Copy-6m), "Mentioned
+    /// in 120 indexed documents"; absent for none, where the app's card says it found none.
+    public var mentionLine: String?
     public var term: Term?
     /// The reference's target, as the TEI gives it; for `document`, `page`, `volume`, `indexEntry`,
     /// `unresolved` and `brokenReference`.
@@ -191,7 +194,11 @@ enum ReaderLinkRoutes {
                 if let person = try await reader.volume(volumeId).lookups.personsByRef[ref] {
                     target.person = .init(ref: person.ref, name: person.name, description: person.description,
                                           role: person.role, eraText: person.eraText)
-                    if let served { target.mentionCount = await mentionCount(of: person.ref, in: volumeId, persons: served.persons) }
+                    if let served {
+                        let count = await mentionCount(of: person.ref, in: volumeId, persons: served.persons)
+                        target.mentionCount = count
+                        target.mentionLine = count > 0 ? ReaderCopy.personMentionCount(count, locale: SearchItem.locale) : nil
+                    }
                 }
             case .gloss(let ref):
                 target.kind = "gloss"

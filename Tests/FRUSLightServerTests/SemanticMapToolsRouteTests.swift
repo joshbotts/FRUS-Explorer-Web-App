@@ -99,14 +99,20 @@ import Testing
                 uri: "/api/v1/semantic/map/slice?from=frus1961-63v06&to=frus1969-76ve09p1", method: .get))
             #expect(slice.refusal == nil && slice.gridExtent == 30_000 && slice.scale?.undatedCount == 0 && slice.gutterY == nil)
             #expect(slice.caveat?.hasPrefix("Left to right is how far each document leans from frus1961-63v06 toward frus1969-76ve09p1.") == true)
-            // The figure of the whole map names its regions and states the frame; a slice's names none.
+            // The figure of the whole map names its regions, and its method, for the image's metadata, states the frame; a
+            // slice's names none. Its short plate leaves the method to the metadata (FRUS-Explorer#2201, decision 633).
             let plate = try decode(SemanticMapFigure.self, try await client.execute(
                 uri: "/api/v1/semantic/map/plate?x=0&y=0&halfExtent=32767", method: .get))
             #expect(plate.width == 1_144 && plate.height == 900 && !plate.labels.isEmpty && plate.labels.count <= 22)
-            #expect(plate.plate.lines.contains { $0.text.hasPrefix("Frame: rendered at 1144 × 900 points") })
+            #expect(plate.plate.method.contains("Frame: rendered at 1144 × 900 points"))
+            #expect(!plate.plate.lines.contains { $0.text.hasPrefix("Frame: ") })
             let slicePlate = try decode(SemanticMapFigure.self, try await client.execute(
                 uri: "/api/v1/semantic/map/plate?x=0&y=0&halfExtent=30000&from=frus1961-63v06&to=frus1969-76ve09p1", method: .get))
-            #expect(slicePlate.labels.isEmpty && slicePlate.plate.lines.contains { $0.text.hasPrefix("This figure shows a SLICE (frus1961-63v06 → frus1969-76ve09p1)") })
+            // The kit writes a slice's method sentence since Copy-5, over the two volumes' short citations (FRUS-Explorer#2201).
+            let names = SemanticMapExport.sliceVolumeNames(negative: ("frus1961-63v06", fixture.resources.volume("frus1961-63v06")),
+                                                           positive: ("frus1969-76ve09p1", fixture.resources.volume("frus1969-76ve09p1")))
+            #expect(names.from != "frus1961-63v06" && names.to != "frus1969-76ve09p1", "\(names)")
+            #expect(slicePlate.labels.isEmpty && slicePlate.plate.method.contains(SemanticMapExport.sliceCaveat(from: names.from, to: names.to)))
         }
     }
 

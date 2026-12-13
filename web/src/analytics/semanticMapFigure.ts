@@ -102,5 +102,5 @@ export function plateMarkerSize(height: number, screenHeight: number, screenCssH
 export async function renderMapFigure(draw: PlateDrawing & { figure: SemanticMapFigure }): Promise<Blob> {
   const image = drawPlate(draw, draw.figure);
   const { renderFigure } = await import('./VegaChart');
-  return renderFigure(figureSpec(mapFigureChart(image, draw.figure), draw.figure.plate, []), 'png');
+  return renderFigure(figureSpec(mapFigureChart(image, draw.figure), draw.figure.plate, []), 'png', draw.figure.plate);
 }

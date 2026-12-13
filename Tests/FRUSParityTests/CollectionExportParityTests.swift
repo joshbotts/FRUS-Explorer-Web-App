@@ -183,7 +183,7 @@ import Testing
                             // Since S33b the four blocks 1.0 lacked, the Note on the Text among them, which has something
                             // to say of a document given at the index's depth and of d3's headnote; and the line of coverage
                             // under a block's title, since the volume of 1894 gives no block its people.
-                            for part in ["See also", "data:image/png;base64,", "Compiled with FRUS Explorer", "Query log — method appendix",
+                            for part in ["See also", "data:image/png;base64,", "Compiled with FRUS Explorer", "Method appendix: the search log",
                                          "Kennedy and Khrushchev", "excerpt-block", "generated-thematicIndex", "<strong>in part bold.</strong>",
                                          "Khrushchev answers the President.", "<mark class=", "generated-documentsCited",
                                          "generated-abbreviations", "generated-archivalFilesCited", "generated-noteOnTheText",
@@ -270,10 +270,12 @@ import Testing
         }
         // The words with a count or a name in them, as the app formats them and copy.ts's functions say them.
         let counted: [(source: String, line: String, block: String, web: String)] = [
-            (preview, #"defaultValue: "\(count) volume\(count == 1 ? "" : "s") not downloaded")"#, "collectionPreview",
-             "missingVolumes: (count: number) => `${count} volume${count === 1 ? '' : 's'} not downloaded`"),
-            (preview, #"defaultValue: "Showing first \(cap) of \(totalDocumentCount) documents")"#, "collectionPreview",
-             "capNotice: (shown: number, total: number) => `Showing first ${shown} of ${total} documents`"),
+            // The preview's bar past its cap, which Copy-6m (FRUS-Explorer#2202) moved into the kit; the browser shows it
+            // by its Render All, over a count a smart collection's search answers.
+            (try SearchSetParityTests.kit("FRUSCoreKit/Collections/CollectionScreenCopy.swift"),
+             #"String(format: String(localized: "collection.preview.capNotice %1$@ %2$@", defaultValue: "Showing the first %1$@ of %2$@ documents"), cap.formatted(.number.locale(locale)), total.formatted(.number.locale(locale)))"#,
+             "collectionPreview",
+             "capNotice: (shown: number, total: number) => `Showing the first ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} documents`"),
             (sheet, #"String(format: String(localized: "export.button.format %@", defaultValue: "Export %@"), selectedFormat.gridLabel)"#,
              "collectionExport", "exportFormat: (format: string) => `Export ${format}`"),
             (model, #"String(format: String(localized: "collection.export.summary.with %1$@ %2$@", defaultValue: "%1$@, with %2$@."), lead, list)"#,
@@ -283,6 +285,15 @@ import Testing
             #expect(format.source.contains(NoteViewParityTests.flattened(format.line)), "the app holds \(format.line)")
             #expect(blocks[format.block]?.contains(format.web) == true, "copy.ts's \(format.block) block holds \(format.web)")
         }
+        // The bar over volumes the server cannot open is the kit's sentence, which the server sends in its words: a
+        // server downloads no volume (PLAN's rule 5, listed for FRUS-Explorer#2197). The app's view shows it from the
+        // kit, and its count and one/many are the kit's.
+        NoteViewParityTests.expect(preview, holds: ["Label(CollectionScreenCopy.previewMissingVolumes(count), systemImage: \"arrow.down.circle\")",
+                                                    "Text(CollectionScreenCopy.previewCapNotice(cap, of: totalDocumentCount))"],
+                                   file: "CollectionPreviewView.swift")
+        #expect(CollectionWords.missingVolumes(1) == "1 volume not on this server")
+        #expect(CollectionWords.missingVolumes(1_204) == "1,204 volumes not on this server")
+        #expect(blocks["collectionPreview"]?.contains("missingVolumes:") == false, "copy.ts no longer words the bar")
         // The grid's labels the app writes as they are, and its order, PDF first, which the web's grid offers
         // while the server's PDF service answers (S25a); the format the app's sheet opens on for a collection not
         // exported on the device, PDF, the grid's first, as the web's opens on its grid's first; and the PDF's
@@ -295,10 +306,14 @@ import Testing
             "guard let format = stored.flatMap(ExportFormat.init(rawValue:)), offered.contains(format) else { return .pdf }",
         ], file: "CollectionExportSheet.swift")
         // The sheet opens on the format the collection last exported as on the device since L35, which the web's
-        // opens on from S33f; until then it opens on its grid's first.
+        // opens on from S33f; until then it opens on its grid's first. L35's sheet also says what the export will print
+        // from what it counts, a sentence the kit builds since Copy-6m (FRUS-Explorer#2202): S33f calls
+        // `CollectionExportSentence.text(for:prints:drawsWordCloud:locale:)` over the server's tally, where the web's sheet
+        // says `Collection.compositionSummarySentence`'s until then, held above.
         NoteViewParityTests.expect(sheet, retired: [
             .init(row: "S33f", change: "FRUS-Explorer#2049", line: "@State private var selectedFormat: ExportFormat = .pdf"),
         ], file: "CollectionExportSheet.swift")
+        #expect(sheet.contains("CollectionExportSentence.text(for: $0, format: selectedFormat,"))
         let pdf = try CollectionParityTests.app("Collections/PDFCollectionExporter.swift")
         NoteViewParityTests.expect(pdf, holds: [
             #"let url = CollectionExportNaming.temporaryFileURL(savedName: metadata.name, suffix: ".pdf")"#,

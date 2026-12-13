@@ -1,5 +1,5 @@
 // Add Documents' Citations and Tags (S25d), against a stubbed server: the app's four tabs in its order; a paste
-// resolved, with its count of lines resolved and to review, the lines that resolved chosen at once and a line to
+// resolved, with the server's count of lines matched and to review, the lines that resolved chosen at once and a line to
 // review left to the reader, with its note as its row's description, a line that named no document said, a line
 // the reader unchose left unchosen by the next Resolve, the paste kept across tabs, Resolving… said and one Resolve
 // sent at a time, and a refusal said with the last lines and their choices kept; and a tag's documents chosen as it
@@ -115,6 +115,8 @@ const resolvedLines: CitationLines = {
     { line: 'https://history.state.gov/historicaldocuments/frus1964-68v30/d12', outcome: 'resolved', volumeId: 'frus1964-68v30', documentId: 'd12', volumeTitle: 'China' },
     { line: 'a grocery list', outcome: 'unresolved', reason: unparseable },
   ],
+  tally: '2 of 4 matched',
+  toReview: '· 1 to review',
 };
 
 const tags: DiscoveryTags = {
@@ -238,7 +240,7 @@ describe('the Citations tab', () => {
     const posted = fetch.mock.calls.filter(([url]) => String(url).endsWith(citationsPath)).map(([, init]) => sent(init));
     expect(posted).toEqual([{ body: { text: 'FRUS, 1961–1963, vol. VI, doc. 1\nDocument 2' }, token: 't' }]);
 
-    expect(within(sheet()).getByRole('status').textContent).toBe('2 of 4 resolved · 1 to review');
+    expect(within(sheet()).getByRole('status').textContent).toBe('2 of 4 matched · 1 to review');
     expect(rows).toHaveLength(4);
     expect(checkbox('1. Telegram From the Embassy in the Soviet Union').checked).toBe(true);
     expect(checkbox('2. Memorandum of Conversation').checked).toBe(false);
@@ -257,7 +259,7 @@ describe('the Citations tab', () => {
 
     // The line to review, chosen by the reader, joins the choices after those chosen at once.
     await userEvent.click(ambiguous);
-    await userEvent.click(within(sheet()).getByRole('button', { name: 'Add 3 Document(s)' }));
+    await userEvent.click(within(sheet()).getByRole('button', { name: 'Add 3 Documents' }));
     await waitFor(() => expect(closed).toHaveBeenCalledWith(3));
     const added = fetch.mock.calls.filter(([url]) => String(url).endsWith('/documents')).map(([, init]) => sent(init).body);
     expect(added).toEqual([
@@ -276,17 +278,17 @@ describe('the Citations tab', () => {
     renderWithClient(<AddDocuments detail={detail()} onClose={() => {}} />);
     await resolvePaste('FRUS, 1961–1963, vol. VI, doc. 1');
     await userEvent.click(checkbox('1. Telegram From the Embassy in the Soviet Union'));
-    expect(within(sheet()).getByRole('button', { name: 'Add 1 Document(s)' })).toBeTruthy();
+    expect(within(sheet()).getByRole('button', { name: 'Add 1 Document' })).toBeTruthy();
     await userEvent.click(within(sheet()).getByRole('button', { name: 'Resolve' }));
     // The second answer, once it has come: the line before it says Resolving….
     await waitFor(() => expect(fetch.mock.calls.filter(([url]) => String(url).endsWith(citationsPath))).toHaveLength(2));
-    await waitFor(() => expect(within(sheet()).getByRole('status').textContent).toBe('2 of 4 resolved · 1 to review'));
+    await waitFor(() => expect(within(sheet()).getByRole('status').textContent).toBe('2 of 4 matched · 1 to review'));
     expect(checkbox('1. Telegram From the Embassy in the Soviet Union').checked).toBe(false);
     expect(checkbox('d12').checked).toBe(true);
-    expect(within(sheet()).getByRole('button', { name: 'Add 1 Document(s)' })).toBeTruthy();
+    expect(within(sheet()).getByRole('button', { name: 'Add 1 Document' })).toBeTruthy();
     // Chosen again by hand, it is the reader's again: the next Resolve keeps it.
     await userEvent.click(checkbox('1. Telegram From the Embassy in the Soviet Union'));
-    expect(within(sheet()).getByRole('button', { name: 'Add 2 Document(s)' })).toBeTruthy();
+    expect(within(sheet()).getByRole('button', { name: 'Add 2 Documents' })).toBeTruthy();
   });
 
   it('keeps the paste and its lines while the sheet is open, across its tabs', async () => {
@@ -298,7 +300,7 @@ describe('the Citations tab', () => {
     const field = await openCitations();
     expect(field.value).toBe('FRUS, 1961–1963, vol. VI, doc. 1');
     expect(within(within(sheet()).getByRole('list', { name: 'Citations' })).getAllByRole('listitem')).toHaveLength(4);
-    expect(within(sheet()).getByRole('button', { name: 'Add 2 Document(s)' })).toBeTruthy();
+    expect(within(sheet()).getByRole('button', { name: 'Add 2 Documents' })).toBeTruthy();
   });
 
   it('waits for a line to resolve, says when there is none, and says why the server refused one', async () => {
@@ -346,7 +348,7 @@ describe('the Citations tab', () => {
     await userEvent.click(resolve);
     expect(posts()).toBe(1);
     answer(resolvedLines);
-    await waitFor(() => expect(within(sheet()).getByRole('status').textContent).toBe('2 of 4 resolved · 1 to review'));
+    await waitFor(() => expect(within(sheet()).getByRole('status').textContent).toBe('2 of 4 matched · 1 to review'));
     expect(resolve.getAttribute('aria-disabled')).toBe('false');
     expect(document.activeElement).toBe(resolve);
   });
@@ -365,7 +367,7 @@ describe('the Citations tab', () => {
     expect((await within(sheet()).findByRole('alert')).textContent).toBe('A new index is being installed; ask again in a moment.');
     expect(within(within(sheet()).getByRole('list', { name: 'Citations' })).getAllByRole('listitem')).toHaveLength(4);
     expect(checkbox('1. Telegram From the Embassy in the Soviet Union').checked).toBe(true);
-    expect(within(sheet()).getByRole('button', { name: 'Add 2 Document(s)' })).toBeTruthy();
+    expect(within(sheet()).getByRole('button', { name: 'Add 2 Documents' })).toBeTruthy();
   });
 });
 
@@ -399,7 +401,7 @@ describe('the Tags tab', () => {
     expect(rows[3]!.querySelector('.pick-note')?.textContent).toBe(
       'The published catalogue does not list this volume, so this server cannot add the document to a collection.',
     );
-    expect(within(sheet()).getByRole('button', { name: 'Add 3 Document(s)' })).toBeTruthy();
+    expect(within(sheet()).getByRole('button', { name: 'Add 3 Documents' })).toBeTruthy();
 
     // Unchosen, a document stays so when the tag is opened again, which gathers its documents again.
     await userEvent.click(checkbox('d12'));
@@ -408,7 +410,7 @@ describe('the Tags tab', () => {
     await userEvent.click(within(sheet()).getByRole('button', { name: 'Cuba 4' }));
     await within(sheet()).findByRole('list', { name: 'Cuba' });
     await waitFor(() => expect(fetch.mock.calls.filter(([url]) => String(url).endsWith(`${tagsPath}/${cubaId}`))).toHaveLength(2));
-    expect(within(sheet()).getByRole('button', { name: 'Add 2 Document(s)' })).toBeTruthy();
+    expect(within(sheet()).getByRole('button', { name: 'Add 2 Documents' })).toBeTruthy();
     expect(checkbox('d12').checked).toBe(false);
   });
 
@@ -419,7 +421,7 @@ describe('the Tags tab', () => {
     await userEvent.click(within(sheet()).getByRole('button', { name: 'Tags' }));
     await userEvent.click(await within(sheet()).findByRole('button', { name: 'Cuba 4' }));
     await within(sheet()).findByRole('list', { name: 'Cuba' });
-    expect(within(sheet()).getByRole('button', { name: 'Add 3 Document(s)' })).toBeTruthy();
+    expect(within(sheet()).getByRole('button', { name: 'Add 3 Documents' })).toBeTruthy();
     first.unmount();
     // Cuba is taken off frus1964-68v30's d12 elsewhere; the sheet's answer is not kept for the next.
     answer = { ...cuba, total: 3, items: cuba.items.filter((item) => item.documentId !== 'd12') };
@@ -434,7 +436,7 @@ describe('the Tags tab', () => {
     await userEvent.click(await within(sheet()).findByRole('button', { name: 'Cuba 4' }));
     const gathered = await within(sheet()).findByRole('list', { name: 'Cuba' });
     expect(within(gathered).getAllByRole('checkbox')).toHaveLength(2);
-    expect(within(sheet()).getByRole('button', { name: 'Add 2 Document(s)' })).toBeTruthy();
+    expect(within(sheet()).getByRole('button', { name: 'Add 2 Documents' })).toBeTruthy();
   });
 
   it("says the app's words for no tags and for a tag with no documents, and why a tag's could not be read", async () => {

@@ -38,7 +38,7 @@ test('ranks a keyword list by a question by keyboard, swaps the two searches, an
   await expect(header).toContainText('2 results, closest first', { timeout: 60_000 });
   await expect(results.locator('.semantic-chip')).toHaveText([/^Semantic match · \d+%$/, /^Semantic match · \d+%$/]);
   await expect(page.getByRole('region', { name: 'About this Meaning search' })).toContainText(
-    'inside the 2 documents you are searching within',
+    'inside the 2 documents you’re searching within',
   );
   await axeCheck(page);
 
@@ -105,7 +105,7 @@ test('finds words in a Meaning list by keyboard, then searches the whole library
   await expect(box).toBeFocused();
   await expect(page.getByRole('heading', { name: 'No Results' })).toBeVisible();
   const fallback = page.getByRole('region', { name: 'Semantic matches (experimental)' });
-  await expect(fallback).toContainText('Ranked by meaning, not keywords, across the whole series — your exact words may not appear.', {
+  await expect(fallback).toContainText('Ranked by meaning, not keywords, across the whole series, so your exact words may not appear.', {
     timeout: 60_000,
   });
   await expect(fallback.locator('.semantic-chip').first()).toHaveText(/^Semantic match · \d+%$/);

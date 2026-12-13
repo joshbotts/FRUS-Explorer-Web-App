@@ -511,11 +511,12 @@ actor SemanticMapTools {
     }
 
     /// The figure's caption band and names, as the app's `exportMapFigure` makes them: the plate's rectangle, the names
-    /// laid out for it from the camera on screen, none on a slice, and the method block with the figure's title, the
-    /// slice's sentence, the frame (`FigureFrame`), a set's own line (L77) and the sentence that a small scope's
-    /// documents are drawn as markers (L81). The kit's short plate is left off (FRUS-Explorer#2191): it points the reader
-    /// to the method in the image's metadata, which the web's figure does not write until S37a, so the band keeps the
-    /// method block, and the plate's own sentence of the markers goes with it.
+    /// laid out for it from the camera on screen, none on a slice, and the kit's short plate (row Copy-3), a slice's own
+    /// (row Copy-5), with the scope's sentence, the plate's sentence that a small scope's documents are drawn as markers
+    /// (L81), and its pointer to the method, which the CSV and the image's metadata hold (decision 633): the figure's
+    /// title, the frame (`FigureFrame`), a set's own line (L77), the slice's sentence and the markers' caveat. The band
+    /// printed the method block from S32a until S37a, when the web's figures came to write the method into their files
+    /// (FRUS-Explorer#2191).
     func figure(_ query: FormQuery, lens: SemanticMapLens, camera: SemanticMapCamera, timeZone: TimeZone,
                 for reader: SemanticMapSets.Reader = .none) async throws -> SemanticMapFigure {
         let mask = try await reading.mask(query, for: reader)
@@ -532,16 +533,24 @@ actor SemanticMapTools {
             index: plane.map.index, scopeLabel: mask.mask == nil ? nil : mask.label,
             scopedDocumentCount: mask.mask?.documentCount, lens: lens, indexedVolumeCount: served.count,
             figureTitle: Self.figureTitle,
-            sliceDescription: slice.map { String(format: Self.sliceDescription, $0.from, $0.to) },
+            // Row Copy-5: the slice's two volumes, each by its short citation as the catalogue gives it (row 1.1's copy
+            // pass, answer 382), as `exportMapFigure` names them; the kit writes the slice's plate and its method's lead.
+            slice: slice.map {
+                SemanticMapExport.sliceVolumeNames(negative: ($0.from, resources.volume($0.from)),
+                                                   positive: ($0.to, resources.volume($0.to)))
+            },
             frame: SemanticMapExport.FigureFrame(camera: camera, size: size, labelledRegionCount: labels.count),
-            scopeDescription: mask.exportSentence)
-        // L81: a small scope's markers are drawn larger than the map's points, and the figure says so. The browser draws
-        // the rows the scope's answer gave it, the kit's rule over the same mask, so the count is the figure's.
+            scopeDescription: mask.exportSentence, plateScope: mask.plateScope, locale: SearchItem.locale)
+        // L81: a small scope's markers are drawn larger than the map's points, and the figure says so, in the method and on
+        // its short plate, after the scope's sentence (row Copy-3). The browser draws the rows the scope's answer gave it,
+        // the kit's rule over the same mask, so the count is the figure's.
         let marked = SemanticMapMarkers.rows(scopeFlags: mask.mask?.flags ?? []).count
         if let markers = SemanticMapMarkers.figureCaveat(markedDocumentCount: marked, locale: SearchItem.locale) {
             provenance.extraCaveats.append(markers)
         }
-        provenance.plate = nil
+        if let markers = SemanticMapMarkers.plateSentence(markedDocumentCount: marked) {
+            provenance.plate?.scope.append(markers)
+        }
         return SemanticMapFigure(
             plate: AnalyticsPlate(provenance, host: CorpusAnalyticsRoutes.host(timeZone: timeZone), date: now),
             width: Int(Self.plateWidth), height: Int(Self.plateHeight),
@@ -555,8 +564,6 @@ actor SemanticMapTools {
     static let plateHeight: CGFloat = 900
     /// The figure's title (`semanticMap.export.figureTitle`).
     static let figureTitle = "Semantic map"
-    /// What a slice's figure says first (`semanticMap.export.caveat.slice %@ %@`).
-    static let sliceDescription = "This figure shows a SLICE (%1$@ → %2$@), not a map: the horizontal axis is the slice projection and the vertical axis is time. The map’s region labels are omitted because a slice offers a totally different illustration of the series’s semantic space."
 }
 
 // MARK: - The routes

@@ -375,8 +375,8 @@ import Testing
                 #expect(answer.caption == MeaningSearchWords.server(SemanticFallbackCopy.caption(
                     unscored: results.unscoredCandidates, unscoredVolumes: results.unscoredVolumes,
                     downloadingVolumes: results.downloadingVolumes, filtersActive: filtered, locale: MeaningSearchWords.locale)))
-                #expect(answer.caption.contains("Your filters are not applied here.") == filtered, "\(answer.caption)")
-                #expect(answer.caption.hasPrefix("Ranked by meaning, not keywords, across the whole series — your exact words may not appear."))
+                #expect(answer.caption.contains("Your filters aren’t applied here.") == filtered, "\(answer.caption)")
+                #expect(answer.caption.hasPrefix("Ranked by meaning, not keywords, across the whole series, so your exact words may not appear."))
                 #expect(!answer.caption.contains("Settings") && !answer.caption.contains("device"), "\(answer.caption)")
             }
             #expect(opened > 0, "hits the fixture index holds open in the reader")
@@ -387,65 +387,37 @@ import Testing
         await encoder.shutdown()
     }
 
-    /// The sentences the server mirrors from the app: `ResultSetScope`'s for the two layered routes, its header and a
-    /// capture's warnings and record, and the search screen's `SearchLayerEmptyState` and `SearchLayerCopy`; each held to the
-    /// app's source, so that a pin move that rewords one fails here.
+    /// The sentences the server says of a layer: the kit's `ResultSetScope`'s for the two layered routes, its header and a
+    /// capture's warnings and record, which the server's `LayerScope` builds (in the kit since FRUS-Explorer#2202, Copy-6m),
+    /// and `SearchLayerCopy`'s, which it calls; and the search screen's `SearchLayerEmptyState`, which it mirrors, each held
+    /// to the app's source, so that a pin move that rewords one fails here.
     @Test func theServersLayerWordsAreTheApps() throws {
-        let scope = try SearchSetParityTests.app("Search/ResultSetScope.swift")
+        let scope = try SearchSetParityTests.kit("FRUSCoreKit/Search/ResultSetScope.swift")
         let views = try SearchSetParityTests.app("Search/SearchLayerViews.swift")
-        let sentences = [
-            "Your closest match does not contain these words", "Your closest match contains these words",
-            "None of your %@ closest matches contains these words", "1 of your %@ closest matches contains these words",
-            "%1$@ of your %2$@ closest matches contain these words", "%@, closest first", "%1$@ · %2$@ ranked · %3$@ not ranked",
-            "None of the %@ results that pass your filters could be ranked", "None of the %@ results could be ranked",
-            "Closest %1$@ of the %2$@ results that pass your filters", "Closest %1$@ of %2$@ results", "%@ not ranked",
-            "Your closest match does not both contain these words and pass your filters",
-            "Your closest match contains these words and passes your filters",
-            "None of your %@ closest matches both contains these words and passes your filters",
-            "1 of your %@ closest matches contains these words and passes your filters",
-            "%1$@ of your %2$@ closest matches contain these words and pass your filters", "%@ shown",
-            "This document is the one among a Meaning search’s closest matches that contains your words, not every document that contains them. Counts taken inside this corpus are counts inside that set.",
-            "These documents are the ones among a Meaning search’s closest matches that contain your words, not every document that contains them. Counts taken inside this corpus are counts inside that set.",
-            "This document is the closest to your question of %@ matching documents, not all of them. Counts taken inside this corpus are counts inside that subset.",
-            "These %1$@ documents are the closest to your question of %2$@ matching documents, not all of them. Counts taken inside this corpus are counts inside that subset.",
-            "These %1$@ documents are the %2$@ closest to your question of %3$@ matching documents, and %4$@ that it could not rank. Counts taken inside this corpus are counts inside that subset.",
-            "These %1$@ documents are the highest-scoring of %2$@ matching documents. Counts taken inside this corpus are counts inside that subset.",
-            "These %@ documents are the highest-scoring of a larger match, not all of it. Counts taken inside this corpus are counts inside that subset.",
-            " — the highest-scoring %1$@ of %2$@ matches", "Words found in a Meaning search’s closest matches to %3$@ — %1$@ of %2$@",
-            "Words found in a Meaning search’s closest matches — %1$@ of %2$@", "Search results for %@, ranked by a question",
-            "Search results, ranked by a question", " — the closest %1$@ of %2$@ matches, and %3$@ not ranked",
-            " — the closest %1$@ of %2$@ matches", " — the highest-scoring %@ of a larger match",
-        ]
-        for sentence in sentences + Self.templates.values {
+        for sentence in Self.templates.values {
             #expect(scope.contains("defaultValue: \"\(sentence)\""), "ResultSetScope.swift says \"\(sentence)\"")
         }
-        // The server's say them in its own interpolation: each held, its placeholders filled, in its file.
+        // The server's layer is the kit's scope over the values the app's view models give it.
         let server = try SearchSetParityTests.server("Sources/FRUSLightAPI/SearchWithin.swift")
         for line in [
-            #"return loaded == 0 ? "Your closest match does not contain these words" : "Your closest match contains these words""#,
-            #"case 0: return "None of your \(grouped(base)) closest matches contains these words""#,
-            #"default: return "\(grouped(loaded)) of your \(grouped(base)) closest matches contain these words""#,
-            #"return "\(resultsPhrase(loaded)), closest first""#,
-            #"return "\(resultsPhrase(loaded)) · \(grouped(max(0, loaded - unranked))) ranked · \(grouped(unranked)) not ranked""#,
-            #"? "Closest \(grouped(wholeMatch.closest)) of the \(grouped(wholeMatch.size)) results that pass your filters""#,
-            #"description = "Words found in a Meaning search’s closest matches to \(label) — \(grouped(loaded)) of \(grouped(base))""#,
-            #"description = layerBaseLabel.map { "Search results for \($0), ranked by a question" }"#,
+            "layerFiltersNarrowed: layerFiltersNarrowed, listIsInRankOrder: listIsInRankOrder, layerBaseLabel: layerBaseLabel, layerBaseWasCut: layerBaseWasCut,",
+            "layerBaseHiddenByChecklist: layerBaseHiddenByChecklist, narrowing: narrowing, locale: SearchItem.locale)",
+            "var headerDescription: String { kit.headerDescription }",
+            "var captureTruncationWarning: String? { kit.captureTruncationWarning }",
+            "var captureChecklistWarning: String? { kit.captureChecklistWarning }",
+            "var captureProvenanceDescription: String { kit.captureProvenanceDescription }",
+            "SearchLayerCopy.unrankedHeader(count, locale: SearchItem.locale)",
+            "let help = SearchLayerCopy.swapHelp(direction: direction, listQuery: layer, layerQuery: own)",
             #"static let searchLibraryTitle = "Search the Whole Library for These Words""#,
             #"static let rankedStatementOfRows = "None of the results you are searching within passes your filters.""#,
-            #"case .rankByMeaning: "Search for “\(list)” first, then rank what it finds by “\(inside)”""#,
-            #"case .wordsInMatches: "Ask “\(list)” first, then find “\(inside)” among its closest matches""#,
         ] {
             #expect(server.contains(line), "SearchWithin.swift holds \(line)")
         }
         NoteViewParityTests.expect(views, holds: [
             #"String(localized: "search.layer.empty.searchLibrary", defaultValue: "Search the Whole Library for These Words")"#,
             #"defaultValue: "None of the results you are searching within passes your filters.")"#,
-            #"defaultValue: "Search for “%1$@” first, then rank what it finds by “%2$@”"),"#,
-            #"defaultValue: "Ask “%1$@” first, then find “%2$@” among its closest matches"),"#,
-            #"defaultValue: "%@ result not ranked by meaning"),"#,
-            #"defaultValue: "%@ results not ranked by meaning"))"#,
         ], file: "SearchLayerViews.swift")
-        // The layered routes' rules, read as the app reads them.
+        // The layered routes' rules, read as the kit reads them.
         NoteViewParityTests.expect(scope, holds: [
             "case .meaning, .wordsInMatches: return false",
             "case .rankedByMeaning(_, let wholeMatch?): return wholeMatch.isCut",
@@ -455,7 +427,7 @@ import Testing
         ], file: "ResultSetScope.swift")
     }
 
-    /// The app's templates for the two layered routes (`ResultSetScope.swift`), each held to its source by
+    /// The kit's templates for the two layered routes (`ResultSetScope.swift`), each held to its source by
     /// `theServersLayerWordsAreTheApps`, by the key the account below fills them in under.
     static let templates: [String: String] = [
         "one result": "1 result", "results": "%@ results", "shown": "%@ shown",
@@ -472,15 +444,15 @@ import Testing
         "whole none": "None of the %@ results could be ranked",
         "whole filtered": "Closest %1$@ of the %2$@ results that pass your filters", "whole": "Closest %1$@ of %2$@ results",
         "whole not ranked": "%@ not ranked",
-        "warn words one": "This document is the one among a Meaning search’s closest matches that contains your words, not every document that contains them. Counts taken inside this corpus are counts inside that set.",
-        "warn words": "These documents are the ones among a Meaning search’s closest matches that contain your words, not every document that contains them. Counts taken inside this corpus are counts inside that set.",
-        "warn whole one": "This document is the closest to your question of %@ matching documents, not all of them. Counts taken inside this corpus are counts inside that subset.",
-        "warn whole": "These %1$@ documents are the closest to your question of %2$@ matching documents, not all of them. Counts taken inside this corpus are counts inside that subset.",
-        "warn whole unranked": "These %1$@ documents are the %2$@ closest to your question of %3$@ matching documents, and %4$@ that it could not rank. Counts taken inside this corpus are counts inside that subset.",
-        "warn highest": "These %1$@ documents are the highest-scoring of %2$@ matching documents. Counts taken inside this corpus are counts inside that subset.",
-        "warn highest unknown": "These %@ documents are the highest-scoring of a larger match, not all of it. Counts taken inside this corpus are counts inside that subset.",
-        "checklist one": "Checklist mode is hiding %@ reviewed document. It will not be in this corpus.",
-        "checklist": "Checklist mode is hiding %@ reviewed documents. They will not be in this corpus.",
+        "warn words one": "This document is the one among a Meaning search’s closest matches that contains your words, not every document that contains them. Counts you take inside this corpus cover only this document.",
+        "warn words": "These documents are the ones among a Meaning search’s closest matches that contain your words, not every document that contains them. Counts you take inside this corpus cover only these documents.",
+        "warn whole one": "This document is the closest to your question of %@ matching documents, not all of them. Counts you take inside this corpus cover only this document.",
+        "warn whole": "These %1$@ documents are the closest to your question of %2$@ matching documents, not all of them. Counts you take inside this corpus cover only these documents.",
+        "warn whole unranked": "These %1$@ documents are the %2$@ closest to your question of %3$@ matching documents, and %4$@ that it could not rank. Counts you take inside this corpus cover only these documents.",
+        "warn highest": "These %1$@ documents are the highest-scoring of %2$@ matching documents. Counts you take inside this corpus cover only these documents.",
+        "warn highest unknown": "These %@ documents are the highest-scoring of a larger match, not all of it. Counts you take inside this corpus cover only these documents.",
+        "checklist one": "Checklist mode is hiding %@ reviewed document. It won’t be in this corpus.",
+        "checklist": "Checklist mode is hiding %@ reviewed documents. They won’t be in this corpus.",
         "source words within": "Words found in a Meaning search’s closest matches to %3$@ — %1$@ of %2$@",
         "source words": "Words found in a Meaning search’s closest matches — %1$@ of %2$@",
         "source ranked": "Search results for %@, ranked by a question", "source ranked unlabelled": "Search results, ranked by a question",
@@ -602,6 +574,8 @@ import Testing
         let sources = NoteViewParityTests.Sources()
         let layering = try sources.app("FRUSCoreKit/Search/SearchLayering.swift")
         let views = try sources.app("Search/SearchLayerViews.swift")
+        // The words Copy-6m moved into the kit (FRUS-Explorer#2202). The browser keeps them: they label its own controls.
+        let layerCopy = try sources.app("FRUSCoreKit/Search/SearchLayerCopy.swift")
         let fallback = try sources.app("Search/SemanticSearchFallbackView.swift")
         let copy = try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts")
         let layer = try NoteViewParityTests.block("searchLayer", of: copy)
@@ -611,26 +585,26 @@ import Testing
             ("kit", "search.layer.start.rankByMeaning", "Rank These Results by a Question", "rankByMeaning: 'Rank These Results by a Question'"),
             ("kit", "search.layer.prompt.wordsInMatches", "Words to find in these matches…", "wordsInMatches: 'Words to find in these matches…'"),
             ("kit", "search.layer.prompt.rankByMeaning", "A question to rank these results by…", "rankByMeaning: 'A question to rank these results by…'"),
-            ("views", "search.layer.swap", "Swap", "swap: 'Swap'"),
-            ("views", "search.layer.swap.a11y", "Swap the two searches", "swapLabel: 'Swap the two searches'"),
+            ("copy", "search.layer.swap", "Swap", "swap: 'Swap'"),
+            ("copy", "search.layer.swap.a11y", "Swap the two searches", "swapLabel: 'Swap the two searches'"),
             ("views", "search.layer.leave.a11y", "Stop searching within these results", "leave: 'Stop searching within these results'"),
             ("views", "search.layer.leave.help", "Show the list you were searching within again, as it was",
              "leaveHelp: 'Show the list you were searching within again, as it was'"),
-            ("views", "search.layer.announce.leave", "Stopped searching within these results", "left: 'Stopped searching within these results'"),
-            ("views", "search.saveSearch.layered", "Not while searching within results. Save as Working Corpus keeps these results.",
-             "saveSearchUnavailable: 'Not while searching within results. Save as Working Corpus keeps these results.'"),
-            ("views", "search.layer.toolbar.help.wordsInMatches",
+            ("copy", "search.layer.announce.leave", "Stopped searching within these results", "left: 'Stopped searching within these results'"),
+            ("copy", "search.saveSearch.layered", "Save Search is off while you search within results. Save as Working Corpus keeps these results.",
+             "saveSearchUnavailable: 'Save Search is off while you search within results. Save as Working Corpus keeps these results.'"),
+            ("copy", "search.layer.toolbar.help.wordsInMatches",
              "Find words in these closest matches. They keep their order, and only those that contain your words stay listed.",
              "wordsInMatches: 'Find words in these closest matches. They keep their order, and only those that contain your words stay listed.'"),
-            ("views", "search.layer.toolbar.help.rankByMeaning", "Rank these results by a question. Every result stays listed, the closest first.",
+            ("copy", "search.layer.toolbar.help.rankByMeaning", "Rank these results by a question. Every result stays listed, the closest first.",
              "rankByMeaning: 'Rank these results by a question. Every result stays listed, the closest first.'"),
         ]
         for (source, key, value, line) in pairs {
-            let text = source == "kit" ? layering : views
+            let text = source == "kit" ? layering : source == "copy" ? layerCopy : views
             #expect(NoteViewParityTests.writes(text, key, value), "the app writes \(key) as \(value)")
             #expect(layer.contains(line), "copy.ts says \(line)")
         }
-        #expect(views.contains(#"defaultValue: "Rank every result of this search by a question, not only those loaded. The closest %@ are listed.")"#))
+        #expect(layerCopy.contains(#"defaultValue: "Rank every result of this search by a question, not only those loaded. The closest %@ are listed."),"#))
         #expect(layer.contains("`Rank every result of this search by a question, not only those loaded. The closest ${ceiling.toLocaleString('en-US')} are listed.`"))
         for (key, value, line) in [
             ("search.semantic.results.title", "Semantic matches (experimental)", "title: 'Semantic matches (experimental)'"),

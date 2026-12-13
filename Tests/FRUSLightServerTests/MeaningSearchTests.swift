@@ -147,7 +147,7 @@ actor WatchedShards: SemanticShardSource {
             #expect(inside.items.allSatisfy { $0.semanticScore != nil && $0.chip?.hasPrefix("Semantic match · ") == true })
             #expect(inside.items.allSatisfy { $0.bm25Score == -($0.semanticScore ?? 0) }, "the negated cosine orders the date's ties")
             #expect(inside.items.first { $0.documentId == "d1" }?.userTagIds == [tag.id], "her row carries her tag")
-            #expect(inside.meaning.strip.first?.contains("inside the 2 documents you are searching within") == true, "\(inside.meaning.strip)")
+            #expect(inside.meaning.strip.first?.contains("inside the 2 documents you’re searching within") == true, "\(inside.meaning.strip)")
             #expect(inside.meaning.signature.hasPrefix("route=semantic;engine=on-device;docs=2/"), "the kit's Meaning signature")
             #expect(inside.meaning.renderedExpression == "route=semantic; model=embeddinggemma-2-Q8_0; top=100")
             // My Tags counts her tags over the rows her search by meaning listed, as the Mac counts a Meaning list's.
@@ -234,12 +234,12 @@ actor WatchedShards: SemanticShardSource {
             #expect(disclosure.rankedWithin == 3 && disclosure.unscoredCandidates == 1 && disclosure.unscoredVolumes == 1)
             #expect(disclosure.rankedCount == 2 && inside.items.map(\.volumeId) == [Self.volume, Self.volume])
             #expect(inside.meaning.missingShards == ["frus1894Nicaragua"], "the volume it asked for")
-            #expect(inside.meaning.strip.contains("1 document in 1 volume could not be ranked: their match files are not on this server."),
+            #expect(inside.meaning.strip.contains("The server couldn’t rank 1 document in 1 volume: their match files aren’t on this server."),
                     "\(inside.meaning.strip)")
             let series = try await Self.meaning(owner, "keywords=Gresham")
             #expect(series.meaning.disclosure.unscoredCandidates > 0 && series.meaning.disclosure.unscoredVolumes > 0)
             #expect(!series.meaning.missingShards.isEmpty && !series.meaning.missingShards.contains(Self.volume))
-            #expect(series.meaning.strip.contains { $0.hasSuffix("could not be scored. This server does not hold their match files.") })
+            #expect(series.meaning.strip.contains { $0.hasPrefix("The server couldn’t rank ") && $0.hasSuffix(". It doesn’t hold their match files.") })
         }
         await encoder.shutdown()
     }

@@ -252,7 +252,7 @@ import Testing
             #expect(stranger.status == .badRequest && problemCode(stranger) == "INVALID_FIELD")
             let linked = try await CollectionTests.detail(owner, .patch, path, try CollectionTests.json(["savedSearchId": search.id.lowercased()]))
             #expect(linked.savedSearchId == search.id && linked.savedSearchName == "Treaties" && !linked.takesHandAddedEntries)
-            #expect(linked.volumesNotHeld.isEmpty && linked.documentCount == 0)
+            #expect(linked.volumesNotHeld.isEmpty && linked.volumesNotHeldLine == nil && linked.documentCount == 0)
             // Its documents are its results, so Summary only is had where the user has any summary stored.
             #expect(!linked.summariesAvailable && !linked.bodyDepths.contains("summaryOnly"))
             let none = try await owner.send(.patch, path, #"{"defaultBodyDepth": "summaryOnly"}"#)

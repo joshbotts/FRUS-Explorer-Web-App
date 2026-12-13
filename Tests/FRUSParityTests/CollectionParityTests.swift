@@ -35,6 +35,10 @@ import Testing
         let list = try Self.app("Collections/CollectionListView.swift")
         let model = try Self.app("Models/Collection.swift")
         let picker = try Self.app("Collections/CollectionPickerSheet.swift")
+        // The picker's and the list's words Copy-6m moved into the kit (FRUS-Explorer#2202): the browser keeps those its own
+        // state says, each held here; a row's count is the server's (`CollectionListItem.countLine`).
+        let pickerCopy = try Self.kit("FRUSCoreKit/Collections/CollectionPickerCopy.swift")
+        let screenCopy = try Self.kit("FRUSCoreKit/Collections/CollectionScreenCopy.swift")
         let rail = try Self.app("DocumentView/ResearchRailView.swift")
         let bar = try Self.app("DocumentView/FloatingSelectionBar.swift")
         let editor = try Self.app("Collections/CollectionEditorView.swift")
@@ -78,7 +82,7 @@ import Testing
             (model, "Collection", "collection.smart.listLabel", "Smart collection", "collections", "smartLabel: 'Smart collection'"),
             (model, "Collection", "collection.picker.smart", "Smart collection. Its documents come from its saved search.", "collections",
              "smartSentence: 'Smart collection. Its documents come from its saved search.'"),
-            (picker, "CollectionPickerSheet", "collection.picker.nav.title", "Add to Collection", "collections", "pickerTitle: 'Add to Collection'"),
+            (pickerCopy, "CollectionPickerCopy", "collection.picker.nav.title", "Add to Collection", "collections", "pickerTitle: 'Add to Collection'"),
             (picker, "CollectionPickerSheet", "collection.picker.title.excerpt", "Add Excerpt to Collection", "collections",
              "pickerTitleExcerpt: 'Add Excerpt to Collection'"),
             (picker, "CollectionPickerSheet", "collection.picker.newCollection", "New Collection", "collections", "pickerNew: 'New Collection'"),
@@ -92,11 +96,11 @@ import Testing
             (picker, "CollectionPickerSheet", "collection.picker.cancel", "Cancel", "collections", "pickerCancel: 'Cancel'"),
             (picker, "CollectionPickerSheet", "collection.picker.added.a11y", "Added", "collections", "pickerAdded: 'Added'"),
             // A document the collection held, since FRUS-Explorer#1941 (L19): its mark, and the mark's spoken name.
-            (picker, "CollectionPickerSheet", "collection.picker.alreadyIn.mark", "Already here", "collections",
+            (pickerCopy, "CollectionPickerCopy", "collection.picker.alreadyIn.mark", "Already here", "collections",
              "pickerAlreadyIn: 'Already here'"),
-            (picker, "CollectionPickerSheet", "collection.picker.alreadyIn.a11y", "Already in this collection", "collections",
+            (pickerCopy, "CollectionPickerCopy", "collection.picker.alreadyIn.a11y", "Already in this collection", "collections",
              "pickerAlreadyInLabel: 'Already in this collection'"),
-            (picker, "CollectionPickerSheet", "collection.picker.addFailed.title", "Not Added", "collections", "addFailedTitle: 'Not Added'"),
+            (pickerCopy, "CollectionPickerCopy", "collection.picker.addFailed.title", "Not Added", "collections", "addFailedTitle: 'Not Added'"),
             (rail, "ResearchRailView", "panel.collections.title", "Collections", "collections", "railTitle: 'Collections'"),
             (rail, "ResearchRailView", "panel.collections.empty", "Not in any collection yet.", "collections",
              "railEmpty: 'Not in any collection yet.'"),
@@ -247,8 +251,6 @@ import Testing
              "Written from your overrides on what the collection’s documents print: your titles, dates and headnotes, and what is left out. Prints nothing where there is nothing to say.",
              "collectionEditor",
              "generatedNoteCaption: 'Written from your overrides on what the collection’s documents print: your titles, dates and headnotes, and what is left out. Prints nothing where there is nothing to say.'"),
-            (addDocuments, "CollectionAddDocumentsSheet", "collection.addDocs.addedToast.one", "Added 1 document", "collectionEditor",
-             "addedOne: 'Added 1 document'"),
             (preview, "CollectionPreviewView", "collection.editor.name.header", "Name", "collectionSettings", "nameHeader: 'Name'"),
             (editor, "CollectionEditorView", "collection.editor.name.placeholder", "Collection Name", "collectionSettings",
              "namePlaceholder: 'Collection Name'"),
@@ -607,21 +609,23 @@ import Testing
         let mac = try Self.app("Collections/MacCollectionManagerView.swift")
         let formats: [(source: String, file: String, line: String, block: String, web: String)] = [
             // What the picker says aloud of a choice (L19).
-            (picker, "CollectionPickerSheet", #"String(localized: "collection.picker.announce.added", defaultValue: "Added to “\(collectionName)”")"#,
+            (pickerCopy, "CollectionPickerCopy", #"String(localized: "collection.picker.announce.added", defaultValue: "Added to “\(collectionName)”")"#,
              "collections", "pickerAnnounceAdded: (name: string) => `Added to “${name}”`"),
-            (picker, "CollectionPickerSheet", #"String(localized: "collection.picker.announce.alreadyIn", defaultValue: "Already in “\(collectionName)”")"#,
+            (pickerCopy, "CollectionPickerCopy", #"String(localized: "collection.picker.announce.alreadyIn", defaultValue: "Already in “\(collectionName)”")"#,
              "collections", "pickerAnnounceAlreadyIn: (name: string) => `Already in “${name}”`"),
-            (list, "CollectionListView", #"String(localized: "collections.row.count", defaultValue: "\(count) document\(count == 1 ? "" : "s")")"#,
-             "collections", "documentCount: (count: number) => `${count} document${count === 1 ? '' : 's'}`"),
             (picker, "CollectionPickerSheet", #"String(localized: "collection.picker.docCount", defaultValue: "\(documentCount) document\(documentCount == 1 ? "" : "s")")"#,
              "collections", "documentCount: (count: number) => `${count} document${count === 1 ? '' : 's'}`"),
-            (list, "CollectionListView", #"defaultValue: "Showing collections from every project, including ones outside “\(activeProjectDisplayName)”.")"#,
+            // The list's banner, the kit's since Copy-6m: the browser keeps it, since the reader's choice of every project or
+            // the active one and two answers, the projects and the collections, say it.
+            (screenCopy, "CollectionScreenCopy", #"defaultValue: "Showing collections from every project, including ones outside “\(projectName)”.")"#,
              "collections", "showingAll: (project: string) => `Showing collections from every project, including ones outside “${project}”.`"),
             (list, "CollectionListView", #"defaultValue: "Scope to “\(activeProjectDisplayName)”")"#,
              "collections", "scopeToProject: (project: string) => `Scope to “${project}”`"),
-            (list, "CollectionListView", #"defaultValue: "Showing collections for “\(activeProjectDisplayName)” — \(hidden) other collection\(hidden == 1 ? "" : "s") hidden.")"#,
-             "collections", "`Showing collections for “${project}” — ${hidden} other collection${hidden === 1 ? '' : 's'} hidden.`"),
-            (list, "CollectionListView", #"defaultValue: "Showing collections for “\(activeProjectDisplayName)”.")"#,
+            (screenCopy, "CollectionScreenCopy", #"defaultValue: "Showing collections for “%2$@”. %1$@ other collection is hidden."),"#,
+             "collections", "? `Showing collections for “${project}”. 1 other collection is hidden.`"),
+            (screenCopy, "CollectionScreenCopy", #"defaultValue: "Showing collections for “%2$@”. %1$@ other collections are hidden."),"#,
+             "collections", ": `Showing collections for “${project}”. ${hidden.toLocaleString('en-US')} other collections are hidden.`,"),
+            (screenCopy, "CollectionScreenCopy", #"defaultValue: "Showing collections for “\(projectName)”.")"#,
              "collections", "filteredNoHidden: (project: string) => `Showing collections for “${project}”.`"),
             // `CollectionDeletion.title(for:)` for the one collection a row deletes.
             (model, "Collection", #"String(localized: "collection.delete.confirm.title.named", defaultValue: "Delete “\(name)”?")"#,
@@ -647,23 +651,26 @@ import Testing
              "collectionEditor", "generatedLabel: (title: string) => `Generated block: ${title}`"),
             (rows, "CollectionEntryRows", #"String(localized: "collection.entry.chip.notes.other %lld", defaultValue: "%lld notes"), Int64(noteCount))"#,
              "collectionEditor", "notes: (count: number) => (count === 1 ? '1 note' : `${count} notes`)"),
-            (addDocuments, "CollectionAddDocumentsSheet", #"String(localized: "collection.addDocs.addedToast %lld", defaultValue: "Added %lld documents"), Int64(count))"#,
-             "collectionEditor", "addedMany: (count: number) => `Added ${count} documents`"),
+            // Add Documents' toast and its button, the kit's since Copy-6m: the browser keeps them, since what it added and
+            // what the reader chose count them.
+            (screenCopy, "CollectionScreenCopy", #"one: String(localized: "collection.addDocs.addedToast.one %@", defaultValue: "Added %@ document"),"#,
+             "collectionEditor", "addedOne: 'Added 1 document'"),
+            (screenCopy, "CollectionScreenCopy", #"many: String(localized: "collection.addDocs.addedToast.many %@", defaultValue: "Added %@ documents"),"#,
+             "collectionEditor", "addedMany: (count: number) => `Added ${count.toLocaleString('en-US')} documents`"),
             (inspector, "CollectionEntryInspector", #"defaultValue: "\(highlightCount) highlights")"#,
              "collectionInspector", "highlightCount: (count: number) => (count === 1 ? '1 highlight' : `${count} highlights`)"),
             (inspector, "CollectionEntryInspector", #"defaultValue: "AI summary — \(name)")"#,
              "collectionInspector", "summaryFromPrompt: (name: string) => `AI summary — ${name}`"),
             (excerpts, "CollectionExcerpts", #"defaultValue: "Insert \(selectedIds.count) Excerpt\(selectedIds.count == 1 ? "" : "s")")"#,
              "addHighlights", "insert: (count: number) => `Insert ${count} Excerpt${count === 1 ? '' : 's'}`"),
-            (addDocuments, "CollectionAddDocumentsSheet", #"String(localized: "collection.addDocs.add %lld", defaultValue: "Add %lld Document(s)")"#,
-             "addDocuments", "add: (count: number) => `Add ${count} Document(s)`"),
-            // The Citations tab's count of lines resolved and to review, and a line that named no document (S25d).
-            (addDocuments, "CollectionAddDocumentsSheet",
-             #"Text(String(format: String(localized: "collection.addDocs.citations.resolvedHeader %1$lld %2$lld", defaultValue: "%1$lld of %2$lld resolved"), Int64(resolved), Int64(results.count)))"#,
-             "addDocuments", "resolvedCount: (resolved: number, total: number) => `${resolved} of ${total} resolved`"),
-            (addDocuments, "CollectionAddDocumentsSheet",
-             #"Text(String(format: String(localized: "collection.addDocs.citations.needReview %lld", defaultValue: "· %lld to review"), Int64(ambiguous)))"#,
-             "addDocuments", "toReview: (count: number) => `· ${count} to review`"),
+            (screenCopy, "CollectionScreenCopy", #"return String(localized: "collection.addDocs.add.none", defaultValue: "Add Documents")"#,
+             "addDocuments", "count === 0 ? 'Add Documents'"),
+            (screenCopy, "CollectionScreenCopy", #"one: String(localized: "collection.addDocs.add.one %@", defaultValue: "Add %@ Document"),"#,
+             "addDocuments", ": `Add ${count.toLocaleString('en-US')} ${count === 1 ? 'Document' : 'Documents'}`"),
+            (screenCopy, "CollectionScreenCopy", #"many: String(localized: "collection.addDocs.add.many %@", defaultValue: "Add %@ Documents"),"#,
+             "addDocuments", ": `Add ${count.toLocaleString('en-US')} ${count === 1 ? 'Document' : 'Documents'}`"),
+            // A line of the Citations tab that named no document (S25d); its tally over the lines is the server's
+            // (`AddDocumentsCitations.tally`, the kit's `CollectionScreenCopy.citationsResolved`).
             (addDocuments, "CollectionAddDocumentsSheet",
              #"Text(String(localized: "collection.addDocs.citations.noMatchPrefix", defaultValue: "No match — \(reason)"))"#,
              "addDocuments", "noMatch: (reason: string) => `No match — ${reason}`"),
@@ -690,10 +697,12 @@ import Testing
         NoteViewParityTests.expect(model, holds: [#"String(localized: "collection.duplicate.name %@", defaultValue: "%@ copy"), base)"#],
                                    file: "Collection.swift")
         #expect(CollectionEditing.duplicateName("Berlin") == "Berlin copy")
-        NoteViewParityTests.expect(picker, holds: [
-            #"defaultValue: "This is a smart collection. Its documents come from its saved search, so nothing can be added to it by hand.")"#,
-        ], file: "CollectionPickerSheet.swift")
-        #expect(CollectionRoutes.smart().detail == "This is a smart collection. Its documents come from its saved search, so nothing can be added to it by hand.")
+        // The picker's refusals, the kit's since FRUS-Explorer#2202, which the app's sheet and the server both call.
+        NoteViewParityTests.expect(picker, holds: [#"case .smartCollection: return addFailureSmartCollection"#,
+                                                   #"case .overLimit(let count, let limit): return addFailureOverLimit(count: count, limit: limit, locale: locale)"#],
+                                   file: "CollectionPickerSheet.swift")
+        #expect(CollectionRoutes.smart().detail == CollectionPickerCopy.addFailureSmartCollection
+                && CollectionRoutes.smart().detail == "This is a smart collection: its saved search chooses its documents, so you can’t add any by hand.")
     }
 
     /// The server's mirrors of the app's editor rules over its models, each held by the lines the app's
@@ -1198,11 +1207,13 @@ import Testing
         NoteViewParityTests.expect(try Self.app("Collections/CollectionPickerSheet.swift"), holds: [
             "if let at = place[id(item)] { known.append((at, item)) } else { new.append(item) }",
             "return new + known.sorted { $0.place < $1.place }.map(\\.item)", "takesEntries = !isSmart",
-            // Its outcome since FRUS-Explorer#1941 (L19): Added, or Already here for a document the collection held, each said
-            // aloud, and its pause before the picker closes.
-            "self = insertedCount == 0 ? .alreadyIn : .added", "var pause: Double { self == .alreadyIn ? 0.8 : 0.6 }",
             "DispatchQueue.main.asyncAfter(deadline: .now() + result.pause) { dismiss() }",
         ], file: "CollectionPickerSheet.swift")
+        // Its outcome since FRUS-Explorer#1941 (L19): Added, or Already here for a document the collection held, each said
+        // aloud, and its pause before the picker closes; in the kit since Copy-6m (FRUS-Explorer#2202).
+        NoteViewParityTests.expect(try Self.kit("FRUSCoreKit/Collections/CollectionPickerOutcome.swift"), holds: [
+            "self = insertedCount == 0 ? .alreadyIn : .added", "public var pause: Double { self == .alreadyIn ? 0.8 : 0.6 }",
+        ], file: "CollectionPickerOutcome.swift")
         NoteViewParityTests.expect(try Self.kit("FRUSCoreKit/Collections/CollectionEditorNaming.swift"), holds: [
             "listName(savedName: savedName).localizedCaseInsensitiveContains(searchText)",
         ], file: "CollectionEditorNaming.swift")
@@ -1377,9 +1388,11 @@ import Testing
             "let resolver = CollectionCitationLineResolver(parse: { parser.parse($0) }, match: { try await engine.match(input: $0) }) let results = await resolver.resolve(text: citationText)",
             "if case .resolved(let vol, let doc, _) = result.outcome { picks.append(citationPick(volumeId: vol, documentId: doc)) } } preselect(picks)",
             ".disabled(isResolvingCitations || citationText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)",
-            // The counts over the lines, and the second only where a line is to review.
+            // The counts over the lines, and the second only where a line is to review: the kit's sentences since Copy-6m,
+            // which the server sends (`AddDocumentsCitations.tally`, `.toReview`) by the same rule.
             "if case .resolved = result.outcome { count += 1 }", "if case .ambiguous = result.outcome { count += 1 }",
-            "if ambiguous > 0 { Text(String(format: String(localized: \"collection.addDocs.citations.needReview %lld\"",
+            "Text(CollectionScreenCopy.citationsResolved(resolved, of: results.count))",
+            "if ambiguous > 0 { Text(CollectionScreenCopy.citationsToReview(ambiguous))",
             // A row: a resolved line's note plain, an ambiguous line's a warning; the head or the id, then the id where the head
             // shows, with the volume's title or id; a citation's and a tag's documents with no date.
             "noteIsWarning: false) { toggle(pick) } case .ambiguous(let volumeId, let documentId, let note):",
@@ -1412,6 +1425,10 @@ import Testing
             "noteTags = notes.filter { !$0.volumeId.isEmpty && !$0.documentId.isEmpty }.map { (volumeId: $0.volumeId, documentId: $0.documentId, tagIds: $0.userTagIds.compactMap(UUID.init(uuidString:))) }",
             "TagUnion(notes: try store.notes(for: user), assignments: try store.tagAssignments(of: user))",
             "CollectionGeneratedBlocks.tagDocumentRefs(tagId: tag, noteTags: own.notes, assignments: own.assignments)",
+            // The tally over a paste's lines, the kit's sentences by the sheet's rule (Copy-6m, FRUS-Explorer#2202).
+            #"let resolved = items.count(where: { $0.outcome == "resolved" }) let ambiguous = items.count(where: { $0.outcome == "ambiguous" })"#,
+            "tally = CollectionScreenCopy.citationsResolved(resolved, of: total, locale: SearchItem.locale)",
+            "toReview = ambiguous > 0 ? CollectionScreenCopy.citationsToReview(ambiguous, locale: SearchItem.locale) : nil",
         ], file: "AddDocuments.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightCore/UserTags.swift"), holds: [
             "SELECT id, volume_id, document_id, tag_id, created_at FROM tag_assignments WHERE user_id = ? ORDER BY rowid",
@@ -1420,7 +1437,6 @@ import Testing
         // The browser app's mirrors.
         NoteViewParityTests.expect(try Self.web("collections/addDocumentsRules.ts"), holds: [
             "if (unchosen.has(key) || keys.has(key)) continue; keys.add(key); added.push(pick);",
-            "if (line.outcome === 'resolved') resolved += 1; if (line.outcome === 'ambiguous') toReview += 1;",
             "return lines.filter((line) => line.outcome === 'resolved' && line.volumeId !== undefined && line.documentId !== undefined);",
             "title: document.header ?? document.documentId,",
             "line: [document.header !== undefined ? document.documentId : undefined, document.volumeTitle ?? document.volumeId]",
@@ -1433,7 +1449,9 @@ import Testing
             "if (citations.resolving || text.trim() === '') return;",
             "preselect(resolvedDocuments(answer.items).map(",
             "const blank = state.text.trim() === '';", "aria-disabled={state.resolving || blank}",
-            "summary = words.resolvedCount(counts.resolved, state.lines.length) + (counts.toReview > 0 ? ` ${words.toReview(counts.toReview)}` : '');",
+            // The server's tally, and beside it the lines to review where it sends them.
+            "const tally = [answer.tally, answer.toReview].filter(Boolean).join(' ');",
+            "else if (state.lines) summary = state.tally;",
             "warning: line.outcome === 'ambiguous'",
             "if (gathered && gathered.id === tagId) preselect(gathered.items.filter((item) => item.catalogued).map(choice));",
         ], file: "AddDocuments.tsx")

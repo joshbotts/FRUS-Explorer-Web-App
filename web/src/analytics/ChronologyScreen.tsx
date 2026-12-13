@@ -136,7 +136,7 @@ export function ChronologyScreen() {
         label: `${series.title}  ${series.total}`,
         color: seriesColor(series.key, index),
       }));
-      saveFile(await renderFigure(figureSpec(chronologySpec(answer, { dark: false }), plate, legend), format), `${plate.fileName}.${format}`);
+      saveFile(await renderFigure(figureSpec(chronologySpec(answer, { dark: false }), plate, legend), format, plate), `${plate.fileName}.${format}`);
     } catch (error) {
       setExportError(error instanceof ApiError ? errorMessage(error) : exportWords.renderError);
     }

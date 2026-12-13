@@ -173,9 +173,9 @@ import Testing
             let shown = try await Self.packet(owner, plan.id)
             let text = try #require(shown.text)
             #expect(shown.unavailable == nil && shown.repository == nil && shown.repositories.isEmpty && shown.drafts.isEmpty)
-            #expect(text.hasPrefix("# Archive visit packet: Café / Berlin\n\n0 research targets\n\nGenerated 2026-11-25. "))
+            #expect(text.hasPrefix("# Archive visit packet: Café / Berlin\n\n0 research targets\n\nFRUS Explorer made this packet on November 25, 2026. "))
             #expect(text.contains("## Advance inquiry") && text.contains("## What this packet covers"))
-            #expect(text.contains("2 of 2 seeding documents indexed on this device."), "the seed coverage, the kit's words")
+            #expect(text.contains("All 2 documents this plan is built from are indexed on this device."), "the seed coverage, the kit's words")
             #expect(text.contains("## Citing what you find"), "the appendix the deliverables turned on")
             #expect(shown.topic == "The Vienna letters" && shown.deliverables.includeCitationCrib)
             // Today's, by the server's clock, with no day given.

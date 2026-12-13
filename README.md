@@ -14,11 +14,11 @@ Phases 0 to 4 are done:
 | 3. The library and the archives | 23 November |
 | 4. Semantic and language | 26 November, check 9 passing at full scale |
 
-Phase 5, the app's 1.1 and hardening, was planned on 8 December ([`docs/PLAN.md`](docs/PLAN.md), Phase 5). Its first wave is the pin's move to the app's index version 78, remote backup and the note editor's gaps.
+Phase 5, the app's 1.1 and hardening, was planned on 8 December ([`docs/PLAN.md`](docs/PLAN.md), Phase 5). Eleven of its rows were done when it paused on 9 December, so that the app's own sessions could finish 1.1. It resumed on 13 December with the pin's move to the app's 1.1 release, and its other rows follow, two at a time.
 
 **The image** is `ghcr.io/joshbotts/frus-explorer-light:edge`, for amd64 and arm64, and the first release, `1.0-1861.1`, came on 22 November. The image holds every semantic vector and the search model.
 
-**The server compiles the Mac app's own Swift code** from a pinned submodule: `v2`'s `efd73ecb` since 24 November, at index version 75. So it serves the exports of FRUS Explorer 1.0 (1861), the App Store build.
+**The server compiles the Mac app's own Swift code** from a pinned submodule: the app's tag `1.1-release`, `a07411b7`, since 13 December, FRUS Explorer 1.1 (1865) at index version 78, the build submitted to Apple on 12 December. So `edge` serves the exports of 1.1 (1865), and the release `:1.0-1861` those of FRUS Explorer 1.0 (1861), the App Store build until 1.1 is released.
 
 **Where to read more:**
 - [`docs/INSTALL.md`](docs/INSTALL.md), the install guide;
@@ -77,7 +77,7 @@ SPEC gives the detail of each.
   - Summarize Again, which is Apple Intelligence;
   - a few parts of search by meaning, the analytics, the Word Cloud, the semantic map and Archives Visits.
 - **The Word Cloud has no People, Places or Organizations lenses.** They need a tagger that recognizes names, and phase 5 teaches the web's own to recognize them (S34f).
-- **Some sentences are the kit's, written for a device:** "you have not downloaded" in Beyond your library, "Downloaded" in the semantic map's export, and "on this device" in the map's export, an Archives Visit packet's coverage report, the analytics' corpus caveat, the archival scope lines and the method appendix. The web asked the app for a server's wording after 1.1 ([FRUS-Explorer#2197](https://github.com/joshbotts/FRUS-Explorer/issues/2197)).
+- **Some sentences are the kit's, written for a device:** "you have not downloaded" in Related Documents' Beyond your library; and in the files the web exports as the app writes them, "Downloaded" in the semantic map's export, "this device has indexed" on the analytics figures' short plates, "on this device" in the map's export, an Archives Visit packet's coverage report, the analytics' corpus caveats, About the Series' and the archival scope lines, the Word Cloud's and a collection's counts as printed and the method appendix, and a collection preview's "Volume not downloaded". On screen, the sentences of Search, the reader and Collections that the app's 1.1 built in its kit say a server where the kit says a device, each listed for the app in [`docs/prep/upstream-copy-6m-strings.md`](docs/prep/upstream-copy-6m-strings.md). The web asked the app for a server's wording after 1.1 ([FRUS-Explorer#2197](https://github.com/joshbotts/FRUS-Explorer/issues/2197)).
 - **The cross-reference graph** has no control for its timeline's range. A graph of more than 40 nodes labels only its central document, its clusters and the selection's neighbours.
 - **NARA and Zotero have been tested only against stand-ins.**
 - **A collection's preview** shows its first 20 documents until Render All. The app's preview also raises that cap to a document chosen past it, and brings the document into view (L36).
@@ -85,7 +85,7 @@ SPEC gives the detail of each.
 - **On an Import server,** a curator's corrections wait for its next export.
 - **Import mode's first comparison with its TEI folder** parses again every volume indexed before index version 75: about 4 to 5 minutes for the full corpus ([FRUS-Explorer#1909](https://github.com/joshbotts/FRUS-Explorer/issues/1909)).
 - **A Standalone server seeded from an export** keeps a volume it holds no file for at the version it was indexed at, until that volume is downloaded again.
-- **An Import server on `edge`** refuses every shipped build's export until a build at index version 78 ships: FRUS Explorer 1.0 (1861) indexes at 75, and TestFlight's 1.1 (1864) at 77. An install that serves an export from 1.0 (1861) stays on `:1.0-1861` ([`docs/INSTALL.md`](docs/INSTALL.md#upgrading)).
+- **An Import server on `edge`** refuses every shipped build's export until FRUS Explorer 1.1 (1865), submitted to Apple on 12 December at index version 78, ships: 1.0 (1861) indexes at 75, and TestFlight's 1.1 (1864) at 77. An install that serves an export from 1.0 (1861) stays on `:1.0-1861` ([`docs/INSTALL.md`](docs/INSTALL.md#upgrading)).
 - **The JSON export is format 8,** FRUS Explorer 1.1's, which the App Store's 1.0 (1861) refuses: research goes back to the app through TestFlight's 1.1 (1864) until 1.1 ships. A collection's 1.1 settings and saved templates come and go with the file. The web's editor sets its citation style, opening, wording and See also since S33a; the document break and Word's page numbers wait for S33e, and saved templates for S33f.
 - **The `:1.0-1776` tag** names a build from 23 October, before the research layer. Follow `:1.0-1861` or `edge` instead.
 - **Later phases:**
@@ -96,7 +96,7 @@ SPEC gives the detail of each.
 ## Next
 
 1. **Phase 5, the app's 1.1 and hardening** ([`docs/PLAN.md`](docs/PLAN.md), Phase 5):
-   - the pin is at the app's index version 78 since S32a, and moves again at `1.1-release`; the JSON export is at format 8 since S32b;
+   - the pin is at the app's tag `1.1-release`, FRUS Explorer 1.1 (1865), since S37a, at index version 78 since S32a; the JSON export is at format 8 since S32b;
    - 1.1's Collections, working corpora, the map's own sets and Series Maps, with the names lenses; 1.1's page links and its Zotero sends that stop and finish are the web's since S35a and S35b;
    - remote backup, the upgrade drill, an accessibility audit and a 20-user load test, with checks 11 and 12 as its exit.
 2. **Check 8 and check 7 on the full corpus again,** at index 78: the app's fixes to [FRUS-Explorer#1974](https://github.com/joshbotts/FRUS-Explorer/issues/1974) to [#1977](https://github.com/joshbotts/FRUS-Explorer/issues/1977), which the web took at S32a's pin move, ask for it ([`docs/COORDINATION.md`](docs/COORDINATION.md) §5).

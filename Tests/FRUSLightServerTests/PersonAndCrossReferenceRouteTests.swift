@@ -114,14 +114,16 @@ import Testing
         let empty = answer(0)
         #expect(empty.ranking.empty != nil && empty.distribution.empty != nil && empty.matrix.empty != nil && empty.landmarks.empty != nil)
         for (excluded, sentence) in [
-            (0, "Unresolvable references: 0 cross-references are excluded from this analysis — references in the printed volumes that point to a document, page, or volume not present in this corpus."),
-            (1, "Unresolvable references: 1 cross-reference is excluded from this analysis — a reference in the printed volumes that points to a document, page, or volume not present in this corpus."),
-            (1_234, "Unresolvable references: 1,234 cross-references are excluded from this analysis — references in the printed volumes that point to a document, page, or volume not present in this corpus."),
+            // The kit's sentences since 1.1's copy pass (FRUS-Explorer#2205).
+            (0, "Unresolvable references: 0 cross-references in the printed volumes are left out, because they point to a document, page, or volume these volumes do not hold."),
+            (1, "Unresolvable references: 1 cross-reference in the printed volumes is left out, because it points to a document, page, or volume these volumes do not hold."),
+            (1_234, "Unresolvable references: 1,234 cross-references in the printed volumes are left out, because they point to a document, page, or volume these volumes do not hold."),
         ] {
             let statement = CrossReferenceAnalyticsView.crossRefProvenance(
-                figureTitle: "Most-Referenced Documents", axisLabel: "Ranked by inbound references", extra: [], excludedBrokenCount: excluded,
+                figureTitle: "Most-Referenced Documents", axisLabel: "Ranked by inbound references", extra: [], figure: nil,
+                excludedBrokenCount: excluded,
                 scopeLabel: nil, indexedVolumes: resources.indexedVolumes(["frus1894Nicaragua", "frus1961-63v06", "frus1969-76ve09p1"]),
-                start: 1861, end: 1992, date: Date())
+                start: 1861, end: 1992, timeZone: TimeZone(secondsFromGMT: 0)!, date: Date())
             #expect(statement.extraCaveats.first == sentence, "\(statement.extraCaveats.first ?? "")")
         }
     }

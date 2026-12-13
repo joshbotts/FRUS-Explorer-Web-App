@@ -307,5 +307,13 @@ import Testing
         #expect(model.contains("static let searchHardLimit: Int = 7_500") && SearchRequest.retainedLimit == 7_500)
         #expect(model.contains(/var displayedResults: \[SearchResult\] \{\s*let hidden = hiddenReviewedKeys\s*guard !hidden\.isEmpty else \{ return allSortedResults \}/),
                 "displayedResults are what the window keeps, in its order, less what Checklist Mode hides")
+        // Above the timeline, where what is kept reached its ceiling, the kit's caption that the shape is the ranking's
+        // (Copy-6m moved it into the kit): the browser shows it by that rule, in the kit's words for a keyword search.
+        #expect(sheet.contains("if let bias = resultSetScope.timelineBiasCaption {"))
+        let scope = try SearchSetParityTests.kit("FRUSCoreKit/Search/ResultSetScope.swift")
+        let bias = try #require(NoteViewParityTests.flattened(try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts"))
+            .firstMatch(of: /bias: '([^']+)',/)?.1)
+        #expect(scope.contains("return String(localized: \"search.timeline.bias\", defaultValue: \"\(bias)\")"), "copy.ts timeline.bias")
+        #expect(scope.contains("public var timelineBiasCaption: String? { guard isPartialEvidence else { return nil }"))
     }
 }

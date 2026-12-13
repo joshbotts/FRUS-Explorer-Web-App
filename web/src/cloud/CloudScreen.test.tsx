@@ -90,7 +90,8 @@ function ranking(lens: string, hidden: string[] = []): NonNullable<CloudAnswer['
     scores,
     layout: scores.map((score) => ({ term: score.term, count: Math.round(score.logLikelihood * 100) })),
     countLine: `${scores.length} terms from 393 documents`,
-    caveat: 'Ranked over every word occurring at least 3 times here. Words occurring fewer than 114 times corpus-wide are unpriced and score as if new.',
+    caveat:
+      'Ranked over every word occurring at least 3 times here. Unpriced: a word used fewer than 114 times in the whole series has no series-wide count, so it scores as if the series never used it.',
     candidateCount: 900,
     rankedAmongTopFrequent: false,
     minimumScopeCount: 3,
@@ -232,14 +233,14 @@ describe('the Word Cloud', () => {
         .slice(1)
         .map((row) => [cells(row, '.cloud-rank'), cells(row, '.link-button'), cells(row, '.cloud-keyness-caption'), cells(row, '.cloud-count')]),
     ).toEqual([
-      ['1', 'khrushchev-allTerms', '320× more often here · 412 here · 9,310 corpus-wide', '3,806.4'],
-      ['2', 'berlin-allTerms', '6.0× more often here · 1,787 here · 61,002 corpus-wide', '3,244.1'],
-      ['3', 'zorin-allTerms', '1,098× more often here · 9 here · fewer than 114 corpus-wide (unpriced)', '51.2'],
+      ['1', 'khrushchev-allTerms', '320× more often here · 412 here · 9,310 series-wide', '3,806.4'],
+      ['2', 'berlin-allTerms', '6.0× more often here · 1,787 here · 61,002 series-wide', '3,244.1'],
+      ['3', 'zorin-allTerms', '1,098× more often here · 9 here · fewer than 114 series-wide (unpriced)', '51.2'],
     ]);
     // A word is read with the app's reading of its row.
     const word = within(table).getByRole('button', { name: 'khrushchev-allTerms' });
     expect(document.getElementById(word.getAttribute('aria-describedby')!)?.textContent).toBe(
-      'keyness 3,806.4; 320× more often here; 412 here · 9,310 corpus-wide',
+      'keyness 3,806.4; 320× more often here; 412 here · 9,310 series-wide',
     );
     // The header counts the words ranked, and the caveat sits under the measure.
     expect(screen.getByText('3 terms from 393 documents')).toBeTruthy();

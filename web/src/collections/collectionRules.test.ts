@@ -24,6 +24,7 @@ const listed = (id: string, projectIds: string[] = []): CollectionListItem => ({
   name: id,
   listName: id,
   documentCount: 0,
+  countLine: '0 documents',
   isSmart: false,
   projectIds,
 });

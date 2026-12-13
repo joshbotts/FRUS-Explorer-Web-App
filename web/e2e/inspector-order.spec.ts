@@ -22,21 +22,23 @@ test('the Query Inspector follows the text as it is typed, counts each term in s
   const terms = strip.getByRole('listitem');
   await expect(terms).toHaveCount(2);
   await expect(terms.nth(0)).toContainText('negotiating 2 across everything this server has indexed');
-  await expect(terms.nth(0)).toContainText('negotiating is searched as negoti — other words with that root match too');
+  await expect(terms.nth(0)).toContainText('“negotiating” is searched as “negoti”, so other words with that root match too');
   await expect(terms.nth(1)).toContainText('canal EXCLUDED excluded');
-  await expect(strip).toContainText('Counts are over the 3 volumes indexed on this server — not the whole published series.');
+  await expect(strip).toContainText('Counts are over the 3 volumes indexed on this server, not the whole published series.');
   await strip.getByRole('button', { name: 'Count each term in scope…' }).click();
   await expect(terms.nth(0)).toContainText('2 in your current scope · 2 across everything this server has indexed');
   await expect(strip.getByRole('button', { name: 'Count each term in scope…' })).toHaveCount(0);
   await expect(strip.getByRole('button', { name: 'Hide term detail' })).toBeFocused();
   await axeCheck(page);
 
-  // A search that finds nothing names the term responsible, and the strip keeps its detail open.
+  // A search that finds nothing names the term responsible, in the kit's words (L122), and the strip keeps its detail open.
   await box.fill('negotiating formosa');
   await box.press('Enter');
   await expect(page.getByRole('heading', { name: 'No Results' })).toBeVisible();
-  await expect(page.getByText('formosa matches no document in your current scope. The rest of your query is not the problem.')).toBeVisible();
-  await expect(page.getByText('0 here means 0 in what this server has indexed — 3 volumes.')).toBeVisible();
+  await expect(
+    page.getByText('“formosa” matches no document in your current scope. Each of the other terms you searched for matches documents on its own.'),
+  ).toBeVisible();
+  await expect(page.getByText('No results here means none in what this server has indexed: the 3 volumes.')).toBeVisible();
   await expect(strip.getByRole('button', { name: 'Hide term detail' })).toHaveAttribute('aria-expanded', 'true');
   await expect(strip.getByRole('listitem')).toHaveCount(2);
   await axeCheck(page);

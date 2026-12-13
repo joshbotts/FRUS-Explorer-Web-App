@@ -25,11 +25,12 @@ export function LinkCard({ target, onClose }: { target: ReaderLinkTarget; onClos
     body = target.person ? (
       <>
         {target.person.description && <p>{target.person.description}</p>}
-        {/* How many indexed documents mention them, as the app's sheet says it; not without an index. */}
+        {/* How many indexed documents mention them, in the kit's words from the server, as the app's sheet says it; not
+            without an index. */}
         {count !== undefined && (
           <>
             <h3>{copy.card.inIndexedDocuments}</h3>
-            <p>{count > 0 ? copy.card.mentionedIn(count) : copy.card.notMentioned}</p>
+            <p>{count > 0 && target.mentionLine !== undefined ? target.mentionLine : copy.card.notMentioned}</p>
           </>
         )}
       </>

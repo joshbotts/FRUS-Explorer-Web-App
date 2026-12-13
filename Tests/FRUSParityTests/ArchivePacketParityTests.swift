@@ -72,7 +72,7 @@ import Testing
             let whole = try await Self.packet(session, id, "day=\(Self.day)")
             let text = try #require(whole.text)
             #expect(text == Self.kitPacket(kit, plan: plan, scope: nil), "the whole plan's packet, the kit's to the byte")
-            #expect(text.contains("Generated 2026-11-25.") && text.contains("## What this packet covers"))
+            #expect(text.contains("FRUS Explorer made this packet on November 25, 2026.") && text.contains("## What this packet covers"))
             #expect(whole.repositories == offered && whole.repository == nil && whole.day == Self.day)
             #expect(whole.drafts.map(\.repository) == offered)
             for draft in whole.drafts {

@@ -204,8 +204,9 @@ extension CloudRules {
                                 Int64(ranking.minimumScopeCount)))
         }
         if ranking.referenceCutoffCount > 1 {
-            parts.append(String(format: appWords("wordcloud.keyness.caveat.reference %lld", "Words occurring fewer than %lld times corpus-wide are unpriced and score as if new."),
-                                Int64(ranking.referenceCutoffCount)))
+            // Collocates' wording, with its count grouped (FRUS-Explorer#2205, the app's answer 451).
+            parts.append(String(format: appWords("wordcloud.keyness.caveat.reference %@", "Unpriced: a word used fewer than %@ times in the whole series has no series-wide count, so it scores as if the series never used it."),
+                                ranking.referenceCutoffCount.formatted(.number.locale(SearchItem.locale))))
         }
         return parts.joined(separator: " ")
     }

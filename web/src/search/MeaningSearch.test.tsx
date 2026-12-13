@@ -80,7 +80,7 @@ const disclosure = {
 };
 
 const opening =
-  'Meaning search (experimental): ranked by what your question means, across the whole series — your exact words may not appear. Front matter and chapter headings are not reachable this way.';
+  'Meaning search (experimental): ranked by what an AI model detects your question to mean, across the whole series — your exact words may not appear. Front matter and chapter headings aren’t reachable this way.';
 
 function meaningList(items: SearchItem[], fields: Partial<MeaningSearchResult['meaning']> = {}): MeaningSearchResult {
   return {
@@ -93,6 +93,8 @@ function meaningList(items: SearchItem[], fields: Partial<MeaningSearchResult['m
     sortChoices,
     coverage,
     items,
+    // The kit's header for the Meaning route, which the server sends.
+    header: items.length === 0 ? 'No results' : items.length === 1 ? '1 closest match' : `${items.length} closest matches`,
     meaning: {
       question: 'the Soviet note on Berlin',
       strip: [opening],
@@ -298,7 +300,7 @@ describe('search by meaning', () => {
         narrowing: [],
         indexedVolumeCount: 3,
         truncationWarning:
-          'These documents are the closest matches a Meaning search found, not every document on your subject. Counts taken inside this corpus are counts inside that set.',
+          'These documents are the closest matches a Meaning search found, not every document on your subject. Counts you take inside this corpus cover only these documents.',
         sourceDescription: 'Meaning search — the 2 closest matches',
         wasTruncated: true,
       },

@@ -257,7 +257,7 @@ enum PersonAnalyticsRoutes {
             withExtendedLifetime(served) {}
             let (table, provenance) = try export(chart, ask: ask, answer: answer,
                                                  indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds),
-                                                 figure: false, date: now)
+                                                 figure: false, timeZone: timeZone, date: now)
             let csv = table.provenancedCSV(provenance, for: CorpusAnalyticsRoutes.host(timeZone: timeZone))
             return AnalyticsFigures.csv(csv, name: CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: now))
         }
@@ -277,7 +277,7 @@ enum PersonAnalyticsRoutes {
             withExtendedLifetime(served) {}
             let (_, provenance) = try export(chart, ask: ask, answer: answer,
                                              indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds),
-                                             figure: true, date: now)
+                                             figure: true, timeZone: timeZone, date: now)
             return AnalyticsPlate(provenance, host: CorpusAnalyticsRoutes.host(timeZone: timeZone), date: now)
         }
     }
@@ -410,11 +410,14 @@ enum PersonAnalyticsRoutes {
     /// view's control is disabled.
     static func export(_ chart: PersonAnalyticsChart, ask: PersonAnalyticsAsk, answer: PersonAnalyticsAnswer,
                        indexedVolumes: AnalyticsProvenance.IndexedVolumes, figure: Bool,
-                       date: Date) throws -> (ChartInspectorData, AnalyticsProvenance) {
-        let statement = { (title: String, periodGrain: String?, valueMode: String?, extra: [String]) in
+                       timeZone: TimeZone, date: Date) throws -> (ChartInspectorData, AnalyticsProvenance) {
+        // A figure's statement carries its short plate (row Copy-5), and a CSV's none, as the view's exports pass them.
+        let statement = { (title: String, periodGrain: String?, valueMode: String?, extra: [String], shown: PersonAnalyticsExport.Figure?) in
             PersonAnalyticsView.personProvenance(figureTitle: title, periodGrain: periodGrain, valueMode: valueMode, extra: extra,
+                                                 figure: figure ? shown : nil,
                                                  scopeLabel: ask.scope.volumeIds == nil ? nil : answer.scope.label,
-                                                 indexedVolumes: indexedVolumes, start: ask.start, end: ask.end, date: date)
+                                                 indexedVolumes: indexedVolumes, start: ask.start, end: ask.end,
+                                                 timeZone: timeZone, date: date)
         }
         let periodGrain = PersonAnalyticsView.periodGrainLabel(byDecade: ask.byDecade)
         switch chart {
@@ -423,7 +426,7 @@ enum PersonAnalyticsRoutes {
                 throw APIProblem(.notFound, code: "NOTHING_TO_EXPORT", detail: "No one is ranked in this range.")
             }
             return (inspectorData(answer.ranking.table, id: "person.ranking"),
-                    statement(answer.ranking.heading, nil, nil, []))
+                    statement(answer.ranking.heading, nil, nil, [], .ranking))
         case .trajectories:
             guard !ask.people.isEmpty else {
                 throw APIProblem(.notFound, code: "NOTHING_TO_EXPORT", detail: "No one is compared.")
@@ -431,13 +434,14 @@ enum PersonAnalyticsRoutes {
             // The figure's statement leaves the decade shares' caveat to the CSV, as the app's does.
             let extra = figure ? [] : PersonAnalyticsView.decadeShareCaveat(byDecade: ask.byDecade, isNormalized: ask.normalization == .percentOfDocuments)
             return (inspectorData(answer.comparison.table, id: "person.trajectory"),
-                    statement(answer.comparison.heading, periodGrain, ask.normalization.pickerLabel, extra))
+                    statement(answer.comparison.heading, periodGrain, ask.normalization.pickerLabel, extra,
+                              .trajectories(byDecade: ask.byDecade, isNormalized: ask.normalization == .percentOfDocuments)))
         case .relationship:
             guard let relationship = answer.relationship else {
                 throw APIProblem(.notFound, code: "NOTHING_TO_EXPORT", detail: "A relationship is of two people compared.")
             }
             return (inspectorData(relationship.table, id: "person.relationship"),
-                    statement(relationship.heading, periodGrain, nil, []))
+                    statement(relationship.heading, periodGrain, nil, [], nil))
         }
     }
 
@@ -559,13 +563,16 @@ struct PersonAnalyticsView {
 
     /// The methods statement for a Person Analytics export (`personProvenance`): the kit's
     /// (`PersonAnalyticsExport.provenance`, row Copy-1b), with dated documents only, the person authority's identity,
-    /// and the people register among the sources, stamped with the export's date.
+    /// and the people register among the sources, stamped with the export's date; a figure's carries its short plate
+    /// (row Copy-5), its counts in the server's locale and the day of an online check in the reader's time zone.
     static func personProvenance(figureTitle: String, periodGrain: String?, valueMode: String?, extra: [String],
+                                 figure: PersonAnalyticsExport.Figure?,
                                  scopeLabel: String?, indexedVolumes: AnalyticsProvenance.IndexedVolumes, start: Int, end: Int,
-                                 date: Date) -> AnalyticsProvenance {
+                                 timeZone: TimeZone, date: Date) -> AnalyticsProvenance {
         var provenance = PersonAnalyticsExport.provenance(
             figureTitle: figureTitle, periodGrain: periodGrain, valueMode: valueMode, scopeLabel: scopeLabel,
-            indexedVolumes: indexedVolumes, yearRange: start...end, extra: extra)
+            indexedVolumes: indexedVolumes, yearRange: start...end, extra: extra, figure: figure,
+            locale: SearchItem.locale, timeZone: timeZone)
         provenance.exportDate = date
         return provenance
     }

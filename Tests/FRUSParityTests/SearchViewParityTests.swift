@@ -67,6 +67,12 @@ import Testing
         #expect(copy.contains("count: (count: number) => `${count.toLocaleString('en-US')} tags`"))
         #expect(filter.contains(#"String(localized: "search.usertags.a11y", defaultValue: "\(tag.name): \(count) documents in your current results")"#))
         #expect(copy.contains("myTagCount: (name: string, count: number) => `${name}: ${count.toLocaleString('en-US')} documents in your current results`"))
+        // What a narrowing made of the match, the kit's since Copy-6m (FRUS-Explorer#2202), after the web's own count of the
+        // match: the web draws the clause's middle dot between the two, as it draws it between every part of the line.
+        let count = try SearchSetParityTests.kit("FRUSCoreKit/Search/SearchScreenCopy.swift")
+        #expect(count.contains(#"String(localized: "search.narrowedFrom", defaultValue: "· narrowed from \(count.formatted(.number.locale(locale)))")"#))
+        #expect(copy.contains("narrowedFrom: (total: number) => `narrowed from ${total.toLocaleString('en-US')}`"))
+        #expect(try Self.web("search/SearchScreen.tsx").contains("{narrowedFrom !== undefined && <> · {copy.search.narrowedFrom(narrowedFrom)}</>}"))
     }
 
     /// The chips' rule and the token's value, as the app's code says them and tagRules.ts mirrors them:

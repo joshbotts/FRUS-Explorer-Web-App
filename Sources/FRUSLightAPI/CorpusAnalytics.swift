@@ -234,10 +234,17 @@ public struct AnalyticsContext: Codable, Equatable, Sendable, ResponseEncodable 
 
 /// A figure's caption band, as the kit's method block writes it for the app's exported figure
 /// (`AnalyticsProvenance.plateLines(for:)`): the title, the facts, the caveats, the attribution and the pointer to
-/// the CSV, each with its role; and the file name the figure is saved under, without its extension.
+/// the CSV, each with its role; the file name the figure is saved under, without its extension; and what the figure's
+/// own file says of it, as the app's `AnalyticsFigureMetadata` writes it into the PNG's text chunks (decision 633): the
+/// whole method, which a short plate points to, and the app that wrote it.
 public struct AnalyticsPlate: Codable, Equatable, Sendable, ResponseEncodable {
     public var lines: [Line]
     public var fileName: String
+    /// The figure's whole method, the CSV's preamble without its `#` marks (`methodText(for:)`), for the file's
+    /// Description.
+    public var method: String
+    /// The app and the version that wrote the file (`appCredit(for:)`), for the file's Software.
+    public var software: String
 
     public struct Line: Codable, Equatable, Sendable {
         /// `title`, `facts`, `caveat`, `attribution` or `dataPointer`.
@@ -246,6 +253,8 @@ public struct AnalyticsPlate: Codable, Equatable, Sendable, ResponseEncodable {
     }
 
     init(_ provenance: AnalyticsProvenance, host: AnalyticsProvenance.Host, date: Date) {
+        method = provenance.methodText(for: host)
+        software = AnalyticsProvenance.appCredit(for: host)
         lines = provenance.plateLines(for: host).map { line in
             let role: String
             switch line.role {
@@ -360,7 +369,7 @@ enum CorpusAnalyticsRoutes {
             let answer = try await answer(ask, served: served, resources: resources)
             let now = Date()
             let provenance = provenance(ask, answer: answer, indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds),
-                                        exportDate: now)
+                                        timeZone: timeZone, exportDate: now)
             withExtendedLifetime(served) {}
             guard answer.state == "chart" else {
                 throw APIProblem(.notFound, code: "NOTHING_TO_EXPORT", detail: "The chart for \(ask.term) holds nothing to export.")
@@ -370,14 +379,16 @@ enum CorpusAnalyticsRoutes {
         }
         router.get("/api/v1/analytics/corpus/plate") { request, _ -> AnalyticsPlate in
             let query = try FormQuery(request.uri.query)
-            try query.refuseUnknown(chartParameters.union(["timeZone"]))
+            try query.refuseUnknown(chartParameters.union(["timeZone", "fitLine"]))
             let timeZone = try AnalyticsFigures.timeZone(query)
+            // Whether the figure draws the fit line, as the screen's toggle sets it, which its short plate says.
+            let showsFitLine = try query.bool("fitLine") ?? true
             let served = try await provider.served()
             let ask = try ask(query, served: served, resources: resources)
             let answer = try await answer(ask, served: served, resources: resources)
             let now = Date()
             let provenance = provenance(ask, answer: answer, indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds),
-                                        exportDate: now)
+                                        showsFitLine: showsFitLine, timeZone: timeZone, exportDate: now)
             withExtendedLifetime(served) {}
             // The app exports a figure of a chart on a time view alone (`canExportFigure`).
             guard answer.state == "chart", ask.axis.isDateBased else {
@@ -655,9 +666,12 @@ enum CorpusAnalyticsRoutes {
 
     /// The chart's statement: the kit's (`CorpusAnalyticsExport.provenance`, row Copy-1b), as the app's
     /// `AnalyticsView.exportProvenance` calls it over what the screen holds, stamped with the export's date. The unit is
-    /// the effective one, the answer's, and the indexed volumes are the server's (`ServerResources.indexedVolumes`).
+    /// the effective one, the answer's, and the indexed volumes are the server's (`ServerResources.indexedVolumes`). A
+    /// date axis's statement carries its short plate (row Copy-5), which says whether the figure draws the fit line,
+    /// its counts in the server's locale and the day of an online check in the reader's time zone.
     static func provenance(_ ask: CorpusAnalyticsAsk, answer: CorpusAnalyticsAnswer,
-                           indexedVolumes: AnalyticsProvenance.IndexedVolumes, exportDate: Date) -> AnalyticsProvenance {
+                           indexedVolumes: AnalyticsProvenance.IndexedVolumes, showsFitLine: Bool = true,
+                           timeZone: TimeZone, exportDate: Date) -> AnalyticsProvenance {
         var provenance = CorpusAnalyticsExport.provenance(
             terms: [ask.term], axis: ask.axis,
             // The chip's name for a scope: the view passes its `scopeLabel`, which a hand-off may leave nil beside its
@@ -665,7 +679,8 @@ enum CorpusAnalyticsRoutes {
             scopeLabel: ask.scope.volumeIds == nil ? nil : answer.scope.label,
             indexedVolumes: indexedVolumes, yearRange: ask.start...ask.end,
             isNormalized: answer.values.isNormalized, normalizationMode: ask.normalization,
-            unit: AnalyticsValueUnit(rawValue: answer.measure.effective) ?? .documents)
+            unit: AnalyticsValueUnit(rawValue: answer.measure.effective) ?? .documents,
+            showsFitLine: showsFitLine, locale: SearchItem.locale, timeZone: timeZone)
         provenance.exportDate = exportDate
         return provenance
     }

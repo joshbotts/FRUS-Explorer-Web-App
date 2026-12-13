@@ -411,81 +411,88 @@ import Testing
         let two = top.prefix(2).map { "&people=\($0.rollupId)" }.joined()
         let zone = "America/New_York"
         let timeZone = try #require(TimeZone(identifier: zone))
-        let datedCaveat = "Population: person mentions are counted in dated documents only. The Corpus Analytics charts fall back to the volume’s start year for undated documents; these charts do not. Counts from the two views are therefore not directly comparable."
-        let identityCaveat = "Identity: mentions are grouped by the app’s person authority, so spelling variants and name forms for one individual merge into a single identity. The person id column is that grouped identity."
-        let decadeCaveat = "Decade shares: the share plotted for a decade is the average of the yearly shares for the years this person was tagged. Years with no tags are dropped from that average rather than counted as zero. The “Dated documents in period” column, by contrast, sums every year of the decade. So dividing this file’s columns gives the decade’s own share, which can be far lower than the plotted value. Someone tagged in one year of a decade plots that single year’s share for the whole decade. Use the columns for the decade’s share and the plotted value for the average across the tagged years. They answer different questions."
-        let sameVolume = "Attribution: the document-level figures count same-volume references, including resolved page references, toward the document’s own volume. The volume heat matrix counts only citations between different volumes, so it leaves same-volume references out."
-        // Each export: its route and request, and the statement the app's view writes for it.
-        /// A figure's statement: the CSV's, none (a chart the app exports as a CSV alone), or the CSV's less a caveat the
-        /// app leaves to the CSV.
-        enum Figure: Sendable {
-            case same
-            case none
-            case without(String)
-        }
+        // The volumes the fixture index holds, set against the volumes the server offers, with no listing read (row L118).
+        let indexed = AnalyticsProvenance.IndexedVolumes(
+            indexedVolumeIds: Set(ParityFixtures.volumes),
+            catalog: AnalyticsProvenance.SeriesCatalog(offeredVolumeIds: Set(host.catalogue.map(\.volumeId)), listing: nil))
+        // Each export: its route and request, and the statement the app's view writes for it, by the kit's builders. A
+        // figure's statement carries its short plate (FRUS-Explorer#2201, decision 633) and leaves the decade shares'
+        // caveat to the CSV, as the app's figures do; a chart the app exports as a CSV alone has no figure.
         struct Export: Sendable {
             var path: String
             var query: String
-            var statement: @Sendable (_ excluded: Int, _ date: Date) -> AnalyticsProvenance
-            var figure: Figure = .same
+            var statement: @Sendable (_ excluded: Int, _ matrixVolumes: Int, _ date: Date, _ figure: Bool) -> AnalyticsProvenance
+            var hasFigure = true
         }
-        func person(_ title: String, axis: String, value: String?, extra: [String] = [], scope: String? = nil, years: ClosedRange<Int>)
-            -> @Sendable (Int, Date) -> AnalyticsProvenance {
-            { _, date in
-                AnalyticsProvenance(figureTitle: title, axisLabel: axis, scopeLabel: scope, indexedVolumeCount: ParityFixtures.volumes.count,
-                                    yearRange: years, appliesDocumentDating: false, valueMode: value,
-                                    extraCaveats: [datedCaveat, identityCaveat] + extra, sources: [.frusText, .ohPeopleRegister], exportDate: date)
+        func person(_ title: String, axis: String?, value: String?, decadeShares: Bool = false, scope: String? = nil,
+                    years: ClosedRange<Int>, figure: PersonAnalyticsExport.Figure?)
+            -> @Sendable (Int, Int, Date, Bool) -> AnalyticsProvenance {
+            { _, _, date, plated in
+                var statement = PersonAnalyticsExport.provenance(
+                    figureTitle: title, periodGrain: axis, valueMode: value, scopeLabel: scope, indexedVolumes: indexed,
+                    yearRange: years,
+                    extra: plated ? [] : PersonAnalyticsExport.decadeShareCaveat(byDecade: decadeShares, isNormalized: decadeShares),
+                    figure: plated ? figure : nil, locale: Self.english, timeZone: timeZone)
+                statement.exportDate = date
+                return statement
             }
         }
-        func crossReference(_ title: String, axis: String, extra: [String] = [], scope: String? = nil, years: ClosedRange<Int>)
-            -> @Sendable (Int, Date) -> AnalyticsProvenance {
-            { excluded, date in
-                let caveat = CountCopy.phrase(
-                    excluded,
-                    one: "Unresolvable references: %@ cross-reference is excluded from this analysis — a reference in the printed volumes that points to a document, page, or volume not present in this corpus.",
-                    many: "Unresolvable references: %@ cross-references are excluded from this analysis — references in the printed volumes that point to a document, page, or volume not present in this corpus.",
-                    locale: Locale(identifier: "en_US"))
-                return AnalyticsProvenance(figureTitle: title, axisLabel: axis, scopeLabel: scope, indexedVolumeCount: ParityFixtures.volumes.count,
-                                           yearRange: years, appliesDocumentDating: false, valueMode: nil,
-                                           extraCaveats: [caveat, sameVolume] + extra, exportDate: date)
+        /// The matrix's figure is of the volumes its answer draws, whose count the statement is given.
+        func crossReference(_ title: String, axis: String, extra: [String] = [], scope: String? = nil, years: ClosedRange<Int>,
+                            figure: @escaping @Sendable (_ matrixVolumes: Int) -> CrossReferenceAnalyticsExport.Figure?)
+            -> @Sendable (Int, Int, Date, Bool) -> AnalyticsProvenance {
+            { excluded, matrixVolumes, date, plated in
+                var statement = CrossReferenceAnalyticsExport.provenance(
+                    figureTitle: title, axisLabel: axis, excludedCount: excluded, scopeLabel: scope, indexedVolumes: indexed,
+                    yearRange: years, extra: extra, locale: Self.english, figure: plated ? figure(matrixVolumes) : nil,
+                    timeZone: timeZone)
+                statement.exportDate = date
+                return statement
             }
         }
         let exports = [
-            Export(path: "people", query: "chart=ranking", statement: person("Most-Mentioned People", axis: "Ranked by mentions", value: nil, years: 1861...maxYear)),
+            Export(path: "people", query: "chart=ranking",
+                   statement: person("Most-Mentioned People", axis: nil, value: nil, years: 1861...maxYear, figure: .ranking)),
             Export(path: "people", query: "chart=ranking&from=1960&to=1963&volume=frus1961-63v06",
-                   statement: person("Most-Mentioned People", axis: "Ranked by mentions", value: nil, scope: host.title("frus1961-63v06"), years: 1960...1963)),
-            Export(path: "people", query: "chart=trajectories\(two)", statement: person("Mention Trajectories", axis: "Year", value: "Raw count", years: 1861...maxYear)),
+                   statement: person("Most-Mentioned People", axis: nil, value: nil, scope: host.title("frus1961-63v06"), years: 1960...1963,
+                                     figure: .ranking)),
+            Export(path: "people", query: "chart=trajectories\(two)",
+                   statement: person("Mention Trajectories", axis: "Year", value: "Raw count", years: 1861...maxYear,
+                                     figure: .trajectories(byDecade: false, isNormalized: false))),
             Export(path: "people", query: "chart=trajectories\(two)&decade=true&values=percentOfDocuments",
-                   statement: person("Mention Trajectories", axis: "Decade", value: "% of documents", extra: [decadeCaveat], years: 1861...maxYear),
-                   figure: .without(decadeCaveat)),
-            Export(path: "people", query: "chart=relationship\(two)&decade=true", statement: person("Relationship Dynamics", axis: "Decade", value: nil, years: 1861...maxYear),
-                   figure: .none),
+                   statement: person("Mention Trajectories", axis: "Decade", value: "% of documents", decadeShares: true, years: 1861...maxYear,
+                                     figure: .trajectories(byDecade: true, isNormalized: true))),
+            Export(path: "people", query: "chart=relationship\(two)&decade=true",
+                   statement: person("Relationship Dynamics", axis: "Decade", value: nil, years: 1861...maxYear, figure: nil),
+                   hasFigure: false),
             Export(path: "cross-references", query: "chart=ranking",
-                   statement: crossReference("Most-Referenced Documents", axis: "Ranked by inbound references", years: 1861...maxYear)),
+                   statement: crossReference("Most-Referenced Documents", axis: "Ranked by inbound references", years: 1861...maxYear,
+                                             figure: { _ in .ranking })),
             Export(path: "cross-references", query: "chart=distribution&outDegree=true&from=1955&to=1970",
-                   statement: crossReference("Citation Degree Distribution", axis: "Grouped by references received", years: 1955...1970)),
+                   statement: crossReference("Citation Degree Distribution", axis: "Grouped by references received", years: 1955...1970,
+                                             figure: { _ in .distribution(showsOutbound: true) })),
             // The matrix of the whole corpus: its volumes are those the fixtures cite, which no scope of theirs holds both
             // ends of.
             Export(path: "cross-references", query: "chart=matrix",
                    statement: crossReference("Volume Citation Heat Matrix", axis: "Cross-volume citation counts",
-                                             extra: ["Selection: the matrix covers the 15 volumes with the most references in and out. The CSV lists only pairs with at least one reference between them. The figure draws the whole grid and leaves the rest of the cells blank.",
-                                                     "Axes: rows cite columns. In the figure the column headings are abbreviated volume codes and the row labels are shortened descriptive labels; both volumes’ full titles appear in this CSV."],
-                                             years: 1861...maxYear)),
+                                             extra: CrossReferenceAnalyticsExport.matrixCaveats(volumeLimit: 15),
+                                             years: 1861...maxYear, figure: { .matrix(volumes: $0) })),
             Export(path: "cross-references", query: "chart=landmarks&volumes=frus1961-63v06&scopeLabel=Mine",
                    statement: crossReference("Landmark Documents (Influence)", axis: "Ranked by PageRank influence score",
-                                             extra: ["Score: an offline PageRank over the resolved citation graph — a structural measure of how often a document is cited by other well-cited documents. It is a measure of editorial handling, not a claim of historical importance."],
-                                             scope: "Mine", years: 1861...maxYear),
-                   figure: .none),
+                                             extra: [CrossReferenceAnalyticsExport.pageRankCaveat],
+                                             scope: "Mine", years: 1861...maxYear, figure: { _ in nil }),
+                   hasFigure: false),
         ]
         let read = try await ServedFixture.run { client, _ in
-            var read: [(csv: String, excluded: Int, moments: ClosedRange<Date>, disposition: String?, table: CorpusAnalyticsAnswer.Table,
-                        plate: (lines: [AnalyticsPlate.Line], moments: ClosedRange<Date>)?)] = []
+            var read: [(csv: String, excluded: Int, matrixVolumes: Int, moments: ClosedRange<Date>, disposition: String?,
+                        table: CorpusAnalyticsAnswer.Table, plate: (lines: [AnalyticsPlate.Line], moments: ClosedRange<Date>)?)] = []
             for export in exports {
                 // The chart's own answer, whose table the CSV writes.
                 let answer = try await client.execute(uri: "/api/v1/analytics/\(export.path)?\(export.query.replacingOccurrences(of: #"chart=[a-z]+&?"#, with: "", options: .regularExpression))", method: .get)
                 guard answer.status == .ok else { throw APIParityError("\(export.query): \(answer.status.code) \(String(buffer: answer.body))") }
                 var table: CorpusAnalyticsAnswer.Table
                 var excluded = 0
+                var matrixVolumes = 0
                 if export.path == "people" {
                     let decoded = try ServedFixture.decode(PersonAnalyticsAnswer.self, answer)
                     table = export.query.hasPrefix("chart=ranking") ? decoded.ranking.table
@@ -493,6 +500,7 @@ import Testing
                 } else {
                     let decoded = try ServedFixture.decode(CrossReferenceAnalyticsAnswer.self, answer)
                     excluded = decoded.excludedBrokenCount
+                    matrixVolumes = decoded.matrix.volumes.count
                     table = export.query.hasPrefix("chart=ranking") ? decoded.ranking.table
                         : export.query.hasPrefix("chart=distribution") ? decoded.distribution.table
                         : export.query.hasPrefix("chart=matrix") ? decoded.matrix.table : decoded.landmarks.table
@@ -506,31 +514,32 @@ import Testing
                 let plated = try await client.execute(uri: "/api/v1/analytics/\(export.path)/plate?\(export.query)&timeZone=\(zone)", method: .get)
                 let figureAfter = Date()
                 var plate: (lines: [AnalyticsPlate.Line], moments: ClosedRange<Date>)?
-                if case .none = export.figure {
+                if !export.hasFigure {
                     #expect(plated.status == .notFound, "\(export.query) has no figure")
                 } else {
                     plate = (try ServedFixture.decode(AnalyticsPlate.self, plated).lines, figureBefore...figureAfter)
                 }
-                read.append((String(buffer: response.body), excluded, before...after, response.headers[.contentDisposition], table, plate))
+                read.append((String(buffer: response.body), excluded, matrixVolumes, before...after, response.headers[.contentDisposition],
+                             table, plate))
             }
             return read
         }
         let english = AnalyticsProvenance.Host(appVersion: "Light \(FRUSLightVersion.string)", locale: Locale(identifier: "en_US"),
                                                calendar: Calendar(identifier: .gregorian), timeZone: timeZone)
-        for (export, (csv, excluded, moments, disposition, table, plate)) in zip(exports, read) {
+        for (export, (csv, excluded, matrixVolumes, moments, disposition, table, plate)) in zip(exports, read) {
             // The figure's band is the kit's for the statement the app's figure writes.
             if let plate {
-                let expected = [plate.moments.lowerBound, plate.moments.upperBound].map { date -> [String] in
-                    var statement = export.statement(excluded, date)
-                    if case .without(let caveat) = export.figure { statement.extraCaveats.removeAll { $0 == caveat } }
-                    return statement.plateLines(for: english).map(\.text)
+                let expected = [plate.moments.lowerBound, plate.moments.upperBound].map {
+                    export.statement(excluded, matrixVolumes, $0, true).plateLines(for: english).map(\.text)
                 }
                 #expect(expected.contains(plate.lines.map(\.text)), "\(export.query): \(plate.lines.map(\.text))")
             }
             let lines = csv.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
             let written = Array(lines.prefix { $0.hasPrefix("#") })
             // The moment is the export's, between the request's start and end: either minute's rendering.
-            let expected = [moments.lowerBound, moments.upperBound].map { export.statement(excluded, $0).csvPreambleLines(for: english) }
+            let expected = [moments.lowerBound, moments.upperBound].map {
+                export.statement(excluded, matrixVolumes, $0, false).csvPreambleLines(for: english)
+            }
             #expect(expected.contains(written), "\(export.query): \(written)")
             let data = ChartInspectorData(id: "chart", title: table.title, columns: table.columns, rowCells: table.rows)
             #expect(Array(lines.dropFirst(written.count)).joined(separator: "\n") == data.csv + "\n", "\(export.query)")

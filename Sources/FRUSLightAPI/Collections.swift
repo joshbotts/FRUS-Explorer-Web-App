@@ -28,6 +28,9 @@ public struct CollectionListItem: Codable, Equatable, Sendable {
     public var listName: String
     /// Its `.document` entries, `Collection.documentCount`.
     public var documentCount: Int
+    /// What a row says of them, "1 document" or "1,234 documents": the kit's words (`CollectionScreenCopy.listRowCount`,
+    /// FRUS-Explorer#2202, Copy-6m).
+    public var countLine: String
     /// Whether it is linked to a saved search, a smart collection, whose row says so where an
     /// ordinary one counts its documents.
     public var isSmart: Bool
@@ -40,6 +43,7 @@ public struct CollectionListItem: Codable, Equatable, Sendable {
         name = collection.name
         listName = CollectionEditorNaming.listName(savedName: collection.name)
         documentCount = CollectionEditing.documentCount(collection.entries)
+        countLine = CollectionScreenCopy.listRowCount(documentCount, locale: SearchItem.locale)
         isSmart = collection.savedSearchId != nil
         projectIds = collection.projectIds.map(\.uuidString)
         createdAt = collection.createdAt.map(UserStoreDate.text)
@@ -148,6 +152,9 @@ public struct CollectionDetail: Codable, Equatable, Sendable, ResponseEncodable 
     /// lacks, or outside the catalogue, whose documents the preview prints as citations, as the app's
     /// prints those of a volume not downloaded (PLAN's S18e); none for a smart collection.
     public var volumesNotHeld: [String]
+    /// The preview's bar over them, the kit's `CollectionScreenCopy.previewMissingVolumes` (Copy-6m) in the server's
+    /// words, "2 volumes not on this server"; absent for none.
+    public var volumesNotHeldLine: String?
     public var entries: [Entry]
     public var createdAt: String?
     public var lastModified: String?
@@ -934,6 +941,9 @@ enum CollectionRoutes {
             try await Blocking.run { try store.summary(id.uuidString, of: user).map { !$0.responseText.isEmpty } ?? false }
         }
         let offer = CollectionApparatusSettings.offer(documents: settings, apparatus: apparatus)
+        // None for a smart collection, whose documents are its search's results, as the app names none.
+        let volumesNotHeld = collection.savedSearchId != nil ? []
+            : CollectionExportRoutes.volumesNotHeld(entries, resources: resources, in: provider.volumesDirectory).sorted()
         return CollectionDetail(
             id: collection.id.uuidString, name: collection.name, listName: CollectionEditorNaming.listName(savedName: collection.name),
             note: collection.note, subtitle: collection.subtitle, authorLine: collection.authorLine,
@@ -984,9 +994,8 @@ enum CollectionRoutes {
                 $0.name != $1.name ? $0.name.localizedStandardCompare($1.name) == .orderedAscending : $0.id < $1.id
             },
             documentCount: CollectionEditing.documentCount(entries),
-            // None for a smart collection, whose documents are its search's results, as the app names none.
-            volumesNotHeld: collection.savedSearchId != nil ? []
-                : CollectionExportRoutes.volumesNotHeld(entries, resources: resources, in: provider.volumesDirectory).sorted(),
+            volumesNotHeld: volumesNotHeld,
+            volumesNotHeldLine: volumesNotHeld.isEmpty ? nil : CollectionWords.missingVolumes(volumesNotHeld.count),
             entries: entries.enumerated().map { index, entry in
                 let key = "\(entry.volumeId)/\(entry.documentId)"
                 let kind = entry.entryKind
@@ -1188,10 +1197,19 @@ enum CollectionRoutes {
         APIProblem(.notFound, code: "COLLECTION_NOT_FOUND", detail: "You have no collection with the id \(id).")
     }
 
-    /// The Add to Collection picker's refusal of a smart collection, in its words
-    /// (`CollectionPickerCopy.addFailure`).
+    /// The Add to Collection picker's refusal of a smart collection, in its words: the kit's since FRUS-Explorer#2202
+    /// (`CollectionPickerCopy.addFailureSmartCollection`).
     static func smart() -> APIProblem {
-        APIProblem(.conflict, code: "COLLECTION_IS_SMART",
-                   detail: "This is a smart collection. Its documents come from its saved search, so nothing can be added to it by hand.")
+        APIProblem(.conflict, code: "COLLECTION_IS_SMART", detail: CollectionPickerCopy.addFailureSmartCollection)
+    }
+}
+
+/// The kit's Collections sentences (Copy-6m) in the server's words, where they speak of the device (PLAN's rule 5; each
+/// listed in `docs/prep/upstream-copy-6m-strings.md` for FRUS-Explorer#2197).
+enum CollectionWords {
+    /// `CollectionScreenCopy.previewMissingVolumes`: a server downloads no volume, and its folder of volumes lacks these.
+    static func missingVolumes(_ count: Int) -> String {
+        CollectionScreenCopy.previewMissingVolumes(count, locale: SearchItem.locale)
+            .replacingOccurrences(of: " not downloaded", with: " not on this server")
     }
 }

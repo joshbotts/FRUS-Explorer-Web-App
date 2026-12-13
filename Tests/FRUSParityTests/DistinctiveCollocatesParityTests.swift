@@ -118,7 +118,8 @@ enum LanguageReadings {
             let bound = ranking.rankedAmongTopFrequent
                 ? "Ranked among this scope’s \(ranking.candidateCount) most frequent words."
                 : "Ranked over every word occurring at least \(ranking.minimumScopeCount) times here."
-            #expect(reading.caveat == "\(bound) Words occurring fewer than \(ranking.referenceCutoffCount) times corpus-wide are unpriced and score as if new.",
+            let cutoff = ranking.referenceCutoffCount.formatted(.number.locale(SearchItem.locale))
+            #expect(reading.caveat == "\(bound) Unpriced: a word used fewer than \(cutoff) times in the whole series has no series-wide count, so it scores as if the series never used it.",
                     "\(label): the caveat")
             #expect(reading.countLine == CloudRules.countLine(terms: ranking.scores.count, documents: documents), "\(label): the count line")
             #expect(reading.comparedAsPrinted == nil && ranking.wordForm == .dictionary, "\(label): the web's tagger reduces every word")
@@ -314,8 +315,21 @@ extension WordCloudLiveParityTests {
             }.map(\.term)
             #expect(served.orders["evidence"]?.map { served.items[$0].term } == evidence, "\(label): Evidence")
             #expect(served.orders["effect"]?.map { served.items[$0].term } == effect, "\(label): Concentration")
-            #expect(served.caveat?.contains(CollocationRules.scanned(matches: result.anchorCount, documents: result.documentsScanned)) == true,
+            #expect(served.caveat?.contains(CollocationCaveatCopy.counted(occurrences: result.anchorCount, documents: result.documentsScanned,
+                                                                          locale: SearchItem.locale)) == true,
                     "\(label): \(served.caveat ?? "")")
+            // Each row's numbers, the kit's sentence (FRUS-Explorer#2205).
+            for neighbour in served.items {
+                let fold = neighbour.fold >= 10
+                    ? neighbour.fold.formatted(.number.precision(.fractionLength(0)).locale(SearchItem.locale))
+                    : neighbour.fold.formatted(.number.precision(.fractionLength(1)).locale(SearchItem.locale))
+                let counts = neighbour.unpriced
+                    ? CollocationCaveatCopy.rowCountsUnpriced(fold: fold, nearby: neighbour.nearby, cutoff: result.referenceCutoffCount,
+                                                              locale: SearchItem.locale)
+                    : CollocationCaveatCopy.rowCounts(fold: fold, nearby: neighbour.nearby, seriesWide: neighbour.corpusWide,
+                                                      locale: SearchItem.locale)
+                #expect(neighbour.counts == counts, "\(label): \(neighbour.term)'s numbers")
+            }
             #expect(served.printedFormsNote == nil && result.wordForm == .dictionary, "\(label): the web's tagger reduces every word")
         }
     }
@@ -340,8 +354,9 @@ extension WordCloudLiveParityTests {
             // The fixtures hold every match the index has of "treaty", so the caveat measured every matching document.
             let treaty = try await Self.collocates(client, "keywords=treaty")
             #expect(treaty.state == "ranked" && treaty.items.count > 10, "treaty: \(treaty.reason ?? "")")
-            #expect(treaty.caveat?.contains("Measured over every result this search loaded, which is every matching document.") == true)
-            #expect(treaty.caveat?.hasPrefix("Words occurring fewer than \(treaty.referenceCutoffCount ?? 0) times corpus-wide are unpriced and score as if new. ") == true)
+            #expect(treaty.caveat?.contains("Measured over every result this search loaded, which is every matching document: ") == true)
+            let cutoff = (treaty.referenceCutoffCount ?? 0).formatted(.number.locale(SearchItem.locale))
+            #expect(treaty.caveat?.hasPrefix("Unpriced: a word used fewer than \(cutoff) times in the whole series has no series-wide count, so it scores as if the series never used it. ") == true)
 
             // In Checklist Mode, the results kept less those it hides, and the caveat counts them.
             let first = try await service.search(parameters: try SearchRequest(formEncoded: "keywords=treaty").parameters, limit: 3, offset: 0)
@@ -350,7 +365,8 @@ extension WordCloudLiveParityTests {
             let hiding = try await Self.collocates(client, fields)
             let (outcome, results) = try await Self.kits("keywords=treaty", window: 10, reviewed: Set(reviewed))
             Self.expect(hiding, isTheKits: outcome, window: 10, "treaty in Checklist Mode")
-            #expect(hiding.caveat?.contains("which is every matching document. 3 reviewed documents are excluded.") == true, "\(hiding.caveat ?? "")")
+            #expect(hiding.caveat?.contains("which is every matching document: ") == true
+                    && hiding.caveat?.contains("that had indexed text. 3 reviewed documents are excluded.") == true, "\(hiding.caveat ?? "")")
             #expect(hiding.documentsInScope == results && results == treaty.documentsInScope.map { $0 - 3 })
             // The same as a POST of its form, for a Checklist Mode that hides more results than an address holds.
             let posted = try await client.execute(uri: "/api/v1/search/collocates", method: .post,
@@ -466,15 +482,16 @@ extension WordCloudLiveParityTests {
 
     @Test func theScopeSentenceIsTheAppsForEachSet() {
         // Every match kept; the 7,500 reached, or a count above what was kept; inside a corpus captured short; and the
-        // reviewed documents Checklist Mode excludes, one and more.
-        let complete = "Measured over every result this search loaded, which is every matching document."
-        let capped = "Measured over every result this search loaded, not the page on screen — those are the highest-scoring matches, not a sample of all of them."
-        #expect(CollocationRules.scopeDescription(.init(loaded: 30, shown: 30, total: 30, insideTruncatedCorpus: false)) == complete)
-        #expect(CollocationRules.scopeDescription(.init(loaded: 7_500, shown: 7_499, total: 9_012, insideTruncatedCorpus: false))
-                == capped + " 1 reviewed document is excluded.")
-        #expect(CollocationRules.scopeDescription(.init(loaded: 40, shown: 40, total: 41, insideTruncatedCorpus: false)) == capped)
-        #expect(CollocationRules.scopeDescription(.init(loaded: 12, shown: 10, total: 12, insideTruncatedCorpus: true))
-                == capped + " 2 reviewed documents are excluded.")
+        // reviewed documents Checklist Mode excludes, one and more: the kit's note (FRUS-Explorer#2205) over the server's
+        // scope of each.
+        func note(_ facts: CollocationScopeFacts) -> String { facts.scope.collocationNote(occurrences: 1_234, documents: 56) }
+        let counted = "1,234 occurrences of your terms, in 56 documents that had indexed text"
+        let complete = "Measured over every result this search loaded, which is every matching document: \(counted)."
+        let capped = "Measured over every result this search loaded, not the page on screen: \(counted). Those are the highest-scoring matches, not a sample of all of them."
+        #expect(note(.init(loaded: 30, shown: 30, total: 30, insideTruncatedCorpus: false)) == complete)
+        #expect(note(.init(loaded: 7_500, shown: 7_499, total: 9_012, insideTruncatedCorpus: false)) == capped + " 1 reviewed document is excluded.")
+        #expect(note(.init(loaded: 40, shown: 40, total: 41, insideTruncatedCorpus: false)) == capped)
+        #expect(note(.init(loaded: 12, shown: 10, total: 12, insideTruncatedCorpus: true)) == capped + " 2 reviewed documents are excluded.")
     }
 
     @Test func theScanRunsOnTheQueueItPrefersOffTheCooperativePool() async throws {

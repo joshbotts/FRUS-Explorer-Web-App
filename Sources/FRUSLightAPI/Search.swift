@@ -248,6 +248,11 @@ public struct SearchInspection: Codable, Equatable, Sendable {
             public var isStemBroadening: Bool
             /// Whether it came from a structured field rather than the search box (the ADVANCED tag).
             public var showsStructuredTag: Bool
+            /// Its count line, "2 in your current scope · 6,812 across everything this server has indexed", or what
+            /// excluding does: the kit's (`QueryInspectorCopy.countLine(for:)`, FRUS-Explorer#2202), in the server's words.
+            public var countLine: String
+            /// For a stem that widens the term, the warning the app gives under it (`QueryInspectorCopy.stemWarning`).
+            public var stemWarning: String?
 
             init(_ term: InspectedOperand) {
                 operand = Operand(term.operand)
@@ -258,7 +263,29 @@ public struct SearchInspection: Codable, Equatable, Sendable {
                 corpusOccurrencesPerDocument = term.corpusOccurrencesPerDocument
                 isStemBroadening = term.isStemBroadening
                 showsStructuredTag = term.showsStructuredTag
+                countLine = SearchScreenWords.server(QueryInspectorCopy.countLine(for: term, locale: SearchItem.locale))
+                // As the app's row gives it (`QueryInspectorView`): only for a stem that widens the term.
+                if term.isStemBroadening, let stem = term.stem {
+                    stemWarning = QueryInspectorCopy.stemWarning(term: term.operand.text, stem: stem)
+                }
             }
+        }
+
+        /// What the inspector says of the whole query, each sentence the kit's (`QueryInspectorCopy`, Copy-6m), by the
+        /// rules the app's strip gives each by, and in the server's words where the kit's speak of the device.
+        public struct Words: Codable, Equatable, Sendable {
+            /// In place of an expression: a query of filters alone, a NEAR that holds what a NEAR can't, or any other
+            /// refusal; absent beside an expression, and where the strip says nothing.
+            public var noExpression: String?
+            /// Under the expression, where part of the query was left out because it only excludes.
+            public var approximateCaption: String?
+            /// Under the expression, where documents and the reader's own writing are searched with different
+            /// expressions, because only some of the reader's writing is in scope (`expressionsDiffer`).
+            public var expressionsDiffer: String?
+            /// Beside each term the query typed that the search leaves out (`notApplied`).
+            public var notAppliedDetail: String
+            /// Under the terms: what every count is over.
+            public var denominator: String
         }
 
         public var expression: Expression?
@@ -279,6 +306,8 @@ public struct SearchInspection: Codable, Equatable, Sendable {
         public var showsTermRows: Bool
         public var hasOperands: Bool
         public var hasUncountedOperands: Bool
+        /// What the strip says, in the kit's words.
+        public var words: Words
 
         init(_ inspection: QueryInspection) {
             expression = inspection.expression.map(Expression.init)
@@ -294,7 +323,16 @@ public struct SearchInspection: Codable, Equatable, Sendable {
             showsTermRows = inspection.showsTermRows
             hasOperands = inspection.hasOperands
             hasUncountedOperands = inspection.hasUncountedOperands
+            words = Words(inspection)
         }
+    }
+
+    /// What the view of a search that found nothing says under *No Results*: the kit's sentence from what the search's
+    /// terms, each searched alone, counted (`ZeroResultCopy.explanation(for:)`, FRUS-Explorer#2204, L122), absent where
+    /// the app gives none, and the line that says what the zero counts, in the server's words.
+    public struct ZeroResult: Codable, Equatable, Sendable {
+        public var explanation: String?
+        public var denominator: String
     }
 
     public var parse: Parse
@@ -304,6 +342,58 @@ public struct SearchInspection: Codable, Equatable, Sendable {
     /// With `emptyConjuncts=true`: the terms that match no document on their own under the request's
     /// filters (`QueryInspector.emptyConjuncts(parameters:)`), which name why a search found nothing.
     public var emptyConjuncts: [Operand]?
+    /// With `emptyConjuncts=true`: what the view of a search that found nothing says, from the same counts.
+    public var zeroResult: ZeroResult?
+}
+
+/// The kit's Search sentences (Copy-6m) in the server's words, where they speak of the device or of what the reader has
+/// indexed, which on a server is what the server has indexed (PLAN's rule 5; each listed in
+/// `docs/prep/upstream-copy-6m-strings.md` for FRUS-Explorer#2197).
+enum SearchScreenWords {
+    static let replacements: [(device: String, server: String)] = [
+        ("across everything you’ve indexed", "across everything this server has indexed"),
+        ("indexed on this device, not the whole published series", "indexed on this server, not the whole published series"),
+        // `ZeroResultCopy.denominator`: the server is the sentence's subject, so its place is said once.
+        ("No results here means none in what you’ve indexed: the ", "No results here means none in what this server has indexed: the "),
+        // `QueryInspectorCopy.refusedNear`: what refused the query is the server.
+        ("The app refused the query rather than run it as something else.", "The server refused the query rather than run it as something else."),
+    ]
+
+    static func server(_ sentence: String) -> String {
+        replacements.reduce(sentence) { $0.replacingOccurrences(of: $1.device, with: $1.server) }
+    }
+
+    /// `ZeroResultCopy.denominator(indexedVolumeCount:)` in the server's words.
+    static func zeroResultDenominator(indexedVolumeCount: Int) -> String {
+        let sentence = server(ZeroResultCopy.denominator(indexedVolumeCount: indexedVolumeCount, locale: SearchItem.locale))
+        return sentence.hasSuffix(" on this device.") ? String(sentence.dropLast(" on this device.".count)) + "." : sentence
+    }
+}
+
+// The words' rules, in an extension so that the memberwise initializer stays for the tests that state a value.
+extension SearchInspection.Inspection.Words {
+    /// The strip's sentences for `inspection`, by the rules the app's `QueryInspectorView` gives each by.
+    init(_ inspection: QueryInspection) {
+        let shown = inspection.expression?.displayed != nil
+        if shown {
+            noExpression = nil
+        } else if inspection.isFilterOnly {
+            noExpression = QueryInspectorCopy.filterOnly
+        } else if let proximity = inspection.malformedProximity {
+            // The kit's sentence in the server's words before the reader's NEAR goes into it, so that nothing they
+            // typed is reworded.
+            let typed = "\u{E000}"
+            noExpression = SearchScreenWords.server(QueryInspectorCopy.refusedNear(typed))
+                .replacingOccurrences(of: typed, with: proximity)
+        } else if inspection.isRefused {
+            noExpression = QueryInspectorCopy.refused
+        }
+        approximateCaption = shown && inspection.showsApproximateCaption ? QueryInspectorCopy.approximateCaption : nil
+        expressionsDiffer = shown && inspection.expression?.expressionsDiffer == true ? QueryInspectorCopy.expressionsDiffer : nil
+        notAppliedDetail = QueryInspectorCopy.notAppliedDetail
+        denominator = SearchScreenWords.server(QueryInspectorCopy.denominator(indexedVolumeCount: inspection.indexedVolumeCount,
+                                                                               locale: SearchItem.locale))
+    }
 }
 
 extension SearchResultList: ResponseEncodable {}
@@ -474,7 +564,13 @@ enum SearchRoutes {
         }
         inspected.inspection = SearchInspection.Inspection(inspection)
         if blames {
-            inspected.emptyConjuncts = await inspector.emptyConjuncts(parameters: parameters).map(SearchInspection.Operand.init)
+            // Each term searched alone, once: the terms that match nothing, and the sentence the app words from the same
+            // counts (L122).
+            let decomposition = await inspector.zeroResultDecomposition(parameters: parameters)
+            inspected.emptyConjuncts = decomposition.emptyOperands.map(SearchInspection.Operand.init)
+            inspected.zeroResult = SearchInspection.ZeroResult(
+                explanation: ZeroResultCopy.explanation(for: decomposition, locale: SearchItem.locale),
+                denominator: SearchScreenWords.zeroResultDenominator(indexedVolumeCount: inspection.indexedVolumeCount))
         }
         return inspected
     }

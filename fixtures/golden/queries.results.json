@@ -1,7 +1,7 @@
 {
   "format" : 1,
   "provenance" : {
-    "appBuild" : 1864,
+    "appBuild" : 1865,
     "indexVersion" : 78,
     "inputs" : {
       "fixtures/parity/queries.jsonl#records" : "f75bc7b9e75cf052af539d4c10a9fabef152f0d7f3ff750a4816d18ae0e04189",
@@ -27,9 +27,9 @@
       "sqlite" : "3.54.0",
       "timeZone" : "America/New_York"
     },
-    "sourceDigest" : "9d2d5a97d4f10c190336f4b3324a414271ab462123169fe812f06436aedf0b84",
+    "sourceDigest" : "7921da263b5943b7c0c817b0e783eb0527ffb70f8f7b3ab243023e72f52e7ccb",
     "tool" : "tools/mac-golden results",
-    "upstreamCommit" : "8795fd3cb9149e18e919db52cc4ebc7961b229ea"
+    "upstreamCommit" : "a07411b731b946a6c20db096873da33a29539b84"
   },
   "queries" : [
     {

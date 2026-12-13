@@ -79,6 +79,8 @@ export interface MeaningRunSummary {
 
 /** A page of a search by meaning: a keyword search's page in shape, its rows ranked by meaning, and the run's account. */
 export interface MeaningSearchResult extends SearchResultList {
+  /** What the results header says of the rows, the kit's: the closest matches Checklist Mode leaves, or "No results". */
+  header: string;
   meaning: MeaningRunSummary;
 }
 

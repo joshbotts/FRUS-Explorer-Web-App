@@ -218,19 +218,17 @@ export const copy = {
   },
   /**
    * Search by meaning (S27d), in the words of the Mac's Search by picker (`SearchMode`), its field's prompt, its tip
-   * for Meaning mode (`SearchTipNote.meaningMode`), its header's count (`ResultSetScope.closestMatchesClause`), its
-   * empty state (`SemanticMeaningEmptyState`) and a hit in a volume it has not downloaded (`SemanticUndownloadedRow`),
-   * where the web speaks of a volume this server does not serve, with no download to offer, as the model and the
-   * vectors are in the image. The strip's sentences, the empty state's and a row's chip are the kit's, which the server
-   * gives; the strip's landmark is the web's own.
+   * for Meaning mode (`SearchTipNote.meaningMode`), its empty state (`SemanticMeaningEmptyState`) and a hit in a volume
+   * it has not downloaded (`SemanticUndownloadedRow`), where the web speaks of a volume this server does not serve, with
+   * no download to offer, as the model and the vectors are in the image. The header's count, the strip's sentences, the
+   * empty state's and a row's chip are the kit's, which the server gives (`ResultSetScope.headerDescription` is the
+   * kit's since FRUS-Explorer#2202); the strip's landmark is the web's own.
    */
   meaningSearch: {
     searchBy: 'Search by',
     modes: { keywords: 'Keywords', meaning: 'Meaning' },
     placeholder: 'A question in your own words…',
     tip: 'These tips are for Keywords search. A Meaning search reads your words as a whole, so quotation marks, AND, OR, NOT, a minus sign, parentheses, *, NEAR and = have no special effect.',
-    closest: (count: number) => (count === 1 ? '1 closest match' : `${count.toLocaleString('en-US')} closest matches`),
-    noResults: 'No results',
     emptyTitle: 'No semantic matches yet',
     strip: 'About this Meaning search',
     beyondDocument: (documentId: string, volumeTitle: string) => `Document ${documentId} in ${volumeTitle}`,
@@ -258,7 +256,7 @@ export const copy = {
     leave: 'Stop searching within these results',
     leaveHelp: 'Show the list you were searching within again, as it was',
     left: 'Stopped searching within these results',
-    saveSearchUnavailable: 'Not while searching within results. Save as Working Corpus keeps these results.',
+    saveSearchUnavailable: 'Save Search is off while you search within results. Save as Working Corpus keeps these results.',
   },
   /**
    * The Semantic matches (experimental) under a keyword search that found nothing (S27e), in the words of the app's
@@ -627,7 +625,9 @@ export const copy = {
     undated: (count: number) =>
       `${count.toLocaleString('en-US')} ${count === 1 ? 'document' : 'documents'} without a reliable date excluded from the timeline.`,
     /** Above the chart when the search keeps only part of its match: the shape is a ranking's. */
-    bias: 'These are the highest-scoring matches, not a sample across time — this shape is theirs, not the whole match’s.',
+    /** The kit's `ResultSetScope.timelineBiasCaption` for a keyword search (Copy-6m), held by a parity test: the
+     * browser shows it by the Mac's rule over two answers, the timeline's and the search's count. */
+    bias: 'These are the highest-scoring matches, not a sample across time, so the whole match may fall differently over the years.',
     /** The chart's axes, as the Mac's chart names them. */
     year: 'Year',
     documents: 'Documents',
@@ -683,10 +683,6 @@ export const copy = {
       fold >= 10
         ? fold.toLocaleString('en-US', { maximumFractionDigits: 0, roundingMode: 'halfEven' })
         : fold.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1, roundingMode: 'halfEven' }),
-    row: (multiple: string, nearby: number, corpusWide: number) =>
-      `${multiple}× more often here · ${nearby.toLocaleString('en-US')} nearby · ${corpusWide.toLocaleString('en-US')} corpus-wide`,
-    rowUnpriced: (multiple: string, nearby: number, cutoff: number) =>
-      `${multiple}× more often here · ${nearby.toLocaleString('en-US')} nearby · fewer than ${cutoff.toLocaleString('en-US')} corpus-wide (unpriced)`,
     /** The number the list is ordered on: G² to one place under Evidence, the multiple under Concentration. */
     evidence: (logLikelihood: number) =>
       logLikelihood.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1, roundingMode: 'halfEven' }),
@@ -700,43 +696,19 @@ export const copy = {
     matchTag: 'MATCH',
     showDetail: 'Show term detail',
     hideDetail: 'Hide term detail',
-    approximate:
-      'Narrower than typed: part of this query only excludes terms, and a search needs something to find, so that part was left out.',
-    filterOnly: 'No text search — this query is filters only, so there is no expression to show.',
-    refusedNear: (proximity: string) =>
-      `No expression — ${proximity} holds something a NEAR cannot: a boolean, a minus sign, a nested group, or a distance that is not a whole number. The query was refused rather than run as an ordinary boolean search.`,
-    /** The parser's limit on nesting, FTS5InlineQueryParser.maximumGroupDepth, which a server test holds this to. */
-    refused:
-      'No expression — this query cannot run: nothing is left to search for once its exclusions apply, or its parentheses nest more than 32 deep.',
+    /** The strip's sentences are the kit's (`QueryInspectorCopy`, FRUS-Explorer#2202), which the server sends. */
     excludedTag: 'EXCLUDED',
     exactTag: 'EXACT',
     structuredTag: 'ADVANCED',
     notAppliedTag: 'NOT APPLIED',
-    stemWarning: (text: string, stem: string) => `${text} is searched as ${stem} — other words with that root match too`,
     countInScope: 'Count each term in scope…',
     counting: 'Counting…',
-    notAppliedDetail:
-      'not searched — this part of the query only excludes, and a search needs something to find, so it was left out',
-    excludedDetail: 'excluded — documents containing this are removed wherever the expression above applies it',
-    scopedCount: (count: number) => `${count.toLocaleString('en-US')} in your current scope`,
-    corpusCount: (count: number) => `${count.toLocaleString('en-US')} across everything this server has indexed`,
-    /** The figure to one place, half to even, as the Mac's formatter rounds it. */
-    occurrences: (count: number, perDocument: number) =>
-      `${count.toLocaleString('en-US')} occurrences, ${perDocument.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1, roundingMode: 'halfEven' })} per document`,
-    noCount: 'no corpus count — this term has no single index form',
-    /** The count as the kit's `CountCopy.volumes` writes it, since FRUS-Explorer#1918 (L18): "the 1 volume". */
-    denominator: (volumes: number) =>
-      `Counts are over the ${volumes.toLocaleString('en-US')} ${volumes === 1 ? 'volume' : 'volumes'} indexed on this server — not the whole published series.`,
   },
-  /** The search window's view of a search that found nothing, which names the term responsible. */
+  /** The search window's view of a search that found nothing: its sentences are the kit's, which the server sends. */
   zeroResult: {
     title: 'No Results',
-    combination: 'Each of your terms matches something on its own — it is the combination that appears in no single document.',
-    detail: 'Try different keywords or adjust your filters.',
-    oneEmpty: (term: string) => `${term} matches no document in your current scope. The rest of your query is not the problem.`,
-    severalEmpty: (terms: readonly string[]) => `${terms.join(', ')} match no document in your current scope.`,
-    denominator: (volumes: number) =>
-      `0 here means 0 in what this server has indexed — ${volumes.toLocaleString('en-US')} ${volumes === 1 ? 'volume' : 'volumes'}.`,
+    // The web's own: the server could not count the search's terms one at a time, which the Mac's view never fails to.
+    failed: 'The terms of this search could not be counted one at a time.',
   },
   facets: {
     toggle: 'Facets',
@@ -744,8 +716,9 @@ export const copy = {
       'Break the whole match down by year, volume, person, document type, archival provenance and subject — before any narrowing you apply',
     hideHelp: 'Hide the result-set facets',
     panel: 'Result-set facets',
-    describing: (count: number) => `Describing all ${count.toLocaleString('en-US')} matches`,
-    describingUnknown: 'Describing this result set — total unavailable',
+    /** The kit's `FacetPanelCopy.preambleHeadline` for a keyword search, which the browser keeps: the count is the search's. */
+    describing: (count: number) =>
+      count === 1 ? 'Describing the 1 match' : `Describing all ${count.toLocaleString('en-US')} matches`,
     wholeMatch: 'Facets read the whole match, before any narrowing you apply below.',
     sections: {
       years: 'Years',
@@ -758,15 +731,10 @@ export const copy = {
     counting: 'Counting…',
     none: 'Nothing to break down here.',
     failed: 'This breakdown could not be computed.',
-    filterNoMatches: (total: number) => `No rows contain that. Clear the filter to see all ${total.toLocaleString('en-US')}.`,
     sortOrder: 'Sort order',
     rowsPerPage: 'Rows per page',
     filterRows: (count: number) => `Filter ${count.toLocaleString('en-US')} rows`,
     clearRowFilter: 'Clear filter',
-    range: (first: number, last: number, matching: number) =>
-      `Showing ${first.toLocaleString('en-US')}–${last.toLocaleString('en-US')} of ${matching.toLocaleString('en-US')}`,
-    rangeFiltered: (first: number, last: number, matching: number, total: number) =>
-      `${first.toLocaleString('en-US')}–${last.toLocaleString('en-US')} of ${matching.toLocaleString('en-US')} matching, ${total.toLocaleString('en-US')} in all`,
     previousPage: 'Previous page',
     nextPage: 'Next page',
     pageIndicator: (page: number, pages: number) => `${page} / ${pages}`,
@@ -780,16 +748,6 @@ export const copy = {
     narrowTo: (label: string) => `Narrow the search to ${label}`,
     /** The kit keys a document-type row 0 for documents and 1 for editorial notes. */
     documentTypes: { '0': 'Documents', '1': 'Editorial notes' } as Record<string, string>,
-    undated: (count: number) => `${count.toLocaleString('en-US')} matched documents carry no date and appear in no year above.`,
-    bound: (shown: number, total: number) =>
-      `This breakdown stopped at ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} values.`,
-    concentration: (percent: number) => `The top three hold ${percent}% of the match.`,
-    provenanceCoverage: (parsed: number, matches: number, withRecordGroup: number) =>
-      `Source notes parsed for ${parsed.toLocaleString('en-US')} of ${matches.toLocaleString('en-US')} matches; ${withRecordGroup.toLocaleString('en-US')} name a record group.`,
-    provenanceDescriptive: 'Descriptive only — the search has no provenance filter to narrow to.',
-    subjectsCoverage: (detected: number, matches: number) =>
-      `Subject data covers ${detected.toLocaleString('en-US')} of ${matches.toLocaleString('en-US')} matches.`,
-    subjectsPreparing: 'Subjects are still being prepared for this server — this breakdown is not complete yet.',
     /** The subject data's caption alone, as the app's panel shows it (`SubjectDataCaption.text`). */
     subjectsSource: subjectDataCaption,
   },
@@ -1078,9 +1036,7 @@ export const copy = {
     apparentDestination: 'Apparent destination',
     flagged: 'Flagged by FRUS Explorer’s corpus-wide cross-reference validation.',
     inIndexedDocuments: 'In Indexed Documents',
-    /** As the app's sheet writes it, the number grouped as its localized string groups it. */
-    mentionedIn: (count: number) =>
-      `Mentioned in ${count.toLocaleString('en-US')} indexed ${count === 1 ? 'document' : 'documents'}`,
+    /** The app's line for a person no indexed document mentions; the count's line is the kit's, which the server sends. */
     notMentioned: 'Not found in indexed documents',
   },
   /**
@@ -2350,7 +2306,7 @@ export const copy = {
     emptyTitle: 'No Collections',
     emptyDetail: 'Create a collection to group documents for export.',
     emptyAction: 'New Collection',
-    /** A row's count: its documents, not its entries. */
+    /** The picker's count of a collection's documents, the app's own; a list row's is the server's, the kit's. */
     documentCount: (count: number) => `${count} document${count === 1 ? '' : 's'}`,
     smartLabel: 'Smart collection',
     rename: 'Rename',
@@ -2362,8 +2318,11 @@ export const copy = {
     duplicate: 'Duplicate',
     showingAll: (project: string) => `Showing collections from every project, including ones outside “${project}”.`,
     scopeToProject: (project: string) => `Scope to “${project}”`,
+    /** The kit's `CollectionScreenCopy.filterBannerFiltered` (Copy-6m), the hidden collections grouped. */
     filteredWithHidden: (project: string, hidden: number) =>
-      `Showing collections for “${project}” — ${hidden} other collection${hidden === 1 ? '' : 's'} hidden.`,
+      hidden === 1
+        ? `Showing collections for “${project}”. 1 other collection is hidden.`
+        : `Showing collections for “${project}”. ${hidden.toLocaleString('en-US')} other collections are hidden.`,
     filteredNoHidden: (project: string) => `Showing collections for “${project}”.`,
     showAll: 'Show All',
     untitledProject: 'Untitled Project',
@@ -2562,7 +2521,7 @@ export const copy = {
       seeAlso: 'See also',
     },
     addedOne: 'Added 1 document',
-    addedMany: (count: number) => `Added ${count} documents`,
+    addedMany: (count: number) => `Added ${count.toLocaleString('en-US')} documents`,
     /** A smart collection's entries from before its link (S18f), `SmartCollectionRule`'s words. */
     earlierHeading: 'Not part of the smart collection: added before it was linked to its saved search.',
     earlierRemove: 'Remove These Entries',
@@ -2592,11 +2551,13 @@ export const copy = {
   collectionPreview: {
     loading: 'Building preview…',
     unavailable: 'Preview Unavailable',
-    capNotice: (shown: number, total: number) => `Showing first ${shown} of ${total} documents`,
+    /** The kit's `CollectionScreenCopy.previewCapNotice` (Copy-6m), held by a parity test: the browser shows it by its
+     * Render All, over a count a smart collection's search answers. */
+    capNotice: (shown: number, total: number) =>
+      `Showing the first ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} documents`,
     renderAll: 'Render All',
     /** What the preview says once Render All has taken its bar away, the web's own. */
-    renderingAll: (count: number) => `Showing all ${count} documents`,
-    missingVolumes: (count: number) => `${count} volume${count === 1 ? '' : 's'} not downloaded`,
+    renderingAll: (count: number) => `Showing all ${count.toLocaleString('en-US')} documents`,
     fidelityNote: 'Preview of the HTML export — PDF and Word pagination will differ',
     frameTitle: 'Preview of the collection’s HTML export',
     missingVolumesNote: 'This server’s folder of volumes does not hold them, so their documents show as citations.',
@@ -2877,7 +2838,9 @@ export const copy = {
     browse: 'Browse',
     citations: 'Citations',
     tags: 'Tags',
-    add: (count: number) => `Add ${count} Document(s)`,
+    /** The kit's `CollectionScreenCopy.addButton` (Copy-6m). */
+    add: (count: number) =>
+      count === 0 ? 'Add Documents' : `Add ${count.toLocaleString('en-US')} ${count === 1 ? 'Document' : 'Documents'}`,
     searchPlaceholder: 'Search indexed documents',
     searchHint: 'Search the full text of the volumes this server has indexed.',
     noResults: 'No results.',
@@ -2894,8 +2857,6 @@ export const copy = {
     citationsHint:
       'Each line is resolved against the FRUS manifest and this server’s index — footnotes, bibliography entries, and document links all work.',
     citationsEmpty: 'Nothing to resolve — paste at least one line.',
-    resolvedCount: (resolved: number, total: number) => `${resolved} of ${total} resolved`,
-    toReview: (count: number) => `· ${count} to review`,
     noMatch: (reason: string) => `No match — ${reason}`,
     resolving: 'Resolving…',
     tagsNone: 'No user tags yet. Tag documents or research notes to gather them here.',
@@ -2967,15 +2928,15 @@ export const copy = {
     keynessTitle: 'No Distinctiveness Ranking',
     /**
      * Distinctive's list (S29f), the app's keyness list: each word's multiple and its two counts, composed as the app's row,
-     * the counts grouped where the app's `%lld` leaves them bare, its G² to one place and the app's reading of it aloud.
+     * the counts grouped as the app's are, its G² to one place and the app's reading of it aloud.
      * The list's name, its columns and the cloud's label are the web's own.
      */
     keynessListTitle: 'Terms by distinctiveness',
     keyness: 'Keyness',
     foldPhrase: (multiple: string) => `${multiple}× more often here`,
-    keynessCounts: (here: number, corpusWide: number) => `${here.toLocaleString('en-US')} here · ${corpusWide.toLocaleString('en-US')} corpus-wide`,
+    keynessCounts: (here: number, seriesWide: number) => `${here.toLocaleString('en-US')} here · ${seriesWide.toLocaleString('en-US')} series-wide`,
     keynessCountsUnpriced: (here: number, cutoff: number) =>
-      `${here.toLocaleString('en-US')} here · fewer than ${cutoff.toLocaleString('en-US')} corpus-wide (unpriced)`,
+      `${here.toLocaleString('en-US')} here · fewer than ${cutoff.toLocaleString('en-US')} series-wide (unpriced)`,
     keynessValue: (logLikelihood: number) =>
       logLikelihood.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1, roundingMode: 'halfEven' }),
     keynessA11y: (value: string, fold: string, counts: string) => `keyness ${value}; ${fold}; ${counts}`,

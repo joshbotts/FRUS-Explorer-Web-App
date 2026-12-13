@@ -111,7 +111,7 @@ export function QueryInspectorStrip({
                   <TermRow key={`term-${index}`} term={term} />
                 ))}
                 {inspection.notApplied.map((operand, index) => (
-                  <NotAppliedRow key={`left-out-${index}`} operand={operand} />
+                  <NotAppliedRow key={`left-out-${index}`} operand={operand} detail={inspection.words.notAppliedDetail} />
                 ))}
               </ul>
               <p className="caption" role="status">
@@ -124,7 +124,7 @@ export function QueryInspectorStrip({
               )}
             </>
           )}
-          <p className="caption">{copy.inspector.denominator(inspection.indexedVolumeCount)}</p>
+          <p className="caption">{inspection.words.denominator}</p>
         </div>
       )}
     </section>
@@ -133,30 +133,25 @@ export function QueryInspectorStrip({
 
 /**
  * The expression row, which never collapses: MATCH and the expression, with the caption for one
- * narrower than typed; or, with no expression, the one line that says why. The Mac's caption for
- * expressions that differ between documents and the reader's own writing has no place here: the
- * browser app sends no scope that could make them differ.
+ * narrower than typed and the one for documents and the reader's own writing searched with
+ * different expressions, as Search in's chips can make them; or, with no expression, the one line
+ * that says why. Each sentence is the kit's, as the server sends it by the Mac's rules.
  */
 function Expression({ inspection }: { inspection: QueryInspection }) {
   const displayed = inspection.expression?.displayed;
+  const { noExpression, approximateCaption, expressionsDiffer } = inspection.words;
   if (displayed !== undefined) {
     return (
       <div className="inspector-expression">
         <p>
           <MicroTag>{copy.inspector.matchTag}</MicroTag> <code>{displayed}</code>
         </p>
-        {inspection.showsApproximateCaption && <p className="caption">{copy.inspector.approximate}</p>}
+        {approximateCaption !== undefined && <p className="caption">{approximateCaption}</p>}
+        {expressionsDiffer !== undefined && <p className="caption">{expressionsDiffer}</p>}
       </div>
     );
   }
-  const line = inspection.isFilterOnly
-    ? copy.inspector.filterOnly
-    : inspection.malformedProximity !== undefined
-      ? copy.inspector.refusedNear(inspection.malformedProximity)
-      : inspection.isRefused
-        ? copy.inspector.refused
-        : undefined;
-  return line === undefined ? null : <p className="inspector-expression caption">{line}</p>;
+  return noExpression === undefined ? null : <p className="inspector-expression caption">{noExpression}</p>;
 }
 
 /** A term the search uses: its text and tags, what the index counts of it, and a warning when its stem widens it. */
@@ -183,13 +178,13 @@ function TermRow({ term }: { term: InspectedTerm }) {
           <MicroTag>{copy.inspector.structuredTag}</MicroTag>
         </>
       )}{' '}
-      <span className="caption inspector-line">{countLine(term)}</span>
-      {term.isStemBroadening && term.stem !== undefined && (
+      <span className="caption inspector-line">{term.countLine}</span>
+      {term.stemWarning !== undefined && (
         <>
           {' '}
           <span className="inspector-warning inspector-line">
             <span aria-hidden="true">⚠ </span>
-            {copy.inspector.stemWarning(operand.text, term.stem)}
+            {term.stemWarning}
           </span>
         </>
       )}
@@ -198,31 +193,13 @@ function TermRow({ term }: { term: InspectedTerm }) {
 }
 
 /** A term the query typed that the search leaves out: an exclusion with nothing to exclude from. */
-function NotAppliedRow({ operand }: { operand: SearchOperand }) {
+function NotAppliedRow({ operand, detail }: { operand: SearchOperand; detail: string }) {
   return (
     <li className="inspector-left-out">
       <span className="inspector-term">{operand.text}</span> <MicroTag>{copy.inspector.notAppliedTag}</MicroTag>{' '}
-      <span className="caption inspector-line">{copy.inspector.notAppliedDetail}</span>
+      <span className="caption inspector-line">{detail}</span>
     </li>
   );
-}
-
-/**
- * A term's count line, as the Mac's strip writes it: an excluded term says what excluding does;
- * another gives its count in scope once counted, its documents across the index, and its
- * occurrences where they come to 1.5 a document or more, which is when they say something the
- * document count does not.
- */
-export function countLine(term: InspectedTerm): string {
-  if (term.operand.isNegated) return copy.inspector.excludedDetail;
-  const parts: string[] = [];
-  if (term.scopedCount !== undefined) parts.push(copy.inspector.scopedCount(term.scopedCount));
-  if (term.corpusDocumentFrequency !== undefined) parts.push(copy.inspector.corpusCount(term.corpusDocumentFrequency));
-  const perDocument = term.corpusOccurrencesPerDocument;
-  if (term.corpusOccurrences !== undefined && perDocument !== undefined && perDocument >= 1.5) {
-    parts.push(copy.inspector.occurrences(term.corpusOccurrences, perDocument));
-  }
-  return parts.length === 0 ? copy.inspector.noCount : parts.join(' · ');
 }
 
 function MicroTag({ children }: { children: string }) {
@@ -231,32 +208,24 @@ function MicroTag({ children }: { children: string }) {
 
 /**
  * The view of a search that found nothing, in place of its results: the term that matched nothing
- * in the reader's scope, or that the combination is what matches nothing, from each term of the
- * search that ran, searched alone under its filters.
+ * in the reader's scope, or why else nothing did, from each term of the search that ran, searched
+ * alone under its filters. The sentences are the kit's (`ZeroResultCopy`, L122), as the server
+ * words them from those counts; while the answer is on its way, or where the app gives no sentence,
+ * the heading stands without one, and where the count fails, the web says so.
  */
 export function ZeroResult({ state }: { state: SearchState }) {
   const blame = useQuery(inspectQuery(inspectorFields(state, state.keywords ?? ''), { emptyConjuncts: true }));
-  const inspection = blame.data?.inspection;
-  const empty = blame.data?.emptyConjuncts;
-  // An answer outlasts a later failure to ask again; a failure with no answer says what the Mac's
-  // view says with none.
-  const message =
-    inspection && empty
-      ? empty.length > 1
-        ? copy.zeroResult.severalEmpty(empty.map((operand) => operand.text))
-        : empty[0]
-          ? copy.zeroResult.oneEmpty(empty[0].text)
-          : inspection.hasOperands
-            ? copy.zeroResult.combination
-            : copy.zeroResult.detail
-      : blame.isError
-        ? copy.zeroResult.detail
-        : undefined;
+  const words = blame.data?.zeroResult;
   return (
     <div className="zero-result" aria-busy={blame.isFetching}>
       <h3>{copy.zeroResult.title}</h3>
-      {message !== undefined && <p>{message}</p>}
-      {inspection && <p className="caption">{copy.zeroResult.denominator(inspection.indexedVolumeCount)}</p>}
+      {words?.explanation !== undefined && <p>{words.explanation}</p>}
+      {words !== undefined && <p className="caption">{words.denominator}</p>}
+      {words === undefined && blame.isError && !blame.isFetching && (
+        <p className="error" role="alert">
+          {copy.zeroResult.failed}
+        </p>
+      )}
     </div>
   );
 }

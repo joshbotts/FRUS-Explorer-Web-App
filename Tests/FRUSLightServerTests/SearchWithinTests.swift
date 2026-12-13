@@ -120,7 +120,7 @@ import Testing
             #expect(ranked.items.allSatisfy { $0.semanticScore != nil && $0.chip?.hasPrefix("Semantic match · ") == true })
             #expect(ranked.items.first { $0.documentId == "d1" }?.userTagIds == [tag.id], "her row carries her tag")
             #expect(ranked.layer.header == "2 results, closest first" && ranked.layer.route == LayerRoute(kind: "rankedByMeaning", unranked: 0))
-            #expect(ranked.layer.strip?.first?.contains("inside the 2 documents you are searching within") == true, "\(ranked.layer.strip ?? [])")
+            #expect(ranked.layer.strip?.first?.contains("inside the 2 documents you’re searching within") == true, "\(ranked.layer.strip ?? [])")
             #expect(ranked.layer.swap?.help == "Ask “\(Self.question)” first, then find “treaties” among its closest matches")
             #expect(ranked.layer.signature.hasPrefix("route=semantic;engine=on-device;docs=2/") && ranked.layer.signature.hasSuffix(";base=keywords:2:treaties"))
             #expect(ranked.layer.renderedExpression == "route=semantic; model=embeddinggemma-2-Q8_0; ranked=2; base=keywords:2:treaties")
@@ -186,7 +186,7 @@ import Testing
             #expect(capture.sourceDescription == "Words found in a Meaning search’s closest matches to “\(Self.question)” — 2 of 2 (within a set of 2 documents)",
                     "\(capture.sourceDescription)")
             #expect(capture.wasTruncated && capture.totalMatchCount == nil && capture.sourceQuery == "treaties")
-            #expect(capture.truncationWarning == "These documents are the ones among a Meaning search’s closest matches that contain your words, not every document that contains them. Counts taken inside this corpus are counts inside that set.")
+            #expect(capture.truncationWarning == "These documents are the ones among a Meaning search’s closest matches that contain your words, not every document that contains them. Counts you take inside this corpus cover only these documents.")
             let nowhere = try await Self.layer(alice, "keywords=zeppelin&\(Self.within(meaningList))")
             #expect(nowhere.total == 0 && nowhere.items.isEmpty)
             let none = members == 1 ? "Your closest match does not contain these words" : "None of your \(members) closest matches contains these words"
@@ -261,11 +261,11 @@ import Testing
             #expect(plain.hits.allSatisfy { $0.chip.hasPrefix("Semantic match · ") })
             #expect(plain.hits.allSatisfy { !$0.opens || ($0.displayTitle?.isEmpty == false && $0.documentLabel != nil) })
             #expect(plain.hits.filter { !$0.opens }.allSatisfy { $0.displayTitle == nil && !$0.volumeTitle.isEmpty })
-            #expect(plain.caption.hasPrefix("Ranked by meaning, not keywords, across the whole series — your exact words may not appear."))
-            #expect(!plain.caption.contains("Your filters are not applied here."))
+            #expect(plain.caption.hasPrefix("Ranked by meaning, not keywords, across the whole series, so your exact words may not appear."))
+            #expect(!plain.caption.contains("Your filters aren’t applied here."))
             let narrowed = try decode(MeaningFallback.self, try await owner.get(
                 "/api/v1/search/fallback?\(Self.questionField)&dateRangeEarliest=1962-01-01&dateRangeLatest=1962-12-31"))
-            #expect(narrowed.caption.contains("Your filters are not applied here.") && narrowed.hits == plain.hits, "filter-blind")
+            #expect(narrowed.caption.contains("Your filters aren’t applied here.") && narrowed.hits == plain.hits, "filter-blind")
         }
         await encoder.shutdown()
     }

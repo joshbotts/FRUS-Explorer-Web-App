@@ -174,8 +174,8 @@ public enum GoldenValidation {
     }
 
     /// Each required input a golden file does not record and, for one made from an export, each
-    /// stamp value that contradicts the provenance: an export from another build, or at another
-    /// index version.
+    /// stamp value that contradicts the provenance: an export from another build, unless the owner
+    /// chose to reuse it for this one (`ReusedExports`), or at another index version.
     public static func inputProblems(of provenance: Provenance, file: GoldenFile) -> [String] {
         var problems: [String] = []
         let missing = requiredInputs(file).filter { provenance.inputs[$0] == nil }
@@ -184,7 +184,8 @@ public enum GoldenValidation {
         }
         guard file.needsExport else { return problems }
         let build = provenance.appBuild.map(String.init) ?? "none"
-        if let stamped = provenance.inputs["research_provenance.app_build"], stamped != build {
+        if let stamped = provenance.inputs["research_provenance.app_build"], stamped != build,
+           !ReusedExports.allows(exportedAt: provenance.inputs["research_provenance.exported_at"], exportBuild: stamped, pinBuild: build) {
             problems.append("\(file.rawValue): its export was made by app build \(stamped), but it records the pin's build as \(build): export from the pinned build")
         }
         for key in ["research_provenance.installed_index_version", "research_provenance.current_index_version"] {

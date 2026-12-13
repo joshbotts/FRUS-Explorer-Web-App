@@ -107,6 +107,8 @@ struct AddDocumentsFixture {
                 "FRUS, 1964–1968, vol. XXX, doc. 12", "a grocery list", "FRUS, 1961–1963, vol. VI, doc. 1",
             ])
             #expect(resolved.items.map(\.outcome) == ["resolved", "resolved", "ambiguous", "resolved", "unresolved", "unresolved", "resolved"])
+            // The tally over them, in the kit's words (Copy-6m).
+            #expect(resolved.tally == "4 of 7 matched" && resolved.toReview == "· 1 to review")
             let v06Title = try #require(fixture.server.resources.volume(Self.v06)?.title)
             let first = resolved.items[0]
             #expect(first.volumeId == Self.v06 && first.documentId == "d1" && first.note == nil && first.reason == nil)
@@ -132,7 +134,8 @@ struct AddDocumentsFixture {
             #expect(await Self.kit(text, over: try await fixture.served().citations) == resolved.items.map(Self.outcome))
 
             // Nothing to resolve, nothing listed; nothing changed by any of it.
-            #expect(try await Self.resolve(owner, " \n\t\r\n") == AddDocumentsCitations(total: 0, items: []))
+            let blank = try await Self.resolve(owner, " \n\t\r\n")
+            #expect(blank == AddDocumentsCitations(total: 0, items: []) && blank.tally == nil && blank.toReview == nil)
             #expect(try fixture.test.store.collectionRows(of: "owner").collections.isEmpty)
         }
     }

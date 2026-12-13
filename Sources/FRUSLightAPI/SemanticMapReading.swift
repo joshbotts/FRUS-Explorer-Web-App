@@ -248,6 +248,15 @@ actor SemanticMapReading {
             guard let set, let mask else { return nil }
             return SemanticMapSets.summary(set.reading, mask: mask)
         }
+
+        /// What a figure's short plate calls the scope (`plateScope`, row Copy-3, the owner's answer 287): one of the
+        /// reader's sets by its kind and name, or a scope of volumes by the bar's label and its volumes on the map; nil
+        /// with no scope. The web's map has no president's term as a scope until S34d.
+        var plateScope: SemanticMapPlateScope? {
+            guard let mask else { return nil }
+            if let set, let label { return .set(set.kind, name: label) }
+            return .volumes(name: label, volumeCount: mask.volumeCount)
+        }
     }
 
     /// One of the reader's own sets as the map's scope (L77): its record, and what reading it came to.

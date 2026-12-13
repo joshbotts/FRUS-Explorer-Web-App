@@ -17,6 +17,21 @@ import Hummingbird
 public struct AddDocumentsCitations: Codable, Equatable, Sendable, ResponseEncodable {
     public var total: Int
     public var items: [Line]
+    /// The tally over the lines, "2 of 4 matched", and beside it, where a line matched more than one document, "· 1 to
+    /// review": the kit's words (`CollectionScreenCopy.citationsResolved(_:of:)` and `citationsToReview(_:)`, Copy-6m), as
+    /// the app's sheet heads its rows (`citationResultsHeader(_:)`). Absent for a paste of no line.
+    public var tally: String?
+    public var toReview: String?
+
+    public init(total: Int, items: [Line]) {
+        self.total = total
+        self.items = items
+        guard total > 0 else { return }
+        let resolved = items.count(where: { $0.outcome == "resolved" })
+        let ambiguous = items.count(where: { $0.outcome == "ambiguous" })
+        tally = CollectionScreenCopy.citationsResolved(resolved, of: total, locale: SearchItem.locale)
+        toReview = ambiguous > 0 ? CollectionScreenCopy.citationsToReview(ambiguous, locale: SearchItem.locale) : nil
+    }
 
     public struct Line: Codable, Equatable, Sendable {
         /// The line as the resolver read it, trimmed (`CollectionCitationLineResolver.lines(from:)`).

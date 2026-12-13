@@ -180,6 +180,8 @@ export interface ReaderLinkTarget {
   person?: { ref: string; name: string; description?: string; role?: string; eraText?: string };
   /** For a person the volume's list has, how many indexed documents mention them; absent with no index. */
   mentionCount?: number;
+  /** Where they are mentioned at all, the card's line, the kit's sentence as the server sends it. */
+  mentionLine?: string;
   term?: { ref: string; term: string; definition?: string };
   target?: string;
   destination?: {
@@ -363,6 +365,8 @@ export interface CollocatesNeighbour {
   fold: number;
   /** Rarer corpus-wide than the reference prices: its corpus count is unknown, not zero. */
   unpriced: boolean;
+  /** The row's numbers, the kit's sentence: the multiple, both counts, and unpriced said plainly. */
+  counts: string;
 }
 
 /** A search's collocates (GET /search/collocates, S29f), over the results it keeps, as the kit ranks them. */
@@ -426,6 +430,10 @@ export interface InspectedTerm {
   isStemBroadening: boolean;
   /** Whether it came from a structured field: the ADVANCED tag. */
   showsStructuredTag: boolean;
+  /** Its count line, or what excluding does: the kit's sentence, as the server sends it. */
+  countLine: string;
+  /** For a stem that widens the term, the warning under it. */
+  stemWarning?: string;
 }
 
 /** The kit's QueryInspection: what the Query Inspector shows of a search. */
@@ -446,6 +454,16 @@ export interface QueryInspection {
   showsTermRows: boolean;
   hasOperands: boolean;
   hasUncountedOperands: boolean;
+  /** What the strip says, the kit's sentences as the server sends them: in place of an expression, under one narrower
+   * than typed or one the reader's own writing is searched with apart, beside a term left out, and what every count is
+   * over. */
+  words: {
+    noExpression?: string;
+    approximateCaption?: string;
+    expressionsDiffer?: string;
+    notAppliedDetail: string;
+    denominator: string;
+  };
 }
 
 /** What the kit compiles for a search, and the Query Inspector's account of it (GET /search/inspect). */
@@ -454,6 +472,9 @@ export interface SearchInspection {
   inspection?: QueryInspection;
   /** With emptyConjuncts=true: the terms that match nothing on their own under the search's filters. */
   emptyConjuncts?: SearchOperand[];
+  /** With emptyConjuncts=true: what the view of a search that found nothing says, the kit's sentences; no explanation
+   * where the app gives none. */
+  zeroResult?: { explanation?: string; denominator: string };
 }
 
 /** How one search becomes another: each query field that changes, with its new values, or null for one left out. */
@@ -479,6 +500,17 @@ export interface SearchFacetSection {
   provenanceCoverage?: { parsed: number; withRecordGroup: number; matchCount: number };
   subjectCoverage?: number;
   subjectsPrepared?: boolean;
+  /** What the panel says beside the rows, each the kit's sentence; absent where the panel says nothing. */
+  words: {
+    range?: string;
+    filterMatchesNothing?: string;
+    undated?: string;
+    stoppedAt?: string;
+    provenanceCoverage?: string;
+    provenanceDescriptiveOnly?: string;
+    subjectsCoverage?: string;
+    concentration?: string;
+  };
   coverage: Coverage;
 }
 

@@ -311,7 +311,7 @@ import Testing
             let corpus = try await SearchSetTests.corpus(owner, "Treaties", "keywords=treaties")
             let inside = try await Self.searched(owner, "keywords=ambassador&workingCorpusId=\(corpus.id)")
             #expect(inside.search?.workingCorpusId == corpus.id)
-            #expect(inside.search?.scope.hasPrefix("inside \u{201C}Treaties\u{201D}") == true, "\(inside.search?.scope ?? "")")
+            #expect(inside.search?.scope.hasPrefix("in the working corpus \u{201C}Treaties\u{201D}; ") == true, "\(inside.search?.scope ?? "")")
 
             let page = try decode(HistoryPage.self, try await owner.get("/api/v1/me/history"))
             #expect(page.documents.map(\.id) == [visit.id] && page.totalDocuments == 1)
@@ -442,7 +442,7 @@ import Testing
             // In Global Context it names no project, and measures the corpus by every search.
             #expect(try await owner.send(.put, "/api/v1/me/active-project", #"{"projectId": null}"#).status == .ok)
             let global = String(buffer: try await owner.get("/api/v1/me/history/appendix?format=markdown").body)
-            #expect(!global.contains("**Project:**") && global.contains("Coverage counts what has been done on this device"))
+            #expect(!global.contains("**Project:**") && global.contains("placed in a collection on this device. It does not count what the searches found."))
         }
     }
 

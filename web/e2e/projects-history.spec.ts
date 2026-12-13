@@ -214,9 +214,9 @@ test('exports the method appendix the kit writes for the searches recorded', asy
     const [file] = await Promise.all([page.waitForEvent('download'), markdown.click()]);
     expect(file.suggestedFilename()).toBe('frus-query-log.md');
     const text = await (await file.createReadStream()).toArray().then((chunks) => Buffer.concat(chunks).toString('utf8'));
-    expect(text).toContain('# Query log — method appendix');
+    expect(text).toContain('# Method appendix: the search log');
     expect(text).toMatch(/\| treaties \| 2 \| \d+ \|/);
-    expect(text).toContain('One of these searches returned nothing.');
+    expect(text).toContain('One of these searches found nothing.');
     const [csv] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'CSV (frus-query-log.csv)' }).click()]);
     const rows = await (await csv.createReadStream()).toArray().then((chunks) => Buffer.concat(chunks).toString('utf8'));
     expect(rows).toContain('executed_at,query,count_basis,match_count,loaded_count,fetch_limit');

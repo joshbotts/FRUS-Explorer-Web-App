@@ -11,7 +11,7 @@ import { ApiError } from '../api/client';
 import { type FacetDisplay, facetSectionQuery, fetchFacetSelection } from '../api/endpoints';
 import type { FacetSectionName, SearchFacetSection } from '../api/types';
 import { copy } from '../copy';
-import { applySearchChange, filterFields, isPartialEvidence, type SearchState } from './searchState';
+import { applySearchChange, filterFields, type SearchState } from './searchState';
 
 const sections: readonly FacetSectionName[] = ['years', 'volumes', 'people', 'documentType', 'provenance', 'subjects'];
 
@@ -102,7 +102,9 @@ export function FacetPanel({
       <h2 id={headingId} className="visually-hidden">
         {copy.facets.panel}
       </h2>
-      <p className="caption">{total !== undefined ? copy.facets.describing(total) : copy.facets.describingUnknown}</p>
+      {/* Said once the search has its count: the kit's sentence for a total it couldn't count is not one a search that
+          is still loading has earned. */}
+      {total !== undefined && <p className="caption">{copy.facets.describing(total)}</p>}
       <p className="caption">{copy.facets.wholeMatch}</p>
       {sections.map((section) => (
         <FacetSectionView
@@ -300,10 +302,7 @@ function SectionBody({
   if (page.totalCount === 0) return <p className="caption">{copy.facets.none}</p>;
   const label = (row: SearchFacetSection['rows'][number]) =>
     section === 'documentType' ? (copy.facets.documentTypes[row.key] ?? row.label) : row.label;
-  const filtered = page.matchingCount !== page.totalCount;
-  const showingEverything = page.pageCount <= 1 && !filtered;
-  const first = page.firstRowNumber;
-  const last = first + rows.length - 1;
+  const words = data.words;
   const chosen = [
     selection.included.length > 0 ? copy.facets.included(selection.included.length) : null,
     selection.excluded.length > 0 ? copy.facets.excluded(selection.excluded.length) : null,
@@ -362,7 +361,7 @@ function SectionBody({
           </span>
         )}
       </div>
-      {rows.length === 0 && <p className="caption">{copy.facets.filterNoMatches(page.totalCount)}</p>}
+      {words.filterMatchesNothing !== undefined && <p className="caption">{words.filterMatchesNothing}</p>}
       {data.selection === 'staged' && (
         <p id={hintId} className="visually-hidden">
           {copy.facets.stagedHint}
@@ -418,11 +417,9 @@ function SectionBody({
           );
         })}
       </ul>
-      {!showingEverything && rows.length > 0 && (
+      {words.range !== undefined && (
         <div className="facet-footer">
-          <span className="caption">
-            {filtered ? copy.facets.rangeFiltered(first, last, page.matchingCount, page.totalCount) : copy.facets.range(first, last, page.matchingCount)}
-          </span>
+          <span className="caption">{words.range}</span>
           {page.pageCount > 1 && (
             <span className="facet-pager">
               <button
@@ -457,36 +454,19 @@ function SectionBody({
           </button>
         </div>
       )}
-      {section === 'years' && (data.undatedCount ?? 0) > 0 && <p className="caption">{copy.facets.undated(data.undatedCount ?? 0)}</p>}
-      {data.bound?.isTruncated && <p className="caption">{copy.facets.bound(data.bound.shown, data.bound.total)}</p>}
-      {section === 'provenance' && data.provenanceCoverage && (
-        <>
-          <p className="caption">
-            {copy.facets.provenanceCoverage(
-              data.provenanceCoverage.parsed,
-              data.provenanceCoverage.matchCount,
-              data.provenanceCoverage.withRecordGroup,
-            )}
-          </p>
-          <p className="caption">{copy.facets.provenanceDescriptive}</p>
-        </>
-      )}
+      {/* The captions under the rows, each the kit's sentence as the server sends it, by the Mac's
+          rules for when it is said: the server leaves out what the panel would not say. */}
+      {words.undated !== undefined && <p className="caption">{words.undated}</p>}
+      {words.stoppedAt !== undefined && <p className="caption">{words.stoppedAt}</p>}
+      {words.provenanceCoverage !== undefined && <p className="caption">{words.provenanceCoverage}</p>}
+      {words.provenanceDescriptiveOnly !== undefined && <p className="caption">{words.provenanceDescriptiveOnly}</p>}
       {section === 'subjects' && (
         <>
-          <p className="caption">
-            {data.subjectsPrepared === false
-              ? copy.facets.subjectsPreparing
-              : copy.facets.subjectsCoverage(data.subjectCoverage ?? 0, data.matchCount)}
-          </p>
+          {words.subjectsCoverage !== undefined && <p className="caption">{words.subjectsCoverage}</p>}
           <p className="caption">{copy.facets.subjectsSource}</p>
         </>
       )}
-      {/* Said only of a real concentration, as the Mac says it: the three largest volumes holding a
-          quarter or more. Never said of a match larger than what the app keeps, where, as the Mac
-          has it, no caveat can repair a concentration figure. */}
-      {section === 'volumes' && !isPartialEvidence(data.matchCount) && (data.topVolumeShare ?? 0) >= 0.25 && (
-        <p className="caption">{copy.facets.concentration(Math.round((data.topVolumeShare ?? 0) * 100))}</p>
-      )}
+      {words.concentration !== undefined && <p className="caption">{words.concentration}</p>}
     </>
   );
 }
