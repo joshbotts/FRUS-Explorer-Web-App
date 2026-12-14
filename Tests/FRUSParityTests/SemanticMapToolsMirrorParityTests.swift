@@ -238,9 +238,9 @@ import Testing
             (Self.view, #"let clusters = model.labelledClusters let table = SemanticMapExport.regionsTable(clusters: clusters)"#,
              Self.tools, #"let table = SemanticMapExport.regionsTable(clusters: SemanticMapLabelLayout.labelledClusters(plane.clusters, scope: mask.mask))"#),
             // The statement's counts, and after them a scope's own line (`scopeDescription`): a reader's set's since
-            // FRUS-Explorer#2123 (L77), which S34b brings, and a president's term's since FRUS-Explorer#2163 (L97), which
-            // S34d brings and the web's scopes of volumes have none of until then. A scope of volumes has no line of its
-            // own, its count being the statement's (`exportSentence` is nil).
+            // FRUS-Explorer#2123 (L77), which S34b brought, and a president's term's since FRUS-Explorer#2163 (L97), which
+            // S34d brought. A scope of volumes has no line of its own, its count being the statement's (`exportSentence`
+            // is nil).
             (Self.view, #"""
              scopedDocumentCount: model.scope?.documentCount,
              lens: lens,
@@ -255,16 +255,19 @@ import Testing
              """#,
              Self.tools, #"""
              indexedVolumeCount: served.count,
-             // L77: a set's scope says in the file what its caption says on screen.
+             // L77: a set's scope says in the file what its caption says on screen; L97: and so does a term's.
              scopeDescription: mask.exportSentence)
              return (table, provenance)
              """#),
-            // The sentence is the one the caption says, the kit's summary of the set's reading under its mask.
-            (Self.view, #"private var scopeExportSentence: String? {"#,
-             "Sources/FRUSLightAPI/SemanticMapReading.swift", #"""
+            // The sentence is the one the caption says: the kit's summary of the set's reading under its mask, or since
+            // S34d the term's (L97), the set's first.
+            (Self.view, #"private var scopeExportSentence: String? { readerSetScopeSentence ?? termScopeSentence }"#,
+             Self.reading, #"""
              var exportSentence: String? {
-                 guard let set, let mask else { return nil }
-                 return SemanticMapSets.summary(set.reading, mask: mask)
+                 guard let mask else { return nil }
+                 if let set { return SemanticMapSets.summary(set.reading, mask: mask) }
+                 if let term { return SemanticMapColouring.scopeSummary(term: term.term, mask: mask, locale: SearchItem.locale) }
+                 return nil
              }
              """#),
             (Self.view, #"let mapPoints = CGSize(width: AnalyticsFigureExporter.defaultWidth - 56, height: 900)"#,
@@ -312,14 +315,40 @@ import Testing
                                                     positive: ($0.to, resources.volume($0.to)))
              },
              """#),
-            // What the plate calls the scope (row Copy-3): a set by its kind and name, or a scope of volumes by the bar's
-            // label and its volumes on the map. The web's map has no president's term until S34d.
+            // What the plate calls the scope (row Copy-3): a set by its kind and name; a president's term (L97), since
+            // S34d the web's too, with the successor whose first day ends it; or a scope of volumes by the bar's label and
+            // its volumes on the map.
             (Self.view, #"""
              if let kind = scopeRecord?.kind, let scopeLabel {
                  return .set(kind, name: scopeLabel)
              }
              """#,
              Self.reading, #"if let set, let label { return .set(set.kind, name: label) }"#),
+            (Self.view, #"""
+             if scopeRecord == nil, let term = model.scopeTerm {
+                 let profiles = appState.administrationProfilesStore.index?.administrations ?? []
+                 return .term(term, successor: SemanticMapPlateScope.successor(of: term.administrationID, in: profiles))
+             }
+             """#,
+             Self.reading, #"if let term { return .term(term.term, successor: term.successor) }"#),
+            (Self.view, #"return .term(term, successor: SemanticMapPlateScope.successor(of: term.administrationID, in: profiles))"#,
+             Self.reading, #"term: (term, SemanticMapPlateScope.successor(of: id, in: profiles)),"#),
+            // L97: a term's own line, the kit's, in the caption and every export, after a set's; and a term whose dates
+            // cannot be read scopes the map by its volumes, whole, as before.
+            (Self.view, #"""
+             guard scopeRecord == nil, let term = model.scopeTerm, let scope = model.scope else { return nil }
+             return SemanticMapColouring.scopeSummary(term: term, mask: scope)
+             """#,
+             Self.reading, #"if let term { return SemanticMapColouring.scopeSummary(term: term.term, mask: mask, locale: SearchItem.locale) }"#),
+            (Self.view, #"readerSetScopeSentence ?? termScopeSentence"#,
+             Self.reading, #"if let set { return SemanticMapSets.summary(set.reading, mask: mask) }"#),
+            (Self.view, #"""
+             guard let term = SemanticMapTerm(profile: profile) else {
+                 applyScope(ids, label: profile.president)
+                 return
+             }
+             """#,
+             Self.reading, #"guard let profile = profiles.first(where: { $0.id == id }), let term = SemanticMapTerm(profile: profile),"#),
             (Self.view, #"return .volumes(name: scopeLabel, volumeCount: scope.volumeCount)"#,
              Self.reading, #"return .volumes(name: label, volumeCount: mask.volumeCount)"#),
             // L81: a small scope's markers are drawn larger than the points, and the figure says so in sentences of its

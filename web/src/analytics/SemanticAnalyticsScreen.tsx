@@ -27,6 +27,12 @@
 // framed (L80): the kit's camera on the server, owed until the set's documents are on the layout drawn, and let go by
 // any move of the reader's, a reveal, a region's focus, a slice or a scope of volumes. A small scope's documents are
 // ringed (L81), on screen and in the figure, and a point's card opens its region in Browse (L79).
+//
+// Since S34d the page is Series Maps, as the app's window is since its L93 (FRUS-Explorer#2152): Show picks the map,
+// Meaning, or in its place the series' Timeline (SeriesTimeline.tsx) from the bundled series maps, or the
+// Cross-References, which S34e draws; each under a header of its own (SeriesMapsHeader.tsx), with the scope and Color by
+// serving the three, the Lasso Meaning's alone, and Export the shown map's, as the app's toolbar has them (L76). A
+// president's term scopes the map and the Timeline to the documents the series' dates put in it (L97), on the server.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
@@ -39,6 +45,7 @@ import {
   type SemanticMapCameraAnswer,
   type SemanticMapFrame,
   type SemanticMapLassoCapture,
+  type SemanticMapLens,
   type SemanticMapPoint,
   type SemanticMapPoles,
   type SemanticMapReadingContext,
@@ -64,6 +71,7 @@ import {
   semanticMapSliceQuery,
 } from '../api/semanticMap';
 import { volumeScopesQuery } from '../api/searchSets';
+import { seriesTimelineCSV, seriesTimelineFigure } from '../api/seriesMaps';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
 import { useHeadingReady } from '../shell/headingFocus';
@@ -77,10 +85,21 @@ import { type DrawnView, type MapFocus, SemanticMap, type SliceScale } from './S
 import { AxisCard, LassoCard, NotOnMap, PointCard, RegionCard } from './SemanticMapCards';
 import { supportsWebGL2 } from './semanticMapRenderer';
 import { cameraFrom, lassoPointLimit, pointAt, type Rgba, type SemanticSearch, swatchColour, thinnedLasso } from './semanticMapRules';
+import { SeriesMapsHeader } from './SeriesMapsHeader';
+import { SeriesTimeline, useTimeline } from './SeriesTimeline';
+import { opaqueColours } from './seriesTimelineRules';
 
 const route = getRouteApi('/analytics/semantic');
 const words = copy.semanticAnalytics;
 const corpus = copy.corpusAnalytics;
+const series = copy.seriesMaps;
+
+/** Show's choices, in the app's order (`SeriesViewsModel.Kind`): Meaning, by no value in the address, then the two. */
+const kinds = [
+  { value: 'map', label: series.kinds.map },
+  { value: 'chronology', label: series.kinds.chronology },
+  { value: 'crossReferences', label: series.kinds.crossReferences },
+] as const;
 
 /** The regions' table: largest first, ties by id, as the app's regions table and its labels rank them. */
 export function regionRows(answer: SemanticMapRegions): string[][] {
@@ -204,6 +223,10 @@ export function SemanticAnalyticsScreen() {
   useDocumentTitle(words.title);
   const search = route.useSearch();
   const navigate = route.useNavigate();
+  // The map shown (L76, L93): Meaning, the semantic map, or in its place the Timeline or the Cross-References, whose
+  // answers are read while it is shown and the map's while it is.
+  const shownKind = search.show;
+  const mapShown = shownKind === undefined;
   const regions = useQuery(semanticMapRegionsQuery);
   const reading = useQuery(semanticMapReadingQuery);
   useHeadingReady(!regions.isPending);
@@ -214,7 +237,7 @@ export function SemanticAnalyticsScreen() {
     console.warn(`Semantic map: ${reason}`);
     setFailure(reason);
   }
-  const points = useQuery({ ...semanticMapPointsQuery, enabled: drawable && regions.isSuccess });
+  const points = useQuery({ ...semanticMapPointsQuery, enabled: drawable && regions.isSuccess && mapShown });
   const answer = regions.data;
   const whole = answer !== undefined && points.data !== undefined && points.data.byteLength === answer.documentCount * bytesPerPoint;
   const client = useQueryClient();
@@ -223,7 +246,7 @@ export function SemanticAnalyticsScreen() {
 
   // The slice the address names, both poles or neither: its answer, and its points once it is laid out.
   const named: SemanticMapPoles | undefined = search.from !== undefined && search.to !== undefined ? { from: search.from, to: search.to } : undefined;
-  const sliceAnswer = useQuery({ ...semanticMapSliceQuery(named ?? { from: '', to: '' }), enabled: named !== undefined && drawable });
+  const sliceAnswer = useQuery({ ...semanticMapSliceQuery(named ?? { from: '', to: '' }), enabled: named !== undefined && drawable && mapShown });
   const sliceFor = named && sliceAnswer.data?.from === named.from && sliceAnswer.data.to === named.to ? sliceAnswer.data : undefined;
   const addressRefusal = sliceFor?.refusal;
   const laid = sliceFor && !sliceFor.refusal ? sliceFor : undefined;
@@ -258,12 +281,12 @@ export function SemanticAnalyticsScreen() {
       }
     : undefined;
   // A link's request waits for the slice it names, which re-lays every point before a document is shown on it.
-  const requestReady = whole && (named === undefined || !laying);
+  const requestReady = whole && mapShown && (named === undefined || !laying);
 
   // The lens: the address's, where this server draws it, or Regions, as the app falls back.
   const lenses = reading.data?.lenses ?? [];
   const lens = lenses.find((each) => each.id === search.lens) ?? lenses.find((each) => each.id === 'cluster');
-  const slots = useQuery({ ...semanticMapLensQuery(lens?.id ?? 'cluster'), enabled: drawable && lens !== undefined });
+  const slots = useQuery({ ...semanticMapLensQuery(lens?.id ?? 'cluster'), enabled: drawable && lens !== undefined && mapShown });
   // What is drawn: a lens's slots with its own palette and key, the last lens's until the next lens's slots have come.
   const drawnLens = lenses.find((each) => each.id === slots.data?.lens);
   const drawn = drawnLens && slots.data && answer && slots.data.slots.length === answer.documentCount
@@ -275,9 +298,13 @@ export function SemanticAnalyticsScreen() {
   const chosen = scopeKey(scope);
   const groups = useMapScopes(reading.data);
   const facts = useQuery(semanticMapScopeQuery(scope));
-  const flags = useQuery({ ...semanticMapFlagsQuery(scope, chosen), enabled: drawable && scope !== undefined });
+  const flags = useQuery({ ...semanticMapFlagsQuery(scope, chosen), enabled: drawable && scope !== undefined && mapShown });
   // The ghost drawn: none for the whole series at once, and under a scope its mask, the last one's until its own has come.
   const ghost = scope === undefined ? { key: 'whole' } : flags.data ? { key: flags.data.key, flags: flags.data.flags } : { key: 'whole' };
+  // The Timeline, under the map's lens and scope (L76), coloured as its answer's lens colours the bars (`opaqueColours`).
+  const timeline = useTimeline(scope, lens?.id ?? 'cluster', shownKind === 'chronology' && lens !== undefined);
+  const timelineLens = lenses.find((each) => each.id === timeline.answer?.lens);
+  const timelineColours = useMemo(() => (timelineLens ? opaqueColours(timelineLens.palette) : undefined), [timelineLens]);
 
   const [cards, setCards] = useState<Cards>({});
   const [lasso, setLasso] = useState<Lassoed | undefined>(undefined);
@@ -373,7 +400,7 @@ export function SemanticAnalyticsScreen() {
   // The frame owed to the set chosen, asked for once the map is drawn whole on the layout it is owed on, and paid unless
   // something has taken its place since; a set none of whose documents has a place there leaves the camera where it is,
   // and the frame owed (`payOwedScopeFrame`).
-  const owedKey = owed && owed.scope === chosen && owed.layout === layoutKey && whole && drawable ? `${owed.scope}|${owed.layout}` : undefined;
+  const owedKey = owed && owed.scope === chosen && owed.layout === layoutKey && whole && drawable && mapShown ? `${owed.scope}|${owed.layout}` : undefined;
   const payFrame = useEffectEvent((key: string, answer: SemanticMapFrame) => {
     if (!owed || `${owed.scope}|${owed.layout}` !== key || !answer.camera) return;
     setOwed(undefined);
@@ -552,10 +579,30 @@ export function SemanticAnalyticsScreen() {
   async function exportCSV() {
     setExportFailure(undefined);
     try {
-      const file = await semanticMapCSV(scope, drawn?.id ?? 'cluster');
+      // The shown map's (L76): the Timeline's table under the lens it is drawn in, or the regions'.
+      const file = shownKind === 'chronology'
+        ? await seriesTimelineCSV(scope, timeline.answer?.lens ?? 'cluster')
+        : await semanticMapCSV(scope, drawn?.id ?? 'cluster');
       saveFile(file.blob, file.name);
     } catch (error) {
       setExportFailure(errorMessage(error));
+    }
+  }
+
+  /** The Timeline's figure (`exportChronologyFigure`): its rows drawn again at the plate's width under the kit's band. */
+  async function exportTimelineFigure() {
+    setExportFailure(undefined);
+    const { answer: drawnTimeline, days } = timeline;
+    if (!drawnTimeline || !days || !timelineColours) return;
+    try {
+      const [{ renderTimelineFigure }, figure] = await Promise.all([
+        import('./seriesTimelineFigure'),
+        seriesTimelineFigure(scope, drawnTimeline.lens),
+      ]);
+      const blob = await renderTimelineFigure(drawnTimeline, days, timelineColours, figure);
+      saveFile(blob, `${figure.plate.fileName}.png`);
+    } catch (error) {
+      setExportFailure(error instanceof ApiError ? errorMessage(error) : words.export.renderError);
     }
   }
 
@@ -631,7 +678,6 @@ export function SemanticAnalyticsScreen() {
   const scopeAnswered = !facts.isPending && !facts.isPlaceholderData && !flags.isPlaceholderData && !flags.isLoading;
   // A small scope's markers, the answer's for the scope chosen.
   const markers = scopeAnswered ? facts.data?.markers : undefined;
-  const keyEntries = drawnLens ? (drawnLens.namesEveryColour ? drawnLens.legend : drawnLens.legend.slice(0, 1)) : [];
   const marker = point && drawnPoints ? (pointAt(drawnPoints, point.row) ?? [point.x, point.y]) : undefined;
   const axisShown = named !== undefined || poles.negative !== undefined || notice !== undefined;
   // What the axis's card says while a slice is drawn, laid out or refused.
@@ -650,6 +696,18 @@ export function SemanticAnalyticsScreen() {
         </p>
       ) : (
         <>
+          {/* The map shown, as the app's toolbar picks it (`seriesViewPicker`). */}
+          <fieldset className="segmented series-maps-show">
+            <legend>{series.show}</legend>
+            {kinds.map((kind) => (
+              <label key={kind.value}>
+                <input type="radio" name="series-maps-show" value={kind.value} checked={(shownKind ?? 'map') === kind.value}
+                       onChange={() => change({ show: kind.value === 'map' ? undefined : kind.value })} />
+                {kind.label}
+              </label>
+            ))}
+          </fieldset>
+          <SeriesMapsHeader kind={shownKind} />
           <div className="analytics-filters">
             <div className="analytics-field">
               <label htmlFor={scopeId}>{corpus.scope}</label>
@@ -686,26 +744,36 @@ export function SemanticAnalyticsScreen() {
                 </select>
               </div>
             )}
-            {drawable && (
+            {(mapShown ? drawable : shownKind === 'chronology') && (
               <div className="analytics-field semantic-map-tools">
-                <button type="button" aria-pressed={lassoing} title={words.lasso.help}
-                        onClick={() => {
-                          // Off or on, the last lasso goes, and an answer still on its way with it, as the app's toggle
-                          // clears its lasso at once.
-                          lassoSerial.current += 1;
-                          setLassoing((on) => !on);
-                          setLasso(undefined);
-                          setGathering(undefined);
-                        }}>
-                  {words.lasso.toggle}
-                </button>
+                {/* The lasso captures from the map alone, so it is Meaning's alone (L93). */}
+                {mapShown && (
+                  <button type="button" aria-pressed={lassoing} title={words.lasso.help}
+                          onClick={() => {
+                            // Off or on, the last lasso goes, and an answer still on its way with it, as the app's toggle
+                            // clears its lasso at once.
+                            lassoSerial.current += 1;
+                            setLassoing((on) => !on);
+                            setLasso(undefined);
+                            setGathering(undefined);
+                          }}>
+                    {words.lasso.toggle}
+                  </button>
+                )}
                 <MenuButton
                   label={words.export.label}
                   accessibleLabel={words.export.accessibleLabel}
-                  entries={[
-                    { kind: 'item', label: words.export.csv, onSelect: () => void exportCSV(), disabled: !answer },
-                    { kind: 'item', label: words.export.png, onSelect: () => void exportFigure(), disabled: !whole || !drawn || !scopeAnswered },
-                  ]}
+                  entries={
+                    mapShown
+                      ? [
+                          { kind: 'item', label: words.export.csv, onSelect: () => void exportCSV(), disabled: !answer },
+                          { kind: 'item', label: words.export.png, onSelect: () => void exportFigure(), disabled: !whole || !drawn || !scopeAnswered },
+                        ]
+                      : [
+                          { kind: 'item', label: words.export.csv, onSelect: () => void exportCSV(), disabled: !timeline.answer },
+                          { kind: 'item', label: words.export.png, onSelect: () => void exportTimelineFigure(), disabled: !timeline.settled || !timelineColours },
+                        ]
+                  }
                 />
               </div>
             )}
@@ -737,139 +805,162 @@ export function SemanticAnalyticsScreen() {
               {errorMessage(facts.error)}
             </div>
           )}
-          <div className="semantic-layout">
-            <div className="semantic-map-column">
-              {!drawable ? (
-                <p className="semantic-map-unavailable">{webGL2 ? words.failed : words.noWebGL2}</p>
-              ) : points.error || slots.error || reading.error ? (
-                <Empty title={words.unavailableTitle} detail={errorMessage(points.error ?? slots.error ?? reading.error)} />
-              ) : !drawnPoints || !drawn || !drawnLens ? (
-                <p className="analytics-loading" role="status">
-                  {words.loading}
+          {shownKind === 'chronology' ? (
+            // The Timeline is coloured by the map's lens, which the map's reading names: without it, why.
+            reading.error ? (
+              <Empty title={series.unavailable} detail={errorMessage(reading.error)} />
+            ) : (
+              <>
+                <SeriesTimeline scope={scope} timeline={timeline} colours={timelineColours} />
+                {timelineLens && <LensKey lens={timelineLens} />}
+              </>
+            )
+          ) : shownKind === 'crossReferences' ? (
+            <p className="series-maps-pending">{series.crossReferences}</p>
+          ) : (
+            <div className="semantic-layout">
+              <div className="semantic-map-column">
+                {!drawable ? (
+                  <p className="semantic-map-unavailable">{webGL2 ? words.failed : words.noWebGL2}</p>
+                ) : points.error || slots.error || reading.error ? (
+                  <Empty title={words.unavailableTitle} detail={errorMessage(points.error ?? slots.error ?? reading.error)} />
+                ) : !drawnPoints || !drawn || !drawnLens ? (
+                  <p className="analytics-loading" role="status">
+                    {words.loading}
+                  </p>
+                ) : !whole ? (
+                  <Empty title={words.unavailableTitle} detail={words.unreadable} />
+                ) : (
+                  <SemanticMap
+                    points={drawnPoints}
+                    gridExtent={gridExtent}
+                    layoutKey={layoutKey}
+                    names={!sliced}
+                    slice={sliceScale}
+                    lassoing={lassoing}
+                    onLasso={(path) => void lassoed(path)}
+                    viewRef={viewRef}
+                    lens={drawn.id}
+                    slots={drawn.slots}
+                    palette={drawn.palette}
+                    flags={ghost.flags}
+                    scope={scope}
+                    scopeKey={ghost.key}
+                    regions={listed}
+                    centres={centres}
+                    selectedRegion={cards.region}
+                    marker={marker}
+                    focus={focus}
+                    markers={markers}
+                    onMove={() => setOwed(undefined)}
+                    onRegion={(id) => {
+                      returnTo.current = undefined;
+                      setCards({ region: id });
+                    }}
+                    keysRef={keysRef}
+                    onPick={(grid, tolerance) => void pick(grid, tolerance)}
+                    onEscape={escape}
+                    onUnavailable={unavailable}
+                  />
+                )}
+                {/* Said when it appears, in a region of its own that is there before it. */}
+                <p className="visually-hidden" role="status">
+                  {cards.notOnMap !== undefined && !point ? words.notOnMap.title : ''}
                 </p>
-              ) : !whole ? (
-                <Empty title={words.unavailableTitle} detail={words.unreadable} />
-              ) : (
-                <SemanticMap
-                  points={drawnPoints}
-                  gridExtent={gridExtent}
-                  layoutKey={layoutKey}
-                  names={!sliced}
-                  slice={sliceScale}
-                  lassoing={lassoing}
-                  onLasso={(path) => void lassoed(path)}
-                  viewRef={viewRef}
-                  lens={drawn.id}
-                  slots={drawn.slots}
-                  palette={drawn.palette}
-                  flags={ghost.flags}
-                  scope={scope}
-                  scopeKey={ghost.key}
-                  regions={listed}
-                  centres={centres}
-                  selectedRegion={cards.region}
-                  marker={marker}
-                  focus={focus}
-                  markers={markers}
-                  onMove={() => setOwed(undefined)}
-                  onRegion={(id) => {
-                    returnTo.current = undefined;
-                    setCards({ region: id });
+                {drawable && whole && (
+                  <div className="semantic-cards" ref={cardsRef}>
+                    {axisShown && (
+                      <AxisCard
+                        slice={sliced?.poles}
+                        scale={sliced?.answer.scale}
+                        pole={sliced || laying || (named && !addressRefusal) ? undefined : (poles.negative ?? poles.positive)}
+                        notice={axisNotice}
+                        laying={laying}
+                        onClear={clearSlice}
+                      />
+                    )}
+                    {lasso && (
+                      <LassoCard
+                        key={lasso.serial}
+                        capture={lasso.capture}
+                        canSave={canSave}
+                        onSave={() => saveLassoCorpus(client, lasso.path, scope, lasso.poles)}
+                        onDismiss={() => {
+                          setLasso(undefined);
+                          keysRef.current?.focus();
+                        }}
+                      />
+                    )}
+                    {cards.notOnMap !== undefined && !point && <NotOnMap volumeTitle={cards.notOnMap} onDismiss={dismissNotice} />}
+                    {point && (
+                      <PointCard
+                        point={point}
+                        layout={layout}
+                        headingRef={pointHeading}
+                        onDismiss={dismissPoint}
+                        poles={{
+                          sliced: sliced !== undefined,
+                          canSetTo: poles.negative !== undefined,
+                          onFrom: () => void setPole(point.volumeId, false),
+                          onTo: () => void setPole(point.volumeId, true),
+                        }}
+                        onShow={(key) => void show(key)}
+                      />
+                    )}
+                    {cards.region !== undefined && (
+                      <RegionCard
+                        key={`${cards.region}|${chosen}`}
+                        region={cards.region}
+                        layout={layout}
+                        scope={scope}
+                        scoped={scope !== undefined}
+                        canSave={canSave}
+                        onDismiss={dismissRegion}
+                        onShow={(key) => void show(key)}
+                      />
+                    )}
+                  </div>
+                )}
+                {drawnLens && <LensKey lens={drawnLens} />}
+                <p className="semantic-map-caveat">{sliced?.answer.caveat ?? words.caveat}</p>
+              </div>
+              <div className="semantic-regions">
+                <p className="semantic-regions-summary">
+                  {words.summary(answer.regions.length, answer.documentCount - answer.unclusteredCount, answer.unclusteredCount, sliced?.poles)}
+                </p>
+                <DataTable
+                  table={{
+                    title: words.table,
+                    columns: [words.columns.region, words.columns.terms, words.columns.documents],
+                    rows: regionRows(answer),
                   }}
-                  keysRef={keysRef}
-                  onPick={(grid, tolerance) => void pick(grid, tolerance)}
-                  onEscape={escape}
-                  onUnavailable={unavailable}
                 />
-              )}
-              {/* Said when it appears, in a region of its own that is there before it. */}
-              <p className="visually-hidden" role="status">
-                {cards.notOnMap !== undefined && !point ? words.notOnMap.title : ''}
-              </p>
-              {drawable && whole && (
-                <div className="semantic-cards" ref={cardsRef}>
-                  {axisShown && (
-                    <AxisCard
-                      slice={sliced?.poles}
-                      scale={sliced?.answer.scale}
-                      pole={sliced || laying || (named && !addressRefusal) ? undefined : (poles.negative ?? poles.positive)}
-                      notice={axisNotice}
-                      laying={laying}
-                      onClear={clearSlice}
-                    />
-                  )}
-                  {lasso && (
-                    <LassoCard
-                      key={lasso.serial}
-                      capture={lasso.capture}
-                      canSave={canSave}
-                      onSave={() => saveLassoCorpus(client, lasso.path, scope, lasso.poles)}
-                      onDismiss={() => {
-                        setLasso(undefined);
-                        keysRef.current?.focus();
-                      }}
-                    />
-                  )}
-                  {cards.notOnMap !== undefined && !point && <NotOnMap volumeTitle={cards.notOnMap} onDismiss={dismissNotice} />}
-                  {point && (
-                    <PointCard
-                      point={point}
-                      layout={layout}
-                      headingRef={pointHeading}
-                      onDismiss={dismissPoint}
-                      poles={{
-                        sliced: sliced !== undefined,
-                        canSetTo: poles.negative !== undefined,
-                        onFrom: () => void setPole(point.volumeId, false),
-                        onTo: () => void setPole(point.volumeId, true),
-                      }}
-                      onShow={(key) => void show(key)}
-                    />
-                  )}
-                  {cards.region !== undefined && (
-                    <RegionCard
-                      key={`${cards.region}|${chosen}`}
-                      region={cards.region}
-                      layout={layout}
-                      scope={scope}
-                      scoped={scope !== undefined}
-                      canSave={canSave}
-                      onDismiss={dismissRegion}
-                      onShow={(key) => void show(key)}
-                    />
-                  )}
-                </div>
-              )}
-              {drawnLens && (
-                <div className="semantic-map-legend">
-                  {keyEntries.map((entry, slot) => (
-                    <span key={entry} className="semantic-map-key">
-                      <span className="semantic-map-swatch" aria-hidden="true">
-                        <span style={{ background: swatchColour(drawnLens.palette, slot) }} />
-                      </span>
-                      {entry}
-                    </span>
-                  ))}
-                  {drawnLens.caption && <p className="semantic-map-caption">{drawnLens.caption}</p>}
-                </div>
-              )}
-              <p className="semantic-map-caveat">{sliced?.answer.caveat ?? words.caveat}</p>
+              </div>
             </div>
-            <div className="semantic-regions">
-              <p className="semantic-regions-summary">
-                {words.summary(answer.regions.length, answer.documentCount - answer.unclusteredCount, answer.unclusteredCount, sliced?.poles)}
-              </p>
-              <DataTable
-                table={{
-                  title: words.table,
-                  columns: [words.columns.region, words.columns.terms, words.columns.documents],
-                  rows: regionRows(answer),
-                }}
-              />
-            </div>
-          </div>
+          )}
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * What the colours mean (`legend`), the three maps' together under the controls: the lens's key, every colour named or,
+ * for the regions, which cycle through the palette, the first entry alone, and its caption.
+ */
+function LensKey({ lens }: { lens: SemanticMapLens }) {
+  const entries = lens.namesEveryColour ? lens.legend : lens.legend.slice(0, 1);
+  return (
+    <div className="semantic-map-legend">
+      {entries.map((entry, slot) => (
+        <span key={entry} className="semantic-map-key">
+          <span className="semantic-map-swatch" aria-hidden="true">
+            <span style={{ background: swatchColour(lens.palette, slot) }} />
+          </span>
+          {entry}
+        </span>
+      ))}
+      {lens.caption && <p className="semantic-map-caption">{lens.caption}</p>}
     </div>
   );
 }

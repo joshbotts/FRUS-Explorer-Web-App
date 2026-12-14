@@ -201,7 +201,7 @@ export function scopeParams(scope: SemanticMapScopeAsk): URLSearchParams {
  * How long a scope's answers are kept: a set's documents change as the reader works, so its answers are asked again
  * whenever a page shows them, as the app reads a set when it is chosen; a scope of volumes changes only with the series.
  */
-function keptFor(scope: SemanticMapScopeAsk): number {
+export function keptFor(scope: SemanticMapScopeAsk): number {
   return scope?.kind === 'set' ? 0 : Infinity;
 }
 
@@ -558,7 +558,7 @@ export function semanticMapNearestQuery(key: string) {
 }
 
 /** The reader's time zone as a parameter, in which the method block writes the export's moment. */
-function zoned(params: URLSearchParams): URLSearchParams {
+export function zoned(params: URLSearchParams): URLSearchParams {
   params.set('timeZone', timeZone() || 'UTC');
   return params;
 }

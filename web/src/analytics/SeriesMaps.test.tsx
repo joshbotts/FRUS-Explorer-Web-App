@@ -1,0 +1,365 @@
+// Series Maps (PLAN's S34d) over a stubbed server: the page's name and Show, Meaning's header, which hides to its
+// warning and comes back, remembered; the Timeline in the map's place, its header's line the server's, a decade a
+// button named as the app names its row, the strips drawn from the counts, the line under them and the table; a click's
+// day, asked of the server by its column and reach, and its card, its documents' Open and Not on this server, its steps,
+// the presses made while one is on its way sent together, Open in Chronology, and Escape back to the strip; a decade's
+// Enter, its busiest day; Export, the Timeline's own; the series maps' refusal in the server's words, and the map's
+// reading's; counts that are not their answer's, asked again; and the Cross-References' place, which S34e fills. jsdom
+// draws no canvas, so the strips' context stands in, keeping what was put on each.
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SemanticMapReadingContext, SemanticMapRegions, SemanticMapScope } from '../api/semanticMap';
+import type { SeriesDayAnswer, SeriesTimelineAnswer } from '../api/seriesMaps';
+import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
+import { SeriesMapsHeader, showsAboutKey } from './SeriesMapsHeader';
+import { decodeCounts, drawStrip, opaqueColours, stripHeight, stripWidth } from './seriesTimelineRules';
+
+vi.mock('./semanticMapRenderer', () => ({
+  supportsWebGL2: () => false,
+  SemanticMapRenderer: class {},
+}));
+
+const saved = vi.hoisted(() => ({ files: [] as { name: string }[] }));
+vi.mock('../shell/saveFile', () => ({
+  saveFile: (_file: Blob, name: string) => saved.files.push({ name }),
+}));
+
+/** What the strips' canvases were given, each canvas's last. */
+const drawn = vi.hoisted(() => ({ puts: 0, images: new Map<HTMLCanvasElement, Uint8ClampedArray>() }));
+
+beforeEach(() => {
+  saved.files = [];
+  drawn.puts = 0;
+  drawn.images = new Map();
+  localStorage.clear();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+    return {
+      createImageData: (width: number, height: number) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }),
+      putImageData: (image: { data: Uint8ClampedArray }) => {
+        drawn.puts += 1;
+        drawn.images.set(this, image.data);
+      },
+    };
+  } as unknown as typeof HTMLCanvasElement.prototype.getContext);
+});
+
+/** Whether two bitmaps are the same, byte for byte. */
+function same(a: Uint8ClampedArray | undefined, b: Uint8ClampedArray): boolean {
+  if (!a || a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) if (a[index] !== b[index]) return false;
+  return true;
+}
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const regions: SemanticMapRegions = {
+  layoutIdentity: '89481b18:2026-10-15:10',
+  generated: '2026-10-15',
+  documentCount: 10,
+  unclusteredCount: 3,
+  gridExtent: 30_000,
+  method: 'PCA-50 -> UMAP-2 (cosine)',
+  clustering: 'HDBSCAN(min_cluster_size=250) over the 2-D embedding',
+  regions: [{ id: 0, terms: ['berlin', 'soviet', 'access'], documentCount: 7, centreX: 0, centreY: 0, eraCounts: { '2': 7 } }],
+};
+
+const palette = Array.from({ length: 16 }, (_, slot) => [slot / 16, 0.5, 0.5, 0.7] as [number, number, number, number]);
+
+const reading: SemanticMapReadingContext = {
+  layoutIdentity: regions.layoutIdentity,
+  lenses: [
+    { id: 'cluster', name: 'Regions', legend: ['Between regions'], caption: 'Color separates neighboring regions rather than naming them; the names are on the map.', namesEveryColour: false, palette },
+    { id: 'era', name: 'Era', legend: ['Before 1900', '1900–1944', '1945–1990', '1991–present'], namesEveryColour: true, palette },
+  ],
+  administrations: [{ id: 'kennedy', president: 'John F. Kennedy', mappedVolumes: 31 }],
+  mappedVolumes: 553,
+};
+
+const whole: SemanticMapScope = { documentCount: 10, volumeCount: 553, mappedVolumes: 553, regions: [] };
+
+const timeline: SeriesTimelineAnswer = {
+  lens: 'cluster',
+  isScoped: false,
+  summary: '3 documents placed by the day they are dated.',
+  placed: 3,
+  slots: 16,
+  stripWidth: 3653,
+  stripHeight: 96,
+  rows: [
+    {
+      decade: 1960,
+      name: '1960s',
+      firstDay: -3653,
+      dayCount: 3653,
+      documents: 3,
+      labels: ['Densest month: January 1961 (3)', 'Busiest day: January 21, 1961 (3)'],
+      accessibilityLabel: '1960s: 3 documents. Densest month: January 1961 (3). Busiest day: January 21, 1961 (3)',
+      busiestDays: [-3267],
+      densestMonth: [-3287, -3256],
+      years: [-3287],
+    },
+    {
+      decade: 1970,
+      name: '1970s',
+      firstDay: 0,
+      dayCount: 3652,
+      documents: 0,
+      labels: ['No document placed in this decade'],
+      accessibilityLabel: '1970s: 0 documents. No document placed in this decade',
+      busiestDays: [],
+      years: [365],
+    },
+  ],
+  table: { title: 'The series’ chronology', columns: ['Decade', 'Documents'], rows: [['1960s', '3'], ['1970s', '0']] },
+  countsTag: '"counts-1"',
+};
+
+/** The 1960s' one day, January 21, 1961, three documents in two slots, and the 1970s' none. */
+const counts = new Uint8Array([1, 0, 0, 0, 386 & 0xff, 386 >> 8, 95, 0, 3, 0, 2, 0, 1, 0, 0, 0, 0, 0]);
+
+const day: SeriesDayAnswer = {
+  day: -3267,
+  iso: '1961-01-21',
+  name: 'January 21, 1961',
+  count: '3 documents dated to this day',
+  isScoped: false,
+  inScope: [
+    { volumeId: 'frus1961-63v06', documentId: 'd1', topic: 'Kennedy-Khrushchev Exchanges', tag: '1961–63, VI', headline: 'Foreign Relations, 1961–1963, Volume VI, Document 1', served: true },
+    { volumeId: 'frus1961-63v14', documentId: 'd2', topic: 'Berlin Crisis, 1961–1962', tag: '1961–63, XIV', headline: 'Foreign Relations, 1961–1963, Volume XIV, Document 2', served: false },
+  ],
+  others: [],
+  chronologyFrom: '1961-01-14',
+  chronologyTo: '1961-01-28',
+};
+
+const next: SeriesDayAnswer = { ...day, day: -3266, iso: '1961-01-22', name: 'January 22, 1961', count: '1 document dated to this day', inScope: [day.inScope[0]!] };
+
+/** A server serving the map's reading and the series maps, with the answers given beside them. */
+function serve(more: Record<string, unknown> = {}) {
+  return stubServer({
+    '/readyz': ready,
+    '/api/v1/semantic/map/regions': regions,
+    '/api/v1/semantic/map/reading': reading,
+    '/api/v1/semantic/map/scope': whole,
+    '/api/v1/semantic/series': {
+      chronologySource: 'Every document the editors dated to a day, 3 of the series’ 10, placed on that day.',
+      graphSource: 'Every cross-reference the editors printed.',
+    },
+    '/api/v1/semantic/series/timeline': timeline,
+    '/api/v1/semantic/series/timeline/counts': () => new Response(counts.slice(), { headers: { 'content-type': 'application/octet-stream' } }),
+    '/api/v1/semantic/series/timeline/day': (url: URL) => (url.searchParams.get('step') === 'next' ? next : day),
+    ...more,
+  });
+}
+
+function asked(server: ReturnType<typeof serve>, path: string): URL[] {
+  return server.mock.calls.map(([url]) => new URL(url, 'http://localhost')).filter((url) => url.pathname === path);
+}
+
+describe('Series Maps', () => {
+  it('is the page of the series’ three maps, Show picking the one shown into the address', async () => {
+    serve();
+    const { router } = renderAt('/analytics/semantic');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Series Maps' })).toBeTruthy();
+    const show = await screen.findByRole('group', { name: 'Show' });
+    expect(within(show).getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual(['Meaning', 'Timeline', 'Cross-References']);
+    expect((within(show).getByRole('radio', { name: 'Meaning' }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole('heading', { level: 2, name: 'A model’s reading of the series' })).toBeTruthy();
+    fireEvent.click(within(show).getByRole('radio', { name: 'Timeline' }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ show: 'chronology' }));
+    expect(await screen.findByRole('heading', { level: 2, name: 'A timeline of the entire series' })).toBeTruthy();
+    expect(await screen.findByText('Every document the editors dated to a day, 3 of the series’ 10, placed on that day.')).toBeTruthy();
+    fireEvent.click(within(show).getByRole('radio', { name: 'Cross-References' }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ show: 'crossReferences' }));
+    expect(await screen.findByRole('heading', { level: 2, name: 'The entire series’ cross-references' })).toBeTruthy();
+    expect(screen.getByText('Every cross-reference the editors printed.')).toBeTruthy();
+    expect(screen.getByText('This server does not draw the series’ cross-reference graph yet.')).toBeTruthy();
+    fireEvent.click(within(show).getByRole('radio', { name: 'Meaning' }));
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+  });
+
+  it('hides Meaning’s explanation to its warning, which brings it back, remembered under the app’s key', async () => {
+    serve();
+    render(<SeriesMapsHeader kind={undefined} />, { wrapper: ({ children }) => <QueryWrapper>{children}</QueryWrapper> });
+    expect(screen.getByText(/Experimental: a model’s reading, not an editorial fact/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide this explanation' }));
+    const restore = screen.getByRole('button', { name: 'Experimental. Show what this map measures' });
+    expect(restore.textContent).toContain('Experimental — a model’s reading of the language');
+    expect(document.activeElement).toBe(restore);
+    expect(localStorage.getItem(showsAboutKey)).toBe('false');
+    cleanup();
+    render(<SeriesMapsHeader kind={undefined} />, { wrapper: ({ children }) => <QueryWrapper>{children}</QueryWrapper> });
+    fireEvent.click(screen.getByRole('button', { name: 'Experimental. Show what this map measures' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'A model’s reading of the series' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide this explanation' }));
+    expect(localStorage.getItem(showsAboutKey)).toBe('true');
+  });
+
+  it('draws the Timeline a decade a button, with the line under it and its table, and no lasso', async () => {
+    serve();
+    renderAt('/analytics/semantic?show=chronology');
+    const decades = await screen.findByRole('list', { name: 'Timeline' });
+    const strips = within(decades).getAllByRole('button');
+    expect(strips.map((strip) => strip.getAttribute('aria-label'))).toEqual(timeline.rows.map((row) => row.accessibilityLabel));
+    await waitFor(() => expect(drawn.puts).toBeGreaterThanOrEqual(2));
+    // Each strip is the app's raster of its own decade's counts, in the drawn lens's colours, unscoped.
+    const days = decodeCounts(counts, timeline.rows.length);
+    strips.forEach((strip, index) => {
+      const want = new Uint8ClampedArray(stripWidth * stripHeight * 4);
+      drawStrip(want, timeline.rows[index]!, days[index]!, false, opaqueColours(palette));
+      expect(same(drawn.images.get(strip.querySelector('canvas')!), want), timeline.rows[index]!.name).toBe(true);
+    });
+    expect(screen.getByText('3 documents placed by the day they are dated.')).toBeTruthy();
+    const table = screen.getByRole('table', { name: 'The series’ chronology' });
+    expect(within(table).getAllByRole('row').map((row) => [...row.querySelectorAll('th, td')].map((cell) => cell.textContent))).toEqual([
+      ['Decade', 'Documents'],
+      ['1960s', '3'],
+      ['1970s', '0'],
+    ]);
+    expect(screen.queryByRole('button', { name: 'Lasso' })).toBeNull();
+    expect(screen.getByText('Between regions')).toBeTruthy();
+  });
+
+  it('shows the day a click finds, by its column and reach, with its card, its steps and Escape back to the strip', async () => {
+    const server = serve();
+    renderAt('/analytics/semantic?show=chronology');
+    const decades = await screen.findByRole('list', { name: 'Timeline' });
+    const strip = within(decades).getAllByRole('button')[0]!;
+    // Two of the strip's columns a pixel: the click's column is 386, January 21, 1961, and its reach 44 days.
+    vi.spyOn(strip, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1826.5, 48));
+    fireEvent.click(strip, { detail: 1, clientX: 193 });
+    const card = await screen.findByRole('region', { name: 'January 21, 1961' });
+    const click = asked(server, '/api/v1/semantic/series/timeline/day')[0];
+    expect([click?.searchParams.get('decade'), click?.searchParams.get('column'), click?.searchParams.get('reach')]).toEqual(['1960', '386', '44']);
+    expect(within(card).getByText('3 documents dated to this day')).toBeTruthy();
+    const items = within(card).getAllByRole('listitem');
+    expect(items.map((item) => item.firstChild?.textContent)).toEqual([
+      'Kennedy-Khrushchev Exchanges · 1961–63, VI · d1',
+      'Berlin Crisis, 1961–1962 · 1961–63, XIV · d2',
+    ]);
+    expect(within(items[0]!).getByRole('link', { name: 'Open: Kennedy-Khrushchev Exchanges · 1961–63, VI · d1' }).getAttribute('href')).toBe('/doc/frus1961-63v06/d1');
+    expect(within(items[1]!).getByText('Not on this server')).toBeTruthy();
+    expect(within(card).getByRole('link', { name: 'Open in Chronology' }).getAttribute('href')).toBe('/chronology?from=1961-01-14&to=1961-01-28');
+    expect(within(card).getByText('Chronology lists the documents in the volumes on this server, by day, around this one.')).toBeTruthy();
+    // The card's step, and the strip's arrow keys, ask for the next day with documents from the one shown.
+    fireEvent.click(within(card).getByRole('button', { name: 'Next day with documents' }));
+    expect(await screen.findByRole('region', { name: 'January 22, 1961' })).toBeTruthy();
+    expect(asked(server, '/api/v1/semantic/series/timeline/day').at(-1)?.searchParams.get('step')).toBe('next');
+    strip.focus();
+    fireEvent.keyDown(strip, { key: 'ArrowLeft' });
+    await waitFor(() => expect(asked(server, '/api/v1/semantic/series/timeline/day').at(-1)?.searchParams.get('step')).toBe('previous'));
+    expect(await screen.findByRole('region', { name: 'January 21, 1961' })).toBeTruthy();
+    fireEvent.keyDown(strip, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'January 21, 1961' })).toBeNull());
+    expect(document.activeElement).toBe(strip);
+  });
+
+  it('sends the presses made while a step is on its way together, each a day, as the app’s buttons step', async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const third: SeriesDayAnswer = { ...next, day: -3264, iso: '1961-01-24', name: 'January 24, 1961' };
+    const server = serve({
+      '/api/v1/semantic/series/timeline/day': async (url: URL) => {
+        if (url.searchParams.get('step') !== 'next') return day;
+        if (url.searchParams.has('steps')) return third;
+        await held;
+        return next;
+      },
+    });
+    renderAt('/analytics/semantic?show=chronology');
+    const decades = await screen.findByRole('list', { name: 'Timeline' });
+    fireEvent.click(within(decades).getAllByRole('button')[0]!);
+    const card = await screen.findByRole('region', { name: 'January 21, 1961' });
+    const forward = within(card).getByRole('button', { name: 'Next day with documents' });
+    fireEvent.click(forward);
+    fireEvent.click(forward);
+    fireEvent.click(forward);
+    release();
+    expect(await screen.findByRole('region', { name: 'January 24, 1961' })).toBeTruthy();
+    const steps = asked(server, '/api/v1/semantic/series/timeline/day').filter((url) => url.searchParams.has('step'));
+    expect(steps.map((url) => [url.searchParams.get('day'), url.searchParams.get('step'), url.searchParams.get('steps')])).toEqual([
+      ['1961-01-21', 'next', null],
+      ['1961-01-22', 'next', '2'],
+    ]);
+  });
+
+  it('shows a decade’s busiest day when the keyboard presses its strip', async () => {
+    const server = serve();
+    renderAt('/analytics/semantic?show=chronology');
+    const decades = await screen.findByRole('list', { name: 'Timeline' });
+    fireEvent.click(within(decades).getAllByRole('button')[0]!);
+    expect(await screen.findByRole('region', { name: 'January 21, 1961' })).toBeTruthy();
+    expect(asked(server, '/api/v1/semantic/series/timeline/day')[0]?.searchParams.get('day')).toBe('1961-01-21');
+    // The 1970s have no busiest day: Enter shows nothing.
+    fireEvent.click(within(decades).getAllByRole('button')[1]!);
+    expect(screen.getByRole('region', { name: 'January 21, 1961' })).toBeTruthy();
+  });
+
+  it('exports the Timeline’s table as the shown map’s CSV', async () => {
+    const server = serve({
+      '/api/v1/semantic/series/timeline/export': () =>
+        new Response('Decade,Documents\n', { headers: { 'content-type': 'text/csv', 'content-disposition': 'attachment; filename="FRUS-Analytics-The-series-chronology.csv"' } }),
+    });
+    renderAt('/analytics/semantic?show=chronology&lens=era');
+    await screen.findByRole('list', { name: 'Timeline' });
+    fireEvent.click(screen.getByRole('button', { name: 'Export map data' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Chart data (CSV)…' }));
+    await waitFor(() => expect(saved.files).toEqual([{ name: 'FRUS-Analytics-The-series-chronology.csv' }]));
+    const csv = asked(server, '/api/v1/semantic/series/timeline/export')[0];
+    expect(csv?.searchParams.get('timeZone')).toBeTruthy();
+  });
+
+  it('says why when the server refuses the series maps', async () => {
+    serve({
+      '/api/v1/semantic/series/timeline': new ProblemAnswer(503, 'SERIES_MAPS_UNAVAILABLE', 'This server does not carry the series maps. series-dates.bin is not among its data files.'),
+    });
+    renderAt('/analytics/semantic?show=chronology');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Series maps unavailable' })).toBeTruthy();
+    expect(screen.getByText('This server does not carry the series maps. series-dates.bin is not among its data files.')).toBeTruthy();
+  });
+
+  it('says why when the map’s reading, which names the Timeline’s colours, is refused', async () => {
+    const server = serve({
+      '/api/v1/semantic/map/reading': new ProblemAnswer(503, 'SEMANTIC_MAP_UNAVAILABLE', 'The bundled vectors are refused.'),
+    });
+    renderAt('/analytics/semantic?show=chronology');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Series maps unavailable' })).toBeTruthy();
+    expect(screen.getAllByText('The bundled vectors are refused.').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Loading the series maps…')).toBeNull();
+    expect(asked(server, '/api/v1/semantic/series/timeline')).toEqual([]);
+  });
+
+  it('asks again for counts that are not their answer’s, and draws them once they are', async () => {
+    let asks = 0;
+    const server = serve({
+      '/api/v1/semantic/series/timeline/counts': () => {
+        asks += 1;
+        // The first counts were counted before a change the answer was counted after.
+        const tag = asks === 1 ? '"counts-0"' : '"counts-1"';
+        return new Response(counts.slice(), { headers: { 'content-type': 'application/octet-stream', ETag: tag } });
+      },
+    });
+    renderAt('/analytics/semantic?show=chronology');
+    const frame = await waitFor(() => {
+      const found = document.querySelector('.series-timeline-frame[data-drawn]');
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect(frame.getAttribute('data-drawn')).toBe('"counts-1"');
+    expect(asked(server, '/api/v1/semantic/series/timeline/counts').length).toBe(2);
+    expect(asked(server, '/api/v1/semantic/series/timeline').length).toBe(2);
+  });
+});
+
+/** A query client for a header drawn alone. */
+function QueryWrapper({ children }: { children: ReactNode }) {
+  return <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>;
+}

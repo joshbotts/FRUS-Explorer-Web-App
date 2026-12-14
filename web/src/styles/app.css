@@ -2934,7 +2934,7 @@ dialog.cross-volume {
   padding: 0.25rem 0;
 }
 
-/* ─── Semantic Analytics (PLAN's S28b) ────────────────────────────────────── */
+/* ─── Series Maps' Meaning, the semantic map (PLAN's S28b) ───────────────── */
 /* The map beside its regions' table, the table under it where the page is narrow. */
 .semantic-layout {
   display: grid;
@@ -3337,6 +3337,224 @@ dialog.cross-volume {
 
 .semantic-regions .analytics-table {
   max-height: 75vh;
+}
+
+/* ─── Series Maps (PLAN's S34d) ───────────────────────────────────────────── */
+/* Show, the maps' picker, a group of radios as the analytics' segmented controls are; the shown map's header in the
+   app's bar, Meaning's warning in its orange; and the Timeline on the map's dark ground, a decade a row: its name in the
+   app's white beside the strip, its labels in the dimmer white over it, the busiest days' marks above it and the day
+   shown as a white line through it, as the app's rows lay them out (`SeriesChronologyRows`). */
+.series-maps-show {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+  margin: 0 0 0.75rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.series-maps-show legend {
+  float: left;
+  margin-right: 0.375rem;
+  padding: 0;
+  font-weight: 600;
+}
+
+.series-maps-show label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.series-maps-header {
+  display: block;
+  width: 100%;
+  margin: 0 0 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  text-align: left;
+}
+
+.series-maps-header-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.series-maps-header h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.series-maps-header p {
+  margin: 0.375rem 0 0;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.series-maps-header .series-maps-experimental,
+.series-maps-collapsed {
+  color: var(--warning);
+  font-size: 0.8125rem;
+}
+
+.series-maps-collapsed {
+  padding: 0.5rem 1rem;
+  font-weight: normal;
+  cursor: pointer;
+}
+
+.series-maps-pending {
+  color: var(--text-secondary);
+}
+
+.series-timeline-frame {
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  background: rgb(15, 18, 23);
+  max-height: 75vh;
+  overflow-y: auto;
+}
+
+.series-timeline-rows {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.series-timeline-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.series-timeline-decade {
+  flex: none;
+  width: 52px;
+  padding-bottom: 2px;
+  color: rgb(235, 235, 235);
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.series-timeline-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.series-timeline-labels {
+  margin: 0;
+  color: rgb(168, 168, 168);
+  font-size: 0.6875rem;
+  white-space: pre-wrap;
+}
+
+.series-timeline-strip {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 48px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.series-timeline-strip:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.series-timeline-strip canvas {
+  display: block;
+  width: 100%;
+  height: 48px;
+}
+
+/* A busiest day's mark: six points wide, its middle five above the strip. */
+.series-timeline-busiest {
+  position: absolute;
+  top: -8px;
+  width: 0;
+  height: 0;
+  margin-left: -3px;
+  border-top: 6px solid rgb(235, 235, 235);
+  border-right: 3px solid transparent;
+  border-left: 3px solid transparent;
+  pointer-events: none;
+}
+
+/* The day shown: a white line six points taller than the strip, with a dark shadow. */
+.series-timeline-selected {
+  position: absolute;
+  top: -3px;
+  width: 1.5px;
+  height: 54px;
+  margin-left: -0.75px;
+  background: #ffffff;
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+
+.series-timeline-caption {
+  margin: 0.25rem 0 0;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.series-timeline-caption.is-empty {
+  color: var(--warning);
+}
+
+.series-timeline-side {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+}
+
+.series-timeline-side .analytics-table {
+  max-height: 60vh;
+}
+
+.series-day-steps {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.series-day-documents {
+  max-height: 20rem;
+  margin: 0.5rem 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.series-day-documents li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0.25rem 0;
+}
+
+.series-day-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* ─── Archival Analytics and About the Series (PLAN's S24h) ────────────────── */

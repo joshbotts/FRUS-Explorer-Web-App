@@ -461,8 +461,9 @@ export function DataTable({
         <caption>{table.title}</caption>
         <thead>
           <tr>
-            {table.columns.map((column) => (
-              <th key={column} scope="col">
+            {/* Keyed by place too: a table may name two columns alike, as the series' chronology's "Its documents" (S34d). */}
+            {table.columns.map((column, index) => (
+              <th key={`${column}-${index}`} scope="col">
                 {column}
               </th>
             ))}

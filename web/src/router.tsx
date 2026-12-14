@@ -422,9 +422,9 @@ const aboutSeriesRoute = createRoute({
   component: AboutSeriesScreen,
 });
 
-// Semantic Analytics (S28b), which the app opens from its Analytics menu after Archival Analytics: the bundled map, and
-// since S28c its reading, the kit's `SemanticMapRequest` in the address: the lens, the scope, and the document or region
-// a link names.
+// Series Maps (S28b's Semantic Analytics, the page of the series' three maps since S34d), which the app opens from its
+// Analytics menu after Archival Analytics: the bundled map, and since S28c its reading, the kit's `SemanticMapRequest` in
+// the address: the lens, the scope, and the document or region a link names; since S34d the map shown, `show`.
 const semanticAnalyticsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/analytics/semantic',

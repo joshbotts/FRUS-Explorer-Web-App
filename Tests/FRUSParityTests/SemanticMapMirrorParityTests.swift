@@ -65,9 +65,10 @@ import Testing
                           opacity: 1.0)
              """#,
              Self.rules, #"return `rgb(${channel(colour[0])}, ${channel(colour[1])}, ${channel(colour[2])})`;"#),
-            // The key names every colour, or the regions' one, Between regions.
+            // The key names every colour, or the regions' one, Between regions; since S34d one key under each map, as the
+            // app's controls serve all three.
             (Self.view, #"let entries = Array(lens.legend.enumerated())"#,
-             Self.screen, #"const keyEntries = drawnLens ? (drawnLens.namesEveryColour ? drawnLens.legend : drawnLens.legend.slice(0, 1)) : [];"#),
+             Self.screen, #"const entries = lens.namesEveryColour ? lens.legend : lens.legend.slice(0, 1);"#),
         ])
     }
 
@@ -293,29 +294,23 @@ import Testing
         let appBlock = try NoteViewParityTests.block("app", of: copy)
         let server = try SearchSetParityTests.server(Self.server)
 
-        // The Mac's Analytics menu: the map's window after Archival Analytics, before the divider and Chronology. The app
-        // names it Series Maps since FRUS-Explorer#2152, with its three maps; the web's page keeps the one map and its
-        // name, Semantic Analytics, until S34d makes it Series Maps.
-        NoteViewParityTests.expect(menu, retired: [
-            .init(row: "S34d", change: "FRUS-Explorer#2152", line: #"String(localized: "menu.analytics.semantic", defaultValue: "Semantic Analytics")"#),
-        ], file: "FRUSExplorerApp.swift")
+        // The Mac's Analytics menu: the maps' window after Archival Analytics, before the divider and Chronology, named
+        // Series Maps since FRUS-Explorer#2152, with its three maps, as the web's page is since S34d.
+        #expect(NoteViewParityTests.writes(menu, "menu.analytics.seriesMaps", "Series Maps"), "the app's menu names Series Maps")
         let order = ["menu.analytics.archival", "menu.analytics.seriesMaps", "menu.analytics.chronology"].compactMap { menu.range(of: $0)?.lowerBound }
         #expect(order.count == 3 && order == order.sorted())
-        #expect(appBlock.contains("semanticAnalytics: 'Semantic Analytics',"))
+        #expect(appBlock.contains("seriesMaps: 'Series Maps',"))
         let shell = try SearchSetParityTests.web("shell/AppShell.tsx")
         #expect(shell.contains(NoteViewParityTests.flattened("""
             { kind: 'item', label: copy.app.archivalAnalytics, onSelect: () => openTool('/analytics/archives') },
-            // From S28b, Semantic Analytics after Archival Analytics, as the Mac's menu has it.
-            { kind: 'item', label: copy.app.semanticAnalytics, onSelect: () => openTool('/analytics/semantic') },
+            // From S28b, the map after Archival Analytics, as the Mac's menu has it; since S34d Series Maps.
+            { kind: 'item', label: copy.app.seriesMaps, onSelect: () => openTool('/analytics/semantic') },
             { kind: 'separator' },
             """)))
 
-        // The window's title, Series Maps since FRUS-Explorer#2152, which the web's page takes with S34d's Timeline; until
-        // then its heading is Semantic Analytics.
-        NoteViewParityTests.expect(view, retired: [
-            .init(row: "S34d", change: "FRUS-Explorer#2152", line: #"String(localized: "semanticAnalytics.title", defaultValue: "Semantic Analytics")"#),
-        ], file: "SemanticMapSpikeView.swift")
-        #expect(block.contains("title: 'Semantic Analytics',"))
+        // The window's title, Series Maps since FRUS-Explorer#2152, the web's page's heading since S34d.
+        #expect(NoteViewParityTests.writes(view, "seriesMaps.title", "Series Maps"), "the app's window is Series Maps")
+        #expect(block.contains("title: 'Series Maps',"))
         for (source, key, words, line) in [
             (view, "semanticMap.pending", "Loading the map…", "loading: 'Loading the map…',"),
             (view, "semanticMap.unavailable", "Map unavailable", "unavailableTitle: 'Map unavailable',"),

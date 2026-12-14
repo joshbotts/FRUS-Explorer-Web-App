@@ -142,8 +142,8 @@ export function AppShell() {
               { kind: 'item', label: copy.app.personAnalytics, onSelect: () => openTool('/analytics/people') },
               { kind: 'item', label: copy.app.crossReferenceAnalytics, onSelect: () => openTool('/analytics/cross-references') },
               { kind: 'item', label: copy.app.archivalAnalytics, onSelect: () => openTool('/analytics/archives') },
-              // From S28b, Semantic Analytics after Archival Analytics, as the Mac's menu has it.
-              { kind: 'item', label: copy.app.semanticAnalytics, onSelect: () => openTool('/analytics/semantic') },
+              // From S28b, the map after Archival Analytics, as the Mac's menu has it; since S34d Series Maps.
+              { kind: 'item', label: copy.app.seriesMaps, onSelect: () => openTool('/analytics/semantic') },
               { kind: 'separator' },
               { kind: 'item', label: copy.app.chronology, onSelect: () => openTool('/chronology') },
               // From S24i, the Word Cloud after Chronology, as the Mac's menu has it, on the whole corpus.

@@ -256,7 +256,16 @@ export interface SemanticSearch {
    * documents (`scopeRecord`): a tag, a collection, a working corpus or a saved search.
    */
   scopeRecord?: string;
+  /**
+   * Since S34d, the map Series Maps shows, by the app's raw value (`SeriesViewsModel.Kind`): the Timeline or the
+   * Cross-References; Meaning, the semantic map, with none.
+   */
+  show?: SeriesMapKind;
 }
+
+/** The maps Series Maps shows beside Meaning, by the app's raw values. */
+export const seriesMapKinds = ['chronology', 'crossReferences'] as const;
+export type SeriesMapKind = (typeof seriesMapKinds)[number];
 
 /** A set as an address names it: the kit's kind (`SemanticMapScopeRecord.Kind`) and the record's id. */
 const scopeRecordPattern = /^(tag|collection|workingCorpus|savedSearch):[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
@@ -286,6 +295,8 @@ export function validateSemanticSearch(raw: Record<string, unknown>): SemanticSe
     search.from = from;
     search.to = to;
   }
+  const show = text(raw.show);
+  if (show !== undefined && (seriesMapKinds as readonly string[]).includes(show)) search.show = show as SeriesMapKind;
   // A set is a scope of its own: the scope bar's and a presidency's fields beside it are dropped, its name kept.
   const record = text(raw.scopeRecord);
   if (record !== undefined && scopeRecordPattern.test(record)) {

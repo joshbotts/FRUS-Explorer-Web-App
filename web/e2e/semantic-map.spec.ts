@@ -1,6 +1,6 @@
 // S28b's done-when (docs/PLAN.md): Playwright opens the map, zooms and pans it by keyboard and reads the table, on
 // Chromium, with no axe violations and no console error. Against the image, whose bundled map the server reads, so
-// nothing indexed is needed. Semantic Analytics opens from the header's Analytics menu by keyboard, after Archival
+// nothing indexed is needed. Series Maps (since S34d) opens from the header's Analytics menu by keyboard, after Archival
 // Analytics; its map draws the 314,616 points (the frame says, as `data-view`, the view it last drew: the magnification and
 // the centre); + zooms by the Mac's step, Shift and the arrow keys move the view (since S28c, whose list box of the
 // regions is the canvas's one stop, its Up and Down moving from region to region) and − zooms out, each frame unlike the
@@ -72,16 +72,16 @@ test('opens the map from the Analytics menu, zooms and pans it by keyboard, fits
   test.setTimeout(150_000);
   await page.goto('search');
 
-  // The header's Analytics menu, by keyboard: Semantic Analytics is its fifth item, after Archival Analytics.
+  // The header's Analytics menu, by keyboard: Series Maps is its fifth item, after Archival Analytics.
   const menu = page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Analytics' });
   await tabTo(page, menu);
   await page.keyboard.press('Enter');
   for (let step = 0; step < 4; step += 1) await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('menuitem', { name: 'Semantic Analytics' })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: 'Series Maps' })).toBeFocused();
   const opened = Date.now();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/analytics\/semantic$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Semantic Analytics' })).toBeFocused();
+  await expect(page.getByRole('heading', { level: 1, name: 'Series Maps' })).toBeFocused();
 
   // The map, drawn: the whole of it, most of its frame the points' colours, with its regions' names over it.
   const map = page.locator('.semantic-map-frame');

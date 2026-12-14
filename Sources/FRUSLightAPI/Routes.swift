@@ -84,6 +84,8 @@ func buildRouter(state: ServerState, resources: ServerResources, reader: ReaderS
     // The semantic map's points and regions (PLAN's S28b), from the bundled map, read on first use, and its reading (S28c),
     // with the reader's own sets as its scopes (S34b).
     let mapReading = SemanticMapRoutes.add(to: router, map: map, provider: provider, resources: resources, users: users)
+    // Series Maps' Timeline (PLAN's S34d), from the bundled series maps, read beside the map, under its lens and scope.
+    SeriesMapsRoutes.add(to: router, reading: mapReading, users: users)
     // Browse's clusters (PLAN's S28d), over the map's reading, saved as a working corpus where the server keeps user data.
     ClustersRoutes.add(to: router, reading: mapReading, provider: provider, resources: resources, userData: userData)
     // The map's tools (PLAN's S28e): the lasso, the two-pole axis, Nearest in language and the export, the saves where
