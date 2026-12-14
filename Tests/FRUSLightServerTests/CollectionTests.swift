@@ -80,7 +80,7 @@ import Testing
             #expect(berlin.defaultBodyDepth == "full" && berlin.includeFootnotes && !berlin.includeSourceNote && berlin.includeNotes)
             #expect(berlin.tocStyle == "citation" && !berlin.applyHighlights && !berlin.includeWordCloud && !berlin.defaultIncludeHeadnote)
             #expect(berlin.createdAt == UserStoreDate.text(UserDataFixture.now) && berlin.lastModified == berlin.createdAt)
-            #expect(!berlin.summariesAvailable && berlin.bodyDepths == ["full", "index"])
+            #expect(!berlin.summariesAvailable && berlin.bodyDepths == ["full", "index", "selectedPassages"], "Selected passages since S33d")
             #expect(berlin.presets.map(\.id) == ["fullTextAsPrinted", "fullTextWithAnnotations", "citationsWithNotes", "citationsWithSourceNotes",
                                                  "fullTextWithEverything"], "Summaries only with summaries")
             #expect(berlin.opening == "volumeHeading" && !berlin.defaultIncludeRelatedDocuments && berlin.citationStyle == "historyAtState",
@@ -152,10 +152,13 @@ import Testing
             let blank = try await Self.detail(owner, .patch, "\(Self.base)/\(berlin.id)", #"{"introductionText": "  ", "introductionRuns": null}"#)
             #expect(blank.introductionText == nil && blank.introductionRuns == nil, "an introduction of spaces is none")
 
+            // Selected passages, the kit's fourth depth, taken at every scope since S33d (FRUS-Explorer#2069).
+            let passages = try await Self.detail(owner, .patch, "\(Self.base)/\(berlin.id)", #"{"defaultBodyDepth": "selectedPassages"}"#)
+            #expect(passages.defaultBodyDepth == "selectedPassages" && passages.bodyDepthsWithoutText == ["summaryOnly", "index"])
+            #expect(try fixture.rows.column("SELECT default_body_depth FROM collections WHERE name = 'Berlin 1961'") == ["selectedPassages"])
+
             // Refusals.
-            // Selected passages, the kit's fourth depth, is refused until S33d fills it (FRUS-Explorer#2069).
-            for (body, code) in [(#"{"defaultBodyDepth": "most"}"#, "INVALID_FIELD"), (#"{"defaultBodyDepth": "selectedPassages"}"#, "INVALID_FIELD"),
-                                 (#"{"tocStyle": "list"}"#, "INVALID_FIELD"),
+            for (body, code) in [(#"{"defaultBodyDepth": "most"}"#, "INVALID_FIELD"), (#"{"tocStyle": "list"}"#, "INVALID_FIELD"),
                                  (#"{"summaryPromptId": "\#(Self.stranger)"}"#, "INVALID_FIELD"), (#"{"colour": "red"}"#, "UNKNOWN_FIELD"),
                                  (#"{"introductionText": "Runs?"}"#, "INVALID_FIELD"),
                                  // A collection never sets the author's title as its opening, which the app's picker does not offer.
@@ -651,7 +654,7 @@ import Testing
             // A summary of one of its documents offers both.
             try fixture.rows.addSummary("5A000000-0000-4000-8000-000000000001", documentId: "d1", responseText: "A summary.")
             let summarized = try decode(CollectionDetail.self, try await owner.get(path))
-            #expect(summarized.summariesAvailable && summarized.bodyDepths == ["full", "summaryOnly", "index"])
+            #expect(summarized.summariesAvailable && summarized.bodyDepths == ["full", "summaryOnly", "index", "selectedPassages"])
             #expect(summarized.presets.map(\.id) == ["fullTextAsPrinted", "fullTextWithAnnotations", "summaries", "citationsWithNotes",
                                                      "citationsWithSourceNotes", "fullTextWithEverything"])
             let overview = try decode(CollectionTemplateChoice.self,
@@ -771,8 +774,9 @@ import Testing
             #expect(detail.entries[1].titleOverride == nil && detail.entries[1].includeHeadnote == nil && detail.entries[1].bodyDepthOverride == nil)
             let summaryOnly = try await owner.send(.patch, "\(path)/entries/\(document)", #"{"bodyDepthOverride": "abstract"}"#)
             #expect(summaryOnly.status == .badRequest && problemCode(summaryOnly) == "INVALID_FIELD")
-            let passages = try await owner.send(.patch, "\(path)/entries/\(document)", #"{"bodyDepthOverride": "selectedPassages"}"#)
-            #expect(passages.status == .badRequest && problemCode(passages) == "INVALID_FIELD", "Selected passages, S33d's")
+            detail = try await Self.detail(owner, .patch, "\(path)/entries/\(document)", #"{"bodyDepthOverride": "selectedPassages"}"#)
+            #expect(detail.entries[1].bodyDepthOverride == "selectedPassages", "Selected passages since S33d (FRUS-Explorer#2069)")
+            detail = try await Self.detail(owner, .patch, "\(path)/entries/\(document)", #"{"bodyDepthOverride": null}"#)
             let headnoteOnHeading = try await owner.send(.patch, "\(path)/entries/\(heading)", #"{"includeHeadnote": true}"#)
             #expect(headnoteOnHeading.status == .badRequest, "a section's headnote is its default for the documents in it")
             let defaultOnDocument = try await owner.send(.patch, "\(path)/entries/\(document)", #"{"headnoteDefault": true}"#)
@@ -789,6 +793,100 @@ import Testing
             #expect(detail.entries[1].dateLine == nil)
             let dateLineOnHeading = try await owner.send(.patch, "\(path)/entries/\(heading)", #"{"dateLine": "Moscow"}"#)
             #expect(dateLineOnHeading.status == .badRequest)
+        }
+    }
+
+    /// Selected passages (L46, #2090): a document at the depth, its own or its section's, offers its highlights, each of
+    /// them while none is chosen. Its row's chip says what it offers until its document is read (`…/passages`), then what
+    /// it prints, a passage whose words its text no longer holds left out; its settings mark that passage Left out and say
+    /// what the document prints. Its choice is written as the app's: deselecting one stores the rest, deselecting the last
+    /// stores the none-chosen mark, which prints the heading only and leaves Highlights in body as it was, and selecting
+    /// each again is the empty set; at another depth, deselecting the last turns highlights off, as before.
+    @Test func selectedPassagesAreChosenMarkedAndReadAsTheAppsAre() async throws {
+        let fixture = try await UserDataFixture(volumes: [Self.volume])
+        defer { withExtendedLifetime(fixture) {} }
+        let (_, flat) = try await HighlightTests.page(fixture)
+        let phrase = "Allow me to congratulate you on the occasion of your election"
+        let (start, end) = try HighlightTests.offsets(of: phrase, in: flat)
+        // A highlight made against another text, whose words this one does not hold.
+        let stale = "B0000000-0000-4000-8000-0000000000AA"
+        try fixture.rows.addHighlight(stale, start: start, end: end, colorTag: "pink",
+                                      selectedText: "Words this document has never held, in any of its versions.",
+                                      renderingVersion: "0000000000000000", createdAt: "2026-10-01T00:00:00.000Z")
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let version = try await HighlightTests.pageVersion(owner)
+            let found = try decode(Highlight.self, try await owner.send(.post, HighlightTests.d1, HighlightTests.body(start, end, "green", version))).id
+            let made = try await Self.made(owner, "Passages")
+            let path = "\(Self.base)/\(made.id)"
+            #expect(try decode(CollectionPassages.self, try await owner.get("\(path)/passages")).entries.isEmpty, "nothing to read")
+            var detail = try await Self.edit(owner, "\(path)/blocks", #"{"kind": "heading"}"#).collection
+            detail = try await Self.edit(owner, "\(path)/documents", try Self.documents(["d1", "d2"])).collection
+            let (heading, letter, other) = (detail.entries[0].id, detail.entries[1].id, detail.entries[2].id)
+            #expect(detail.entries.allSatisfy { $0.passages == nil }, "none at Full")
+
+            // The section's depth, which its documents follow: what each offers, then what each prints, once read.
+            detail = try await Self.detail(owner, .patch, "\(path)/entries/\(heading)", #"{"bodyDepthOverride": "selectedPassages"}"#)
+            #expect(detail.entries.map(\.passages?.chip) == [nil, "2 passages", "No passages"])
+            #expect(detail.entries[1].passages?.sentence == "2 passages print, under the document’s heading and dateline.")
+            let leftOut = "1 passage is left out: its words are not found in the document’s text as it now reads."
+            let none = "No passage of this document is chosen, so it prints its heading only."
+            var read = try decode(CollectionPassages.self, try await owner.get("\(path)/passages"))
+            #expect(read.entries.map(\.entryId) == [letter, other])
+            #expect(read.entries.map { [$0.passages.chip, $0.passages.sentence] } == [["1 passage left out", leftOut], ["No passages", none]])
+
+            // Its settings: each highlight chosen, the one left out marked, and what the document prints.
+            var inspector = try decode(EntryInspector.self, try await owner.get("\(path)/entries/\(letter)/inspector"))
+            #expect(inspector.highlights.map(\.id) == [stale, found] && inspector.highlights.map(\.included) == [true, true])
+            #expect(inspector.highlights.map(\.leftOut) == [true, false])
+            #expect(inspector.passages == .init(fromFile: [], fromFilePrints: false, sentence: leftOut, notFound: true))
+
+            // Deselecting one stores the rest, and the passage left out is no longer offered.
+            detail = try await Self.detail(owner, .patch, "\(path)/entries/\(letter)", #"{"highlight": {"id": "\#(stale)", "included": false}}"#)
+            #expect(detail.entries[1].selectedHighlightIds == [found] && detail.entries[1].passages?.chip == "1 passage")
+            read = try decode(CollectionPassages.self, try await owner.get("\(path)/passages"))
+            #expect([read.entries[0].passages.chip, read.entries[0].passages.sentence]
+                == ["1 passage", "1 passage prints, under the document’s heading and dateline."])
+            inspector = try decode(EntryInspector.self, try await owner.get("\(path)/entries/\(letter)/inspector"))
+            #expect(inspector.highlights.map(\.included) == [false, true] && inspector.highlights.map(\.leftOut) == [false, false])
+            #expect(inspector.passages?.notFound == false)
+            // Deselecting the last stores the none-chosen mark, which prints the heading only, Highlights in body as it was.
+            detail = try await Self.detail(owner, .patch, "\(path)/entries/\(letter)", #"{"highlight": {"id": "\#(found)", "included": false}}"#)
+            #expect(detail.entries[1].selectedHighlightIds == [CollectionSelectedPassages.noneChosen.uuidString])
+            #expect(detail.entries[1].applyHighlightsOverride == nil && detail.entries[1].passages.map { [$0.chip, $0.sentence] } == ["No passages", none])
+            inspector = try decode(EntryInspector.self, try await owner.get("\(path)/entries/\(letter)/inspector"))
+            #expect(inspector.highlights.map(\.included) == [false, false] && inspector.passages?.sentence == none)
+            let page = String(buffer: try await owner.get("\(path)/preview").body)
+            #expect(page.contains("Message From Chairman") && !page.contains("Allow me to congratulate you"), "the heading only")
+            // Selecting one after none stores it alone, and selecting each, the empty set again.
+            detail = try await Self.detail(owner, .patch, "\(path)/entries/\(letter)", #"{"highlight": {"id": "\#(found)", "included": true}}"#)
+            #expect(detail.entries[1].selectedHighlightIds == [found])
+            detail = try await Self.detail(owner, .patch, "\(path)/entries/\(letter)", #"{"highlight": {"id": "\#(stale)", "included": true}}"#)
+            #expect(detail.entries[1].selectedHighlightIds.isEmpty && detail.entries[1].passages?.chip == "2 passages")
+
+            // At Full, its own depth, the 1.0 rule: deselecting the last turns highlights off.
+            detail = try await Self.detail(owner, .patch, "\(path)/entries/\(letter)", #"{"bodyDepthOverride": "full"}"#)
+            #expect(detail.entries[1].passages == nil && detail.entries[2].passages != nil)
+            for id in [stale, found] {
+                detail = try await Self.detail(owner, .patch, "\(path)/entries/\(letter)", #"{"highlight": {"id": "\#(id)", "included": false}}"#)
+            }
+            #expect(detail.entries[1].selectedHighlightIds.isEmpty && detail.entries[1].applyHighlightsOverride == false)
+            inspector = try decode(EntryInspector.self, try await owner.get("\(path)/entries/\(letter)/inspector"))
+            #expect(inspector.passages == nil && inspector.highlights.allSatisfy { !$0.leftOut })
+            #expect(try decode(CollectionPassages.self, try await owner.get("\(path)/passages")).entries.map(\.entryId) == [other])
+            inspector = try decode(EntryInspector.self, try await owner.get("\(path)/entries/\(other)/inspector"))
+            #expect(inspector.passages?.sentence == none)
+
+            // Linked to a saved search, its documents print nothing, so none is at the depth: none is offered or read,
+            // and the inspector, which the app does not open on them, gives no passages.
+            let search = try await SearchSetTests.saved(owner, "Treaties", "keywords=treaties")
+            detail = try await Self.detail(owner, .patch, path, try Self.json(["savedSearchId": search.id]))
+            #expect(detail.entries.allSatisfy { $0.passages == nil })
+            #expect(try decode(CollectionPassages.self, try await owner.get("\(path)/passages")).entries.isEmpty)
+            inspector = try decode(EntryInspector.self, try await owner.get("\(path)/entries/\(other)/inspector"))
+            #expect(inspector.passages == nil)
+            let missing = try await owner.get("\(Self.base)/\(Self.stranger)/passages")
+            #expect(missing.status == .notFound && problemCode(missing) == "COLLECTION_NOT_FOUND")
         }
     }
 
@@ -1051,7 +1149,7 @@ import Testing
             try fixture.rows.addSummary("D2AF0000-0000-4000-8000-0000000000A1", documentId: "d1", responseText: "A summary.",
                                         isHeadnoteDraft: false)
             let summarized = try await Self.detail(owner, .patch, path, #"{"defaultBodyDepth": "summaryOnly"}"#)
-            #expect(summarized.defaultBodyDepth == "summaryOnly" && summarized.bodyDepths == ["full", "summaryOnly", "index"])
+            #expect(summarized.defaultBodyDepth == "summaryOnly" && summarized.bodyDepths == ["full", "summaryOnly", "index", "selectedPassages"])
             let overridden = try await Self.detail(owner, .patch, "\(path)/entries/\(d1)", #"{"bodyDepthOverride": "summaryOnly"}"#)
             #expect(overridden.entries.first { $0.id == d1 }?.bodyDepthOverride == "summaryOnly")
             try fixture.rows.run("DELETE FROM summaries")

@@ -1531,6 +1531,49 @@ sys.exit(0 if counted and not wrong else 1)
 ' "$work/collection.html") || fail "the PDF does not print each note as the page shows it: $printed"
 kept=$(curl -s --max-time 5 "${as_app[@]}" "$base/api/v1/me/history") || fail "the history did not answer"
 case "$kept" in *'"format":"pdf"'*'"formatName":"PDF"'*|*'"formatName":"PDF"'*'"format":"pdf"'*) ;; *) fail "the history does not keep the PDF: $kept" ;; esac
+# Selected passages (PLAN's S33d, L46): the collection at the kit's fourth depth, with a highlight of the reader's over
+# d1's text, in the version of the page read above, which prints under the document's heading and dateline with the
+# sign where the rest of its text is left out, before it and after it; d2, with none, given by its citation alone; and
+# the Note on the Text, which says so. In the page and in its PDF, each compared by its letters and digits, since a
+# line the PDF breaks may hyphenate a word.
+made=$(curl -s --max-time 30 -X POST "${as_app[@]}" -H "X-CSRF-Token: $token" -H 'Content-Type: application/json' \
+  --data "{\"startOffset\":400,\"endOffset\":520,\"colorTag\":\"green\",\"renderingVersion\":\"$version\"}" "$highlights") \
+  || fail "the passage's highlight was not made"
+passage_highlight=$(printf '%s' "$made" | python3 -c 'import json, sys; print(json.load(sys.stdin).get("id", ""))' 2>/dev/null || true)
+passage=$(printf '%s' "$made" | python3 -c 'import json, sys; print(json.load(sys.stdin).get("selectedText", ""))' 2>/dev/null || true)
+{ [ -n "$passage_highlight" ] && [ "${#passage}" -ge 40 ]; } || fail "making the passage's highlight answered $made"
+depth=$(curl -s --max-time 30 -X PATCH "${as_app[@]}" -H "X-CSRF-Token: $token" -H 'Content-Type: application/json' \
+  --data '{"defaultBodyDepth":"selectedPassages"}' -o /dev/null -w '%{http_code}' "$base/api/v1/me/collections/$collection" || true)
+[ "$depth" = 200 ] || fail "setting the collection's depth to Selected passages answered $depth"
+answer=$(export_as html "$work/passages.html")
+[ "$answer" = "200 text/html; charset=utf-8" ] || fail "the collection of passages' HTML answered $answer"
+answer=$(export_as pdf "$work/passages.pdf")
+[ "$answer" = "200 application/pdf" ] || fail "the collection of passages' PDF answered $answer: $(head -c 300 "$work/passages.pdf")"
+python3 scripts/pdf-text "$work/passages.pdf" > "$work/passages.txt" || fail "the collection of passages' PDF cannot be read"
+passages_printed=$(python3 - "$work/passages.html" "$work/passages.txt" "$passage" <<'PY'
+import html, re, sys
+page = open(sys.argv[1], encoding='utf-8').read()
+shown = html.unescape(re.sub(r'<[^>]+>', ' ', re.sub(r'<(aside|style|script)\b.*?</\1>', '', page, flags=re.S)))
+pdf = open(sys.argv[2], encoding='utf-8').read()
+def letters(text):
+    return re.sub(r'[^0-9A-Za-z]', '', text)
+wrong = []
+for name, text in (('page', shown), ('PDF', pdf)):
+    held = letters(text)
+    for part in (sys.argv[3], 'Document 1 is given in selected passages', 'Document 2 has no passage to print'):
+        if letters(part) not in held:
+            wrong.append(f'{name} lacks {part!r}')
+    # The sign before the passage and after it, and the Note's words for it.
+    if held.count(letters('Left out of this collection.')) < 3:
+        wrong.append(f'{name} prints the sign {held.count(letters("Left out of this collection."))} times with the Note')
+print('; '.join(wrong) if wrong else f'the passage of {len(sys.argv[3])} characters, the sign before and after it, and the Note')
+sys.exit(1 if wrong else 0)
+PY
+) || fail "the collection of passages does not print as the kit renders it: $passages_printed"
+code=$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' -X DELETE "${as_app[@]}" -H "X-CSRF-Token: $token" \
+  "$base/api/v1/me/highlights/$passage_highlight" || true)
+[ "$code" = 204 ] || fail "deleting the passage's highlight answered $code"
+echo "   at Selected passages, the page and its PDF print $passages_printed"
 code=$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' -X DELETE "${as_app[@]}" -H "X-CSRF-Token: $token" \
   "$base/api/v1/me/collections/$collection" || true)
 [ "$code" = 204 ] || fail "deleting the collection answered $code"

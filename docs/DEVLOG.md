@@ -116,6 +116,8 @@ Phase 5's row S34e, the Analysis track's fifth: Series Maps' third map, the Cros
 - **The image and the smoke test:** on the two images built at the review's fixes, `f1fb184`, `scripts/compose-smoke --e2e` with `FRUS_IMAGE=frus-light:s34e`, `FRUS_PARITY_IMAGE=frus-light:s34e-parity` and `FRUS_HOST_PORT=18348` passed every step: the browser suite 133 passed and 15 skipped at the root and again under the path, `series-maps.spec.ts`'s four among them. A first run failed one test under the path, S34a's "combines two corpora…" in `corpus-derivation.spec.ts`, which passed at the root in that run and in both passes of the second; it is a follow-up below. Both images were removed after.
 - **S37a's stale-expectation scan,** over the web's changes since `e3edfb8`, found no sentence the web stopped writing that a spec or a script still expects.
 
+**The merge of `main`** (rule 8): S33d's #217 merged after this pull request opened, as `45f0182`, and GitHub reported a conflict in `NoteViewParityTests.laterRows`, from which each row had taken itself. So `main` was merged once, at `45f0182`, with both removals kept and S34e named beside S33d in the set's comment. The log, the plan, `copy.ts` and `app.css` merged cleanly, each row's lines in their own places. On the merged tree, the held-pairs checker found every quote. FRUSParityTests, 487 tests, and FRUSLightServerTests, 545, passed on both stores, with this package's targets built clean. `scripts/npm run typecheck` and `lint` are clean, and `test` passes 985 tests in 101 files.
+
 **The cold review** by a fresh agent, given the row and its diff and none of this session's reasoning, read only, found nothing blocking, one finding to fix and six small ones. Six were taken:
 - **a set's frame, once paid, stayed the graph's focus,** so the graph shown again after another map, under a scope that had left the set, opened on the set's frame. The frame paid is now let go by a move or another scope, as the app's `dropScopeFrame` leaves the camera, and kept otherwise, so that the graph shown again opens where the reader left it. A vitest holds both, and fails without the fix;
 - **the figure was asked under the address's scope** while the graph drawn could still be the last scope's: it is asked under the scope drawn;
@@ -128,7 +130,7 @@ The seventh, that under a saved search each view's labels and each click run the
 
 **For S34f, the Word Cloud's names lenses, can take as given:**
 - **Series Maps is whole:** its three maps, their headers and the Show choice. S34e touched nothing of the Word Cloud's, the tagger's (`FRUSLanguage`), `resources/language` or the family's identity, so S34f's family move starts from S34d's.
-- **The suites' counts at S34e's end,** 6,502 Swift tests in 21 targets (FRUSLightServerTests 544, FRUSParityTests 487), 980 browser tests in 101 files, and the browser suite's 133 passed and 15 skipped, are the baseline S34f's family move adds to, with S33d's beside them.
+- **The suites' counts at S34e's end,** after the merge of `main`, are the baseline S34f's family move adds to: 6,503 Swift tests in 21 targets (FRUSLightServerTests 545, FRUSParityTests 487) and 985 browser tests in 101 files. The browser suite had 133 passed and 15 skipped before the merge, and S33d's one test makes 134.
 - **`copy.ts`'s and `app.css`'s analytics sections** each end with the Series Maps' blocks; a lens's words go in the Word Cloud's block, beside its kin.
 
 **Follow-ups, not this row's:**
@@ -143,7 +145,102 @@ The seventh, that under a saved search each view's labels and each click run the
 
 ## Session 33d: Selected passages
 
-Not started: `PLAN.md`'s row S33d. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+14 December 2026 · branch `claude/vigorous-chatterjee-46755c` · [#217](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/217) · upstream `a07411b7`, S37a's, unchanged
+
+Phase 5's row S33d, the Collections track's fourth. It started after S33c's merge, beside S34e. Selected passages, the kit's fourth depth, is now offered at every scope, as the app offers it in 1.1 (#2069, L46):
+- a document at that depth prints the passages chosen from its highlights under its heading and dateline, with *Left out of this collection.* where its text is left out, in every export and the preview, as the kit renders it;
+- the document's settings choose the passages, none chosen meaning all, and mark *Left out* each passage its export leaves out (#2192's #2090 half, L113);
+- its row says what it prints;
+- the editors' marks of omission are kept where the kit keeps them (#2102, L70);
+- Highlights in body is offered wherever the depth prints text;
+- a collection file made from the reader's highlights carries a document's passages as their text, and an import keeps them.
+
+The row has no upstream pull request, no pin move and no migration. The passages are the entry's `selected_highlight_ids`, and a file's passages are kept in the entry's `text`, as the kit keeps them, so the store gains nothing and `UserCollections.swift` is unchanged. The row changes nothing in `Package.swift`, the lockfile, the image or `compose.yaml`. The worktree was cut from `main` at `e3edfb8`, #216's merge.
+
+**The depth** (`Collections.swift`, `CollectionExports.swift`):
+- The server offers the kit's depths, `CollectionBodyDepth.available(summariesAvailable:)`: Full, Index and Selected passages, with Summary only where the user's summaries allow it. The collection's, a section's and a document's pickers each offer it, named as the kit names it, *Selected passages*. Its row chip is *Passages*.
+- The hold that read Selected passages as Full in every export is gone. The kit's assembly cuts each document at the depth to its passages (`CollectionSelectedPassages.resolve` and `cut`), with the editors' marks of omission its volume prints, chosen by the manifest's year of publication (L70). The Note on the Text says which documents are given in passages, which have none to print, and how many passages are not found.
+- Highlights in body is dimmed only at Summary only and Index (`bodyDepthsWithoutText`, unchanged). At Selected passages it says whether the passages print in their colours (the owner's answer 6).
+- The export sheet's sentence leads with the app's *Exports the passages chosen from each document*.
+
+**A document's settings** (`EntryInspector.tsx`, `CollectionEditing.swift`, `CollectionEntries.swift`), as the app's `CollectionEntryInspector` has them since #2069:
+- **The ticks.** At the depth, its own or the one it follows, each highlight's tick follows the app's rule (`highlightIncluded`). With none chosen, every highlight is chosen, unless a collection file's passages print, when none is.
+- **The write** (`setHighlightIncluded`). Unselecting the last stores the kit's none-chosen mark, and the document prints its heading only. Every highlight selected stays an explicit choice while the entry keeps a file's passages.
+- **The passages' lines.** The highlights' caption is the app's passages caption. Under it come a collection file's passages, with their colours and the app's line of whether they print or are kept, and then the sentence of what the document prints (`CollectionSelectedPassages.sentence`), in the warning colour where a passage is not found.
+- **Left out** (#2090, L113) marks each passage the export leaves out: a highlight chosen whose words the text no longer holds, and a file's passage while the file's passages print. The mark is also the tick's description, so a screen reader reads it with the tick.
+
+**The row's chip** (`EntryRows.tsx`, `collectionRules.ts`), as the app's `EntryPassagesChip` has it:
+- At Selected passages, a document's row says what it prints: *3 passages*, *No passages*, *No passage found* or *1 passage left out*. A screen reader reads the sentence instead.
+- The detail gives what each row offers, as if each of its passages printed, which is what the app shows before its read.
+- `GET …/collections/:collectionId/passages` reads what each prints (`CollectionPassagesRead`, the app's `resolution(of:appState:in:)`). A document whose every passage was made against the indexed text prints them all without a parse. Otherwise they are placed in the document's parse, and a file's are held to the indexed text.
+- The browser asks again when a row's choice, depth or offer changes. Each chip keeps its last read while it asks, as the app's keeps its own, so a change to one row leaves the others' chips as they are. A chip drawn afresh, as its row comes to the depth, starts from the offer.
+
+**Collection files** (`CollectionFiles.swift`):
+- A document at the depth carries its passages as their text, with their offsets, version and colour (`passagesForFile`): the highlights chosen for it, else the passages an earlier file brought, else all of its highlights.
+- An import keeps a document's passages in its `text` and chooses none of the reader's highlights, so the file's passages print until the reader chooses one of their own (the owner's answer 8).
+- The share sheet's words did not change at the pin.
+
+**The held lines.** The two lines S32a retired to S33d are gone from the app, which rewrote them in #2069. `expect(_:gone:)` holds them gone from the app and from the server, and `NoteViewParityTests.laterRows` now begins at S33e.
+- **Held,** each beside the server's or the browser's mirror:
+  - the inspector's test of the depth, its condition for a file's passages to print, its tick rule, its write and its two *Left out* conditions;
+  - the read, line by line against `CollectionContent.swift`'s;
+  - the chip's rows, its offer and its three cases, and its twelve strings, written by the app and the server alike;
+  - `passagesForFile` and the `makeFile` call that passes it;
+  - the browser's chip and its markup.
+- **The words:** *Passages*, *Selected passages*, the passages caption, the file's three lines, *Left out* and the export lead, each where the app writes it and in `copy.ts`.
+
+**FRUS-Explorer#2217 is met**, as the brief expected, and followed as the pin has it. After a reader chooses a highlight of their own over a file's passages, unchecking it stores the none-chosen mark, so the document prints its heading only. The kept passages' line still says they print again with none of the reader's selected. `CollectionFileTests` holds that behaviour, so phase 6's pin move will meet the fix, whichever of the issue's two the owner chooses.
+
+**Decided here, each the web's own:**
+- **One read for the collection.** The app reads each row's passages in its own task. The web reads all of a collection's rows at the depth in one request, keyed by each row's choice, depth and offer, so a change to one of those asks again and other edits don't. Each such change reads every row at the depth again, which costs a parse only for a document whose passages were not all made against the indexed text.
+- **The read is not in the detail.** It parses each document at the depth, and the detail, worked out again for every answer, shouldn't wait on that. The detail's offer is what the app shows before its read.
+- **A smart collection's documents are not at the depth.** They print nothing, their search's results taking their place, and the app lists them apart, with no inspector. So they have no chip and no read, the inspector the API still gives for them shows no passages, and a highlight's tick on one follows the rule of every other depth.
+- **The mark's markup.** It is the word *Left out* after a warning sign hidden from assistive technology, on a line of its own under the passage, in the warning colour, and the tick's description.
+
+**For S33e, as given:**
+- The export is `POST …/collections/:collectionId/export` (`CollectionExports.swift`), with `format`, `timeZone` and `includeNotes`. The PDF is the HTML page printed by Gotenberg (`PDF.swift`). The sheet is `web/src/collections/CollectionExportSheet.tsx`.
+- S32b's columns are the collection's `documentBreak` and `pageNumbersInWord`. The JSON export, the Mac import, Duplicate and a collection file carry them, and no route sets them yet.
+- A collection of passages prints through the same route. `scripts/compose-smoke`'s PDF step now exports one, d1 with a highlight at its offsets 400 to 520, and holds its page and its PDF to the passage, the sign before and after it, and the Note's sentences. A change to the PDF's paper or margins must keep that step passing.
+
+**Tests:**
+- **`CollectionTests`:** the depths offered include Selected passages, and the collection's and an entry's Selected passages are taken where they were refused. `selectedPassagesAreChosenMarkedAndReadAsTheAppsAre`, new, holds a stale highlight left out and marked, the chips offered and read, the ticks and the write at the depth, the heading alone with none chosen, Highlights in body turned off at Full when the last is unselected, a smart collection's documents at none of it, and a stranger's collection refused.
+- **`CollectionFileTests`:** `aFileCarriesADocumentsPassagesAndAnImportPrintsThem` replaces `whatALaterRowPrintsIsStoredAndPrintedAsBefore`. It holds the file's passages, the import's, the preview's passage and sign, d2's heading alone, the Note, a highlight of the reader's chosen over the file's, and #2217.
+- **`CollectionExportParityTests`:** two collections of passages, one made here and its file as received with a passage its document never held, each byte for byte as the kit exports it in HTML, Word, BibTeX and RIS and previews it, capped and whole.
+- **`CollectionFileParityTests`:** a section at the depth with a highlight, whose file is the kit's byte for byte, with the reference given the app's `passagesForFile`.
+- **`CollectionParityTests`** and **`NoteViewParityTests`:** the held lines and words above.
+- **The browser app's unit tests:** the inspector at the depth, the chip offered and read, each chip keeping its read while another row's change is read, the depth offered with Highlights in body not dimmed, and the read's key.
+- **Playwright:** `collections.spec.ts`'s new test, by pointer, makes two highlights where d1's page reads them, sets d1 at Selected passages, unselects one, and reads the row's chip, the preview, the HTML export and the file, with axe at each stage.
+- **`scripts/compose-smoke`:** the collection of passages' HTML and PDF, above.
+
+**The runs,** on the owner's Mac under the heavy lock, beside S34e's session:
+- **Swift:** `scripts/swift --postgres test`, CI's swift job with its PostgreSQL.
+  - Two runs of the Collections suites alone came first. The first stopped at the compile: a test built the chip's value with a memberwise initializer, which the type does not have. The second failed four expectations:
+    - two held lines, which now end in a comma because the passages and a headnote's authorship follow them;
+    - a file's passage placed in d3's heading, which the excerpt check leaves out, so the test's passage now lies in d3's text;
+    - the Note's *its* for one document, where the test expected *their*.
+  - The whole suite then passed on its first run: 6,494 tests in 21 targets, one of them new in `FRUSLightServerTests`. It had the three named skips: #2198's two, and `FTS5StoreTests`' `backupExclusion()`. By target:
+    - FRUSCoreKitTests 3,802 in 468 suites;
+    - FRUSLightServerTests 544 in 81, FRUSParityTests 479 in 99 and FRUSLightCoreTests 342 in 51;
+    - SourceNoteKitTests 364, FTS5StoreTests 219, CentralFilesIndexGeneratorTests 182 and CollectionAuthorityGeneratorTests 88;
+    - CloudVectorsGeneratorTests and ManifestGeneratorTests 68 each, SemanticVectorsKitTests 58, WordCloudKitTests 55 and FRUSLanguageTests 54;
+    - FRUSRichTextTests and VolumeSourcesIndexGeneratorTests 42 each, SourceProvenanceIndexGeneratorTests 31 and SourceExplorerExportGeneratorTests 25;
+    - LotClaimantsIndexGeneratorTests 11, CrossRefKitTests 10, GeneratorKitTests 7 and FTS5CheckTests 3.
+  - Three changes came after that run: the #2217 step, the two retired lines held gone, and the review's fixes. On the final code the seven Collections suites passed again: `CollectionTests`, `CollectionFileTests`, `UserCollectionTests`, `CollectionParityTests`, `CollectionExportParityTests`, `CollectionFileParityTests` and `NoteViewParityTests`.
+- **The browser app:** `scripts/npm run typecheck`, `run lint`, `test` and `run build` are clean on the final code, with 963 tests in 99 files.
+- **The images and the smoke test:** `frus-light:s33d`, built with the release's build arguments, with `frus-light:s33d-parity` beside it, and `scripts/compose-smoke --e2e` on them at port 18336.
+  - The first run was on the code before the review's fixes. It passed every step through its second browser suite. Then it stopped at line 1688 with `-report: command not found`, because the script was edited while it ran. Bash reads a script as it goes, and a rename made during the run moved its reading 27 bytes off.
+  - The second run, with both images built from the final code, passed every step in 14 minutes. The browser suite passed 132 tests at the root and 132 under the path, with 15 skipped in each as gated, and no retry. This row's test and its axe checks were among them.
+  - The images were removed once the runs were done.
+- **Disk:** 87 GiB free before the images.
+
+**A cold review** by a fresh subagent, given the diff and the app's sources rather than this session's conclusions, found no fault in the mirrors, the routes, the JSON or who may read what. It found three smaller faults, each fixed:
+- the smoke test's PDF summary printed the passages' line where its count of notes belongs;
+- every row's chip went back to its offer while one row's change was read;
+- a smart collection's documents were at the depth in the inspector and the highlight write, but not in the rows.
+
+It also noted that the read's shortcut trusts the index's body text, as the app's does.
+
+**Next:** S33e, the page and the PDF, which follows this row in the Collections track.
 
 ## Session 34d: Series Maps, the Timeline
 

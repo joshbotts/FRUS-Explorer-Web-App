@@ -29,6 +29,18 @@ public struct CollectionEdit: Codable, Equatable, Sendable, ResponseEncodable {
     public var entryIds: [String]
 }
 
+/// What each document entry at Selected passages prints (L46), read as the app's rows read it (`EntryPassagesChip`),
+/// for the editor's rows' chips, in the collection's order.
+public struct CollectionPassages: Codable, Equatable, Sendable, ResponseEncodable {
+    public var entries: [Entry]
+
+    public struct Entry: Codable, Equatable, Sendable {
+        public var entryId: String
+        /// The chip's words and what it says in full.
+        public var passages: CollectionDetail.PassagesChip
+    }
+}
+
 /// What the entry inspector shows of a document entry, or of a heading's section defaults.
 public struct EntryInspector: Codable, Equatable, Sendable, ResponseEncodable {
     public var entryId: String
@@ -74,6 +86,31 @@ public struct EntryInspector: Codable, Equatable, Sendable, ResponseEncodable {
     /// over the card's text, L83), a `SummaryAuthorship` raw value: `aiEdited` over Apple Intelligence's
     /// text or an edit of it, where Write Your Own is offered and the editor says so; else `userWritten`.
     public var headnoteEditAuthorship: String?
+    /// For a document at Selected passages, its own depth or the one it follows (L46; `isAtPassagesDepth`): what it
+    /// prints of its passages; absent at another depth.
+    public var passages: Passages?
+
+    /// What a document at Selected passages prints (L46), as its settings say it under its highlights.
+    public struct Passages: Codable, Equatable, Sendable {
+        /// The passages a collection file brought, which the entry keeps (the owner's answer 8), in the file's order.
+        public var fromFile: [FilePassage]
+        /// Whether the file's passages print (`importedPassagesPrint`): no highlight of the document is chosen.
+        public var fromFilePrints: Bool
+        /// What the export prints of the document and why (`CollectionSelectedPassages.sentence(_:)`).
+        public var sentence: String
+        /// Whether a passage is left out because its words are not found, which the sentence is shown in orange for.
+        public var notFound: Bool
+    }
+
+    /// A passage a collection file brought (`importedPassagesRows`).
+    public struct FilePassage: Codable, Equatable, Sendable {
+        public var text: String
+        /// Its colour, the kit's `HighlightColor` raw value: yellow where it names none this build knows.
+        public var colorTag: String
+        /// Whether the export leaves it out (#2090, L113): only while the file's passages print, since a kept one is
+        /// offered by no export.
+        public var leftOut: Bool
+    }
 
     public struct Headnote: Codable, Equatable, Sendable {
         public var summaryId: String
@@ -124,6 +161,9 @@ public struct EntryInspector: Codable, Equatable, Sendable, ResponseEncodable {
         /// the passage “…”*; absent with the passage, where the colour names it.
         public var opening: String?
         public var included: Bool
+        /// Whether the export leaves out the passage it gives at Selected passages (`leavesOut(_:)`, #2090, L113): the
+        /// highlight is one the document offers, and its words are not found in the document's text as it now reads.
+        public var leftOut: Bool
     }
 
     public struct ShownSummary: Codable, Equatable, Sendable {
@@ -280,6 +320,9 @@ enum CollectionEntryRoutes {
                     reader: ReaderService, provider: ServedIndexProvider) {
         let store = services.store
         let now = services.now
+        // The documents a row's chip and a document's settings read at Selected passages (L46), parsed as an export
+        // parses them and the most recent kept, so that a row read again after an edit parses nothing again.
+        let parses = CollectionDocumentParses(reader: reader, resources: resources)
 
         /// The collection as the editor shows it.
         @Sendable func detail(_ rows: CollectionRows, _ user: String) async throws -> CollectionDetail {
@@ -512,7 +555,7 @@ enum CollectionEntryRoutes {
                 if let dateLine = body.dateLine { edited.dateLine = dateLine.isEmpty ? nil : dateLine }
                 if let depth = body.bodyDepthOverride {
                     if let depth, CollectionRoutes.takenBodyDepth(depth) == nil {
-                        throw CollectionRoutes.invalidField("bodyDepthOverride", "\(depth) is no body depth: full, summaryOnly or index.")
+                        throw CollectionRoutes.invalidField("bodyDepthOverride", "\(depth) is no body depth: full, summaryOnly, index or selectedPassages.")
                     }
                     // Offered by the kit's rule, as the collection's own is; an override the entry holds stands.
                     if depth == summaryOnly, edited.bodyDepthOverride != depth, let summaryOnlyRefused { throw summaryOnlyRefused }
@@ -532,7 +575,12 @@ enum CollectionEntryRoutes {
                     guard let id = UUID(uuidString: highlight.id), highlightIds.contains(id) else {
                         throw CollectionRoutes.invalidField("highlight", "the document has no highlight of yours with the id \(highlight.id).")
                     }
-                    CollectionEditing.setHighlightIncluded(id, highlight.included, all: highlightIds, in: &edited)
+                    // At the depth the document prints at with the rest of this change (L46).
+                    var changed = collection
+                    changed.entries[at] = edited
+                    CollectionEditing.setHighlightIncluded(id, highlight.included, all: highlightIds,
+                                                           atPassagesDepth: CollectionEditing.isAtPassagesDepth(at, in: changed),
+                                                           in: &edited)
                 }
                 if let note = body.note {
                     guard let id = UUID(uuidString: note.id), noteIds.contains(id) else {
@@ -692,8 +740,58 @@ enum CollectionEntryRoutes {
             let entryId = try context.parameters.require("entryId")
             let collection = try await CollectionRoutes.collection(id, of: user.id, in: store)
             return try await inspector(of: try index(of: entryId, in: collection), in: collection, for: user.id, in: store,
-                                       resources: resources, provider: provider)
+                                       resources: resources, provider: provider, parses: parses)
         }
+        // What each document at Selected passages prints (L46), for the editor's rows: each row's chip shows what its
+        // entry offers until this is read, as the app's `EntryPassagesChip` shows it until it reads its document.
+        me.get("collections/:collectionId/passages") { request, context -> CollectionPassages in
+            try FormQuery(request.uri.query).refuseUnknown([])
+            let user = try context.requireUser()
+            let collection = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: user.id, in: store)
+            return try await passages(of: collection, for: user.id, in: store, provider: provider, parses: parses)
+        }
+    }
+
+    // MARK: - Selected passages (L46)
+
+    /// What each document entry of a static collection at Selected passages prints, read as its export resolves it
+    /// (`CollectionPassagesRead`), with the chip's words and what it says in full, in the collection's order. None for a
+    /// smart collection, whose entries print nothing.
+    static func passages(of collection: CollectionExport, for user: String, in store: any UserDataStore,
+                         provider: ServedIndexProvider, parses: CollectionDocumentParses) async throws -> CollectionPassages {
+        let read = passageEntries(of: collection)
+        guard !read.isEmpty else { return CollectionPassages(entries: []) }
+        let highlights = try await highlightsByDocument(of: user, in: store)
+        let served = try? await provider.servedIfReady()
+        var entries: [CollectionPassages.Entry] = []
+        for index in read {
+            let entry = collection.entries[index]
+            let resolution = await CollectionPassagesRead.resolution(
+                of: entry, highlights: highlights["\(entry.volumeId)/\(entry.documentId)"] ?? [], served: served, parses: parses)
+            entries.append(.init(entryId: entry.id.uuidString, passages: .init(resolution)))
+        }
+        return CollectionPassages(entries: entries)
+    }
+
+    /// The positions of a static collection's document entries at Selected passages, their own depth or the one they
+    /// follow, in order; none for a smart collection.
+    static func passageEntries(of collection: CollectionExport) -> [Int] {
+        guard collection.savedSearchId == nil else { return [] }
+        let depths = CollectionEditing.bodyDepths(of: collection)
+        return collection.entries.indices.filter {
+            collection.entries[$0].entryKind == .document && depths[$0] == .selectedPassages
+        }
+    }
+
+    /// The user's highlights as the export's records, by `volumeId/documentId`, in the store's order, but one whose id
+    /// is no UUID, which no entry can choose.
+    static func highlightsByDocument(of user: String, in store: any UserDataStore) async throws -> [String: [DocumentHighlightExport]] {
+        let all = try await Blocking.run { try store.highlights(for: user) }
+        var byDocument: [String: [DocumentHighlightExport]] = [:]
+        for highlight in all where UUID(uuidString: highlight.id) != nil {
+            byDocument["\(highlight.volumeId)/\(highlight.documentId)", default: []].append(exported(highlight))
+        }
+        return byDocument
     }
 
     // MARK: - The inspector
@@ -703,7 +801,8 @@ enum CollectionEntryRoutes {
     /// its notes and highlights with what the entry includes, the tags, the summary shown, what each of
     /// its choices follows, its excerpts here, its source note and its headnote card.
     static func inspector(of index: Int, in collection: CollectionExport, for user: String, in store: any UserDataStore,
-                          resources: ServerResources, provider: ServedIndexProvider) async throws -> EntryInspector {
+                          resources: ServerResources, provider: ServedIndexProvider,
+                          parses: CollectionDocumentParses) async throws -> EntryInspector {
         let entry = collection.entries[index]
         guard entry.entryKind == .heading || entry.entryKind == .document else {
             throw APIProblem(.conflict, code: "NOT_INSPECTABLE", detail: "The inspector opens for a document or a section heading.")
@@ -742,6 +841,15 @@ enum CollectionEntryRoutes {
         let citation = await exportCitation(entry, volume: volume, style: style, provider: provider)
         let headnote = try await self.headnote(of: index, in: collection, for: user, in: store, stored: summaries)
         let headnoteWord = CollectionWording(json: collection.labelsJSON).text(for: .headnote)
+        // L46: at Selected passages, what the document prints, read as its export resolves it, which marks each passage
+        // the export leaves out (#2090, L113); its highlights as the export's records, each the passage it gives.
+        let atPassagesDepth = CollectionEditing.isAtPassagesDepth(index, in: collection)
+        let choices = highlights.compactMap { highlight in UUID(uuidString: highlight.id).map { ($0, highlight, exported(highlight)) } }
+        let resolution = atPassagesDepth
+            ? await CollectionPassagesRead.resolution(of: entry, highlights: choices.map(\.2), served: try? await provider.servedIfReady(),
+                                                      parses: parses)
+            : nil
+        let importedPassagesPrint = CollectionEditing.importedPassagesPrint(entry, atPassagesDepth: atPassagesDepth)
         return EntryInspector(
             entryId: entry.id.uuidString, kind: CollectionEntryKind.document.rawValue, sectionTitle: nil,
             documentId: entry.documentId, volumeId: entry.volumeId, header: facts?.header, volumeTitle: volume?.displayTitle,
@@ -753,11 +861,14 @@ enum CollectionEntryRoutes {
                 return .init(id: id.uuidString, preview: preview, opening: openingWords(preview),
                              included: CollectionEditing.noteIncluded(id, in: entry))
             },
-            highlights: highlights.compactMap { highlight in
-                guard let id = UUID(uuidString: highlight.id) else { return nil }
+            highlights: choices.map { id, highlight, passage in
                 let text = highlight.selectedText.isEmpty ? nil : highlight.selectedText
+                let included = CollectionEditing.highlightIncluded(id, atPassagesDepth: atPassagesDepth, in: entry)
+                // `leavesOut(_:)`: a highlight that is not offered is neither printed nor left out, whatever its words.
                 return .init(id: id.uuidString, colorTag: highlight.colorTag, text: text, opening: text.map(openingWords),
-                             included: CollectionEditing.highlightIncluded(id, in: entry))
+                             included: included,
+                             leftOut: atPassagesDepth && included
+                                 && resolution?.leavesOut(CollectionSelectedPassages.Passage(passage)) == true)
             },
             tags: tagNames.sorted(),
             summary: summary.map {
@@ -779,7 +890,16 @@ enum CollectionEntryRoutes {
                                                                                  headnoteWord: headnoteWord)))
             },
             headnoteEditAuthorship: CollectionEditing.headnoteSaveAuthorship(
-                seedAuthorship: CollectionEditing.headnoteSeedAuthorship(headnote), startedBlank: false).rawValue)
+                seedAuthorship: CollectionEditing.headnoteSeedAuthorship(headnote), startedBlank: false).rawValue,
+            passages: resolution.map { resolution in
+                .init(fromFile: CollectionEditing.importedPassages(of: entry).map { passage in
+                          // #2090 (L113): only while the file's passages print; kept ones are offered by no export.
+                          .init(text: passage.text, colorTag: passage.color.rawValue,
+                                leftOut: importedPassagesPrint && resolution.leavesOut(passage))
+                      },
+                      fromFilePrints: importedPassagesPrint,
+                      sentence: CollectionEditing.passagesSentence(resolution), notFound: resolution.notFound > 0)
+            })
     }
 
     /// What each of the settings a section or a document sets for itself follows at the entry at `index`, its choice's

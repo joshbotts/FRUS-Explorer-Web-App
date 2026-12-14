@@ -843,8 +843,8 @@ describe('a collection’s editor', () => {
       derivedTitle: 'Foreign Relations of the United States, 1961–1963, Volume VI, Document 1',
       notes: [{ id: 'N1', preview: 'The first note', opening: 'The first note', included: true }],
       highlights: [
-        { id: 'H1', colorTag: 'yellow', text: 'Allow me', opening: 'Allow me', included: true },
-        { id: 'H2', colorTag: 'pink', included: false },
+        { id: 'H1', colorTag: 'yellow', text: 'Allow me', opening: 'Allow me', included: true, leftOut: false },
+        { id: 'H2', colorTag: 'pink', included: false, leftOut: false },
       ],
       tags: ['Berlin'],
       follows: {
@@ -899,6 +899,194 @@ describe('a collection’s editor', () => {
     expect(sent(fetch.mock.calls.find(([url]) => String(url).endsWith('/excerpts'))?.[1]).body).toEqual({ highlightIds: ['H1'] });
     await userEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Configure: 1. Telegram From the Embassy in the Soviet Union'));
+  });
+
+  it('shows a document’s passages at Selected passages as the app’s inspector does, and its row’s chip once it is read (L46, #2192)', async () => {
+    const offered = { chip: '2 passages', sentence: '2 passages print, under the document’s heading and dateline.' };
+    const read = { chip: '1 passage left out', sentence: '1 passage is left out: its words are not found in the document’s text as it now reads.' };
+    const inspector: EntryInspector = {
+      entryId: 'E2',
+      kind: 'document',
+      documentId: 'd1',
+      volumeId: 'frus1961-63v06',
+      header: '1. Telegram From the Embassy in the Soviet Union',
+      volumeTitle: 'Kennedy-Khrushchev Exchanges',
+      notes: [],
+      highlights: [
+        { id: 'H1', colorTag: 'yellow', text: 'Allow me', opening: 'Allow me', included: true, leftOut: false },
+        { id: 'H2', colorTag: 'pink', text: 'to congratulate you', opening: 'to congratulate you', included: true, leftOut: true },
+      ],
+      tags: [],
+      follows: {
+        bodyDepth: 'Follow the section: Full document',
+        summaryPrompt: 'Follow the collection: None',
+        footnotes: 'Follow the collection: On',
+        sourceNote: 'Follow the collection: Off',
+        seeAlso: 'Follow the collection: Off',
+        notes: 'Follow the collection: On',
+        highlights: 'Follow the collection: Off',
+        headnotes: 'Follow the collection: Off',
+      },
+      followsHeadnote: false,
+      excerpts: [],
+      passages: {
+        fromFile: [{ text: 'The passage the file brought', colorTag: 'green', leftOut: false }],
+        fromFilePrints: false,
+        sentence: read.sentence,
+        notFound: true,
+      },
+    };
+    const atPassages = { ...outline[1]!, bodyDepthOverride: 'selectedPassages', selectedHighlightIds: ['H1', 'H2'], passages: offered };
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server({
+      [`/api/v1/me/collections/${berlinId}`]: detail({
+        entries: [outline[0]!, atPassages, ...outline.slice(2)],
+        bodyDepths: ['full', 'index', 'selectedPassages'],
+      }),
+      [`/api/v1/me/collections/${berlinId}/passages`]: async () => {
+        await answered;
+        return { entries: [{ entryId: 'E2', passages: read }] };
+      },
+      [`/api/v1/me/collections/${berlinId}/entries/E2/inspector`]: inspector,
+    });
+    renderAt(`/collections/${berlinId}`);
+    await screen.findByRole('list', { name: 'Contents' });
+    const chips = () => [...contentRows()[1]!.querySelectorAll('.chip')].map((chip) => chip.textContent);
+    // What the entry offers until its document is read, then what it prints, read as the sentence its settings print.
+    expect(chips()).toEqual(['Passages', `2 passages${offered.sentence}`, '2 notes']);
+    answer();
+    await waitFor(() => expect(chips()).toEqual(['Passages', `1 passage left out${read.sentence}`, '2 notes']));
+    expect([...contentRows()[1]!.querySelectorAll('.chip span[aria-hidden="true"]')].map((chip) => chip.textContent)).toEqual(['1 passage left out']);
+    await userEvent.click(screen.getByRole('button', { name: 'Configure: 1. Telegram From the Embassy in the Soviet Union' }));
+    const sheet = screen.getByRole('dialog', { name: 'Berlin' });
+    expect(
+      await within(sheet).findByText(
+        'At Selected passages, the selected passages are this document’s text, and the rest of it is left out. Unselecting every one prints the document’s heading only. Highlights in body says whether the passages print in their colors.',
+      ),
+    ).toBeTruthy();
+    expect(within(sheet).queryByText(/turns highlights off for it/)).toBeNull();
+    // Left out on the passage the export leaves out, which its checkbox is read with (#2090).
+    expect(within(sheet).getByRole('checkbox', { name: 'Include the passage “to congratulate you”', description: 'Left out' })).toBeTruthy();
+    expect(within(sheet).getByRole('checkbox', { name: 'Include the passage “Allow me”', description: '' })).toBeTruthy();
+    expect(within(sheet).getAllByText('Left out')).toHaveLength(1);
+    // The passages the collection file brought, kept while a passage of the reader's is selected.
+    expect(within(sheet).getByText('From the collection file')).toBeTruthy();
+    expect(within(sheet).getByText('The passage the file brought')).toBeTruthy();
+    expect(within(sheet).getByText('These passages came with the collection file. They are kept, and print again if no passage of yours is selected.')).toBeTruthy();
+    expect(within(sheet).getByText(read.sentence).className).toBe('note warning');
+    expect(
+      [...(within(sheet).getByRole('combobox', { name: 'Body depth' }) as HTMLSelectElement).options].map((option) => option.textContent),
+    ).toEqual(['Follow the section: Full document', 'Full document', 'Summary only', 'Index / outline', 'Selected passages']);
+  });
+
+  it('keeps each row’s read while the passages are read again, as the app’s chip keeps its own, so a change to one row leaves the others as they are (L46)', async () => {
+    const two = { chip: '2 passages', sentence: '2 passages print, under the document’s heading and dateline.' };
+    const one = { chip: '1 passage', sentence: '1 passage prints, under the document’s heading and dateline.' };
+    const leftOut = { chip: '1 passage left out', sentence: '1 passage is left out: its words are not found in the document’s text as it now reads.' };
+    const noneFound = {
+      chip: 'No passage found',
+      sentence: 'None of this document’s passages is found in its text as it now reads, so it prints its heading only.',
+    };
+    const telegram = { ...outline[1]!, bodyDepthOverride: 'selectedPassages', selectedHighlightIds: ['H1', 'H2'], passages: two };
+    const message = entry({
+      id: 'E6',
+      kind: 'document',
+      volumeId: 'frus1961-63v06',
+      documentId: 'd2',
+      header: '2. Message From Chairman Khrushchev to President-elect Kennedy',
+      volumeTitle: 'Kennedy-Khrushchev Exchanges',
+      dateISO: '1960-11-09',
+      bodyDepthOverride: 'selectedPassages',
+      passages: one,
+    });
+    const inspector: EntryInspector = {
+      entryId: 'E2',
+      kind: 'document',
+      documentId: 'd1',
+      volumeId: 'frus1961-63v06',
+      header: '1. Telegram From the Embassy in the Soviet Union',
+      volumeTitle: 'Kennedy-Khrushchev Exchanges',
+      notes: [],
+      highlights: [
+        { id: 'H1', colorTag: 'yellow', text: 'Allow me', opening: 'Allow me', included: true, leftOut: false },
+        { id: 'H2', colorTag: 'pink', text: 'to congratulate you', opening: 'to congratulate you', included: true, leftOut: true },
+      ],
+      tags: [],
+      follows: {
+        bodyDepth: 'Follow the section: Full document',
+        summaryPrompt: 'Follow the collection: None',
+        footnotes: 'Follow the collection: On',
+        sourceNote: 'Follow the collection: Off',
+        seeAlso: 'Follow the collection: Off',
+        notes: 'Follow the collection: On',
+        highlights: 'Follow the collection: Off',
+        headnotes: 'Follow the collection: Off',
+      },
+      followsHeadnote: false,
+      excerpts: [],
+      passages: { fromFile: [], fromFilePrints: false, sentence: leftOut.sentence, notFound: true },
+    };
+    const held = { entries: [outline[0]!, telegram, ...outline.slice(2), message], bodyDepths: ['full', 'index', 'selectedPassages'] };
+    let reads = 0;
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const fetch = server({
+      [`/api/v1/me/collections/${berlinId}`]: detail(held),
+      [`/api/v1/me/collections/${berlinId}/passages`]: async () => {
+        reads += 1;
+        if (reads === 1) return { entries: [{ entryId: 'E2', passages: leftOut }, { entryId: 'E6', passages: noneFound }] };
+        await answered;
+        return { entries: [{ entryId: 'E2', passages: one }, { entryId: 'E6', passages: noneFound }] };
+      },
+      [`/api/v1/me/collections/${berlinId}/entries/E2/inspector`]: inspector,
+      [`PATCH /api/v1/me/collections/${berlinId}/entries/E2`]: detail({
+        ...held,
+        entries: [outline[0]!, { ...telegram, selectedHighlightIds: ['H1'], passages: one }, ...outline.slice(2), message],
+      }),
+    });
+    renderAt(`/collections/${berlinId}`);
+    await screen.findByRole('list', { name: 'Contents' });
+    const chip = (row: number) => contentRows()[row]!.querySelector('.chip span[aria-hidden="true"]')?.textContent;
+    await waitFor(() => expect([chip(1), chip(5)]).toEqual(['1 passage left out', 'No passage found']));
+    await userEvent.click(screen.getByRole('button', { name: 'Configure: 1. Telegram From the Embassy in the Soviet Union' }));
+    const sheet = screen.getByRole('dialog', { name: 'Berlin' });
+    await userEvent.click(await within(sheet).findByRole('checkbox', { name: 'Include the passage “to congratulate you”' }));
+    await waitFor(() => expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => sent(init).body)).toEqual([
+      { highlight: { id: 'H2', included: false } },
+    ]));
+    // The telegram's choice changed, so the passages are read again; until they are, each chip keeps its read, the
+    // message's, which nothing changed, and the telegram's own, as the app's keeps its until its task reads again.
+    await waitFor(() => expect(reads).toBe(2));
+    expect([chip(1), chip(5)]).toEqual(['1 passage left out', 'No passage found']);
+    answer();
+    await waitFor(() => expect([chip(1), chip(5)]).toEqual(['1 passage', 'No passage found']));
+    expect(reads).toBe(2);
+  });
+
+  it('offers Selected passages as the collection’s depth, where Highlights in body is not dimmed, since it prints text (L46)', async () => {
+    const stored = detail({ entries: outline, bodyDepths: ['full', 'index', 'selectedPassages'] });
+    const fetch = server({
+      [`/api/v1/me/collections/${berlinId}`]: stored,
+      [`PATCH /api/v1/me/collections/${berlinId}`]: (_url: URL, init?: RequestInit) => detail({ ...stored, ...(sent(init).body as Partial<CollectionDetail>) }),
+    });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
+    const settings = screen.getByRole('dialog', { name: 'Collection settings' });
+    await userEvent.click(within(settings).getByRole('button', { name: 'Step 1, Documents' }));
+    const depth = within(settings).getByRole('combobox', { name: 'Body depth' }) as HTMLSelectElement;
+    expect([...depth.options].map((option) => option.textContent)).toEqual(['Full document', 'Summary only', 'Index / outline', 'Selected passages']);
+    await userEvent.selectOptions(depth, 'Selected passages');
+    expect((within(settings).getByRole('switch', { name: 'Highlights in body' }) as HTMLInputElement).disabled).toBe(false);
+    await waitFor(() =>
+      expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => sent(init).body)).toEqual([
+        { defaultBodyDepth: 'selectedPassages' },
+      ]),
+    );
   });
 
   it('sets a section’s defaults in its sheet, its headnote default among them, each following the collection until set (L43, L44)', async () => {

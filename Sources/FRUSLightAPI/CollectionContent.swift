@@ -30,7 +30,9 @@
 //   `SearchViewModel.searchHardLimit`, which is the kit's `SmartCollectionSnapshot.resultLimit`, with the
 //   kit's sentence when no index is open or the search is gone;
 // - the resolver's `citedReferences(for:)`, `printedPages(for:)`, `volumeAnnotations`, `administrationProfiles` and
-//   `archivalIndexes`, and `ArchivalIndexes.bundledForCollections` (`ArchivalResolver+App.swift`), from PLAN's S33b.
+//   `archivalIndexes`, and `ArchivalIndexes.bundledForCollections` (`ArchivalResolver+App.swift`), from PLAN's S33b;
+// - `CollectionSelectedPassages.resolution(of:appState:in:)` (`CollectionSelectedPassages+App.swift`, L46): what a
+//   document at Selected passages prints, for a row's chip and a document's settings, from PLAN's S33d.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -334,6 +336,55 @@ final class CollectionDocumentBatch {
         let documents = await parses.documents(volumeId: volumeId, documentIds: (wanted[volumeId] ?? []).union([documentId]))
         parsed[volumeId, default: [:]].merge(documents) { _, new in new }
         return documents[documentId]
+    }
+}
+
+/// What a document entry prints at Selected passages (L46), read as the app's editor reads it for a row's chip and a
+/// document's settings (`CollectionSelectedPassages.resolution(of:appState:in:)`), which say what an export of it prints
+/// and leaves out (the owner's answers 3 and 4).
+enum CollectionPassagesRead {
+    /// What `entry`, a document at Selected passages, prints, as its export resolves it.
+    ///
+    /// A document whose passages were all made against the text the served index holds now (its revision row's
+    /// `bodyHash`, which is its `renderingVersion`) prints each where it was, so nothing is parsed to say so. One with a
+    /// passage made against another text, or brought by a collection file, is read through the document's parse, as its
+    /// export reads it (`CollectionDocumentParses`), with the indexed text the excerpt check reads for a file's. A
+    /// document whose volume the server does not hold is placed nowhere, as the app's is when its volume is not on the
+    /// device, and its export prints its citation.
+    ///
+    /// - Parameters:
+    ///   - entry: A document entry.
+    ///   - highlights: Its document's highlights.
+    ///   - served: The served index, or nil while none is.
+    ///   - parses: The parses an export reads.
+    /// - Returns: The resolution.
+    static func resolution(of entry: CollectionEntryExport, highlights: [DocumentHighlightExport], served: ServedIndex?,
+                           parses: CollectionDocumentParses) async -> CollectionSelectedPassages.Resolution {
+        let (vid, did) = (entry.volumeId, entry.documentId)
+        let selected = entry.selectedHighlightIds ?? []
+        let imported = CollectionSelectedPassages.importedPassages(inEntryText: entry.text)
+        let (passages, origin) = CollectionSelectedPassages.candidates(highlights: highlights, selectedHighlightIds: selected,
+                                                                       imported: imported)
+        guard !passages.isEmpty else {
+            return CollectionSelectedPassages.Resolution(origin: origin, offered: 0, printed: 0, notFound: 0, placed: true)
+        }
+        if origin != .collectionFile, let pipeline = served?.pipeline,
+           let revision = try? await pipeline.documentRevision(volumeId: vid, documentId: did),
+           !revision.bodyHash.isEmpty, passages.allSatisfy({ $0.renderingVersion == revision.bodyHash }) {
+            return CollectionSelectedPassages.Resolution(origin: origin, offered: passages.count, printed: passages.count,
+                                                         notFound: 0, placed: true)
+        }
+        var model: FRUSDocumentRenderModel?
+        if let ast = await parses.documents(volumeId: vid, documentIds: [did])[did] {
+            var converter = ASTToRenderNodeConverter(volumeId: vid)
+            model = converter.convert(ast)
+        }
+        var body: String?
+        if origin == .collectionFile, let pipeline = served?.pipeline {
+            body = try? await pipeline.fetchDocumentBodyText(volumeId: vid, documentId: did)
+        }
+        return CollectionSelectedPassages.resolve(highlights: highlights, selectedHighlightIds: selected, imported: imported,
+                                                  model: model, bodyText: body).resolution
     }
 }
 

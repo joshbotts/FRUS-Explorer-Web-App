@@ -117,7 +117,8 @@ enum CollectionFileRoutes {
 
     /// `runNativeExport()`'s file: refused for a smart collection, in the app's words; else the kit's file
     /// of the collection's values, its prose healed, each document's headnote where it prints as
-    /// `headnoteForFile` reads it (`FileSummaries`), and with "Include my research notes" each document
+    /// `headnoteForFile` reads it (`FileSummaries`), each document's passages at Selected passages as
+    /// `passagesForFile` reads them (L46), and with "Include my research notes" each document
     /// entry's notes as the sheet resolves them, from the user's notes the last changed first, as the
     /// editor's `allNotes` lists them; with the document entries the history counts, and the file's name.
     static func nativeFile(_ collection: CollectionExport, includeNotes: Bool, for user: String,
@@ -131,6 +132,10 @@ enum CollectionFileRoutes {
             ? try await Blocking.run { try FileSummaries.read(for: user, in: store) } : FileSummaries()
         var values = collection
         values.entries = values.entries.map(healed)
+        // L46: a document at Selected passages carries its passages as their text, since its highlights do not travel; the
+        // highlights are read only where a document is at that depth.
+        let highlights = CollectionEntryRoutes.passageEntries(of: values).isEmpty
+            ? [:] : try await CollectionEntryRoutes.highlightsByDocument(of: user, in: store)
         // The first row the store cannot read that a headnote the file carries would read, the store's damage. The kit
         // asks only for the headnotes that print, so damage elsewhere leaves the file as it was.
         var damage: FileSummaries.Unreadable?
@@ -140,7 +145,8 @@ enum CollectionFileRoutes {
             resolveHeadnote: { entry, preferredPromptId in
                 if damage == nil { damage = summaries.damage(for: entry) }
                 return summaries.headnote(for: entry, preferredPromptId: preferredPromptId, authorLine: collection.authorLine)
-            })
+            },
+            resolvePassages: { entry in passagesForFile(of: entry, highlights: highlights) })
         if let damage {
             throw APIProblem(.internalServerError, code: "STORE_DAMAGED",
                              detail: "The collection's summaries could not be read: \(damage.problem)")
@@ -153,6 +159,16 @@ enum CollectionFileRoutes {
         }
         let documents = collection.entries.filter { $0.entryKind == .document }.count
         return (data, documents, CollectionExportNaming.fileName(savedName: file.name, suffix: CollectionExportFormat.fruscollection.suffix))
+    }
+
+    /// `passagesForFile(of:in:)`: the passages a document entry prints from at Selected passages, as a collection file
+    /// carries them (L46): the highlights chosen for it, else those an earlier file brought, which the entry keeps, else
+    /// all of the document's highlights (`CollectionSelectedPassages.candidates`), each as its words with where they were.
+    static func passagesForFile(of entry: CollectionEntryExport,
+                                highlights: [String: [DocumentHighlightExport]]) -> [CollectionSelectedPassages.Passage] {
+        CollectionSelectedPassages.candidates(
+            highlights: highlights["\(entry.volumeId)/\(entry.documentId)"] ?? [], selectedHighlightIds: entry.selectedHighlightIds ?? [],
+            imported: CollectionSelectedPassages.importedPassages(inEntryText: entry.text)).passages
     }
 
     /// The user's summaries as `headnoteForFile(volumeId:documentId:summaryId:preferredPromptId:authorLine:in:)` reads

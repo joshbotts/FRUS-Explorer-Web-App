@@ -83,6 +83,13 @@ import Testing
             // The first letter's headnote, the researcher's own, which a file carries as its text since L58
             // (FRUS-Explorer#2055), named by the author line.
             _ = try await session.send(.put, "\(path)/entries/\(letters.entryIds[0])/headnote", try Self.json(["text": "The first letter, in brief."]))
+            // The first section in selected passages, and the first letter's highlight, which its file carries as a passage
+            // since L46, as its text with where it was, since the highlights do not travel; the other two have none.
+            let v1 = try await session.version(Self.kennedy, "d1")
+            _ = try await session.send(.post, "/api/v1/me/volumes/\(Self.kennedy)/documents/d1/highlights", try Self.json([
+                "startOffset": 12, "endOffset": 60, "colorTag": "green", "renderingVersion": v1,
+            ]))
+            _ = try await session.send(.patch, "\(path)/entries/\(heading.entryIds[0])", try Self.json(["bodyDepthOverride": "selectedPassages"]))
 
             // A smart collection of a saved search past the preview's cap, with two apparatus blocks, one of whose
             // results only a note of the user's finds; and a plain one.
@@ -123,6 +130,8 @@ import Testing
             #expect(RTFReader.read([UInt8](try #require(shared.entries.first { $0.kind == "prose" }?.richText)))?.text == "Read these together.")
             let headnote = try #require(shared.entries.first { $0.documentId == "d1" && $0.kind == "document" }?.headnote)
             #expect(headnote.text == "The first letter, in brief." && headnote.authorship == "userWritten" && headnote.writerName == "A. Historian")
+            let carried = shared.entries.filter { $0.kind == "document" }.map { $0.passages?.map { [$0.colorTag ?? "", $0.renderingVersion ?? ""] } }
+            #expect(carried == [[["green", v1]], nil, nil, nil], "the first letter's passage, and none for the rest: \(carried)")
 
             // Each file imports as the kit reads it, into a collection whose file is the same file again.
             for (collection, file) in written {
@@ -245,7 +254,18 @@ import Testing
             "collection.citationStyle = values.citationStyle collection.opening = values.opening collection.labelsJSON = values.labelsJSON collection.defaultIncludeRelatedDocuments = values.defaultIncludeRelatedDocuments ?? collection.defaultIncludeRelatedDocuments",
             "collection.documentBreak = values.documentBreak collection.pageNumbersInWord = values.pageNumbersInWord ?? collection.pageNumbersInWord",
             "entry.dateLine = value.dateLine entry.headnoteDefault = value.headnoteDefault",
+            // A document's passages at Selected passages as the file carries them since L46: the highlights chosen for it,
+            // else those an earlier file brought, else all of its highlights, the kit's candidates over the document's.
+            "resolvePassages: { value in guard let context else { return CollectionSelectedPassages.importedPassages(inEntryText: value.text) ?? [] } return passagesForFile(of: value, in: context) })",
+            "predicate: #Predicate { $0.volumeId == vid && $0.documentId == did }))) ?? []) .map(DocumentHighlightExport.init)",
         ], file: "NativeCollectionFormat+App.swift")
+        let candidates = "return CollectionSelectedPassages.candidates( highlights: highlights, selectedHighlightIds: entry.selectedHighlightIds ?? [], imported: CollectionSelectedPassages.importedPassages(inEntryText: entry.text)).passages"
+        NoteViewParityTests.expect(try CollectionParityTests.app("Collections/NativeCollectionFormat+App.swift"), holds: [candidates],
+                                   file: "NativeCollectionFormat+App.swift")
+        NoteViewParityTests.expect(try CollectionParityTests.server("Sources/FRUSLightAPI/CollectionFiles.swift"), holds: [
+            "resolvePassages: { entry in passagesForFile(of: entry, highlights: highlights) })",
+            "selectedHighlightIds: entry.selectedHighlightIds ?? [], imported: CollectionSelectedPassages.importedPassages(inEntryText: entry.text)).passages",
+        ], file: "CollectionFiles.swift")
         NoteViewParityTests.expect(try CollectionParityTests.app("Collections/CollectionRichTextEditor.swift"), holds: [
             "guard let stored = entry.richText, decodedRTF(stored) == nil, let legacy = legacyNSAttributedString(fromJSON: stored), let rtf = rtfData(from: legacy) else { return }",
             "return try? JSONDecoder().decode(AttributedString.self, from: data)",
@@ -453,7 +473,7 @@ import Testing
             "guard let save = CollectionEditing.headnoteSave(draft: body.text, seedText: CollectionEditing.headnoteSeedText(seed), seedAuthorship: CollectionEditing.headnoteSeedAuthorship(seed), startedBlank: body.startedBlank ?? false) else {",
             "writer: writer(CollectionEditing.HeadnoteWriterChip(authorship: authorship, storedName: $0.writerName, authorLine: collection.authorLine, headnoteWord: headnoteWord)))",
             "let headnoteWord = CollectionWording(json: collection.labelsJSON).text(for: .headnote)",
-            "headnoteEditAuthorship: CollectionEditing.headnoteSaveAuthorship(seedAuthorship: CollectionEditing.headnoteSeedAuthorship(headnote), startedBlank: false).rawValue)",
+            "headnoteEditAuthorship: CollectionEditing.headnoteSaveAuthorship(seedAuthorship: CollectionEditing.headnoteSeedAuthorship(headnote), startedBlank: false).rawValue,",
         ], file: "CollectionEntries.swift")
         #expect(try CollectionParityTests.server("Sources/FRUSLightAPI/Collections.swift")
             .contains("if let link, collection.savedSearchId != link { collection.savedSearchId = link committed = true }"))
@@ -627,7 +647,8 @@ extension KitReference {
     /// The export sheet's native file, `runNativeExport()`: the kit's writer over the collection as the
     /// user's JSON export records it, each document entry's notes as the sheet's `resolveNoteTexts` gives
     /// them from the editor's notes, the last changed first, its headnote as `headnoteForFile` reads it from the
-    /// summaries the export holds (L58, FRUS-Explorer#2055), and the kit's encoder.
+    /// summaries the export holds (L58, FRUS-Explorer#2055), its passages as `passagesForFile` reads them from the
+    /// highlights the export holds (L46), and the kit's encoder.
     func nativeFile(_ id: String, includeNotes: Bool) throws -> Data {
         let collection = try collection(id)
         let notes = envelope.notes.sorted {
@@ -652,6 +673,12 @@ extension KitReference {
             return SummaryRecency.headnoteFallback(stored, preferredPromptId: preferredPromptId, promptId: { $0.promptId },
                                                    recency: { $0.recency })
                 .flatMap { FRUSCollectionFile.Headnote(summary: $0, authorLine: collection.authorLine) }
+        }, resolvePassages: { entry in
+            // `passagesForFile(of:in:)`, over the highlights the export holds (L46).
+            let highlights = envelope.highlights.filter { $0.volumeId == entry.volumeId && $0.documentId == entry.documentId }
+            return CollectionSelectedPassages.candidates(
+                highlights: highlights, selectedHighlightIds: entry.selectedHighlightIds ?? [],
+                imported: CollectionSelectedPassages.importedPassages(inEntryText: entry.text)).passages
         })
         return try NativeCollectionSerializer.encode(file)
     }
