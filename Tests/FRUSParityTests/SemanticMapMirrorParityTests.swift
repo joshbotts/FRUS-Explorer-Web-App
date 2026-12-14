@@ -106,9 +106,9 @@ import Testing
              descriptor.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
              """#,
              Self.webRenderer, #"gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);"#),
-            // One draw call for every point.
+            // One draw call for every point, after the Cross-References' links where there are any (S34e).
             (Self.renderer, #"encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: pointCount)"#,
-             Self.webRenderer, #"if (this.count === 0 || this.slotCount !== this.count) return; gl.drawArrays(gl.POINTS, 0, this.count);"#),
+             Self.webRenderer, #"if (this.slotCount !== this.count) return; gl.drawArrays(gl.POINTS, 0, this.count);"#),
         ])
     }
 
