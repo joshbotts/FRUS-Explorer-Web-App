@@ -318,9 +318,9 @@ test('ghosts the series outside a president’s term, and in a narrow window dra
     return header.getBoundingClientRect().top - (show.getBoundingClientRect().bottom + margin);
   });
   expect(Math.abs(band), 'the band between Show and the header, in pixels').toBeLessThanOrEqual(1);
-  await expect(frame).toHaveAttribute('data-names', 'laid-out');
+  // The size the graph lays its labels out for narrows first (`data-size`), then the labels for it come.
   await expect
-    .poll(async () => (await labelBoxes(frame)).frame.width, { message: 'the frame narrows with the window' })
+    .poll(async () => Number((await frame.getAttribute('data-size'))?.split(' ')[0] ?? NaN), { message: 'the graph narrows with the window' })
     .toBeLessThan(375);
   await expect(frame).toHaveAttribute('data-names', 'laid-out');
   const narrow = await labelBoxes(frame);

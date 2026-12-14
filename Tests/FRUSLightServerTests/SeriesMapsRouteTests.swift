@@ -51,6 +51,8 @@ import Testing
                 ("/api/v1/semantic/series/graph/labels?x=0&y=0&halfExtent=900&width=900&height=600&rows=07&lines=1,2,3,4&key=1,2,3,4", 400, "INVALID_PARAMETER"),
                 ("/api/v1/semantic/series/graph/labels?x=0&y=0&halfExtent=900&width=900&height=600&rows=&lines=&key=1,2,3", 400, "INVALID_PARAMETER"),
                 ("/api/v1/semantic/series/graph/labels?x=0&y=0&halfExtent=900&width=900&height=600&rows=1,2,3,4,5,6,7,8,9,10,11&lines=&key=1,2,3,4", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/graph/labels?x=0&y=0&halfExtent=900&width=900&height=600&rows=&lines=\(Array(repeating: "1", count: 41).joined(separator: ","))&key=1,2,3,4", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/graph/labels?x=0&y=0&halfExtent=900&width=900&height=600&rows=&lines=&key=1,2,3,4,5", 400, "INVALID_PARAMETER"),
                 ("/api/v1/semantic/series/graph/labels?x=0&y=0&halfExtent=900&width=99999&height=600&rows=&lines=&key=1,2,3,4", 400, "INVALID_PARAMETER"),
                 ("/api/v1/semantic/series/graph/labels?x=0&y=0&halfExtent=900&width=900&height=600&rows=&lines=&key=1,2,3,4&lens=era", 400, "UNKNOWN_PARAMETER"),
                 ("/api/v1/semantic/series/graph/pick?x=0&y=0", 400, "INVALID_PARAMETER"),

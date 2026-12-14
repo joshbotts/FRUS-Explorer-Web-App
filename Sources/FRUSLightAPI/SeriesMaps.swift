@@ -863,33 +863,34 @@ actor SeriesGraphReading {
 
         /// Read from `rows=`, `lines=` and `key=`, each a list with commas.
         static func read(_ query: FormQuery) throws -> Measured {
-            let rows = try list("rows", in: query).map { raw -> Int in
+            let tooManyRows = "lists at most \(labelledDocumentLimit) rows, the documents the graph names"
+            let rows = try list("rows", in: query, atMost: labelledDocumentLimit, else: tooManyRows).map { raw -> Int in
                 guard let row = Int(raw), row >= 0, String(row) == raw else {
                     throw APIProblem.invalidParameter("rows", "lists the rows measured, not \(raw)")
                 }
                 return row
             }
-            guard rows.count <= labelledDocumentLimit else {
-                throw APIProblem.invalidParameter("rows", "lists at most \(labelledDocumentLimit) rows, the documents the graph names")
-            }
-            let lines = try sizes("lines", in: query)
-            guard lines.count == rows.count * 4 else {
-                throw APIProblem.invalidParameter("lines", "gives four numbers for each row: its name's width and height, then its detail's")
-            }
-            let key = try sizes("key", in: query)
-            guard key.count == 4 else {
-                throw APIProblem.invalidParameter("key", "gives four numbers: each of the key's two lines' width and height")
-            }
+            let fourEach = "gives four numbers for each row: its name's width and height, then its detail's"
+            let lines = try sizes("lines", in: query, atMost: labelledDocumentLimit * 4, else: fourEach)
+            guard lines.count == rows.count * 4 else { throw APIProblem.invalidParameter("lines", fourEach) }
+            let four = "gives four numbers: each of the key's two lines' width and height"
+            let key = try sizes("key", in: query, atMost: 4, else: four)
+            guard key.count == 4 else { throw APIProblem.invalidParameter("key", four) }
             return Measured(rows: rows, lines: lines, key: key)
         }
 
-        static func list(_ name: String, in query: FormQuery) throws -> [String] {
+        /// A list with commas, refused as `tooMany` says once it runs past `limit` values: it is split no further than
+        /// that, so that a list too long costs no more to refuse than one that fits.
+        static func list(_ name: String, in query: FormQuery, atMost limit: Int, else tooMany: String) throws -> [String] {
             guard let raw = try query.single(name) else { throw APIProblem.invalidParameter(name, "is needed here") }
-            return raw.isEmpty ? [] : raw.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+            guard !raw.isEmpty else { return [] }
+            let values = raw.split(separator: ",", maxSplits: limit, omittingEmptySubsequences: false)
+            guard values.count <= limit else { throw APIProblem.invalidParameter(name, tooMany) }
+            return values.map(String.init)
         }
 
-        static func sizes(_ name: String, in query: FormQuery) throws -> [Double] {
-            try list(name, in: query).map { raw -> Double in
+        static func sizes(_ name: String, in query: FormQuery, atMost limit: Int, else tooMany: String) throws -> [Double] {
+            try list(name, in: query, atMost: limit, else: tooMany).map { raw -> Double in
                 guard let value = Double(raw), value.isFinite, value >= 0, value <= 16_384 else {
                     throw APIProblem.invalidParameter(name, "lists sizes in points, from 0 to 16384, not \(raw)")
                 }

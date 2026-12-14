@@ -792,6 +792,7 @@ export function SeriesGraph({
         data-labels={drawnLabels.length}
         data-ranks={ranks.join(' ')}
         data-names={shown ? (laidOutHere ? 'laid-out' : 'carried') : undefined}
+        data-size={viewSize.width > 0 ? `${Math.round(viewSize.width)} ${Math.round(viewSize.height)}` : undefined}
         data-selected={selected?.row}
         data-markers={markers.length > 0 ? markers.length : undefined}
         onPointerDown={onPointerDown}

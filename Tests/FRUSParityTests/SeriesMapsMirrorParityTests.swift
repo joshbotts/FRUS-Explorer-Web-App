@@ -429,8 +429,11 @@ import Testing
              }
              """#,
              Self.server, #"SemanticMapPicking.hit(nearGrid: target, tolerance: tolerance, positions: graph.positions, scopeMask: flags)"#),
+            // No document within reach clears the card: the server answers none, and the page draws none.
+            (Self.model, #"clearGraphSelection() return"#, Self.server, #"guard let hit else { return SeriesGraphPickAnswer(card: nil) }"#),
             (Self.model, #"clearGraphSelection() return"#,
              Self.graphApi, #"return (await getJSON<{ card?: SeriesGraphCard | null }>('/api/v1/semantic/series/graph/pick', params, signal)).card ?? undefined;"#),
+            (Self.model, #"clearGraphSelection() return"#, Self.graphView, #"setFailure(undefined); setCard(found); } catch (error) {"#),
             (Self.model, #"guard let maps, row >= 0, row < graphPositions.count else { return }"#,
              Self.server, #"guard row < graph.positions.count, let key = plane.index.document(at: row) else {"#),
             (Self.model, #"firstHop = SeriesSelection.firstHop(of: row, links: maps.links)"#,
@@ -498,7 +501,9 @@ import Testing
              Self.server, #"SemanticMapFraming.camera(positions: graph.positions, scopeFlags: flags, wholeExtent: whole)"#),
             (Self.model, #"wholeExtent: Float(maps.layout.gridExtent)) else { return }"#,
              Self.server, #"let whole = Float(graph.loaded.maps.layout.gridExtent)"#),
-            (Self.model, #"transitTask = nil owesScopeFrame = false"#, Self.screen, #"onMove={() => setGraphOwed(undefined)}"#),
+            (Self.model, #"transitTask = nil owesScopeFrame = false"#,
+             Self.screen, #"function dropGraphFrame() { setGraphOwed(undefined); setGraphFocus(undefined); }"#),
+            (Self.model, #"transitTask = nil owesScopeFrame = false"#, Self.screen, #"onMove={dropGraphFrame}"#),
             // The CSV: the scope's hundred most cited, named by their volumes' titles, under the graph's statement.
             (Self.window, #"let rows = SeriesGraph.mostCited(citedBy: seriesModel.citedBy, scope: seriesModel.scopeFlags, limit: 100)"#,
              Self.server, #"static let exportedDocumentLimit = 100"#),

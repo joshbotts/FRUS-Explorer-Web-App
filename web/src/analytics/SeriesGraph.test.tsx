@@ -479,6 +479,49 @@ describe('Series Maps’ Cross-References', () => {
     expect(asked(server, '/api/v1/semantic/series/graph/frame')).toHaveLength(1);
   });
 
+  it('keeps a set’s frame for the graph shown again, until a move or another scope lets it go', async () => {
+    sized();
+    const me = { userId: 'owner', displayName: 'Owner', auth: 'none', roles: ['reader', 'curator', 'admin'], userData: true, csrfToken: 't' };
+    const tag = '6F9619FF-8B86-D011-B42D-00C04FC964FF';
+    const scoped: SeriesGraphAnswer = { ...answer, isScoped: true, scopeTag: '"scope-1"' };
+    const bytes = new Uint8Array([10, 0, 0, 0, 3, 0, 0, 0, ...[1, 1, 0, 0, 1, 1, 1, 1, 1, 1], 1, 2, 0]);
+    const server = serve({
+      '/api/v1/me': me,
+      '/api/v1/semantic/map/sets': { tags: [{ id: tag, name: 'Berlin' }], collections: [], workingCorpora: [], savedSearches: [] },
+      '/api/v1/semantic/series/graph': scoped,
+      '/api/v1/semantic/series/graph/scope': () => octets(bytes.slice(), '"scope-1"'),
+      '/api/v1/semantic/series/graph/frame': { camera: { x: 120, y: 210, halfExtent: 5_000 } },
+    });
+    renderAt(`/analytics/semantic?show=crossReferences&scopeRecord=tag%3A${tag}&scopeLabel=Berlin`);
+    const show = await screen.findByRole('group', { name: 'Show' });
+    const showAgain = async () => {
+      fireEvent.click(within(show).getByRole('radio', { name: 'Timeline' }));
+      await waitFor(() => expect(document.querySelector('.series-graph-frame')).toBeNull());
+      fireEvent.click(within(show).getByRole('radio', { name: 'Cross-References' }));
+      return graphFrame();
+    };
+    let frame = await graphFrame();
+    await waitFor(() => expect(frame.getAttribute('data-view')).toBe('6.000 120 210'));
+    // Shown again before any move, the graph opens on the set's frame, where the reader left it, and asks for it no more.
+    frame = await showAgain();
+    await waitFor(() => expect(frame.getAttribute('data-view')).toBe('6.000 120 210'));
+    expect(asked(server, '/api/v1/semantic/series/graph/frame')).toHaveLength(1);
+    // Another scope lets the frame go: shown again, the graph opens whole, as the app's `dropScopeFrame` leaves it.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Analysis scope' }), { target: { value: 'administration:kennedy' } });
+    await waitFor(() => expect(frame.getAttribute('data-scope')).toBe('administration:kennedy'));
+    frame = await showAgain();
+    await waitFor(() => expect(frame.getAttribute('data-view')).toBe('1.000 0 0'));
+    // The set chosen again is owed its frame again, and a move lets that go too.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Analysis scope' }), { target: { value: `set:tag:${tag}` } });
+    await waitFor(() => expect(frame.getAttribute('data-view')).toBe('6.000 120 210'));
+    expect(asked(server, '/api/v1/semantic/series/graph/frame')).toHaveLength(2);
+    fireEvent.keyDown(screen.getByRole('listbox', { name: 'Cross-reference graph' }), { key: '0' });
+    await waitFor(() => expect(frame.getAttribute('data-view')).toBe('1.000 0 0'));
+    frame = await showAgain();
+    await waitFor(() => expect(frame.getAttribute('data-scope')).toBe(`set:tag:${tag}`));
+    expect(frame.getAttribute('data-view')).toBe('1.000 0 0');
+  });
+
   it('says so when a scope’s bytes are not the graph’s', async () => {
     drawing();
     const scoped: SeriesGraphAnswer = { ...answer, isScoped: true, scopeTag: '"scope-1"' };
@@ -495,13 +538,19 @@ describe('Series Maps’ Cross-References', () => {
   it('exports the most cited as the shown map’s CSV, under the scope with the lens drawn', async () => {
     drawing();
     const server = serve({
+      // Regions' slots never come, so Era stays drawn once the address has moved on to Regions.
+      '/api/v1/semantic/map/lens': (url: URL) => (url.searchParams.get('lens') === 'cluster' ? new Promise(() => {}) : octets(new Uint8Array(10))),
       '/api/v1/semantic/series/graph/export': () =>
         new Response('Rank,Document,Cited by\n', {
           headers: { 'content-type': 'text/csv', 'content-disposition': 'attachment; filename="FRUS-Analytics-The-series-cross-references.csv"' },
         }),
     });
-    renderAt('/analytics/semantic?show=crossReferences&lens=era');
-    await graphFrame();
+    const { router } = renderAt('/analytics/semantic?show=crossReferences&lens=era');
+    const frame = await graphFrame();
+    await waitFor(() => expect(frame.getAttribute('data-lens')).toBe('era'));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Color by' }), { target: { value: 'cluster' } });
+    await waitFor(() => expect(router.state.location.search).not.toHaveProperty('lens'));
+    expect(frame.getAttribute('data-lens')).toBe('era');
     fireEvent.click(screen.getByRole('button', { name: 'Export map data' }));
     expect(await screen.findByRole('menuitem', { name: 'Figure (PNG)…' })).toBeTruthy();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Chart data (CSV)…' }));

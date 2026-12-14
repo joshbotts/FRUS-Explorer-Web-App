@@ -6,7 +6,6 @@
 // the key (L100); a click's document and a row's card, with the documents it cites and those that cite it; the frame a
 // set's scope is owed (L80); and the graph's CSV and its figure's plate.
 
-import CoreGraphics
 import FRUSCoreKit
 import FRUSLightCore
 import FRUSLightTestSupport
@@ -72,18 +71,17 @@ extension SeriesMapsParityTests {
         let links = kit.series.links
         #expect(graph.positions.count == kit.series.layout.rowCount && graph.positions.count == kit.series.index.rowCount)
         // The points as the map's are sent, six bytes a row; the links as the file holds them, footnotes first.
-        var points: [UInt8] = []
-        for position in graph.positions {
-            for value in [UInt16(bitPattern: position.x), UInt16(bitPattern: position.y), SemanticMapArtifacts.unclustered] {
-                points += [UInt8(value & 0xFF), UInt8(value >> 8)]
-            }
+        let points: [UInt8] = graph.positions.flatMap { position in
+            [UInt16(bitPattern: position.x), UInt16(bitPattern: position.y), SemanticMapArtifacts.unclustered]
+                .flatMap { value in [UInt8(value & 0xFF), UInt8(value >> 8)] }
         }
-        var pairs: [UInt8] = []
+        var pairBytes: [UInt8] = []
         var kinds: [SeriesMapArtifacts.LinkKind] = []
         links.forEachLink { _, source, target, kind in
-            for value in [UInt32(source), UInt32(target)] { pairs += withUnsafeBytes(of: value.littleEndian, Array.init) }
+            for value in [UInt32(source), UInt32(target)] { pairBytes += withUnsafeBytes(of: value.littleEndian, Array.init) }
             kinds.append(kind)
         }
+        let pairs = pairBytes
         #expect(kinds.firstIndex(of: .text) == links.footnoteCount, "the footnotes' links come first")
         try await ServedFixture.run { client, _ in
             let sent = try await SemanticMapReadingParityTests.get(client, "/api/v1/semantic/series/graph/points")

@@ -345,8 +345,11 @@ export function SemanticAnalyticsScreen() {
   );
   // The frame a set is owed on the graph (L80), from its choice or the address that names it, until the graph is shown
   // with the set's documents, and let go by any move of the graph's or another scope, as the app's graph owes its own
-  // (`SeriesViewsModel.requestScopeFrame`).
+  // (`SeriesViewsModel.requestScopeFrame`). Paid, it is kept as the graph's focus until the same, so that the graph drawn
+  // again, after another map was shown, opens on it only while the reader has not moved it or left the set.
   const [graphOwed, setGraphOwed] = useState<string | undefined>(() => (search.scopeRecord ? chosen : undefined));
+  const [graphFocus, setGraphFocus] = useState<MapFocus | undefined>(undefined);
+  const graphFocusSerial = useRef(0);
   if (cardsScope !== chosen) {
     setCardsScope(chosen);
     setCards((current) => ({ region: current.region }));
@@ -357,6 +360,7 @@ export function SemanticAnalyticsScreen() {
     if (owed?.scope === cardsScope) setOwed(undefined);
     if (chosen.startsWith(setValue) && owed?.scope !== chosen) setOwed({ scope: chosen, layout: layoutKey });
     setGraphOwed(chosen.startsWith(setValue) ? chosen : undefined);
+    setGraphFocus(undefined);
   }
   const point = cards.point;
 
@@ -383,8 +387,6 @@ export function SemanticAnalyticsScreen() {
   const viewRef = useRef<DrawnView | null>(null);
   const graphViewRef = useRef<DrawnView | null>(null);
   const graphMeasuredRef = useRef<MeasuredLines | null>(null);
-  const [graphFocus, setGraphFocus] = useState<MapFocus | undefined>(undefined);
-  const graphFocusSerial = useRef(0);
   const [exportFailure, setExportFailure] = useState<string | undefined>(undefined);
   const lassoSerial = useRef(0);
   const [focus, setFocus] = useState<MapFocus | undefined>(undefined);
@@ -461,6 +463,11 @@ export function SemanticAnalyticsScreen() {
     graphFocusSerial.current += 1;
     setGraphFocus({ camera: cameraFrom(answer.camera, graphExtent), serial: graphFocusSerial.current });
   });
+  // A move of the graph lets the set's frame go, owed or paid (`cancelCameraMove`).
+  function dropGraphFrame() {
+    setGraphOwed(undefined);
+    setGraphFocus(undefined);
+  }
   useEffect(() => {
     if (!graphOwedKey) return;
     const controller = new AbortController();
@@ -637,7 +644,7 @@ export function SemanticAnalyticsScreen() {
       const file = shownKind === 'chronology'
         ? await seriesTimelineCSV(scope, timeline.answer?.lens ?? 'cluster')
         : graphShown
-          ? await seriesGraphCSV(scope, lens?.id ?? 'cluster')
+          ? await seriesGraphCSV(graph.answer ? graph.scope : scope, drawn?.id ?? 'cluster')
           : await semanticMapCSV(scope, drawn?.id ?? 'cluster');
       saveFile(file.blob, file.name);
     } catch (error) {
@@ -697,7 +704,7 @@ export function SemanticAnalyticsScreen() {
     try {
       const [{ renderGraphFigure }, figure] = await Promise.all([
         import('./seriesGraphFigure'),
-        seriesGraphFigure(scope, drawn.id, { x: camera.centre[0], y: camera.centre[1], halfExtent: camera.halfExtent }, measured),
+        seriesGraphFigure(graph.scope, drawn.id, { x: camera.centre[0], y: camera.centre[1], halfExtent: camera.halfExtent }, measured),
       ]);
       const blob = await renderGraphFigure({
         points: graphPoints.data, links: graphLinks.data, footnoteCount: shown.footnoteCount, slots: drawn.slots,
@@ -922,7 +929,7 @@ export function SemanticAnalyticsScreen() {
                 webGL2={webGL2}
                 scopeKey={scopeKey(graph.scope)}
                 focus={graphFocus}
-                onMove={() => setGraphOwed(undefined)}
+                onMove={dropGraphFrame}
                 onUnavailable={unavailable}
                 viewRef={graphViewRef}
                 measuredRef={graphMeasuredRef}
