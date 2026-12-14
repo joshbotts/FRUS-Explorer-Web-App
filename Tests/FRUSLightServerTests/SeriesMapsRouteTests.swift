@@ -1,0 +1,147 @@
+// Series Maps' routes (PLAN's S34d), over the bundled files and a server with no index: what each refuses, in the API's
+// words; the series maps refused, every Timeline answer alike and in the app's words, when one of the four files is
+// missing, was made for another map or cannot be read, while the headers' lines are given without the index's counts, as
+// the app's are before it reads them, and a president's term scopes the map by its volumes, whole, as the app's falls
+// back; and the strips' counts revalidated by their own bytes. Every answer's agreement with the kit over the bundled
+// files is `SeriesMapsParityTests`'.
+
+import FRUSLightCore
+import FRUSLightTestSupport
+import Foundation
+import Hummingbird
+import HummingbirdTesting
+import Testing
+
+@testable import FRUSLightAPI
+
+@Suite struct SeriesMapsRouteTests {
+    @Test func eachRouteRefusesWhatItCannotRead() async throws {
+        let fixture = try await ServerFixture()
+        try await fixture.app.test(.router) { client in
+            for (uri, expected, code) in [
+                ("/api/v1/semantic/series?lens=era", 400, "UNKNOWN_PARAMETER"),
+                ("/api/v1/semantic/series/timeline?zoom=2", 400, "UNKNOWN_PARAMETER"),
+                ("/api/v1/semantic/series/timeline?lens=administration", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/timeline?administration=nobody", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/timeline/counts?subseries=1961-63&volume=frus1961-63v06", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/timeline/day", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/timeline/day?day=21%20January%201961", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/timeline/day?day=1961-01-21&step=sideways", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/timeline/day?day=1961-01-21&step=next&steps=0", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/timeline/day?day=1961-01-21&step=next&steps=1001", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/timeline/day?day=1961-01-21&steps=2", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/timeline/day?day=1961-01-21&lens=era", 400, "UNKNOWN_PARAMETER"),
+                ("/api/v1/semantic/series/timeline/day?decade=1965&column=0&reach=0", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/timeline/day?decade=1850&column=0&reach=0", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/timeline/day?decade=1960&column=3653&reach=0", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/timeline/day?decade=1960&column=0&reach=-1", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/timeline/export?timeZone=Mars%2FOlympus", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/timeline/plate?zoom=1", 400, "UNKNOWN_PARAMETER"),
+            ] {
+                let (answered, named) = try await SemanticMapReadingRouteTests.status(client, uri)
+                #expect(answered == expected && named == code, "\(uri) answered \(answered) \(named)")
+            }
+            // A click that finds no day in its reach finds none, and a day with no document is shown with none.
+            let missed = try decode(SeriesDayAnswer.self, try await client.execute(
+                uri: "/api/v1/semantic/series/timeline/day?decade=1860&column=0&reach=0", method: .get))
+            #expect(missed.day == nil && missed.inScope.isEmpty && missed.others.isEmpty)
+        }
+    }
+
+    /// A folder of the bundled files the map and the series maps read, linked from the repository's, with `change` made
+    /// to one of them, or `leaving` one out.
+    static func folder(leaving: String? = nil, change: (name: String, edit: (inout Data) throws -> Void)? = nil) throws -> TemporaryDirectory {
+        let folder = try TemporaryDirectory()
+        let names = ["semantic-vectors-index.json", "semantic-vectors-binary.bin", "semantic-map-index.json", "semantic-map.bin"]
+            + SeriesMapFiles.files
+        for name in names where name != leaving {
+            let source = RepositoryFiles.resources.appendingPathComponent(name)
+            let target = folder.url.appendingPathComponent(name)
+            if let change, change.name == name {
+                var data = try Data(contentsOf: source)
+                try change.edit(&data)
+                try data.write(to: target)
+            } else {
+                try FileManager.default.createSymbolicLink(at: target, withDestinationURL: source)
+            }
+        }
+        return folder
+    }
+
+    /// The series index with one of its fields set.
+    static func index(_ key: String, _ value: Any) -> (name: String, edit: (inout Data) throws -> Void) {
+        (SeriesMapFiles.indexFile, { data in
+            var object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+            object[key] = value
+            data = try JSONSerialization.data(withJSONObject: object)
+        })
+    }
+
+    @Test func theSeriesMapsAreRefusedWholeWhenTheirFilesCannotBeRead() async throws {
+        let fixture = try await ServerFixture()
+        // The map's identity, which the bundled series maps were made for.
+        let series = try String(decoding: Data(contentsOf: RepositoryFiles.resources.appendingPathComponent(SeriesMapFiles.indexFile)),
+                                as: UTF8.self)
+        let identity = try #require(series.firstMatch(of: /"mapLayoutIdentity"\s*:\s*"([^"]+)"/)?.1)
+        let cases: [(String, TemporaryDirectory, String)] = [
+            ("the dates are missing", try Self.folder(leaving: SeriesMapFiles.datesFile),
+             "This server does not carry the series maps. series-dates.bin is not among its data files."),
+            ("the index is missing", try Self.folder(leaving: SeriesMapFiles.indexFile),
+             "This server does not carry the series maps. series-maps-index.json is not among its data files."),
+            ("the layout is missing", try Self.folder(leaving: SeriesMapFiles.layoutFile),
+             "This server does not carry the series maps. series-layout.bin is not among its data files."),
+            ("the links are missing", try Self.folder(leaving: SeriesMapFiles.linksFile),
+             "This server does not carry the series maps. series-links.bin is not among its data files."),
+            ("the index was made for another map", try Self.folder(change: Self.index("mapLayoutIdentity", "00000000:2026-01-01:1")),
+             "The series maps were made for another semantic map, so they are not being drawn. series-maps-index.json was made for the map 00000000, this server's is \(identity.prefix(8))."),
+            ("the index is another schema", try Self.folder(change: Self.index("schema", 99)),
+             "The series maps could not be read. series maps index: schema 99."),
+            ("the dates are cut short", try Self.folder(change: (SeriesMapFiles.datesFile, { $0.removeLast(8) })),
+             "The series maps could not be read."),
+        ]
+        let paths = [
+            "/api/v1/semantic/series/timeline", "/api/v1/semantic/series/timeline/counts?lens=era",
+            "/api/v1/semantic/series/timeline/day?day=1961-01-21", "/api/v1/semantic/series/timeline/export",
+            "/api/v1/semantic/series/timeline/plate?administration=kennedy",
+        ]
+        for (what, folder, detail) in cases {
+            let router = buildRouter(state: fixture.state, resources: fixture.resources, reader: fixture.reader,
+                                     vectors: SemanticVectors(resources: folder.url, shards: folder.url))
+            try await Application(router: router).test(.router) { client in
+                for path in paths {
+                    let body = try problem(try await client.execute(uri: path, method: .get), .serviceUnavailable)
+                    #expect(body.code == "SERIES_MAPS_UNAVAILABLE" && body.detail.hasPrefix(detail), "\(path) when \(what): \(body.detail)")
+                }
+                // The headers' lines say what each map is drawn from without the index's counts.
+                let lines = try decode(SeriesMapsAnswer.self, try await client.execute(uri: "/api/v1/semantic/series", method: .get))
+                #expect(lines.chronologySource == "Every document on the day the editors dated it.", "\(what)")
+                #expect(lines.graphSource == "Every citation the editors printed from one document to another.", "\(what)")
+                // The map is drawn all the same, and a president's term scopes it by its volumes, whole, as before L97.
+                #expect(try await client.execute(uri: "/api/v1/semantic/map/regions", method: .get).status == .ok)
+                let kennedy = try decode(SemanticMapScopeAnswer.self, try await client.execute(
+                    uri: "/api/v1/semantic/map/scope?administration=kennedy", method: .get))
+                #expect(kennedy.label == "John F. Kennedy" && kennedy.summary?.contains(" mapped documents — whole volumes, ") == true,
+                        "\(what): \(kennedy.summary ?? "")")
+            }
+        }
+    }
+
+    @Test func theStripsCountsRevalidateByTheirBytes() async throws {
+        let fixture = try await ServerFixture()
+        try await fixture.app.test(.router) { client in
+            let uri = "/api/v1/semantic/series/timeline/counts?lens=era&administration=kennedy"
+            let first = try await client.execute(uri: uri, method: .get)
+            let tag = try #require(first.headers[.eTag])
+            #expect(first.status == .ok && first.headers[.contentType] == "application/octet-stream")
+            let timeline = try decode(SeriesTimelineAnswer.self, try await client.execute(
+                uri: "/api/v1/semantic/series/timeline?lens=era&administration=kennedy", method: .get))
+            #expect(timeline.countsTag == tag, "the Timeline's answer names the counts drawn under it")
+            let again = try await client.execute(uri: uri, method: .get, headers: [.ifNoneMatch: tag])
+            #expect(again.status == .notModified && again.body.readableBytes == 0)
+            // Another lens, another scope: other counts.
+            let regions = try await client.execute(uri: "/api/v1/semantic/series/timeline/counts?administration=kennedy", method: .get)
+            let whole = try await client.execute(uri: "/api/v1/semantic/series/timeline/counts?lens=era", method: .get)
+            #expect(Set([tag, regions.headers[.eTag], whole.headers[.eTag]]).count == 3)
+        }
+    }
+}

@@ -505,7 +505,7 @@ actor SemanticMapTools {
         let provenance = SemanticMapExport.provenance(
             index: plane.map.index, scopeLabel: mask.mask == nil ? nil : mask.label,
             scopedDocumentCount: mask.mask?.documentCount, lens: lens, indexedVolumeCount: served.count,
-            // L77: a set's scope says in the file what its caption says on screen.
+            // L77: a set's scope says in the file what its caption says on screen; L97: and so does a term's.
             scopeDescription: mask.exportSentence)
         return (table, provenance)
     }

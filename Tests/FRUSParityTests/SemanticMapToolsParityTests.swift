@@ -77,7 +77,7 @@ import Testing
         let slice = try Self.slice(kit, from: "frus1961-63v06", to: "frus1969-76ve09p1")
         try await ServedFixture.run { client, _ in
             for scope in scopes {
-                let mask = SemanticMapColouring.scopeMask(volumeIDs: scope.volumes, map: kit.map.vectors, index: kit.index)
+                let mask = SemanticMapReadingParityTests.mask(kit, scope)
                 for (layout, positions, poles) in [("map", kit.positions, ""), ("slice", slice.positions, "from=frus1961-63v06&to=frus1969-76ve09p1")] {
                     for (at, polygon) in polygons.enumerated() {
                         let answer = try ServedFixture.decode(SemanticMapLassoAnswer.self, try await Self.post(
@@ -211,7 +211,7 @@ import Testing
                 #expect(Array(points.body.readableBytesView) == expected, "\(from) → \(to)'s points are the kit's")
                 // A pick on the slice scans the slice's places, under a scope as the map's does.
                 for scope in try SemanticMapReadingParityTests.scopes(kit).prefix(3) {
-                    let mask = SemanticMapColouring.scopeMask(volumeIDs: scope.volumes, map: kit.map.vectors, index: kit.index)
+                    let mask = SemanticMapReadingParityTests.mask(kit, scope)
                     for (x, y, tolerance) in [(0, 0, 800), (-20_000, 15_000, 1_500), (25_000, -25_000, 3_000), (5_000, 26_000, 500)] {
                         let picked = try await SemanticMapReadingParityTests.json(
                             SemanticMapPickAnswer.self, client, "/api/v1/semantic/map/slice/pick",
@@ -313,7 +313,7 @@ import Testing
         let timeZone = try #require(TimeZone(identifier: zone))
         try await ServedFixture.run { client, _ in
             for (scope, lens) in zip(scopes, [SemanticMapLens.cluster, .era, .availability, .provenance, .cluster]) {
-                let mask = SemanticMapColouring.scopeMask(volumeIDs: scope.volumes, map: kit.map.vectors, index: kit.index)
+                let mask = SemanticMapReadingParityTests.mask(kit, scope)
                 let label = try ServedFixture.decode(SemanticMapScopeAnswer.self, try await client.execute(
                     uri: Self.path("/api/v1/semantic/map/scope", scope.query), method: .get)).label
                 let before = Date()
@@ -325,7 +325,11 @@ import Testing
                 func csv(_ moment: Date) -> String {
                     var provenance = SemanticMapExport.provenance(
                         index: kit.map.index, scopeLabel: mask == nil ? nil : label, scopedDocumentCount: mask?.documentCount,
-                        lens: lens, indexedVolumeCount: Self.served.count)
+                        lens: lens, indexedVolumeCount: Self.served.count,
+                        // L97: a term's file says what its line under the controls says (`scopeExportSentence`).
+                        scopeDescription: scope.term.flatMap { term in
+                            mask.map { SemanticMapColouring.scopeSummary(term: term, mask: $0, locale: SearchItem.locale) }
+                        })
                     provenance.exportDate = moment
                     return table.provenancedCSV(provenance, for: Self.host(timeZone))
                 }

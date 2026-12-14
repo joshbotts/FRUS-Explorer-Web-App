@@ -229,32 +229,42 @@ actor SemanticMapReading {
     }
 
     /// A scope's mask, with its flags as the answer sends them, and what the scope is: a scope of volumes, as Archival
-    /// Analytics names one, or since S34b one of the reader's own sets, as it was read for them (L77).
+    /// Analytics names one, or since S34b one of the reader's own sets, as it was read for them (L77), or since S34d a
+    /// president's term, by its documents' dates (L97).
     struct Mask: Sendable {
         /// The scope's name, or nil for the whole series: the scope bar's, a presidency's, or a set's.
         let label: String?
-        /// The scope's volumes, for a scope of volumes; nil for the whole series and for a set.
+        /// The scope's volumes, for a scope of volumes, and for a president's term the administration's, which the app's
+        /// request carries beside it (`scopeVolumeIds`); nil for the whole series and for a set.
         let volumeIds: [String]?
         /// The set, and what reading it came to, for a scope of the reader's own documents.
         let set: SetScope?
+        /// The president's term, with the name of the president whose first day ends it, where the series' dates made
+        /// the mask (`termByDates`); nil for any other scope, and for a term whose dates are refused, whose mask is its
+        /// administration's volumes, whole.
+        var term: (term: SemanticMapTerm, successor: String?)? = nil
         let mask: SemanticMapColouring.ScopeMask?
         let flags: Bytes?
-        /// What the mask is kept by: the scope's volumes, or a set's documents, which change without the index.
+        /// What the mask is kept by: the scope's volumes, a set's documents, which change without the index, or a term.
         let key: String
 
-        /// The scope's own line in an export (`scopeExportSentence`, L77): a set's, as the line under the controls says
-        /// it, or nil for a scope of volumes, whose count the statement gives itself.
+        /// The scope's own line in an export (`scopeExportSentence`, L77, L97): a set's, as the line under the controls
+        /// says it, or a term's (`scopeSummary(term:mask:locale:)`), or nil for a scope of volumes, whose count the
+        /// statement gives itself.
         var exportSentence: String? {
-            guard let set, let mask else { return nil }
-            return SemanticMapSets.summary(set.reading, mask: mask)
+            guard let mask else { return nil }
+            if let set { return SemanticMapSets.summary(set.reading, mask: mask) }
+            if let term { return SemanticMapColouring.scopeSummary(term: term.term, mask: mask, locale: SearchItem.locale) }
+            return nil
         }
 
         /// What a figure's short plate calls the scope (`plateScope`, row Copy-3, the owner's answer 287): one of the
-        /// reader's sets by its kind and name, or a scope of volumes by the bar's label and its volumes on the map; nil
-        /// with no scope. The web's map has no president's term as a scope until S34d.
+        /// reader's sets by its kind and name, a president's term with the successor whose first day ends it, or a scope
+        /// of volumes by the bar's label and its volumes on the map; nil with no scope.
         var plateScope: SemanticMapPlateScope? {
             guard let mask else { return nil }
             if let set, let label { return .set(set.kind, name: label) }
+            if let term { return .term(term.term, successor: term.successor) }
             return .volumes(name: label, volumeCount: mask.volumeCount)
         }
     }
@@ -281,6 +291,8 @@ actor SemanticMapReading {
     }
 
     let files: SemanticMapFiles
+    /// The bundled series maps (PLAN's S34d), held to the map: the Timeline's days, and a president's term's.
+    let series: SeriesMapFiles
     let provider: ServedIndexProvider
     let resources: ServerResources
     private var reading: Task<Result<Plane, APIProblem>, Never>?
@@ -293,6 +305,7 @@ actor SemanticMapReading {
 
     init(files: SemanticMapFiles, provider: ServedIndexProvider, resources: ServerResources) {
         self.files = files
+        series = SeriesMapFiles(map: files)
         self.provider = provider
         self.resources = resources
     }
@@ -431,6 +444,7 @@ actor SemanticMapReading {
         }
         let scope = try ArchivalAnalyticsRoutes.scope(query, resources: resources)
         let plane = try await plane()
+        if let term = try await termMask(query, scope: scope, plane: plane) { return term }
         let key = "volumes|" + (scope.volumeIds.map { $0.sorted().joined(separator: ",") } ?? "")
         let kept = try await keptMask(key) {
             guard let ids = scope.volumeIds else { return Kept(mask: nil, flags: nil) }
@@ -440,6 +454,27 @@ actor SemanticMapReading {
         }
         // The label is the request's: the same volumes may be a subseries in one address and a reader's scope in another.
         return Mask(label: scope.volumeIds == nil ? nil : scope.label, volumeIds: scope.volumeIds, set: nil,
+                    mask: kept.mask, flags: kept.flags, key: key)
+    }
+
+    /// A president's term as the scope (L97, PLAN's S34d), as the app's `applyAdministration(_:volumes:)` applies one:
+    /// the documents the series' dates put in the term, in whatever volume they are, by the kit's mask
+    /// (`scopeMask(term:dates:map:index:)`), named by the president. A profile whose days cannot be read is scoped by its
+    /// volumes, and so is every term where the series' dates are refused, whole, as the app's mask falls back; nil then,
+    /// and for any other scope. The administration is checked first (`ArchivalAnalyticsRoutes.scope`), as before S34d.
+    private func termMask(_ query: FormQuery, scope: ArchivalScope, plane: Plane) async throws -> Mask? {
+        guard let id = try query.single("administration") else { return nil }
+        let profiles = resources.administrationProfiles?.administrations ?? []
+        guard let profile = profiles.first(where: { $0.id == id }), let term = SemanticMapTerm(profile: profile),
+              case .success(let loaded) = await self.series.loaded() else { return nil }
+        let key = "term|" + id
+        let kept = try await keptMask(key) {
+            let mask = SemanticMapColouring.scopeMask(term: term, dates: loaded.maps.dates, map: plane.map.vectors, index: plane.index)
+            let flags = ByteBuffer(bytes: mask.flags)
+            return Kept(mask: mask, flags: Bytes(body: flags, tag: SemanticMapFiles.entityTag(flags)))
+        }
+        return Mask(label: profile.president, volumeIds: scope.volumeIds, set: nil,
+                    term: (term, SemanticMapPlateScope.successor(of: id, in: profiles)),
                     mask: kept.mask, flags: kept.flags, key: key)
     }
 

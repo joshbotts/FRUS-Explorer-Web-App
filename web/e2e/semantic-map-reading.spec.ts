@@ -23,7 +23,7 @@ async function drawn(page: Page, view?: RegExp | string) {
 test('changes the lens, reaches a region and one of its documents by keyboard, and opens the document', async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto('analytics/semantic?volume=frus1961-63v06');
-  await expect(page.getByRole('heading', { level: 1, name: 'Semantic Analytics' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Series Maps' })).toBeVisible();
   const map = await drawn(page, '1.000 0 0');
   await expect(map).toHaveAttribute('data-scope', 'volume:frus1961-63v06');
   await expect(page.getByText('In scope: 120 mapped documents — whole volumes, 1 of 553.')).toBeVisible();

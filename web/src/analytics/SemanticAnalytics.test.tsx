@@ -165,11 +165,11 @@ function drawing() {
   );
 }
 
-describe('Semantic Analytics', () => {
+describe('Series Maps’ Meaning, the semantic map', () => {
   it('gives a browser without WebGL2 the regions’ table, largest first, and a sentence, and fetches no points', async () => {
     const server = serve();
     renderAt('/analytics/semantic');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Semantic Analytics' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Series Maps' })).toBeTruthy();
     expect(await screen.findByText('This browser cannot draw the map, which needs WebGL2. Its regions are in the table.')).toBeTruthy();
     expect(rows()).toEqual([
       ['Region', 'Terms', 'Documents'],

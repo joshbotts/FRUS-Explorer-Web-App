@@ -27,6 +27,8 @@ import Testing
         let byVolume: [VolumeProvenance]?
         let administrations: [AdministrationProfile]
         let positions: [SIMD2<Int16>]
+        /// The bundled series maps (PLAN's S34d), whose dates a president's term is read by (L97).
+        let series: SeriesBundledMaps
 
         var index: SemanticVectorIndex { tiers.index }
         var clusters: [SemanticMapArtifacts.Cluster] { map.index.clusters }
@@ -38,12 +40,16 @@ import Testing
             let tiers = try SemanticBundledTiers(indexAt: at("semantic-vectors-index.json"), binaryAt: at("semantic-vectors-binary.bin"))
             let map = try SemanticBundledMap(indexAt: at("semantic-map-index.json"), binaryAt: at("semantic-map.bin"), vectorIndex: tiers.index)
             let catalogue = try FixedVolumeCatalogue(contentsOf: at("manifest.json")).citableEntries
+            let series = try SeriesBundledMaps(
+                indexAt: at(SeriesMapArtifacts.Resource.index + ".json"), datesAt: at(SeriesMapArtifacts.Resource.dates + ".bin"),
+                linksAt: at(SeriesMapArtifacts.Resource.links + ".bin"), layoutAt: at(SeriesMapArtifacts.Resource.layout + ".bin"),
+                mapIndex: map.index)
             return Kit(
                 tiers: tiers, map: map,
                 catalogue: Dictionary(uniqueKeysWithValues: catalogue.map { ($0.volumeId, $0) }),
                 byVolume: try SourceProvenanceIndex(contentsOf: at("source-provenance-index.json")).byVolume,
                 administrations: try AdministrationProfilesIndex(contentsOf: at("administration-profiles-index.json")).administrations,
-                positions: SemanticMapPicking.positions(of: map.vectors))
+                positions: SemanticMapPicking.positions(of: map.vectors), series: series)
         }
 
         /// The app's headline for a point: the volume's title and the document's id, the ids where the catalogue has none.
@@ -57,21 +63,34 @@ import Testing
     /// The volumes the server serves: the three fixture volumes, whose index it imports.
     static let served = Set(ParityFixtures.volumes)
 
-    /// A scope as an address names it, and its volumes as the scope bar resolves them over the series.
+    /// A scope as an address names it, and its volumes as the scope bar resolves them over the series; for a president's
+    /// term since S34d, the administration's volumes on the map, which the server's answer names, and the term, whose
+    /// documents the series' dates put in it make the mask (L97).
     struct Scope: Sendable {
         let query: String
         let volumes: Set<String>?
+        var term: SemanticMapTerm? = nil
+    }
+
+    /// The kit's mask for a scope: its volumes', or a term's by the series' dates (`scopeMask(term:dates:map:index:)`).
+    static func mask(_ kit: Kit, _ scope: Scope) -> SemanticMapColouring.ScopeMask? {
+        if let term = scope.term {
+            return SemanticMapColouring.scopeMask(term: term, dates: kit.series.dates, map: kit.map.vectors, index: kit.index)
+        }
+        return SemanticMapColouring.scopeMask(volumeIDs: scope.volumes, map: kit.map.vectors, index: kit.index)
     }
 
     static func scopes(_ kit: Kit) throws -> [Scope] {
         let nixon = try #require(kit.administrations.first { $0.id == "nixon" } ?? kit.administrations.first { !$0.volumes.isEmpty })
+        // Bound first: passed straight to the optional parameter, `#require` would take the overload a nil passes.
+        let term = try #require(SemanticMapTerm(profile: nixon))
         let subseries = "1961-63"
         return [
             Scope(query: "", volumes: nil),
             Scope(query: "subseries=\(subseries)",
                   volumes: kit.mapped.filter { CorpusAnalyticsService.subseries(fromVolumeId: $0) == subseries }),
             Scope(query: "volume=frus1961-63v06", volumes: ["frus1961-63v06"]),
-            Scope(query: "administration=\(nixon.id)", volumes: Set(nixon.volumes.map(\.volumeId)).intersection(kit.mapped)),
+            Scope(query: "administration=\(nixon.id)", volumes: Set(nixon.volumes.map(\.volumeId)).intersection(kit.mapped), term: term),
             Scope(query: "volumes=frus1894Nicaragua&volumes=frus1969-76ve09p1&scopeLabel=Mine",
                   volumes: ["frus1894Nicaragua", "frus1969-76ve09p1"]),
         ]
@@ -101,7 +120,7 @@ import Testing
         try await ServedFixture.run { client, _ in
             try await Self.lenses(kit, client)
             for scope in scopes {
-                let mask = SemanticMapColouring.scopeMask(volumeIDs: scope.volumes, map: kit.map.vectors, index: kit.index)
+                let mask = Self.mask(kit, scope)
                 try await Self.scope(kit, scope, mask: mask, client)
                 try await Self.labels(kit, scope, mask: mask, client)
                 try await Self.picks(kit, scope, mask: mask, client)
@@ -174,7 +193,9 @@ import Testing
             return
         }
         #expect(answer.documentCount == mask.documentCount && answer.volumeCount == mask.volumeCount && mask.documentCount > 0)
-        #expect(answer.summary == SemanticMapColouring.scopeSummary(documents: mask.documentCount, volumes: mask.volumeCount, ofVolumes: 553))
+        // A term's line names its documents and days (L97); a scope of volumes keeps the volumes' sentence.
+        #expect(answer.summary == (scope.term.map { SemanticMapColouring.scopeSummary(term: $0, mask: mask, locale: SearchItem.locale) }
+            ?? SemanticMapColouring.scopeSummary(documents: mask.documentCount, volumes: mask.volumeCount, ofVolumes: 553)))
         #expect(answer.regionCounts == Dictionary(uniqueKeysWithValues: mask.regionCounts.map { (String($0.key), $0.value) }))
         #expect(answer.volumeIds.map(Set.init) == scope.volumes)
         let flags = try await get(client, "/api/v1/semantic/map/scope/flags", scope.query)
@@ -249,7 +270,8 @@ import Testing
             #expect(point.ids == "\(document.volumeID) · \(document.documentID)")
             #expect(point.served == served.contains(document.volumeID))
             #expect(point.served == (point.title != nil), "a served document is titled from the index, another is not")
-            if let scoped = scope.volumes { #expect(scoped.contains(document.volumeID), "a pick never lands outside the scope") }
+            #expect(mask.map { $0.flags[hit.row] == 0 } ?? true, "a pick never lands outside the scope")
+            if let scoped = scope.volumes, scope.term == nil { #expect(scoped.contains(document.volumeID), "nor outside its volumes") }
         }
         if scope.volumes == nil { #expect(found > targets.count / 3, "most picks find a point") }
         if scope.volumes?.isDisjoint(with: served) == false { #expect(found > 0, "a pick finds a point of the scope") }

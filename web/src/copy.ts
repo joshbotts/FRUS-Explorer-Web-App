@@ -80,8 +80,8 @@ export const copy = {
     /** From S24h, the menu's fourth, and About the Series after Chronology, as the web has no Research Guide. */
     archivalAnalytics: 'Archival Analytics',
     aboutSeries: 'About the Series',
-    /** From S28b, the menu's fifth, after Archival Analytics, as the Mac's menu has it. */
-    semanticAnalytics: 'Semantic Analytics',
+    /** From S28b, the menu's fifth, after Archival Analytics, as the Mac's menu has it; since S34d the app's Series Maps. */
+    seriesMaps: 'Series Maps',
     corpusAnalytics: 'Corpus Analytics',
     chronology: 'Chronology',
     settings: 'Settings',
@@ -3060,7 +3060,8 @@ export const copy = {
    * the sentences for a browser without WebGL2 or whose WebGL2 fails are the web's own.
    */
   semanticAnalytics: {
-    title: 'Semantic Analytics',
+    // Since S34d the page of the series' three maps, as the app's window is since its L93 (FRUS-Explorer#2152).
+    title: 'Series Maps',
     loading: 'Loading the map…',
     unavailableTitle: 'Map unavailable',
     unreadable: 'The semantic map could not be read.',
@@ -3200,6 +3201,52 @@ export const copy = {
       failed: 'Export Failed',
       renderError: 'The figure could not be rendered.',
     },
+  },
+  /**
+   * Series Maps (S34d), the app's window of the series' three maps since its L93, in the app's words: the picker that
+   * shows one, Show and the maps' names; each map's header, its title, and Meaning's line, its warning, its Hide this
+   * explanation and the line it collapses to; the series maps' loading and refusal; and the day's card, its steps,
+   * Dismiss, Outside the scope, Open, and Open in Chronology with the note under it, a server's, as is a volume it does
+   * not serve. The Timeline's and the Cross-References' lines, a
+   * decade's labels, the line under the Timeline, its table, a day's name and its count are the kit's, from the server.
+   * The Timeline's name for a screen reader, its keyboard's help, and the Cross-References' line until S34e draws them,
+   * are the web's own.
+   */
+  seriesMaps: {
+    show: 'Show',
+    kinds: { map: 'Meaning', chronology: 'Timeline', crossReferences: 'Cross-References' },
+    header: {
+      language: {
+        title: 'A model’s reading of the series',
+        source:
+          'Every document placed by an AI model’s measurement of its meaning. Regions are named by the vocabulary that distinguishes them. Select a document to open it, draw a lasso to keep a set, or pick two poles to see the series along an axis you set.',
+        experimental:
+          'Experimental: a model’s reading, not an editorial fact; editorial annotations sufficient to corroborate similarity measurements absent before 1900.',
+        dismiss: 'Hide this explanation',
+        collapsed: 'Experimental — a model’s reading of the language',
+        restore: 'Experimental. Show what this map measures',
+      },
+      chronology: 'A timeline of the entire series',
+      graph: 'The entire series’ cross-references',
+    },
+    unavailable: 'Series maps unavailable',
+    pending: 'Loading the series maps…',
+    timeline: {
+      name: 'Timeline',
+      help: 'Each decade is a strip with a column for every day. With a decade focused, Enter shows its busiest day; with a day shown, the Left and Right arrow keys move to the day before or after with documents, and Escape closes its card. With a pointer, click a strip to show the nearest day with documents.',
+    },
+    day: {
+      previous: 'Previous day with documents',
+      next: 'Next day with documents',
+      dismiss: 'Dismiss',
+      outside: 'Outside the scope',
+      open: 'Open',
+      notServed: 'Not on this server',
+      openChronology: 'Open in Chronology',
+      chronologyNote: 'Chronology lists the documents in the volumes on this server, by day, around this one.',
+      failed: 'The day could not be read.',
+    },
+    crossReferences: 'This server does not draw the series’ cross-reference graph yet.',
   },
   /**
    * Person Analytics (S24g), in the app's words: its title and Mode, the add field, the chips, By decade and Values,
