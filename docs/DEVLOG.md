@@ -77,7 +77,85 @@ Not started: `PLAN.md`'s row S33d. The session that does it replaces this line, 
 
 ## Session 34d: Series Maps, the Timeline
 
-Not started: `PLAN.md`'s row S34d. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+13 December 2026 · branch `claude/s34d-series-timeline-781403` · [#215](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/215) · upstream `a07411b7`, S37a's, unchanged
+
+Phase 5's row S34d, the Analysis track's fourth: the page becomes Series Maps, with the app's headers, and its second map, the Timeline, is drawn from the series maps' four bundled files, with the president's term as a scope. These are the app's L76 ([FRUS-Explorer#2126](https://github.com/joshbotts/FRUS-Explorer/pull/2126)), L93 ([#2152](https://github.com/joshbotts/FRUS-Explorer/pull/2152)), L97 ([#2163](https://github.com/joshbotts/FRUS-Explorer/pull/2163)) and L100 ([#2170](https://github.com/joshbotts/FRUS-Explorer/pull/2170)). The row started beside S33c when the owner resumed phase 5 on the evening of 13 December, after the hold that followed S37a. There is no upstream pull request, no pin move and no migration. `Package.swift`, the lockfile, the Dockerfile and `compose.yaml` are unchanged: the four files are in the app's `Resources`, which the image has copied whole since S32a's pin. The worktree was cut from `main` at `97e6a75`, #214's merge.
+
+**The files and their reader** (`Sources/FRUSLightAPI/SeriesMaps.swift`, new):
+- **The four files are read once,** on the first request that needs them, after the map and held to it, through SemanticVectorsKit's `SeriesBundledMaps(indexAt:datesAt:linksAt:layoutAt:mapIndex:)`, as the app's `BundledSeriesMaps` reads them. The whole series' chronology is counted from them once, with no scope and no lens: it sets the strips' scale, and their ground under a scope, as the app's `SeriesViewsModel` keeps it.
+- **They are refused whole,** as the app refuses them: a file missing, files made for another map, or files that cannot be read. Every series route then answers `SERIES_MAPS_UNAVAILABLE` (503) in the app's words, "The series maps were made for another semantic map, so they are not being drawn." and "The series maps could not be read.", with the file and the reason after them. For a missing file the words are "This server does not carry the series maps.", where the app's say "This build". The map's own routes still answer, and the headers' lines lose their counts.
+- **`GET /api/v1/semantic/series`** gives the lines under the Timeline's and the Cross-References' titles, the kit's `SeriesMapsExport.chronologySource(index:locale:)` and `graphSource(index:locale:)`, with the index's counts once the files are read.
+
+**The Timeline** (the same file):
+- **`GET …/series/timeline`** takes the map's lens and scope and answers the chronology as the app's `SeriesChronologyView` draws it, each count the kit's `SeriesChronology(dates:colours:scope:)`. Each decade is a row, with its name, its densest month and busiest day over its strip, its busiest days marked, and the line a screen reader hears. Under the rows come the line under the view, "303,030 documents placed on the day each is dated. Not drawn: 11,166 dated to a span…", and the table that holds what the strips draw (`chronologyTable`).
+- **`GET …/timeline/counts`** sends the days the strips draw as one binary answer, revalidated by an ETag. For each decade it gives its days that hold a document. For each such day it gives the column's height for the whole series and for the scope, on the kit's square-root scale (`barFraction`) in the strip's pixels, and the counts of each colour shown.
+- **`GET …/timeline/day`** gives a day's card by its date, the next or previous day with documents (`step=`, and `steps=` for several presses at once), or the nearest day to a click on a decade's strip (`decade=`, `column=`, `reach=`), by the kit's `SeriesSelection`. The card has the count line, the scope's documents first and the others after, and the window of Chronology around the day, the app's `openChronology(around:)`, read as the app reads it: where the index's dates cannot be read, the whole window.
+- **`GET …/timeline/export`** writes the table as CSV under the kit's `chronologyProvenance`. **`GET …/timeline/plate`** gives the figure's short plate, its rectangle, and the method and software that the browser writes into the PNG, as S37a's figures do.
+
+**The president's term as a scope** (`Sources/FRUSLightAPI/SemanticMapReading.swift`):
+- **`administration=` now holds the documents dated in the term** (L97), on the map as on the Timeline: the kit's `SemanticMapTerm(profile:)` over the series' dates, `scopeMask(term:dates:map:index:)`. The line under the controls is the kit's `scopeSummary(term:mask:locale:)`: "In scope: the 10,374 documents on the map dated in the term, January 20, 1961, to November 21, 1963, in 31 volumes." The exports say the same in their scope, and the plate names the term (`plateScope`).
+- **Where the series maps are refused, a term falls back to its volumes,** as the app's `applyAdministration` falls back to `applyScope` when it has no term.
+
+**The browser** (`web/src/analytics/SemanticAnalyticsScreen.tsx`, `SeriesMapsHeader.tsx`, `SeriesTimeline.tsx`, `seriesTimelineRules.ts`, `seriesTimelineFigure.ts`, `api/seriesMaps.ts`, all but the first new; `semanticMapRules.ts`, `shell/AppShell.tsx`, `copy.ts`, `styles/app.css`):
+- **The page is Series Maps:** its heading and the Analytics menu's item, with a **Show** choice of Meaning, Timeline and Cross-References. The address keeps `/analytics/semantic`, and `show=` names the map shown.
+- **Each map has the app's header** (L93). Meaning's is the model's warning, whose Hide this explanation collapses it to the line that brings it back, remembered under the app's key. The Timeline's and the Cross-References' are their titles and the server's lines.
+- **The Timeline is drawn on a canvas,** a strip a decade and a column a day, by the app's raster, mirrored in `seriesTimelineRules.ts`: each column stacked by the lens's colours, the scope's columns over the series' grey ground, and the busiest days marked above the strip. Its line and table are the server's.
+- **A click on a strip** picks the nearest day with documents within reach, as the app's tap does, or clears the card. The card is the app's `SeriesDayCard`: its name, previous and next, Dismiss, the count line, the documents with Open where the server serves the volume, and Open in Chronology.
+- **By keyboard each decade's strip is a button:** Enter shows its busiest day, as the app's accessibility action does; the arrow keys step to the day before or after with documents; Escape closes the card and puts the focus back on the strip. Each press is a day, as in the app: presses made while a step is on its way are sent together once it comes.
+- **The strips are drawn only with the answer they belong to:** the counts' tag must be the answer's `countsTag`. Where they disagree, a set's documents or the volumes served changed between the two requests, and both are asked again. Under On This Server both are asked again whenever the page is opened, as the map's lens is.
+- **Export** writes the Timeline's CSV and its figure as PNG, drawn from the same counts.
+- **Cross-References** shows the header and a sentence of the web's own until S34e draws it.
+
+**Decided here, each the web's own:**
+- **The address stays `/analytics/semantic`,** so the links S28b's tiles and the reader's rail make still open the map. `show=chronology` and `show=crossReferences` name the other two maps.
+- **A map's data loads only while it is shown,** so the Timeline does not fetch the map's points and Meaning does not fetch the counts.
+- **The counts travel as bytes and the browser draws them,** where the app draws its raster on the device. Each strip is drawn from the server's heights, so the scale and the colours are the kit's.
+- **A step past the last day with documents keeps the card,** as the app's `stepDay` does nothing there.
+- **A step's presses can go together** (`steps=`), where the app steps on the device at each press. A browser sends the presses made while a step is on its way in one request, so that they add up as the app's do.
+- **Chronology's window comes with each card,** since the link needs it, where the app reads it when Open in Chronology is chosen.
+- **"This server does not carry the series maps."** stands for the app's "This build…", as "a server" stands for "a device".
+
+**The done-when, shown:**
+- **Kennedy's term holds 10,374 documents in 31 volumes** (`SeriesMapsParityTests.kennedysTermHoldsItsDocumentsByTheirDates`, over the bundled files): the kit's mask by the term's dates, its line, and its volumes. Of the 10,374, 946 are dated to a span and 9,428 to a day. The browser suite reads the same line on the page.
+- **The counts are the kit's** (`theTimelineIsTheKits`): six lenses and scopes, the term among them, each decade's row, the table and the counts' bytes held to an encoding of the kit's `SeriesChronology` written apart from the server's. The whole series places 303,030 documents, 420 before the first decade, 11,166 dated to a span, at most 81 on one day.
+- **A day's card is the kit's** (`aDaysCardIsTheKits`), by day, step and click, under the whole series, a volume and the term. **The CSV and the figure are the kit's** (`theTimelinesCSVAndFigureAreTheKits`).
+- **The raster, the rows, the click, the steps, the card, the header and the words are the app's** (`SeriesMapsMirrorParityTests`, new), each web or server line held to the app's source.
+- **The files are refused whole** (`SeriesMapsRouteTests.theSeriesMapsAreRefusedWholeWhenTheirFilesCannotBeRead`): each file missing, another map's identity, a schema the kit does not read, and dates cut short. Each time every series route is refused, the map still answers, and Kennedy's term falls back to its volumes.
+- **The two held lines are held to the new name:** the menu's and the window's Series Maps, which S32a retired to this row, are now expected in `SemanticMapMirrorParityTests`.
+- **Playwright** (`web/e2e/series-maps.spec.ts`, new, two tests; axe at each step) reads the page by keyboard and by pointer. By keyboard: the Show choice, the Timeline's header, its 14 strips, its line and its table's 15 rows, a decade's busiest day by Enter, steps by the arrow keys, and Escape. By pointer: a click on the 1970s, the card's buttons, and Kennedy's term as the scope, its line and the strips drawn again.
+
+**Tests:**
+- **`SeriesMapsParityTests`,** new, five; **`SeriesMapsMirrorParityTests`,** new, five; **`SeriesMapsRouteTests`,** new, three.
+- **The term in the map's suites:** `SemanticMapReadingParityTests` and `SemanticMapToolsParityTests` scope Nixon's term by the series' dates, and `SemanticMapToolsMirrorParityTests` holds the term's export sentence and plate scope to the app's.
+- **The browser app:** ten tests in `SeriesMaps.test.tsx` and five in `seriesTimelineRules.test.ts`, both new.
+
+**The runs,** on the owner's Mac under the heavy lock, at the review's commit, `ef4fa6d`:
+- **Swift:** `scripts/swift --postgres test` passes every target, 6,491 tests in 21 targets (FRUSLightServerTests 541, FRUSParityTests 479), with only the three named skips, in 10 minutes. Before the review, the series' and the map's suites run alone found the held lines named below.
+- **The browser app:** `scripts/npm run typecheck` and `run lint` are clean, `scripts/npm test` passes 952 tests in 99 files, and `run build` builds.
+- **The image and the smoke test:** on the two images built at `ef4fa6d`, `scripts/compose-smoke --e2e` with `FRUS_IMAGE=frus-light:s34d`, `FRUS_PARITY_IMAGE=frus-light:s34d-parity` and `FRUS_HOST_PORT=18346` passed every step: the browser suite 130 passed and 15 skipped at the root and again under the path, `series-maps.spec.ts`'s two among them. A first run, on images built before the review, passed the same. Both images were removed after.
+- **S37a's stale-expectation scan,** over the web's changes since `97e6a75`, found no sentence the web stopped writing that a spec or a script still expects.
+
+**The cold review** by a fresh agent, given the row and its diff and none of this session's reasoning, read only, found no defect in the raster, the counts, the card, the exports or the term, and six findings. Five were taken:
+- under On This Server the Timeline's answers were kept for good, so an import did not show until the page was loaded again: they are asked again on every open, as the map's lens is;
+- with the map's reading refused, the Timeline said Loading for good: it now says why, under Series maps unavailable;
+- quick presses on a step collapsed into one, since each started from the day shown: the presses made while one is on its way are sent together, as `steps=`, which the parity test holds to the kit's step taken that many times;
+- a failed read of the index's dates failed the whole card: the window is read with `try?`, as the app's is, and the whole window stands where it fails;
+- the answer and its counts were paired only by their address, so a change between the two requests could draw one chronology's strips under another's labels: they are paired by the counts' tag, and asked again where they disagree.
+
+The sixth named three weak tests. Two were made stronger: the drawing test now compares each strip's bitmap with the app's raster of its own decade, and a held pair that quoted an unrelated server line now holds the band to the shown chronology. The third, the parity test's encoding of the counts written apart from the server's, was left: a decoder in its place would be no more independent, and the browser's decoder is held to the same layout by its own test and to the server's bytes by Playwright. The session's own runs also found two held lines that the row had moved, the key under the map and the export's scope sentence, a route test that read the map's identity from the wrong file, and a string, the app's name for its accessibility action, that the page never used, which was dropped.
+
+**For S34e, Series Maps' Cross-References, can take as given:**
+- **The files are read:** `SemanticMapReading.series`, a `SeriesMapFiles`, whose `loaded()` gives the kit's `SeriesBundledMaps` (`maps.links`, `maps.layout` and `maps.index` among its parts) or the refusal every series route answers; and `GET /semantic/series` already gives the graph's header line, `graphSource`.
+- **The page and its header:** `show=crossReferences` shows `SeriesMapsHeader` with the graph's title and line, and the placeholder sentence in `SemanticAnalyticsScreen.tsx` is the place for the graph.
+- **The scope:** every scope the Timeline takes, the term's mask among them, comes from `SemanticMapReading.mask(_:for:)`, so the graph's routes can take the same query.
+- **The canvas:** `SeriesTimeline.tsx`'s strips show the pattern, one canvas a strip, drawn by a pure raster function that a vitest checks pixel by pixel, with `data-drawn` for Playwright to wait on.
+
+**Follow-ups, not this row's:**
+- **A day's card names its volumes' Not on this server as the server stood when it was read,** as the map's cards do: an import does not change a card already read.
+- **The availability lens's plate** says "Colored by whether downloaded on this device" (the kit's `plateColoring`), on the Timeline's figure as on the map's: a sentence for Copy-6m's successor.
+- **Meaning's collapsed header** is named "Experimental. Show what this map measures" while it shows "Experimental — a model’s reading of the language", as the app's is; the visible words are not all in the name (WCAG 2.5.3).
+
+**Next:** the Analysis track's S34e, Series Maps' Cross-References, beside the Collections track's next row.
 
 ## Session 33g: the preview's links
 
