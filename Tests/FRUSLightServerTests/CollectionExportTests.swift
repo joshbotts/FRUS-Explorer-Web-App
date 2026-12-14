@@ -152,6 +152,44 @@ import Testing
         }
     }
 
+    /// A document's date line (L43) prints under the title the author gave it, in the preview and the HTML export, and
+    /// nowhere while the document has no title of the author's; a section's headnote default (L43) prints the headnote
+    /// of each document in the section that sets none of its own, before the collection's default, and a document's
+    /// own choice before both.
+    @Test func aDateLineAndASectionsHeadnoteDefaultPrint() async throws {
+        let fixture = try await UserDataFixture(volumes: [Self.volume])
+        defer { withExtendedLifetime(fixture) {} }
+        try fixture.rows.addSummary("5A000000-0000-4000-8000-000000000001", responseText: "The model's takeaway.")
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let berlin = try await CollectionTests.made(owner, "Berlin")
+            let path = "\(Self.base)/\(berlin.id)"
+            let heading = try await CollectionTests.edit(owner, "\(path)/blocks", #"{"kind": "heading"}"#).entryIds[0]
+            let documents = try await CollectionTests.edit(owner, "\(path)/documents", try CollectionTests.documents(["d1", "d2"])).entryIds
+            func preview() async throws -> String { String(buffer: try await owner.get("\(path)/preview").body) }
+
+            _ = try await CollectionTests.detail(owner, .patch, "\(path)/entries/\(documents[0])", #"{"dateLine": "Moscow, November 9, 1960"}"#)
+            #expect(try await !preview().contains("Moscow, November 9, 1960"), "a date line prints only under a title of the author's")
+            _ = try await CollectionTests.detail(owner, .patch, "\(path)/entries/\(documents[0])", #"{"titleOverride": "The first telegram"}"#)
+            let titled = try await preview()
+            let title = try #require(titled.range(of: "The first telegram"))
+            let dateLine = try #require(titled.range(of: "Moscow, November 9, 1960"))
+            #expect(title.upperBound <= dateLine.lowerBound, "under the title")
+            let exported = String(buffer: try await Self.export(owner, berlin.id, "html").body)
+            #expect(exported.contains("The first telegram") && exported.contains("Moscow, November 9, 1960"))
+
+            #expect(try await !preview().contains("The model's takeaway."), "no headnote while the collection's default is off")
+            _ = try await CollectionTests.detail(owner, .patch, "\(path)/entries/\(heading)", #"{"headnoteDefault": true}"#)
+            #expect(try await preview().contains("The model's takeaway."), "d1's headnote, by its section's default")
+            _ = try await CollectionTests.detail(owner, .patch, "\(path)/entries/\(documents[0])", #"{"includeHeadnote": false}"#)
+            #expect(try await !preview().contains("The model's takeaway."), "the document's own choice before its section's")
+            _ = try await CollectionTests.detail(owner, .patch, "\(path)/entries/\(documents[0])", #"{"includeHeadnote": null}"#)
+            _ = try await CollectionTests.detail(owner, .patch, "\(path)/entries/\(heading)", #"{"headnoteDefault": false}"#)
+            _ = try await CollectionTests.detail(owner, .patch, path, #"{"defaultIncludeHeadnote": true}"#)
+            #expect(try await !preview().contains("The model's takeaway."), "the section's default before the collection's")
+        }
+    }
+
     /// Each export is kept in the history as `ExportHistoryRecorder` keeps it: the format's raw value,
     /// the documents that went out, the name trimmed or none, the project the user works in; RIS as
     /// the app's Zotero file; and none while Log Research Sessions is off, nor for a refused export.

@@ -681,10 +681,11 @@ import Testing
         }
     }
 
-    /// The inspector shows a document's notes and highlights with what the entry includes, and writes
-    /// an inclusion as the app's does: deselecting one stores the rest, selecting all is the empty set
-    /// again, and deselecting the last turns the override off; each override shows what it resolves to
-    /// at Default, a section's default first; and a section heading's inspector is its defaults.
+    /// The inspector shows a document's notes and highlights with what the entry includes, each named by its
+    /// opening words (#2006), and writes an inclusion as the app's does: deselecting one stores the rest, selecting
+    /// all is the empty set again, and deselecting the last turns the override off; each choice says what it
+    /// follows (L44), a section's value first; and a section heading's inspector is its defaults, its headnote
+    /// default among them (L43), as a document's date line is its own.
     @Test func theInspectorShowsAndWritesWhatTheAppsDoes() async throws {
         let fixture = try await UserDataFixture(volumes: [Self.volume], indexed: true)
         defer { withExtendedLifetime(fixture) {} }
@@ -709,16 +710,38 @@ import Testing
             #expect(inspector.kind == "document" && inspector.notes.map(\.id) == [notes[1], notes[0]], "the last changed first")
             #expect(inspector.notes.map(\.preview) == ["Untitled Note", long.prefix(60).trimmingCharacters(in: .whitespaces)],
                     "the first 60 characters, trimmed")
+            #expect(inspector.notes.map(\.opening) == ["Untitled Note", "The first note, which runs on well past…"],
+                    "the preview's first eight words, an ellipsis after more")
             #expect(inspector.notes.allSatisfy(\.included) && inspector.highlights.map(\.id) == highlights)
-            #expect(inspector.resolved?.highlights == false && inspector.resolved?.notes == true && inspector.resolved?.bodyDepth == "full")
-            #expect(inspector.derivedTitle?.isEmpty == false && inspector.excerpts.isEmpty)
-            let section = try decode(EntryInspector.self, try await owner.get("\(path)/entries/\(heading)/inspector"))
-            #expect(section.kind == "heading" && section.sectionTitle == "Untitled section" && section.resolved == nil)
+            #expect(inspector.highlights.map(\.opening) == [nil, nil], "a highlight that stored no passage is named by its colour")
+            let collectionWide = ["bodyDepth": "Follow the collection: Full document", "summaryPrompt": "Follow the collection: None",
+                                  "footnotes": "Follow the collection: On", "sourceNote": "Follow the collection: Off",
+                                  "seeAlso": "Follow the collection: Off", "notes": "Follow the collection: On",
+                                  "highlights": "Follow the collection: Off", "headnotes": "Follow the collection: Off"]
+            #expect(inspector.follows == collectionWide && inspector.followsHeadnote == false)
+            #expect(inspector.headnoteEditAuthorship == "userWritten", "Edit over no headnote writes the compiler's own")
+            #expect(inspector.derivedTitle == "Foreign Relations of the United States, 1961–1963, Volume VI, Kennedy-Khrushchev Exchanges, "
+                        + "ed. Charles S. Sampson (Washington, D.C.: Government Printing Office, 1996), Document 1.",
+                    "the citation in the collection's style, without the exporters' italic marks (L109)")
+            #expect(inspector.excerpts.isEmpty)
+            var section = try decode(EntryInspector.self, try await owner.get("\(path)/entries/\(heading)/inspector"))
+            #expect(section.kind == "heading" && section.sectionTitle == "Untitled section" && section.follows == collectionWide)
+            #expect(section.followsHeadnote == nil && section.headnoteEditAuthorship == nil && section.derivedTitle == nil)
 
-            // A section default, which the document's Default resolves to.
-            _ = try await Self.detail(owner, .patch, "\(path)/entries/\(heading)", #"{"applyHighlightsOverride": true, "bodyDepthOverride": "index"}"#)
+            // A section's own values, which the document's choices then follow, and which a section inside it follows too.
+            detail = try await Self.detail(owner, .patch, "\(path)/entries/\(heading)",
+                                           #"{"applyHighlightsOverride": true, "bodyDepthOverride": "index", "headnoteDefault": true}"#)
+            #expect(detail.entries[0].headnoteDefault == true && detail.entries[1].sectionHeadnoteDefault == true)
+            #expect(detail.entries[0].bodyDepthFollows == "Follow the collection: Full document" && detail.entries[1].bodyDepthFollows == nil)
             inspector = try decode(EntryInspector.self, try await owner.get("\(path)/entries/\(document)/inspector"))
-            #expect(inspector.resolved?.highlights == true && inspector.resolved?.bodyDepth == "index")
+            #expect(inspector.follows["highlights"] == "Follow the section: On" && inspector.follows["bodyDepth"] == "Follow the section: Index / outline")
+            #expect(inspector.follows["headnotes"] == "Follow the section: On" && inspector.followsHeadnote == true)
+            #expect(inspector.follows["notes"] == "Follow the collection: On")
+            section = try decode(EntryInspector.self, try await owner.get("\(path)/entries/\(heading)/inspector"))
+            #expect(section.follows == collectionWide, "a section's own value is not what it follows")
+            let owns = detail.ownSettings.map { "\($0.setting): \($0.count): " + $0.rows.map { "\($0.name)=\($0.value)" }.joined(separator: ", ") }
+            #expect(owns == ["bodyDepth: 1 sets its own: Untitled section=Index / outline", "highlights: 1 sets its own: Untitled section=On",
+                             "headnotes: 1 sets its own: Untitled section=On"])
 
             // Inclusions, as `setHighlightIncluded` and `setNoteIncluded` write them.
             detail = try await Self.detail(owner, .patch, "\(path)/entries/\(document)", #"{"highlight": {"id": "\#(highlights[0])", "included": false}}"#)
@@ -751,7 +774,63 @@ import Testing
             let passages = try await owner.send(.patch, "\(path)/entries/\(document)", #"{"bodyDepthOverride": "selectedPassages"}"#)
             #expect(passages.status == .badRequest && problemCode(passages) == "INVALID_FIELD", "Selected passages, S33d's")
             let headnoteOnHeading = try await owner.send(.patch, "\(path)/entries/\(heading)", #"{"includeHeadnote": true}"#)
-            #expect(headnoteOnHeading.status == .badRequest, "a section has no headnote default")
+            #expect(headnoteOnHeading.status == .badRequest, "a section's headnote is its default for the documents in it")
+            let defaultOnDocument = try await owner.send(.patch, "\(path)/entries/\(document)", #"{"headnoteDefault": true}"#)
+            #expect(defaultOnDocument.status == .badRequest, "a document's headnote is its own")
+            detail = try await Self.detail(owner, .patch, "\(path)/entries/\(heading)", #"{"headnoteDefault": null}"#)
+            #expect(detail.entries[0].headnoteDefault == nil && detail.entries[1].sectionHeadnoteDefault == nil)
+
+            // A date line, stored as typed, an emptied one none; refused on a heading.
+            detail = try await Self.detail(owner, .patch, "\(path)/entries/\(document)", #"{"dateLine": "Moscow, November 9, 1960 "}"#)
+            #expect(detail.entries[1].dateLine == "Moscow, November 9, 1960 ")
+            detail = try await Self.detail(owner, .patch, "\(path)/entries/\(document)", #"{"dateLine": ""}"#)
+            #expect(detail.entries[1].dateLine == nil)
+            detail = try await Self.detail(owner, .patch, "\(path)/entries/\(document)", #"{"dateLine": null}"#)
+            #expect(detail.entries[1].dateLine == nil)
+            let dateLineOnHeading = try await owner.send(.patch, "\(path)/entries/\(heading)", #"{"dateLine": "Moscow"}"#)
+            #expect(dateLineOnHeading.status == .badRequest)
+        }
+    }
+
+    /// Step 1's lists (L44): each setting a section or a document sets for itself lists them, the outline's order, by
+    /// name and value, with the app's count; Clear returns the ones chosen to following, passing over an id no row
+    /// holds, as a row deleted since the list was drawn, and refuses Opening, which nothing below the collection sets,
+    /// a setting the kit lacks and an id that is none.
+    @Test func step1ListsAndClearsTheRowsThatSetTheirOwn() async throws {
+        let fixture = try await UserDataFixture(volumes: [Self.volume], indexed: true)
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let made = try await Self.made(owner, "Own")
+            let path = "\(Self.base)/\(made.id)"
+            let heading = try await Self.edit(owner, "\(path)/blocks", #"{"kind": "heading"}"#).entryIds[0]
+            _ = try await Self.detail(owner, .patch, "\(path)/entries/\(heading)", #"{"text": "Europe"}"#)
+            let documents = try await Self.edit(owner, "\(path)/documents", try Self.documents(["d1", "d2"])).entryIds
+            _ = try await Self.detail(owner, .patch, "\(path)/entries/\(heading)", #"{"includeFootnotesOverride": false}"#)
+            _ = try await Self.detail(owner, .patch, "\(path)/entries/\(documents[0])", #"{"includeFootnotesOverride": true}"#)
+            var detail = try await Self.detail(owner, .patch, "\(path)/entries/\(documents[1])",
+                                               #"{"includeFootnotesOverride": false, "bodyDepthOverride": "index"}"#)
+            #expect(detail.ownSettings.map(\.setting) == ["bodyDepth", "footnotes"], "the settings in the kit's order")
+            let footnotes = try #require(detail.ownSettings.last)
+            #expect(footnotes.count == "3 set their own")
+            #expect(footnotes.rows.map(\.entryId) == [heading, documents[0], documents[1]])
+            #expect(footnotes.rows.map(\.name) == ["Europe", "1. Telegram From the Embassy in the Soviet Union", "2. Memorandum of Conversation"])
+            #expect(footnotes.rows.map(\.value) == ["Off", "On", "Off"])
+
+            detail = try await Self.detail(owner, .post, "\(path)/own-settings/clear",
+                                           try Self.json(["setting": "footnotes", "entryIds": [heading, documents[1]]]))
+            #expect(detail.entries.map(\.includeFootnotesOverride) == [nil, true, nil])
+            #expect(detail.ownSettings.map { "\($0.setting) \($0.count)" } == ["bodyDepth 1 sets its own", "footnotes 1 sets its own"])
+            #expect(detail.entries[2].bodyDepthOverride == "index", "another setting stays")
+
+            for (body, field) in [(#"{"setting": "opening", "entryIds": []}"#, "setting"), (#"{"setting": "bogus", "entryIds": []}"#, "setting"),
+                                  (#"{"setting": "footnotes", "entryIds": ["nope"]}"#, "entryIds")] {
+                let refused = try await owner.send(.post, "\(path)/own-settings/clear", body)
+                #expect(refused.status == .badRequest && problemCode(refused) == "INVALID_FIELD", "\(field): \(body)")
+            }
+            detail = try await Self.detail(owner, .post, "\(path)/own-settings/clear",
+                                           try Self.json(["setting": "footnotes", "entryIds": [Self.stranger]]))
+            #expect(detail.entries.map(\.includeFootnotesOverride) == [nil, true, nil], "an id no row holds is passed over")
         }
     }
 
@@ -858,9 +937,10 @@ import Testing
 
     /// Each entry says what its delete would take of the reader's, which its row asks about first, as the
     /// app's `CollectionEntryDeletion.holding` reads it since FRUS-Explorer#1941: a note block's text, never
-    /// spaces alone; a heading's section defaults; a document's headnote draft, or its own settings, a
-    /// headnote that names a document's own summary among them; and nothing for an empty block, a heading
-    /// with no defaults, a document at its defaults or an apparatus block.
+    /// spaces alone; a heading's section defaults, its headnote default among them (L43); a document's
+    /// headnote draft, or its own settings, a date line (L43) and a headnote that names a document's own
+    /// summary among them; and nothing for an empty block, a heading with no defaults, a document at its
+    /// defaults or an apparatus block.
     @Test func eachEntrySaysWhatItsDeleteWouldTake() async throws {
         let fixture = try await UserDataFixture()
         defer { withExtendedLifetime(fixture) {} }
@@ -892,8 +972,18 @@ import Testing
             #expect(held(detail)["heading"] == "sectionDefaults")
             detail = try await Self.detail(owner, .patch, "\(path)/entries/\(try entry("heading"))", #"{"includeRelatedDocuments": null}"#)
             #expect(held(detail)["heading"] == "nothing")
+            detail = try await Self.detail(owner, .patch, "\(path)/entries/\(try entry("heading"))", #"{"headnoteDefault": false}"#)
+            #expect(held(detail)["heading"] == "sectionDefaults", "a headnote default set to Off is set")
+            detail = try await Self.detail(owner, .patch, "\(path)/entries/\(try entry("heading"))", #"{"headnoteDefault": null}"#)
+            #expect(held(detail)["heading"] == "nothing")
             detail = try await Self.detail(owner, .patch, "\(path)/entries/\(try entry("heading"))", #"{"bodyDepthOverride": "index"}"#)
             #expect(held(detail)["heading"] == "sectionDefaults")
+            // A date line alone, kept after its title was cleared, and spaces alone none.
+            detail = try await Self.detail(owner, .patch, "\(path)/entries/\(try entry("d1"))", #"{"dateLine": "  "}"#)
+            #expect(held(detail)["d1"] == "nothing")
+            detail = try await Self.detail(owner, .patch, "\(path)/entries/\(try entry("d1"))", #"{"dateLine": "Moscow"}"#)
+            #expect(held(detail)["d1"] == "documentSettings")
+            detail = try await Self.detail(owner, .patch, "\(path)/entries/\(try entry("d1"))", #"{"dateLine": ""}"#)
 
             // A document's title, its headnote draft, and a headnote that names the document's own summary.
             detail = try await Self.detail(owner, .patch, "\(path)/entries/\(try entry("d1"))", #"{"titleOverride": "The telegram"}"#)

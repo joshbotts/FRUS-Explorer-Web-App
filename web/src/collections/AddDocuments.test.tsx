@@ -64,6 +64,7 @@ function detail(entries: CollectionEntry[] = []): CollectionDetail {
     wording: [],
     presets: [],
     prompts: [],
+    ownSettings: [],
     documentCount: entries.length,
     volumesNotHeld: [],
     entries,

@@ -28,10 +28,14 @@ public struct SummaryRecord: Sendable, Equatable {
     public var projectId: String?
     public var createdAt: Date?
     public var lastModified: Date?
+    /// A headnote's writer's name, `GeneratedSummary.writerName` (format 8; L43): the collection's author line when the
+    /// reader wrote or edited it, `CollectionHeadnoteWriter.unnamed` where its file named nobody, else nil.
+    public var writerName: String?
 
     public init(id: String, volumeId: String, documentId: String, promptId: String, responseText: String,
                 responseFormat: String, wasChunked: Bool, authorship: String?, isHeadnoteDraft: Bool,
-                sourceContentHash: String?, projectId: String?, createdAt: Date?, lastModified: Date?) {
+                sourceContentHash: String?, projectId: String?, createdAt: Date?, lastModified: Date?,
+                writerName: String? = nil) {
         self.id = id
         self.volumeId = volumeId
         self.documentId = documentId
@@ -45,6 +49,7 @@ public struct SummaryRecord: Sendable, Equatable {
         self.projectId = projectId
         self.createdAt = createdAt
         self.lastModified = lastModified
+        self.writerName = writerName
     }
 
     public var document: DocumentKey { DocumentKey(volumeId: volumeId, documentId: documentId) }
@@ -139,7 +144,7 @@ public protocol SummaryStore: Sendable {
 extension RelationalUserStore: SummaryStore {
     private static let summaryColumns = """
         id, volume_id, document_id, prompt_id, response_text, response_format, was_chunked, authorship, is_headnote_draft, \
-        source_content_hash, project_id, created_at, last_modified
+        source_content_hash, project_id, created_at, last_modified, writer_name
         """
 
     public func summaries(of document: DocumentKey, for user: String) throws -> [SummaryRecord] {
@@ -175,10 +180,10 @@ extension RelationalUserStore: SummaryStore {
                                     sourceContentHash: nil, projectId: nil, createdAt: time, lastModified: time)
         try writing { db in
             _ = try db.query(
-                "INSERT INTO summaries (user_id, \(Self.summaryColumns)) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO summaries (user_id, \(Self.summaryColumns)) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [.text(user), .text(summary.id), .text(summary.volumeId), .text(summary.documentId), .text(summary.promptId),
                  .text(text), .text(responseFormat), .integer(0), .text(OwnSummary.authorship), .integer(0), .null, .null,
-                 .text(UserStoreDate.text(time)), .text(UserStoreDate.text(time))])
+                 .text(UserStoreDate.text(time)), .text(UserStoreDate.text(time)), .null])
             try Self.refreshSearch(of: document, for: user, in: db)
         }
         return summary
@@ -237,7 +242,8 @@ extension RelationalUserStore: SummaryStore {
                       promptId: row[3].text ?? "", responseText: row[4].text ?? "", responseFormat: row[5].text ?? "",
                       wasChunked: row[6].integer == 1, authorship: row[7].text, isHeadnoteDraft: row[8].integer == 1,
                       sourceContentHash: row[9].text, projectId: row[10].text,
-                      createdAt: row[11].text.flatMap(UserStoreDate.date), lastModified: row[12].text.flatMap(UserStoreDate.date))
+                      createdAt: row[11].text.flatMap(UserStoreDate.date), lastModified: row[12].text.flatMap(UserStoreDate.date),
+                      writerName: row[13].text)
     }
 
     private static func checkText(_ text: String) throws {

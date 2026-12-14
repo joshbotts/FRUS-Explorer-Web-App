@@ -145,6 +145,10 @@ public struct CollectionDetail: Codable, Equatable, Sendable, ResponseEncodable 
     /// *Wording*'s labels, in the kit's order (`CollectionWording.Label.allCases`), each with the app's word and the
     /// collection's own, absent for none.
     public var wording: [Wording]
+    /// Step 1's *2 set their own* under each setting some of its sections or documents set for themselves (L44; the
+    /// design's §4.2), in `CollectionSetting`'s order: the rows that do, in the outline's order, each named and with its
+    /// value. A setting no row sets is absent.
+    public var ownSettings: [OwnSetting]
     /// The user's summary prompts, which the Summary prompt pickers offer, by name.
     public var prompts: [Prompt]
     public var documentCount: Int
@@ -203,6 +207,27 @@ public struct CollectionDetail: Codable, Equatable, Sendable, ResponseEncodable 
         public var name: String
     }
 
+    /// The rows that set one setting for themselves (`CollectionOwnSettings.rows(setting:in:)`), which step 1 counts
+    /// under the setting and lists with *Clear*.
+    public struct OwnSetting: Codable, Equatable, Sendable {
+        /// A `CollectionSetting` raw value.
+        public var setting: String
+        /// "1 sets its own", "2 set their own" (`CollectionOwnSettings.countPhrase(_:)`).
+        public var count: String
+        public var rows: [OwnRow]
+    }
+
+    /// A row in a setting's list of the rows that set their own (`CollectionOwnSettingsList`).
+    public struct OwnRow: Codable, Equatable, Sendable {
+        public var entryId: String
+        /// The row's name (`CollectionOwnSettings.rowName(_:headers:)`): a section's heading, a document's title or
+        /// heading.
+        public var name: String
+        /// The value it sets, *On*, *Off*, a body depth's name or a prompt's
+        /// (`CollectionOwnSettings.valueName(_:of:promptName:)`).
+        public var value: String
+    }
+
     /// One entry, as it is stored, with what its row shows and the outline's facts for it.
     public struct Entry: Codable, Equatable, Sendable {
         public var id: String
@@ -221,6 +246,8 @@ public struct CollectionDetail: Codable, Equatable, Sendable, ResponseEncodable 
         public var runs: [RichTextRun]?
         public var formattingKept: Bool
         public var titleOverride: String?
+        /// A document's date line (L43), which prints under a title of the reader's.
+        public var dateLine: String?
         public var bodyDepthOverride: String?
         public var applyHighlightsOverride: Bool?
         public var includeNotesOverride: Bool?
@@ -229,6 +256,15 @@ public struct CollectionDetail: Codable, Equatable, Sendable, ResponseEncodable 
         public var summaryPromptIdOverride: String?
         public var includeRelatedDocuments: Bool?
         public var includeHeadnote: Bool?
+        /// A heading's headnote default for the documents of its section (L43).
+        public var headnoteDefault: Bool?
+        /// For a heading: its body depth picker's first item, what it follows where it sets none
+        /// (`CollectionOwnSettings.followedWords(.bodyDepth, by:promptName:)`), *Follow the collection: Full document*.
+        public var bodyDepthFollows: String?
+        /// For a document: the headnote default of the section it is in (`collectionEntrySectionHeadnoteDefault(_:)`),
+        /// which its row's *Headnote* chip reads after its own and before the collection's; absent where no section
+        /// around it sets one.
+        public var sectionHeadnoteDefault: Bool?
         public var headnoteSummaryId: String?
         public var researchNoteId: String?
         public var selectedNoteIds: [String]
@@ -926,6 +962,8 @@ enum CollectionRoutes {
                                                text: collection.introductionText ?? "")
         let settings = CollectionEditing.documentSettings(collection)
         let wording = CollectionWording(json: collection.labelsJSON)
+        let sectionHeadnoteDefaults = CollectionEditing.sectionHeadnoteDefaults(entries)
+        let headers = facts.compactMapValues(\.header)
         // Step 2 (L44): the apparatus, the editors' annotations its lines of coverage read, decoded off the cooperative
         // pool the first time and only for a static collection with a document, and the Note's line, which reads a
         // summary an entry chose only where no document whose headnote is on has a summary in `summarized`.
@@ -990,6 +1028,14 @@ enum CollectionRoutes {
             wording: CollectionWording.Label.allCases.map { label in
                 .init(label: label.rawValue, appWord: label.appWord, ownWord: wording.ownWord(for: label))
             },
+            ownSettings: CollectionEditing.cascadingSettings.compactMap { setting in
+                let rows = CollectionEditing.rows(setting: setting, in: entries)
+                guard !rows.isEmpty else { return nil }
+                return .init(setting: setting.rawValue, count: CollectionEditing.countPhrase(rows.count), rows: rows.map { row in
+                    .init(entryId: row.id.uuidString, name: CollectionEditing.rowName(row, headers: headers),
+                          value: CollectionEditing.valueName(setting, of: row) { prompts[$0.uuidString] ?? CollectionEditing.promptNone })
+                })
+            },
             prompts: prompts.map { .init(id: $0.key, name: $0.value) }.sorted {
                 $0.name != $1.name ? $0.name.localizedStandardCompare($1.name) == .orderedAscending : $0.id < $1.id
             },
@@ -1005,12 +1051,16 @@ enum CollectionRoutes {
                 return CollectionDetail.Entry(
                     id: entry.id.uuidString, kind: kind.rawValue, sortOrder: entry.sortOrder, level: entry.level ?? 1,
                     depth: depths[index], documentId: entry.documentId, volumeId: entry.volumeId, text: entry.text,
-                    runs: runs.runs, formattingKept: runs.kept, titleOverride: entry.titleOverride,
+                    runs: runs.runs, formattingKept: runs.kept, titleOverride: entry.titleOverride, dateLine: entry.dateLine,
                     bodyDepthOverride: entry.bodyDepthOverride, applyHighlightsOverride: entry.applyHighlightsOverride,
                     includeNotesOverride: entry.includeNotesOverride, includeSourceNoteOverride: entry.includeSourceNoteOverride,
                     includeFootnotesOverride: entry.includeFootnotesOverride,
                     summaryPromptIdOverride: entry.summaryPromptIdOverride?.uuidString,
                     includeRelatedDocuments: entry.includeRelatedDocuments, includeHeadnote: entry.includeHeadnote,
+                    headnoteDefault: entry.headnoteDefault,
+                    bodyDepthFollows: kind == .heading
+                        ? CollectionEditing.followedWords(.bodyDepth, of: index, in: collection, promptName: { _ in "" }) : nil,
+                    sectionHeadnoteDefault: kind == .document ? sectionHeadnoteDefaults[index] : nil,
                     headnoteSummaryId: entry.headnoteSummaryId?.uuidString, researchNoteId: entry.researchNoteId?.uuidString,
                     selectedNoteIds: entry.selectedNoteIds.map(\.uuidString),
                     selectedHighlightIds: (entry.selectedHighlightIds ?? []).map(\.uuidString),

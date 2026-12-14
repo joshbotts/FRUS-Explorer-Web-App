@@ -185,7 +185,7 @@ test('lists Summary only with the app’s reason, and writes a headnote and a no
   const configure = page.getByRole('button', { name: /^Configure: / });
   await configure.click();
   const inspector = page.getByRole('dialog', { name: 'Headnoted letters' });
-  await inspector.getByRole('combobox', { name: 'Show a summary above the document' }).selectOption('on');
+  await inspector.getByRole('combobox', { name: 'Headnotes' }).selectOption('on');
   await expect(inspector.getByText('Key takeaway · headnote')).toBeVisible();
   await expect(inspector.getByText('No headnote yet. Edit to write a key takeaway, or generate a document summary to seed one.')).toBeVisible();
   await inspector.getByRole('button', { name: 'Edit' }).click();

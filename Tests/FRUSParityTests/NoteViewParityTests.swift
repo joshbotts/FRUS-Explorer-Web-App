@@ -77,10 +77,10 @@ import Testing
         }
     }
 
-    /// The rows of PLAN's phase 5 after S32a's pin move, S32b's format 8, S33a's step 1 and S33b's step 2, each of which
-    /// takes app changes the web follows later.
+    /// The rows of PLAN's phase 5 after S32a's pin move, S32b's format 8, S33a's step 1, S33b's step 2 and S33c's
+    /// document's and section's settings, each of which takes app changes the web follows later.
     static let laterRows: Set<String> = [
-        "S33c", "S33d", "S33e", "S33f", "S33g", "S34a", "S34b", "S34c", "S34d", "S34e", "S34f",
+        "S33d", "S33e", "S33f", "S33g", "S34a", "S34b", "S34c", "S34d", "S34e", "S34f",
         "S35a", "S35b", "S37a",
     ]
 
@@ -103,6 +103,14 @@ import Testing
             #expect(laterRows.contains(retired.row), "\(file): \(retired.row) is not a row after S32b")
             #expect(!source.contains(flattened(retired.line)),
                     "\(file) holds \(retired.line) again: hold it rather than retire it to \(retired.row)")
+        }
+    }
+
+    /// Expects `source` to hold none of `lines`: a line the app no longer writes and the web followed it in leaving, once
+    /// the row it was retired to took the app's change, so that one written again is held again rather than passed by.
+    static func expect(_ source: String, gone lines: [String], file: String) {
+        for line in lines {
+            #expect(!source.contains(flattened(line)), "\(file) holds \(line) again: hold it among the lines it mirrors")
         }
     }
 
@@ -481,7 +489,8 @@ import Testing
         Self.expect(try sources.web("collections/EntryInspector.tsx"), holds: [
             "<SummaryReadingText reading={data.summary.reading} />",
             #"<p className="headnote-text"> <SummaryReadingText reading={headnote.reading} /> </p>"#,
-            "setDraft(headnote?.reading.text ?? '');",
+            // Edit opens on the summary's text as the reader reads it, and Write Your Own blank (L83, S33c).
+            "setDraft(blank ? '' : (headnote?.reading.text ?? ''));",
         ], file: "EntryInspector.tsx")
     }
 

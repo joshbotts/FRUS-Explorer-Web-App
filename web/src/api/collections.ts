@@ -95,6 +95,8 @@ export interface CollectionEntry {
   runs?: NoteRun[];
   formattingKept: boolean;
   titleOverride?: string;
+  /** A document's date line (L43), which prints under a title of the reader's. */
+  dateLine?: string;
   bodyDepthOverride?: string;
   applyHighlightsOverride?: boolean;
   includeNotesOverride?: boolean;
@@ -103,6 +105,12 @@ export interface CollectionEntry {
   summaryPromptIdOverride?: string;
   includeRelatedDocuments?: boolean;
   includeHeadnote?: boolean;
+  /** A heading's headnote default for the documents of its section (L43). */
+  headnoteDefault?: boolean;
+  /** For a heading: its body depth choice's first item, what it follows, "Follow the collection: Full document" (L44). */
+  bodyDepthFollows?: string;
+  /** For a document: the headnote default of the section it is in, which its Headnote chip reads after its own (L43). */
+  sectionHeadnoteDefault?: boolean;
   headnoteSummaryId?: string;
   researchNoteId?: string;
   selectedNoteIds: string[];
@@ -197,6 +205,11 @@ export interface CollectionDetail {
   wording: { label: string; appWord: string; ownWord?: string }[];
   /** The user's summary prompts, by name. */
   prompts: { id: string; name: string }[];
+  /**
+   * Step 1's "2 set their own" under each setting some of its sections or documents set for themselves (L44), in the
+   * kit's order: the rows that do, each named and with its value. A setting no row sets is absent.
+   */
+  ownSettings: OwnSetting[];
   documentCount: number;
   /** The volumes of its documents the server's folder lacks, which the preview shows as citations (S18e). */
   volumesNotHeld: string[];
@@ -205,6 +218,26 @@ export interface CollectionDetail {
   entries: CollectionEntry[];
   createdAt?: string;
   lastModified?: string;
+}
+
+/** A setting a section or a document sets for itself, the kit's `CollectionSetting` but the opening (L44). */
+export type CascadingSetting =
+  | 'bodyDepth'
+  | 'summaryPrompt'
+  | 'footnotes'
+  | 'sourceNote'
+  | 'seeAlso'
+  | 'notes'
+  | 'highlights'
+  | 'headnotes';
+
+/** The rows that set one setting for themselves, which step 1 counts under it and lists with Clear (L44). */
+export interface OwnSetting {
+  setting: CascadingSetting;
+  /** "1 sets its own", "2 set their own", the app's. */
+  count: string;
+  /** Each row's id, its name (a section's heading, a document's title or heading) and the value it sets. */
+  rows: { entryId: string; name: string; value: string }[];
 }
 
 /** A collection after a change that added entries, with the ids it added. */
@@ -222,28 +255,49 @@ export interface EntryInspector {
   volumeId: string;
   header?: string;
   volumeTitle?: string;
+  /** The Title override's placeholder: the citation in the collection's style, plain, else the volume and the document's id. */
   derivedTitle?: string;
-  notes: { id: string; preview: string; included: boolean }[];
-  highlights: { id: string; colorTag: string; text?: string; included: boolean }[];
+  /** Each note, with the opening words of its preview, which name its checkbox. */
+  notes: { id: string; preview: string; opening: string; included: boolean }[];
+  /** Each highlight, with its passage's opening words, which name its checkbox; a passage's colour names one with none. */
+  highlights: { id: string; colorTag: string; text?: string; opening?: string; included: boolean }[];
   tags: string[];
   /** The AI summary row's: its text as stored, its prompt's name, and as the row shows it, `readerText`. */
   summary?: { text: string; promptName?: string; reading: SummaryReading };
-  resolved?: {
-    bodyDepth: string;
-    highlights: boolean;
-    notes: boolean;
-    sourceNote: boolean;
-    footnotes: boolean;
-    related: boolean;
-    summaryPromptId?: string;
-    headnote: boolean;
-  };
+  /**
+   * Each choice's first item, what it follows where the entry sets none (L44), by setting: "Follow the section: On",
+   * "Follow the collection: Full document". A section's follows the sections around it, a document's the sections it is in.
+   */
+  follows: Record<CascadingSetting, string>;
+  /** For a document: whether the headnote it follows is on, its section's default else the collection's. */
+  followsHeadnote?: boolean;
   excerpts: { id: string; text: string }[];
   sourceNote?: string;
   /** For a document: whether it has a summary stored, without which Summary only is not offered. */
   summaryOnlyOffered?: boolean;
-  /** For a document: the summary its headnote card shows, with who wrote it. */
-  headnote?: { summaryId: string; text: string; reading: SummaryReading; authorship: string; isDraft: boolean };
+  /** For a document: the summary its headnote card shows, with who wrote it and the chip that says so (L69). */
+  headnote?: {
+    summaryId: string;
+    text: string;
+    reading: SummaryReading;
+    authorship: string;
+    isDraft: boolean;
+    writer: HeadnoteWriter;
+  };
+  /**
+   * For a document: whose headnote Edit's save is (L83), `aiEdited` over Apple Intelligence's text or an edit of it, where
+   * Write Your Own is offered and the editor says so, else `userWritten`.
+   */
+  headnoteEditAuthorship?: 'aiEdited' | 'userWritten';
+}
+
+/** The headnote card's chip (L69): who wrote the headnote, and the line its export prints under it, which it is read as. */
+export interface HeadnoteWriter {
+  kind: 'appleIntelligence' | 'person' | 'personFromDraft' | 'unnamedFromDraft' | 'yours' | 'unnamed';
+  /** The person's name, for `person` and `personFromDraft`. */
+  name?: string;
+  /** "Headnote by Ana Ruiz", in the collection's word for a headnote; absent where the export prints none. */
+  exportLine?: string;
 }
 
 /** The collections that hold a document among their documents. */
@@ -332,11 +386,13 @@ export type ApparatusChoice =
   | { block: GeneratedBlockType; ticked: boolean }
   | { offer: true };
 
-/** An entry's fields as its row and the inspector send a change to them; null is Default. */
+/** An entry's fields as its row and the inspector send a change to them; null follows the section or the collection. */
 export interface EntryChanges {
   text?: string;
   runs?: NoteRun[] | null;
   titleOverride?: string;
+  /** A document's date line; empty clears it. */
+  dateLine?: string;
   bodyDepthOverride?: string | null;
   applyHighlightsOverride?: boolean | null;
   includeNotesOverride?: boolean | null;
@@ -345,6 +401,8 @@ export interface EntryChanges {
   summaryPromptIdOverride?: string | null;
   includeRelatedDocuments?: boolean | null;
   includeHeadnote?: boolean | null;
+  /** A heading's headnote default for its section. */
+  headnoteDefault?: boolean | null;
   highlight?: { id: string; included: boolean };
   note?: { id: string; included: boolean };
 }
@@ -640,7 +698,7 @@ const shownCollectionFields = [
   'citationStyle',
 ] as const;
 
-/** An entry's overrides, which a change shows at once; null is Default, which the entry holds as none. */
+/** An entry's own settings, which a change shows at once; null follows, which the entry holds as none. */
 const shownEntryFields = [
   'bodyDepthOverride',
   'applyHighlightsOverride',
@@ -650,6 +708,7 @@ const shownEntryFields = [
   'summaryPromptIdOverride',
   'includeRelatedDocuments',
   'includeHeadnote',
+  'headnoteDefault',
 ] as const;
 
 /** The Mac's New Collection: a name, in the project the user works in. */
@@ -852,9 +911,31 @@ export function removeEntriesFromBeforeLink(client: QueryClient, id: string): Pr
   return changed(client, id, 'POST', `${base}/${segment(id)}/entries-from-before-link/remove`);
 }
 
-/** The headnote card's Save: the researcher's text, a draft of the entry's own. */
-export function saveHeadnote(client: QueryClient, id: string, entryId: string, text: string): Promise<CollectionDetail> {
-  return changed(client, id, 'PUT', `${base}/${segment(id)}/entries/${segment(entryId)}/headnote`, { text });
+/**
+ * The headnote card's Save: the researcher's text, a draft of the entry's own, stamped with the collection's author line;
+ * `startedBlank` for one written by Write Your Own, which is theirs whatever the card showed (L83).
+ */
+export function saveHeadnote(
+  client: QueryClient,
+  id: string,
+  entryId: string,
+  text: string,
+  startedBlank = false,
+): Promise<CollectionDetail> {
+  return changed(client, id, 'PUT', `${base}/${segment(id)}/entries/${segment(entryId)}/headnote`, {
+    text,
+    ...(startedBlank ? { startedBlank } : {}),
+  });
+}
+
+/** Step 1's Clear under a setting's list of the rows that set their own: the rows chosen follow again (L44). */
+export function clearOwnSettings(
+  client: QueryClient,
+  id: string,
+  setting: CascadingSetting,
+  entryIds: string[],
+): Promise<CollectionDetail> {
+  return changed(client, id, 'POST', `${base}/${segment(id)}/own-settings/clear`, { setting, entryIds });
 }
 
 /** A row's delete: the one entry, a heading alone. */

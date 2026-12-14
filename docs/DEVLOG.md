@@ -85,7 +85,160 @@ Not started: `PLAN.md`'s row S33g. The session that does it replaces this line, 
 
 ## Session 33c: a document's and a section's settings
 
-Not started: `PLAN.md`'s row S33c. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+13 December 2026 · branch `claude/s33c-entry-settings-bb6d0c` · [#216](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/216) · upstream `a07411b7`, S37a's, unchanged
+
+Phase 5's row S33c, the Collections track's third. It started beside S34d when the owner resumed phase 5 on the evening of 13 December, after the hold that followed S37a. A section's sheet and a document's inspector now hold the settings the app gives them in 1.1:
+- the section's defaults, each named by what it follows (#2058, L44);
+- a document's date line, the section's headnote default and the writer stamped on a draft (#2053, L43);
+- the headnote chip that names whose headnote it is (#2099, L69);
+- Write Your Own on the headnote card (#2144, L83);
+- Title override named for assistive technology, with a plain placeholder (#2178, L109);
+- the words of the EditableContent review (#2154, L95).
+
+Step 1 of the Collections settings sheet now lists the rows that set a setting for themselves, with Clear.
+
+The row has no upstream pull request, no pin move and no migration. Every column it sets is migration 10's (S32b). It changes nothing in `Package.swift`, the lockfile, the image or `compose.yaml`. The worktree was cut from `main` at `97e6a75`, #214's merge, and `main` did not move during the row.
+
+**A section's sheet** (`web/src/collections/EntryInspector.tsx`, a heading's), as the app's `sectionDefaultsSection` draws it (`CollectionEntryInspector.swift`):
+- **Section Defaults** holds the section's six, each a picker whose first item says what the section follows. That is the kit's `CollectionSetting.follows(_:fromSection:)`, such as *Follow the collection: Off*, where 1.0 said *Default* with what it came to under the picker. The section's body depth stays on its row.
+- **The headnote default** (L43) is the seventh. A document whose own Headnotes is unset follows it before the collection's (`collectionEntrySectionHeadnoteDefault`), and so do its row's chips.
+- Its caption is the app's new one (`sectionDefaults.caption.v2`).
+
+**A document's inspector:**
+- **Title override** is named *Title override*, as the app names it for assistive technology (L109). Its placeholder is the document's citation as plain text (`CitationPlainText.plain`, `titlePlaceholder`), with no Markdown.
+- **The date line** (L43) is offered once the document has a title of the reader's or a date line (`dateLineField`). Its caption says it prints under that title, or, with no title, that it prints only under one.
+- **Your Annotations:** each note's and each highlight's tick is named by its opening words (`openingWords`), with the app's captions (L95). A highlight with no stored text is named by its colour, as the app's `CollectionExcerpts.capture(from:)` gives none.
+- **Export Overrides:** each picker's first item says what the document follows: its section's value where the section sets one, else the collection's (*Follow the section: On*). The body depth's line now says only why Summary only is not offered.
+- **The Headnote region** has its Headnotes picker. The card shows wherever the headnote resolves on, a section's default included (`collectionEntryHeadnoteIsResolvedOn`).
+
+**The headnote card**, as the app's `HeadnoteCard` has it since L69 and L83:
+- **The chip** names whose headnote it is (`HeadnoteWriterChip`):
+  - *AI draft*;
+  - *AI · edited*, or the editor's name over Apple Intelligence's draft;
+  - the writer's name;
+  - *Yours*;
+  - *Writer not named*, for a collection file's headnote that names nobody.
+  - It is read as the line an export prints under the headnote (`CollectionAIAttribution.headnoteLabel`), such as *Headnote by Ana Ruiz*, where an export prints one.
+- **Edit** saves the text as a draft of the entry's own, stamped with the writer's name. Over Apple Intelligence's draft it saves *AI · edited*, with the app's line under the editor saying so (`editsDraft`).
+- **Write Your Own** (L83) is offered where Edit would save an edit of Apple Intelligence's. It opens the editor blank, and its save is the compiler's own (`.userWritten`). Once it is saved, only Edit is offered, and the keyboard goes to it.
+- **The writer's name** is the collection's author line, trimmed, read when the draft is saved (`headnoteWriterName`). A draft stamped with no name is named by the author line as it reads now, and a stamp stays the name it was written with.
+- **The save rule** is the app's `headnoteSave(draft:seedText:seedAuthorship:startedBlank:)`: the text trimmed; nothing for no text, or for the card's own text; *AI · edited* only for an Edit of Apple Intelligence's.
+
+**Step 1's lists** (`web/src/collections/CollectionSettings.tsx`), as the app's `ownCount(_:)` and `CollectionOwnSettingsList` have them (L44):
+- Under each setting some sections or documents set for themselves, a button reads *2 set their own*, the kit's count (`CollectionOwnSettings.countPhrase`). It opens the list in place, as the Mac's popover does.
+- Each row is named as the editor names it, with the value it sets, and is chosen by a press. *Choose All* becomes *Choose None* once every row is chosen.
+- **Clear** returns the rows chosen to following. It is dimmed while none is chosen. The keyboard goes back to the setting's control when Clear leaves no row that sets one.
+
+**The server** (`CollectionEditing.swift`, `CollectionEntries.swift`, `Collections.swift`):
+- **The mirrors.** `CollectionOwnSettings` and the headnote card's rules are the app's (`CollectionOutline+App.swift`, `CollectionEntryInspector.swift`), held line by line.
+- **The detail** gives:
+  - `ownSettings`, each setting's rows that set their own, with their names and values;
+  - an entry's `dateLine` and `headnoteDefault`;
+  - a heading's `bodyDepthFollows`, the first item of its row's Body depth;
+  - a document's `sectionHeadnoteDefault`.
+- **`PATCH …/entries/:entryId`** sets a document's `dateLine` and a heading's `headnoteDefault`.
+- **`GET …/entries/:entryId/inspector`** gives:
+  - `follows`, each setting's first item;
+  - `followsHeadnote`;
+  - the card's `writer` and its `headnoteEditAuthorship`;
+  - the placeholder (`derivedTitle`);
+  - each note's and highlight's `opening`.
+- **`PUT …/entries/:entryId/headnote`** takes `startedBlank`. It reads the card's seed, the prompt and the author line before the write, and holds the write to them, reading again up to three times.
+- **`POST …/own-settings/clear`** with `{"setting", "entryIds"}` clears each chosen row's own value (`CollectionOwnSettings.clear(_:of:)`). A row that no longer sets one, or has gone, is passed over.
+- **The store** reads a summary's `writer_name`, S32b's column, as `SummaryRecord.writerName`.
+
+**The exports.** A date line prints under its title in every export and the preview, and a section's headnote default puts its documents' headnotes in, each as the kit renders them from the stored columns since S32b.
+
+**The held lines.** The 21 lines and 22 words S32a retired to S33c are each held again or gone, and `NoteViewParityTests`' later rows begin at S33d. Its new `expect(_:gone:)` holds that a line is no longer in a file.
+- **Gone,** each a line of the app's 1.0 that 1.1 no longer has:
+  - the inspector's four lines of what a section resolved to, and its placeholder of the volume and the id alone (`CollectionParityTests`);
+  - the headnote card's twelve: its 1.0 save, its authorship and its provenance chip (`CollectionFileParityTests`);
+  - the rows' headnote rule without a section's default, and `hasDocumentSettings` without the date line;
+  - *Default →* and the old See also caption.
+  - The 22 words are gone from `copy.ts`, which `CollectionParityTests`' `goneWords` holds.
+- **Held,** each beside the server's or the browser's mirror:
+  - the kit's follow words and its `on` and `off`;
+  - the date line's four strings and the inspector's new captions;
+  - the placeholder, the opening words and the headnote card's condition;
+  - `CollectionOwnSettings`, with the count's and the list's words;
+  - the headnote card's save, authorship, seed, writer and chip;
+  - `hasSectionDefaults` and `hasDocumentSettings` with the headnote default and the date line, which a row's delete asks about.
+
+**Decided here, each the web's own:**
+- **The count's button** is named by the app's phrase, *2 set their own*, and described by the app's hint, *Lists the sections and documents that set Footnotes for themselves.* The app gives the hint only to the row the iPhone and the iPad push, and the Mac's in-place button has none. On the web the phrase alone does not say which setting's rows it lists, and two settings' buttons can share it.
+- **The chip's spoken name.** It is the export's line, as the app's is, so a headnote Apple Intelligence wrote is read as *Headnote by Apple Intelligence (on-device)*. That stays true on the web, but it is listed for FRUS-Explorer#2197 in `docs/prep/upstream-copy-6m-strings.md`.
+- **The chip's markup.** It writes the export's line only where there is one, so that *Yours* is in the page once.
+- **The title as it is typed.** The date line is offered as soon as a title is typed, before the title's save is answered, as the app's field, bound to the model, is.
+
+**For S33d, as given:**
+- **The inspector** is `EntryInspector` in `EntryInspector.tsx`, one `Modal` over `GET …/entries/:entryId/inspector` (`CollectionEntries.swift`'s `inspector(of:in:for:in:resources:provider:)`).
+  - A heading's branch holds Section and Section Defaults.
+  - A document's holds, in order:
+    - its identity, Title override and the date line;
+    - Your Annotations, with each note's and highlight's tick, sent as `{note: {id, included}}` and `{highlight: {id, included}}` in the entry's PATCH;
+    - Export Overrides, the body depth's select first, then `overrideControls()`;
+    - the Headnote region, with `HeadnoteCard`;
+    - the excerpts.
+  - The passages S33d chooses belong in Your Annotations or beside the body depth, which offers Selected passages once `CollectionRoutes`' depth filter (`Collections.swift`, FRUS-Explorer#2069) lets it.
+- **The routes** that change an entry are the entry's PATCH (`CollectionEntries.swift`), the headnote's PUT and step 1's Clear. The detail is worked out again for every answer, and the inspector's query is fetched again after each change.
+- **A document's own settings** are `collection_entries`' columns (`UserCollections.swift`, migration 10's table): the five overrides, `body_depth_override`, `summary_prompt_id_override`, `include_related_documents`, `include_headnote`, `headnote_summary_id`, `title_override`, `date_line`, `selected_note_ids` and `selected_highlight_ids`.
+  - A heading's own settings are the same overrides, with `headnote_default`.
+  - The kit says a document's passages are its chosen highlights, none chosen meaning all (`selectedHighlightIds`), and that a passage from a collection file is kept on its entry (`CollectionSelectedPassages`, answers 6 and 8). The store has no column of passages.
+  - The hold reads Selected passages as Full (`CollectionExports.swift`).
+
+**Tests:**
+- **`CollectionTests`:**
+  - the inspector test reads the follow words, the placeholder and the openings;
+  - `step1ListsAndClearsTheRowsThatSetTheirOwn`, new, holds the rows each setting's list gives and their names, and Clear's choice of rows.
+- **`CollectionFileTests`:** `theHeadnoteCardWritesTheResearchersOwn` holds:
+  - the chip's writer and line;
+  - Edit's *AI · edited*, stamped with the author line, trimmed;
+  - a draft named by the author line as it reads now, and a stamp kept;
+  - Write Your Own over the model's draft, and nothing saved for no text, the card's text or the card's text written again.
+- **`CollectionExportTests`:** `aDateLineAndASectionsHeadnoteDefaultPrint`, new, holds both in each export and the preview.
+- **The parity suites:** `CollectionParityTests`, `CollectionFileParityTests` and `NoteViewParityTests` hold the lines above, and `NotesAndSummariesParityTests`' comment says the web now stamps the writer.
+- **The browser app's unit tests** take the detail's and the inspector's new fields, the follow words and the chip.
+- **Playwright:** `collections.spec.ts`'s new test runs over a colleague's `.fruscollection` file, by pointer:
+  - it sets a section's headnote default and footnotes;
+  - it sets a document's footnotes over the section's;
+  - it lists the two rows that set their own in step 1, and clears the section's;
+  - it gives a document a title and a date line, which the preview prints;
+  - it writes a headnote of the reader's own over Apple Intelligence's, named by the author line.
+  - Axe runs at each stage. The inspector's older test reads the follow words, and `collection-files.spec.ts` the Headnotes picker.
+
+**The runs,** on the owner's Mac under the heavy lock, beside S34d's session. Docker Desktop was not running when the row began, and was started.
+- **Swift:** `scripts/swift --postgres test`, CI's swift job with its PostgreSQL. `SummaryRecord` gained a stored property, so the package's own targets were built clean first.
+  - The first run stopped at the compile. One `#expect` held an `await` inside `&&`, which the macro cannot take, so it is two.
+  - The second failed three expectations, each one this row's tests guessed:
+    - the placeholder's citation, which is the plain citation in full, its editor and imprint included;
+    - d2's header, *2. Memorandum of Conversation*;
+    - `NoteViewParityTests`' hold of the card's opening text, which is now blank for Write Your Own.
+  - The third passed: 6,480 tests in 21 targets, two of them new in `FRUSLightServerTests`. It had the three named skips (#2198's two and `FTS5StoreTests`' `backupExclusion()`), each once in Swift Testing's results:
+    - FRUSCoreKitTests 3,802 in 468 suites;
+    - FRUSLightServerTests 540 in 80, FRUSParityTests 469 in 97 and FRUSLightCoreTests 342 in 51;
+    - SourceNoteKitTests 364, FTS5StoreTests 219, CentralFilesIndexGeneratorTests 182 and CollectionAuthorityGeneratorTests 88;
+    - CloudVectorsGeneratorTests and ManifestGeneratorTests 68 each, SemanticVectorsKitTests 58, WordCloudKitTests 55 and FRUSLanguageTests 54;
+    - FRUSRichTextTests and VolumeSourcesIndexGeneratorTests 42 each, SourceProvenanceIndexGeneratorTests 31 and SourceExplorerExportGeneratorTests 25;
+    - LotClaimantsIndexGeneratorTests 11, CrossRefKitTests 10, GeneratorKitTests 7 and FTS5CheckTests 3.
+  - The review's fixes came after that run. They changed only the browser app, in lines no parity test holds.
+- **The browser app:** `scripts/npm run typecheck`, `run lint`, `test` and `run build` are clean after the review's fixes, with 943 tests in 97 files.
+- **The images and the smoke test:** `frus-light:s33c`, built with the release's build arguments after the review's fixes, with `frus-light:s33c-parity` beside it, and `scripts/compose-smoke --e2e` on them at port 18334.
+  - The first two runs each failed this row's own test at its end, the other 128 at the root passing:
+    - the first looked for d1's Configure by its header after the test had given d1 a title, which names the row;
+    - the second found the date line twice in the preview, under the title and on the contents line, where the kit prints it after the title (L43).
+    - The test now reads both.
+  - The third passed every step, in 14 minutes. The browser suite passed 129 tests at the root and 129 under the path, with 15 skipped in each as gated, and no retry. This row's test and its axe checks were among them.
+  - The images were removed once the runs were done.
+- **Disk:** 86 GiB free before the images.
+
+**A cold review** of the diff, by a fresh subagent given the code and not this session's conclusions, found four things, each of low weight, all in the browser app. Three are fixed and one is left:
+- **Clear could drop the keyboard.** Clearing the last row under Highlights in body, while the body prints no text, sent the keyboard to the dimmed switch, which takes none. It now goes to the control after it, and a unit test holds that.
+- **Tab from a new title passed the date line by.** The field appeared only once the title's save was answered. The inspector now reads the title as it is typed (Decided here), and the date line's unit test types a title and tabs to the field.
+- **A byte order mark read as blank.** The inspector trimmed by JavaScript's `\s`, which takes U+FEFF where Swift's `.whitespacesAndNewlines` does not. It now asks `collectionRules.ts`'s `isBlank`, by the app's set, which a unit test holds.
+- **Two count buttons can share a name,** such as *1 sets its own* under two settings. This is left as it is: the app names the button by the phrase, and the hint that describes each names its setting (Decided here).
+- **The rest it found sound:** the server's mirrors against the app's source, the routes, the JSON against the browser's types, and the tests' expectations. It ran nothing, reading only.
+
+**Next:** S33d, Selected passages, which follows this row in the Collections track. S33g, the preview's links, needs only S32a.
 
 ## Session 36b: the load test and check 12
 

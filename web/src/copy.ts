@@ -2415,8 +2415,6 @@ export const copy = {
     hidden: (count: number) => `${count} hidden`,
     sectionDefaults: 'Section defaults',
     sectionDefaultsHelp: 'Set export defaults for every document in this section',
-    sectionBodyDefault: 'Default',
-    sectionBody: 'Section body',
     deleteSectionTitle: 'Delete Section?',
     deleteSectionAction: 'Delete Section',
     deleteSectionMessage: (count: number) => `Deletes this heading and the ${count} entries it contains.`,
@@ -2707,6 +2705,18 @@ export const copy = {
     notes: 'Research notes',
     highlights: 'Highlights in body',
     headnotes: 'Headnotes',
+    /** `CollectionSetting.onOff(_:)`: a switch's value, as a section's or a document's own choice names it (L44). */
+    on: 'On',
+    off: 'Off',
+    /**
+     * Under a setting some sections or documents set for themselves (L44): the count, the server's in the app's words,
+     * read with what it opens; the list's Choose All and Choose None, and Clear, which returns the ones chosen to following.
+     */
+    ownCountHint: (setting: string) => `Lists the sections and documents that set ${setting} for themselves.`,
+    ownChooseAll: 'Choose All',
+    ownChooseNone: 'Choose None',
+    ownClear: 'Clear',
+    ownClearHint: 'The chosen sections and documents follow the collection again.',
     documentsNext: 'Next: Apparatus',
     // Step 2, Apparatus (L44): the three shortcuts with the line a shortcut writes, the contents list and the word cloud,
     // a tick for each block, with what the Note on the Text would say (L58) and each block's line of coverage (L50),
@@ -2740,11 +2750,12 @@ export const copy = {
       'The introduction could not be shown with its formatting, so it is open as plain text. Its formatting is kept until its text is changed here.',
   },
   /**
-   * The entry inspector, Document Details and Section Details, in the app's words: its identity and title
-   * override, the reader's annotations with what the entry includes, New Note… and Insert as Excerpt, the
-   * export overrides and section defaults with what Default resolves to, the headnote's switch and its
-   * card (S18f), the excerpts here and the provenance. The line under a Summary only the web does not
-   * offer is its own, ending in the app's reason.
+   * The entry inspector, Document Details and Section Details, in the app's words: its identity, title override and
+   * date line, the reader's annotations with what the entry includes, New Note… and Insert as Excerpt, the export
+   * overrides and section defaults, whose choices' first items the server words as the kit does ("Follow the section:
+   * On"), the headnote card with its writer's chip, Edit and Write Your Own (S18f, S33c), the excerpts here and the
+   * provenance. The choices are named by the kit's settings, `collectionSettings`' words. The line under a Summary only
+   * the web does not offer is its own, ending in the app's reason.
    */
   collectionInspector: {
     sectionTitle: 'Section Details',
@@ -2755,50 +2766,56 @@ export const copy = {
     volume: 'Volume',
     titleOverride: 'Title override',
     titleOverrideCaption: 'Overrides the document title in the table of contents and the export heading. Leave blank to use the derived title.',
+    /** The author's date line (L43), under the title, offered once the document has one; and its two captions. */
+    dateLine: 'Date line',
+    dateLinePlaceholder: 'Date line, such as Moscow, 22 February 1946',
+    dateLineCaption: 'Prints under your title, above the words As published: and the volume’s own heading and dateline.',
+    dateLineWithoutTitle:
+      'Not printed: a date line that you set prints only under a title of yours. Give the document a title to print it.',
     section: 'Section',
     yourAnnotations: 'Your Annotations',
     noNotes: 'No research notes',
-    noteInclude: 'Include this research note when notes apply',
-    noteCaption: 'Checked notes are included when research notes apply to this document. Unselecting every note turns notes off for it.',
+    /** `collection.inspector.note.include %@`: a note's checkbox, named by its opening words (#2006). */
+    noteInclude: (opening: string) => `Include the note “${opening}”`,
+    noteCaption: 'Selected notes are included when research notes apply to this document. Unselecting every note turns notes off for it.',
     highlightCount: (count: number) => (count === 1 ? '1 highlight' : `${count} highlights`),
-    highlightInclude: 'Include this passage when highlights apply',
+    /** `collection.inspector.highlight.include %@`: a highlight's checkbox, named by its passage's opening words. */
+    highlightInclude: (opening: string) => `Include the passage “${opening}”`,
+    /** `collection.inspector.highlight.includeColour %@`: one with no passage stored, named by its colour. */
+    highlightIncludeColour: (colour: string) => `Include the ${colour} highlight`,
     inserted: 'Inserted',
     insertExcerpt: 'Insert as Excerpt',
     noText: 'No stored passage text — open the document and re-create this highlight to excerpt it.',
-    highlightCaption: 'Checked passages are included when highlights apply to this document. Unselecting every passage turns highlights off for it.',
+    highlightCaption: 'Selected passages are included when highlights apply to this document. Unselecting every passage turns highlights off for it.',
     summaryFromPrompt: (name: string) => `AI summary — ${name}`,
     summary: 'AI summary',
-    resolvesOn: 'Default → On',
-    resolvesOff: 'Default → Off',
-    resolvesTo: (text: string) => `Default → ${text}`,
+    /** A prompt by an id the user holds no prompt with. */
     promptNone: 'None',
-    default: 'Default',
-    on: 'On',
-    off: 'Off',
-    highlights: 'Highlights',
-    notes: 'Research notes',
-    sourceNote: 'Source note',
-    footnotes: 'Footnotes',
-    prompt: 'Summary prompt',
-    related: 'Related documents',
-    relatedCaption:
-      'Adds a \u{201C}See also\u{201D} line listing cross-referenced documents that are also in this collection. Off unless turned on here or on the section.',
-    bodyDepthDefault: 'Default',
-    bodyDepth: 'Body depth',
+    relatedCaption: 'Adds a \u{201C}See also\u{201D} line listing cross-referenced documents that are also in this collection.',
     overrides: 'Export Overrides',
-    overridesCaption: 'Default follows the section’s setting when its heading sets one, else the collection’s composition.',
+    overridesCaption:
+      '“Follow” uses the setting of the section this document is in, or the collection’s if no section sets one. Any other choice applies to this document only, and later changes to the section or collection won’t change it.',
     sectionDefaults: 'Section Defaults',
-    sectionDefaultsCaption:
-      'Documents in this section use these settings unless they set their own. Default falls through to the collection’s composition.',
+    sectionDefaultsCaption: 'Documents in this section adopt these settings as their defaults. You can override them for each document.',
     excerpts: 'Excerpts in This Collection',
     excerptsCaption: 'Reorder or delete excerpts in the collection list. Insert new ones from the highlight rows above.',
     headnote: 'Headnote',
-    headnoteToggle: 'Show a summary above the document',
-    /** The headnote card: its title, its chip of who wrote it, its words with none, Edit, Cancel and Save. */
+    /**
+     * The headnote card: its title, its chip of who wrote it (L69), whose person's name is the chip's words, its words with
+     * none, Edit, Write Your Own (L83) with the line its editor shows over Apple Intelligence's text, Cancel and Save.
+     */
     headnoteKeyTakeaway: 'Key takeaway · headnote',
-    headnoteChips: { aiGenerated: 'AI draft', aiEdited: 'AI · edited', userWritten: 'Yours' } as Record<string, string>,
+    headnoteChip: {
+      ai: 'AI draft',
+      aiEditedBy: (name: string) => `AI · edited by ${name}`,
+      aiEdited: 'AI · edited',
+      user: 'Yours',
+      unnamed: 'Writer not named',
+    },
     headnoteEmpty: 'No headnote yet. Edit to write a key takeaway, or generate a document summary to seed one.',
     headnoteEdit: 'Edit',
+    headnoteWriteYourOwn: 'Write Your Own',
+    headnoteEditsDraft: 'Saved as an edit of Apple Intelligence’s draft. To write your own instead, cancel and choose Write Your Own.',
     headnoteCancel: 'Cancel',
     headnoteSave: 'Save',
     /** The card's editor's name, the web's own. */

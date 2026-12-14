@@ -2,7 +2,8 @@
 // (FRUS-Explorer#2058, PLAN's S33a and S33b): the name; Template, whose rows 1 · Documents and 2 · Apparatus each open
 // their step under them, one at a time, as the Mac's popover opens a step in place, with the one tap under them that
 // adds the blocks the template in force suggests; step 1's six templates and the seven settings a template sets, and
-// See also; step 2's shortcuts, contents list and word cloud, a tick for each of the nine blocks, and the three switches
+// See also, each with the count of the sections and documents that set it for themselves, which opens their list
+// with Clear (S33c); step 2's shortcuts, contents list and word cloud, a tick for each of the nine blocks, and the three switches
 // no shortcut sets; the note; the title page and introduction; Citations & wording; and the Smart Collection rows. Each
 // field saves as it is typed and each switch as it is turned, as the app's commits each field from its binding.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,6 +13,8 @@ import {
   applyPreset,
   type ApparatusChoice,
   type ApparatusUndo,
+  type CascadingSetting,
+  clearOwnSettings,
   type CollectionChanges,
   type CollectionDetail,
   type DocumentFields,
@@ -64,6 +67,7 @@ export function SavedText({
   multiline = false,
   hideLabel = false,
   focusOnShow = false,
+  onType,
   onSave,
 }: {
   label: string;
@@ -74,6 +78,8 @@ export function SavedText({
   hideLabel?: boolean;
   /** Whether the field takes focus when it is first drawn, as one a button has just shown does. */
   focusOnShow?: boolean;
+  /** Told each text as it is typed, before it is saved, for what the page shows by it at once. */
+  onType?: (value: string) => void;
   onSave: (value: string) => Promise<unknown>;
 }) {
   const id = useId();
@@ -107,6 +113,7 @@ export function SavedText({
           rows={3}
           onChange={(event) => {
             setText(event.target.value);
+            onType?.(event.target.value);
             saver.change(event.target.value);
           }}
         />
@@ -116,6 +123,7 @@ export function SavedText({
           type="text"
           onChange={(event) => {
             setText(event.target.value);
+            onType?.(event.target.value);
             saver.change(event.target.value);
           }}
         />
@@ -455,8 +463,8 @@ function templateRows<T>(templates: T[]): T[][] {
  * under them the seven settings a template sets, with the summary prompt and See also, which no template sets. A card
  * writes its seven and nothing else, and a line under its row says what changed, with Undo, which writes the fields
  * back as they were, while the step is open; where no template is in force, a line under the cards names what differs.
- * A section's or a document's own settings, their counts and lists, are S33c's. It ends with Next: Apparatus, which opens
- * step 2 in its place.
+ * Under each setting some sections or documents set for themselves, their count, which opens their list in place, one
+ * list at a time (`ownCount(_:)`, S33c). It ends with Next: Apparatus, which opens step 2 in its place.
  */
 function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: () => void }) {
   const client = useQueryClient();
@@ -466,6 +474,17 @@ function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: (
   const promptId = useId();
   const words = copy.collectionSettings;
   const cards = useRef(new Map<PresetId, HTMLButtonElement>());
+  // The one list of the rows that set their own open under its setting (`openOwnList`).
+  const [openOwn, setOpenOwn] = useState<CascadingSetting | null>(null);
+  const own = (setting: CascadingSetting, name: string) => (
+    <OwnCount
+      detail={detail}
+      setting={setting}
+      name={name}
+      open={openOwn === setting}
+      onToggle={() => setOpenOwn((open) => (open === setting ? null : setting))}
+    />
+  );
   // The last template chosen while the step is open, the kit's line of what it changed, and the fields before it.
   const [lastChoice, setLastChoice] = useState<{ preset: PresetId; sentence: string; before: DocumentFields } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -608,6 +627,7 @@ function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: (
             </p>
           )}
         </div>
+        {own('bodyDepth', words.bodyDepth)}
         {detail.defaultBodyDepth === 'summaryOnly' && (
           <div className="field">
             <label htmlFor={promptId}>{words.summaryPrompt}</label>
@@ -629,25 +649,32 @@ function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: (
             </p>
           </div>
         )}
+        {detail.defaultBodyDepth === 'summaryOnly' && own('summaryPrompt', words.summaryPrompt)}
         <Switch label={words.footnotes} checked={detail.includeFootnotes} onChange={(on) => void change({ includeFootnotes: on })} />
+        {own('footnotes', words.footnotes)}
         <Switch label={words.sourceNote} checked={detail.includeSourceNote} onChange={(on) => void change({ includeSourceNote: on })} />
+        {own('sourceNote', words.sourceNote)}
         <Switch
           label={words.seeAlso}
           detail={words.seeAlsoSubtitle}
           checked={detail.defaultIncludeRelatedDocuments}
           onChange={(on) => void change({ defaultIncludeRelatedDocuments: on })}
         />
+        {own('seeAlso', words.seeAlso)}
       </section>
       <section aria-labelledby={`${stepId}-annotations`}>
         <h3 id={`${stepId}-annotations`}>{words.annotations}</h3>
         <Switch label={words.notes} checked={detail.includeNotes} onChange={(on) => void change({ includeNotes: on })} />
+        {own('notes', words.notes)}
         <Switch
           label={words.highlights}
           checked={detail.applyHighlights}
           disabled={!bodyPrintsText}
           onChange={(on) => void change({ applyHighlights: on })}
         />
+        {own('highlights', words.highlights)}
         <Switch label={words.headnotes} checked={detail.defaultIncludeHeadnote} onChange={(on) => void change({ defaultIncludeHeadnote: on })} />
+        {own('headnotes', words.headnotes)}
       </section>
       <div className="step-next">
         <button type="button" onClick={onNext}>
@@ -655,6 +682,170 @@ function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: (
         </button>
       </div>
     </>
+  );
+}
+
+/**
+ * "2 set their own" under a setting some of the collection's sections or documents set for themselves (`ownCount(_:)`,
+ * L44; the design's §4.2), as the Mac's popover shows it in place: a button with those words, read with what it opens,
+ * which opens the list of them under it. Nothing where no row sets its own, but the place it holds, through which the
+ * keyboard goes back to the setting's control when a Clear leaves no row that sets one.
+ *
+ * The button is described by the app's hint, which the app gives only the row the iPhone and the iPad push
+ * (`.pushed`); the Mac's in-place button has none. The web gives it its in-place button too, since "2 set their own"
+ * alone does not say which setting's rows it lists, and the hint names it.
+ */
+function OwnCount({
+  detail,
+  setting,
+  name,
+  open,
+  onToggle,
+}: {
+  detail: CollectionDetail;
+  setting: CascadingSetting;
+  /** The setting's name, the kit's. */
+  name: string;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const place = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const hintId = useId();
+  const own = detail.ownSettings.find((held) => held.setting === setting);
+  const words = copy.collectionSettings;
+  return (
+    <div ref={place} className="own-settings">
+      {own && (
+        <>
+          <button
+            type="button"
+            className="own-count"
+            aria-expanded={open}
+            aria-controls={open ? listId : undefined}
+            aria-describedby={hintId}
+            onClick={onToggle}
+          >
+            {own.count}
+          </button>
+          <span id={hintId} className="visually-hidden">
+            {words.ownCountHint(name)}
+          </span>
+          {open && (
+            <OwnSettingsList
+              id={listId}
+              detail={detail}
+              setting={setting}
+              name={name}
+              rows={own.rows}
+              onEmptied={() => {
+                // The list and its count go with the last row that set its own: the keyboard goes to the setting, or,
+                // where its control is dimmed (Highlights in body, while the body prints no text), to the control after it.
+                const control = (element: Element | null | undefined) =>
+                  element?.querySelector<HTMLElement>('input:not(:disabled), select:not(:disabled)');
+                (control(place.current?.previousElementSibling) ?? control(place.current?.nextElementSibling))?.focus();
+              }}
+            />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The rows that set one setting for themselves (`CollectionOwnSettingsList`, L44), each with its name and the value it
+ * sets, chosen by a press; Choose All, Choose None where every one is chosen; and Clear, which returns the ones chosen
+ * to following, dimmed while none is.
+ */
+function OwnSettingsList({
+  id,
+  detail,
+  setting,
+  name,
+  rows,
+  onEmptied,
+}: {
+  id: string;
+  detail: CollectionDetail;
+  setting: CascadingSetting;
+  name: string;
+  rows: { entryId: string; name: string; value: string }[];
+  onEmptied: () => void;
+}) {
+  const client = useQueryClient();
+  const hintId = useId();
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const words = copy.collectionSettings;
+  // The rows chosen that still set their own, the ones Clear sends.
+  const chosenRows = rows.filter((row) => chosen.has(row.entryId));
+  const everyOne = rows.length > 0 && chosenRows.length === rows.length;
+
+  async function clear() {
+    if (chosenRows.length === 0 || busy) return;
+    setBusy(true);
+    setFailure(null);
+    try {
+      const answer = await clearOwnSettings(
+        client,
+        detail.id,
+        setting,
+        chosenRows.map((row) => row.entryId),
+      );
+      setChosen(new Set());
+      if (!answer.ownSettings.some((held) => held.setting === setting)) onEmptied();
+    } catch (error) {
+      setFailure(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div id={id} className="own-list">
+      <ul aria-label={name}>
+        {rows.map((row) => (
+          <li key={row.entryId}>
+            <button
+              type="button"
+              aria-pressed={chosen.has(row.entryId)}
+              onClick={() =>
+                setChosen((held) => {
+                  const next = new Set(held);
+                  if (next.has(row.entryId)) next.delete(row.entryId);
+                  else next.add(row.entryId);
+                  return next;
+                })
+              }
+            >
+              <span className="own-text">
+                <span className="own-name">{row.name}</span>{' '}
+                <span className="own-value">{row.value}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {failure && (
+        <p className="error" role="alert">
+          {failure}
+        </p>
+      )}
+      <div className="own-actions">
+        <button type="button" onClick={() => setChosen(everyOne ? new Set() : new Set(rows.map((row) => row.entryId)))}>
+          {everyOne ? words.ownChooseNone : words.ownChooseAll}
+        </button>
+        {/* aria-disabled, not disabled, so Clear pressed by keyboard keeps its focus while the rows stay. */}
+        <button type="button" aria-disabled={chosenRows.length === 0 || busy} aria-describedby={hintId} onClick={() => void clear()}>
+          {words.ownClear}
+        </button>
+        <span id={hintId} className="visually-hidden">
+          {words.ownClearHint}
+        </span>
+      </div>
+    </div>
   );
 }
 

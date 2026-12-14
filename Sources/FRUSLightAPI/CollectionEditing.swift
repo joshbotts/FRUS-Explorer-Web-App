@@ -423,20 +423,22 @@ enum CollectionEditing {
     }
 
     /// `CollectionEntryDeletion.hasSectionDefaults(_:)`: whether a heading sets any default for the
-    /// documents of its section.
+    /// documents of its section, its headnote default among them (L43).
     static func hasSectionDefaults(_ entry: CollectionEntryExport) -> Bool {
         entry.bodyDepthOverride != nil || entry.applyHighlightsOverride != nil
             || entry.includeNotesOverride != nil || entry.includeSourceNoteOverride != nil
             || entry.includeFootnotesOverride != nil || entry.summaryPromptIdOverride != nil
-            || entry.includeRelatedDocuments != nil
+            || entry.includeRelatedDocuments != nil || entry.headnoteDefault != nil
     }
 
     /// `CollectionEntryDeletion.hasDocumentSettings(_:)`: whether a document row carries a choice of
-    /// the reader's, a title, a depth, an override, a headnote setting or pick, or a selection of its
-    /// notes or highlights. The export's highlight selection is optional where the model's is a list.
+    /// the reader's, a title or a date line (L43), a depth, an override, a headnote setting or pick, or
+    /// a selection of its notes or highlights. The export's highlight selection is optional where the
+    /// model's is a list.
     static func hasDocumentSettings(_ entry: CollectionEntryExport) -> Bool {
         let title = entry.titleOverride?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return !title.isEmpty || hasSectionDefaults(entry)
+        let dateLine = entry.dateLine?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return !title.isEmpty || !dateLine.isEmpty || hasSectionDefaults(entry)
             || entry.includeHeadnote != nil || entry.headnoteSummaryId != nil
             || !entry.selectedNoteIds.isEmpty || entry.researchNoteId != nil
             || !(entry.selectedHighlightIds ?? []).isEmpty
@@ -923,40 +925,166 @@ enum CollectionEditing {
         return true
     }
 
-    /// `ResolvedEntryDefaults`: what a document entry's overrides resolve to at Default.
-    struct ResolvedDefaults: Equatable, Sendable {
-        let bodyDepth: CollectionBodyDepth
-        let highlights: Bool
-        let notes: Bool
-        let sourceNote: Bool
-        let footnotes: Bool
-        let related: Bool
-        let summaryPromptId: UUID?
-        let headnote: Bool
+    // MARK: - What a section or a document sets for itself (L44: `CollectionOwnSettings`, in `CollectionOutline+App.swift`)
+
+    /// The settings a section's sheet or a document's settings set for themselves, each a `CollectionSetting` that
+    /// `CollectionOwnSettings.cascades(_:)`: every one a template sets but the opening, the collection's alone, and the
+    /// summary prompt and *See also*.
+    static let cascadingSettings = CollectionSetting.allCases.filter { $0 != .opening }
+
+    /// `CollectionOwnSettings.ownValue(_:of:)`: the value `entry` sets for itself, or `nil` where it follows: a
+    /// section's or a document's own, never another kind of row's. A heading's headnote setting is its section's headnote
+    /// default (L43), a document's its own `includeHeadnote`.
+    static func ownValue(_ setting: CollectionSetting, of entry: CollectionEntryExport) -> AnyHashable? {
+        let isHeading = entry.entryKind == .heading
+        guard isHeading || entry.entryKind == .document else { return nil }
+        switch setting {
+        case .opening:       return nil
+        case .bodyDepth:     return entry.bodyDepthOverride
+        case .summaryPrompt: return entry.summaryPromptIdOverride
+        case .footnotes:     return entry.includeFootnotesOverride
+        case .sourceNote:    return entry.includeSourceNoteOverride
+        case .seeAlso:       return entry.includeRelatedDocuments
+        case .notes:         return entry.includeNotesOverride
+        case .highlights:    return entry.applyHighlightsOverride
+        case .headnotes:     return isHeading ? entry.headnoteDefault : entry.includeHeadnote
+        }
     }
 
-    /// `resolvedEntryDefaults`: each override's nearest ancestor heading's value, by the kit's cascade
-    /// (`sectionOverrideValues`), else the collection's; the body depth by `CollectionBodyDepth.resolve`;
-    /// the headnote the collection's, with no section default. Nil for a heading, whose own values are
-    /// the section's.
-    static func resolvedDefaults(of index: Int, in collection: CollectionExport) -> ResolvedDefaults? {
-        let ordered = collection.entries
-        guard ordered.indices.contains(index), ordered[index].entryKind != .heading else { return nil }
-        let refs = ordered.map(ref)
-        func section<Value>(_ field: (CollectionEntryExport) -> Value?) -> Value? {
-            CollectionOutline.sectionOverrideValues(
-                refs, headingValues: ordered.map { $0.entryKind == .heading ? field($0) : nil })[index]
+    /// `CollectionOwnSettings.rows(setting:in:)`: the rows of `outline` that set `setting` for themselves, in the
+    /// outline's order.
+    static func rows(setting: CollectionSetting, in outline: [CollectionEntryExport]) -> [CollectionEntryExport] {
+        outline.filter { ownValue(setting, of: $0) != nil }
+    }
+
+    /// `CollectionOwnSettings.valueName(_:of:promptName:)`: the words for the value `entry` sets, *On*, *Off*, a body
+    /// depth's name, or a prompt's (`promptName`).
+    static func valueName(_ setting: CollectionSetting, of entry: CollectionEntryExport,
+                          promptName: (UUID) -> String) -> String {
+        switch ownValue(setting, of: entry) {
+        case let value as Bool:
+            return CollectionSetting.onOff(value)
+        case let raw as String:
+            return CollectionBodyDepth(rawValue: raw)?.displayName ?? raw
+        case let id as UUID:
+            return promptName(id)
+        default:
+            return ""
         }
-        return ResolvedDefaults(
-            bodyDepth: CollectionBodyDepth.resolve(entryOverride: nil, sectionOverride: section { $0.bodyDepthOverride },
-                                                   collectionDefault: collection.defaultBodyDepth ?? "full"),
-            highlights: section { $0.applyHighlightsOverride } ?? collection.applyHighlights ?? false,
-            notes: section { $0.includeNotesOverride } ?? collection.includeNotes ?? true,
-            sourceNote: section { $0.includeSourceNoteOverride } ?? effectiveIncludeSourceNote(collection),
-            footnotes: section { $0.includeFootnotesOverride } ?? effectiveIncludeFootnotes(collection),
-            related: section { $0.includeRelatedDocuments } ?? false,
-            summaryPromptId: section { $0.summaryPromptIdOverride } ?? collection.summaryPromptId,
-            headnote: collection.defaultIncludeHeadnote ?? false)
+    }
+
+    /// `CollectionOwnSettings.clear(_:of:)`: returns each entry of `outline` whose id is in `ids` to following for
+    /// `setting`, its own value cleared; an entry that sets none for it is left as it is.
+    static func clear(_ setting: CollectionSetting, of ids: Set<UUID>, in outline: inout [CollectionEntryExport]) {
+        for index in outline.indices where ids.contains(outline[index].id) && ownValue(setting, of: outline[index]) != nil {
+            switch setting {
+            case .opening:       break
+            case .bodyDepth:     outline[index].bodyDepthOverride = nil
+            case .summaryPrompt: outline[index].summaryPromptIdOverride = nil
+            case .footnotes:     outline[index].includeFootnotesOverride = nil
+            case .sourceNote:    outline[index].includeSourceNoteOverride = nil
+            case .seeAlso:       outline[index].includeRelatedDocuments = nil
+            case .notes:         outline[index].includeNotesOverride = nil
+            case .highlights:    outline[index].applyHighlightsOverride = nil
+            case .headnotes:
+                if outline[index].entryKind == .heading { outline[index].headnoteDefault = nil } else { outline[index].includeHeadnote = nil }
+            }
+        }
+    }
+
+    /// `CollectionOwnSettings.followed(_:by:)`: what the entry at `index` follows for `setting` where it sets none (the
+    /// design's §4.2): the value of the nearest section around it that sets one, else the collection's. A section's own
+    /// value is never what it follows, so a section's sheet reads the sections around it; a document reads the sections
+    /// it is in. The cascade is the kit's (`CollectionOutline.sectionOverrideValues`), the one the export resolves with.
+    ///
+    /// - Returns: The value in force there (a `Bool`, a body depth's raw value or a prompt's id, `nil` for no prompt), and
+    ///   whether a section sets it rather than the collection.
+    static func followed(_ setting: CollectionSetting, of index: Int,
+                         in collection: CollectionExport) -> (value: AnyHashable?, fromSection: Bool) {
+        let ordered = collection.entries
+        if ordered.indices.contains(index) {
+            let values: [AnyHashable?] = ordered.enumerated().map { position, row in
+                row.entryKind == .heading && position != index ? ownValue(setting, of: row) : nil
+            }
+            if let value = CollectionOutline.sectionOverrideValues(ordered.map(ref), headingValues: values)[index] {
+                return (value, true)
+            }
+        }
+        return (collectionValue(setting, of: collection), false)
+    }
+
+    /// `CollectionOwnSettings.collectionValue(_:of:)`: the collection's own value for `setting`, a field the export
+    /// leaves out read at the model's initial value.
+    static func collectionValue(_ setting: CollectionSetting, of collection: CollectionExport) -> AnyHashable? {
+        switch setting {
+        case .opening:       return collection.opening
+        case .bodyDepth:     return collection.defaultBodyDepth ?? CollectionBodyDepth.full.rawValue
+        case .summaryPrompt: return collection.summaryPromptId
+        case .footnotes:     return effectiveIncludeFootnotes(collection)
+        case .sourceNote:    return effectiveIncludeSourceNote(collection)
+        case .seeAlso:       return collection.defaultIncludeRelatedDocuments ?? false
+        case .notes:         return collection.includeNotes ?? true
+        case .highlights:    return collection.applyHighlights ?? false
+        case .headnotes:     return collection.defaultIncludeHeadnote ?? false
+        }
+    }
+
+    /// `CollectionOwnSettings.followedWords(_:by:promptName:)`: a choice's first item, which says what it follows and
+    /// what that is, *Follow the section: On*, *Follow the collection: Full document*, *Follow the collection: None* for
+    /// no summary prompt, in the kit's words (`CollectionSetting.follows(_:fromSection:)`).
+    static func followedWords(_ setting: CollectionSetting, of index: Int, in collection: CollectionExport,
+                              promptName: (UUID) -> String) -> String {
+        let followed = followed(setting, of: index, in: collection)
+        let words: String
+        switch followed.value {
+        case let value as Bool:
+            words = CollectionSetting.onOff(value)
+        case let raw as String:
+            words = (CollectionBodyDepth(rawValue: raw) ?? .full).displayName
+        case let id as UUID:
+            words = promptName(id)
+        default:
+            words = promptNone
+        }
+        return CollectionSetting.follows(words, fromSection: followed.fromSection)
+    }
+
+    /// The inspector's name for no prompt, where a choice follows none or names one the user no longer has.
+    static let promptNone = appWords("collection.inspector.override.prompt.none", "None")
+
+    /// `CollectionOwnSettings.rowName(_:headers:)`: a row's name in the list of the rows that set their own: a
+    /// section's heading, else the name an untitled one goes by; a document's title, else its heading from the index
+    /// (`headers`, keyed `"volumeId/documentId"`), else its volume and number.
+    static func rowName(_ entry: CollectionEntryExport, headers: [String: String]) -> String {
+        if entry.entryKind == .heading {
+            let text = entry.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return text.isEmpty ? CollectionEditorNaming.untitledSection : text
+        }
+        if let title = entry.titleOverride?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
+            return title
+        }
+        return headers["\(entry.volumeId)/\(entry.documentId)"] ?? "\(entry.volumeId) \(entry.documentId)"
+    }
+
+    /// `CollectionOwnSettings.countPhrase(_:)`: "1 sets its own", "2 set their own".
+    static func countPhrase(_ count: Int) -> String {
+        CountCopy.phrase(count,
+                         one: appWords("collection.setting.ownCount.one", "%@ sets its own"),
+                         many: appWords("collection.setting.ownCount.many", "%@ set their own"),
+                         locale: SearchItem.locale)
+    }
+
+    /// `collectionEntrySectionHeadnoteDefault(_:)` for every entry of `outline` at once: the headnote default of the
+    /// section each sits in (L43), the nearest enclosing heading's own, through the kit's cascade, as the resolver reads
+    /// it; `nil` where no enclosing heading sets one. A row's *Headnote* chip reads it after the document's own
+    /// (`collectionEntryHeadnoteIsResolvedOn(_:)`).
+    static func sectionHeadnoteDefaults(_ outline: [CollectionEntryExport]) -> [Bool?] {
+        // Where no section sets one, as is common, no cascade is run.
+        guard outline.contains(where: { $0.headnoteDefault != nil && $0.entryKind == .heading }) else {
+            return Array(repeating: nil, count: outline.count)
+        }
+        return CollectionOutline.sectionOverrideValues(
+            outline.map(ref), headingValues: outline.map { $0.entryKind == .heading ? $0.headnoteDefault : nil })
     }
 
     // MARK: - The headnote card (`CollectionEntryInspector`, PLAN's S18f)
@@ -981,29 +1109,121 @@ enum CollectionEditing {
         seed.map { SummaryDisplay.plainText($0) } ?? ""
     }
 
-    /// What `commitHeadnote(seed:)` saves, nil for nothing: the text trimmed, nothing when that is empty or
-    /// the seed's text as Edit showed it (`headnoteSeedText(_:)`), trimmed; AI · edited when the seed is the
-    /// model's, generated or edited, and holds text, else Yours. A seed with no authorship is the model's,
-    /// as every reader takes one.
-    static func headnoteCommit(_ text: String, seed: SummaryRecord?) -> (text: String, authorship: SummaryAuthorship)? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, headnoteSeedText(seed).trimmingCharacters(in: .whitespacesAndNewlines) != trimmed else { return nil }
-        let seedAuthorship = seed.map { $0.authorship.flatMap(SummaryAuthorship.init(rawValue:)) ?? .aiGenerated }
-        let seedIsAIDerived = seedAuthorship == .aiGenerated || seedAuthorship == .aiEdited
-        let authorship: SummaryAuthorship = (seedIsAIDerived && !(seed?.responseText.isEmpty ?? true)) ? .aiEdited : .userWritten
-        return (trimmed, authorship)
+    /// `HeadnoteSave`: what a save of the headnote card's editor stores (L83), the text, trimmed, and whose it is.
+    struct HeadnoteSave: Equatable, Sendable {
+        /// The headnote's text, trimmed of the spaces and line breaks around it.
+        let text: String
+        /// Who wrote it, which every export's caption, the Note on the Text and the card's chip name.
+        let authorship: SummaryAuthorship
     }
 
-    /// `swapHeadnoteDraft(text:authorship:format:)`'s new draft on the entry's document, as Edit's commit
-    /// makes it, in `.general`, the format of the plain text it saves:
-    /// `GeneratedSummary(documentId:volumeId:promptId:responseText:responseFormat:authorship:isHeadnoteDraft:)`
-    /// under the drafts' prompt, made now, every other field at its initial value. The draft the entry named
-    /// before is deleted with the write that makes this one, if it is a draft. Regenerate, which writes the
-    /// prompt's format, is the summarizer's, which this server has not.
+    /// `headnoteSave(draft:seedText:seedAuthorship:startedBlank:)`: what a save of the card's editor stores, or `nil`
+    /// where it stores nothing (L83): the text, trimmed, with its authorship by
+    /// `headnoteSaveAuthorship(seedAuthorship:startedBlank:)`. Nothing is stored for an editor emptied, or holding the
+    /// text the card shows, compared trimmed to trimmed, so that a change of spaces alone mints no new draft.
+    ///
+    /// - Parameters:
+    ///   - draft: What the editor holds.
+    ///   - seedText: The text the card shows, as Edit opens on it (`headnoteSeedText(_:)`); empty where it shows none.
+    ///   - seedAuthorship: Who wrote that text (`headnoteSeedAuthorship(_:)`); `nil` where the card shows none.
+    ///   - startedBlank: Whether the editor opened blank, by Write Your Own, rather than on that text, by Edit.
+    static func headnoteSave(draft: String, seedText: String, seedAuthorship: SummaryAuthorship?,
+                             startedBlank: Bool) -> HeadnoteSave? {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text != seedText.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+        return HeadnoteSave(text: text,
+                            authorship: headnoteSaveAuthorship(seedAuthorship: seedAuthorship, startedBlank: startedBlank))
+    }
+
+    /// `headnoteSaveAuthorship(seedAuthorship:startedBlank:)`: whose headnote a save of the card's editor is (L83). What
+    /// is written from a blank start, by Write Your Own, is the compiler's own, `userWritten`, whatever the card showed.
+    /// What Edit saves keeps the part of whoever wrote the text it opened on: an edit of Apple Intelligence's draft, or
+    /// of an edit of it, is `aiEdited`, however much of that text is replaced; an edit of a person's headnote, or of
+    /// none, is `userWritten`. Write Your Own is offered, and the editor says so, where Edit's save would be `aiEdited`.
+    static func headnoteSaveAuthorship(seedAuthorship: SummaryAuthorship?, startedBlank: Bool) -> SummaryAuthorship {
+        guard !startedBlank else { return .userWritten }
+        switch seedAuthorship {
+        case .aiGenerated?, .aiEdited?: return .aiEdited
+        case .userWritten?, nil: return .userWritten
+        }
+    }
+
+    /// `headnoteSeedAuthorship(_:)`: who wrote the text the headnote card shows, as a save over it reads it: a summary's
+    /// stored authorship, which one stored with none, or with one this build does not know, leaves Apple Intelligence's;
+    /// `nil` where the card shows no text.
+    static func headnoteSeedAuthorship(_ summary: SummaryRecord?) -> SummaryAuthorship? {
+        guard let summary, !summary.responseText.isEmpty else { return nil }
+        return summary.authorship.flatMap(SummaryAuthorship.init(rawValue:)) ?? .aiGenerated
+    }
+
+    /// `headnoteWriterName(authorLine:)`: the name a headnote the reader writes is stamped with (L43; decision 234), the
+    /// collection's author line, trimmed, which serves as the compiler's name; `nil` when it is empty.
+    static func headnoteWriterName(authorLine: String?) -> String? {
+        guard let name = authorLine?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
+        return name
+    }
+
+    /// `swapHeadnoteDraft(text:authorship:format:for:in:)`'s new draft on the entry's document, as Edit's and Write Your
+    /// Own's save makes it, in `.general`, the format of the plain text it saves:
+    /// `GeneratedSummary(documentId:volumeId:promptId:responseText:responseFormat:authorship:isHeadnoteDraft:writerName:)`
+    /// under the drafts' prompt, made now, every other field at its initial value. A headnote the reader writes or edits
+    /// carries their name, the collection's author line as it reads at the save (`headnoteWriterName(authorLine:)`); one
+    /// Apple Intelligence drafted carries none, which this server never writes. The draft the entry named before is
+    /// deleted with the write that makes this one, if it is a draft. Regenerate, which writes the prompt's format, is
+    /// the summarizer's, which this server has not.
     static func headnoteDraft(_ text: String, authorship: SummaryAuthorship, of entry: CollectionEntryExport,
-                              at time: Date) -> GeneratedSummaryExport {
+                              authorLine: String?, at time: Date) -> GeneratedSummaryExport {
         GeneratedSummaryExport(id: UUID(), documentId: entry.documentId, volumeId: entry.volumeId, promptId: headnoteDraftPromptId,
                                responseText: text, responseFormat: .general, wasChunked: false, projectId: nil, createdAt: time,
-                               lastModified: time, authorship: authorship, isHeadnoteDraft: true)
+                               lastModified: time, authorship: authorship, isHeadnoteDraft: true,
+                               writerName: authorship == .aiGenerated ? nil : headnoteWriterName(authorLine: authorLine))
+    }
+
+    /// `HeadnoteWriterChip` (L69): whose headnote the card shows, as the export names its writer under it, with its
+    /// person named by nobody in two forms: a headnote of this library's that was never stamped, in a collection with no
+    /// author line, which the chip calls the reader's own; and one whose collection file named nobody.
+    struct HeadnoteWriterChip: Equatable, Sendable {
+        /// Who wrote the headnote, as the chip tells them apart.
+        enum Writer: Equatable, Sendable {
+            /// Apple Intelligence, and nobody edited it.
+            case appleIntelligence
+            /// A person, by name.
+            case person(String)
+            /// A person, by name, who edited Apple Intelligence's draft.
+            case personFromDraft(String)
+            /// A person named by nobody, who edited Apple Intelligence's draft.
+            case unnamedFromDraft
+            /// A person's headnote written in this library that names nobody.
+            case yours
+            /// A person's headnote whose collection file named nobody.
+            case unnamed
+        }
+
+        /// Who wrote the headnote.
+        let writer: Writer
+        /// The line an export prints under the headnote (`CollectionAIAttribution.headnoteLabel(writer:label:)`), or
+        /// `nil` where it prints none, which is what the chip is read as.
+        let exportLine: String?
+
+        /// The chip of a headnote with `authorship`, stamped with `storedName`, in a collection whose author line is
+        /// `authorLine` and whose word for a headnote is `headnoteWord` (`CollectionWording`).
+        init(authorship: SummaryAuthorship, storedName: String?, authorLine: String?, headnoteWord: String) {
+            let exported = CollectionHeadnoteWriter(authorship: authorship, storedName: storedName, authorLine: authorLine)
+            switch exported {
+            case .appleIntelligence:
+                writer = .appleIntelligence
+            case .person(let name?):
+                writer = .person(name)
+            case .personFromDraft(let name?):
+                writer = .personFromDraft(name)
+            case .personFromDraft(nil):
+                writer = .unnamedFromDraft
+            case .person(nil):
+                // The rule reads a stamp before the author line, so a person's headnote names nobody either because it was
+                // never stamped and the collection has no author line, or because its stamp names nobody.
+                writer = storedName == nil ? .yours : .unnamed
+            }
+            exportLine = CollectionAIAttribution.headnoteLabel(writer: exported, label: headnoteWord)
+        }
     }
 }
