@@ -13,6 +13,12 @@
 // 9.4.1 draws under it, but its scatter of the same points took a median 5.4 ms a frame where this takes 1.2 on the
 // owner's Mac's GPU, and 4.9 s where this takes 36 ms under Chromium's software renderer, which CI's browser suite runs
 // on, with 17 MB more of the page's heap and 594 KB more of script (docs/DEVLOG.md, Session 28b).
+//
+// Since S34e it draws the series' cross-reference graph too, as the app's renderer does (L76, L97): every link in one
+// draw call, under the points, a line a pixel wide from the citing document to the cited, its colour its kind's, a
+// footnote's blue-grey or the text's amber, at its kind's weight, screened over the ground and the lines drawn before
+// it; under a scope dimmed where it leaves the scope or enters it, and grey where it lies outside, by the kit's states.
+import { footnoteColour, footnoteLinkWeight, pixelsPerUnit, textColour, textLinkWeight } from './seriesGraphRules';
 import { type MapCamera, background, cameraScale, markerDiameter, paletteSize, pointSize, type Rgba } from './semanticMapRules';
 
 const vertexShader = `#version 300 es
@@ -85,6 +91,71 @@ void main() {
   vec3 rgb = ring > core ? vec3(0.97, 0.97, 0.98) : colour.rgb;
   fragment = vec4(rgb, cover * colour.a);
 }`;
+
+/** A colour as GLSL writes it. */
+function vec3(colour: readonly [number, number, number]): string {
+  return `vec3(${colour.map((channel) => channel.toFixed(2)).join(', ')})`;
+}
+
+// The graph's links (`seriesLinkVertex`): two vertices a link, its citing document's place and its cited's, which the
+// app's shader pulls from the points by the links' rows and the browser gathers once, since a WebGL2 vertex shader reads
+// no buffer by index; a link's kind is its place, the footnotes' first; and under a scope each vertex carries its link's
+// state, the kit's (`SeriesGraph.LinkState`), where the app's shader compares its two documents' flags: leaving the scope
+// or entering it, dimmer, never faded away; outside it, the grey of a point outside it. Each line's colour is its weight
+// of its kind's, screened over what is drawn.
+const linkVertexShader = `#version 300 es
+layout(location = 0) in vec2 position;
+layout(location = 1) in uint state;
+uniform vec2 centre;
+uniform vec2 scale;
+uniform int footnoteCount;
+uniform float scopeActive;
+uniform float footnoteWeight;
+uniform float textWeight;
+out vec3 colour;
+void main() {
+  gl_Position = vec4((position - centre) / scale, 0.0, 1.0);
+  bool footnote = gl_VertexID / 2 < footnoteCount;
+  vec3 rgb = footnote ? ${vec3(footnoteColour)} : ${vec3(textColour)};
+  float weight = footnote ? footnoteWeight : textWeight;
+  if (scopeActive > 0.5) {
+    if (state == 1u || state == 2u) {
+      weight *= 0.4;
+    } else if (state == 3u) {
+      float grey = dot(rgb, vec3(0.2126, 0.7152, 0.0722)) * 0.55;
+      rgb = vec3(grey);
+      weight *= 0.3;
+    }
+  }
+  colour = rgb * weight;
+}`;
+
+const linkFragmentShader = `#version 300 es
+precision mediump float;
+in vec3 colour;
+out vec4 fragment;
+void main() {
+  fragment = vec4(colour, 1.0);
+}`;
+
+/** The link program's uniforms. */
+interface LinkUniforms {
+  readonly centre: WebGLUniformLocation | null;
+  readonly scale: WebGLUniformLocation | null;
+  readonly footnoteCount: WebGLUniformLocation | null;
+  readonly scopeActive: WebGLUniformLocation | null;
+  readonly footnoteWeight: WebGLUniformLocation | null;
+  readonly textWeight: WebGLUniformLocation | null;
+}
+
+/** The link layer, made when the first links are set: its program, its places' and its states' buffers. */
+interface LinkLayer {
+  readonly program: WebGLProgram;
+  readonly buffer: WebGLBuffer;
+  readonly stateBuffer: WebGLBuffer;
+  readonly vertexArray: WebGLVertexArrayObject;
+  readonly uniforms: LinkUniforms;
+}
 
 /** The context's settings: an opaque drawing buffer the ground fills, with nothing the map does not use. */
 const contextAttributes: WebGLContextAttributes = {
@@ -178,6 +249,10 @@ export class SemanticMapRenderer {
   private count = 0;
   private slotCount = 0;
   private markerCount = 0;
+  private links: LinkLayer | undefined;
+  private linkCount = 0;
+  private footnoteCount = 0;
+  private linksScoped = false;
 
   /** Throws when the canvas gives no WebGL2 or the program cannot be made. */
   constructor(canvas: HTMLCanvasElement, palette: readonly Rgba[]) {
@@ -336,9 +411,127 @@ export class SemanticMapRenderer {
   }
 
   /**
+   * The graph's links (`setLinks(pairs:count:footnotes:)`): each link's two ends as the browser gathered them, four int16
+   * a link, the citing document's x and y then the cited's, the footnotes' first, `footnoteCount` of them. The link
+   * program is made with the first links, so a map that draws none never makes it.
+   */
+  setLinks(vertices: Int16Array, footnoteCount: number): void {
+    const gl = this.gl;
+    const layer = this.links ?? this.makeLinks();
+    gl.bindBuffer(gl.ARRAY_BUFFER, layer.buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+    this.linkCount = Math.floor(vertices.length / 4);
+    this.footnoteCount = Math.max(0, Math.min(footnoteCount, this.linkCount));
+    // The states of the last links are not these links'.
+    this.setLinkStates(undefined);
+  }
+
+  /** How many links the layer draws (`uploadedLinkCount`). */
+  get uploadedLinkCount(): number {
+    return this.linkCount;
+  }
+
+  /**
+   * A scope's states of the links, a byte a vertex, two a link, or none for the whole series, which dims none: states of
+   * another length are stale, and draw the links unscoped rather than dimming the wrong ones.
+   */
+  setLinkStates(states: Uint8Array | undefined): void {
+    const layer = this.links;
+    if (!layer) return;
+    const gl = this.gl;
+    gl.bindVertexArray(layer.vertexArray);
+    const scoped = states !== undefined && this.linkCount > 0 && states.length === this.linkCount * 2;
+    if (scoped) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, layer.stateBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, states, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(1);
+    } else {
+      gl.disableVertexAttribArray(1);
+      gl.vertexAttribI4ui(1, 0, 0, 0, 0);
+    }
+    gl.bindVertexArray(this.vertexArray);
+    this.linksScoped = scoped;
+  }
+
+  /** The link layer, made once: a throw, with nothing of it left made, where it cannot be. */
+  private makeLinks(): LinkLayer {
+    const gl = this.gl;
+    const program = gl.createProgram();
+    const buffer = gl.createBuffer();
+    const stateBuffer = gl.createBuffer();
+    const vertexArray = gl.createVertexArray();
+    const letGo = () => {
+      gl.deleteProgram(program);
+      gl.deleteBuffer(buffer);
+      gl.deleteBuffer(stateBuffer);
+      gl.deleteVertexArray(vertexArray);
+    };
+    if (!program || !buffer || !stateBuffer || !vertexArray) {
+      letGo();
+      throw new Error('The graph’s links could not be made.');
+    }
+    try {
+      link(gl, program, linkVertexShader, linkFragmentShader);
+    } catch (error) {
+      letGo();
+      throw error;
+    }
+    gl.bindVertexArray(vertexArray);
+    // Four bytes a vertex: x and y as int16, read as floats.
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.SHORT, false, 4, 0);
+    // A byte a vertex under a scope, its link's state; with none, every link in it (the attribute's constant 0).
+    gl.bindBuffer(gl.ARRAY_BUFFER, stateBuffer);
+    gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_BYTE, 1, 0);
+    gl.disableVertexAttribArray(1);
+    gl.vertexAttribI4ui(1, 0, 0, 0, 0);
+    gl.bindVertexArray(this.vertexArray);
+    const uniforms: LinkUniforms = {
+      centre: gl.getUniformLocation(program, 'centre'),
+      scale: gl.getUniformLocation(program, 'scale'),
+      footnoteCount: gl.getUniformLocation(program, 'footnoteCount'),
+      scopeActive: gl.getUniformLocation(program, 'scopeActive'),
+      footnoteWeight: gl.getUniformLocation(program, 'footnoteWeight'),
+      textWeight: gl.getUniformLocation(program, 'textWeight'),
+    };
+    gl.useProgram(this.program);
+    this.links = { program, buffer, stateBuffer, vertexArray, uniforms };
+    return this.links;
+  }
+
+  /**
+   * The links, under the points (`encode(into:…)`): one call, two vertices a link, each line's weight its kind's at the
+   * drawing buffer's density, `pixelsPerUnit` of its pixels a grid unit; screened over the ground, so that a line alone
+   * adds what it adds and lines drawn over one another brighten toward white without reaching it (L97). The points'
+   * blending is set back after. The app's figure draws its plate at twice the raster and halves it, its lines' weights
+   * doubled (`linkScale`) so that a line comes out as bright as one drawn at the raster; the web draws a figure's plate
+   * at the raster, so its lines take their weights as the screen's do, at the raster's density.
+   */
+  private drawLinks(scaleX: number, scaleY: number, camera: MapCamera, pixelsPerUnit: number): void {
+    const layer = this.links;
+    if (!layer || this.linkCount === 0) return;
+    const gl = this.gl;
+    gl.useProgram(layer.program);
+    gl.bindVertexArray(layer.vertexArray);
+    gl.uniform2f(layer.uniforms.centre, camera.centre[0], camera.centre[1]);
+    gl.uniform2f(layer.uniforms.scale, scaleX, scaleY);
+    gl.uniform1i(layer.uniforms.footnoteCount, this.footnoteCount);
+    gl.uniform1f(layer.uniforms.scopeActive, this.linksScoped ? 1 : 0);
+    gl.uniform1f(layer.uniforms.footnoteWeight, footnoteLinkWeight(pixelsPerUnit));
+    gl.uniform1f(layer.uniforms.textWeight, textLinkWeight);
+    gl.blendFuncSeparate(gl.ONE_MINUS_DST_COLOR, gl.ONE, gl.ZERO, gl.ONE);
+    gl.drawArrays(gl.LINES, 0, this.linkCount * 2);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(this.program);
+    gl.bindVertexArray(this.vertexArray);
+  }
+
+  /**
    * Draws every point through `camera` into the canvas's drawing buffer, whose size the caller has set, each point
    * `size` of the buffer's pixels across, the map's own by default; then the markers over them, each `markerSize` of
-   * the buffer's pixels across, the app's twelve points in the screen's pixels as the caller gives them.
+   * the buffer's pixels across, the app's twelve points in the screen's pixels as the caller gives them. A graph's links
+   * go under the points.
    */
   draw(camera: MapCamera, size = pointSize, markerSize = markerDiameter): void {
     const gl = this.gl;
@@ -353,8 +546,10 @@ export class SemanticMapRenderer {
     gl.uniform2f(this.scale, scaleX, scaleY);
     gl.uniform1f(this.pointSizeAt, size);
     gl.clear(gl.COLOR_BUFFER_BIT);
+    if (this.count === 0) return;
+    this.drawLinks(scaleX, scaleY, camera, pixelsPerUnit(width, height, camera.halfExtent));
     // Points are drawn once each has its slot: never with a lens of another count.
-    if (this.count === 0 || this.slotCount !== this.count) return;
+    if (this.slotCount !== this.count) return;
     gl.drawArrays(gl.POINTS, 0, this.count);
     if (this.markerCount === 0) return;
     // The marked rows again, over everything, by their indices into the same buffers, at this pass's size.
@@ -391,5 +586,13 @@ export class SemanticMapRenderer {
     gl.deleteBuffer(this.markerBuffer);
     gl.deleteVertexArray(this.markerVertexArray);
     gl.deleteProgram(this.markerProgram);
+    const layer = this.links;
+    if (layer) {
+      gl.deleteBuffer(layer.buffer);
+      gl.deleteBuffer(layer.stateBuffer);
+      gl.deleteVertexArray(layer.vertexArray);
+      gl.deleteProgram(layer.program);
+    }
+    this.links = undefined;
   }
 }

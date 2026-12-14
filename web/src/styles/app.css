@@ -3409,10 +3409,6 @@ dialog.cross-volume {
   cursor: pointer;
 }
 
-.series-maps-pending {
-  color: var(--text-secondary);
-}
-
 .series-timeline-frame {
   padding: 0.75rem 1rem;
   border-radius: 8px;
@@ -3555,6 +3551,193 @@ dialog.cross-volume {
 .series-day-name {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* The Cross-References (PLAN's S34e) on the map's frame: the key in the top leading corner, its two lines on black at
+   0.45 in a box rounded at 8 (`SeriesGraphKey`); the labels, each document's name in the app's white over its two
+   shadows, its topic cut at its end and its tag never, over its id and count, against the side its lines meet; the lines
+   and rings under them; and the lines the labels are measured in, laid out where nothing shows them. */
+.series-graph-key {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.45);
+  color: rgb(217, 217, 217);
+  font-size: 0.6875rem;
+  line-height: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+  forced-color-adjust: none;
+}
+
+.series-graph-key-entry {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.series-graph-key [data-line] {
+  display: inline-block;
+}
+
+.series-graph-swatch {
+  flex: none;
+  display: inline-block;
+  width: 18px;
+  height: 2px;
+}
+
+.series-graph-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.series-graph-leaders {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.9));
+}
+
+.series-graph-leaders line {
+  stroke: rgba(255, 255, 255, 0.8);
+  stroke-width: 1;
+}
+
+.series-graph-leaders circle {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.9);
+  stroke-width: 1.2;
+}
+
+.series-graph-label {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: #fff;
+  font-size: 0.6875rem;
+  line-height: 13px;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 0 5px rgba(0, 0, 0, 0.6);
+  forced-color-adjust: none;
+}
+
+.series-graph-label.is-leading {
+  align-items: flex-start;
+}
+
+.series-graph-label.is-trailing {
+  align-items: flex-end;
+}
+
+.series-graph-label.is-center {
+  align-items: center;
+}
+
+.series-graph-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: inherit;
+  max-width: 100%;
+}
+
+.series-graph-entry.is-active {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+
+.series-graph-name {
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.series-graph-topic {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.series-graph-tail {
+  flex: none;
+}
+
+.series-graph-detail {
+  white-space: nowrap;
+}
+
+.series-graph-measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  font-size: 0.6875rem;
+  line-height: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.series-graph-measure [data-line] {
+  display: inline-block;
+}
+
+.series-graph-name-measure {
+  font-weight: 500;
+}
+
+/* A document's card, no wider than the app's 340 points, and its two lists, as tall as the app's 240 at most: each
+   document a button, marked with its link's colour. */
+.series-graph-card {
+  max-width: 340px;
+}
+
+.series-graph-hops {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.series-graph-card h3.series-graph-hop {
+  margin: 0.5rem 0 0.125rem;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.series-graph-neighbours {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.series-graph-neighbour {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 1.75rem;
+  padding: 0.125rem 0.25rem;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 0.8125rem;
+  text-align: left;
+}
+
+.series-graph-neighbour .series-graph-swatch {
+  width: 10px;
+}
+
+.series-graph-neighbour .series-graph-name {
+  font-weight: normal;
 }
 
 /* ─── Archival Analytics and About the Series (PLAN's S24h) ────────────────── */
