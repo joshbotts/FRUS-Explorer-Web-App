@@ -15,9 +15,14 @@
 // over a colleague's `.fruscollection` file: the section's defaults and its headnote default, which its documents
 // then follow; step 1's list of the rows that set their own, and its Clear; a document's title and the date line
 // under it, which the preview prints; and Write Your Own over Apple Intelligence's headnote, which saves the
-// reader's own, its chip read as the line the export prints, naming them by the collection's author line. Against
-// the image, whose user store holds none of these collections, and which each test leaves as it found it, keeping
-// the collections an import brought in the run before.
+// reader's own, its chip read as the line the export prints, naming them by the collection's author line. Selected
+// passages (PLAN's S33d), by pointer, over two highlights made where d1's page reads them: the depth chosen in the
+// document's settings, a passage unselected there, the row's chip of what the document prints, read aloud as its
+// sentence, and the preview and the HTML export, which print the passage chosen with the sign where the rest of the
+// text is left out, and its file, which carries the passage as its text. Against the image, whose user store holds
+// none of these collections, and which each test leaves as it found it, keeping the collections an import brought
+// in the run before.
+import { readFile } from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { d1Text, d2Header, v06Title } from './expected';
@@ -42,6 +47,7 @@ interface Entry {
   headnoteDefault?: boolean;
   titleOverride?: string;
   dateLine?: string;
+  selectedHighlightIds?: string[];
 }
 
 interface Detail {
@@ -69,16 +75,25 @@ async function outline(page: Page, id: string) {
 /** The names of the rows `rows` finds, in order. */
 const names = (rows: Locator) => rows.evaluateAll((elements) => elements.map((element) => element.getAttribute('aria-label')));
 
-// The collections there before each test, which it leaves; it deletes any it made.
+const exportsRecorded = async (page: Page) => (await getJSON<{ exports: { id: string }[] }>(page, 'api/v1/me/history')).exports;
+
+// The collections and the exports there before each test, which it leaves; it deletes any it made, and the
+// highlights it made.
 let before = new Set<string>();
+let exportsBefore = new Set<string>();
+let highlightsMade: string[] = [];
 test.beforeEach(async ({ page }) => {
   before = new Set((await listed(page)).map((item) => item.id));
+  exportsBefore = new Set((await exportsRecorded(page)).map((row) => row.id));
+  highlightsMade = [];
 });
 test.afterEach(async ({ page }) => {
   // From the Collections list, not an editor: an editor's preview, built again a second after a change,
   // would ask for a collection deleted under it, and the fixture counts the server's 404 as an error.
   await page.goto('collections');
   for (const item of await listed(page)) if (!before.has(item.id)) await send(page, 'DELETE', `api/v1/me/collections/${item.id}`);
+  for (const row of await exportsRecorded(page)) if (!exportsBefore.has(row.id)) await send(page, 'DELETE', `api/v1/me/history/exports/${row.id}`);
+  for (const id of highlightsMade) await send(page, 'DELETE', `api/v1/me/highlights/${id}`);
   await removeNotesAndSummaries(page);
 });
 
@@ -958,6 +973,87 @@ test('sets a section’s defaults and its headnote default, clears the rows that
   await expect(preview.getByText('Moscow, 9 November 1960', { exact: true })).toBeVisible();
   await expect(preview.getByRole('link', { name: /Khrushchev’s congratulations — Moscow, 9 November 1960/ })).toBeVisible();
   await expect(preview.getByText('Khrushchev’s answer, in his own words, before any reply.', { exact: true })).toBeVisible();
+});
+
+test('chooses a document’s passages at Selected passages, which its row, the preview, the HTML export and its file give as the app does, by pointer', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  // Two highlights of d1's, made through the API at the offsets the page's own engine gives, as a selection's are.
+  const eyes = 'the eyes of many people are fixed on the United States and the Soviet Union';
+  const d1Highlights = 'api/v1/me/volumes/frus1961-63v06/documents/d1/highlights';
+  await page.goto(documentPath);
+  const reader = page.frameLocator('iframe.reader-frame');
+  await expect(reader.getByText(/Allow me to congratulate you/)).toBeVisible();
+  const { renderingVersion } = await getJSON<{ renderingVersion: string }>(page, d1Highlights);
+  const highlight = async (passage: string, colorTag: string) => {
+    const start = await reader
+      .locator('.frus-document')
+      .evaluate((_, wanted) => (window as unknown as { FRUSOffsets: { flatText: string } }).FRUSOffsets.flatText.indexOf(wanted), passage);
+    expect(start, passage).toBeGreaterThan(0);
+    const made = (await send(page, 'POST', d1Highlights, { startOffset: start, endOffset: start + passage.length, colorTag, renderingVersion })) as {
+      id: string;
+      selectedText: string;
+    };
+    highlightsMade.push(made.id);
+    expect(made.selectedText).toBe(passage);
+    return made.id;
+  };
+  const chosen = await highlight(d1Text, 'green');
+  await highlight(eyes, 'blue');
+  const id = await made(page, 'Moscow, in passages');
+  await page.goto(`collections/${id}`);
+  const contents = page.getByRole('list', { name: 'Contents' });
+  const row = contents.getByRole('group', { name: `Document ${d1Header}` });
+  await expect(row).toBeVisible();
+
+  // d1 at Selected passages, its own (L46): the depth's caption, both highlights chosen while none is, and what it prints.
+  await contents.getByRole('button', { name: `Configure: ${d1Header}` }).click();
+  const inspector = page.getByRole('dialog', { name: 'Moscow, in passages' });
+  await inspector.getByRole('combobox', { name: 'Body depth' }).selectOption({ label: 'Selected passages' });
+  await expect(inspector.getByText(/^At Selected passages, the selected passages are this document’s text/)).toBeVisible();
+  await expect(inspector.getByText('2 passages print, under the document’s heading and dateline.', { exact: true })).toBeVisible();
+  const other = inspector.getByRole('checkbox', { name: /^Include the passage “the eyes of many people/ });
+  await expect(other).toBeChecked();
+  // Unselected, the second is left out with the rest of the text, and the first prints alone.
+  await other.click();
+  await expect(other).not.toBeChecked();
+  await expect(inspector.getByText('1 passage prints, under the document’s heading and dateline.', { exact: true })).toBeVisible();
+  await expect.poll(async () => (await collection(page, id)).entries.find((entry) => entry.documentId === 'd1')?.selectedHighlightIds).toEqual([chosen]);
+  await axeCheck(page);
+  await inspector.getByRole('button', { name: 'Done' }).click();
+  await expect(inspector).toHaveCount(0);
+
+  // Its row's chips: the depth it sets, and what it prints, read aloud as the sentence.
+  await expect(row.getByText('Passages', { exact: true })).toBeVisible();
+  await expect(row.getByText('1 passage', { exact: true })).toHaveAttribute('aria-hidden', 'true');
+  await expect(row.getByText('1 passage prints, under the document’s heading and dateline.', { exact: true })).toHaveClass('visually-hidden');
+
+  // The preview prints the passage chosen, with the sign where the rest of the document's text is left out, and not the other.
+  const preview = page.frameLocator('iframe.preview-frame');
+  await expect(preview.getByText(d1Text)).toBeVisible();
+  await expect(preview.getByText('Left out of this collection.').first()).toBeVisible();
+  await expect(preview.getByText(eyes)).toHaveCount(0);
+  await axeCheck(page);
+
+  // The HTML export prints them so, and the collection's file carries the passage chosen as its text, with its colour.
+  await page.getByRole('button', { name: 'Export…' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Export collection' });
+  await sheet.getByText('HTML', { exact: true }).click();
+  await expect(sheet.getByRole('radio', { name: 'HTML, Web page' })).toBeChecked();
+  await axeCheck(page);
+  let saving = page.waitForEvent('download');
+  await sheet.getByRole('button', { name: 'Export HTML' }).click();
+  const html = await readFile(await (await saving).path(), 'utf8');
+  expect(html).toContain(d1Text);
+  expect(html).toContain('Left out of this collection.');
+  expect(html).not.toContain(eyes);
+  await sheet.getByText('.fruscollection', { exact: true }).click();
+  await expect(sheet.getByRole('radio', { name: '.fruscollection, Editable copy for a colleague' })).toBeChecked();
+  saving = page.waitForEvent('download');
+  await sheet.getByRole('button', { name: 'Export .fruscollection' }).click();
+  const file = JSON.parse(await readFile(await (await saving).path(), 'utf8')) as { entries: { passages?: { text: string; colorTag?: string }[] }[] };
+  expect(file.entries.map((entry) => entry.passages?.map((passage) => [passage.text, passage.colorTag]))).toEqual([[[d1Text, 'green']], undefined]);
 });
 
 test('duplicates a collection, renames the copy and deletes it from the list, by pointer', async ({ page }) => {

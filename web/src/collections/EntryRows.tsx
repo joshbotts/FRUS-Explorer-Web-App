@@ -1,19 +1,28 @@
 // The collection editor's rows (PLAN's S18d), as the app's `CollectionEntryRows` draws them: a section
 // heading, its title edited in place, its chevron, Section defaults, its body depth, whose first choice says what it
-// follows (S33c), and the section's menu; a document, a report of its identity and chips with Configure; a note block, its rich text
+// follows (S33c), and the section's menu; a document, a report of its identity and chips with Configure, at Selected
+// passages the chip that says what it prints (S33d); a note block, its rich text
 // edited in place; a frozen excerpt; an apparatus block; and an entry a newer build wrote, inert. Each
 // row's menu, the web's way to the app's context menu, holds what the app's does, Move Up and Move
 // Down among them, and the remove the app gives by a swipe or a trash button.
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { Component, lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
-import type { CollectionDetail, CollectionEntry, CollectionEntryKind, EntryChanges } from '../api/collections';
+import {
+  collectionPassagesQuery,
+  type CollectionDetail,
+  type CollectionEntry,
+  type CollectionEntryKind,
+  type EntryChanges,
+  type PassagesChip,
+} from '../api/collections';
 import type { NoteRun } from '../api/types';
 import { copy } from '../copy';
 import { runsText } from '../editor/runs';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
 import { ChosenSelect } from './chosen';
-import { bodyDepthChoices, entryChips, type EntryChip } from './collectionRules';
+import { bodyDepthChoices, entryChips, passagesSignature, type EntryChip } from './collectionRules';
 import { useSaver } from './useSaver';
 
 const RichTextEditor = lazy(() => import('../editor/RichTextEditor'));
@@ -78,6 +87,8 @@ function chipText(chip: EntryChip): string {
   switch (chip.kind) {
     case 'bodyDepth':
       return words.bodyDepth[chip.depth] ?? chip.depth;
+    case 'passages':
+      return chip.chip;
     case 'notesOff':
       return words.notesOff;
     case 'notes':
@@ -89,6 +100,24 @@ function chipText(chip: EntryChip): string {
     case 'seeAlso':
       return words.seeAlso;
   }
+}
+
+/**
+ * A document's chip at Selected passages (L46), the app's `EntryPassagesChip`: what the document prints once it is read,
+ * until then what the entry offers, as if each of its passages printed, which the detail says; read as the sentence its
+ * settings print. As the app's chip keeps its read while it reads again, it keeps the last read while the collection's
+ * is read again, so a change to one row leaves the others' chips as they are; drawn afresh, as its row comes to the
+ * depth, it starts from the offer.
+ */
+function PassagesChipText({ entry, offered, collection }: { entry: CollectionEntry; offered: PassagesChip; collection: CollectionDetail }) {
+  const read = useQuery({ ...collectionPassagesQuery(collection.id, passagesSignature(collection)), placeholderData: keepPreviousData });
+  const shown = read.data?.entries.find((item) => item.entryId === entry.id)?.passages ?? offered;
+  return (
+    <>
+      <span aria-hidden="true">{shown.chip}</span>
+      <span className="visually-hidden">{shown.sentence}</span>
+    </>
+  );
 }
 
 /** A document's row, a report (`EntryRow`): its header or id, its volume line, the duplicate badge and the chips, with Configure. */
@@ -121,7 +150,7 @@ export function DocumentRow({
           <ul className="chips entry-chips">
             {chips.map((chip) => (
               <li key={chip.kind} className="chip">
-                {chipText(chip)}
+                {chip.kind === 'passages' ? <PassagesChipText entry={entry} offered={chip} collection={collection} /> : chipText(chip)}
               </li>
             ))}
           </ul>

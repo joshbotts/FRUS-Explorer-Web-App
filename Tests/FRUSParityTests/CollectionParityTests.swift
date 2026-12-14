@@ -48,6 +48,7 @@ import Testing
         let composition = try Self.app("Collections/CollectionCompositionRows.swift")
         let inspector = try Self.app("Collections/CollectionEntryInspector.swift")
         let excerpts = try Self.app("Collections/CollectionExcerpts.swift")
+        let passages = try Self.app("Collections/CollectionSelectedPassages+App.swift")
         let addDocuments = try Self.app("Collections/CollectionAddDocumentsSheet.swift")
         // The kit's words for a setting's values, which step 1's lists and the inspector's choices print (L44).
         let settingKit = try Self.kit("FRUSCoreKit/Collections/CollectionExporter.swift")
@@ -230,6 +231,8 @@ import Testing
             (exporter, "CollectionExporter", "collection.entry.chip.bodyDepth.full", "Full", "collectionEditor", "full: 'Full'"),
             (exporter, "CollectionExporter", "collection.entry.chip.bodyDepth.summary", "Summary", "collectionEditor", "summaryOnly: 'Summary'"),
             (exporter, "CollectionExporter", "collection.entry.chip.bodyDepth.index", "Index", "collectionEditor", "index: 'Index'"),
+            (exporter, "CollectionExporter", "collection.entry.chip.bodyDepth.selectedPassages", "Passages", "collectionEditor",
+             "selectedPassages: 'Passages'"),
             (blocksKit, "CollectionGeneratedBlockType", "collection.generated.bibliography", "Bibliography", "collectionEditor",
              "bibliography: 'Bibliography'"),
             (blocksKit, "CollectionGeneratedBlockType", "collection.generated.chronology", "Chronology", "collectionEditor",
@@ -413,6 +416,8 @@ import Testing
             (exporter, "CollectionExporter", "export.bodyDepth.full", "Full document", "collectionSettings", "full: 'Full document'"),
             (exporter, "CollectionExporter", "export.bodyDepth.summaryOnly", "Summary only", "collectionSettings", "summaryOnly: 'Summary only'"),
             (exporter, "CollectionExporter", "export.bodyDepth.index", "Index / outline", "collectionSettings", "index: 'Index / outline'"),
+            (exporter, "CollectionExporter", "export.bodyDepth.selectedPassages", "Selected passages", "collectionSettings",
+             "selectedPassages: 'Selected passages'"),
             (composition, "CollectionCompositionRows", "composition.summaryPrompt.none", "Select…", "collectionSettings",
              "summaryPromptNone: 'Select…'"),
             (composition, "CollectionCompositionRows", "composition.group.annotations", "Your annotations", "collectionSettings",
@@ -494,6 +499,22 @@ import Testing
              "Selected passages are included when highlights apply to this document. Unselecting every passage turns highlights off for it.",
              "collectionInspector",
              "highlightCaption: 'Selected passages are included when highlights apply to this document. Unselecting every passage turns highlights off for it.'"),
+            // At Selected passages (L46): the highlights' caption, a collection file's passages and their two lines, and
+            // the mark on a passage the export leaves out (#2090, L113).
+            (inspector, "CollectionEntryInspector", "collection.inspector.highlight.passagesCaption",
+             "At Selected passages, the selected passages are this document’s text, and the rest of it is left out. Unselecting every one prints the document’s heading only. Highlights in body says whether the passages print in their colors.",
+             "collectionInspector",
+             "passagesCaption: 'At Selected passages, the selected passages are this document’s text, and the rest of it is left out. Unselecting every one prints the document’s heading only. Highlights in body says whether the passages print in their colors.'"),
+            (inspector, "CollectionEntryInspector", "collection.inspector.passages.fromFile", "From the collection file", "collectionInspector",
+             "fromFile: 'From the collection file'"),
+            (inspector, "CollectionEntryInspector", "collection.inspector.passages.fromFile.prints",
+             "These passages came with the collection file, and print until you select passages of your own above.", "collectionInspector",
+             "fromFilePrints: 'These passages came with the collection file, and print until you select passages of your own above.'"),
+            (inspector, "CollectionEntryInspector", "collection.inspector.passages.fromFile.kept",
+             "These passages came with the collection file. They are kept, and print again if no passage of yours is selected.",
+             "collectionInspector",
+             "fromFileKept: 'These passages came with the collection file. They are kept, and print again if no passage of yours is selected.'"),
+            (passages, "CollectionSelectedPassages+App", "collection.passages.mark.leftOut", "Left out", "collectionInspector", "leftOut: 'Left out'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.override.related.caption.v2",
              #"Adds a \u{201C}See also\u{201D} line listing cross-referenced documents that are also in this collection."#, "collectionInspector",
              #"relatedCaption: 'Adds a \u{201C}See also\u{201D} line listing cross-referenced documents that are also in this collection.'"#),
@@ -1064,12 +1085,86 @@ import Testing
             ".filter { !$0.responseText.isEmpty && !$0.isHeadnoteDraft }",
             "let shown = collectionPromptId.flatMap { pid in summaries.first { $0.promptId == pid } } ?? summaries.first",
         ], file: "CollectionEntryInspector.swift")
-        // A document's settings as 1.0 resolved them: the highlights it selects, which the passages a document prints from
-        // read since FRUS-Explorer#2069 (S33d's).
-        NoteViewParityTests.expect(inspector, retired: [
-            .init(row: "S33d", change: "FRUS-Explorer#2069", line: "var selected = entry.selectedHighlightIds.isEmpty ? allIds : entry.selectedHighlightIds"),
-            .init(row: "S33d", change: "FRUS-Explorer#2069", line: "entry.selectedHighlightIds.isEmpty || entry.selectedHighlightIds.contains(id)"),
+        // A document's settings at Selected passages since FRUS-Explorer#2069 (L46), S33d's, where 1.0 read an empty
+        // selection as every highlight: an empty selection chooses none while a collection file's passages print, the
+        // none-chosen mark is no highlight's, and at the depth unselecting the last stores the mark, which prints the
+        // heading only, where every one selected stays explicit while the entry keeps a file's passages; and each passage
+        // the export leaves out is marked, a file's only while they print (#2090, L113). And the server's mirrors, over the
+        // export's values, the depth through the kit's cascade.
+        let passagesWritten = "if selected.isEmpty { entry.selectedHighlightIds = [CollectionSelectedPassages.noneChosen] } else if Set(selected).isSuperset(of: allIds), importedPassages.isEmpty { entry.selectedHighlightIds = [] } else { entry.selectedHighlightIds = selected } return }"
+        NoteViewParityTests.expect(inspector, holds: [
+            "private var isAtPassagesDepth: Bool { !isHeading && effectiveBodyDepth == .selectedPassages }",
+            "isAtPassagesDepth && !importedPassages.isEmpty && entry.selectedHighlightIds.isEmpty",
+            "if entry.selectedHighlightIds.isEmpty { return !importedPassagesPrint } return entry.selectedHighlightIds.contains(id)",
+            "let current = entry.selectedHighlightIds.isEmpty ? (importedPassagesPrint ? [] : allIds) : entry.selectedHighlightIds var selected = current.filter { $0 != CollectionSelectedPassages.noneChosen } if isAtPassagesDepth {",
+            passagesWritten,
+            "isAtPassagesDepth && highlightIncluded(choice.id) && passagesResolution?.leavesOut(choice.passage) == true",
+            "if importedPassagesPrint, passagesResolution?.leavesOut(passage) == true { leftOutMark }",
         ], file: "CollectionEntryInspector.swift")
+        // 1.0's two, which S32a retired to S33d: gone from the app since #2069, as from the server.
+        let passagesGone = [
+            "var selected = entry.selectedHighlightIds.isEmpty ? allIds : entry.selectedHighlightIds",
+            "entry.selectedHighlightIds.isEmpty || entry.selectedHighlightIds.contains(id)",
+        ]
+        NoteViewParityTests.expect(inspector, gone: passagesGone, file: "CollectionEntryInspector.swift")
+        NoteViewParityTests.expect(editing, gone: passagesGone, file: "CollectionEditing.swift")
+        NoteViewParityTests.expect(editing, holds: [
+            "isAtPassagesDepth && !importedPassages(of: entry).isEmpty && (entry.selectedHighlightIds ?? []).isEmpty",
+            "if held.isEmpty { return !importedPassagesPrint(entry, atPassagesDepth: isAtPassagesDepth) } return held.contains(id)",
+            "let current = held.isEmpty ? (importedPassagesPrint ? [] : allIds) : held var selected = current.filter { $0 != CollectionSelectedPassages.noneChosen } if isAtPassagesDepth {",
+            passagesWritten,
+            "collection.entries[index].entryKind == .document && bodyDepths(of: collection)[index] == .selectedPassages",
+            "CollectionBodyDepth.resolve(entryOverride: outline[index].bodyDepthOverride, sectionOverride: sections[index], collectionDefault: collectionDefault)",
+        ], file: "CollectionEditing.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/CollectionEntries.swift"), holds: [
+            "leftOut: atPassagesDepth && included && resolution?.leavesOut(CollectionSelectedPassages.Passage(passage)) == true)",
+            "leftOut: importedPassagesPrint && resolution.leavesOut(passage))",
+        ], file: "CollectionEntries.swift")
+        // What a document at Selected passages prints, which the row's chip and the settings' sentence say, read as the app
+        // reads it (`CollectionSelectedPassages.resolution(of:appState:in:)`, L46): the passages its export offers, those of
+        // a document whose every passage was made against the indexed text printed with nothing parsed, else placed in its
+        // parse, a file's held to the indexed text; and the words, the app's and the server's.
+        let passages = try Self.app("Collections/CollectionSelectedPassages+App.swift")
+        let read = [
+            "guard !passages.isEmpty else {",
+            "!revision.bodyHash.isEmpty, passages.allSatisfy({ $0.renderingVersion == revision.bodyHash }) {",
+            "var converter = ASTToRenderNodeConverter(volumeId: vid) model = converter.convert(ast) }",
+            "body = try? await pipeline.fetchDocumentBodyText(volumeId: vid, documentId: did) }",
+        ]
+        NoteViewParityTests.expect(passages, holds: read + [
+            "Resolution(origin: origin, offered: 0, printed: 0, notFound: 0, placed: true)",
+            "if origin != .collectionFile, let pipeline = appState.indexingPipeline, let revision = try? await pipeline.documentRevision(volumeId: vid, documentId: did),",
+            "return Resolution(origin: origin, offered: passages.count, printed: passages.count, notFound: 0, placed: true)",
+            "if origin == .collectionFile, let pipeline = appState.indexingPipeline {",
+            "return resolve(highlights: highlights, selectedHighlightIds: entry.selectedHighlightIds, imported: imported, model: model, bodyText: body).resolution",
+        ], file: "CollectionSelectedPassages+App.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/CollectionContent.swift"), holds: read + [
+            "CollectionSelectedPassages.Resolution(origin: origin, offered: 0, printed: 0, notFound: 0, placed: true)",
+            "if origin != .collectionFile, let pipeline = served?.pipeline, let revision = try? await pipeline.documentRevision(volumeId: vid, documentId: did),",
+            "return CollectionSelectedPassages.Resolution(origin: origin, offered: passages.count, printed: passages.count, notFound: 0, placed: true)",
+            "if origin == .collectionFile, let pipeline = served?.pipeline {",
+            "return CollectionSelectedPassages.resolve(highlights: highlights, selectedHighlightIds: selected, imported: imported, model: model, bodyText: body).resolution",
+        ], file: "CollectionContent.swift")
+        let chipCases = ["if resolution.offered == 0 {", "if resolution.placed, resolution.printed == 0 {", "if resolution.notFound > 0 {"]
+        NoteViewParityTests.expect(passages, holds: chipCases, file: "CollectionSelectedPassages+App.swift")
+        NoteViewParityTests.expect(editing, holds: chipCases, file: "CollectionEditing.swift")
+        for (key, value) in [
+            ("collection.entry.chip.passages.none", "No passages"), ("collection.entry.chip.passages.noneFound", "No passage found"),
+            ("collection.entry.chip.passages.leftOut.one", "%@ passage left out"), ("collection.entry.chip.passages.leftOut.many", "%@ passages left out"),
+            ("collection.entry.chip.passages.one", "%@ passage"), ("collection.entry.chip.passages.many", "%@ passages"),
+            ("collection.passages.sentence.none", "No passage of this document is chosen, so it prints its heading only."),
+            ("collection.passages.sentence.noneFound",
+             "None of this document’s passages is found in its text as it now reads, so it prints its heading only."),
+            ("collection.passages.sentence.leftOut.one",
+             "%@ passage is left out: its words are not found in the document’s text as it now reads."),
+            ("collection.passages.sentence.leftOut.many",
+             "%@ passages are left out: their words are not found in the document’s text as it now reads."),
+            ("collection.passages.sentence.one", "%@ passage prints, under the document’s heading and dateline."),
+            ("collection.passages.sentence.many", "%@ passages print, under the document’s heading and dateline."),
+        ] {
+            #expect(NoteViewParityTests.writes(passages, key, value), "CollectionSelectedPassages+App writes \(key) as \(value)")
+            #expect(editing.contains("appWords(\"\(key)\", \"\(value)\")"), "CollectionEditing.swift writes \(key) as \(value)")
+        }
         // The defaults 1.0 gave a document, a section's own or else the collection's, and the title override's placeholder
         // as 1.0 wrote it, which the section's sheet (FRUS-Explorer#2058) and the citation's style (#2053) and plain text
         // (#2084) replaced, and S33c with them.
@@ -1243,6 +1338,33 @@ import Testing
             "if !entry.selectedNoteIds.isEmpty { return entry.selectedNoteIds.count } if entry.researchNoteId != nil { return 1 } return availableNoteCount",
             "if entry.applyHighlightsOverride == false {", "if entry.includeRelatedDocuments == true {",
         ], file: "CollectionEntryRows.swift")
+        // L46: at Selected passages, its own or followed, the chip of what the document prints (`EntryPassagesChip`): what
+        // the entry offers until its document is read, as if each of its passages printed, then the read, which it keeps
+        // while it reads again, read aloud as the sentence; and the server's mirrors, which say which rows and what each
+        // offers, and the web's.
+        NoteViewParityTests.expect(try Self.app("Collections/CollectionEntryRows.swift"), holds: [
+            "if entry.entryKind == .document, CollectionSelectedPassages.depth(of: entry) == .selectedPassages { EntryPassagesChip(entry: entry) }",
+            "if let resolution { return resolution }",
+            ".task(id: signature) { resolution = await CollectionSelectedPassages.resolution(of: entry, appState: appState, in: modelContext) }",
+            "return CollectionSelectedPassages.Resolution(origin: offered.origin, offered: offered.passages.count, printed: offered.passages.count, notFound: 0, placed: false)",
+            "let text = CollectionSelectedPassages.chipText(shown) ?? CollectionBodyDepth.selectedPassages.chipLabel",
+            ".accessibilityLabel(CollectionSelectedPassages.sentence(shown) ?? text)",
+        ], file: "CollectionEntryRows.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/CollectionEditing.swift"), holds: [
+            "return CollectionSelectedPassages.Resolution(origin: offered.origin, offered: offered.passages.count, printed: offered.passages.count, notFound: 0, placed: false)",
+        ], file: "CollectionEditing.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/CollectionEntries.swift"), holds: [
+            "collection.entries[$0].entryKind == .document && depths[$0] == .selectedPassages",
+        ], file: "CollectionEntries.swift")
+        NoteViewParityTests.expect(try Self.web("collections/collectionRules.ts"), holds: [
+            "if (entry.kind === 'document' && passages) chips.push({ kind: 'passages', ...passages });",
+        ], file: "collectionRules.ts")
+        NoteViewParityTests.expect(try Self.web("collections/EntryRows.tsx"), holds: [
+            "{chip.kind === 'passages' ? <PassagesChipText entry={entry} offered={chip} collection={collection} /> : chipText(chip)}",
+            "const read = useQuery({ ...collectionPassagesQuery(collection.id, passagesSignature(collection)), placeholderData: keepPreviousData });",
+            "const shown = read.data?.entries.find((item) => item.entryId === entry.id)?.passages ?? offered;",
+            "<span aria-hidden=\"true\">{shown.chip}</span> <span className=\"visually-hidden\">{shown.sentence}</span>",
+        ], file: "EntryRows.tsx")
         // A row's headnote chip: the document's own choice, else its section's headnote default (L43; FRUS-Explorer#2053),
         // the nearest enclosing heading's, through the kit's cascade, else the collection's, where 1.0 read the
         // collection's alone; and the server's mirror, which answers each document's section default.
@@ -1436,7 +1558,7 @@ import Testing
             #"let title = entry.titleOverride?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" let dateLine = entry.dateLine?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" return !title.isEmpty || !dateLine.isEmpty || hasSectionDefaults(entry) || entry.includeHeadnote != nil || entry.headnoteSummaryId != nil || !entry.selectedNoteIds.isEmpty || entry.researchNoteId != nil || !(entry.selectedHighlightIds ?? []).isEmpty"#,
         ], file: "CollectionEditing.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
-            "holds: CollectionEditing.deletionHolding(entry, hasHeadnoteDraft: kind == .document && entry.headnoteSummaryId.map { drafts.contains($0.uuidString.uppercased()) } == true)?.rawValue)",
+            "holds: CollectionEditing.deletionHolding(entry, hasHeadnoteDraft: kind == .document && entry.headnoteSummaryId.map { drafts.contains($0.uuidString.uppercased()) } == true)?.rawValue,",
         ], file: "Collections.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightCore/UserCollections.swift"), holds: [
             #"try db.query("SELECT id FROM summaries WHERE user_id = ? AND is_headnote_draft = 1", [.text(user)])"#,

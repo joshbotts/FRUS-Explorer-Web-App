@@ -5,12 +5,13 @@
 // (`CollectionOutline.contentsRows`, over the kit's section ranges the server sends) and their
 // indentation; Move Up and Move Down in visible-row coordinates (`moveVisibleRowUp`,
 // `canMoveVisibleRowDown`, `moveVisibleRowDown`, `movedBlockEnd`); a document row's status chips
-// (`entryStatusChips`); the pickers' body depths (`bodyDepthOptions`); and the Add to Collection
+// (`entryStatusChips`), Selected passages' among them since S33d (`EntryPassagesChip`, over what the server reads);
+// the pickers' body depths (`bodyDepthOptions`); and the Add to Collection
 // picker's rows, order and search (`CollectionPickerRow`, `CollectionPickerOrder.held`, the kit's
 // `listNameMatches`); and a row's question before its delete (`CollectionEntryDeletion`), over what
 // the server says the entry holds. The outline itself, each entry's depth and each heading's section,
 // is the kit's, which the server sends.
-import type { CollectionDetail, CollectionEntry, CollectionListItem, EntryHolding } from '../api/collections';
+import { bodyDepths, type CollectionDetail, type CollectionEntry, type CollectionListItem, type EntryHolding, type PassagesChip } from '../api/collections';
 import { copy } from '../copy';
 
 /** `Collection.managerDefaultShowAllCollections`: the list opens on every project's collections. */
@@ -109,9 +110,10 @@ export function moveRequest(entries: readonly CollectionEntry[], move: OutlineMo
   return { entryId: entries[move.from]!.id, before: entries[move.to]?.id ?? null };
 }
 
-/** A document row's chips, each a word `copy.collections.chips` names. */
+/** A document row's chips, each a word `copy.collections.chips` names, but Selected passages', whose words the server's. */
 export type EntryChip =
   | { kind: 'bodyDepth'; depth: string }
+  | ({ kind: 'passages' } & PassagesChip)
   | { kind: 'notesOff' }
   | { kind: 'notes'; count: number }
   | { kind: 'highlightsOff' }
@@ -127,15 +129,21 @@ export function headnoteResolvedOn(entry: CollectionEntry, collection: Pick<Coll
 }
 
 /**
- * `entryStatusChips(entry:availableNoteCount:)`: the body depth an entry sets; Notes off, or its notes'
- * count, the selection's, else the legacy note's one, else all the document's; Highlights off; the
+ * `entryStatusChips(entry:availableNoteCount:)`: the body depth an entry sets; at Selected passages, its own or followed,
+ * what the document prints (L46, `EntryPassagesChip`), `passages` once it is read, else what the entry offers; Notes off,
+ * or its notes' count, the selection's, else the legacy note's one, else all the document's; Highlights off; the
  * headnote when it resolves on; and See also.
  */
-export function entryChips(entry: CollectionEntry, collection: Pick<CollectionDetail, 'defaultIncludeHeadnote'>): EntryChip[] {
+export function entryChips(
+  entry: CollectionEntry,
+  collection: Pick<CollectionDetail, 'defaultIncludeHeadnote'>,
+  passages: PassagesChip | undefined = entry.passages,
+): EntryChip[] {
   const chips: EntryChip[] = [];
-  if (entry.bodyDepthOverride && ['full', 'summaryOnly', 'index'].includes(entry.bodyDepthOverride)) {
+  if (entry.bodyDepthOverride && (bodyDepths as readonly string[]).includes(entry.bodyDepthOverride)) {
     chips.push({ kind: 'bodyDepth', depth: entry.bodyDepthOverride });
   }
+  if (entry.kind === 'document' && passages) chips.push({ kind: 'passages', ...passages });
   if (entry.includeNotesOverride === false) {
     chips.push({ kind: 'notesOff' });
   } else {
@@ -146,6 +154,27 @@ export function entryChips(entry: CollectionEntry, collection: Pick<CollectionDe
   if (headnoteResolvedOn(entry, collection)) chips.push({ kind: 'headnote' });
   if (entry.includeRelatedDocuments === true) chips.push({ kind: 'seeAlso' });
   return chips;
+}
+
+/** Each collection's `passagesSignature`, worked out once for the detail the editor holds. */
+const signatures = new WeakMap<Pick<CollectionDetail, 'entries'>, string>();
+
+/**
+ * What the rows' read at Selected passages (L46, `collectionPassagesQuery`) depends on, as the app's `EntryPassagesChip`
+ * reads its document again when its `signature` changes: each row at that depth, with its choice, its own depth and
+ * what it offers, which its kept passages and the depth it follows decide; empty where no row is at that depth, which
+ * reads nothing.
+ */
+export function passagesSignature(collection: Pick<CollectionDetail, 'entries'>): string {
+  let signature = signatures.get(collection);
+  if (signature === undefined) {
+    const rows = collection.entries.flatMap((entry) =>
+      entry.passages ? [[entry.id, entry.selectedHighlightIds.join(','), entry.bodyDepthOverride ?? '', entry.passages.sentence]] : [],
+    );
+    signature = rows.length === 0 ? '' : JSON.stringify(rows);
+    signatures.set(collection, signature);
+  }
+  return signature;
 }
 
 /** `trimmingCharacters(in: .whitespacesAndNewlines)`. */

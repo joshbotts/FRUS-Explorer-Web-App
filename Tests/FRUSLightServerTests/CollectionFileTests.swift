@@ -184,52 +184,106 @@ import Testing
         }
     }
 
-    /// What a file brings that a later row prints (PLAN's S32a) is stored as the file has it: Selected passages, S33d's,
-    /// print as Full, as a build before L46 reads a depth it does not know. The kit's other four blocks, which S33b prints,
-    /// are kept where the file places them and print as the server's own do (`CollectionExportParityTests` holds each to
-    /// the kit's byte for byte).
-    @Test func whatALaterRowPrintsIsStoredAndPrintedAsBefore() async throws {
+    /// A collection file made from the reader's highlights carries a document's passages at Selected passages as their
+    /// text (L46, `passagesForFile`), since its highlights do not travel: those chosen for it, else all of them, none for a
+    /// document with none, and nothing at another depth. An import keeps them on the entry as the kit keeps them, where
+    /// they print, under the document's heading and dateline with *Left out of this collection.* where its text is left
+    /// out, until a highlight of the reader's is chosen, and stay kept after, unprinted once that highlight is unchecked
+    /// too, as FRUS-Explorer#2217 has it at the pin. The kit's other four blocks, which S33b prints, are kept where the file
+    /// places them. `CollectionFileParityTests` holds the file to the kit's byte for byte, and `CollectionExportParityTests`
+    /// each export of passages.
+    @Test func aFileCarriesADocumentsPassagesAndAnImportPrintsThem() async throws {
         let fixture = try await UserDataFixture(volumes: [Self.volume])
         defer { withExtendedLifetime(fixture) {} }
+        let (_, flat) = try await HighlightTests.page(fixture)
+        let first = "Allow me to congratulate you on the occasion of your election"
+        let second = "the eyes of many people are fixed on the United States and the Soviet Union"
+        let (start1, end1) = try HighlightTests.offsets(of: first, in: flat)
+        let (start2, end2) = try HighlightTests.offsets(of: second, in: flat)
         try await fixture.app.test(.router) { client in
             let owner = Browser(client: client)
+            let version = try await HighlightTests.pageVersion(owner)
+            let green = try decode(Highlight.self, try await owner.send(.post, HighlightTests.d1, HighlightTests.body(start1, end1, "green", version)))
+            _ = try decode(Highlight.self, try await owner.send(.post, HighlightTests.d1, HighlightTests.body(start2, end2, "blue", version)))
             let berlin = try await CollectionTests.made(owner, "Berlin")
             let path = "\(Self.base)/\(berlin.id)"
-            _ = try await CollectionTests.edit(owner, "\(path)/documents", try CollectionTests.documents(["d1"]))
+            let added = try await CollectionTests.edit(owner, "\(path)/documents", try CollectionTests.documents(["d1", "d2"]))
             _ = try await CollectionTests.edit(owner, "\(path)/blocks", #"{"generatedBlockType": "bibliography"}"#)
-            let whole = String(buffer: try await owner.get("\(path)/preview").body)
+            #expect(try Self.file(try await Self.native(owner, berlin.id)).entries.allSatisfy { $0.passages == nil }, "none at Full")
 
+            // At Selected passages, the collection's depth: d1's chosen highlight, the second, and nothing for d2, which has none.
+            _ = try await CollectionTests.detail(owner, .patch, path, #"{"defaultBodyDepth": "selectedPassages"}"#)
+            _ = try await CollectionTests.detail(owner, .patch, "\(path)/entries/\(added.entryIds[0])",
+                                                 #"{"highlight": {"id": "\#(green.id)", "included": false}}"#)
             var file = try Self.file(try await Self.native(owner, berlin.id))
-            #expect(file.entries.map(\.kind) == ["document", "generated"])
-            file.entries[0].bodyDepthOverride = "selectedPassages"
+            #expect(file.entries.map(\.kind) == ["document", "document", "generated"])
+            let carried = try #require(file.entries[0].passages)
+            #expect(carried == [.init(text: second, start: start2, end: end2, renderingVersion: version, colorTag: "blue")])
+            #expect(file.entries[1].passages == nil, "a document with no highlight carries none")
+
             for type in ["documentsCited", "noteOnTheText"] {
-                var block = file.entries[1]
+                var block = file.entries[2]
                 block.generatedBlockType = type
                 file.entries.append(block)
             }
             let response = try await Self.importing(owner, try NativeCollectionSerializer.encode(file))
             #expect(response.status == .created, "\(String(buffer: response.body))")
-            let imported = try decode(CollectionDetail.self, response)
-            #expect(imported.entries.map { $0.generatedBlockType ?? $0.kind } == ["document", "bibliography", "documentsCited", "noteOnTheText"])
-            #expect(imported.entries[0].bodyDepthOverride == "selectedPassages", "stored as the file has it")
+            var imported = try decode(CollectionDetail.self, response)
+            let kinds = imported.entries.map { $0.generatedBlockType ?? $0.kind }
+            #expect(kinds == ["document", "document", "bibliography", "documentsCited", "noteOnTheText"])
+            let letter = imported.entries[0].id
+            #expect(imported.entries[0].selectedHighlightIds.isEmpty, "the reader's choice does not travel")
+            #expect(try fixture.rows.column("SELECT text FROM collection_entries WHERE upper(id) = upper(?)", [.text(letter)])
+                        == [CollectionSelectedPassages.entryText(keeping: carried)].compactMap { $0 }, "kept as the kit keeps them")
+            #expect(imported.entries.map(\.passages?.chip) == ["1 passage", "No passages", nil, nil, nil])
 
-            let document = "<section id=\"doc-\(Self.volume)-d1\""
-            func section(_ page: String) -> Substring? {
-                guard let start = page.range(of: document),
+            // The file's passages print, and the reader's highlights are not chosen while they do.
+            let importedPath = "\(Self.base)/\(imported.id)"
+            var inspector = try decode(EntryInspector.self, try await owner.get("\(importedPath)/entries/\(letter)/inspector"))
+            #expect(inspector.passages?.fromFile.map(\.text) == [second] && inspector.passages?.fromFile.map(\.colorTag) == ["blue"])
+            #expect(inspector.passages?.fromFilePrints == true && inspector.highlights.allSatisfy { !$0.included })
+            #expect(inspector.passages?.sentence == "1 passage prints, under the document’s heading and dateline.")
+            func section(_ page: String, _ document: String) -> Substring? {
+                guard let start = page.range(of: "<section id=\"doc-\(Self.volume)-\(document)\""),
                       let end = page.range(of: "</section>", range: start.upperBound..<page.endIndex) else { return nil }
                 return page[start.lowerBound..<end.upperBound]
             }
-            let held = String(buffer: try await owner.get("\(Self.base)/\(imported.id)/preview").body)
-            #expect(held.contains("generated-bibliography") && held.contains("generated-documentsCited"))
-            // The Note reads what the collection prints: a document printed in full, as the file's selected passages print
-            // until S33d, with its footnotes, leaves nothing out, so the Note has nothing to say and prints nothing.
-            #expect(!held.contains("generated-noteOnTheText"))
-            let printed = try #require(section(held))
-            #expect(printed == section(whole) && printed.contains("Allow me to congratulate you"), "Selected passages print as Full")
+            var page = String(buffer: try await owner.get("\(importedPath)/preview").body)
+            var printed = try #require(section(page, "d1"))
+            #expect(printed.contains("Message From Chairman") && printed.contains("November 9"), "its heading and dateline")
+            #expect(printed.contains("the eyes of many people are fixed") && !printed.contains("Allow me to congratulate you"))
+            #expect(printed.contains("Left out of this collection."))
+            let headingOnly = try #require(section(page, "d2"))
+            #expect(headingOnly.contains("Message From President-elect Kennedy") && !headingOnly.contains("I am most appreciative"),
+                    "a document with no passage prints its heading only: \(headingOnly)")
+            #expect(page.contains("generated-bibliography") && page.contains("generated-documentsCited") && page.contains("generated-noteOnTheText"))
+            #expect(page.contains("stand where its text is left out"), "the Note on the Text says what the collection gives")
+
+            // A highlight of the reader's, chosen, prints in their place, and the file's are kept.
+            imported = try await CollectionTests.detail(owner, .patch, "\(importedPath)/entries/\(letter)",
+                                                        #"{"highlight": {"id": "\#(green.id)", "included": true}}"#)
+            #expect(imported.entries[0].selectedHighlightIds == [green.id] && imported.entries[0].passages?.chip == "1 passage")
+            inspector = try decode(EntryInspector.self, try await owner.get("\(importedPath)/entries/\(letter)/inspector"))
+            #expect(inspector.passages?.fromFilePrints == false && inspector.passages?.fromFile.map(\.text) == [second])
+            page = String(buffer: try await owner.get("\(importedPath)/preview").body)
+            printed = try #require(section(page, "d1"))
+            #expect(printed.contains("Allow me to congratulate you") && !printed.contains("the eyes of many people are fixed"))
             let exported = String(buffer: try await CollectionExportTests.export(owner, imported.id, "html").body)
-            let wholeExport = String(buffer: try await CollectionExportTests.export(owner, berlin.id, "html").body)
-            #expect(exported.contains("generated-bibliography") && exported.contains("generated-documentsCited"))
-            #expect(section(exported) != nil && section(exported) == section(wholeExport), "and so in an export")
+            #expect(section(exported, "d1")?.contains("Allow me to congratulate you") == true, "and so in an export")
+
+            // FRUS-Explorer#2217, as the app has it at the pin: unchecking that highlight, the last chosen, stores the none-chosen
+            // mark, so the document prints its heading only, while the kept passages' line says they print again with none of
+            // the reader's selected. The issue is open, for after 1.1; a pin move that takes its fix changes this.
+            imported = try await CollectionTests.detail(owner, .patch, "\(importedPath)/entries/\(letter)",
+                                                        #"{"highlight": {"id": "\#(green.id)", "included": false}}"#)
+            #expect(imported.entries[0].selectedHighlightIds == [CollectionSelectedPassages.noneChosen.uuidString])
+            #expect(imported.entries[0].passages?.chip == "No passages")
+            inspector = try decode(EntryInspector.self, try await owner.get("\(importedPath)/entries/\(letter)/inspector"))
+            #expect(inspector.passages?.fromFilePrints == false && inspector.passages?.fromFile.map(\.text) == [second])
+            #expect(inspector.passages?.sentence == "No passage of this document is chosen, so it prints its heading only.")
+            page = String(buffer: try await owner.get("\(importedPath)/preview").body)
+            printed = try #require(section(page, "d1"))
+            #expect(!printed.contains("Allow me to congratulate you") && !printed.contains("the eyes of many people are fixed"))
         }
     }
 
@@ -259,7 +313,7 @@ import Testing
             let noneDetail = try decode(APIProblem.Body.self, none).detail
             #expect(problemCode(none) == "DEPTH_NOT_OFFERED" && noneDetail.contains("you have no summary stored"), "\(noneDetail)")
             try fixture.rows.addSummary("5A000000-0000-4000-8000-000000000009", documentId: "d2", responseText: "A summary of d2.")
-            #expect(try await CollectionTests.detail(owner, .get, path).bodyDepths == ["full", "summaryOnly", "index"])
+            #expect(try await CollectionTests.detail(owner, .get, path).bodyDepths == ["full", "summaryOnly", "index", "selectedPassages"])
 
             let results = try decode(CollectionExportRoutes.Results.self, try await owner.get("\(path)/results"))
             #expect(results.total == 2 && Set(results.items.map(\.documentId)) == ["d1", "d2"])

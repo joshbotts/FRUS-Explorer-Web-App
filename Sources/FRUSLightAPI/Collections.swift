@@ -93,8 +93,8 @@ public struct CollectionDetail: Codable, Equatable, Sendable, ResponseEncodable 
     /// Whether summaries can be had for it: whether one of its documents has a summary stored, since
     /// the server writes none. Summary only, and Summaries, are offered only then.
     public var summariesAvailable: Bool
-    /// The body depths a picker offers, `CollectionBodyDepth.available(summariesAvailable:)` but Selected passages
-    /// until S33d (`CollectionRoutes.offeredBodyDepths`).
+    /// The body depths a picker offers, `CollectionBodyDepth.available(summariesAvailable:)`, Selected passages among
+    /// them since S33d (`CollectionRoutes.offeredBodyDepths`).
     public var bodyDepths: [String]
     /// The body depths whose body prints no text (`CollectionBodyDepth.printsText`), Summary only and Index / outline:
     /// *Highlights in body*, which needs the text (L46), is dimmed at these. A depth the kit does not know reads as Full
@@ -293,6 +293,25 @@ public struct CollectionDetail: Codable, Equatable, Sendable, ResponseEncodable 
         /// first, as the app's has since FRUS-Explorer#1941 (`CollectionEditing.DeletionHolding`'s raw
         /// value); absent for a row that goes at once.
         public var holds: String?
+        /// For a document of a static collection at Selected passages, its own depth or the one it follows (L46): its
+        /// row's chip as `EntryPassagesChip` shows it before its document is read, what the entry offers as if each of
+        /// its passages printed; `…/passages` reads what prints. Absent at another depth.
+        public var passages: PassagesChip?
+    }
+
+    /// A document row's chip at Selected passages (`EntryPassagesChip`, L46): its words and what it says in full.
+    public struct PassagesChip: Codable, Equatable, Sendable {
+        /// `CollectionSelectedPassages.chipText(_:)`: *3 passages*, *No passages*, *No passage found* or *1 passage left
+        /// out*.
+        public var chip: String
+        /// `CollectionSelectedPassages.sentence(_:)`, which a screen reader reads as the chip, and the document's
+        /// settings print under its passages.
+        public var sentence: String
+
+        init(_ resolution: CollectionSelectedPassages.Resolution) {
+            chip = CollectionEditing.passagesChipText(resolution)
+            sentence = CollectionEditing.passagesSentence(resolution)
+        }
     }
 }
 
@@ -642,7 +661,7 @@ enum CollectionRoutes {
                 }
                 if let depth = body.defaultBodyDepth {
                     guard Self.takenBodyDepth(depth) != nil else {
-                        throw invalidField("defaultBodyDepth", "\(depth) is no body depth: full, summaryOnly or index.")
+                        throw invalidField("defaultBodyDepth", "\(depth) is no body depth: full, summaryOnly, index or selectedPassages.")
                     }
                     // Offered by the kit's rule, as Summaries is; a depth the collection holds stands.
                     guard depth != summaryOnly || summaryOnlyOffered || collection.defaultBodyDepth == depth else {
@@ -963,6 +982,9 @@ enum CollectionRoutes {
         let settings = CollectionEditing.documentSettings(collection)
         let wording = CollectionWording(json: collection.labelsJSON)
         let sectionHeadnoteDefaults = CollectionEditing.sectionHeadnoteDefaults(entries)
+        // L46: what each document at Selected passages offers, its highlights read only where one is.
+        let passageEntries = Set(CollectionEntryRoutes.passageEntries(of: collection))
+        let highlights = passageEntries.isEmpty ? [:] : try await CollectionEntryRoutes.highlightsByDocument(of: user, in: store)
         let headers = facts.compactMapValues(\.header)
         // Step 2 (L44): the apparatus, the editors' annotations its lines of coverage read, decoded off the cooperative
         // pool the first time and only for a static collection with a document, and the Note's line, which reads a
@@ -1077,7 +1099,9 @@ enum CollectionRoutes {
                     dateISO: carriesDocument ? facts[key]?.dateISO : nil,
                     noteCount: kind == .document ? noteCounts[key] ?? 0 : nil,
                     holds: CollectionEditing.deletionHolding(entry, hasHeadnoteDraft: kind == .document
-                        && entry.headnoteSummaryId.map { drafts.contains($0.uuidString.uppercased()) } == true)?.rawValue)
+                        && entry.headnoteSummaryId.map { drafts.contains($0.uuidString.uppercased()) } == true)?.rawValue,
+                    passages: passageEntries.contains(index)
+                        ? .init(CollectionEditing.offeredResolution(of: entry, highlights: highlights[key] ?? [])) : nil)
             },
             createdAt: collection.createdAt.map(UserStoreDate.text), lastModified: collection.lastModified.map(UserStoreDate.text))
     }
@@ -1088,15 +1112,15 @@ enum CollectionRoutes {
         CollectionPreset.allCases.filter { summariesAvailable || $0.documents.bodyDepth != .summaryOnly }
     }
 
-    /// The body depths a collection is offered: the kit's (`CollectionBodyDepth.available(summariesAvailable:)`), but
-    /// Selected passages, whose passages the server cannot yet fill, until S33d (FRUS-Explorer#2069).
+    /// The body depths a collection is offered: the kit's (`CollectionBodyDepth.available(summariesAvailable:)`), at
+    /// every scope, Selected passages among them since S33d (FRUS-Explorer#2069).
     static func offeredBodyDepths(summariesAvailable: Bool) -> [CollectionBodyDepth] {
-        CollectionBodyDepth.available(summariesAvailable: summariesAvailable).filter { $0 != .selectedPassages }
+        CollectionBodyDepth.available(summariesAvailable: summariesAvailable)
     }
 
-    /// The body depth a request names, where the server takes it: the kit's, but Selected passages until S33d.
+    /// The body depth a request names, where the server takes it: one of the kit's four.
     static func takenBodyDepth(_ name: String) -> CollectionBodyDepth? {
-        CollectionBodyDepth(rawValue: name).flatMap { $0 == .selectedPassages ? nil : $0 }
+        CollectionBodyDepth(rawValue: name)
     }
 
     /// The opening a request names: one of the two step 1's *Opening* offers, the volume's heading or the citation; a
