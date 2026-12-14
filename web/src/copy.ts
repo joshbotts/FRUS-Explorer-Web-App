@@ -3224,10 +3224,12 @@ export const copy = {
    * shows one, Show and the maps' names; each map's header, its title, and Meaning's line, its warning, its Hide this
    * explanation and the line it collapses to; the series maps' loading and refusal; and the day's card, its steps,
    * Dismiss, Outside the scope, Open, and Open in Chronology with the note under it, a server's, as is a volume it does
-   * not serve. The Timeline's and the Cross-References' lines, a
-   * decade's labels, the line under the Timeline, its table, a day's name and its count are the kit's, from the server.
-   * The Timeline's name for a screen reader, its keyboard's help, and the Cross-References' line until S34e draws them,
-   * are the web's own.
+   * not serve. Since S34e the Cross-References' key, and the document's card, its Dismiss, Open Document and
+   * Cross-Reference Graph, and its note for a volume the server does not serve, a server's. The Timeline's and the
+   * Cross-References' lines, a decade's labels, the line under each map, their tables, a day's name and its count, a
+   * document's name and how many cite it, and a card's two lists' titles are the kit's, from the server. The Timeline's
+   * and the graph's names for a screen reader, their keyboards' help, and why a browser does not draw the graph are the
+   * web's own.
    */
   seriesMaps: {
     show: 'Show',
@@ -3263,7 +3265,20 @@ export const copy = {
       chronologyNote: 'Chronology lists the documents in the volumes on this server, by day, around this one.',
       failed: 'The day could not be read.',
     },
-    crossReferences: 'This server does not draw the series’ cross-reference graph yet.',
+    graph: {
+      name: 'Cross-reference graph',
+      help: 'With the graph focused, Up and Down move between its most-cited documents, most cited first, each ringed on the graph, and Enter opens a document’s card, with the documents it cites and those that cite it. Shift with an arrow key moves across the graph, + and − zoom in and out, and 0 fits the whole graph. With a pointer, click a document to open its card, drag to move the graph, and scroll, pinch or double-click to zoom.',
+      key: { footnote: 'In a footnote', text: 'In an editorial note or other text' },
+      noWebGL2: 'This browser cannot draw the graph, which needs WebGL2. Its most-cited documents are in the table.',
+      failed: 'This browser could not draw the graph. Its most-cited documents are in the table.',
+      unreadable: 'The graph’s scope could not be read.',
+      card: {
+        dismiss: 'Dismiss',
+        open: 'Open Document',
+        graph: 'Cross-Reference Graph',
+        notServed: 'This volume is not on this server, so its cross-reference graph shows only the documents in other volumes that cite it.',
+      },
+    },
   },
   /**
    * Person Analytics (S24g), in the app's words: its title and Mode, the add field, the chips, By decade and Values,

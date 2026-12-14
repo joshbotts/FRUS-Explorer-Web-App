@@ -30,9 +30,14 @@
 //
 // Since S34d the page is Series Maps, as the app's window is since its L93 (FRUS-Explorer#2152): Show picks the map,
 // Meaning, or in its place the series' Timeline (SeriesTimeline.tsx) from the bundled series maps, or the
-// Cross-References, which S34e draws; each under a header of its own (SeriesMapsHeader.tsx), with the scope and Color by
-// serving the three, the Lasso Meaning's alone, and Export the shown map's, as the app's toolbar has them (L76). A
-// president's term scopes the map and the Timeline to the documents the series' dates put in it (L97), on the server.
+// Cross-References; each under a header of its own (SeriesMapsHeader.tsx), with the scope and Color by serving the three,
+// the Lasso Meaning's alone, and Export the shown map's, as the app's toolbar has them (L76). A president's term scopes
+// the map and the Timeline to the documents the series' dates put in it (L97), on the server.
+//
+// Since S34e the Cross-References are drawn (SeriesGraph.tsx): the series' links under the layout's points, coloured by
+// the map's lens and ghosted by its scope, the scope's most cited named by the kit's labels, a document's card under the
+// graph, and the table of the most cited beside it; a set chosen is framed on the graph as on the map (L80), owed until
+// the graph is shown with the set's documents, and Export writes the most cited as CSV or draws the graph's figure.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
@@ -71,7 +76,15 @@ import {
   semanticMapSliceQuery,
 } from '../api/semanticMap';
 import { volumeScopesQuery } from '../api/searchSets';
-import { seriesTimelineCSV, seriesTimelineFigure } from '../api/seriesMaps';
+import {
+  seriesGraphCSV,
+  seriesGraphFigure,
+  seriesGraphFrame,
+  seriesGraphLinksQuery,
+  seriesGraphPointsQuery,
+  seriesTimelineCSV,
+  seriesTimelineFigure,
+} from '../api/seriesMaps';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
 import { useHeadingReady } from '../shell/headingFocus';
@@ -85,6 +98,7 @@ import { type DrawnView, type MapFocus, SemanticMap, type SliceScale } from './S
 import { AxisCard, LassoCard, NotOnMap, PointCard, RegionCard } from './SemanticMapCards';
 import { supportsWebGL2 } from './semanticMapRenderer';
 import { cameraFrom, lassoPointLimit, pointAt, type Rgba, type SemanticSearch, swatchColour, thinnedLasso } from './semanticMapRules';
+import { type MeasuredLines, SeriesCrossReferences, useGraph } from './SeriesGraph';
 import { SeriesMapsHeader } from './SeriesMapsHeader';
 import { SeriesTimeline, useTimeline } from './SeriesTimeline';
 import { opaqueColours } from './seriesTimelineRules';
@@ -227,6 +241,7 @@ export function SemanticAnalyticsScreen() {
   // answers are read while it is shown and the map's while it is.
   const shownKind = search.show;
   const mapShown = shownKind === undefined;
+  const graphShown = shownKind === 'crossReferences';
   const regions = useQuery(semanticMapRegionsQuery);
   const reading = useQuery(semanticMapReadingQuery);
   useHeadingReady(!regions.isPending);
@@ -286,7 +301,8 @@ export function SemanticAnalyticsScreen() {
   // The lens: the address's, where this server draws it, or Regions, as the app falls back.
   const lenses = reading.data?.lenses ?? [];
   const lens = lenses.find((each) => each.id === search.lens) ?? lenses.find((each) => each.id === 'cluster');
-  const slots = useQuery({ ...semanticMapLensQuery(lens?.id ?? 'cluster'), enabled: drawable && lens !== undefined && mapShown });
+  // The Cross-References' points are coloured by the same lens (`applyToGraph`).
+  const slots = useQuery({ ...semanticMapLensQuery(lens?.id ?? 'cluster'), enabled: drawable && lens !== undefined && (mapShown || graphShown) });
   // What is drawn: a lens's slots with its own palette and key, the last lens's until the next lens's slots have come.
   const drawnLens = lenses.find((each) => each.id === slots.data?.lens);
   const drawn = drawnLens && slots.data && answer && slots.data.slots.length === answer.documentCount
@@ -305,6 +321,11 @@ export function SemanticAnalyticsScreen() {
   const timeline = useTimeline(scope, lens?.id ?? 'cluster', shownKind === 'chronology' && lens !== undefined);
   const timelineLens = lenses.find((each) => each.id === timeline.answer?.lens);
   const timelineColours = useMemo(() => (timelineLens ? opaqueColours(timelineLens.palette) : undefined), [timelineLens]);
+  // The Cross-References, under the map's scope (L76): their answer, and where the browser draws them their points and
+  // links, read once, and the scope's ghost.
+  const graph = useGraph(scope, graphShown, drawable);
+  const graphPoints = useQuery({ ...seriesGraphPointsQuery, enabled: drawable && graphShown });
+  const graphLinks = useQuery({ ...seriesGraphLinksQuery, enabled: drawable && graphShown });
 
   const [cards, setCards] = useState<Cards>({});
   const [lasso, setLasso] = useState<Lassoed | undefined>(undefined);
@@ -322,6 +343,10 @@ export function SemanticAnalyticsScreen() {
       ? { scope: chosen, layout: search.from !== undefined && search.to !== undefined ? `slice:${search.from}|${search.to}` : 'map' }
       : undefined,
   );
+  // The frame a set is owed on the graph (L80), from its choice or the address that names it, until the graph is shown
+  // with the set's documents, and let go by any move of the graph's or another scope, as the app's graph owes its own
+  // (`SeriesViewsModel.requestScopeFrame`).
+  const [graphOwed, setGraphOwed] = useState<string | undefined>(() => (search.scopeRecord ? chosen : undefined));
   if (cardsScope !== chosen) {
     setCardsScope(chosen);
     setCards((current) => ({ region: current.region }));
@@ -331,6 +356,7 @@ export function SemanticAnalyticsScreen() {
     // its own, as one chosen from the menu is.
     if (owed?.scope === cardsScope) setOwed(undefined);
     if (chosen.startsWith(setValue) && owed?.scope !== chosen) setOwed({ scope: chosen, layout: layoutKey });
+    setGraphOwed(chosen.startsWith(setValue) ? chosen : undefined);
   }
   const point = cards.point;
 
@@ -352,8 +378,13 @@ export function SemanticAnalyticsScreen() {
     setNotice(addressRefusal.notice);
   }
   const poleSerial = useRef(0);
-  // The view on screen, as the map last drew it, which the figure is drawn through.
+  // The view on screen, as the map last drew it, which the figure is drawn through; and the graph's, with the lines its
+  // labels were measured in.
   const viewRef = useRef<DrawnView | null>(null);
+  const graphViewRef = useRef<DrawnView | null>(null);
+  const graphMeasuredRef = useRef<MeasuredLines | null>(null);
+  const [graphFocus, setGraphFocus] = useState<MapFocus | undefined>(undefined);
+  const graphFocusSerial = useRef(0);
   const [exportFailure, setExportFailure] = useState<string | undefined>(undefined);
   const lassoSerial = useRef(0);
   const [focus, setFocus] = useState<MapFocus | undefined>(undefined);
@@ -417,6 +448,29 @@ export function SemanticAnalyticsScreen() {
       });
     return () => controller.abort();
   }, [owedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The graph's frame owed to the set chosen, asked for once the graph is shown and drawn under the set's own answer,
+  // and paid unless a move of the graph has taken its place since; a set none of whose documents the graph places leaves
+  // the camera where it is, and the frame owed (`payOwedScopeFrame`).
+  const graphExtent = graph.answer?.gridExtent ?? 30_000;
+  const graphOwedKey =
+    graphOwed !== undefined && graphOwed === chosen && graphShown && drawable && graph.settled && graphPoints.data && graphLinks.data ? graphOwed : undefined;
+  const payGraphFrame = useEffectEvent((key: string, answer: SemanticMapFrame) => {
+    if (graphOwed !== key || !answer.camera) return;
+    setGraphOwed(undefined);
+    graphFocusSerial.current += 1;
+    setGraphFocus({ camera: cameraFrom(answer.camera, graphExtent), serial: graphFocusSerial.current });
+  });
+  useEffect(() => {
+    if (!graphOwedKey) return;
+    const controller = new AbortController();
+    void seriesGraphFrame(scope, controller.signal)
+      .then((answer) => payGraphFrame(graphOwedKey, answer))
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) console.warn(`Series maps: ${errorMessage(error)}`);
+      });
+    return () => controller.abort();
+  }, [graphOwedKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /**
    * A point the server placed on the map, at its place in what is drawn: on a slice, where the slice puts its row, the
@@ -579,10 +633,12 @@ export function SemanticAnalyticsScreen() {
   async function exportCSV() {
     setExportFailure(undefined);
     try {
-      // The shown map's (L76): the Timeline's table under the lens it is drawn in, or the regions'.
+      // The shown map's (L76): the Timeline's table under the lens it is drawn in, the graph's most cited, or the regions'.
       const file = shownKind === 'chronology'
         ? await seriesTimelineCSV(scope, timeline.answer?.lens ?? 'cluster')
-        : await semanticMapCSV(scope, drawn?.id ?? 'cluster');
+        : graphShown
+          ? await seriesGraphCSV(scope, lens?.id ?? 'cluster')
+          : await semanticMapCSV(scope, drawn?.id ?? 'cluster');
       saveFile(file.blob, file.name);
     } catch (error) {
       setExportFailure(errorMessage(error));
@@ -620,6 +676,33 @@ export function SemanticAnalyticsScreen() {
       const blob = await renderMapFigure({
         points: drawnPoints, slots: drawn.slots, palette: drawn.palette, flags: ghost.flags, markers, camera,
         screenPixelHeight: view.pixelHeight, screenCssHeight: view.cssHeight, figure,
+      });
+      saveFile(blob, `${figure.plate.fileName}.png`);
+    } catch (error) {
+      setExportFailure(error instanceof ApiError ? errorMessage(error) : words.export.renderError);
+    }
+  }
+
+  /**
+   * The graph's figure (`exportGraphFigure`): the graph drawn again through the camera on screen at the plate's size, its
+   * labels laid out for the plate from the lines measured on screen, and the key, under the kit's caption band.
+   */
+  async function exportGraphFigure() {
+    setExportFailure(undefined);
+    const view = graphViewRef.current;
+    const measured = graphMeasuredRef.current;
+    const shown = graph.answer;
+    if (!view || !measured || !shown || !graphPoints.data || !graphLinks.data || !drawn) return;
+    const camera = view.camera;
+    try {
+      const [{ renderGraphFigure }, figure] = await Promise.all([
+        import('./seriesGraphFigure'),
+        seriesGraphFigure(scope, drawn.id, { x: camera.centre[0], y: camera.centre[1], halfExtent: camera.halfExtent }, measured),
+      ]);
+      const blob = await renderGraphFigure({
+        points: graphPoints.data, links: graphLinks.data, footnoteCount: shown.footnoteCount, slots: drawn.slots,
+        palette: drawn.palette, ghost: graph.ghost, markers: shown.markers, camera, screenPixelHeight: view.pixelHeight,
+        screenCssHeight: view.cssHeight, figure, named: shown.mostCited,
       });
       saveFile(blob, `${figure.plate.fileName}.png`);
     } catch (error) {
@@ -744,7 +827,7 @@ export function SemanticAnalyticsScreen() {
                 </select>
               </div>
             )}
-            {(mapShown ? drawable : shownKind === 'chronology') && (
+            {(mapShown ? drawable : shownKind === 'chronology' || graphShown) && (
               <div className="analytics-field semantic-map-tools">
                 {/* The lasso captures from the map alone, so it is Meaning's alone (L93). */}
                 {mapShown && (
@@ -769,10 +852,20 @@ export function SemanticAnalyticsScreen() {
                           { kind: 'item', label: words.export.csv, onSelect: () => void exportCSV(), disabled: !answer },
                           { kind: 'item', label: words.export.png, onSelect: () => void exportFigure(), disabled: !whole || !drawn || !scopeAnswered },
                         ]
-                      : [
-                          { kind: 'item', label: words.export.csv, onSelect: () => void exportCSV(), disabled: !timeline.answer },
-                          { kind: 'item', label: words.export.png, onSelect: () => void exportTimelineFigure(), disabled: !timeline.settled || !timelineColours },
-                        ]
+                      : graphShown
+                        ? [
+                            { kind: 'item', label: words.export.csv, onSelect: () => void exportCSV(), disabled: !graph.answer },
+                            {
+                              kind: 'item',
+                              label: words.export.png,
+                              onSelect: () => void exportGraphFigure(),
+                              disabled: !drawable || !graph.settled || !graphPoints.data || !graphLinks.data || !drawn,
+                            },
+                          ]
+                        : [
+                            { kind: 'item', label: words.export.csv, onSelect: () => void exportCSV(), disabled: !timeline.answer },
+                            { kind: 'item', label: words.export.png, onSelect: () => void exportTimelineFigure(), disabled: !timeline.settled || !timelineColours },
+                          ]
                   }
                 />
               </div>
@@ -815,8 +908,28 @@ export function SemanticAnalyticsScreen() {
                 {timelineLens && <LensKey lens={timelineLens} />}
               </>
             )
-          ) : shownKind === 'crossReferences' ? (
-            <p className="series-maps-pending">{series.crossReferences}</p>
+          ) : graphShown ? (
+            // The graph's points are coloured by the map's lens, which the map's reading names: without it, why.
+            reading.error || slots.error ? (
+              <Empty title={series.unavailable} detail={errorMessage(reading.error ?? slots.error)} />
+            ) : (
+              <SeriesCrossReferences
+                graph={graph}
+                points={graphPoints}
+                links={graphLinks}
+                lens={drawn}
+                drawable={drawable}
+                webGL2={webGL2}
+                scopeKey={scopeKey(graph.scope)}
+                focus={graphFocus}
+                onMove={() => setGraphOwed(undefined)}
+                onUnavailable={unavailable}
+                viewRef={graphViewRef}
+                measuredRef={graphMeasuredRef}
+              >
+                {drawnLens && <LensKey lens={drawnLens} />}
+              </SeriesCrossReferences>
+            )
           ) : (
             <div className="semantic-layout">
               <div className="semantic-map-column">

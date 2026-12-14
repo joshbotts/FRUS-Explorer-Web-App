@@ -1,6 +1,6 @@
 // Series Maps (PLAN's S34d): the series' three maps in one page, as the app's window shows them since its row L93
 // (FRUS-Explorer#2152): Meaning, the semantic map, whose routes are the map's; the Timeline, the series' chronology; and
-// the Cross-References, the editors' citations, which S34e draws. The bundled series maps' four files (row L76,
+// the Cross-References, the editors' citations, since S34e. The bundled series maps' four files (row L76,
 // FRUS-Explorer#2126) are read once, beside the map and held to it, through SemanticVectorsKit's `SeriesBundledMaps`, as
 // the app's `BundledSeriesMaps` reads them; the counts are FRUSCoreKit's `SeriesChronology`, under the map's lens and
 // scope, and the words the kit's `SeriesMapsExport`, in US English as every count the server writes.
@@ -23,10 +23,34 @@
 //                                                  `reach=`), the kit's `SeriesSelection` over the whole series' days
 //   GET /api/v1/semantic/series/timeline/export    the table as CSV, under the chronology's methods statement
 //   GET /api/v1/semantic/series/timeline/plate     the figure's short plate and its rectangle
-// Each Timeline route takes the map's lens (`lens=`) and its scope: a scope of volumes, a president's term
-// (`administration=`), which since S34d holds the documents its dates put in it as the app's map does since L97
-// (FRUS-Explorer#2163), or one of the reader's own sets (`scopeRecord=`). The files are refused whole, as the app
-// refuses them, when one is missing, when they were made for another map, or when they cannot be read.
+//   GET /api/v1/semantic/series/graph              the Cross-References under a scope (S34e): the line under the graph
+//                                                  (`graphSummary`), its most cited at the app's ten with their names
+//                                                  and the kit's table of them, a small scope's markers, and its counts
+//   GET /api/v1/semantic/series/graph/points       the layout's places, six bytes a row as the map's points are sent
+//                                                  (int16 x, int16 y, then uint16 0xFFFF, no region), octet-stream
+//   GET /api/v1/semantic/series/graph/links        the links as the file holds them, footnotes first: eight bytes a
+//                                                  link, the citing row and the cited, little-endian uint32
+//   GET /api/v1/semantic/series/graph/scope        under a scope only: a uint32 of the rows and one of the links, then
+//                                                  the scope's flags, a byte a row, 0 in scope, then a byte a link, its
+//                                                  state, the kit's `SeriesGraph.LinkState` (`linkMask(links:scope:)`)
+//   GET /api/v1/semantic/series/graph/labels       the labels for a view (`x=`, `y=`, `halfExtent=`, `width=`,
+//                                                  `height=`), placed by the kit's `SeriesGraph.LabelLayout` clear of
+//                                                  the key, from the lines the browser measured: `rows=`, `lines=`,
+//                                                  four numbers a row, and `key=`, four for the key's two lines
+//   GET /api/v1/semantic/series/graph/pick         the card of the document nearest `x=`, `y=` within `tolerance=`, in
+//                                                  grid units, under the scope (`SemanticMapPicking.hit(nearGrid:…)`)
+//   GET /api/v1/semantic/series/graph/card         a document's card by `row=`, with the documents it cites and those
+//                                                  that cite it (`SeriesSelection.firstHop(of:links:)`)
+//   GET /api/v1/semantic/series/graph/frame        the kit's frame of the scope's documents in the graph's layout
+//   GET /api/v1/semantic/series/graph/export       the scope's most cited, a hundred at most, as CSV under the graph's
+//                                                  methods statement (`mostCitedTable`, `graphProvenance`)
+//   GET /api/v1/semantic/series/graph/plate        the figure's short plate, its rectangle, and its labels laid out for
+//                                                  it through the screen's camera
+// Each route takes the map's scope: a scope of volumes, a president's term (`administration=`), which since S34d holds
+// the documents its dates put in it as the app's map does since L97 (FRUS-Explorer#2163), or one of the reader's own
+// sets (`scopeRecord=`). The Timeline's routes and the graph's exports take its lens (`lens=`) too. The files are
+// refused whole, as the app refuses them, when one is missing, when they were made for another map, or when they
+// cannot be read.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -129,6 +153,128 @@ public struct SeriesTimelineFigure: Codable, Equatable, Sendable, ResponseEncoda
     /// The rows' rectangle in points, their padding included, on the map's dark ground.
     public var width: Int
     public var height: Int
+}
+
+/// `GET /api/v1/semantic/series/graph`: the Cross-References as the app's `SeriesGraphView` draws them under the map's
+/// scope, apart from the bytes the browser draws, the points', the links' and a scope's, which answers of their own send.
+public struct SeriesGraphAnswer: Codable, Equatable, Sendable, ResponseEncodable {
+    /// One of the scope's most cited, as the graph names it (`SeriesGraphLabels.Named`).
+    public struct Named: Codable, Equatable, Sendable {
+        public var row: Int
+        /// Its rank among the scope's most cited, from 1.
+        public var rank: Int
+        public var volumeId: String
+        public var documentId: String
+        /// Its volume's topic, uncut, or "", and its tag, or its volume's id where the catalogue has no entry
+        /// (`SeriesGraphLabels.volumeLabelParts`).
+        public var topic: String
+        public var tag: String
+        /// "Volume topic · tag · d45", whole, as a screen reader is told it.
+        public var name: String
+        /// "Cited by 312 documents".
+        public var citedBy: String
+        /// Its label's second line: its id and `citedBy`.
+        public var detail: String
+        /// Where the graph draws it, on its layout's grid; none for a row the layout does not place.
+        public var x: Int?
+        public var y: Int?
+    }
+
+    public var isScoped: Bool
+    /// The rows the layout places, the links drawn between them, and of those the footnotes', which come first.
+    public var rowCount: Int
+    public var linkCount: Int
+    public var footnoteCount: Int
+    /// The layout's half-extent, which frames the whole graph (`frameAll(extent:)`).
+    public var gridExtent: Int
+    /// The line under the graph (`SeriesMapsExport.graphSummary`).
+    public var summary: String
+    /// The scope's most cited, the most cited first, at the app's ten (`labelledDocumentLimit`).
+    public var mostCited: [Named]
+    /// The same documents as the kit's table of them (`mostCitedTable`), which the CSV lists at a hundred.
+    public var table: CorpusAnalyticsAnswer.Table
+    /// A small scope's documents, ringed as the map's are (L81, `SemanticMapMarkers.rows`), or none.
+    public var markers: [Int]
+    /// The scope's answer's entity tag, under a scope: the ghost and the links' states drawn must be this answer's.
+    public var scopeTag: String?
+}
+
+/// `GET /api/v1/semantic/series/graph/labels`: the graph's labels for a view, as the app's `SeriesGraphLabels.labels`
+/// places them, by the kit's `SeriesGraph.LabelLayout` and clear of the key, from the lines the browser measured.
+public struct SeriesGraphLabelsAnswer: Codable, Equatable, Sendable, ResponseEncodable {
+    /// A box in the view's points.
+    public struct Box: Codable, Equatable, Sendable {
+        public var x: Double
+        public var y: Double
+        public var width: Double
+        public var height: Double
+    }
+
+    /// A label: the documents it names, where each is drawn, its box, and where the lines from them meet it.
+    public struct Label: Codable, Equatable, Sendable {
+        /// The ranks it names, the most cited first, and their rows.
+        public var ranks: [Int]
+        public var rows: [Int]
+        /// Where each is drawn, as x and y, in the ranks' order.
+        public var anchors: [[Double]]
+        public var frame: Box
+        /// Where the lines from its documents meet its box, as x and y; none for a label above its document.
+        public var leaderEnd: [Double]?
+    }
+
+    public var labels: [Label]
+    /// The key's box (`SeriesGraphKey.box`), drawn over the graph's top leading corner.
+    public var key: Box
+}
+
+/// `GET /api/v1/semantic/series/graph/card`: a document's card on the graph (`SeriesDocumentCard`), with its first hop.
+public struct SeriesGraphCard: Codable, Equatable, Sendable, ResponseEncodable {
+    /// A document it cites or that cites it (`SeriesSelection.Neighbour`), as the card's list names it.
+    public struct Neighbour: Codable, Equatable, Sendable {
+        public var row: Int
+        /// Where the reference stands: "footnote", or "text" for an editorial note or other text.
+        public var kind: String
+        public var volumeId: String
+        public var documentId: String
+        public var topic: String
+        public var tag: String
+    }
+
+    public var row: Int
+    public var volumeId: String
+    public var documentId: String
+    /// Its volume's topic, uncut, or "", and its tag.
+    public var topic: String
+    public var tag: String
+    /// The card's headline: its volume's title and its id (`SeriesCardDocument.headline`).
+    public var headline: String
+    /// Whether the server serves its volume, so that it opens.
+    public var served: Bool
+    /// Where the graph draws it, for the ring on it.
+    public var x: Int
+    public var y: Int
+    /// "Cites 3 documents", and the documents it cites.
+    public var citesLine: String
+    public var cites: [Neighbour]
+    /// "Cited by 161 documents", and the documents that cite it.
+    public var citedByLine: String
+    public var citedBy: [Neighbour]
+}
+
+/// `GET /api/v1/semantic/series/graph/pick`: the card of the document a click picked, or none.
+public struct SeriesGraphPickAnswer: Codable, Equatable, Sendable, ResponseEncodable {
+    public var card: SeriesGraphCard?
+}
+
+/// `GET /api/v1/semantic/series/graph/plate`: the figure's short plate, its rectangle and the labels placed in it, as the
+/// app's `exportGraphFigure` makes them.
+public struct SeriesGraphFigure: Codable, Equatable, Sendable, ResponseEncodable {
+    public var plate: AnalyticsPlate
+    /// The plate's rectangle in points.
+    public var width: Int
+    public var height: Int
+    public var labels: [SeriesGraphLabelsAnswer.Label]
+    public var key: SeriesGraphLabelsAnswer.Box
 }
 
 // MARK: - The files
@@ -530,14 +676,479 @@ enum SeriesTimelineCounts {
     }
 }
 
+// MARK: - The Cross-References
+
+/// The Cross-References' reading, as the app's `SeriesViewsModel` reads its graph: what it reads once from the files
+/// (`loadGraph`), and under each scope asked the kit's link mask, most cited and markers (`applyToGraph`), kept for the
+/// last few scopes.
+actor SeriesGraphReading {
+    /// What the graph reads once: each row's place in the layout, how many documents cite each row, the groups its links
+    /// make, and the bytes the browser draws: six a point, the map's layout of them (x and y as int16, then the region,
+    /// none here), and the links as the file holds them, eight a link (the citing row and the cited, uint32, footnotes
+    /// first).
+    struct Graph: Sendable {
+        let loaded: SeriesMapFiles.Loaded
+        let positions: [SIMD2<Int16>]
+        let citedBy: [UInt32]
+        let groups: SeriesGraph.Groups
+        let points: SemanticMapReading.Bytes
+        let links: SemanticMapReading.Bytes
+    }
+
+    /// The graph under a scope: the kit's mask, or none for the whole series; its most cited; the documents it rings;
+    /// and under a scope the bytes that ghost it: a little-endian uint32 of the rows and one of the links, then the
+    /// scope's flags, a byte a row, 0 in scope, then each link's state, the kit's `SeriesGraph.LinkState`.
+    struct Scoped: Sendable {
+        let mask: SeriesGraph.LinkMask?
+        let mostCited: [Int]
+        let markers: [Int]
+        let scope: SemanticMapReading.Bytes?
+    }
+
+    /// The documents the graph names (`SeriesViewsModel.labelledDocumentLimit`), and the CSV lists (`exportGraphCSV`).
+    static let labelledDocumentLimit = 10
+    static let exportedDocumentLimit = 100
+
+    let reading: SemanticMapReading
+    private var reads: Task<Result<Graph, APIProblem>, Never>?
+    private var kept: [(key: String, task: Task<Result<Scoped, APIProblem>, Never>)] = []
+
+    init(reading: SemanticMapReading) {
+        self.reading = reading
+    }
+
+    /// The graph, read on the first call and kept, refusal and all, as the files are.
+    func graph() async throws -> Graph {
+        if let reads { return try await reads.value.get() }
+        let files = reading.series
+        let task = Task<Result<Graph, APIProblem>, Never> {
+            switch await files.loaded() {
+            case .failure(let refused): return .failure(refused)
+            case .success(let loaded):
+                do {
+                    return .success(try await Blocking.run { Self.read(loaded) })
+                } catch {
+                    return .failure(SeriesMapFiles.malformed("\(error)"))
+                }
+            }
+        }
+        reads = task
+        return try await task.value.get()
+    }
+
+    /// The graph's places and links as `loadGraph` reads them, its counts the kit's.
+    static func read(_ loaded: SeriesMapFiles.Loaded) -> Graph {
+        let layout = loaded.maps.layout
+        let links = loaded.maps.links
+        var positions = [SIMD2<Int16>]()
+        positions.reserveCapacity(layout.rowCount)
+        var points = ByteBufferAllocator().buffer(capacity: layout.rowCount * SemanticMapArtifacts.bytesPerDocument)
+        layout.withPositions { base, count in
+            for row in 0..<count {
+                let offset = row * SeriesMapArtifacts.bytesPerPosition
+                let position = SIMD2<Int16>(
+                    Int16(bitPattern: base.loadUnaligned(fromByteOffset: offset, as: UInt16.self).littleEndian),
+                    Int16(bitPattern: base.loadUnaligned(fromByteOffset: offset + 2, as: UInt16.self).littleEndian))
+                positions.append(position)
+                points.writeInteger(position.x, endianness: .little)
+                points.writeInteger(position.y, endianness: .little)
+                points.writeInteger(SemanticMapArtifacts.unclustered, endianness: .little)
+            }
+        }
+        var pairs = ByteBufferAllocator().buffer(capacity: links.linkCount * SeriesMapArtifacts.bytesPerLink)
+        links.withPairs { base, count in
+            _ = pairs.writeBytes(UnsafeRawBufferPointer(start: base, count: count * SeriesMapArtifacts.bytesPerLink))
+        }
+        return Graph(loaded: loaded, positions: positions, citedBy: SeriesGraph.citedBy(links: links),
+                     groups: SeriesGraph.groups(links: links),
+                     points: .init(body: points, tag: SemanticMapFiles.entityTag(points)),
+                     links: .init(body: pairs, tag: SemanticMapFiles.entityTag(pairs)))
+    }
+
+    /// The graph under `mask`, as `applyToGraph` counts it: the kit's link mask and most cited over the scope's flags,
+    /// and the documents a small scope rings by the map's rule over the same flags.
+    func scoped(_ mask: SemanticMapReading.Mask) async throws -> (scoped: Scoped, graph: Graph) {
+        let graph = try await graph()
+        let key = mask.key
+        if let found = kept.first(where: { $0.key == key }) { return (try await found.task.value.get(), graph) }
+        let flags = mask.mask?.flags
+        let task = Task<Result<Scoped, APIProblem>, Never> {
+            do {
+                return .success(try await Blocking.run {
+                    let links = graph.loaded.maps.links
+                    let linkMask = SeriesGraph.linkMask(links: links, scope: flags)
+                    let mostCited = SeriesGraph.mostCited(citedBy: graph.citedBy, scope: flags, limit: Self.labelledDocumentLimit)
+                    var scope: SemanticMapReading.Bytes?
+                    if let flags, let linkMask {
+                        var bytes = ByteBufferAllocator().buffer(capacity: 8 + flags.count + linkMask.states.count)
+                        bytes.writeInteger(UInt32(flags.count), endianness: .little)
+                        bytes.writeInteger(UInt32(linkMask.states.count), endianness: .little)
+                        bytes.writeBytes(flags)
+                        bytes.writeBytes(linkMask.states)
+                        scope = .init(body: bytes, tag: SemanticMapFiles.entityTag(bytes))
+                    }
+                    // The graph's own flags, as `applyToGraph` gives its renderer them: a mask of another length is none.
+                    let drawn = flags?.count == graph.positions.count ? flags ?? [] : []
+                    return Scoped(mask: linkMask, mostCited: mostCited,
+                                  markers: SemanticMapMarkers.rows(scopeFlags: drawn).map(Int.init), scope: scope)
+                })
+            } catch {
+                return .failure(SeriesMapFiles.malformed("\(error)"))
+            }
+        }
+        kept.removeAll { $0.key == key }
+        kept.insert((key, task), at: 0)
+        if kept.count > 6 { kept.removeLast() }
+        return (try await task.value.get(), graph)
+    }
+
+    /// The graph's answer under the request's scope.
+    func answer(mask: SemanticMapReading.Mask) async throws -> SeriesGraphAnswer {
+        let (scoped, graph) = try await scoped(mask)
+        let named = try await named(scoped.mostCited, graph: graph)
+        let table = try await mostCitedTable(scoped.mostCited, graph: graph)
+        let links = graph.loaded.maps.links
+        return SeriesGraphAnswer(
+            isScoped: mask.mask != nil, rowCount: graph.positions.count, linkCount: links.linkCount,
+            footnoteCount: links.footnoteCount, gridExtent: graph.loaded.maps.layout.gridExtent,
+            // The line under the graph, as `SeriesGraphView` writes it.
+            summary: SeriesMapsExport.graphSummary(links: links, linkedDocuments: graph.groups.linkedDocuments,
+                                                   mask: scoped.mask, locale: SearchItem.locale),
+            mostCited: named, table: .init(title: table.title, columns: table.columns, rows: table.rows.map(\.cells)),
+            markers: scoped.markers, scopeTag: scoped.scope?.tag)
+    }
+
+    /// The documents the graph names, most cited first, with their names (`SeriesGraphLabels.named`): a row the vectors'
+    /// index cannot name is passed over, its rank kept by the others.
+    func named(_ mostCited: [Int], graph: Graph) async throws -> [SeriesGraphAnswer.Named] {
+        let plane = try await reading.plane()
+        let resources = reading.resources
+        return mostCited.enumerated().compactMap { offset, row -> SeriesGraphAnswer.Named? in
+            guard let document = plane.index.document(at: row), row < graph.citedBy.count else { return nil }
+            let parts = SeriesTimeline.volumeLabel(document.volumeID, entry: resources.volume(document.volumeID))
+            let topic = parts.topic
+            let tag = parts.tag
+            let citedBy = String(format: appWords("seriesMaps.graph.citedBy %@", "Cited by %@"),
+                                 CountCopy.documents(Int(graph.citedBy[row]), locale: SearchItem.locale))
+            let position = row < graph.positions.count ? graph.positions[row] : nil
+            return SeriesGraphAnswer.Named(
+                row: row, rank: offset + 1, volumeId: document.volumeID, documentId: document.documentID,
+                topic: topic, tag: tag,
+                name: SeriesMapsExport.documentName(volumeTitle: topic.isEmpty ? tag : topic + " · " + tag,
+                                                    volumeID: document.volumeID, documentID: document.documentID),
+                citedBy: citedBy, detail: document.documentID + " · " + citedBy,
+                x: position.map { Int($0.x) }, y: position.map { Int($0.y) })
+        }
+    }
+
+    /// The kit's table of `rows` (`mostCitedTable`), each named by its volume's title, as `exportGraphCSV` names it.
+    func mostCitedTable(_ rows: [Int], graph: Graph) async throws -> ChartInspectorData {
+        let plane = try await reading.plane()
+        let resources = reading.resources
+        return SeriesMapsExport.mostCitedTable(
+            rows: rows, citedBy: graph.citedBy,
+            document: { row in plane.index.document(at: row).map { (volumeID: $0.volumeID, documentID: $0.documentID) } },
+            volumeTitle: { resources.volume($0)?.displayTitle })
+    }
+
+    // MARK: The labels
+
+    /// What a browser measured for a view's labels: the rows it names, in the order the graph's answer gave them; each
+    /// one's two lines, its name's width and height, then its detail's; and the key's two lines alike; in its points,
+    /// before the rounding the app's `textSize` applies.
+    struct Measured: Sendable {
+        let rows: [Int]
+        let lines: [Double]
+        let key: [Double]
+
+        /// Read from `rows=`, `lines=` and `key=`, each a list with commas.
+        static func read(_ query: FormQuery) throws -> Measured {
+            let rows = try list("rows", in: query).map { raw -> Int in
+                guard let row = Int(raw), row >= 0, String(row) == raw else {
+                    throw APIProblem.invalidParameter("rows", "lists the rows measured, not \(raw)")
+                }
+                return row
+            }
+            guard rows.count <= labelledDocumentLimit else {
+                throw APIProblem.invalidParameter("rows", "lists at most \(labelledDocumentLimit) rows, the documents the graph names")
+            }
+            let lines = try sizes("lines", in: query)
+            guard lines.count == rows.count * 4 else {
+                throw APIProblem.invalidParameter("lines", "gives four numbers for each row: its name's width and height, then its detail's")
+            }
+            let key = try sizes("key", in: query)
+            guard key.count == 4 else {
+                throw APIProblem.invalidParameter("key", "gives four numbers: each of the key's two lines' width and height")
+            }
+            return Measured(rows: rows, lines: lines, key: key)
+        }
+
+        static func list(_ name: String, in query: FormQuery) throws -> [String] {
+            guard let raw = try query.single(name) else { throw APIProblem.invalidParameter(name, "is needed here") }
+            return raw.isEmpty ? [] : raw.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+        }
+
+        static func sizes(_ name: String, in query: FormQuery) throws -> [Double] {
+            try list(name, in: query).map { raw -> Double in
+                guard let value = Double(raw), value.isFinite, value >= 0, value <= 16_384 else {
+                    throw APIProblem.invalidParameter(name, "lists sizes in points, from 0 to 16384, not \(raw)")
+                }
+                return value
+            }
+        }
+    }
+
+    /// The labels for a frame (`SeriesGraphLabels.labels(model:size:camera:maximumLabelWidth:volumeLabel:)`): each named
+    /// document projected through the camera, its label measured from the browser's lines as the app's `measure` sizes
+    /// it, and the labels placed by the kit, none on the key. Lines measured for other rows than the scope's most cited,
+    /// whose documents changed between the two requests, place none.
+    static func labels(named: [SeriesGraphAnswer.Named], graph: Graph, measured: Measured, camera: SemanticMapCamera,
+                       width: Double, height: Double) -> Placed {
+        let size = CGSize(width: width, height: height)
+        let keyLines = [SeriesGraphLabels.textSize(width: measured.key[0], height: measured.key[1]),
+                        SeriesGraphLabels.textSize(width: measured.key[2], height: measured.key[3])]
+        let key = SeriesGraphKey.box(lines: keyLines)
+        let keyBox = SeriesGraphLabelsAnswer.Box(x: Double(key.minX), y: Double(key.minY), width: Double(key.width),
+                                                 height: Double(key.height))
+        guard size.width > 0, size.height > 0, measured.rows == named.map(\.row) else {
+            return Placed(placements: [], labels: [], key: keyBox)
+        }
+        var lines: [Int: (name: CGSize, detail: CGSize)] = [:]
+        for (index, row) in measured.rows.enumerated() {
+            let at = index * 4
+            lines[row] = (SeriesGraphLabels.textSize(width: measured.lines[at], height: measured.lines[at + 1]),
+                          SeriesGraphLabels.textSize(width: measured.lines[at + 2], height: measured.lines[at + 3]))
+        }
+        let shown = named.filter { $0.row < graph.positions.count }
+        var rows: [Int: Int] = [:]
+        let widest = SeriesGraphLabels.maximumWidth(for: size)
+        let candidates = shown.compactMap { document -> SeriesGraph.LabelLayout.Candidate? in
+            guard let measured = lines[document.row] else { return nil }
+            let grid = graph.positions[document.row]
+            let anchor = SemanticMapLabelLayout.project(SIMD2<Float>(Float(grid.x), Float(grid.y)),
+                                                        camera: camera, size: size)
+            rows[document.rank] = document.row
+            return SeriesGraph.LabelLayout.Candidate(
+                rank: document.rank, anchor: anchor,
+                size: SeriesGraphLabels.measure(name: measured.name, detail: measured.detail, maximumWidth: widest))
+        }
+        let placements = SeriesGraph.LabelLayout.place(candidates, in: size, avoiding: [key])
+        let placed = placements.map { placement in
+            SeriesGraphLabelsAnswer.Label(
+                ranks: placement.ranks, rows: placement.ranks.compactMap { rows[$0] },
+                anchors: placement.anchors.map { [Double($0.x), Double($0.y)] },
+                frame: .init(x: Double(placement.frame.minX), y: Double(placement.frame.minY),
+                             width: Double(placement.frame.width), height: Double(placement.frame.height)),
+                leaderEnd: placement.leaderEnd.map { [Double($0.x), Double($0.y)] })
+        }
+        return Placed(placements: placements, labels: placed, key: keyBox)
+    }
+
+    /// The labels placed: the kit's placements, as the answer gives them, and the key's box.
+    struct Placed {
+        let placements: [SeriesGraph.LabelLayout.Placement]
+        let labels: [SeriesGraphLabelsAnswer.Label]
+        let key: SeriesGraphLabelsAnswer.Box
+    }
+
+    /// The labels for the request's view, under its scope.
+    func labels(_ query: FormQuery, mask: SemanticMapReading.Mask) async throws -> SeriesGraphLabelsAnswer {
+        let camera = try Self.camera(query)
+        let (width, height) = (try SemanticMapReading.size(query, "width"), try SemanticMapReading.size(query, "height"))
+        let measured = try Measured.read(query)
+        let (scoped, graph) = try await scoped(mask)
+        let named = try await named(scoped.mostCited, graph: graph)
+        let placed = Self.labels(named: named, graph: graph, measured: measured, camera: camera, width: width, height: height)
+        return SeriesGraphLabelsAnswer(labels: placed.labels, key: placed.key)
+    }
+
+    /// A camera on the graph's grid from `x=`, `y=` and `halfExtent=`, as the map's views give theirs.
+    static func camera(_ query: FormQuery) throws -> SemanticMapCamera {
+        SemanticMapCamera(centre: SIMD2<Float>(Float(try SemanticMapReading.number(query, "x")),
+                                               Float(try SemanticMapReading.number(query, "y"))),
+                          halfExtent: Float(try SemanticMapReading.number(query, "halfExtent", positive: true)))
+    }
+
+    // MARK: The picks and the card
+
+    /// The document nearest a point of the graph's grid, within `tolerance=` grid units, among the scope's documents
+    /// under a scope, as the app's `selectGraphDocument(at:size:)` finds it; its card, or none for a click on empty ground.
+    func pick(_ query: FormQuery, mask: SemanticMapReading.Mask) async throws -> SeriesGraphPickAnswer {
+        let target = SIMD2<Float>(Float(try SemanticMapReading.number(query, "x")), Float(try SemanticMapReading.number(query, "y")))
+        let tolerance = Float(try SemanticMapReading.number(query, "tolerance", positive: true))
+        let graph = try await graph()
+        let flags = mask.mask?.flags
+        let hit = try await Blocking.run {
+            SemanticMapPicking.hit(nearGrid: target, tolerance: tolerance, positions: graph.positions, scopeMask: flags)
+        }
+        guard let hit else { return SeriesGraphPickAnswer(card: nil) }
+        return SeriesGraphPickAnswer(card: try await card(row: hit.row))
+    }
+
+    /// A document's card by its row, as a row of the card's lists selects it (`selectGraphRow`), in or out of the scope:
+    /// its first hop (`SeriesSelection.firstHop(of:links:)`), each document named as `seriesCardDocument(row:)` names it.
+    func card(row: Int) async throws -> SeriesGraphCard {
+        let graph = try await graph()
+        let plane = try await reading.plane()
+        guard row < graph.positions.count, let key = plane.index.document(at: row) else {
+            throw APIProblem.invalidParameter("row", "\(row) is no document the graph draws")
+        }
+        let resources = reading.resources
+        let served = await reading.served()
+        let hop = SeriesSelection.firstHop(of: row, links: graph.loaded.maps.links)
+        func neighbour(_ found: SeriesSelection.Neighbour) -> SeriesGraphCard.Neighbour? {
+            guard let key = plane.index.document(at: found.row) else { return nil }
+            let parts = SeriesTimeline.volumeLabel(key.volumeID, entry: resources.volume(key.volumeID))
+            return SeriesGraphCard.Neighbour(row: found.row, kind: found.kind == .footnote ? "footnote" : "text",
+                                             volumeId: key.volumeID, documentId: key.documentID,
+                                             topic: parts.topic, tag: parts.tag)
+        }
+        let entry = resources.volume(key.volumeID)
+        let parts = SeriesTimeline.volumeLabel(key.volumeID, entry: entry)
+        let position = graph.positions[row]
+        return SeriesGraphCard(
+            row: row, volumeId: key.volumeID, documentId: key.documentID, topic: parts.topic, tag: parts.tag,
+            headline: SeriesMapsExport.documentName(volumeTitle: entry?.displayTitle,
+                                                    volumeID: key.volumeID, documentID: key.documentID),
+            served: served.contains(key.volumeID), x: Int(position.x), y: Int(position.y),
+            citesLine: String(format: appWords("seriesMaps.card.graph.cites %@", "Cites %@"),
+                              CountCopy.documents(hop.cites.count, locale: SearchItem.locale)),
+            cites: hop.cites.compactMap(neighbour),
+            citedByLine: String(format: appWords("seriesMaps.card.graph.citedBy %@", "Cited by %@"),
+                                CountCopy.documents(hop.citedBy.count, locale: SearchItem.locale)),
+            citedBy: hop.citedBy.compactMap(neighbour))
+    }
+
+    /// The kit's frame of the scope's documents in the graph's own layout (`payOwedScopeFrame`), or none.
+    func frame(mask: SemanticMapReading.Mask) async throws -> SemanticMapFrameAnswer {
+        let graph = try await graph()
+        guard let flags = mask.mask?.flags else { return SemanticMapFrameAnswer(camera: nil) }
+        let whole = Float(graph.loaded.maps.layout.gridExtent)
+        let camera = try await Blocking.run {
+            SemanticMapFraming.camera(positions: graph.positions, scopeFlags: flags, wholeExtent: whole)
+        }
+        return SemanticMapFrameAnswer(camera: camera.map {
+            .init(x: Double($0.centre.x), y: Double($0.centre.y), halfExtent: Double($0.halfExtent))
+        })
+    }
+
+    // MARK: The exports
+
+    /// The graph's methods statement, for its table or its figure, as the app's `graphProvenance` states it: the scope
+    /// named and counted as the map's own exports name it, a set's or a term's line, and the lens.
+    func provenance(lens: SemanticMapLens, mask: SemanticMapReading.Mask, figureTitle: String? = nil,
+                    labelledRanks: [Int]? = nil) async throws -> AnalyticsProvenance {
+        let (scoped, graph) = try await scoped(mask)
+        return SeriesMapsExport.graphProvenance(
+            index: graph.loaded.maps.index, mask: scoped.mask, linkedDocuments: graph.groups.linkedDocuments,
+            links: graph.loaded.maps.links, scopeLabel: mask.mask == nil ? nil : mask.label,
+            scopedDocumentCount: mask.mask?.documentCount, lens: SemanticMapReading.lens(lens).name,
+            scopeDescription: mask.exportSentence, figureTitle: figureTitle, labelledRanks: labelledRanks,
+            coloringLens: lens, plateScope: mask.plateScope, locale: SearchItem.locale)
+    }
+
+    /// The scope's most cited, a hundred at most, with the graph's methods statement (`exportGraphCSV`).
+    func export(lens: SemanticMapLens, mask: SemanticMapReading.Mask) async throws
+        -> (table: ChartInspectorData, provenance: AnalyticsProvenance) {
+        let graph = try await graph()
+        let flags = mask.mask?.flags
+        let rows = try await Blocking.run {
+            SeriesGraph.mostCited(citedBy: graph.citedBy, scope: flags, limit: Self.exportedDocumentLimit)
+        }
+        return (try await mostCitedTable(rows, graph: graph), try await provenance(lens: lens, mask: mask))
+    }
+
+    /// The figure's plate, its rectangle and its labels (`exportGraphFigure`): the labels laid out for the plate through
+    /// the screen's camera, the ranks they name in the statement, and a small scope's markers said, as the map's figure
+    /// says its own.
+    func figure(_ query: FormQuery, lens: SemanticMapLens, mask: SemanticMapReading.Mask, timeZone: TimeZone) async throws
+        -> SeriesGraphFigure {
+        let camera = try Self.camera(query)
+        let measured = try Measured.read(query)
+        let (scoped, graph) = try await scoped(mask)
+        let named = try await named(scoped.mostCited, graph: graph)
+        let placed = Self.labels(named: named, graph: graph, measured: measured, camera: camera,
+                                 width: Self.plateWidth, height: Self.plateHeight)
+        var provenance = try await provenance(lens: lens, mask: mask, figureTitle: Self.figureTitle,
+                                              labelledRanks: SeriesGraph.LabelLayout.ranks(placed.placements))
+        let marked = scoped.markers.count
+        if let markers = SemanticMapMarkers.figureCaveat(markedDocumentCount: marked, locale: SearchItem.locale) {
+            provenance.extraCaveats.append(markers)
+        }
+        if let markers = SemanticMapMarkers.plateSentence(markedDocumentCount: marked) {
+            provenance.plate?.scope.append(markers)
+        }
+        return SeriesGraphFigure(
+            plate: AnalyticsPlate(provenance, host: CorpusAnalyticsRoutes.host(timeZone: timeZone), date: Date()),
+            width: Int(Self.plateWidth), height: Int(Self.plateHeight), labels: placed.labels, key: placed.key)
+    }
+
+    /// The figure's title (`seriesMaps.graph.export.title`).
+    static let figureTitle = appWords("seriesMaps.graph.export.title", "The series’ cross-references")
+    /// The plate's rectangle (`exportGraphFigure`): the figure's width, 1,200 points, less its margins, by 900.
+    static let plateWidth: Double = 1_200 - 56
+    static let plateHeight: Double = 900
+}
+
+/// The graph's labels' measures, as the app's `SeriesGraphLabels` takes them, over the lines the browser measured.
+enum SeriesGraphLabels {
+    /// A document's name on a label, at its widest, in points, and the share of a frame's width a label takes at most.
+    static let maximumWidth: CGFloat = 260
+    static let maximumShareOfWidth: CGFloat = 0.4
+    /// The room a label keeps beyond its lines' measured width, in points.
+    static let widthSlack: CGFloat = 8
+
+    /// A label's widest in a frame (`maximumWidth(for:)`).
+    static func maximumWidth(for size: CGSize) -> CGFloat {
+        min(maximumWidth, (size.width * maximumShareOfWidth).rounded(.down))
+    }
+
+    /// A line's size as the browser measured it, rounded up as `textSize` rounds the platform's measure.
+    static func textSize(width: Double, height: Double) -> CGSize {
+        let size = CGSize(width: width, height: height)
+        return CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up))
+    }
+
+    /// A document's label's size (`measure(_:maximumWidth:)`): its name's line, no wider than `widest`, over its
+    /// count's, which is never cut, with the slack beside.
+    static func measure(name nameLine: CGSize, detail detailLine: CGSize, maximumWidth widest: CGFloat) -> CGSize {
+        let widest = max(widest, detailLine.width + widthSlack)
+        return CGSize(width: min(widest, max(nameLine.width, detailLine.width) + widthSlack),
+                      height: nameLine.height + detailLine.height)
+    }
+}
+
+/// The graph's key's box, as the app's `SeriesGraphKey.box` measures it: two lines with their swatches, in the frame's
+/// top leading corner, which the labels keep clear of (L100).
+enum SeriesGraphKey {
+    static let margin: CGFloat = 12
+    static let inset: CGFloat = 8
+    static let lineSpacing: CGFloat = 4
+    static let swatchWidth: CGFloat = 18
+    static let swatchSpacing: CGFloat = 6
+
+    /// The box, from its two lines' sizes.
+    static func box(lines: [CGSize]) -> CGRect {
+        let words = (lines.map(\.width).max() ?? 0) + SeriesGraphLabels.widthSlack
+        return CGRect(x: margin, y: margin, width: inset + swatchWidth + swatchSpacing + words + inset,
+                      height: inset + lines.map(\.height).reduce(0, +) + lineSpacing + inset)
+    }
+}
+
 // MARK: - The routes
 
 enum SeriesMapsRoutes {
     /// The map's scope and its lens: the Timeline is drawn under both.
     static let parameters = SemanticMapReadingRoutes.scopeParameters.union(["lens"])
 
+    /// The graph's views: a camera on its grid and the view's size in points.
+    static let viewParameters: Set<String> = ["x", "y", "halfExtent", "width", "height"]
+    /// What the browser measured for the labels: the rows, their lines and the key's lines.
+    static let measuredParameters: Set<String> = ["rows", "lines", "key"]
+
     static func add(to router: Router<APIRequestContext>, reading: SemanticMapReading, users: SearchUsers) {
         let timeline = SeriesTimeline(reading: reading)
+        let graph = SeriesGraphReading(reading: reading)
         /// Whom a request reads a set it names for, or no one for one that names none.
         @Sendable func reader(_ request: Request, _ context: APIRequestContext, _ query: FormQuery) async throws -> SemanticMapSets.Reader {
             try await SemanticMapSets.reader(for: request, context: context, users: users, naming: query)
@@ -595,6 +1206,76 @@ enum SeriesMapsRoutes {
             let lens = try lens(query)
             return try await timeline.figure(
                 lens: lens, mask: try await reading.mask(query, for: try await reader(request, context, query)), timeZone: timeZone)
+        }
+
+        // The Cross-References, under the map's scope; their lens colours nothing the server computes but the export's
+        // statement, so only the exports take one.
+        let scopeParameters = SemanticMapReadingRoutes.scopeParameters
+        router.get("/api/v1/semantic/series/graph") { request, context -> SeriesGraphAnswer in
+            let query = try FormQuery(request.uri.query)
+            try query.refuseUnknown(scopeParameters)
+            return try await graph.answer(mask: try await reading.mask(query, for: try await reader(request, context, query)))
+        }
+        router.get("/api/v1/semantic/series/graph/points") { request, _ -> Response in
+            try FormQuery(request.uri.query).refuseUnknown([])
+            let points = try await graph.graph().points
+            return SemanticMapRoutes.answer(request, points.body, tag: points.tag, type: "application/octet-stream")
+        }
+        router.get("/api/v1/semantic/series/graph/links") { request, _ -> Response in
+            try FormQuery(request.uri.query).refuseUnknown([])
+            let links = try await graph.graph().links
+            return SemanticMapRoutes.answer(request, links.body, tag: links.tag, type: "application/octet-stream")
+        }
+        router.get("/api/v1/semantic/series/graph/scope") { request, context -> Response in
+            let query = try FormQuery(request.uri.query)
+            try query.refuseUnknown(scopeParameters)
+            let mask = try await reading.mask(query, for: try await reader(request, context, query))
+            guard mask.mask != nil, let scope = try await graph.scoped(mask).scoped.scope else {
+                throw APIProblem.invalidParameter("scope", "the whole series ghosts nothing: name a scope")
+            }
+            return SemanticMapRoutes.answer(request, scope.body, tag: scope.tag, type: "application/octet-stream")
+        }
+        router.get("/api/v1/semantic/series/graph/labels") { request, context -> SeriesGraphLabelsAnswer in
+            let query = try FormQuery(request.uri.query)
+            try query.refuseUnknown(scopeParameters.union(viewParameters).union(measuredParameters))
+            return try await graph.labels(query, mask: try await reading.mask(query, for: try await reader(request, context, query)))
+        }
+        router.get("/api/v1/semantic/series/graph/pick") { request, context -> SeriesGraphPickAnswer in
+            let query = try FormQuery(request.uri.query)
+            try query.refuseUnknown(scopeParameters.union(["x", "y", "tolerance"]))
+            return try await graph.pick(query, mask: try await reading.mask(query, for: try await reader(request, context, query)))
+        }
+        router.get("/api/v1/semantic/series/graph/card") { request, _ -> SeriesGraphCard in
+            let query = try FormQuery(request.uri.query)
+            try query.refuseUnknown(["row"])
+            guard let raw = try query.single("row") else { throw APIProblem.invalidParameter("row", "is needed here") }
+            guard let row = Int(raw), row >= 0, String(row) == raw else {
+                throw APIProblem.invalidParameter("row", "names a document by its row on the graph, not \(raw)")
+            }
+            return try await graph.card(row: row)
+        }
+        router.get("/api/v1/semantic/series/graph/frame") { request, context -> SemanticMapFrameAnswer in
+            let query = try FormQuery(request.uri.query)
+            try query.refuseUnknown(scopeParameters)
+            return try await graph.frame(mask: try await reading.mask(query, for: try await reader(request, context, query)))
+        }
+        router.get("/api/v1/semantic/series/graph/export") { request, context -> Response in
+            let query = try FormQuery(request.uri.query)
+            try query.refuseUnknown(parameters.union(["timeZone"]))
+            let timeZone = try AnalyticsFigures.timeZone(query)
+            let lens = try lens(query)
+            let (table, provenance) = try await graph.export(
+                lens: lens, mask: try await reading.mask(query, for: try await reader(request, context, query)))
+            let csv = table.provenancedCSV(provenance, for: CorpusAnalyticsRoutes.host(timeZone: timeZone))
+            return AnalyticsFigures.csv(csv, name: CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: provenance.exportDate))
+        }
+        router.get("/api/v1/semantic/series/graph/plate") { request, context -> SeriesGraphFigure in
+            let query = try FormQuery(request.uri.query)
+            try query.refuseUnknown(parameters.union(["timeZone", "x", "y", "halfExtent"]).union(measuredParameters))
+            let timeZone = try AnalyticsFigures.timeZone(query)
+            let lens = try lens(query)
+            return try await graph.figure(
+                query, lens: lens, mask: try await reading.mask(query, for: try await reader(request, context, query)), timeZone: timeZone)
         }
     }
 }
