@@ -10,7 +10,9 @@
 // named by the kit's setting, its first item what it follows ("Follow the section: On"); the section sheet's
 // headnote default; the date line; Write Your Own, which saves the compiler's own; the chip that names
 // whose headnote it is; the notes' and passages' checkboxes named by their opening words; and the Title
-// override's placeholder the citation in the collection's style, plain.
+// override's placeholder the citation in the collection's style, plain. From S33d (FRUS-Explorer#2069 and #2192), at
+// Selected passages: the highlights as the document's passages, with their caption; the passages a collection file
+// brought; the sentence of what the document prints; and Left out on each passage the export leaves out.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
@@ -292,39 +294,65 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
             </button>
             <p>{words.highlightCount(data.highlights.length)}</p>
             {data.highlights.length > 0 && (
+              <ul className="inclusions">
+                {data.highlights.map((highlight) => (
+                  <li key={highlight.id} className={`hl-row hl-${highlight.colorTag}`}>
+                    <label>
+                      <ChosenCheckbox
+                        checked={highlight.included}
+                        aria-label={
+                          highlight.opening !== undefined
+                            ? words.highlightInclude(highlight.opening)
+                            : words.highlightIncludeColour(copy.highlights.colors[highlight.colorTag as HighlightColor] ?? highlight.colorTag)
+                        }
+                        aria-describedby={highlight.leftOut ? `${headingId}-left-out-${highlight.id}` : undefined}
+                        onChoose={(included) => void change({ highlight: { id: highlight.id, included } })}
+                      />{' '}
+                      <span className={`color-dot hl-${highlight.colorTag}`} aria-hidden="true" />
+                      {highlight.text ?? <em>{words.noText}</em>}
+                    </label>
+                    {highlight.text && detail.takesHandAddedEntries && (
+                      // One button, which says Inserted once pressed, so the focus it holds stays.
+                      <button
+                        type="button"
+                        className={inserted.has(highlight.id) ? 'inserted' : undefined}
+                        aria-disabled={inserted.has(highlight.id) || undefined}
+                        onClick={() => !inserted.has(highlight.id) && void insert(highlight.id)}
+                      >
+                        {inserted.has(highlight.id) ? words.inserted : words.insertExcerpt}
+                      </button>
+                    )}
+                    {highlight.leftOut && <LeftOutMark id={`${headingId}-left-out-${highlight.id}`} />}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {data.passages ? (
+              // L46: the passages are the selected highlights, and Highlights in body is their colours alone; with none
+              // selected the document prints its heading only.
               <>
-                <ul className="inclusions">
-                  {data.highlights.map((highlight) => (
-                    <li key={highlight.id} className={`hl-row hl-${highlight.colorTag}`}>
-                      <label>
-                        <ChosenCheckbox
-                          checked={highlight.included}
-                          aria-label={
-                            highlight.opening !== undefined
-                              ? words.highlightInclude(highlight.opening)
-                              : words.highlightIncludeColour(copy.highlights.colors[highlight.colorTag as HighlightColor] ?? highlight.colorTag)
-                          }
-                          onChoose={(included) => void change({ highlight: { id: highlight.id, included } })}
-                        />{' '}
-                        <span className={`color-dot hl-${highlight.colorTag}`} aria-hidden="true" />
-                        {highlight.text ?? <em>{words.noText}</em>}
-                      </label>
-                      {highlight.text && detail.takesHandAddedEntries && (
-                        // One button, which says Inserted once pressed, so the focus it holds stays.
-                        <button
-                          type="button"
-                          className={inserted.has(highlight.id) ? 'inserted' : undefined}
-                          aria-disabled={inserted.has(highlight.id) || undefined}
-                          onClick={() => !inserted.has(highlight.id) && void insert(highlight.id)}
-                        >
-                          {inserted.has(highlight.id) ? words.inserted : words.insertExcerpt}
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                <p className="note">{words.highlightCaption}</p>
+                {data.highlights.length > 0 && <p className="note">{words.passagesCaption}</p>}
+                {data.passages.fromFile.length > 0 && (
+                  <>
+                    <p>{words.fromFile}</p>
+                    <ul className="inclusions">
+                      {data.passages.fromFile.map((passage, index) => (
+                        <li key={index} className={`hl-row hl-${passage.colorTag}`}>
+                          <span>
+                            <span className={`color-dot hl-${passage.colorTag}`} aria-hidden="true" />
+                            {passage.text}
+                          </span>
+                          {passage.leftOut && <LeftOutMark />}
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="note">{data.passages.fromFilePrints ? words.fromFilePrints : words.fromFileKept}</p>
+                  </>
+                )}
+                <p className={data.passages.notFound ? 'note warning' : 'note'}>{data.passages.sentence}</p>
               </>
+            ) : (
+              data.highlights.length > 0 && <p className="note">{words.highlightCaption}</p>
             )}
             {data.tags.length > 0 && (
               <p>
@@ -425,6 +453,20 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
         />
       )}
     </Modal>
+  );
+}
+
+/**
+ * The mark on a passage the export leaves out (`leftOutMark`, #2090, L113), as the Review Changes sheet marks a highlight
+ * it cannot find: under the passage's words, in the warning's colour. How many are left out, and why, is the sentence under
+ * the list, so the mark says only which.
+ */
+function LeftOutMark({ id }: { id?: string }) {
+  return (
+    <span id={id} className="left-out-mark warning">
+      <span aria-hidden="true">⚠ </span>
+      {copy.collectionInspector.leftOut}
+    </span>
   );
 }
 

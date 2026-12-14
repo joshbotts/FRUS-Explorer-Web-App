@@ -2511,7 +2511,7 @@ export const copy = {
     } as Record<string, string>,
     /** A document row's chips (`entryStatusChips`), a body depth by its chip label. */
     chips: {
-      bodyDepth: { full: 'Full', summaryOnly: 'Summary', index: 'Index' } as Record<string, string>,
+      bodyDepth: { full: 'Full', summaryOnly: 'Summary', index: 'Index', selectedPassages: 'Passages' } as Record<string, string>,
       notesOff: 'Notes off',
       notes: (count: number) => (count === 1 ? '1 note' : `${count} notes`),
       highlightsOff: 'Highlights off',
@@ -2591,6 +2591,7 @@ export const copy = {
       full: 'Exports the full text of each document',
       summaryOnly: 'Exports an AI summary of each document',
       index: 'Exports a citation-only index',
+      selectedPassages: 'Exports the passages chosen from each document',
     } as Record<string, string>,
     included: {
       headnotes: 'headnotes',
@@ -2680,7 +2681,12 @@ export const copy = {
     /** `CollectionDocumentSettings.openingName(_:)`, the two openings as the picker shows them. */
     openings: { volumeHeading: 'The volume’s heading leads', citation: 'The citation leads' },
     bodyDepth: 'Body depth',
-    bodyDepths: { full: 'Full document', summaryOnly: 'Summary only', index: 'Index / outline' } as Record<string, string>,
+    bodyDepths: {
+      full: 'Full document',
+      summaryOnly: 'Summary only',
+      index: 'Index / outline',
+      selectedPassages: 'Selected passages',
+    } as Record<string, string>,
     summaryPrompt: 'Summary prompt',
     summaryPromptNone: 'Select…',
     summaryPromptHint: 'Summary only shows the summary stored for each document under this prompt: this server writes none.',
@@ -2787,6 +2793,16 @@ export const copy = {
     insertExcerpt: 'Insert as Excerpt',
     noText: 'No stored passage text — open the document and re-create this highlight to excerpt it.',
     highlightCaption: 'Selected passages are included when highlights apply to this document. Unselecting every passage turns highlights off for it.',
+    /**
+     * At Selected passages (L46): the caption under the highlights, the passages a collection file brought with the lines
+     * under them while they print and once they are kept, and the mark on each passage the export leaves out (L113).
+     */
+    passagesCaption:
+      'At Selected passages, the selected passages are this document’s text, and the rest of it is left out. Unselecting every one prints the document’s heading only. Highlights in body says whether the passages print in their colors.',
+    fromFile: 'From the collection file',
+    fromFilePrints: 'These passages came with the collection file, and print until you select passages of your own above.',
+    fromFileKept: 'These passages came with the collection file. They are kept, and print again if no passage of yours is selected.',
+    leftOut: 'Left out',
     summaryFromPrompt: (name: string) => `AI summary — ${name}`,
     summary: 'AI summary',
     /** A prompt by an id the user holds no prompt with. */

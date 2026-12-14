@@ -752,9 +752,9 @@ enum CollectionEditing {
     /// Summaries (`summarizedDocuments(of:)`). An entry's chosen summary is read only where no document the rule asks
     /// about is in that set, and the first with words ends the reads, so the line reads no summary's text for most
     /// collections. Who wrote a headnote changes what the Note says of it, not whether it says anything
-    /// (`CollectionNoteOnTheText`'s headnotes paragraph), so the rule is asked with one writer for every headnote. Over the
-    /// collection as this server prints it (`CollectionExportRoutes.held(_:)`), so that the line speaks of the Note its
-    /// export would print. On the main actor, as the kit's rule is; the chosen summaries are read off it.
+    /// (`CollectionNoteOnTheText`'s headnotes paragraph), so the rule is asked with one writer for every headnote. A
+    /// document at Selected passages is asked of with no passages read, as the app asks (L46), so the line says that it
+    /// is given in passages. On the main actor, as the kit's rule is; the chosen summaries are read off it.
     @MainActor
     static func wantsNoteOnTheText(_ collection: CollectionExport, summarized: Set<String>,
                                    chosenHasWords: @Sendable (UUID) async throws -> Bool) async throws -> Bool {
@@ -762,7 +762,8 @@ enum CollectionEditing {
         guard !collection.entries.contains(where: {
             $0.entryKind == .generated && $0.generatedBlockType == CollectionGeneratedBlockType.noteOnTheText.rawValue
         }) else { return false }
-        let export = CollectionExportRoutes.held(collection)
+        // The collection's values as its export reads them, as the app's `CollectionExport(collection, entries:)`.
+        let export = collection
         let options = CollectionExportOptions(composing: export)
         let entries = export.entries.map { CollectionContentAssembly.Entry($0, proseParagraphs: nil) }
         if CollectionContentAssembly.noteOnTheText(over: entries, collection: export, options: options,
@@ -864,18 +865,43 @@ enum CollectionEditing {
 
     // MARK: - The inspector (`CollectionEntryInspector`)
 
-    /// `setHighlightIncluded(_:_:)`: one highlight's inclusion, among `all`, the document's: every one
+    /// `setHighlightIncluded(_:_:)`: one highlight's inclusion, among `allIds`, the document's: every one
     /// selected is the empty set, all; none selected is the empty set with highlights turned off, since
     /// the empty set cannot mean none.
-    static func setHighlightIncluded(_ id: UUID, _ include: Bool, all: [UUID], in entry: inout CollectionEntryExport) {
+    ///
+    /// At Selected passages (L46, `isAtPassagesDepth`) the switch says only which passages print, so none selected is
+    /// `CollectionSelectedPassages.noneChosen`, and the document prints its heading only; and every one selected stays
+    /// explicit where the entry keeps a collection file's passages, since the empty set prints those.
+    static func setHighlightIncluded(_ id: UUID, _ include: Bool, all allIds: [UUID], atPassagesDepth isAtPassagesDepth: Bool,
+                                     in entry: inout CollectionEntryExport) {
+        let importedPassages = importedPassages(of: entry)
+        let importedPassagesPrint = importedPassagesPrint(entry, atPassagesDepth: isAtPassagesDepth)
         let held = entry.selectedHighlightIds ?? []
-        var selected = held.isEmpty ? all : held
+        let current = held.isEmpty
+            ? (importedPassagesPrint ? [] : allIds)
+            : held
+        var selected = current.filter { $0 != CollectionSelectedPassages.noneChosen }
+        if isAtPassagesDepth {
+            if include {
+                if !selected.contains(id) { selected.append(id) }
+            } else {
+                selected.removeAll { $0 == id }
+            }
+            if selected.isEmpty {
+                entry.selectedHighlightIds = [CollectionSelectedPassages.noneChosen]
+            } else if Set(selected).isSuperset(of: allIds), importedPassages.isEmpty {
+                entry.selectedHighlightIds = []
+            } else {
+                entry.selectedHighlightIds = selected
+            }
+            return
+        }
         if include {
             if !selected.contains(id) { selected.append(id) }
         } else {
             selected.removeAll { $0 == id }
         }
-        if Set(selected).isSuperset(of: all) {
+        if Set(selected).isSuperset(of: allIds) {
             entry.selectedHighlightIds = []
         } else if selected.isEmpty {
             entry.selectedHighlightIds = []
@@ -885,10 +911,109 @@ enum CollectionEditing {
         }
     }
 
-    /// `highlightIncluded(_:)`: an empty selection is all.
-    static func highlightIncluded(_ id: UUID, in entry: CollectionEntryExport) -> Bool {
+    /// `highlightIncluded(_:)`: an empty selection is all, but at Selected passages, where an entry that keeps a
+    /// collection file's passages prints those while it chooses none, so that no highlight of its reads selected then;
+    /// and `CollectionSelectedPassages.noneChosen` is no highlight's.
+    static func highlightIncluded(_ id: UUID, atPassagesDepth isAtPassagesDepth: Bool, in entry: CollectionEntryExport) -> Bool {
         let held = entry.selectedHighlightIds ?? []
-        return held.isEmpty || held.contains(id)
+        if held.isEmpty { return !importedPassagesPrint(entry, atPassagesDepth: isAtPassagesDepth) }
+        return held.contains(id)
+    }
+
+    // MARK: - Selected passages (`CollectionSelectedPassages+App.swift`, L46)
+
+    /// The inspector's `effectiveBodyDepth` and `CollectionSelectedPassages.depth(of:)` for every entry of `collection` at
+    /// once: the depth each prints at, its own, else its section's, else the collection's, as the export's cascade and a
+    /// collection file's resolve it (`sectionBodyDepthOverrides`, `CollectionBodyDepth.resolve`); a value the kit does not
+    /// know reads as the full text.
+    static func bodyDepths(of collection: CollectionExport) -> [CollectionBodyDepth] {
+        let outline = collection.entries
+        let sections = CollectionOutline.sectionBodyDepthOverrides(outline.map(ref))
+        let collectionDefault = collection.defaultBodyDepth ?? CollectionBodyDepth.full.rawValue
+        return outline.indices.map { index in
+            CollectionBodyDepth.resolve(entryOverride: outline[index].bodyDepthOverride, sectionOverride: sections[index],
+                                        collectionDefault: collectionDefault)
+        }
+    }
+
+    /// The inspector's `isAtPassagesDepth`: whether the entry at `index` is a document that prints the passages chosen
+    /// from it, its depth, its own or followed, being Selected passages. A smart collection's documents print nothing,
+    /// its search's results taking their place, and the app lists them apart, with no inspector, so none of them is, as
+    /// none has a chip (`CollectionEntryRoutes.passageEntries`).
+    static func isAtPassagesDepth(_ index: Int, in collection: CollectionExport) -> Bool {
+        guard collection.savedSearchId == nil else { return false }
+        return collection.entries[index].entryKind == .document && bodyDepths(of: collection)[index] == .selectedPassages
+    }
+
+    /// The inspector's `importedPassages`: the passages a collection file brought for the entry's document, which its
+    /// entry keeps on its text (`CollectionSelectedPassages.entryText(keeping:)`, the owner's answer 8 for L46).
+    static func importedPassages(of entry: CollectionEntryExport) -> [CollectionSelectedPassages.Passage] {
+        CollectionSelectedPassages.importedPassages(inEntryText: entry.text) ?? []
+    }
+
+    /// The inspector's `importedPassagesPrint`: whether the file's passages print, the depth being the passages' and no
+    /// highlight of the document being chosen.
+    static func importedPassagesPrint(_ entry: CollectionEntryExport, atPassagesDepth isAtPassagesDepth: Bool) -> Bool {
+        isAtPassagesDepth && !importedPassages(of: entry).isEmpty && (entry.selectedHighlightIds ?? []).isEmpty
+    }
+
+    /// `EntryPassagesChip`'s `shown` before its document is read: what the entry offers, read from the store, as if each
+    /// of its passages printed (`CollectionSelectedPassages.offered(by:in:)`).
+    static func offeredResolution(of entry: CollectionEntryExport,
+                                  highlights: [DocumentHighlightExport]) -> CollectionSelectedPassages.Resolution {
+        let offered = CollectionSelectedPassages.candidates(highlights: highlights,
+                                                            selectedHighlightIds: entry.selectedHighlightIds ?? [],
+                                                            imported: CollectionSelectedPassages.importedPassages(inEntryText: entry.text))
+        return CollectionSelectedPassages.Resolution(origin: offered.origin, offered: offered.passages.count,
+                                                     printed: offered.passages.count, notFound: 0, placed: false)
+    }
+
+    /// `CollectionSelectedPassages.chipText(_:)`: the chip a row shows at Selected passages, *No passages*, *No passage
+    /// found*, *1 passage left out*, or the count that prints, *3 passages*.
+    static func passagesChipText(_ resolution: CollectionSelectedPassages.Resolution) -> String {
+        if resolution.offered == 0 {
+            return appWords("collection.entry.chip.passages.none", "No passages")
+        }
+        if resolution.placed, resolution.printed == 0 {
+            return appWords("collection.entry.chip.passages.noneFound", "No passage found")
+        }
+        if resolution.notFound > 0 {
+            return CountCopy.phrase(resolution.notFound,
+                                    one: appWords("collection.entry.chip.passages.leftOut.one", "%@ passage left out"),
+                                    many: appWords("collection.entry.chip.passages.leftOut.many", "%@ passages left out"),
+                                    locale: SearchItem.locale)
+        }
+        return CountCopy.phrase(resolution.offered,
+                                one: appWords("collection.entry.chip.passages.one", "%@ passage"),
+                                many: appWords("collection.entry.chip.passages.many", "%@ passages"),
+                                locale: SearchItem.locale)
+    }
+
+    /// `CollectionSelectedPassages.sentence(_:)`: what the row's chip says in full, which a screen reader reads, and the
+    /// document's settings print under its passages, what the export prints of the document and why.
+    static func passagesSentence(_ resolution: CollectionSelectedPassages.Resolution) -> String {
+        if resolution.offered == 0 {
+            return appWords("collection.passages.sentence.none",
+                            "No passage of this document is chosen, so it prints its heading only.")
+        }
+        if resolution.placed, resolution.printed == 0 {
+            return appWords("collection.passages.sentence.noneFound",
+                            "None of this document’s passages is found in its text as it now reads, so it prints its heading only.")
+        }
+        if resolution.notFound > 0 {
+            return CountCopy.phrase(resolution.notFound,
+                                    one: appWords("collection.passages.sentence.leftOut.one",
+                                                  "%@ passage is left out: its words are not found in the document’s text as it now reads."),
+                                    many: appWords("collection.passages.sentence.leftOut.many",
+                                                   "%@ passages are left out: their words are not found in the document’s text as it now reads."),
+                                    locale: SearchItem.locale)
+        }
+        return CountCopy.phrase(resolution.offered,
+                                one: appWords("collection.passages.sentence.one",
+                                              "%@ passage prints, under the document’s heading and dateline."),
+                                many: appWords("collection.passages.sentence.many",
+                                               "%@ passages print, under the document’s heading and dateline."),
+                                locale: SearchItem.locale)
     }
 
     /// `setNoteIncluded(_:_:)`: as for a highlight, seeded from the effective set, the legacy single-note

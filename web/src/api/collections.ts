@@ -54,10 +54,10 @@ export const generatedBlockTypes = [
 export type GeneratedBlockType = (typeof generatedBlockTypes)[number];
 
 /**
- * The body depths the server takes, in the kit's order (`CollectionBodyDepth.allCases`): all but Selected passages,
- * which the server does not offer until S33d (FRUS-Explorer#2069).
+ * The body depths the server takes, in the kit's order (`CollectionBodyDepth.allCases`), Selected passages the fourth
+ * since S33d (FRUS-Explorer#2069).
  */
-export const bodyDepths = ['full', 'summaryOnly', 'index'] as const;
+export const bodyDepths = ['full', 'summaryOnly', 'index', 'selectedPassages'] as const;
 export type BodyDepth = (typeof bodyDepths)[number];
 
 /**
@@ -135,6 +135,23 @@ export interface CollectionEntry {
   noteCount?: number;
   /** What it holds of the reader's that its delete would take, which its row asks about first; absent for a row that goes at once. */
   holds?: EntryHolding;
+  /**
+   * For a document of a static collection at Selected passages, its own depth or the one it follows (L46): its row's chip
+   * before its document is read, what the entry offers as if each of its passages printed; `collectionPassagesQuery` reads
+   * what prints.
+   */
+  passages?: PassagesChip;
+}
+
+/** A document row's chip at Selected passages (L46, `EntryPassagesChip`): its words, and what it says in full, which it is read as. */
+export interface PassagesChip {
+  chip: string;
+  sentence: string;
+}
+
+/** What each document of a static collection at Selected passages prints (L46), read as its export resolves it. */
+export interface CollectionPassages {
+  entries: { entryId: string; passages: PassagesChip }[];
 }
 
 /** What a row holds that its delete would take, the app's `CollectionEntryDeletion.Holding` (FRUS-Explorer#1941). */
@@ -259,8 +276,11 @@ export interface EntryInspector {
   derivedTitle?: string;
   /** Each note, with the opening words of its preview, which name its checkbox. */
   notes: { id: string; preview: string; opening: string; included: boolean }[];
-  /** Each highlight, with its passage's opening words, which name its checkbox; a passage's colour names one with none. */
-  highlights: { id: string; colorTag: string; text?: string; opening?: string; included: boolean }[];
+  /**
+   * Each highlight, with its passage's opening words, which name its checkbox; a passage's colour names one with none.
+   * `leftOut` marks a passage the export leaves out at Selected passages (L113).
+   */
+  highlights: { id: string; colorTag: string; text?: string; opening?: string; included: boolean; leftOut: boolean }[];
   tags: string[];
   /** The AI summary row's: its text as stored, its prompt's name, and as the row shows it, `readerText`. */
   summary?: { text: string; promptName?: string; reading: SummaryReading };
@@ -289,6 +309,17 @@ export interface EntryInspector {
    * Write Your Own is offered and the editor says so, else `userWritten`.
    */
   headnoteEditAuthorship?: 'aiEdited' | 'userWritten';
+  /**
+   * For a document at Selected passages, its own depth or the one it follows (L46): the passages a collection file brought,
+   * each with whether the export leaves it out, marked only while they print; whether they print, which they do until a
+   * highlight is selected; and what the export prints of the document, `notFound` where a passage's words are not found.
+   */
+  passages?: {
+    fromFile: { text: string; colorTag: string; leftOut: boolean }[];
+    fromFilePrints: boolean;
+    sentence: string;
+    notFound: boolean;
+  };
 }
 
 /** The headnote card's chip (L69): who wrote the headnote, and the line its export prints under it, which it is read as. */
@@ -446,6 +477,20 @@ export function entryInspectorQuery(collectionId: string, entryId: string) {
   });
 }
 
+/**
+ * What each document of a collection at Selected passages prints (L46), which its rows' chips show once it is read, as the
+ * app's chip reads its document when it appears; `signature` is what the read depends on, as the detail says it
+ * (`passagesSignature`), so that a changed row is read again.
+ */
+export function collectionPassagesQuery(collectionId: string, signature: string) {
+  return queryOptions({
+    queryKey: ['collectionPassages', keyOf(collectionId), signature],
+    queryFn: ({ signal }) => getJSON<CollectionPassages>(`${base}/${segment(collectionId)}/passages`, undefined, signal),
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
 /** The collections that hold a document, for the Research rail. */
 export function documentCollectionsQuery(volumeId: string, documentId: string) {
   return queryOptions({
@@ -572,6 +617,9 @@ function collectionChanged(client: QueryClient, detail?: CollectionDetail) {
   void client.invalidateQueries({ queryKey: ['collections'] });
   void client.invalidateQueries({ queryKey: ['documentCollections'] });
   void client.invalidateQueries({ queryKey: ['collectionInspector'] });
+  // The rows' read at Selected passages: the one a changed row needs is read under its new signature, and those held
+  // are read again where they are next shown.
+  void client.invalidateQueries({ queryKey: ['collectionPassages'], refetchType: 'none' });
   void client.invalidateQueries({ queryKey: ['collectionResults'] });
   void client.invalidateQueries({ queryKey: ['projectHome'] });
   void client.invalidateQueries({ queryKey: ['projects'], refetchType: 'none' });

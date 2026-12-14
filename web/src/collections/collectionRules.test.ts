@@ -14,6 +14,7 @@ import {
   isBlank,
   listNameMatches,
   moveDown,
+  passagesSignature,
   moveRequest,
   moveUp,
   outlineSteps,
@@ -140,6 +141,36 @@ describe('a document row’s chips', () => {
     expect(entryChips(entry('d', 'document', 0, { noteCount: 7, selectedNoteIds: ['a', 'b'] }), collection)).toEqual([{ kind: 'notes', count: 2 }]);
     expect(entryChips(entry('d', 'document', 0, { noteCount: 7, researchNoteId: 'a' }), collection)).toEqual([{ kind: 'notes', count: 1 }]);
     expect(entryChips(entry('d', 'document', 0, { noteCount: 7, includeNotesOverride: false }), collection)).toEqual([{ kind: 'notesOff' }]);
+  });
+
+  it('shows what a document at Selected passages prints (L46), once read, else what its entry offers', () => {
+    const offered = { chip: '2 passages', sentence: '2 passages print, under the document’s heading and dateline.' };
+    const read = { chip: 'No passage found', sentence: 'None of this document’s passages is found in its text as it now reads, so it prints its heading only.' };
+    const own = entry('d', 'document', 0, { bodyDepthOverride: 'selectedPassages', passages: offered });
+    expect(entryChips(own, collection)).toEqual([
+      { kind: 'bodyDepth', depth: 'selectedPassages' },
+      { kind: 'passages', ...offered },
+    ]);
+    expect(entryChips(own, collection, read)).toEqual([
+      { kind: 'bodyDepth', depth: 'selectedPassages' },
+      { kind: 'passages', ...read },
+    ]);
+    // The depth it follows: the passages' chip alone, and none on a row the server says is at another depth.
+    expect(entryChips(entry('d', 'document', 0, { passages: offered }), collection)).toEqual([{ kind: 'passages', ...offered }]);
+    expect(entryChips(entry('d', 'document', 0), collection, undefined)).toEqual([]);
+  });
+
+  it('reads the rows again when a row’s choice, depth or offer changes, and reads nothing where none is at Selected passages', () => {
+    const offered = { chip: '2 passages', sentence: '2 passages print, under the document’s heading and dateline.' };
+    const held = { entries: [entry('d', 'document', 0, { passages: offered, selectedHighlightIds: ['a', 'b'] }), entry('e', 'document', 0)] };
+    expect(passagesSignature({ entries: [entry('d', 'document', 0)] })).toBe('');
+    expect(passagesSignature(held)).not.toBe('');
+    expect(passagesSignature({ entries: [...held.entries] })).toBe(passagesSignature(held));
+    expect(passagesSignature({ entries: [{ ...held.entries[0]!, selectedHighlightIds: ['a'] }] })).not.toBe(passagesSignature(held));
+    expect(passagesSignature({ entries: [{ ...held.entries[0]!, bodyDepthOverride: 'selectedPassages' }] })).not.toBe(passagesSignature(held));
+    expect(
+      passagesSignature({ entries: [{ ...held.entries[0]!, passages: { chip: 'No passages', sentence: 'No passage of this document is chosen, so it prints its heading only.' } }] }),
+    ).not.toBe(passagesSignature(held));
   });
 
   it('shows Headnote wherever it resolves on, its own, else its section’s default (L43), else the collection’s', () => {

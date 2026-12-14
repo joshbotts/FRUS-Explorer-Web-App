@@ -321,8 +321,7 @@ enum CollectionExportRoutes {
     static func resolve(_ collection: CollectionExport, entries: [CollectionEntryExport], smartRefs: [SmartCollectionDocumentRef]? = nil,
                         research: CollectionResearch, served: ServedIndex?, resources: ServerResources, parses: CollectionDocumentParses,
                         purpose: CollectionContentAssembly.Purpose, printsFigureImages: Bool = false) async throws -> [CollectionExportItem] {
-        let collection = held(collection)
-        let entries = held(entries).map(entry)
+        let entries = entries.map(entry)
         do {
             return try await assembly(collection, reading: smartRefs.map { $0.map(CollectionContentAssembly.Entry.init) } ?? entries,
                                       smartRefs: smartRefs, research: research, served: served, resources: resources, parses: parses)
@@ -339,7 +338,6 @@ enum CollectionExportRoutes {
     static func resolve(_ collection: CollectionExport, smartRefs: [SmartCollectionDocumentRef], fullRefs: [SmartCollectionDocumentRef],
                         research: CollectionResearch, served: ServedIndex?, resources: ServerResources, parses: CollectionDocumentParses,
                         purpose: CollectionContentAssembly.Purpose) async throws -> [CollectionExportItem] {
-        let collection = held(collection)
         do {
             return try await assembly(collection, reading: smartRefs.map(CollectionContentAssembly.Entry.init), smartRefs: fullRefs,
                                       research: research, served: served, resources: resources, parses: parses)
@@ -354,7 +352,6 @@ enum CollectionExportRoutes {
     static func resolveDocuments(_ collection: CollectionExport, smartRefs: [SmartCollectionDocumentRef]? = nil, research: CollectionResearch,
                                  served: ServedIndex?, resources: ServerResources,
                                  parses: CollectionDocumentParses) async throws -> [CollectionExportDocument] {
-        let collection = held(collection)
         let entries = collection.entries.map(entry)
         do {
             return try await assembly(collection, reading: smartRefs.map { $0.map(CollectionContentAssembly.Entry.init) } ?? entries,
@@ -363,32 +360,6 @@ enum CollectionExportRoutes {
         } catch {
             throw refusal(error)
         }
-    }
-
-    /// The collection as this server prints it until the row that prints what the pin added last (PLAN's S32a):
-    /// Selected passages read as Full, until S33d, as a build before L46 reads a depth it does not know
-    /// (`CollectionBodyDepth.resolve`), since a file's passages are not kept here. Every apparatus block prints, the
-    /// kit's nine since S33b, and one of a type this build does not know prints nothing, as the kit's resolve skips it.
-    /// What the collection stores is left as it is.
-    static func held(_ collection: CollectionExport) -> CollectionExport {
-        var held = collection
-        held.defaultBodyDepth = heldDepth(collection.defaultBodyDepth)
-        held.entries = Self.held(collection.entries)
-        return held
-    }
-
-    /// The entries as the collection's hold reads them: Selected passages read as Full, a section heading's included.
-    static func held(_ entries: [CollectionEntryExport]) -> [CollectionEntryExport] {
-        entries.map { entry in
-            var held = entry
-            held.bodyDepthOverride = heldDepth(entry.bodyDepthOverride)
-            return held
-        }
-    }
-
-    /// A stored depth as the hold reads it: Selected passages as Full, any other as it is.
-    private static func heldDepth(_ depth: String?) -> String? {
-        depth == CollectionBodyDepth.selectedPassages.rawValue ? CollectionBodyDepth.full.rawValue : depth
     }
 
     /// A smart collection's results (`CollectionSmartSearch`), its refusals as the sheet shows them.

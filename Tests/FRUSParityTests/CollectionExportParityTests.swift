@@ -162,6 +162,39 @@ import Testing
                                                     ["documents": [["volumeId": "frus1961-63v05", "documentId": "d1"], ["volumeId": Self.kennedy, "documentId": "d5"]]])
             #expect(awayDetail.collection.volumesNotHeld == ["frus1961-63v05"])
 
+            // A collection of passages (L46, L70, L113), Highlights in body on: the first letter's chosen highlight of its two,
+            // cut with the sign where its text is left out; the second letter, with no highlight, its heading and dateline
+            // alone; the third's two highlights, none chosen, so both; a section at the full text; and the Note on the Text,
+            // which says what the collection gives. And its file as received with a passage of words the third letter does
+            // not hold, which is left out, and which the Note counts.
+            let passages = try await session.json(CollectionDetail.self, .post, base, ["name": "Letters, in passages"])
+            let passagesPath = "\(base)/\(passages.id)"
+            _ = try await session.send(.patch, passagesPath, try Self.json(["defaultBodyDepth": "selectedPassages", "applyHighlights": true]))
+            let chosen = try await session.json(CollectionEdit.self, .post, "\(passagesPath)/documents", Self.documents(Self.kennedy, ["d1", "d2", "d3"]))
+            let blue = try await session.json(Highlight.self, .post, "/api/v1/me/volumes/\(Self.kennedy)/documents/d1/highlights", [
+                "startOffset": 300, "endOffset": 380, "colorTag": "blue", "renderingVersion": v1,
+            ])
+            _ = try await session.send(.patch, "\(passagesPath)/entries/\(chosen.entryIds[0])",
+                                       try Self.json(["highlight": ["id": blue.id, "included": false]]))
+            let v3 = try await session.version(Self.kennedy, "d3")
+            for (start, end, colour) in [(200, 270, "pink"), (400, 470, "yellow")] {
+                _ = try await session.send(.post, "/api/v1/me/volumes/\(Self.kennedy)/documents/d3/highlights", try Self.json([
+                    "startOffset": start, "endOffset": end, "colorTag": colour, "renderingVersion": v3,
+                ]))
+            }
+            let inFull = try await session.json(CollectionEdit.self, .post, "\(passagesPath)/blocks", ["kind": "heading"])
+            _ = try await session.send(.patch, "\(passagesPath)/entries/\(inFull.entryIds[0])", try Self.json(["text": "In full", "bodyDepthOverride": "full"]))
+            _ = try await session.send(.post, "\(passagesPath)/documents", try Self.json(Self.documents(Self.kennedy, ["d4"])))
+            _ = try await session.send(.post, "\(passagesPath)/blocks", try Self.json(["generatedBlockType": "noteOnTheText"]))
+            var sent = try NativeCollectionSerializer.decode(Data(buffer: try await session.send(.post, "\(passagesPath)/export",
+                                                                                                    try Self.json(["format": "fruscollection"])).body))
+            let third = try #require(sent.entries.firstIndex { $0.kind == "document" && $0.documentId == "d3" })
+            #expect(sent.entries[third].passages?.map(\.colorTag) == ["pink", "yellow"])
+            sent.entries[third].passages?.append(.init(text: "Words the third letter has never held, in any of its versions."))
+            sent.name = "Letters, in passages, as received"
+            let received = try ServedFixture.decode(CollectionDetail.self, try await session.send(
+                .post, "\(base)/import", String(decoding: try NativeCollectionSerializer.encode(sent), as: UTF8.self)))
+
             // The quotation frozen from d2's page is found in the index's d2.
             let check = try ServedFixture.decode(ExcerptCheck.self, try await session.get("\(path)/excerpt-check"))
             #expect(check.summary == nil && check.verified == 1 && !check.hasFailures, "\(frozen): \(check)")
@@ -169,7 +202,7 @@ import Testing
             let active = try ServedFixture.decode(ProjectList.self, try await session.get("/api/v1/me/projects")).activeProjectId
             #expect(active == project.id)
             let kit = try await KitReference(files: files, session: session, activeProject: active)
-            for collection in [rich.id, plain.id, many.id, away.id] {
+            for collection in [rich.id, plain.id, many.id, away.id, passages.id, received.id] {
                 // The native file is CollectionFileParityTests'; the PDF is Chromium's print of the HTML page
                 // held here, which this server, with no PDF service, does not export (PDFExportTests).
                 for format in CollectionExportFormat.allCases where format != .fruscollection && format != .pdf {
@@ -189,6 +222,19 @@ import Testing
                                          "generated-abbreviations", "generated-archivalFilesCited", "generated-noteOnTheText",
                                          "The editors tagged people in "] {
                                 #expect(page.contains(part), "the rich collection's page holds \(part)")
+                            }
+                        }
+                        if format == .html, collection == passages.id || collection == received.id {
+                            let page = String(decoding: served, as: UTF8.self)
+                            // The sign where words are left out, the passages in their colours, and the Note's sentences: the
+                            // first and third letters in passages, the second with its citation alone, and, as received, the
+                            // passage left out.
+                            let note = collection == passages.id
+                                ? "Documents 1 and 3 are given in selected passages"
+                                : "One passage chosen in document 3 is left out"
+                            for part in ["Left out of this collection.", "<mark class=", "generated-noteOnTheText",
+                                         "Document 2 has no passage to print", note] {
+                                #expect(page.contains(part), "\(collection == passages.id ? "the collection of passages" : "as received")'s page holds \(part)")
                             }
                         }
                         if format == .docx, collection == rich.id {
@@ -256,6 +302,8 @@ import Testing
              "summaryOnly: 'Exports an AI summary of each document'"),
             (model, "Collection", "collection.export.summary.lead.index", "Exports a citation-only index", "collectionExport",
              "index: 'Exports a citation-only index'"),
+            (model, "Collection", "collection.export.summary.lead.passages", "Exports the passages chosen from each document", "collectionExport",
+             "selectedPassages: 'Exports the passages chosen from each document'"),
             (model, "Collection", "collection.export.summary.headnotes", "headnotes", "collectionExport", "headnotes: 'headnotes'"),
             (model, "Collection", "collection.export.summary.notes", "your notes", "collectionExport", "notes: 'your notes'"),
             (model, "Collection", "collection.export.summary.footnotes", "footnotes", "collectionExport", "footnotes: 'footnotes'"),
