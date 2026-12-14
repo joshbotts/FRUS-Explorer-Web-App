@@ -323,27 +323,50 @@ import Testing
             // Generate is offered only where the summarizer is
             "if aiSummarizationAvailable {",
         ], file: "CollectionEntryInspector.swift")
-        // The headnote card's changes, which the web's inspector follows in S33c, keeping 1.0's until then: the section's
-        // own defaults, followed (L44); the save by Write Your Own's rule, and its write static (L83); the draft stamped
-        // with its writer's name (L43); and the chip naming whose headnote it is (L69).
-        NoteViewParityTests.expect(inspector, retired: [
-            .init(row: "S33c", change: "FRUS-Explorer#2058",
-                  line: "let promptId = entry.summaryPromptIdOverride ?? resolvedEntryDefaults?.summaryPromptId return promptId.flatMap { pid in stored.first { $0.promptId == pid } } ?? stored.first"),
-            .init(row: "S33c", change: "FRUS-Explorer#2058", line: "if entry.includeHeadnote ?? rd?.headnote ?? false { headnoteCard }"),
-            .init(row: "S33c", change: "FRUS-Explorer#2144", line: "let trimmed = headnoteDraft.trimmingCharacters(in: .whitespacesAndNewlines)"),
-            .init(row: "S33c", change: "FRUS-Explorer#2144",
-                  line: "guard !trimmed.isEmpty, Self.headnoteSeedText(seed).trimmingCharacters(in: .whitespacesAndNewlines) != trimmed else { return }"),
-            .init(row: "S33c", change: "FRUS-Explorer#2144", line: "headnoteDraft = Self.headnoteSeedText(summary)"),
-            .init(row: "S33c", change: "FRUS-Explorer#2144",
-                  line: "let seedAuthorship = seed.map { $0.authorship ?? .aiGenerated } let seedIsAIDerived = seedAuthorship == .aiGenerated || seedAuthorship == .aiEdited"),
-            .init(row: "S33c", change: "FRUS-Explorer#2144", line: "(seedIsAIDerived && !(seed?.responseText.isEmpty ?? true)) ? .aiEdited : .userWritten"),
-            .init(row: "S33c", change: "FRUS-Explorer#2144",
-                  line: "private func swapHeadnoteDraft(text: String, authorship: SummaryAuthorship, format: ResponseFormat = .general) {"),
-            .init(row: "S33c", change: "FRUS-Explorer#2144", line: "swapHeadnoteDraft(text: trimmed, authorship: authorship)"),
-            .init(row: "S33c", change: "FRUS-Explorer#2144", line: "existing.isHeadnoteDraft { modelContext.delete(existing) }"),
-            .init(row: "S33c", change: "FRUS-Explorer#2053",
-                  line: "let draft = GeneratedSummary(documentId: entry.documentId, volumeId: entry.volumeId, promptId: Self.headnoteDraftPromptId, responseText: text, responseFormat: format, authorship: authorship, isHeadnoteDraft: true)"),
-            .init(row: "S33c", change: "FRUS-Explorer#2099", line: "headnoteProvenanceChip(summary.map { $0.authorship ?? .aiGenerated })"),
+        // The headnote card's changes in 1.1, which the web's inspector follows since S33c: the section's own defaults,
+        // followed (L44); the save by Write Your Own's rule, and its write static (L83); the draft stamped with its writer's
+        // name (L43); and the chip naming whose headnote it is (L69). 1.0's lines are gone.
+        NoteViewParityTests.expect(inspector, gone: [
+            "let promptId = entry.summaryPromptIdOverride ?? resolvedEntryDefaults?.summaryPromptId",
+            "if entry.includeHeadnote ?? rd?.headnote ?? false { headnoteCard }",
+            "let trimmed = headnoteDraft.trimmingCharacters(in: .whitespacesAndNewlines)",
+            "guard !trimmed.isEmpty, Self.headnoteSeedText(seed).trimmingCharacters(in: .whitespacesAndNewlines) != trimmed else { return }",
+            "headnoteDraft = Self.headnoteSeedText(summary)",
+            "let seedIsAIDerived = seedAuthorship == .aiGenerated || seedAuthorship == .aiEdited",
+            "(seedIsAIDerived && !(seed?.responseText.isEmpty ?? true)) ? .aiEdited : .userWritten",
+            "private func swapHeadnoteDraft(text: String, authorship: SummaryAuthorship, format: ResponseFormat = .general) {",
+            "swapHeadnoteDraft(text: trimmed, authorship: authorship)",
+            "existing.isHeadnoteDraft { modelContext.delete(existing) }",
+            "responseFormat: format, authorship: authorship, isHeadnoteDraft: true)",
+            "headnoteProvenanceChip(summary.map { $0.authorship ?? .aiGenerated })",
+        ], file: "CollectionEntryInspector.swift")
+        // The rules the server's mirror shares word for word: the save, by Write Your Own's rule (L83), nothing for no text
+        // or the card's own; whose a save is; who wrote the card's text; the writer's name, the author line trimmed (L43);
+        // and the chip, the kit's writer and the export's line under the headnote (L69).
+        let headnoteRules = [
+            "let text = draft.trimmingCharacters(in: .whitespacesAndNewlines) guard !text.isEmpty, text != seedText.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil } return HeadnoteSave(text: text, authorship: headnoteSaveAuthorship(seedAuthorship: seedAuthorship, startedBlank: startedBlank))",
+            "guard !startedBlank else { return .userWritten } switch seedAuthorship { case .aiGenerated?, .aiEdited?: return .aiEdited case .userWritten?, nil: return .userWritten }",
+            "guard let summary, !summary.responseText.isEmpty else { return nil }",
+            "guard let name = authorLine?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil } return name",
+            "let exported = CollectionHeadnoteWriter(authorship: authorship, storedName: storedName, authorLine: authorLine) switch exported { case .appleIntelligence: writer = .appleIntelligence case .person(let name?): writer = .person(name) case .personFromDraft(let name?): writer = .personFromDraft(name) case .personFromDraft(nil): writer = .unnamedFromDraft case .person(nil):",
+            "writer = storedName == nil ? .yours : .unnamed } exportLine = CollectionAIAttribution.headnoteLabel(writer: exported, label: headnoteWord)",
+        ]
+        NoteViewParityTests.expect(inspector, holds: headnoteRules + [
+            // the summary the card shows: under the entry's own prompt, else the one it follows (L44)
+            "let promptId = entry.summaryPromptIdOverride ?? (CollectionOwnSettings.followed(.summaryPrompt, by: entry).value as? UUID) return SummaryRecency.headnoteFallback(stored, preferredPromptId: promptId, promptId: { $0.promptId }, recency: { $0.recency })",
+            // Edit opens on the card's text and Write Your Own blank, offered where Edit's save keeps Apple Intelligence's
+            // part, which the editor then says
+            #"headnoteDraft = blank ? "" : Self.headnoteSeedText(summary) headnoteStartedBlank = blank"#,
+            "if Self.headnoteSaveAuthorship(seedAuthorship: Self.headnoteSeedAuthorship(summary), startedBlank: false) == .aiEdited { Button { openHeadnoteEditor(on: summary, blank: true) } label: {",
+            "if Self.headnoteSaveAuthorship(seedAuthorship: Self.headnoteSeedAuthorship(summary), startedBlank: headnoteStartedBlank) == .aiEdited {",
+            // the save, and the write that stamps the writer's name on all but Apple Intelligence's own draft
+            "guard let save = Self.headnoteSave(draft: headnoteDraft, seedText: Self.headnoteSeedText(seed), seedAuthorship: Self.headnoteSeedAuthorship(seed), startedBlank: headnoteStartedBlank) else { return } Self.swapHeadnoteDraft(text: save.text, authorship: save.authorship, for: entry, in: modelContext)",
+            "return summary.authorship ?? .aiGenerated",
+            "promptId: Self.headnoteDraftPromptId, responseText: text, responseFormat: format, authorship: authorship, isHeadnoteDraft: true, writerName: authorship == .aiGenerated ? nil : Self.headnoteWriterName(authorLine: entry.collection?.authorLine))",
+            // the chip, read as the export's line
+            "HeadnoteWriterChip(authorship: summary.authorship ?? .aiGenerated, storedName: summary.writerName, authorLine: entry.collection?.authorLine, headnoteWord: CollectionWording(json: entry.collection?.labelsJSON).text(for: .headnote))",
+            "var accessibilityLabel: String { exportLine ?? text }",
+            ".foregroundStyle(chip.isAIAssisted ? FRUSTheme.headnotePurple : Color.secondary) .accessibilityLabel(chip.accessibilityLabel)",
         ], file: "CollectionEntryInspector.swift")
         NoteViewParityTests.expect(try CollectionParityTests.app("Collections/CollectionEditorView.swift"), holds: [
             // New Note…: a partial selection takes the new note
@@ -420,13 +443,18 @@ import Testing
             "if let chosen, !chosen.responseText.isEmpty { return chosen }",
             "let candidates = stored.filter { !$0.isHeadnoteDraft && !$0.responseText.isEmpty } return promptId.flatMap { pid in candidates.first { UUID(uuidString: $0.promptId) == pid } } ?? candidates.first",
             #"seed.map { SummaryDisplay.plainText($0) } ?? """#,
-            "guard !trimmed.isEmpty, headnoteSeedText(seed).trimmingCharacters(in: .whitespacesAndNewlines) != trimmed else { return nil }",
             "responseText: text, responseFormat: .general, wasChunked: false, projectId: nil, createdAt: time,",
-            "let seedIsAIDerived = seedAuthorship == .aiGenerated || seedAuthorship == .aiEdited",
-            "(seedIsAIDerived && !(seed?.responseText.isEmpty ?? true)) ? .aiEdited : .userWritten",
+        ] + headnoteRules + [
+            "return summary.authorship.flatMap(SummaryAuthorship.init(rawValue:)) ?? .aiGenerated",
+            "lastModified: time, authorship: authorship, isHeadnoteDraft: true, writerName: authorship == .aiGenerated ? nil : headnoteWriterName(authorLine: authorLine))",
         ], file: "CollectionEditing.swift")
-        #expect(try CollectionParityTests.server("Sources/FRUSLightAPI/CollectionEntries.swift")
-            .contains("collection.entries[index].summaryPromptIdOverride ?? CollectionEditing.resolvedDefaults(of: index, in: collection)?.summaryPromptId"))
+        NoteViewParityTests.expect(try CollectionParityTests.server("Sources/FRUSLightAPI/CollectionEntries.swift"), holds: [
+            "collection.entries[index].summaryPromptIdOverride ?? CollectionEditing.followed(.summaryPrompt, of: index, in: collection).value as? UUID",
+            "guard let save = CollectionEditing.headnoteSave(draft: body.text, seedText: CollectionEditing.headnoteSeedText(seed), seedAuthorship: CollectionEditing.headnoteSeedAuthorship(seed), startedBlank: body.startedBlank ?? false) else {",
+            "writer: writer(CollectionEditing.HeadnoteWriterChip(authorship: authorship, storedName: $0.writerName, authorLine: collection.authorLine, headnoteWord: headnoteWord)))",
+            "let headnoteWord = CollectionWording(json: collection.labelsJSON).text(for: .headnote)",
+            "headnoteEditAuthorship: CollectionEditing.headnoteSaveAuthorship(seedAuthorship: CollectionEditing.headnoteSeedAuthorship(headnote), startedBlank: false).rawValue)",
+        ], file: "CollectionEntries.swift")
         #expect(try CollectionParityTests.server("Sources/FRUSLightAPI/Collections.swift")
             .contains("if let link, collection.savedSearchId != link { collection.savedSearchId = link committed = true }"))
     }
@@ -489,12 +517,21 @@ import Testing
             (editor, "CollectionEditorView", "collection.editor.smart.picker.cancel", "Cancel", "collectionSettings", "smartPickerCancel: 'Cancel'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.headnote.keyTakeaway", #"Key takeaway \u{00B7} headnote"#,
              "collectionInspector", "headnoteKeyTakeaway: 'Key takeaway · headnote'"),
+            // The chip of whose headnote it is (L69): a person's chip is their name, the app's `chip.person`, held below.
             (inspector, "CollectionEntryInspector", "collection.inspector.headnote.chip.ai", "AI draft", "collectionInspector",
-             "headnoteChips: { aiGenerated: 'AI draft', aiEdited: 'AI · edited', userWritten: 'Yours' }"),
+             "headnoteChip: { ai: 'AI draft',"),
+            (inspector, "CollectionEntryInspector", "collection.inspector.headnote.chip.aiEditedBy", #"AI \u{00B7} edited by \(name)"#,
+             "collectionInspector", "aiEditedBy: (name: string) => `AI · edited by ${name}`,"),
             (inspector, "CollectionEntryInspector", "collection.inspector.headnote.chip.aiEdited", #"AI \u{00B7} edited"#, "collectionInspector",
-             "headnoteChips: { aiGenerated: 'AI draft', aiEdited: 'AI · edited', userWritten: 'Yours' }"),
-            (inspector, "CollectionEntryInspector", "collection.inspector.headnote.chip.user", "Yours", "collectionInspector",
-             "headnoteChips: { aiGenerated: 'AI draft', aiEdited: 'AI · edited', userWritten: 'Yours' }"),
+             "aiEdited: 'AI · edited',"),
+            (inspector, "CollectionEntryInspector", "collection.inspector.headnote.chip.user", "Yours", "collectionInspector", "user: 'Yours',"),
+            (inspector, "CollectionEntryInspector", "collection.inspector.headnote.chip.unnamed", "Writer not named", "collectionInspector",
+             "unnamed: 'Writer not named',"),
+            (inspector, "CollectionEntryInspector", "collection.inspector.headnote.writeYourOwn", "Write Your Own", "collectionInspector",
+             "headnoteWriteYourOwn: 'Write Your Own'"),
+            (inspector, "CollectionEntryInspector", "collection.inspector.headnote.editsDraft",
+             "Saved as an edit of Apple Intelligence’s draft. To write your own instead, cancel and choose Write Your Own.", "collectionInspector",
+             "headnoteEditsDraft: 'Saved as an edit of Apple Intelligence’s draft. To write your own instead, cancel and choose Write Your Own.'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.headnote.empty",
              "No headnote yet. Edit to write a key takeaway, or generate a document summary to seed one.", "collectionInspector",
              "headnoteEmpty: 'No headnote yet. Edit to write a key takeaway, or generate a document summary to seed one.'"),
@@ -524,6 +561,8 @@ import Testing
             #expect(NoteViewParityTests.writes(word.source, word.key, word.value), "\(word.file) writes \(word.key) as \(word.value)")
             #expect(blocks[word.block]?.contains(word.web) == true, "copy.ts's \(word.block) block holds \(word.web)")
         }
+        // A person's chip is their name alone, which the browser app draws as the server sends it.
+        #expect(NoteViewParityTests.writes(inspector, "collection.inspector.headnote.chip.person", #"\(name)"#))
         // The browser app's mirrors: the grid's order, the notes' switch off until turned on, the preview's count of
         // a smart collection's results, the Export a smart collection offers with no entry, and New Note…'s rule.
         NoteViewParityTests.expect(try CollectionParityTests.web("api/collections.ts"), holds: [
@@ -566,10 +605,21 @@ import Testing
         ], file: "CollectionEntries.swift")
         NoteViewParityTests.expect(try CollectionParityTests.web("collections/EntryInspector.tsx"), holds: [
             "if (entry.selectedNoteIds.length > 0) await change({ note: { id: noteId, included: true } });",
-            "{(entry.includeHeadnote ?? data.resolved?.headnote ?? false) && (",
+            "{(entry.includeHeadnote ?? data.followsHeadnote ?? false) && (",
             "projectIds: active ? [active] : [],",
             "const trimmed = text.trim();",
+            // The headnote card (L83, L69): Write Your Own where the server says Edit's save would be an edit of Apple
+            // Intelligence's text, the editor's line then, never after Write Your Own; Edit on the card's text and Write
+            // Your Own blank, whose save says so; and the chip, read as the export's line.
+            "editSavesAsAnEdit={data.headnoteEditAuthorship === 'aiEdited'}",
+            "const savesAsAnEdit = editing === 'edit' && editSavesAsAnEdit;",
+            "setDraft(blank ? '' : (headnote?.reading.text ?? ''));",
+            "await saveHeadnote(client, collectionId, entryId, draft, editing === 'blank');",
+            "{headnote.writer.exportLine ? ( <> <span aria-hidden=\"true\">{headnoteChipText(headnote.writer)}</span> <span className=\"visually-hidden\">{headnote.writer.exportLine}</span> </> ) : ( headnoteChipText(headnote.writer) )}",
         ], file: "collections/EntryInspector.tsx")
+        NoteViewParityTests.expect(try CollectionParityTests.web("api/collections.ts"), holds: [
+            "...(startedBlank ? { startedBlank } : {}),",
+        ], file: "api/collections.ts")
     }
 }
 

@@ -118,9 +118,12 @@ export type EntryChip =
   | { kind: 'headnote' }
   | { kind: 'seeAlso' };
 
-/** `collectionEntryHeadnoteIsResolvedOn(_:)`: the entry's own headnote, else the collection's default. */
+/**
+ * `collectionEntryHeadnoteIsResolvedOn(_:)`: the entry's own headnote, else its section's headnote default (L43), which
+ * the server reads through the kit's cascade (`collectionEntrySectionHeadnoteDefault(_:)`), else the collection's.
+ */
 export function headnoteResolvedOn(entry: CollectionEntry, collection: Pick<CollectionDetail, 'defaultIncludeHeadnote'>): boolean {
-  return entry.includeHeadnote ?? collection.defaultIncludeHeadnote;
+  return entry.includeHeadnote ?? entry.sectionHeadnoteDefault ?? collection.defaultIncludeHeadnote;
 }
 
 /**
@@ -147,6 +150,14 @@ export function entryChips(entry: CollectionEntry, collection: Pick<CollectionDe
 
 /** `trimmingCharacters(in: .whitespacesAndNewlines)`. */
 const whitespacesAndNewlines = /^[\t\n\v\f\r\u{0085}\u{2028}\u{2029}\p{Zs}]+|[\t\n\v\f\r\u{0085}\u{2028}\u{2029}\p{Zs}]+$/gu;
+
+/**
+ * `trimmingCharacters(in: .whitespacesAndNewlines).isEmpty`, for a field the app reads trimmed: a title, a date line. A
+ * byte order mark is not blank, as it is not to Swift, where JavaScript's `\s` takes it.
+ */
+export function isBlank(text: string | undefined): boolean {
+  return (text ?? '').replace(whitespacesAndNewlines, '') === '';
+}
 
 /**
  * What a row's delete would take of the reader's, which the row asks about first, as the app's `requestDelete(at:)`

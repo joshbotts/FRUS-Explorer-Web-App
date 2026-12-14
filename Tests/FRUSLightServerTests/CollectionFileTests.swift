@@ -502,16 +502,20 @@ import Testing
         }
     }
 
-    /// The headnote card shows the summary the headnote takes, with who wrote it, an imported draft's
-    /// too; Save writes the researcher's text as a draft of the entry's own in place of the one it named,
-    /// AI · edited over the model's, Yours over nothing or their own; nothing for no text or the
-    /// summary's own; and the preview shows it.
+    /// The headnote card shows the summary the headnote takes, with whose it is (L69): its chip's writer, named by
+    /// the name its draft was stamped with, else the collection's author line as it reads now, and the line an
+    /// export prints under it. Save writes the researcher's text as a draft of the entry's own in place of the one it
+    /// named, stamped with the author line, trimmed (L43): AI · edited over the model's, by Edit, and theirs over
+    /// nothing, over their own, or from a blank start, by Write Your Own (L83); nothing for no text or the text the
+    /// card shows; and the preview shows it.
     @Test func theHeadnoteCardWritesTheResearchersOwn() async throws {
         let fixture = try await UserDataFixture(volumes: [Self.volume])
         defer { withExtendedLifetime(fixture) {} }
         try fixture.rows.addSummary("5A000000-0000-4000-8000-000000000001", responseText: "The model's takeaway.")
         try fixture.rows.addSummary("5A000000-0000-4000-8000-000000000002", documentId: "d3", promptId: CollectionEditing.headnoteDraftPromptId.uuidString,
                                     responseText: "An imported headnote.", authorship: "userWritten", isHeadnoteDraft: true)
+        // As an import stamps a headnote whose file names nobody.
+        try fixture.rows.run("UPDATE summaries SET writer_name = '' WHERE upper(id) = '5A000000-0000-4000-8000-000000000002'")
         try await fixture.app.test(.router) { client in
             let owner = Browser(client: client)
             let berlin = try await CollectionTests.made(owner, "Berlin")
@@ -522,39 +526,69 @@ import Testing
             }
             try fixture.rows.run("UPDATE collection_entries SET headnote_summary_id = '5A000000-0000-4000-8000-000000000002' WHERE upper(id) = ?",
                                  [.text(made.entryIds[2])])
-            func card(_ entry: String) async throws -> EntryInspector.Headnote? {
-                try decode(EntryInspector.self, try await owner.get("\(path)/entries/\(entry)/inspector")).headnote
+            func inspected(_ entry: String) async throws -> EntryInspector {
+                try decode(EntryInspector.self, try await owner.get("\(path)/entries/\(entry)/inspector"))
             }
-            func save(_ entry: String, _ text: String) async throws -> CollectionDetail {
-                try await CollectionTests.detail(owner, .put, "\(path)/entries/\(entry)/headnote", try CollectionTests.json(["text": text]))
+            func card(_ entry: String) async throws -> EntryInspector.Headnote? { try await inspected(entry).headnote }
+            func save(_ entry: String, _ text: String, startedBlank: Bool? = nil) async throws -> CollectionDetail {
+                try await CollectionTests.detail(owner, .put, "\(path)/entries/\(entry)/headnote",
+                                                 try CollectionTests.json(["text": text, "startedBlank": startedBlank]))
             }
             func drafts() throws -> [String] {
-                try fixture.rows.column("SELECT response_text || ' ' || authorship FROM summaries WHERE is_headnote_draft = 1 ORDER BY response_text")
+                try fixture.rows.column("""
+                    SELECT response_text || ' ' || authorship || ' [' || coalesce(writer_name, '-') || ']'
+                    FROM summaries WHERE is_headnote_draft = 1 ORDER BY response_text
+                    """)
             }
+            let ai = EntryInspector.Writer(kind: "appleIntelligence", exportLine: "Headnote by Apple Intelligence (on-device)")
             #expect(try await card(made.entryIds[0]) == .init(summaryId: "5A000000-0000-4000-8000-000000000001", text: "The model's takeaway.",
                                                                reading: Self.plain("The model's takeaway."), authorship: "aiGenerated",
-                                                               isDraft: false))
+                                                               isDraft: false, writer: ai))
+            #expect(try await inspected(made.entryIds[0]).headnoteEditAuthorship == "aiEdited", "Edit would save an edit of the model's")
             #expect(try await card(made.entryIds[1]) == nil)
-            #expect(try await card(made.entryIds[2])?.authorship == "userWritten", "an imported headnote, with its authorship")
+            #expect(try await inspected(made.entryIds[1]).headnoteEditAuthorship == "userWritten")
+            let imported = try await card(made.entryIds[2])
+            #expect(imported?.authorship == "userWritten" && imported?.writer == .init(kind: "unnamed"),
+                    "an imported headnote whose file named nobody, which no line names")
 
             let edited = try await save(made.entryIds[0], "  The model's takeaway, edited.  ")
             let draftId = try #require(edited.entries[0].headnoteSummaryId)
             #expect(try await card(made.entryIds[0]) == .init(summaryId: draftId, text: "The model's takeaway, edited.",
                                                                reading: Self.plain("The model's takeaway, edited."), authorship: "aiEdited",
-                                                               isDraft: true))
+                                                               isDraft: true,
+                                                               writer: .init(kind: "unnamedFromDraft",
+                                                                             exportLine: "Headnote drafted by Apple Intelligence and edited")))
+            #expect(try drafts() == ["An imported headnote. userWritten []", "The model's takeaway, edited. aiEdited [-]"],
+                    "no author line stamps no name")
+            // A draft stamped with no name is named by the author line as it reads now.
+            _ = try await owner.send(.patch, path, #"{"authorLine": "  Ana Ruiz "}"#)
+            #expect(try await card(made.entryIds[0])?.writer
+                    == .init(kind: "personFromDraft", name: "Ana Ruiz", exportLine: "Headnote by Ana Ruiz, from a draft by Apple Intelligence"))
             let again = try await save(made.entryIds[0], "Edited again.")
-            #expect(try drafts() == ["An imported headnote. userWritten", "Edited again. aiEdited"], "the draft it named is gone")
+            #expect(try drafts() == ["An imported headnote. userWritten []", "Edited again. aiEdited [Ana Ruiz]"],
+                    "the draft it named is gone, and the new one is stamped with the author line, trimmed")
             let named = again.entries[0].headnoteSummaryId
             #expect(named != draftId)
             #expect(try await save(made.entryIds[0], "Edited again. ").entries[0].headnoteSummaryId == named, "the summary's own text saves nothing")
             #expect(try await save(made.entryIds[0], "   ").entries[0].headnoteSummaryId == named, "nor does no text")
+            #expect(try await save(made.entryIds[0], "Edited again.", startedBlank: true).entries[0].headnoteSummaryId == named,
+                    "nor the card's text written again from a blank start")
             #expect(try drafts().count == 2)
+            // The stamp stays the name it was written by.
+            _ = try await owner.send(.patch, path, #"{"authorLine": "Ana Ruiz and Li Wei"}"#)
+            #expect(try await card(made.entryIds[0])?.writer.name == "Ana Ruiz")
 
             _ = try await save(made.entryIds[1], "Mine alone.")
-            #expect(try await card(made.entryIds[1])?.authorship == "userWritten")
+            #expect(try await card(made.entryIds[1])?.writer == .init(kind: "person", name: "Ana Ruiz and Li Wei",
+                                                                         exportLine: "Headnote by Ana Ruiz and Li Wei"))
+            #expect(try await inspected(made.entryIds[1]).headnoteEditAuthorship == "userWritten", "Write Your Own is not offered over one's own")
             _ = try await save(made.entryIds[2], "Mine over mine.")
             #expect(try await card(made.entryIds[2])?.authorship == "userWritten")
-            #expect(try drafts() == ["Edited again. aiEdited", "Mine alone. userWritten", "Mine over mine. userWritten"])
+            // Write Your Own over the model's edited draft writes the compiler's own.
+            _ = try await save(made.entryIds[0], "My own takeaway.", startedBlank: true)
+            #expect(try await card(made.entryIds[0])?.authorship == "userWritten")
+            #expect(try drafts() == ["Mine alone. userWritten [Ana Ruiz and Li Wei]", "Mine over mine. userWritten [Ana Ruiz and Li Wei]",
+                                     "My own takeaway. userWritten [Ana Ruiz and Li Wei]"])
             #expect(try fixture.rows.column("SELECT response_text FROM summaries WHERE is_headnote_draft = 0") == ["The model's takeaway."],
                     "a document's own summary stays")
             #expect(String(buffer: try await owner.get("\(path)/preview").body).contains("Mine alone."))
@@ -562,6 +596,8 @@ import Testing
             let heading = try await CollectionTests.edit(owner, "\(path)/blocks", #"{"kind": "heading"}"#)
             let refused = try await owner.send(.put, "\(path)/entries/\(heading.entryIds[0])/headnote", #"{"text": "No."}"#)
             #expect(refused.status == .conflict && problemCode(refused) == "NOT_A_DOCUMENT")
+            let wrongType = try await owner.send(.put, "\(path)/entries/\(made.entryIds[0])/headnote", #"{"text": "No.", "startedBlank": "yes"}"#)
+            #expect(wrongType.status == .badRequest)
         }
     }
 
@@ -597,7 +633,9 @@ import Testing
             #expect(try await save("  \(seed)\n").entries[0].headnoteSummaryId == nil, "the seed as Edit showed it saves nothing")
             let draftId = try #require(try await save(seed + " Edited.").entries[0].headnoteSummaryId)
             #expect(try await inspected().headnote == .init(summaryId: draftId, text: seed + " Edited.", reading: Self.plain(seed + " Edited."),
-                                                            authorship: "aiEdited", isDraft: true))
+                                                            authorship: "aiEdited", isDraft: true,
+                                                            writer: .init(kind: "unnamedFromDraft",
+                                                                          exportLine: "Headnote drafted by Apple Intelligence and edited")))
             #expect(try fixture.rows.column("SELECT response_format FROM summaries WHERE is_headnote_draft = 1") == [#"{"general":{}}"#])
         }
     }

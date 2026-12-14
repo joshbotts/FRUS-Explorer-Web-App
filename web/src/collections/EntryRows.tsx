@@ -1,6 +1,6 @@
 // The collection editor's rows (PLAN's S18d), as the app's `CollectionEntryRows` draws them: a section
-// heading, its title edited in place, its chevron, Section defaults, its Section body and the section's
-// menu; a document, a report of its identity and chips with Configure; a note block, its rich text
+// heading, its title edited in place, its chevron, Section defaults, its body depth, whose first choice says what it
+// follows (S33c), and the section's menu; a document, a report of its identity and chips with Configure; a note block, its rich text
 // edited in place; a frozen excerpt; an apparatus block; and an entry a newer build wrote, inert. Each
 // row's menu, the web's way to the app's context menu, holds what the app's does, Move Up and Move
 // Down among them, and the remove the app gives by a swipe or a trash button.
@@ -247,7 +247,7 @@ export function HeadingRow({
         />
       </div>
       <div className="section-body">
-        <label htmlFor={bodyId}>{copy.collectionEditor.sectionBody}</label>
+        <label htmlFor={bodyId}>{copy.collectionSettings.bodyDepth}</label>
         <ChosenSelect
           id={bodyId}
           value={entry.bodyDepthOverride ?? ''}
@@ -259,7 +259,8 @@ export function HeadingRow({
               .catch((error: unknown) => setBodyFailure(errorMessage(error)));
           }}
         >
-          <option value="">{copy.collectionEditor.sectionBodyDefault}</option>
+          {/* What it follows where it sets none (L44), "Follow the collection: Full document", the server's in the kit's words. */}
+          <option value="">{entry.bodyDepthFollows}</option>
           {bodyDepthChoices(collection.bodyDepths, entry.bodyDepthOverride).map(({ depth, disabled }) => (
             <option key={depth} value={depth} disabled={disabled}>
               {copy.collectionSettings.bodyDepths[depth] ?? depth}

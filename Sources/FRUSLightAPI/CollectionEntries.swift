@@ -9,7 +9,12 @@
 // and the inspector's view of a document or a section. From PLAN's S18f, the inspector's headnote card,
 // which writes the researcher's headnote as the app's card writes one, a draft of the entry's own, and
 // shows an imported one with who wrote it; and Summary only refused for a document with no summary
-// stored, with the app's reason.
+// stored, with the app's reason. From PLAN's S33c, a document's and a section's settings as the app's
+// two steps left them (FRUS-Explorer#2053, #2058, #2099, #2144 and #2178): each choice's first item
+// says what it follows, a section's sheet sets its headnote default and a document its date line, the
+// headnote card's Write Your Own saves the compiler's own and every save is stamped with its writer, its
+// chip names whose headnote it is, the Title override's placeholder is the plain citation in the
+// collection's style, and step 1's lists of the rows that set their own are cleared from there.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -36,8 +41,9 @@ public struct EntryInspector: Codable, Equatable, Sendable, ResponseEncodable {
     /// The index's header, where the server has it.
     public var header: String?
     public var volumeTitle: String?
-    /// What the export's heading falls back to with no title override, the override's placeholder:
-    /// the history.state.gov citation, else the volume's title and the document's id.
+    /// What the export's heading falls back to with no title override, the override's placeholder
+    /// (`titlePlaceholder(citation:volumeTitle:volumeId:documentId:)`): the citation in the collection's
+    /// style, without the exporters' italic marks, else the volume's title and the document's id.
     public var derivedTitle: String?
     /// The document's notes, the last changed first, each with whether the entry includes it.
     public var notes: [NoteChoice]
@@ -47,8 +53,14 @@ public struct EntryInspector: Codable, Equatable, Sendable, ResponseEncodable {
     public var tags: [String]
     /// The summary the inspector shows: one made with the collection's prompt, else the first stored.
     public var summary: ShownSummary?
-    /// What each override resolves to at Default, for a document.
-    public var resolved: Resolved?
+    /// What each of the entry's choices follows where it sets none (L44): its first item's words
+    /// (`CollectionOwnSettings.followedWords`), *Follow the section: On* or *Follow the collection: Full
+    /// document*, by `CollectionSetting` raw value, for each setting a section or a document sets for
+    /// itself. A section's choice follows the sections around it, a document's the sections it is in.
+    public var follows: [String: String]
+    /// For a document: whether the headnote it follows is on, its section's headnote default (L43) else
+    /// the collection's, which shows the headnote card where it sets none of its own.
+    public var followsHeadnote: Bool?
     /// The document's excerpts in this collection, in order.
     public var excerpts: [Excerpt]
     /// The document's archival source note, where the index has one.
@@ -58,6 +70,10 @@ public struct EntryInspector: Codable, Equatable, Sendable, ResponseEncodable {
     public var summaryOnlyOffered: Bool?
     /// The summary the headnote card shows, for a document: `currentHeadnoteSummary`, absent for none.
     public var headnote: Headnote?
+    /// For a document: whose headnote Edit's save is (`headnoteSaveAuthorship(seedAuthorship:startedBlank:)`
+    /// over the card's text, L83), a `SummaryAuthorship` raw value: `aiEdited` over Apple Intelligence's
+    /// text or an edit of it, where Write Your Own is offered and the editor says so; else `userWritten`.
+    public var headnoteEditAuthorship: String?
 
     public struct Headnote: Codable, Equatable, Sendable {
         public var summaryId: String
@@ -66,17 +82,36 @@ public struct EntryInspector: Codable, Equatable, Sendable, ResponseEncodable {
         /// As the card shows it, a structured summary's fields (the summary's `readerText`), and the text
         /// Edit opens on, `headnoteSeedText(_:)`, which is the reading's plain text.
         public var reading: SummaryReading
-        /// Who wrote it, the kit's `SummaryAuthorship`, a missing one `aiGenerated`, which the card's chip
-        /// reads as AI draft, AI · edited or Yours.
+        /// Who wrote it, the kit's `SummaryAuthorship`, a missing one `aiGenerated`.
         public var authorship: String
         /// Whether it is a headnote draft, a collection's own, rather than one of the document's summaries.
         public var isDraft: Bool
+        /// Whose headnote it is, as its export names the writer (L69; `HeadnoteWriterChip`), which the card's
+        /// chip says.
+        public var writer: Writer
+    }
+
+    /// The headnote card's chip (`HeadnoteWriterChip`): who wrote the headnote, and the line its export
+    /// prints under it.
+    public struct Writer: Codable, Equatable, Sendable {
+        /// `HeadnoteWriterChip.Writer`'s case: `appleIntelligence`, `person`, `personFromDraft`,
+        /// `unnamedFromDraft`, `yours` or `unnamed`.
+        public var kind: String
+        /// The person's name, for `person` and `personFromDraft`.
+        public var name: String?
+        /// The line an export prints under the headnote, in the collection's word for one
+        /// (`CollectionAIAttribution.headnoteLabel(writer:label:)`), which the chip is read as; absent
+        /// where it prints none.
+        public var exportLine: String?
     }
 
     public struct NoteChoice: Codable, Equatable, Sendable {
         public var id: String
         /// Its first 60 characters, trimmed, or the inspector's "Untitled Note".
         public var preview: String
+        /// The opening words of the preview, which name its checkbox (`openingWords(_:)`, #2006):
+        /// *Include the note “…”*.
+        public var opening: String
         public var included: Bool
     }
 
@@ -85,6 +120,9 @@ public struct EntryInspector: Codable, Equatable, Sendable, ResponseEncodable {
         public var colorTag: String
         /// Its passage, absent for one that stored none, which cannot be excerpted.
         public var text: String?
+        /// The passage's opening words, which name its checkbox (`openingWords(_:)`, #2006): *Include
+        /// the passage “…”*; absent with the passage, where the colour names it.
+        public var opening: String?
         public var included: Bool
     }
 
@@ -96,17 +134,6 @@ public struct EntryInspector: Codable, Equatable, Sendable, ResponseEncodable {
         /// As the inspector's AI summary row shows it (`summaryPreview`, the summary's `readerText`):
         /// a structured summary's fields.
         public var reading: SummaryReading
-    }
-
-    public struct Resolved: Codable, Equatable, Sendable {
-        public var bodyDepth: String
-        public var highlights: Bool
-        public var notes: Bool
-        public var sourceNote: Bool
-        public var footnotes: Bool
-        public var related: Bool
-        public var summaryPromptId: String?
-        public var headnote: Bool
     }
 
     public struct Excerpt: Codable, Equatable, Sendable {
@@ -153,16 +180,29 @@ enum CollectionEntryRoutes {
         let included: Bool
     }
 
-    /// The headnote card's Save: the text the researcher wrote.
-    struct HeadnoteText: Decodable, Sendable { let text: String }
+    /// The headnote card's Save: the text the researcher wrote, and whether the editor opened blank, by
+    /// Write Your Own (L83), rather than on the card's text, by Edit; absent for Edit.
+    struct HeadnoteText: Decodable, Sendable {
+        let text: String
+        let startedBlank: Bool?
+    }
 
-    /// A change to one entry, each field absent to leave it: an override null for Default, a title
-    /// override null or empty to clear it, and a heading's text refused as null.
+    /// Step 1's *Clear* under a setting's list of the rows that set their own (L44): the setting, a
+    /// `CollectionSetting` a section or a document sets, and the rows chosen, by id.
+    struct OwnSettingsClear: Decodable, Sendable {
+        let setting: String
+        let entryIds: [String]
+    }
+
+    /// A change to one entry, each field absent to leave it: an override null to follow, a title
+    /// override or a date line null or empty to clear it, and a heading's text refused as null.
     struct Change: Decodable, Sendable {
         var text: String?
         /// A note block's text with its runs, null for a plain edit.
         var prose: (text: String, runs: [RichTextRun]?)?
         var titleOverride: String?
+        /// A document's date line (L43), which prints under a title of the reader's.
+        var dateLine: String?
         var bodyDepthOverride: String??
         var applyHighlightsOverride: Bool??
         var includeNotesOverride: Bool??
@@ -171,20 +211,22 @@ enum CollectionEntryRoutes {
         var summaryPromptIdOverride: String??
         var includeRelatedDocuments: Bool??
         var includeHeadnote: Bool??
+        /// A heading's headnote default for its section (L43), null to follow the sections around it.
+        var headnoteDefault: Bool??
         var highlight: Inclusion?
         var note: Inclusion?
         var given: Set<String>
 
         static let fields: Set<String> = [
-            "text", "runs", "titleOverride", "bodyDepthOverride", "applyHighlightsOverride", "includeNotesOverride",
+            "text", "runs", "titleOverride", "dateLine", "bodyDepthOverride", "applyHighlightsOverride", "includeNotesOverride",
             "includeSourceNoteOverride", "includeFootnotesOverride", "summaryPromptIdOverride", "includeRelatedDocuments",
-            "includeHeadnote", "highlight", "note",
+            "includeHeadnote", "headnoteDefault", "highlight", "note",
         ]
 
         enum CodingKeys: String, CodingKey, CaseIterable {
-            case text, runs, titleOverride, bodyDepthOverride, applyHighlightsOverride, includeNotesOverride
+            case text, runs, titleOverride, dateLine, bodyDepthOverride, applyHighlightsOverride, includeNotesOverride
             case includeSourceNoteOverride, includeFootnotesOverride, summaryPromptIdOverride, includeRelatedDocuments
-            case includeHeadnote, highlight, note
+            case includeHeadnote, headnoteDefault, highlight, note
         }
 
         init(from decoder: any Decoder) throws {
@@ -203,6 +245,7 @@ enum CollectionEntryRoutes {
             }
             titleOverride = container.contains(.titleOverride)
                 ? (try container.decodeIfPresent(String.self, forKey: .titleOverride) ?? "") : nil
+            dateLine = container.contains(.dateLine) ? (try container.decodeIfPresent(String.self, forKey: .dateLine) ?? "") : nil
             bodyDepthOverride = try nullable(.bodyDepthOverride)
             applyHighlightsOverride = try nullable(.applyHighlightsOverride)
             includeNotesOverride = try nullable(.includeNotesOverride)
@@ -211,22 +254,24 @@ enum CollectionEntryRoutes {
             summaryPromptIdOverride = try nullable(.summaryPromptIdOverride)
             includeRelatedDocuments = try nullable(.includeRelatedDocuments)
             includeHeadnote = try nullable(.includeHeadnote)
+            headnoteDefault = try nullable(.headnoteDefault)
             highlight = try container.decodeIfPresent(Inclusion.self, forKey: .highlight)
             note = try container.decodeIfPresent(Inclusion.self, forKey: .note)
         }
     }
 
-    /// The fields each kind of entry takes: a section's title and its defaults; a note block's text;
-    /// a document's title override, overrides, headnote and selections. An excerpt's passage is
-    /// frozen (decision A9), and an apparatus block or an entry a newer build wrote has nothing to edit.
+    /// The fields each kind of entry takes: a section's title and its defaults, its headnote default
+    /// among them (L43); a note block's text; a document's title override, date line, overrides,
+    /// headnote and selections. An excerpt's passage is frozen (decision A9), and an apparatus block or
+    /// an entry a newer build wrote has nothing to edit.
     static func editable(_ kind: CollectionEntryKind) -> Set<String> {
         let overrides: Set<String> = ["bodyDepthOverride", "applyHighlightsOverride", "includeNotesOverride",
                                       "includeSourceNoteOverride", "includeFootnotesOverride", "summaryPromptIdOverride",
                                       "includeRelatedDocuments"]
         switch kind {
-        case .heading: return overrides.union(["text"])
+        case .heading: return overrides.union(["text", "headnoteDefault"])
         case .prose: return ["text", "runs"]
-        case .document: return overrides.union(["titleOverride", "includeHeadnote", "highlight", "note"])
+        case .document: return overrides.union(["titleOverride", "dateLine", "includeHeadnote", "highlight", "note"])
         case .excerpt, .generated, .unrecognized: return []
         }
     }
@@ -429,6 +474,7 @@ enum CollectionEntryRoutes {
             }
             if let text = body.text { _ = try CollectionRoutes.checked(text, "text") }
             if let title = body.titleOverride { _ = try CollectionRoutes.checked(title, "titleOverride") }
+            if let dateLine = body.dateLine { _ = try CollectionRoutes.checked(dateLine, "dateLine") }
             let summaryOnly = CollectionBodyDepth.summaryOnly.rawValue
             // Summary only where a summary can be had: a document's own, a section's where the collection has
             // one, each refused with the app's reason.
@@ -461,8 +507,9 @@ enum CollectionEntryRoutes {
                     edited.text = made.text
                     edited.richText = made.richText.map { Data($0) }
                 }
-                // The inspector's binding: an emptied field is none.
+                // The inspector's bindings: an emptied field is none.
                 if let title = body.titleOverride { edited.titleOverride = title.isEmpty ? nil : title }
+                if let dateLine = body.dateLine { edited.dateLine = dateLine.isEmpty ? nil : dateLine }
                 if let depth = body.bodyDepthOverride {
                     if let depth, CollectionRoutes.takenBodyDepth(depth) == nil {
                         throw CollectionRoutes.invalidField("bodyDepthOverride", "\(depth) is no body depth: full, summaryOnly or index.")
@@ -477,6 +524,7 @@ enum CollectionEntryRoutes {
                 if let value = body.includeFootnotesOverride { edited.includeFootnotesOverride = value }
                 if let value = body.includeRelatedDocuments { edited.includeRelatedDocuments = value }
                 if let value = body.includeHeadnote { edited.includeHeadnote = value }
+                if let value = body.headnoteDefault { edited.headnoteDefault = value }
                 if let prompt = body.summaryPromptIdOverride {
                     edited.summaryPromptIdOverride = try CollectionRoutes.promptId(prompt, among: prompts, field: "summaryPromptIdOverride")
                 }
@@ -565,16 +613,19 @@ enum CollectionEntryRoutes {
                 return try await detail(rows, user.id)
             }
         }
-        // The headnote card's Save, `commitHeadnote(seed:)`: the text trimmed, saved as a draft of the entry's
-        // own in place of the one it named, AI · edited when the summary it was written over is the model's,
-        // else Yours; nothing for no text or the summary's own. The card's seed is read before the write and
-        // held to it, so a save another made meanwhile is read again, three tries at most.
+        // The headnote card's Save, `commitHeadnote(seed:)` by `headnoteSave(draft:seedText:seedAuthorship:startedBlank:)`
+        // (L83): the text trimmed, saved as a draft of the entry's own in place of the one it named; the compiler's own when
+        // the editor opened blank, by Write Your Own, else as much Apple Intelligence's as the text Edit opened on; nothing
+        // for no text or the card's own. The draft carries its writer's name, the collection's author line (L43). The card's
+        // seed and the author line are read before the write and held to it, so a save another made meanwhile is read
+        // again, three tries at most.
         me.put("collections/:collectionId/entries/:entryId/headnote") { request, context -> CollectionDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
             let user = try context.requireUser()
             let id = try context.parameters.require("collectionId")
             let entryId = try context.parameters.require("entryId")
-            let body = try await JSONBody.decode(HeadnoteText.self, from: request, fields: ["text"], limit: UserDataServices.noteBodyLimit)
+            let body = try await JSONBody.decode(HeadnoteText.self, from: request, fields: ["text", "startedBlank"],
+                                                 limit: UserDataServices.noteBodyLimit)
             _ = try CollectionRoutes.checked(body.text, "text")
             for _ in 0..<3 {
                 let held = try await CollectionRoutes.collection(id, of: user.id, in: store)
@@ -585,18 +636,23 @@ enum CollectionEntryRoutes {
                 }
                 let seed = try await headnote(of: at, in: held, for: user.id, in: store)
                 let prompt = Self.headnotePrompt(of: at, in: held)
-                guard let commit = CollectionEditing.headnoteCommit(body.text, seed: seed) else {
+                guard let save = CollectionEditing.headnoteSave(draft: body.text, seedText: CollectionEditing.headnoteSeedText(seed),
+                                                                seedAuthorship: CollectionEditing.headnoteSeedAuthorship(seed),
+                                                                startedBlank: body.startedBlank ?? false) else {
                     return try await CollectionRoutes.detail(held, for: user.id, in: store, resources: resources, provider: provider)
                 }
                 let time = UserStoreDate.rounded(now())
-                let draft = CollectionEditing.headnoteDraft(commit.text, authorship: commit.authorship, of: entry, at: time)
+                let draft = CollectionEditing.headnoteDraft(save.text, authorship: save.authorship, of: entry, authorLine: held.authorLine,
+                                                            at: time)
                 let named = entry.headnoteSummaryId
                 do {
                     let rows = try await CollectionRoutes.changed(id, for: user.id, in: store, at: time, addingSummaries: [draft],
                                                                   deletingSummaries: named.map { [$0] } ?? []) { collection in
                         let position = try index(of: entryId, in: collection)
-                        // The seed was found by the summary the entry names, else by its prompt: either moved, it is read again.
-                        guard collection.entries[position].headnoteSummaryId == named, Self.headnotePrompt(of: position, in: collection) == prompt else {
+                        // The seed was found by the summary the entry names, else by its prompt, and the writer named by the
+                        // author line: any of them moved, it is read again.
+                        guard collection.entries[position].headnoteSummaryId == named, Self.headnotePrompt(of: position, in: collection) == prompt,
+                              collection.authorLine == held.authorLine else {
                             throw HeadnoteMoved()
                         }
                         collection.entries[position].headnoteSummaryId = draft.id
@@ -607,6 +663,27 @@ enum CollectionEntryRoutes {
                 }
             }
             throw APIProblem(.conflict, code: "COLLECTION_CHANGING", detail: "The headnote kept changing while it was being saved. Try again.")
+        }
+        // Step 1's Clear under a setting's list of the rows that set their own (L44; `CollectionOwnSettingsList`): the
+        // rows chosen go back to following, each one's own value for the setting cleared, as
+        // `CollectionOwnSettings.clear(_:of:)` clears it; a row that no longer sets one, or has gone, is passed over.
+        me.post("collections/:collectionId/own-settings/clear") { request, context -> CollectionDetail in
+            try FormQuery(request.uri.query).refuseUnknown([])
+            let user = try context.requireUser()
+            let id = try context.parameters.require("collectionId")
+            let body = try await JSONBody.decode(OwnSettingsClear.self, from: request, fields: ["setting", "entryIds"])
+            guard let setting = CollectionSetting(rawValue: body.setting), CollectionEditing.cascadingSettings.contains(setting) else {
+                let names = CollectionEditing.cascadingSettings.map(\.rawValue).joined(separator: ", ")
+                throw CollectionRoutes.invalidField("setting", "\(body.setting) is no setting a section or a document sets: \(names).")
+            }
+            let ids = Set(try body.entryIds.map { given in
+                guard let entry = UUID(uuidString: given) else { throw CollectionRoutes.invalidField("entryIds", "\(given) is no entry's id.") }
+                return entry
+            })
+            let rows = try await CollectionRoutes.changed(id, for: user.id, in: store, at: UserStoreDate.rounded(now())) { collection in
+                CollectionEditing.clear(setting, of: ids, in: &collection.entries)
+            }
+            return try await detail(rows, user.id)
         }
         me.get("collections/:collectionId/entries/:entryId/inspector") { request, context -> EntryInspector in
             try FormQuery(request.uri.query).refuseUnknown([])
@@ -621,32 +698,31 @@ enum CollectionEntryRoutes {
 
     // MARK: - The inspector
 
-    /// The inspector's `load()`: for a heading, its section's title; for a document, its identity, the
-    /// citation the title override stands in for, its notes and highlights with what the entry
-    /// includes, the tags, the summary shown, what each override resolves to, its excerpts here and
-    /// its source note.
+    /// The inspector's `load()`: for a heading, its section's title and what each of its section's
+    /// defaults follows; for a document, its identity, the citation the title override stands in for,
+    /// its notes and highlights with what the entry includes, the tags, the summary shown, what each of
+    /// its choices follows, its excerpts here, its source note and its headnote card.
     static func inspector(of index: Int, in collection: CollectionExport, for user: String, in store: any UserDataStore,
                           resources: ServerResources, provider: ServedIndexProvider) async throws -> EntryInspector {
         let entry = collection.entries[index]
-        switch entry.entryKind {
-        case .heading:
+        guard entry.entryKind == .heading || entry.entryKind == .document else {
+            throw APIProblem(.conflict, code: "NOT_INSPECTABLE", detail: "The inspector opens for a document or a section heading.")
+        }
+        let prompts = try await Blocking.run { try store.prompts(for: user) }
+        let follows = follows(of: index, in: collection, prompts: prompts)
+        if entry.entryKind == .heading {
             let text = entry.text ?? ""
             return EntryInspector(entryId: entry.id.uuidString, kind: CollectionEntryKind.heading.rawValue,
                                   sectionTitle: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                       ? CollectionEditorNaming.untitledSection : text,
                                   documentId: entry.documentId, volumeId: entry.volumeId, notes: [], highlights: [], tags: [],
-                                  excerpts: [])
-        case .document:
-            break
-        default:
-            throw APIProblem(.conflict, code: "NOT_INSPECTABLE", detail: "The inspector opens for a document or a section heading.")
+                                  follows: follows, excerpts: [])
         }
         let document = DocumentKey(volumeId: entry.volumeId, documentId: entry.documentId)
         let notes = try await documentNotes(document, of: user, in: store)
         let highlights = try await documentHighlights(document, of: user, in: store)
-        let (summaries, prompts, assigned, tags) = try await Blocking.run {
-            (try store.summaries(of: document, for: user), try store.prompts(for: user),
-             try store.tags(of: document, for: user), try store.tags(of: user))
+        let (summaries, assigned, tags) = try await Blocking.run {
+            (try store.summaries(of: document, for: user), try store.tags(of: document, for: user), try store.tags(of: user))
         }
         // The names of the tags on the document and on its notes (`ZoteroJSONExporter.fetchTagsAndNotes`).
         let names = Dictionary(tags.map { (UserSearchText.uuidString($0.id), $0.name) }, uniquingKeysWith: { first, _ in first })
@@ -662,46 +738,76 @@ enum CollectionEntryRoutes {
         let summary = collectionPrompt.flatMap { prompt in shown.first { UserSearchText.uuidString($0.promptId) == prompt } } ?? shown.first
         let facts = await CollectionRoutes.documentFacts([document], provider: provider)["\(document.volumeId)/\(document.documentId)"]
         let volume = resources.volume(entry.volumeId)
-        let resolved = CollectionEditing.resolvedDefaults(of: index, in: collection)
+        let style = collection.citationStyle.flatMap(CitationStyle.init(rawValue:)) ?? .historyAtState
+        let citation = await exportCitation(entry, volume: volume, style: style, provider: provider)
         let headnote = try await self.headnote(of: index, in: collection, for: user, in: store, stored: summaries)
+        let headnoteWord = CollectionWording(json: collection.labelsJSON).text(for: .headnote)
         return EntryInspector(
             entryId: entry.id.uuidString, kind: CollectionEntryKind.document.rawValue, sectionTitle: nil,
             documentId: entry.documentId, volumeId: entry.volumeId, header: facts?.header, volumeTitle: volume?.displayTitle,
-            derivedTitle: derivedTitle(entry, volume: volume, printed: facts?.documentNumber),
+            derivedTitle: titlePlaceholder(citation: citation, volumeTitle: volume?.displayTitle ?? "", volumeId: entry.volumeId,
+                                           documentId: entry.documentId),
             notes: notes.compactMap { note in
                 guard let id = UUID(uuidString: note.id) else { return nil }
-                return .init(id: id.uuidString, preview: notePreview(note.bodyText),
+                let preview = notePreview(note.bodyText)
+                return .init(id: id.uuidString, preview: preview, opening: openingWords(preview),
                              included: CollectionEditing.noteIncluded(id, in: entry))
             },
             highlights: highlights.compactMap { highlight in
                 guard let id = UUID(uuidString: highlight.id) else { return nil }
-                return .init(id: id.uuidString, colorTag: highlight.colorTag,
-                             text: highlight.selectedText.isEmpty ? nil : highlight.selectedText,
+                let text = highlight.selectedText.isEmpty ? nil : highlight.selectedText
+                return .init(id: id.uuidString, colorTag: highlight.colorTag, text: text, opening: text.map(openingWords),
                              included: CollectionEditing.highlightIncluded(id, in: entry))
             },
             tags: tagNames.sorted(),
             summary: summary.map {
                 .init(text: $0.responseText, promptName: prompts[UserSearchText.uuidString($0.promptId)], reading: SummaryReading($0))
             },
-            resolved: resolved.map {
-                .init(bodyDepth: $0.bodyDepth.rawValue, highlights: $0.highlights, notes: $0.notes, sourceNote: $0.sourceNote,
-                      footnotes: $0.footnotes, related: $0.related, summaryPromptId: $0.summaryPromptId?.uuidString, headnote: $0.headnote)
-            },
+            follows: follows,
+            followsHeadnote: CollectionEditing.followed(.headnotes, of: index, in: collection).value as? Bool ?? false,
             excerpts: collection.entries.filter {
                 $0.entryKind == .excerpt && $0.volumeId == entry.volumeId && $0.documentId == entry.documentId
             }.map { .init(id: $0.id.uuidString, text: $0.text ?? "") },
             sourceNote: facts?.sourceNote,
             summaryOnlyOffered: !shown.isEmpty,
             headnote: headnote.map {
-                .init(summaryId: $0.id, text: $0.responseText, reading: SummaryReading($0),
-                      authorship: ($0.authorship.flatMap(SummaryAuthorship.init(rawValue:)) ?? .aiGenerated).rawValue,
-                      isDraft: $0.isHeadnoteDraft)
+                let authorship = $0.authorship.flatMap(SummaryAuthorship.init(rawValue:)) ?? .aiGenerated
+                return .init(summaryId: $0.id, text: $0.responseText, reading: SummaryReading($0), authorship: authorship.rawValue,
+                             isDraft: $0.isHeadnoteDraft,
+                             writer: writer(CollectionEditing.HeadnoteWriterChip(authorship: authorship, storedName: $0.writerName,
+                                                                                 authorLine: collection.authorLine,
+                                                                                 headnoteWord: headnoteWord)))
+            },
+            headnoteEditAuthorship: CollectionEditing.headnoteSaveAuthorship(
+                seedAuthorship: CollectionEditing.headnoteSeedAuthorship(headnote), startedBlank: false).rawValue)
+    }
+
+    /// What each of the settings a section or a document sets for itself follows at the entry at `index`, its choice's
+    /// first item (`followText(_:)`), by `CollectionSetting` raw value; a prompt named by the user's prompts, *None*
+    /// where they hold none by its id (`promptName(_:)`).
+    static func follows(of index: Int, in collection: CollectionExport, prompts: [String: String]) -> [String: String] {
+        Dictionary(uniqueKeysWithValues: CollectionEditing.cascadingSettings.map { setting in
+            (setting.rawValue, CollectionEditing.followedWords(setting, of: index, in: collection) { id in
+                prompts[id.uuidString] ?? CollectionEditing.promptNone
             })
+        })
+    }
+
+    /// The chip's answer: its writer's kind and name, and the line its export prints.
+    static func writer(_ chip: CollectionEditing.HeadnoteWriterChip) -> EntryInspector.Writer {
+        switch chip.writer {
+        case .appleIntelligence: return .init(kind: "appleIntelligence", exportLine: chip.exportLine)
+        case .person(let name): return .init(kind: "person", name: name, exportLine: chip.exportLine)
+        case .personFromDraft(let name): return .init(kind: "personFromDraft", name: name, exportLine: chip.exportLine)
+        case .unnamedFromDraft: return .init(kind: "unnamedFromDraft", exportLine: chip.exportLine)
+        case .yours: return .init(kind: "yours", exportLine: chip.exportLine)
+        case .unnamed: return .init(kind: "unnamed", exportLine: chip.exportLine)
+        }
     }
 
     /// The summary an entry's headnote card shows, `currentHeadnoteSummary`: its own pick, read by its id,
     /// else one of `stored`, the document's, read here when none are given, under the entry's prompt, its
-    /// override else what Default resolves to.
+    /// own else what it follows.
     static func headnote(of index: Int, in collection: CollectionExport, for user: String, in store: any UserDataStore,
                          stored: [SummaryRecord]? = nil) async throws -> SummaryRecord? {
         let entry = collection.entries[index]
@@ -713,27 +819,50 @@ enum CollectionEntryRoutes {
         return CollectionEditing.currentHeadnoteSummary(chosen: chosen, stored: summaries, promptId: headnotePrompt(of: index, in: collection))
     }
 
-    /// The prompt a headnote's seed is found by where the entry names none: its override, else what Default
-    /// resolves to.
+    /// The prompt a headnote's seed is found by where the entry names none (`currentHeadnoteSummary`): its own, else
+    /// the one it follows, its section's or the collection's.
     static func headnotePrompt(of index: Int, in collection: CollectionExport) -> UUID? {
-        collection.entries[index].summaryPromptIdOverride ?? CollectionEditing.resolvedDefaults(of: index, in: collection)?.summaryPromptId
+        collection.entries[index].summaryPromptIdOverride ?? CollectionEditing.followed(.summaryPrompt, of: index, in: collection).value as? UUID
     }
 
     /// A headnote the card was written over that another save replaced before this one's write.
     struct HeadnoteMoved: Error {}
 
-    /// The inspector's `derivedTitlePlaceholder`: the citation `exportCitation` builds from the
-    /// manifest's volume and the printed number, else the volume's title and the document's id.
-    static func derivedTitle(_ entry: CollectionEntryExport, volume: VolumeManifestEntry?, printed: String?) -> String {
-        if let volume {
-            let metadata = FRUSDocumentMetadata(
-                documentId: entry.documentId,
-                documentNumber: CitableDocumentNumber.resolve(printed: printed, documentId: entry.documentId),
-                header: "", dateline: nil)
-            let citation = HistoryAtStateCitationFormatter().format(document: metadata, volume: FRUSVolumeMetadata(volume))
-            if !citation.isEmpty { return citation }
-        }
-        return "\(volume?.displayTitle ?? entry.volumeId) — \(entry.documentId)"
+    /// `exportCitation(documentId:volumeId:manifestEntry:pipeline:style:)`: the citation the export's document heading
+    /// falls back to, built as `CollectionContentResolver` builds it, from the manifest's volume and the printed number
+    /// the index stores (`CitableDocumentNumber`), in the collection's style (L43), a Chicago or Turabian note naming the
+    /// document by the heading and dateline the index stores; with the exporters' italic marks. Empty where the manifest
+    /// lacks the volume.
+    static func exportCitation(_ entry: CollectionEntryExport, volume: VolumeManifestEntry?, style: CitationStyle,
+                               provider: ServedIndexProvider) async -> String {
+        guard let volume else { return "" }
+        let pipeline = try? await provider.servedIfReady()?.pipeline
+        let printed = (try? await pipeline?.documentNumber(volumeId: entry.volumeId, documentId: entry.documentId)) ?? nil
+        let heading = style == .historyAtState ? nil
+            : (try? await pipeline?.documentHeadingsByKey([(volumeId: entry.volumeId, documentId: entry.documentId)]))?[
+                "\(entry.volumeId)/\(entry.documentId)"]
+        let metadata = FRUSDocumentMetadata(
+            documentId: entry.documentId,
+            documentNumber: CitableDocumentNumber.resolve(printed: printed, documentId: entry.documentId),
+            header: heading?.header ?? "", dateline: heading?.dateline)
+        return CitationItalics.underscored(style.makeFormatter().format(document: metadata, volume: FRUSVolumeMetadata(volume)))
+    }
+
+    /// `titlePlaceholder(citation:volumeTitle:volumeId:documentId:)`: the *Title override* field's placeholder, what the
+    /// export's heading prints when the field is blank: the citation without the exporters' italic marks (#2084, L109),
+    /// else the volume, by its title where the manifest has one, and the document's id.
+    static func titlePlaceholder(citation: String, volumeTitle: String, volumeId: String, documentId: String) -> String {
+        if !citation.isEmpty { return CitationPlainText.plain(citation) }
+        let volume = volumeTitle.isEmpty ? volumeId : volumeTitle
+        return "\(volume) — \(documentId)"
+    }
+
+    /// `openingWords(_:)`: the first eight words of `text`, with an ellipsis where it has more, which a note's or a
+    /// highlight's checkbox is named by (#2006), so five notes are five checkboxes a screen reader tells apart.
+    static func openingWords(_ text: String) -> String {
+        let words = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline })
+        let opening = words.prefix(8).joined(separator: " ")
+        return words.count > 8 ? opening + "…" : opening
     }
 
     /// A note's row in the inspector: its first 60 characters, trimmed, or "Untitled Note".

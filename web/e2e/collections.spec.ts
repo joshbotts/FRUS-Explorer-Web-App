@@ -10,10 +10,14 @@
 // Undo; and the one tap a template in force offers (PLAN's S33b). By pointer: Excerpt from the selection bar
 // into a collection the picker makes; the Research rail's Collections section and its Add to
 // Collection; Add Documents' Browse; Move Up; Sort by Date across the whole collection; the document
-// inspector's overrides, each with what Default resolves to, and a section's defaults, which its
-// documents resolve to; and Duplicate, then Rename. Against the image, whose user store holds none of
-// these collections, and which each test leaves as it found it, keeping the collections an import
-// brought in the run before.
+// inspector's overrides, each choice's first item what it follows, and a section's defaults, which its
+// documents follow; and Duplicate, then Rename. A document's and a section's settings (PLAN's S33c), by pointer,
+// over a colleague's `.fruscollection` file: the section's defaults and its headnote default, which its documents
+// then follow; step 1's list of the rows that set their own, and its Clear; a document's title and the date line
+// under it, which the preview prints; and Write Your Own over Apple Intelligence's headnote, which saves the
+// reader's own, its chip read as the line the export prints, naming them by the collection's author line. Against
+// the image, whose user store holds none of these collections, and which each test leaves as it found it, keeping
+// the collections an import brought in the run before.
 import type { Locator, Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { d1Text, d2Header, v06Title } from './expected';
@@ -35,6 +39,9 @@ interface Entry {
   runs?: Run[] | null;
   generatedBlockType?: string;
   includeFootnotesOverride?: boolean;
+  headnoteDefault?: boolean;
+  titleOverride?: string;
+  dateLine?: string;
 }
 
 interface Detail {
@@ -752,8 +759,8 @@ test('freezes an excerpt from the selection bar, adds the document from the rail
   await expect.poll(() => names(documents)).toEqual([`Document ${d1Header}`, `Document ${d2Header}`]);
   await expect(contents.getByRole('group').first()).toHaveAccessibleName(`Excerpt from d1: ${phrase}`);
 
-  // d1's inspector: Default says what it resolves to, an override shows on the row, and the excerpt
-  // the collection holds from it is listed.
+  // d1's inspector: each choice's first item says what it follows (L44), an override shows on the row, and the
+  // excerpt the collection holds from it is listed.
   const configure = contents.getByRole('button', { name: `Configure: ${d1Header}` });
   await configure.click();
   let inspector = page.getByRole('dialog', { name: 'Excerpts for teaching' });
@@ -761,9 +768,11 @@ test('freezes an excerpt from the selection bar, adds the document from the rail
   await expect(inspector.getByText('No research notes')).toBeVisible();
   const depth = inspector.getByRole('combobox', { name: 'Body depth' });
   await expect(depth).toHaveValue('');
-  // What Default comes to, then, as no summary of the document is stored, why Summary only is not offered (S18f).
+  // What it follows, the collection's depth, and, as no summary of the document is stored, why Summary only is not
+  // offered (S18f).
+  await expect(depth.getByRole('option').first()).toHaveText('Follow the collection: Full document');
   await expect(depth).toHaveAccessibleDescription(
-    'Default → Full document Summary only is not offered: this document has no summary stored. Summaries are generated on demand for documents that don’t already have one for this prompt. Requires Apple Intelligence.',
+    'Summary only is not offered: this document has no summary stored. Summaries are generated on demand for documents that don’t already have one for this prompt. Requires Apple Intelligence.',
   );
   await expect(inspector.getByRole('region', { name: 'Excerpts in This Collection' })).toContainText(phrase);
   await axeCheck(page);
@@ -776,7 +785,7 @@ test('freezes an excerpt from the selection bar, adds the document from the rail
   await expect(configure).toBeFocused();
   await expect(contents.getByRole('group', { name: `Document ${d1Header}` }).getByRole('listitem')).toHaveText(['Index']);
 
-  // A section heading, moved up over d2, which it then holds; its defaults are d2's Default.
+  // A section heading, moved up over d2, which it then holds; d2 follows its defaults.
   await page.getByRole('button', { name: addLabel }).click();
   await page.getByRole('menu', { name: addLabel }).getByRole('menuitem', { name: 'Add Section Heading' }).click();
   await expect(contents.getByRole('textbox', { name: 'Section heading' })).toBeFocused();
@@ -804,9 +813,151 @@ test('freezes an excerpt from the selection bar, adds the document from the rail
   inspector = page.getByRole('dialog', { name: 'Excerpts for teaching' });
   const footnotes = inspector.getByRole('region', { name: 'Export Overrides' }).getByRole('combobox', { name: 'Footnotes' });
   await expect(footnotes).toHaveValue('');
-  await expect(footnotes).toHaveAccessibleDescription('Default → Off');
+  await expect(footnotes.getByRole('option').first()).toHaveText('Follow the section: Off');
   await axeCheck(page);
   await inspector.getByRole('button', { name: 'Done' }).click();
+});
+
+/**
+ * A colleague's `.fruscollection` file, as the app writes one (L58): a section of two documents, d1 with Apple
+ * Intelligence's headnote, in a collection whose author line names its compiler.
+ */
+const colleaguesFile = {
+  format: 'fruscollection',
+  formatVersion: 2,
+  minimumReaderVersion: 1,
+  name: 'A colleague’s telegrams',
+  authorLine: 'Ana Ruiz',
+  composition: { defaultBodyDepth: 'full', footnoteStyle: 'all', tocStyle: 'citation', applyHighlights: false, includeNotes: true, includeWordCloud: false },
+  entries: [
+    { kind: 'heading', text: 'Telegrams', level: 1 },
+    {
+      kind: 'document',
+      volumeId: 'frus1961-63v06',
+      documentId: 'd1',
+      headnote: { text: 'Khrushchev answers the President-elect at once.', authorship: 'aiGenerated' },
+    },
+    { kind: 'document', volumeId: 'frus1961-63v06', documentId: 'd2' },
+  ],
+};
+
+test('sets a section’s defaults and its headnote default, clears the rows that set their own, gives a document a date line and writes a headnote of the reader’s own, by pointer', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.goto('collections');
+  const imported = (await send(page, 'POST', 'api/v1/me/collections/import', colleaguesFile)) as Detail;
+  const [, d1, d2] = imported.entries;
+  await page.goto(`collections/${imported.id}`);
+  const contents = page.getByRole('list', { name: 'Contents' });
+  await expect(contents.getByRole('group', { name: `Document ${d1Header}` })).toBeVisible();
+
+  // The section's sheet (L44): each choice named by the kit's setting, its first item what the section follows, the
+  // collection's, and its headnote default (L43), which its documents then follow.
+  await contents.getByRole('button', { name: 'Section defaults', exact: true }).click();
+  let inspector = page.getByRole('dialog', { name: imported.name });
+  const defaults = inspector.getByRole('region', { name: 'Section Defaults' });
+  await expect(defaults.getByRole('combobox')).toHaveCount(7);
+  const sectionHeadnotes = defaults.getByRole('combobox', { name: 'Headnotes' });
+  await expect(sectionHeadnotes.getByRole('option').first()).toHaveText('Follow the collection: Off');
+  await sectionHeadnotes.selectOption({ label: 'On' });
+  await defaults.getByRole('combobox', { name: 'Footnotes' }).selectOption({ label: 'Off' });
+  await expect
+    .poll(async () => (await collection(page, imported.id)).entries.find((entry) => entry.kind === 'heading'))
+    .toMatchObject({ headnoteDefault: true, includeFootnotesOverride: false });
+  await axeCheck(page);
+  await inspector.getByRole('button', { name: 'Done' }).click();
+  await expect(inspector).toHaveCount(0);
+  for (const header of [d1Header, d2Header]) {
+    await expect(contents.getByRole('group', { name: `Document ${header}` }).getByRole('listitem')).toHaveText(['Headnote']);
+  }
+
+  // d2 sets its own footnotes, over what it follows, the section's.
+  await contents.getByRole('button', { name: `Configure: ${d2Header}` }).click();
+  inspector = page.getByRole('dialog', { name: imported.name });
+  const footnotes = inspector.getByRole('region', { name: 'Export Overrides' }).getByRole('combobox', { name: 'Footnotes' });
+  await expect(footnotes.getByRole('option').first()).toHaveText('Follow the section: Off');
+  await footnotes.selectOption({ label: 'On' });
+  await expect.poll(async () => (await collection(page, imported.id)).entries.find((entry) => entry.id === d2.id)?.includeFootnotesOverride).toBe(true);
+  await inspector.getByRole('button', { name: 'Done' }).click();
+  await expect(inspector).toHaveCount(0);
+
+  // Step 1 counts the two rows that set their own footnotes and lists them; Clear returns the one chosen to following.
+  await page.getByRole('button', { name: 'Collection settings' }).click();
+  const settings = page.getByRole('dialog', { name: 'Collection settings' });
+  await settings.getByRole('button', { name: 'Step 1, Documents' }).click();
+  const count = settings.getByRole('button', { name: '2 set their own' });
+  await expect(count).toHaveAccessibleDescription('Lists the sections and documents that set Footnotes for themselves.');
+  await count.click();
+  await expect(count).toHaveAttribute('aria-expanded', 'true');
+  // The list in place under the count, the Mac's popover's.
+  const ownList = settings.locator('.own-list');
+  const own = ownList.getByRole('list', { name: 'Footnotes' });
+  await expect(own.getByRole('button')).toHaveText(['Telegrams Off', `${d2Header} On`]);
+  const clear = ownList.getByRole('button', { name: 'Clear', exact: true });
+  await expect(clear).toHaveAttribute('aria-disabled', 'true');
+  await own.getByRole('button', { name: 'Telegrams Off' }).click();
+  await expect(own.getByRole('button', { name: 'Telegrams Off' })).toHaveAttribute('aria-pressed', 'true');
+  await axeCheck(page);
+  await clear.click();
+  await expect(own.getByRole('button')).toHaveText([`${d2Header} On`]);
+  const after = await collection(page, imported.id);
+  expect(after.entries.map((entry) => entry.includeFootnotesOverride ?? null)).toEqual([null, null, true]);
+  await settings.getByRole('button', { name: 'Done' }).click();
+  await expect(settings).toHaveCount(0);
+
+  // d1: a title in place of the plain citation, and the date line it then offers, which prints under it (L43).
+  await contents.getByRole('button', { name: `Configure: ${d1Header}` }).click();
+  inspector = page.getByRole('dialog', { name: imported.name });
+  const title = inspector.getByRole('textbox', { name: 'Title override' });
+  await expect(title).toHaveAttribute('placeholder', /^Foreign Relations of the United States, 1961–1963, Volume VI, Kennedy-Khrushchev Exchanges/);
+  expect(await title.getAttribute('placeholder')).not.toContain('_');
+  await expect(inspector.getByRole('textbox', { name: 'Date line' })).toHaveCount(0);
+  await title.fill('Khrushchev’s congratulations');
+  await title.blur();
+  const dateLine = inspector.getByRole('textbox', { name: 'Date line' });
+  await expect(dateLine).toHaveAttribute('placeholder', 'Date line, such as Moscow, 22 February 1946');
+  await expect(inspector.getByText('Prints under your title, above the words As published: and the volume’s own heading and dateline.')).toBeVisible();
+  await dateLine.fill('Moscow, 9 November 1960');
+  await dateLine.blur();
+  await expect
+    .poll(async () => (await collection(page, imported.id)).entries.find((entry) => entry.id === d1.id))
+    .toMatchObject({ titleOverride: 'Khrushchev’s congratulations', dateLine: 'Moscow, 9 November 1960' });
+
+  // Its headnote, Apple Intelligence's from the file, shown as the section's default asks, its chip read as the line
+  // the export prints (L69); Write Your Own, offered over it, opens blank, and saves the reader's own, named by the
+  // collection's author line, after which only Edit is offered (L83).
+  const headnote = inspector.getByRole('region', { name: 'Headnote', exact: true });
+  await expect(headnote.getByRole('combobox', { name: 'Headnotes' }).getByRole('option').first()).toHaveText('Follow the section: On');
+  await expect(headnote.getByText('Khrushchev answers the President-elect at once.')).toBeVisible();
+  await expect(headnote.getByText('AI draft', { exact: true })).toHaveAttribute('aria-hidden', 'true');
+  await expect(headnote.getByText('Headnote by Apple Intelligence (on-device)', { exact: true })).toHaveClass('visually-hidden');
+  await axeCheck(page);
+  await headnote.getByRole('button', { name: 'Write Your Own' }).click();
+  const text = headnote.getByRole('textbox', { name: 'Headnote text' });
+  await expect(text).toBeFocused();
+  await expect(text).toHaveValue('');
+  await expect(headnote.getByText(/^Saved as an edit of Apple Intelligence’s draft/)).toHaveCount(0);
+  await text.fill('Khrushchev’s answer, in his own words, before any reply.');
+  await axeCheck(page);
+  await headnote.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(headnote.getByText('Khrushchev’s answer, in his own words, before any reply.')).toBeVisible();
+  await expect(headnote.getByText('Ana Ruiz', { exact: true })).toHaveAttribute('aria-hidden', 'true');
+  await expect(headnote.getByText('Headnote by Ana Ruiz', { exact: true })).toHaveClass('visually-hidden');
+  await expect(headnote.getByRole('button', { name: 'Write Your Own' })).toHaveCount(0);
+  await expect(headnote.getByRole('button', { name: 'Edit', exact: true })).toBeFocused();
+  await axeCheck(page);
+  await inspector.getByRole('button', { name: 'Done' }).click();
+  await expect(inspector).toHaveCount(0);
+  // The row is named by its title now, and the keyboard is back on its Configure.
+  await expect(contents.getByRole('button', { name: 'Configure: Khrushchev’s congratulations' })).toBeFocused();
+
+  // The preview prints the date line on a line of its own under the title, and after the title on its contents line
+  // (L43), and the reader's headnote.
+  const preview = page.frameLocator('iframe.preview-frame');
+  await expect(preview.getByText('Moscow, 9 November 1960', { exact: true })).toBeVisible();
+  await expect(preview.getByRole('link', { name: /Khrushchev’s congratulations — Moscow, 9 November 1960/ })).toBeVisible();
+  await expect(preview.getByText('Khrushchev’s answer, in his own words, before any reply.', { exact: true })).toBeVisible();
 });
 
 test('duplicates a collection, renames the copy and deletes it from the list, by pointer', async ({ page }) => {

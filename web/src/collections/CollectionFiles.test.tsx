@@ -86,6 +86,7 @@ function detail(fields: Partial<CollectionDetail> = {}): CollectionDetail {
     wording: [],
     presets: [],
     prompts: [],
+    ownSettings: [],
     documentCount: 1,
     volumesNotHeld: [],
     entries: [telegram],
@@ -102,10 +103,21 @@ function inspector(fields: Partial<EntryInspector> = {}): EntryInspector {
     header: telegram.header,
     volumeTitle: 'Kennedy-Khrushchev Exchanges',
     derivedTitle: 'Document 1',
-    notes: [{ id: 'N1', preview: 'The first note', included: true }],
+    notes: [{ id: 'N1', preview: 'The first note', opening: 'The first note', included: true }],
     highlights: [],
     tags: [],
-    resolved: { bodyDepth: 'full', highlights: false, notes: true, sourceNote: false, footnotes: true, related: false, headnote: false },
+    follows: {
+      bodyDepth: 'Follow the collection: Full document',
+      summaryPrompt: 'Follow the collection: None',
+      footnotes: 'Follow the collection: On',
+      sourceNote: 'Follow the collection: Off',
+      seeAlso: 'Follow the collection: Off',
+      notes: 'Follow the collection: On',
+      highlights: 'Follow the collection: Off',
+      headnotes: 'Follow the collection: Off',
+    },
+    followsHeadnote: false,
+    headnoteEditAuthorship: 'userWritten',
     excerpts: [],
     summaryOnlyOffered: false,
     ...fields,
@@ -312,8 +324,23 @@ describe('the inspector’s headnote card and New Note…', () => {
       [`${base}/${berlinId}/entries/E1/inspector`]: () =>
         inspector({
           headnote: saved
-            ? { summaryId: 'D2', text: 'Khrushchev answers at once.', reading: plain('Khrushchev answers at once.'), authorship: 'aiEdited', isDraft: true }
-            : { summaryId: 'S1', text: 'Khrushchev answers.', reading: plain('Khrushchev answers.'), authorship: 'aiGenerated', isDraft: false },
+            ? {
+                summaryId: 'D2',
+                text: 'Khrushchev answers at once.',
+                reading: plain('Khrushchev answers at once.'),
+                authorship: 'aiEdited',
+                isDraft: true,
+                writer: { kind: 'unnamedFromDraft', exportLine: 'Headnote drafted by Apple Intelligence and edited' },
+              }
+            : {
+                summaryId: 'S1',
+                text: 'Khrushchev answers.',
+                reading: plain('Khrushchev answers.'),
+                authorship: 'aiGenerated',
+                isDraft: false,
+                writer: { kind: 'appleIntelligence', exportLine: 'Headnote by Apple Intelligence (on-device)' },
+              },
+          headnoteEditAuthorship: 'aiEdited',
         }),
       [`PUT ${base}/${berlinId}/entries/E1/headnote`]: () => {
         saved = true;
@@ -324,11 +351,18 @@ describe('the inspector’s headnote card and New Note…', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Configure: 1. Telegram From the Embassy in the Soviet Union' }));
     const sheet = screen.getByRole('dialog', { name: 'Berlin' });
     expect(await within(sheet).findByText('Key takeaway · headnote')).toBeTruthy();
-    expect(within(sheet).getByText('AI draft')).toBeTruthy();
+    // The chip's words, read as the line the export prints under the headnote (L69).
+    expect(within(sheet).getByText('AI draft').getAttribute('aria-hidden')).toBe('true');
+    expect(within(sheet).getByText('Headnote by Apple Intelligence (on-device)').className).toBe('visually-hidden');
     expect(within(sheet).getByText('Khrushchev answers.')).toBeTruthy();
     await userEvent.click(within(sheet).getByRole('button', { name: 'Edit' }));
     const field = within(sheet).getByRole('textbox', { name: 'Headnote text' });
     await waitFor(() => expect(document.activeElement).toBe(field));
+    // Edit over Apple Intelligence's draft saves an edit of it, and the editor says so (L83).
+    expect(field.getAttribute('aria-describedby')).toBeTruthy();
+    expect(
+      within(sheet).getByText('Saved as an edit of Apple Intelligence’s draft. To write your own instead, cancel and choose Write Your Own.'),
+    ).toBeTruthy();
     await userEvent.clear(field);
     expect(within(sheet).getByRole('button', { name: 'Save' }).getAttribute('aria-disabled')).toBe('true');
     await userEvent.type(field, 'Khrushchev answers at once.');
@@ -352,7 +386,14 @@ describe('the inspector’s headnote card and New Note…', () => {
       [`${base}/${berlinId}`]: detail({ entries: [{ ...telegram, includeHeadnote: true }] }),
       [`${base}/${berlinId}/entries/E1/inspector`]: inspector({
         summary: { text: '{"Summary": "He answers.", "KeyParticipants": "Khrushchev"}', reading },
-        headnote: { summaryId: 'S1', text: '{"Summary": "He answers.", "KeyParticipants": "Khrushchev"}', reading, authorship: 'aiGenerated', isDraft: false },
+        headnote: {
+          summaryId: 'S1',
+          text: '{"Summary": "He answers.", "KeyParticipants": "Khrushchev"}',
+          reading,
+          authorship: 'aiGenerated',
+          isDraft: false,
+          writer: { kind: 'appleIntelligence', exportLine: 'Headnote by Apple Intelligence (on-device)' },
+        },
       }),
     });
     renderAt(`/collections/${berlinId}`);
@@ -364,6 +405,55 @@ describe('the inspector’s headnote card and New Note…', () => {
     expect(sheet.textContent).not.toContain('{"Summary"');
     await userEvent.click(within(sheet).getByRole('button', { name: 'Edit' }));
     expect((within(sheet).getByRole('textbox', { name: 'Headnote text' }) as HTMLTextAreaElement).value).toBe(reading.text);
+  });
+
+  it('writes a headnote of the reader’s own from a blank start over Apple Intelligence’s draft, by Write Your Own (L83)', async () => {
+    let saved = false;
+    const fetch = server({
+      [`${base}/${berlinId}`]: detail({ entries: [{ ...telegram, includeHeadnote: true }], authorLine: 'Ana Ruiz' }),
+      [`${base}/${berlinId}/entries/E1/inspector`]: () =>
+        inspector({
+          headnote: saved
+            ? {
+                summaryId: 'D2',
+                text: 'My own reading.',
+                reading: plain('My own reading.'),
+                authorship: 'userWritten',
+                isDraft: true,
+                writer: { kind: 'person', name: 'Ana Ruiz', exportLine: 'Headnote by Ana Ruiz' },
+              }
+            : {
+                summaryId: 'S1',
+                text: 'Khrushchev answers.',
+                reading: plain('Khrushchev answers.'),
+                authorship: 'aiGenerated',
+                isDraft: false,
+                writer: { kind: 'appleIntelligence', exportLine: 'Headnote by Apple Intelligence (on-device)' },
+              },
+          headnoteEditAuthorship: saved ? 'userWritten' : 'aiEdited',
+        }),
+      [`PUT ${base}/${berlinId}/entries/E1/headnote`]: () => {
+        saved = true;
+        return detail({ entries: [{ ...telegram, includeHeadnote: true, headnoteSummaryId: 'D2' }], authorLine: 'Ana Ruiz' });
+      },
+    });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Configure: 1. Telegram From the Embassy in the Soviet Union' }));
+    const sheet = screen.getByRole('dialog', { name: 'Berlin' });
+    await userEvent.click(await within(sheet).findByRole('button', { name: 'Write Your Own' }));
+    const field = within(sheet).getByRole('textbox', { name: 'Headnote text' });
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect((field as HTMLTextAreaElement).value).toBe('');
+    // A blank start is the compiler's own, so the editor says nothing of Apple Intelligence's draft.
+    expect(within(sheet).queryByText(/Saved as an edit of Apple Intelligence’s draft/)).toBeNull();
+    await userEvent.type(field, 'My own reading.');
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
+    expect(await within(sheet).findByText('Headnote by Ana Ruiz')).toBeTruthy();
+    expect(within(sheet).getByText('Ana Ruiz', { selector: '[aria-hidden="true"]' })).toBeTruthy();
+    // Over the reader's own headnote Edit's save is theirs already: Write Your Own is not offered, and Edit takes the focus.
+    expect(within(sheet).queryByRole('button', { name: 'Write Your Own' })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(within(sheet).getByRole('button', { name: 'Edit' })));
+    expect(sent(fetch.mock.calls.find(([, init]) => init?.method === 'PUT')?.[1]).body).toEqual({ text: 'My own reading.', startedBlank: true });
   });
 
   it('says there is no headnote yet, and hides the card while the headnote is off', async () => {

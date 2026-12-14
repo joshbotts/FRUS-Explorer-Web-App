@@ -49,6 +49,8 @@ import Testing
         let inspector = try Self.app("Collections/CollectionEntryInspector.swift")
         let excerpts = try Self.app("Collections/CollectionExcerpts.swift")
         let addDocuments = try Self.app("Collections/CollectionAddDocumentsSheet.swift")
+        // The kit's words for a setting's values, which step 1's lists and the inspector's choices print (L44).
+        let settingKit = try Self.kit("FRUSCoreKit/Collections/CollectionExporter.swift")
         let exporter = try Self.kit("FRUSCoreKit/Collections/CollectionExporter.swift")
         let blocksKit = try Self.kit("FRUSCoreKit/Collections/CollectionGeneratedBlockType.swift")
         let naming = try Self.kit("FRUSCoreKit/Collections/CollectionEditorNaming.swift")
@@ -465,6 +467,56 @@ import Testing
              "provenance: 'Provenance'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.noSource", "No archival source note indexed", "collectionInspector",
              "noSource: 'No archival source note indexed'"),
+            // A document's and a section's settings since S33c (L43, L44; FRUS-Explorer#2053, #2058 and #2154): the date line
+            // and its two captions; the notes' and passages' checkboxes, named by their opening words, and their captions;
+            // the choices' captions; and step 1's lists of the rows that set their own, in the kit's words for a value.
+            (inspector, "CollectionEntryInspector", "collection.inspector.dateLine", "Date line", "collectionInspector", "dateLine: 'Date line'"),
+            (inspector, "CollectionEntryInspector", "collection.inspector.dateLine.placeholder", "Date line, such as Moscow, 22 February 1946",
+             "collectionInspector", "dateLinePlaceholder: 'Date line, such as Moscow, 22 February 1946'"),
+            (inspector, "CollectionEntryInspector", "collection.inspector.dateLine.caption",
+             "Prints under your title, above the words As published: and the volume’s own heading and dateline.", "collectionInspector",
+             "dateLineCaption: 'Prints under your title, above the words As published: and the volume’s own heading and dateline.'"),
+            (inspector, "CollectionEntryInspector", "collection.inspector.dateLine.withoutTitle",
+             "Not printed: a date line that you set prints only under a title of yours. Give the document a title to print it.",
+             "collectionInspector",
+             "dateLineWithoutTitle: 'Not printed: a date line that you set prints only under a title of yours. Give the document a title to print it.'"),
+            (inspector, "CollectionEntryInspector", "collection.inspector.note.include %@", "Include the note “%@”", "collectionInspector",
+             "noteInclude: (opening: string) => `Include the note “${opening}”`"),
+            (inspector, "CollectionEntryInspector", "collection.inspector.note.selectionCaption",
+             "Selected notes are included when research notes apply to this document. Unselecting every note turns notes off for it.",
+             "collectionInspector",
+             "noteCaption: 'Selected notes are included when research notes apply to this document. Unselecting every note turns notes off for it.'"),
+            (inspector, "CollectionEntryInspector", "collection.inspector.highlight.include %@", "Include the passage “%@”", "collectionInspector",
+             "highlightInclude: (opening: string) => `Include the passage “${opening}”`"),
+            (inspector, "CollectionEntryInspector", "collection.inspector.highlight.includeColour %@", "Include the %@ highlight",
+             "collectionInspector", "highlightIncludeColour: (colour: string) => `Include the ${colour} highlight`"),
+            (inspector, "CollectionEntryInspector", "collection.inspector.highlight.selectionCaption",
+             "Selected passages are included when highlights apply to this document. Unselecting every passage turns highlights off for it.",
+             "collectionInspector",
+             "highlightCaption: 'Selected passages are included when highlights apply to this document. Unselecting every passage turns highlights off for it.'"),
+            (inspector, "CollectionEntryInspector", "collection.inspector.override.related.caption.v2",
+             #"Adds a \u{201C}See also\u{201D} line listing cross-referenced documents that are also in this collection."#, "collectionInspector",
+             #"relatedCaption: 'Adds a \u{201C}See also\u{201D} line listing cross-referenced documents that are also in this collection.'"#),
+            (inspector, "CollectionEntryInspector", "collection.inspector.overrides.caption.v2",
+             "“Follow” uses the setting of the section this document is in, or the collection’s if no section sets one. Any other choice applies to this document only, and later changes to the section or collection won’t change it.",
+             "collectionInspector",
+             "overridesCaption: '“Follow” uses the setting of the section this document is in, or the collection’s if no section sets one. Any other choice applies to this document only, and later changes to the section or collection won’t change it.'"),
+            (inspector, "CollectionEntryInspector", "collection.inspector.sectionDefaults.caption.v2",
+             "Documents in this section adopt these settings as their defaults. You can override them for each document.", "collectionInspector",
+             "sectionDefaultsCaption: 'Documents in this section adopt these settings as their defaults. You can override them for each document.'"),
+            (composition, "CollectionCompositionRows", "collection.setting.ownCount.hint %@",
+             "Lists the sections and documents that set %@ for themselves.", "collectionSettings",
+             "ownCountHint: (setting: string) => `Lists the sections and documents that set ${setting} for themselves.`"),
+            (composition, "CollectionCompositionRows", "collection.setting.own.chooseAll", "Choose All", "collectionSettings",
+             "ownChooseAll: 'Choose All'"),
+            (composition, "CollectionCompositionRows", "collection.setting.own.chooseNone", "Choose None", "collectionSettings",
+             "ownChooseNone: 'Choose None'"),
+            (composition, "CollectionCompositionRows", "collection.setting.own.clear", "Clear", "collectionSettings", "ownClear: 'Clear'"),
+            (composition, "CollectionCompositionRows", "collection.setting.own.clear.hint",
+             "The chosen sections and documents follow the collection again.", "collectionSettings",
+             "ownClearHint: 'The chosen sections and documents follow the collection again.'"),
+            (settingKit, "CollectionExporter", "collection.setting.on", "On", "collectionSettings", "on: 'On'"),
+            (settingKit, "CollectionExporter", "collection.setting.off", "Off", "collectionSettings", "off: 'Off'"),
             (excerpts, "CollectionExcerpts", "collection.addHighlights.title", "Add Highlighted Passages", "addHighlights",
              "title: 'Add Highlighted Passages'"),
             (excerpts, "CollectionExcerpts", "collection.addHighlights.empty.title", "No Highlighted Passages", "addHighlights",
@@ -522,62 +574,60 @@ import Testing
             #expect(blocks[word.block]?.contains(word.web) == true, "copy.ts's \(word.block) block holds \(word.web)")
         }
         // The Collections settings' words 1.0 wrote, which the app's two steps (FRUS-Explorer#2058), its document's and
-        // section's settings and its EditableContent review (#2154) no longer write: the web's 1.0-shaped sheet keeps
-        // them, over the kit's new presets and recipe, until the row named takes the app's settings and holds its words.
-        let retiredWords: [(row: String, change: String, source: String, file: String, key: String, value: String, block: String,
-                            web: String)] = [
-            ("S33c", "FRUS-Explorer#2058", rows, "CollectionEntryRows", "collection.section.bodyDepth.default", "Default", "collectionEditor", "sectionBodyDefault: 'Default'"),
-            ("S33c", "FRUS-Explorer#2058", rows, "CollectionEntryRows", "collection.section.bodyDepth.label", "Section body", "collectionEditor", "sectionBody: 'Section body'"),
-            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.note.include", "Include this research note when notes apply",
+        // section's settings and its EditableContent review (#2154) no longer write, and which the web wrote until S33c took
+        // the app's settings and the words above: written by neither.
+        let goneWords: [(change: String, source: String, file: String, key: String, value: String, block: String, web: String)] = [
+            ("FRUS-Explorer#2058", rows, "CollectionEntryRows", "collection.section.bodyDepth.default", "Default", "collectionEditor", "sectionBodyDefault: 'Default'"),
+            ("FRUS-Explorer#2058", rows, "CollectionEntryRows", "collection.section.bodyDepth.label", "Section body", "collectionEditor", "sectionBody: 'Section body'"),
+            ("FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.note.include", "Include this research note when notes apply",
              "collectionInspector", "noteInclude: 'Include this research note when notes apply'"),
-            ("S33c", "FRUS-Explorer#2154", inspector, "CollectionEntryInspector", "collection.inspector.note.selectionCaption",
+            ("FRUS-Explorer#2154", inspector, "CollectionEntryInspector", "collection.inspector.note.selectionCaption",
              "Checked notes are included when research notes apply to this document. Unselecting every note turns notes off for it.",
              "collectionInspector",
              "noteCaption: 'Checked notes are included when research notes apply to this document. Unselecting every note turns notes off for it.'"),
-            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.highlight.include", "Include this passage when highlights apply",
+            ("FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.highlight.include", "Include this passage when highlights apply",
              "collectionInspector", "highlightInclude: 'Include this passage when highlights apply'"),
-            ("S33c", "FRUS-Explorer#2154", inspector, "CollectionEntryInspector", "collection.inspector.highlight.selectionCaption",
+            ("FRUS-Explorer#2154", inspector, "CollectionEntryInspector", "collection.inspector.highlight.selectionCaption",
              "Checked passages are included when highlights apply to this document. Unselecting every passage turns highlights off for it.",
              "collectionInspector",
              "highlightCaption: 'Checked passages are included when highlights apply to this document. Unselecting every passage turns highlights off for it.'"),
-            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.resolvesOn", "Default → On", "collectionInspector",
+            ("FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.resolvesOn", "Default → On", "collectionInspector",
              "resolvesOn: 'Default → On'"),
-            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.resolvesOff", "Default → Off", "collectionInspector",
+            ("FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.resolvesOff", "Default → Off", "collectionInspector",
              "resolvesOff: 'Default → Off'"),
-            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.default", "Default", "collectionInspector", "default: 'Default'"),
-            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.on", "On", "collectionInspector", "on: 'On'"),
-            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.off", "Off", "collectionInspector", "off: 'Off'"),
-            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.highlights", "Highlights", "collectionInspector",
+            ("FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.default", "Default", "collectionInspector", "default: 'Default'"),
+            ("FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.on", "On", "collectionInspector", "on: 'On'"),
+            ("FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.off", "Off", "collectionInspector", "off: 'Off'"),
+            ("FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.highlights", "Highlights", "collectionInspector",
              "highlights: 'Highlights'"),
-            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.notes", "Research notes", "collectionInspector",
+            ("FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.notes", "Research notes", "collectionInspector",
              "notes: 'Research notes'"),
-            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.sourceNote", "Source note", "collectionInspector",
+            ("FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.sourceNote", "Source note", "collectionInspector",
              "sourceNote: 'Source note'"),
-            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.footnotes", "Footnotes", "collectionInspector",
+            ("FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.footnotes", "Footnotes", "collectionInspector",
              "footnotes: 'Footnotes'"),
-            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.prompt", "Summary prompt", "collectionInspector",
+            ("FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.prompt", "Summary prompt", "collectionInspector",
              "prompt: 'Summary prompt'"),
-            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.related", "Related documents", "collectionInspector",
+            ("FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.override.related", "Related documents", "collectionInspector",
              "related: 'Related documents'"),
-            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.entry.bodyDepth.default", "Default", "collectionInspector",
+            ("FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.entry.bodyDepth.default", "Default", "collectionInspector",
              "bodyDepthDefault: 'Default'"),
-            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.entry.bodyDepth.label", "Body depth", "collectionInspector",
+            ("FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.entry.bodyDepth.label", "Body depth", "collectionInspector",
              "bodyDepth: 'Body depth'"),
-            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.overrides.caption",
+            ("FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.overrides.caption",
              "Default follows the section’s setting when its heading sets one, else the collection’s composition.", "collectionInspector",
              "overridesCaption: 'Default follows the section’s setting when its heading sets one, else the collection’s composition.'"),
-            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.sectionDefaults.caption",
+            ("FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.sectionDefaults.caption",
              "Documents in this section use these settings unless they set their own. Default falls through to the collection’s composition.",
              "collectionInspector",
              "sectionDefaultsCaption: 'Documents in this section use these settings unless they set their own. Default falls through to the collection’s composition.'"),
-            ("S33c", "FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.headnote.toggle", "Show a summary above the document",
+            ("FRUS-Explorer#2058", inspector, "CollectionEntryInspector", "collection.inspector.headnote.toggle", "Show a summary above the document",
              "collectionInspector", "headnoteToggle: 'Show a summary above the document'"),
         ]
-        for word in retiredWords {
-            #expect(NoteViewParityTests.laterRows.contains(word.row), "\(word.key): \(word.row) is not a row after S32a")
+        for word in goneWords {
             #expect(!NoteViewParityTests.writes(word.source, word.key, word.value),
-                    "\(word.file) writes \(word.key) as \(word.value) again: hold it rather than retire it to \(word.row)")
-            #expect(blocks[word.block]?.contains(word.web) == true, "copy.ts's \(word.block) block keeps \(word.web) until \(word.row)")
+                    "\(word.file) writes \(word.key) as \(word.value) again (\(word.change)): hold it rather than leave it gone")
+            #expect(blocks[word.block]?.contains(word.web) == false, "copy.ts's \(word.block) block keeps \(word.web), which the app no longer writes")
         }
         // Each template's card in copy.ts's entry for it, as the kit words it (L44): its name, its line of what each document
         // prints, and what it needs where it needs anything (`CollectionPreset.needs`), so that a template that comes to need
@@ -679,16 +729,20 @@ import Testing
             #expect(format.source.contains(format.line), "\(format.file) holds \(format.line)")
             #expect(blocks[format.block]?.contains(format.web) == true, "copy.ts's \(format.block) block holds \(format.web)")
         }
-        // The inspector's choices since L44 (FRUS-Explorer#2058) say what they follow, *Follow the section: On*, where 1.0's
-        // read *Default → On*, and See also's caption no longer says when it is off: the web keeps 1.0's until S33c.
-        NoteViewParityTests.expect(inspector, retired: [
-            .init(row: "S33c", change: "FRUS-Explorer#2058", line: #"defaultValue: "Default → \(text)")"#),
-            .init(row: "S33c", change: "FRUS-Explorer#2058",
-                  line: #"defaultValue: "Adds a \u{201C}See also\u{201D} line listing cross-referenced documents that are also in this collection. Off unless turned on here or on the section.")"#),
-        ], file: "CollectionEntryInspector.swift")
-        #expect(blocks["collectionInspector"]?.contains("resolvesTo: (text: string) => `Default → ${text}`") == true)
-        #expect(blocks["collectionInspector"]?.contains(
-            "'Adds a \\u{201C}See also\\u{201D} line listing cross-referenced documents that are also in this collection. Off unless turned on here or on the section.'") == true)
+        // The inspector's choices since L44 (FRUS-Explorer#2058) say what they follow, *Follow the section: On*, the kit's
+        // words (`CollectionSetting.follows(_:fromSection:)`), which the server sends as each choice's first item, where
+        // 1.0's read *Default → On*; and See also's caption no longer says when it is off. Neither is written since S33c.
+        for gone in [#"defaultValue: "Default → \(text)")"#,
+                     #"defaultValue: "Adds a \u{201C}See also\u{201D} line listing cross-referenced documents that are also in this collection. Off unless turned on here or on the section.")"#] {
+            #expect(!inspector.contains(NoteViewParityTests.flattened(gone)), "CollectionEntryInspector.swift writes \(gone) again")
+        }
+        #expect(blocks["collectionInspector"]?.contains("Default →") == false && blocks["collectionInspector"]?.contains("Off unless turned on") == false)
+        NoteViewParityTests.expect(settingKit, holds: [
+            #"? String(localized: "collection.setting.followSection", defaultValue: "Follow the section: \(value)")"#,
+            #": String(localized: "collection.setting.followCollection", defaultValue: "Follow the collection: \(value)")"#,
+        ], file: "CollectionExporter.swift")
+        #expect(CollectionSetting.follows("On", fromSection: true) == "Follow the section: On"
+                && CollectionSetting.follows("Full document", fromSection: false) == "Follow the collection: Full document")
         // The server's own words, the app's: an untitled section, a note's untitled row, a copy's name.
         #expect(CollectionEditorNaming.untitledSection == "Untitled section")
         NoteViewParityTests.expect(inspector, holds: [#"String(localized: "collection.entry.note.emptyPreview", defaultValue: "Untitled Note")"#],
@@ -1010,18 +1064,97 @@ import Testing
             ".filter { !$0.responseText.isEmpty && !$0.isHeadnoteDraft }",
             "let shown = collectionPromptId.flatMap { pid in summaries.first { $0.promptId == pid } } ?? summaries.first",
         ], file: "CollectionEntryInspector.swift")
-        // A document's settings as 1.0 resolved and named them: the highlights it selects, which the passages a document
-        // prints from read since FRUS-Explorer#2069 (S33d's); and the defaults a section gives it and the title override's
-        // placeholder, which its section's sheet (#2058) and its citation style and date line (#2053) change (S33c's).
+        // A document's settings as 1.0 resolved them: the highlights it selects, which the passages a document prints from
+        // read since FRUS-Explorer#2069 (S33d's).
         NoteViewParityTests.expect(inspector, retired: [
             .init(row: "S33d", change: "FRUS-Explorer#2069", line: "var selected = entry.selectedHighlightIds.isEmpty ? allIds : entry.selectedHighlightIds"),
             .init(row: "S33d", change: "FRUS-Explorer#2069", line: "entry.selectedHighlightIds.isEmpty || entry.selectedHighlightIds.contains(id)"),
-            .init(row: "S33c", change: "FRUS-Explorer#2058", line: "highlights: section { $0.applyHighlightsOverride } ?? collection.applyHighlights,"),
-            .init(row: "S33c", change: "FRUS-Explorer#2058", line: "sourceNote: section { $0.includeSourceNoteOverride } ?? collection.effectiveIncludeSourceNote,"),
-            .init(row: "S33c", change: "FRUS-Explorer#2058", line: "related: section { $0.includeRelatedDocuments } ?? false,"),
-            .init(row: "S33c", change: "FRUS-Explorer#2053", line: "headnote: collection.defaultIncludeHeadnote"),
-            .init(row: "S33c", change: "FRUS-Explorer#2053", line: #"return "\(vol) — \(entry.documentId)""#),
         ], file: "CollectionEntryInspector.swift")
+        // The defaults 1.0 gave a document, a section's own or else the collection's, and the title override's placeholder
+        // as 1.0 wrote it, which the section's sheet (FRUS-Explorer#2058) and the citation's style (#2053) and plain text
+        // (#2084) replaced, and S33c with them.
+        NoteViewParityTests.expect(inspector, gone: [
+            "highlights: section { $0.applyHighlightsOverride } ?? collection.applyHighlights,",
+            "sourceNote: section { $0.includeSourceNoteOverride } ?? collection.effectiveIncludeSourceNote,",
+            "related: section { $0.includeRelatedDocuments } ?? false,",
+            "headnote: collection.defaultIncludeHeadnote",
+            #"return "\(vol) — \(entry.documentId)""#,
+        ], file: "CollectionEntryInspector.swift")
+        // Since S33c: the headnote card where the headnote resolves on, the document's own choice, else what it follows,
+        // its section's headnote default (L43) before the collection's; the date line, stored as typed; the title
+        // override's placeholder, the citation in plain text (#2084, L109), else the volume and the document's id; and a
+        // note's or a passage's opening words, which its checkbox is named by (#2006), a passage with no words stored by
+        // its colour. And the server's mirrors.
+        let entries = try Self.server("Sources/FRUSLightAPI/CollectionEntries.swift")
+        let placeholder = #"if !citation.isEmpty { return CitationPlainText.plain(citation) } let volume = volumeTitle.isEmpty ? volumeId : volumeTitle return "\(volume) — \(documentId)""#
+        let opening = #"let words = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }) let opening = words.prefix(8).joined(separator: " ") return words.count > 8 ? opening + "…" : opening"#
+        NoteViewParityTests.expect(inspector, holds: [
+            "if entry.includeHeadnote ?? (CollectionOwnSettings.followed(.headnotes, by: entry).value as? Bool) ?? false { headnoteCard }",
+            "set: { entry.dateLine = $0.isEmpty ? nil : $0 }),",
+            placeholder, opening,
+            "Self.openingWords(choice.preview)))",
+            #"String(format: String(localized: "collection.inspector.highlight.include %@", defaultValue: "Include the passage “%@”"), Self.openingWords($0.text)) } ?? String(format: String(localized: "collection.inspector.highlight.includeColour %@", defaultValue: "Include the %@ highlight"), choice.color.displayName))"#,
+        ], file: "CollectionEntryInspector.swift")
+        NoteViewParityTests.expect(try Self.app("Collections/CollectionExcerpts.swift"), holds: [
+            "guard !highlight.selectedText.isEmpty else { return nil }",
+        ], file: "CollectionExcerpts.swift")
+        NoteViewParityTests.expect(entries, holds: [
+            "followsHeadnote: CollectionEditing.followed(.headnotes, of: index, in: collection).value as? Bool ?? false,",
+            placeholder, opening,
+            "return .init(id: id.uuidString, preview: preview, opening: openingWords(preview),",
+            "let text = highlight.selectedText.isEmpty ? nil : highlight.selectedText",
+            "return .init(id: id.uuidString, colorTag: highlight.colorTag, text: text, opening: text.map(openingWords),",
+        ], file: "CollectionEntries.swift")
+        // What a section or a document sets for itself, and what it follows where it sets nothing (L44,
+        // `CollectionOwnSettings`), and the server's mirror over the export's values: a heading's headnote setting is its
+        // section's default; the nearest section around a row that sets one, else the collection's own value, a field the
+        // export leaves out at the model's initial value; a choice's first item in the kit's words; step 1's lists of the
+        // rows that set their own, each named as both editors name it, with their value and their count; and Clear.
+        let ownRules = [
+            "case .headnotes: return isHeading ? entry.headnoteDefault : entry.includeHeadnote",
+            "outline.filter { ownValue(setting, of: $0) != nil }",
+            #"case let value as Bool: return CollectionSetting.onOff(value) case let raw as String: return CollectionBodyDepth(rawValue: raw)?.displayName ?? raw case let id as UUID: return promptName(id) default: return """#,
+            "row.entryKind == .heading && position != index ? ownValue(setting, of: row) : nil",
+            "return (collectionValue(setting, of: collection), false)",
+            "case let value as Bool: words = CollectionSetting.onOff(value) case let raw as String: words = (CollectionBodyDepth(rawValue: raw) ?? .full).displayName case let id as UUID: words = promptName(id)",
+            "return CollectionSetting.follows(words, fromSection: followed.fromSection)",
+            #"let text = entry.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" return text.isEmpty ? CollectionEditorNaming.untitledSection : text } if let title = entry.titleOverride?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty { return title } return headers["\(entry.volumeId)/\(entry.documentId)"] ?? "\(entry.volumeId) \(entry.documentId)""#,
+        ]
+        NoteViewParityTests.expect(try Self.app("Collections/CollectionOutline+App.swift"), holds: ownRules + [
+            "setting != .opening",
+            "let ordered = (collection.documentEntries ?? []).filter { !$0.isDeleted }.sorted { $0.sortOrder < $1.sortOrder }",
+            "if let value = CollectionOutline.sectionOverrideValues(ordered.map(CollectionOutline.StructuralRef.init), headingValues: values)[index] { return (value, true) }",
+            "case .bodyDepth: return collection.defaultBodyDepth case",
+            "case .headnotes: return collection.defaultIncludeHeadnote }",
+            #"default: words = String(localized: "collection.inspector.override.prompt.none", defaultValue: "None")"#,
+            #"one: String(localized: "collection.setting.ownCount.one", defaultValue: "%@ sets its own"), many: String(localized: "collection.setting.ownCount.many", defaultValue: "%@ set their own"))"#,
+            "case .headnotes: if entry.entryKind == .heading { entry.headnoteDefault = nil } else { entry.includeHeadnote = nil }",
+        ], file: "CollectionOutline+App.swift")
+        NoteViewParityTests.expect(try Self.app("Collections/CollectionCompositionRows.swift"), holds: [
+            "let rows = CollectionOwnSettings.rows(setting: setting, in: CollectionApparatusRows.liveOutline(of: collection)) if !rows.isEmpty { let phrase = CollectionOwnSettings.countPhrase(rows.count)",
+            "Text(CollectionOwnSettings.valueName(setting, of: entry, promptName: promptName))",
+            "CollectionOwnSettings.clear(setting, of: rows.filter { chosen.contains($0.id) })",
+        ], file: "CollectionCompositionRows.swift")
+        NoteViewParityTests.expect(try Self.app("Collections/CollectionEditorView.swift"), holds: [
+            "name: { CollectionOwnSettings.rowName($0, headers: documentHeaders) },",
+        ], file: "CollectionEditorView.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/CollectionEditing.swift"), holds: ownRules + [
+            "static let cascadingSettings = CollectionSetting.allCases.filter { $0 != .opening }",
+            "if let value = CollectionOutline.sectionOverrideValues(ordered.map(ref), headingValues: values)[index] { return (value, true) }",
+            "case .bodyDepth: return collection.defaultBodyDepth ?? CollectionBodyDepth.full.rawValue",
+            "case .headnotes: return collection.defaultIncludeHeadnote ?? false",
+            "default: words = promptNone",
+            #"static let promptNone = appWords("collection.inspector.override.prompt.none", "None")"#,
+            #"one: appWords("collection.setting.ownCount.one", "%@ sets its own"), many: appWords("collection.setting.ownCount.many", "%@ set their own"),"#,
+            "case .headnotes: if outline[index].entryKind == .heading { outline[index].headnoteDefault = nil } else { outline[index].includeHeadnote = nil }",
+        ], file: "CollectionEditing.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
+            "let rows = CollectionEditing.rows(setting: setting, in: entries) guard !rows.isEmpty else { return nil }",
+            "return .init(setting: setting.rawValue, count: CollectionEditing.countPhrase(rows.count), rows: rows.map { row in .init(entryId: row.id.uuidString, name: CollectionEditing.rowName(row, headers: headers), value: CollectionEditing.valueName(setting, of: row) { prompts[$0.uuidString] ?? CollectionEditing.promptNone })",
+        ], file: "Collections.swift")
+        NoteViewParityTests.expect(entries, holds: [
+            "CollectionEditing.clear(setting, of: ids, in: &collection.entries)",
+        ], file: "CollectionEntries.swift")
         NoteViewParityTests.expect(try Self.app("Citation/ZoteroJSONExporter+App.swift"), holds: ["return (tags: tagNames.sorted(), notes: noteBodies)"],
                                    file: "ZoteroJSONExporter+App.swift")
         NoteViewParityTests.expect(try Self.app("DocumentView/ResearchRailView.swift"), holds: [
@@ -1110,10 +1243,24 @@ import Testing
             "if !entry.selectedNoteIds.isEmpty { return entry.selectedNoteIds.count } if entry.researchNoteId != nil { return 1 } return availableNoteCount",
             "if entry.applyHighlightsOverride == false {", "if entry.includeRelatedDocuments == true {",
         ], file: "CollectionEntryRows.swift")
-        // A row's headnote as 1.0 resolved it, which a section's headnote default joins (FRUS-Explorer#2053), S33c's.
-        NoteViewParityTests.expect(try Self.app("Collections/CollectionEntryRows.swift"), retired: [
-            .init(row: "S33c", change: "FRUS-Explorer#2053", line: "entry.includeHeadnote ?? entry.collection?.defaultIncludeHeadnote ?? false"),
+        // A row's headnote chip: the document's own choice, else its section's headnote default (L43; FRUS-Explorer#2053),
+        // the nearest enclosing heading's, through the kit's cascade, else the collection's, where 1.0 read the
+        // collection's alone; and the server's mirror, which answers each document's section default.
+        NoteViewParityTests.expect(try Self.app("Collections/CollectionEntryRows.swift"), gone: [
+            "entry.includeHeadnote ?? entry.collection?.defaultIncludeHeadnote ?? false",
         ], file: "CollectionEntryRows.swift")
+        NoteViewParityTests.expect(try Self.app("Collections/CollectionEntryRows.swift"), holds: [
+            "if let own = entry.includeHeadnote { return own } return collectionEntrySectionHeadnoteDefault(entry) ?? entry.collection?.defaultIncludeHeadnote ?? false",
+            "guard entries.contains(where: { $0.headnoteDefault != nil && $0.entryKind == .heading }) else { return nil }",
+            "return CollectionOutline.sectionOverrideValues( ordered.map(CollectionOutline.StructuralRef.init), headingValues: ordered.map { $0.entryKind == .heading ? $0.headnoteDefault : nil })[index]",
+        ], file: "CollectionEntryRows.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/CollectionEditing.swift"), holds: [
+            "guard outline.contains(where: { $0.headnoteDefault != nil && $0.entryKind == .heading }) else {",
+            "return CollectionOutline.sectionOverrideValues( outline.map(ref), headingValues: outline.map { $0.entryKind == .heading ? $0.headnoteDefault : nil })",
+        ], file: "CollectionEditing.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
+            "sectionHeadnoteDefault: kind == .document ? sectionHeadnoteDefaults[index] : nil,",
+        ], file: "Collections.swift")
         NoteViewParityTests.expect(try Self.app("Collections/CollectionCompositionRows.swift"), holds: [
             "return available.contains(current) ? available : available + [current]",
             "if bodyDepth.wrappedValue == .summaryOnly {",
@@ -1230,7 +1377,7 @@ import Testing
             "return nextPos < 0 ? null : visibleMove(rows, pos, nextPos + 1, entries.length);",
             "if (entry.includeNotesOverride === false) {",
             "const count = entry.selectedNoteIds.length > 0 ? entry.selectedNoteIds.length : entry.researchNoteId ? 1 : (entry.noteCount ?? 0);",
-            "return entry.includeHeadnote ?? collection.defaultIncludeHeadnote;",
+            "return entry.includeHeadnote ?? entry.sectionHeadnoteDefault ?? collection.defaultIncludeHeadnote;",
             "return current && !offered.includes(current) ? [...offered, current] : [...offered];",
             "return [...made, ...known.sort((a, b) => a.at - b.at).map((entry) => entry.item)];",
         ], file: "collectionRules.ts")
@@ -1252,16 +1399,16 @@ import Testing
             "case .heading: return hasSectionDefaults(entry) ? .sectionDefaults : nil",
             "case .document: if hasHeadnoteDraft { return .documentHeadnote } return hasDocumentSettings(entry) ? .documentSettings : nil",
             "case .excerpt, .generated, .unrecognized: return nil",
-            "entry.bodyDepthOverride != nil || entry.applyHighlightsOverride != nil || entry.includeNotesOverride != nil || entry.includeSourceNoteOverride != nil || entry.includeFootnotesOverride != nil || entry.summaryPromptIdOverride != nil || entry.includeRelatedDocuments != nil",
+            "entry.bodyDepthOverride != nil || entry.applyHighlightsOverride != nil || entry.includeNotesOverride != nil || entry.includeSourceNoteOverride != nil || entry.includeFootnotesOverride != nil || entry.summaryPromptIdOverride != nil || entry.includeRelatedDocuments != nil || entry.headnoteDefault != nil",
+            #"let title = entry.titleOverride?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" let dateLine = entry.dateLine?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" return !title.isEmpty || !dateLine.isEmpty || hasSectionDefaults(entry) || entry.includeHeadnote != nil || entry.headnoteSummaryId != nil || !entry.selectedNoteIds.isEmpty || entry.researchNoteId != nil || !entry.selectedHighlightIds.isEmpty"#,
             "let hasDraft = entry.entryKind == .document && GeneratedSummary.headnoteDraftExists(for: entry, in: context) return holding(entry, hasHeadnoteDraft: hasDraft)",
             // The dialog: the title by what the row holds, its destructive action, then Cancel, and the message.
             "content.confirmationDialog(CollectionEntryDeletion.title(for: pending?.holding ?? .noteBlockText), isPresented: isPresented, titleVisibility: .visible, presenting: pending) { deletion in Button(CollectionEntryDeletion.action(for: deletion.holding), role: .destructive) { delete(deletion.entryId) } Button(String(localized: \"common.cancel\", defaultValue: \"Cancel\"), role: .cancel) {} } message: { deletion in Text(CollectionEntryDeletion.message(for: deletion.holding)) }",
             "case .documentHeadnote, .documentSettings: String(localized: \"collection.entry.delete.confirm.title.document\", defaultValue: \"Remove Document?\")",
         ], file: "CollectionEntryRows.swift")
-        // A document's settings as 1.0 counted them, which its date line joins (FRUS-Explorer#2053), S33c's.
-        NoteViewParityTests.expect(rows, retired: [
-            .init(row: "S33c", change: "FRUS-Explorer#2053",
-                  line: #"let title = entry.titleOverride?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" return !title.isEmpty || hasSectionDefaults(entry) || entry.includeHeadnote != nil || entry.headnoteSummaryId != nil || !entry.selectedNoteIds.isEmpty || entry.researchNoteId != nil || !entry.selectedHighlightIds.isEmpty"#),
+        // A document's settings as 1.0 counted them, which its date line joined (FRUS-Explorer#2053), and S33c with it.
+        NoteViewParityTests.expect(rows, gone: [
+            #"let title = entry.titleOverride?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" return !title.isEmpty || hasSectionDefaults(entry)"#,
         ], file: "CollectionEntryRows.swift")
         NoteViewParityTests.expect(try Self.app("Models/GeneratedSummary.swift"), holds: [
             "guard let sid = entry.headnoteSummaryId else { return false } let count = (try? context.fetchCount(FetchDescriptor<GeneratedSummary>( predicate: #Predicate { $0.id == sid && $0.isHeadnoteDraft }))) ?? 0 return count > 0",
@@ -1284,9 +1431,9 @@ import Testing
             "case .heading: return hasSectionDefaults(entry) ? .sectionDefaults : nil",
             "case .document: if hasHeadnoteDraft { return .documentHeadnote } return hasDocumentSettings(entry) ? .documentSettings : nil",
             "case .excerpt, .generated, .unrecognized: return nil",
-            "entry.bodyDepthOverride != nil || entry.applyHighlightsOverride != nil || entry.includeNotesOverride != nil || entry.includeSourceNoteOverride != nil || entry.includeFootnotesOverride != nil || entry.summaryPromptIdOverride != nil || entry.includeRelatedDocuments != nil",
+            "entry.bodyDepthOverride != nil || entry.applyHighlightsOverride != nil || entry.includeNotesOverride != nil || entry.includeSourceNoteOverride != nil || entry.includeFootnotesOverride != nil || entry.summaryPromptIdOverride != nil || entry.includeRelatedDocuments != nil || entry.headnoteDefault != nil",
             // The export's highlight selection is optional where the model's is a list.
-            #"let title = entry.titleOverride?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" return !title.isEmpty || hasSectionDefaults(entry) || entry.includeHeadnote != nil || entry.headnoteSummaryId != nil || !entry.selectedNoteIds.isEmpty || entry.researchNoteId != nil || !(entry.selectedHighlightIds ?? []).isEmpty"#,
+            #"let title = entry.titleOverride?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" let dateLine = entry.dateLine?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" return !title.isEmpty || !dateLine.isEmpty || hasSectionDefaults(entry) || entry.includeHeadnote != nil || entry.headnoteSummaryId != nil || !entry.selectedNoteIds.isEmpty || entry.researchNoteId != nil || !(entry.selectedHighlightIds ?? []).isEmpty"#,
         ], file: "CollectionEditing.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
             "holds: CollectionEditing.deletionHolding(entry, hasHeadnoteDraft: kind == .document && entry.headnoteSummaryId.map { drafts.contains($0.uuidString.uppercased()) } == true)?.rawValue)",
@@ -1309,13 +1456,16 @@ import Testing
         #expect(holding(entry("prose") { $0.text = ""; $0.richText = Data("{}".utf8) }, false) == nil, "an empty text is no text")
         #expect(holding(entry("heading") { $0.text = "Europe" }, false) == nil)
         #expect(holding(entry("heading") { $0.includeFootnotesOverride = false }, false) == .sectionDefaults)
+        #expect(holding(entry("heading") { $0.headnoteDefault = false }, false) == .sectionDefaults, "a section's headnote default is one of its defaults")
         #expect(holding(entry("heading") { $0.titleOverride = "A title"; $0.selectedNoteIds = [UUID()] }, false) == nil,
                 "a heading's settings are its section defaults alone")
-        #expect(holding(entry("document"), false) == nil && holding(entry("document") { $0.titleOverride = " \t" }, false) == nil)
+        #expect(holding(entry("document"), false) == nil && holding(entry("document") { $0.titleOverride = " \t" }, false) == nil
+                && holding(entry("document") { $0.dateLine = " \n" }, false) == nil)
         #expect(holding(entry("document"), true) == .documentHeadnote)
         #expect(holding(entry("document") { $0.titleOverride = "The telegram" }, true) == .documentHeadnote, "the headnote names it first")
         for (configure, what) in [
             ({ (made: inout CollectionEntryExport) in made.titleOverride = "The telegram" }, "a title"),
+            ({ (made: inout CollectionEntryExport) in made.dateLine = "Moscow, 22 February 1946" }, "a date line"),
             ({ (made: inout CollectionEntryExport) in made.bodyDepthOverride = "index" }, "a depth"),
             ({ (made: inout CollectionEntryExport) in made.includeHeadnote = false }, "a headnote setting"),
             ({ (made: inout CollectionEntryExport) in made.headnoteSummaryId = UUID() }, "a headnote's pick"),

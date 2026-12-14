@@ -98,6 +98,7 @@ function detail(fields: Partial<CollectionDetail> = {}): CollectionDetail {
     wording: [],
     presets: [],
     prompts: [],
+    ownSettings: [],
     documentCount: 0,
     volumesNotHeld: [],
     entries: [],
@@ -343,7 +344,16 @@ describe('the collection editor', () => {
   });
 
   it('asks one question at a time, the first chosen, of two deletes waiting on the same answers', async () => {
-    const heading = entry({ id: 'E1', kind: 'heading', text: 'Europe', depth: 1, sectionEnd: 2, holds: 'sectionDefaults', bodyDepthOverride: 'index' });
+    const heading = entry({
+      id: 'E1',
+      kind: 'heading',
+      text: 'Europe',
+      depth: 1,
+      sectionEnd: 2,
+      holds: 'sectionDefaults',
+      bodyDepthOverride: 'index',
+      bodyDepthFollows: 'Follow the collection: Full document',
+    });
     const prose = entry({ id: 'E2', kind: 'prose', depth: 1, text: 'Read these together.', holds: 'noteBlockText' });
     const changes = held();
     const fetch = server({
@@ -354,7 +364,7 @@ describe('the collection editor', () => {
     });
     renderAt(`/collections/${berlinId}`);
     // A change on its way, which both deletes wait for.
-    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Section body' }), 'full');
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Body depth' }), 'full');
     await waitFor(() => expect(changes.waiting).toHaveLength(1));
     await userEvent.click(screen.getByRole('button', { name: 'Actions: Note block' }));
     await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Delete note block' }));

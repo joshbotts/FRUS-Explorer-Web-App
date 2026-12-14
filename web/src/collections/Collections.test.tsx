@@ -86,6 +86,7 @@ function detail(fields: Partial<CollectionDetail> = {}): CollectionDetail {
       { id: 'fullTextWithEverything', active: false },
     ],
     prompts: [],
+    ownSettings: [],
     documentCount: 0,
     volumesNotHeld: [],
     entries: [],
@@ -683,6 +684,88 @@ describe('a collection’s editor', () => {
     expect((within(settings).getByRole('switch', { name: 'Highlights in body' }) as HTMLInputElement).disabled).toBe(false);
   });
 
+  it('lists under a setting the sections and documents that set their own, and clears the ones chosen (L44)', async () => {
+    const footnotes = {
+      setting: 'footnotes' as const,
+      count: '2 set their own',
+      rows: [
+        { entryId: 'E1', name: 'Europe', value: 'Off' },
+        { entryId: 'E2', name: '1. Telegram From the Embassy in the Soviet Union', value: 'On' },
+      ],
+    };
+    // The rows that still set their own, as the server holds them.
+    let rows = footnotes.rows;
+    const fetch = server({
+      [`/api/v1/me/collections/${berlinId}`]: detail({ entries: outline, ownSettings: [footnotes] }),
+      [`POST /api/v1/me/collections/${berlinId}/own-settings/clear`]: (_url: URL, init?: RequestInit) => {
+        const { entryIds } = sent(init).body as { entryIds: string[] };
+        rows = rows.filter((row) => !entryIds.includes(row.entryId));
+        return detail({ entries: outline, ownSettings: rows.length > 0 ? [{ ...footnotes, count: '1 sets its own', rows }] : [] });
+      },
+    });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
+    const settings = screen.getByRole('dialog', { name: 'Collection settings' });
+    await userEvent.click(within(settings).getByRole('button', { name: 'Step 1, Documents' }));
+    // Under Footnotes alone, which some rows set for themselves.
+    const count = within(settings).getByRole('button', {
+      name: '2 set their own',
+      description: 'Lists the sections and documents that set Footnotes for themselves.',
+    });
+    expect(within(settings).getAllByRole('button', { name: /set (its|their) own$/ })).toHaveLength(1);
+    expect(count.getAttribute('aria-expanded')).toBe('false');
+    await userEvent.click(count);
+    expect(count.getAttribute('aria-expanded')).toBe('true');
+    const list = within(settings).getByRole('list', { name: 'Footnotes' });
+    const europe = within(list).getByRole('button', { name: 'Europe Off' });
+    expect(europe.getAttribute('aria-pressed')).toBe('false');
+    const clear = within(settings).getByRole('button', {
+      name: 'Clear',
+      description: 'The chosen sections and documents follow the collection again.',
+    });
+    expect(clear.getAttribute('aria-disabled')).toBe('true');
+    await userEvent.click(within(settings).getByRole('button', { name: 'Choose All' }));
+    expect(within(settings).getByRole('button', { name: 'Choose None' })).toBeTruthy();
+    await userEvent.click(within(settings).getByRole('button', { name: 'Choose None' }));
+    await userEvent.click(europe);
+    expect(europe.getAttribute('aria-pressed')).toBe('true');
+    expect(clear.getAttribute('aria-disabled')).toBe('false');
+    await userEvent.click(clear);
+    await waitFor(() => expect(within(settings).getByRole('button', { name: '1 sets its own' })).toBeTruthy());
+    expect(sent(fetch.mock.calls.find(([url]) => String(url).endsWith('/own-settings/clear'))?.[1]).body).toEqual({
+      setting: 'footnotes',
+      entryIds: ['E1'],
+    });
+    // The last row cleared, the count and its list go, and the keyboard goes to the setting.
+    await userEvent.click(within(settings).getByRole('button', { name: '1. Telegram From the Embassy in the Soviet Union On' }));
+    await userEvent.click(within(settings).getByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(within(settings).queryByRole('button', { name: /set(s)? (its|their) own$/ })).toBeNull());
+    expect(document.activeElement).toBe(within(settings).getByRole('switch', { name: 'Footnotes' }));
+  });
+
+  it('gives the keyboard to the control after a dimmed setting once its last row that sets its own is cleared', async () => {
+    const highlights = {
+      setting: 'highlights' as const,
+      count: '1 sets its own',
+      rows: [{ entryId: 'E2', name: '1. Telegram From the Embassy in the Soviet Union', value: 'On' }],
+    };
+    server({
+      [`/api/v1/me/collections/${berlinId}`]: detail({ entries: outline, defaultBodyDepth: 'index', ownSettings: [highlights] }),
+      [`POST /api/v1/me/collections/${berlinId}/own-settings/clear`]: detail({ entries: outline, defaultBodyDepth: 'index', ownSettings: [] }),
+    });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
+    const settings = screen.getByRole('dialog', { name: 'Collection settings' });
+    await userEvent.click(within(settings).getByRole('button', { name: 'Step 1, Documents' }));
+    // Highlights in body is dimmed while the body prints no text, so the keyboard goes on to Headnotes.
+    expect((within(settings).getByRole('switch', { name: 'Highlights in body' }) as HTMLInputElement).disabled).toBe(true);
+    await userEvent.click(within(settings).getByRole('button', { name: '1 sets its own' }));
+    await userEvent.click(within(settings).getByRole('button', { name: '1. Telegram From the Embassy in the Soviet Union On' }));
+    await userEvent.click(within(settings).getByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(within(settings).queryByRole('button', { name: '1 sets its own' })).toBeNull());
+    expect(document.activeElement).toBe(within(settings).getByRole('switch', { name: 'Headnotes' }));
+  });
+
   it('dims Highlights in body where the body depth prints no text, and sends See also, the opening and the citations', async () => {
     const held = {
       entries: outline,
@@ -758,10 +841,23 @@ describe('a collection’s editor', () => {
       header: '1. Telegram From the Embassy in the Soviet Union',
       volumeTitle: 'Kennedy-Khrushchev Exchanges',
       derivedTitle: 'Foreign Relations of the United States, 1961–1963, Volume VI, Document 1',
-      notes: [{ id: 'N1', preview: 'The first note', included: true }],
-      highlights: [{ id: 'H1', colorTag: 'yellow', text: 'Allow me', included: true }],
+      notes: [{ id: 'N1', preview: 'The first note', opening: 'The first note', included: true }],
+      highlights: [
+        { id: 'H1', colorTag: 'yellow', text: 'Allow me', opening: 'Allow me', included: true },
+        { id: 'H2', colorTag: 'pink', included: false },
+      ],
       tags: ['Berlin'],
-      resolved: { bodyDepth: 'full', highlights: false, notes: true, sourceNote: false, footnotes: true, related: false, headnote: false },
+      follows: {
+        bodyDepth: 'Follow the section: Index / outline',
+        summaryPrompt: 'Follow the collection: None',
+        footnotes: 'Follow the collection: On',
+        sourceNote: 'Follow the collection: Off',
+        seeAlso: 'Follow the collection: Off',
+        notes: 'Follow the collection: On',
+        highlights: 'Follow the section: Off',
+        headnotes: 'Follow the collection: Off',
+      },
+      followsHeadnote: false,
       excerpts: [],
     };
     const fetch = server({
@@ -775,11 +871,27 @@ describe('a collection’s editor', () => {
     const sheet = screen.getByRole('dialog', { name: 'Berlin' });
     expect(await within(sheet).findByText('Kennedy-Khrushchev Exchanges')).toBeTruthy();
     expect((within(sheet).getByRole('textbox', { name: 'Title override' }) as HTMLInputElement).placeholder).toBe(inspector.derivedTitle);
-    expect(within(sheet).getByText('1 highlight')).toBeTruthy();
-    // Body depth set on the entry shows no Default line; Highlights at Default shows what it resolves to.
+    expect(within(sheet).getByText('2 highlights')).toBeTruthy();
+    // Each choice is named by the kit's setting, its first item what it follows (L44): Body depth set on the entry, and
+    // Highlights in body following the section.
     expect((within(sheet).getByRole('combobox', { name: 'Body depth' }) as HTMLSelectElement).value).toBe('index');
-    expect(within(sheet).getAllByText('Default → Off').length).toBeGreaterThan(0);
-    await userEvent.click(within(sheet).getByRole('checkbox', { name: 'Include this research note when notes apply: The first note' }));
+    const highlights = within(sheet).getByRole('combobox', { name: 'Highlights in body' }) as HTMLSelectElement;
+    expect(highlights.value).toBe('');
+    expect(highlights.selectedOptions[0]?.textContent).toBe('Follow the section: Off');
+    expect([...highlights.options].map((option) => option.textContent)).toEqual(['Follow the section: Off', 'On', 'Off']);
+    expect(within(sheet).getByRole('combobox', { name: 'Archival source note' })).toBeTruthy();
+    expect(within(sheet).getByRole('combobox', { name: 'See also' })).toBeTruthy();
+    expect(
+      within(sheet).getByText(
+        '“Follow” uses the setting of the section this document is in, or the collection’s if no section sets one. Any other choice applies to this document only, and later changes to the section or collection won’t change it.',
+      ),
+    ).toBeTruthy();
+    // No title, no date line (L43): it is offered once the document has a title.
+    expect(within(sheet).queryByRole('textbox', { name: 'Date line' })).toBeNull();
+    // Each checkbox named by its note's or passage's opening words, or a highlight with none by its colour (#2006).
+    expect(within(sheet).getByRole('checkbox', { name: 'Include the passage “Allow me”' })).toBeTruthy();
+    expect(within(sheet).getByRole('checkbox', { name: 'Include the Pink highlight' })).toBeTruthy();
+    await userEvent.click(within(sheet).getByRole('checkbox', { name: 'Include the note “The first note”' }));
     await waitFor(() => expect(fetch.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true));
     expect(sent(fetch.mock.calls.find(([, init]) => init?.method === 'PATCH')?.[1]).body).toEqual({ note: { id: 'N1', included: false } });
     await userEvent.click(within(sheet).getByRole('button', { name: 'Insert as Excerpt' }));
@@ -787,6 +899,139 @@ describe('a collection’s editor', () => {
     expect(sent(fetch.mock.calls.find(([url]) => String(url).endsWith('/excerpts'))?.[1]).body).toEqual({ highlightIds: ['H1'] });
     await userEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Configure: 1. Telegram From the Embassy in the Soviet Union'));
+  });
+
+  it('sets a section’s defaults in its sheet, its headnote default among them, each following the collection until set (L43, L44)', async () => {
+    const inspector: EntryInspector = {
+      entryId: 'E1',
+      kind: 'heading',
+      sectionTitle: 'Europe',
+      documentId: '',
+      volumeId: '',
+      notes: [],
+      highlights: [],
+      tags: [],
+      follows: {
+        bodyDepth: 'Follow the collection: Full document',
+        summaryPrompt: 'Follow the collection: None',
+        footnotes: 'Follow the collection: On',
+        sourceNote: 'Follow the collection: Off',
+        seeAlso: 'Follow the collection: Off',
+        notes: 'Follow the collection: On',
+        highlights: 'Follow the collection: Off',
+        headnotes: 'Follow the collection: Off',
+      },
+      excerpts: [],
+    };
+    const heading = { ...outline[0]!, bodyDepthFollows: 'Follow the collection: Full document' };
+    const fetch = server({
+      [`/api/v1/me/collections/${berlinId}`]: detail({ entries: [heading, ...outline.slice(1)] }),
+      [`/api/v1/me/collections/${berlinId}/entries/E1/inspector`]: inspector,
+      [`PATCH /api/v1/me/collections/${berlinId}/entries/E1`]: detail({ entries: [{ ...heading, headnoteDefault: true }, ...outline.slice(1)] }),
+    });
+    renderAt(`/collections/${berlinId}`);
+    // The row's body depth, named by the kit's setting, its first choice what it follows.
+    const depth = (await screen.findByRole('combobox', { name: 'Body depth' })) as HTMLSelectElement;
+    expect(depth.selectedOptions[0]?.textContent).toBe('Follow the collection: Full document');
+    await userEvent.click(screen.getByRole('button', { name: 'Section defaults' }));
+    const sheet = screen.getByRole('dialog', { name: 'Berlin' });
+    const defaults = await within(sheet).findByRole('region', { name: 'Section Defaults' });
+    // The section's seven, its body depth staying on its row.
+    expect(within(defaults).getAllByRole('combobox').map((control) => (control as HTMLSelectElement).labels[0]?.textContent)).toEqual([
+      'Highlights in body',
+      'Research notes',
+      'Archival source note',
+      'Footnotes',
+      'Summary prompt',
+      'See also',
+      'Headnotes',
+    ]);
+    const headnotes = within(defaults).getByRole('combobox', { name: 'Headnotes' }) as HTMLSelectElement;
+    expect(headnotes.selectedOptions[0]?.textContent).toBe('Follow the collection: Off');
+    expect(within(defaults).getByText('Documents in this section adopt these settings as their defaults. You can override them for each document.')).toBeTruthy();
+    await userEvent.selectOptions(headnotes, 'On');
+    await waitFor(() => expect(fetch.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true));
+    expect(sent(fetch.mock.calls.find(([, init]) => init?.method === 'PATCH')?.[1]).body).toEqual({ headnoteDefault: true });
+  });
+
+  it('offers a document’s date line once it has a title, and says where one without a title does not print (L43)', async () => {
+    const inspector: EntryInspector = {
+      entryId: 'E2',
+      kind: 'document',
+      documentId: 'd1',
+      volumeId: 'frus1961-63v06',
+      volumeTitle: 'Kennedy-Khrushchev Exchanges',
+      derivedTitle: 'Foreign Relations of the United States, 1961–1963, Volume VI, Document 1',
+      notes: [],
+      highlights: [],
+      tags: [],
+      follows: {
+        bodyDepth: 'Follow the section: Index / outline',
+        summaryPrompt: 'Follow the collection: None',
+        footnotes: 'Follow the collection: On',
+        sourceNote: 'Follow the collection: Off',
+        seeAlso: 'Follow the collection: Off',
+        notes: 'Follow the collection: On',
+        highlights: 'Follow the collection: Off',
+        headnotes: 'Follow the collection: Off',
+      },
+      followsHeadnote: false,
+      excerpts: [],
+    };
+    const titled = { ...outline[1]!, titleOverride: 'The first letter' };
+    const fetch = server({
+      [`/api/v1/me/collections/${berlinId}`]: detail({ entries: [outline[0]!, titled, ...outline.slice(2)] }),
+      [`/api/v1/me/collections/${berlinId}/entries/E2/inspector`]: inspector,
+      [`PATCH /api/v1/me/collections/${berlinId}/entries/E2`]: detail({
+        entries: [outline[0]!, { ...titled, dateLine: 'Moscow, 9 November 1960' }, ...outline.slice(2)],
+      }),
+    });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Configure: The first letter' }));
+    const sheet = screen.getByRole('dialog', { name: 'Berlin' });
+    const dateLine = (await within(sheet).findByRole('textbox', { name: 'Date line' })) as HTMLInputElement;
+    expect(dateLine.placeholder).toBe('Date line, such as Moscow, 22 February 1946');
+    expect(within(sheet).getByText('Prints under your title, above the words As published: and the volume’s own heading and dateline.')).toBeTruthy();
+    await userEvent.type(dateLine, 'Moscow, 9 November 1960');
+    await userEvent.tab();
+    await waitFor(() =>
+      expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => sent(init).body)).toEqual([
+        { dateLine: 'Moscow, 9 November 1960' },
+      ]),
+    );
+    cleanup();
+
+    // A date line kept where the title has since been cleared stays, with the line that says it does not print.
+    server({
+      [`/api/v1/me/collections/${berlinId}`]: detail({ entries: [outline[0]!, { ...outline[1]!, dateLine: 'Moscow' }, ...outline.slice(2)] }),
+      [`/api/v1/me/collections/${berlinId}/entries/E2/inspector`]: inspector,
+    });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Configure: 1. Telegram From the Embassy in the Soviet Union' }));
+    const cleared = screen.getByRole('dialog', { name: 'Berlin' });
+    expect(((await within(cleared).findByRole('textbox', { name: 'Date line' })) as HTMLInputElement).value).toBe('Moscow');
+    expect(
+      within(cleared).getByText(
+        'Not printed: a date line that you set prints only under a title of yours. Give the document a title to print it.',
+      ),
+    ).toBeTruthy();
+    cleanup();
+
+    // A title offers the date line as it is typed, before its save is sent, so the keyboard's next stop is the date line,
+    // as the app's field, bound to the model, is there as the title is typed.
+    server({
+      [`/api/v1/me/collections/${berlinId}`]: detail({ entries: outline }),
+      [`/api/v1/me/collections/${berlinId}/entries/E2/inspector`]: inspector,
+      [`PATCH /api/v1/me/collections/${berlinId}/entries/E2`]: detail({ entries: [outline[0]!, titled, ...outline.slice(2)] }),
+    });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Configure: 1. Telegram From the Embassy in the Soviet Union' }));
+    const untitled = screen.getByRole('dialog', { name: 'Berlin' });
+    const title = await within(untitled).findByRole('textbox', { name: 'Title override' });
+    expect(within(untitled).queryByRole('textbox', { name: 'Date line' })).toBeNull();
+    await userEvent.type(title, 'The first letter');
+    await userEvent.tab();
+    expect(document.activeElement).toBe(within(untitled).getByRole('textbox', { name: 'Date line' }));
   });
 
   it('says a smart collection is one, and takes nothing by hand but its apparatus', async () => {

@@ -73,6 +73,7 @@ function detail(fields: Partial<CollectionDetail> = {}): CollectionDetail {
     wording: [],
     presets: [],
     prompts: [],
+    ownSettings: [],
     documentCount: entries.filter((each) => each.kind === 'document').length,
     volumesNotHeld: [],
     ...fields,

@@ -1,69 +1,74 @@
 // The entry inspector (PLAN's S18d), the app's `CollectionEntryInspector` as the iPad's Configure sheet
-// shows it: for a document, its identity and title override, the reader's annotations with what the
-// entry includes, New Note… and Insert as Excerpt, its export overrides, each showing what Default
-// resolves to, its headnote's switch and card, its excerpts here and its provenance; for a section
-// heading, its section defaults. Each control writes as it is changed. From S18f the headnote card, the
-// app's: the summary the headnote shows, with who wrote it, which Edit writes over as the researcher's
-// own, AI · edited over the model's, with no Generate, since the server writes no summary; New Note…,
-// the app's inline sheet, which a partial selection of notes takes; and Summary only offered for a
-// document only where it has a summary stored, the line under the picker the web's own.
+// shows it: for a document, its identity, title override and date line, the reader's annotations with what
+// the entry includes, New Note… and Insert as Excerpt, its export overrides, its headnote's choice and card,
+// its excerpts here and its provenance; for a section heading, its section defaults, its headnote default
+// among them. Each control writes as it is changed. From S18f the headnote card, the app's: the summary the
+// headnote shows, with who wrote it, which Edit writes over, with no Generate, since the server writes no
+// summary; New Note…, the app's inline sheet, which a partial selection of notes takes; and Summary only
+// offered for a document only where it has a summary stored, the line under the picker the web's own. From
+// S33c (FRUS-Explorer#2053, #2058, #2099, #2144, #2154 and #2178) the app's two steps' settings: each choice
+// named by the kit's setting, its first item what it follows ("Follow the section: On"); the section sheet's
+// headnote default; the date line; Write Your Own, which saves the compiler's own; the chip that names
+// whose headnote it is; the notes' and passages' checkboxes named by their opening words; and the Title
+// override's placeholder the citation in the collection's style, plain.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import {
   addExcerpts,
+  type CascadingSetting,
   type CollectionDetail,
   collectionQuery,
   type EntryChanges,
   entryInspectorQuery,
   type EntryInspector as Inspected,
+  type HeadnoteWriter,
   saveHeadnote,
   updateEntry,
 } from '../api/collections';
+import type { HighlightColor } from '../api/types';
 import { createNote, projectsQuery } from '../api/userData';
 import { copy } from '../copy';
 import { SummaryReadingText } from '../research/SummaryReadingText';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
 import { ChosenCheckbox, ChosenSelect } from './chosen';
-import { bodyDepthChoices } from './collectionRules';
+import { bodyDepthChoices, isBlank } from './collectionRules';
 import { SavedText } from './CollectionSettings';
 
 type Tri = boolean | null;
 
-/** A Default / On / Off picker (`overridePicker`), with what Default resolves to while it is chosen. */
+/**
+ * A three-way choice for one of an entry's own switches (`overridePicker(_:_:)`, L44), named by the kit's setting: what
+ * it follows, "Follow the section: On", which leaves it unset so that a later change above it reaches it; On; and Off,
+ * each set on purpose.
+ */
 function OverridePicker({
   label,
   value,
-  resolved,
+  follows,
   onChange,
 }: {
   label: string;
   value: boolean | undefined;
-  /** What Default resolves to, for a document; none for a section. */
-  resolved?: boolean;
+  /** The first item, what the entry follows where it sets none, the server's in the kit's words. */
+  follows: string;
   onChange: (value: Tri) => void;
 }) {
   const id = useId();
-  const words = copy.collectionInspector;
+  const words = copy.collectionSettings;
   return (
     <div className="field override">
       <label htmlFor={id}>{label}</label>
       <ChosenSelect
         id={id}
         value={value === undefined ? '' : value ? 'on' : 'off'}
-        aria-describedby={value === undefined && resolved !== undefined ? `${id}-resolves` : undefined}
         onChoose={(chosen) => onChange(chosen === '' ? null : chosen === 'on')}
       >
-        <option value="">{words.default}</option>
+        <option value="">{follows}</option>
         <option value="on">{words.on}</option>
         <option value="off">{words.off}</option>
       </ChosenSelect>
-      {value === undefined && resolved !== undefined && (
-        <p id={`${id}-resolves`} className="note">
-          {resolved ? words.resolvesOn : words.resolvesOff}
-        </p>
-      )}
     </div>
   );
 }
@@ -79,6 +84,7 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
   const [creatingNote, setCreatingNote] = useState(false);
   const newNoteButton = useRef<HTMLButtonElement>(null);
   const words = copy.collectionInspector;
+  const settings = copy.collectionSettings;
   const heading = entry?.kind === 'heading';
   // The collection's name, the generic role while it has none (`collectionDisplayTitle`).
   const title = detail.name !== '' ? detail.name : heading ? words.sectionTitle : words.documentTitle;
@@ -109,65 +115,76 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
   }
 
   const data: Inspected | undefined = inspected.data;
-  const promptName = (id: string | undefined) => detail.prompts.find((prompt) => prompt.id === id)?.name ?? words.promptNone;
   // A document's Summary only, offered only where its document has a summary stored.
   const documentDepths = data?.summaryOnlyOffered === false ? detail.bodyDepths.filter((depth) => depth !== 'summaryOnly') : detail.bodyDepths;
   const summaryOnlyRefused = !documentDepths.includes('summaryOnly') && entry?.bodyDepthOverride !== 'summaryOnly';
+  // `dateLineField`: offered once the document has a title, and still shown where a date line was given and the title has
+  // since been cleared, with the line that says it does not print. The title is read as it is typed, as the app's field,
+  // bound to the model, reads it, so the date line is there for the keyboard's next stop before the title is saved; the
+  // typed text gives way to the server's once the two are both blank or both not.
+  const [typedTitle, setTypedTitle] = useState<string | null>(null);
+  if (typedTitle !== null && isBlank(typedTitle) === isBlank(entry?.titleOverride)) setTypedTitle(null);
+  const hasTitle = !isBlank(typedTitle ?? entry?.titleOverride);
+  const hasDateLine = !isBlank(entry?.dateLine);
 
-  /** The six override controls (`overrideControls`), a document's own or a section's defaults. */
-  function overrides(resolved: Inspected['resolved']) {
+  /** What the entry follows for `setting`, its choice's first item. */
+  const follows = (setting: CascadingSetting) => data?.follows[setting] ?? '';
+
+  /**
+   * The six controls a document's overrides and a section's defaults share (`overrideControls`): highlights, notes, the
+   * source note, footnotes, the summary prompt and See also, with See also's line under them.
+   */
+  function overrideControls() {
     if (!entry) return null;
+    const prompt = entry.summaryPromptIdOverride;
+    // An override naming a prompt the user no longer has, which no prompt's item names: the inspector's None.
+    const promptGone = prompt !== undefined && !detail.prompts.some((held) => held.id === prompt);
     return (
       <>
         <OverridePicker
-          label={words.highlights}
+          label={settings.highlights}
           value={entry.applyHighlightsOverride}
-          resolved={resolved?.highlights}
+          follows={follows('highlights')}
           onChange={(value) => void change({ applyHighlightsOverride: value })}
         />
         <OverridePicker
-          label={words.notes}
+          label={settings.notes}
           value={entry.includeNotesOverride}
-          resolved={resolved?.notes}
+          follows={follows('notes')}
           onChange={(value) => void change({ includeNotesOverride: value })}
         />
         <OverridePicker
-          label={words.sourceNote}
+          label={settings.sourceNote}
           value={entry.includeSourceNoteOverride}
-          resolved={resolved?.sourceNote}
+          follows={follows('sourceNote')}
           onChange={(value) => void change({ includeSourceNoteOverride: value })}
         />
         <OverridePicker
-          label={words.footnotes}
+          label={settings.footnotes}
           value={entry.includeFootnotesOverride}
-          resolved={resolved?.footnotes}
+          follows={follows('footnotes')}
           onChange={(value) => void change({ includeFootnotesOverride: value })}
         />
         <div className="field override">
-          <label htmlFor={`${headingId}-prompt`}>{words.prompt}</label>
+          <label htmlFor={`${headingId}-prompt`}>{settings.summaryPrompt}</label>
           <ChosenSelect
             id={`${headingId}-prompt`}
-            value={entry.summaryPromptIdOverride ?? ''}
-            aria-describedby={!entry.summaryPromptIdOverride && resolved ? `${headingId}-prompt-resolves` : undefined}
+            value={prompt ?? ''}
             onChoose={(chosen) => void change({ summaryPromptIdOverride: chosen === '' ? null : chosen })}
           >
-            <option value="">{words.default}</option>
-            {detail.prompts.map((prompt) => (
-              <option key={prompt.id} value={prompt.id}>
-                {prompt.name}
+            <option value="">{follows('summaryPrompt')}</option>
+            {promptGone && <option value={prompt}>{words.promptNone}</option>}
+            {detail.prompts.map((held) => (
+              <option key={held.id} value={held.id}>
+                {held.name}
               </option>
             ))}
           </ChosenSelect>
-          {!entry.summaryPromptIdOverride && resolved && (
-            <p id={`${headingId}-prompt-resolves`} className="note">
-              {words.resolvesTo(promptName(resolved.summaryPromptId))}
-            </p>
-          )}
         </div>
         <OverridePicker
-          label={words.related}
+          label={settings.seeAlso}
           value={entry.includeRelatedDocuments}
-          resolved={resolved?.related}
+          follows={follows('seeAlso')}
           onChange={(value) => void change({ includeRelatedDocuments: value })}
         />
         <p className="note">{words.relatedCaption}</p>
@@ -204,9 +221,16 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
               <dd>{data.sectionTitle}</dd>
             </dl>
           </section>
+          {/* `sectionDefaultsSection`: the section's seven, its body depth staying on its row, and its headnote default (L43). */}
           <section aria-labelledby={`${headingId}-defaults`}>
             <h3 id={`${headingId}-defaults`}>{words.sectionDefaults}</h3>
-            {overrides(undefined)}
+            {overrideControls()}
+            <OverridePicker
+              label={settings.headnotes}
+              value={entry.headnoteDefault}
+              follows={follows('headnotes')}
+              onChange={(value) => void change({ headnoteDefault: value })}
+            />
             <p className="note">{words.sectionDefaultsCaption}</p>
           </section>
         </>
@@ -224,9 +248,21 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
               label={words.titleOverride}
               value={entry.titleOverride ?? ''}
               placeholder={data.derivedTitle}
+              onType={setTypedTitle}
               onSave={(titleOverride) => updateEntry(client, detail.id, entryId, { titleOverride })}
             />
             <p className="note">{words.titleOverrideCaption}</p>
+            {(hasTitle || hasDateLine) && (
+              <>
+                <SavedText
+                  label={words.dateLine}
+                  value={entry.dateLine ?? ''}
+                  placeholder={words.dateLinePlaceholder}
+                  onSave={(dateLine) => updateEntry(client, detail.id, entryId, { dateLine })}
+                />
+                <p className="note">{hasTitle ? words.dateLineCaption : words.dateLineWithoutTitle}</p>
+              </>
+            )}
           </section>
           <section aria-labelledby={`${headingId}-annotations`}>
             <h3 id={`${headingId}-annotations`}>{words.yourAnnotations}</h3>
@@ -240,7 +276,7 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
                       <label>
                         <ChosenCheckbox
                           checked={note.included}
-                          aria-label={`${words.noteInclude}: ${note.preview}`}
+                          aria-label={words.noteInclude(note.opening)}
                           onChoose={(included) => void change({ note: { id: note.id, included } })}
                         />{' '}
                         {note.preview}
@@ -263,7 +299,11 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
                       <label>
                         <ChosenCheckbox
                           checked={highlight.included}
-                          aria-label={`${words.highlightInclude}: ${highlight.text ?? copy.highlights.noPassage}`}
+                          aria-label={
+                            highlight.opening !== undefined
+                              ? words.highlightInclude(highlight.opening)
+                              : words.highlightIncludeColour(copy.highlights.colors[highlight.colorTag as HighlightColor] ?? highlight.colorTag)
+                          }
                           onChoose={(included) => void change({ highlight: { id: highlight.id, included } })}
                         />{' '}
                         <span className={`color-dot hl-${highlight.colorTag}`} aria-hidden="true" />
@@ -304,51 +344,44 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
           <section aria-labelledby={`${headingId}-overrides`}>
             <h3 id={`${headingId}-overrides`}>{words.overrides}</h3>
             <div className="field override">
-              <label htmlFor={`${headingId}-depth`}>{words.bodyDepth}</label>
+              <label htmlFor={`${headingId}-depth`}>{settings.bodyDepth}</label>
               <ChosenSelect
                 id={`${headingId}-depth`}
                 value={entry.bodyDepthOverride ?? ''}
-                aria-describedby={
-                  [
-                    !entry.bodyDepthOverride && data.resolved ? `${headingId}-depth-resolves` : '',
-                    summaryOnlyRefused ? `${headingId}-depth-reason` : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ') || undefined
-                }
+                aria-describedby={summaryOnlyRefused ? `${headingId}-depth-reason` : undefined}
                 onChoose={(chosen) => void change({ bodyDepthOverride: chosen === '' ? null : chosen })}
               >
-                <option value="">{words.bodyDepthDefault}</option>
+                <option value="">{follows('bodyDepth')}</option>
                 {bodyDepthChoices(documentDepths, entry.bodyDepthOverride).map(({ depth, disabled }) => (
                   <option key={depth} value={depth} disabled={disabled}>
-                    {copy.collectionSettings.bodyDepths[depth] ?? depth}
+                    {settings.bodyDepths[depth] ?? depth}
                   </option>
                 ))}
               </ChosenSelect>
-              {!entry.bodyDepthOverride && data.resolved && (
-                <p id={`${headingId}-depth-resolves`} className="note">
-                  {words.resolvesTo(copy.collectionSettings.bodyDepths[data.resolved.bodyDepth] ?? data.resolved.bodyDepth)}
-                </p>
-              )}
               {summaryOnlyRefused && (
                 <p id={`${headingId}-depth-reason`} className="note">
-                  {words.summaryOnlyUnavailable} {copy.collectionSettings.summaryOnlyReason}
+                  {words.summaryOnlyUnavailable} {settings.summaryOnlyReason}
                 </p>
               )}
             </div>
-            {overrides(data.resolved)}
+            {overrideControls()}
             <p className="note">{words.overridesCaption}</p>
           </section>
           <section aria-labelledby={`${headingId}-headnote`}>
             <h3 id={`${headingId}-headnote`}>{words.headnote}</h3>
             <OverridePicker
-              label={words.headnoteToggle}
+              label={settings.headnotes}
               value={entry.includeHeadnote}
-              resolved={data.resolved?.headnote}
+              follows={follows('headnotes')}
               onChange={(value) => void change({ includeHeadnote: value })}
             />
-            {(entry.includeHeadnote ?? data.resolved?.headnote ?? false) && (
-              <HeadnoteCard collectionId={detail.id} entryId={entryId} headnote={data.headnote} />
+            {(entry.includeHeadnote ?? data.followsHeadnote ?? false) && (
+              <HeadnoteCard
+                collectionId={detail.id}
+                entryId={entryId}
+                headnote={data.headnote}
+                editSavesAsAnEdit={data.headnoteEditAuthorship === 'aiEdited'}
+              />
             )}
           </section>
           {data.excerpts.length > 0 && (
@@ -396,39 +429,94 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
 }
 
 /**
- * The headnote card (`headnoteCard`): Key takeaway · headnote, the chip of who wrote the summary it shows,
- * its text as the reader shows it, a structured summary's fields, or the app's line for none, and Edit,
- * which opens on the text to change, a structured summary's fields as *Label: text* paragraphs
- * (`headnoteSeedText(_:)`), Cancel and Save, Save dimmed while the text is empty. What it saves is the
- * server's, `commitHeadnote(seed:)`'s rule.
+ * The chip's words (`HeadnoteWriterChip.text`, L69): Apple Intelligence's draft; a person by name; an edit of the draft by
+ * a person, by name or by nobody; the reader's own; or a headnote whose file named nobody.
  */
-function HeadnoteCard({ collectionId, entryId, headnote }: { collectionId: string; entryId: string; headnote: Inspected['headnote'] }) {
+export function headnoteChipText(writer: HeadnoteWriter): string {
+  const chip = copy.collectionInspector.headnoteChip;
+  switch (writer.kind) {
+    case 'appleIntelligence':
+      return chip.ai;
+    case 'person':
+      return writer.name ?? chip.unnamed;
+    case 'personFromDraft':
+      return writer.name !== undefined ? chip.aiEditedBy(writer.name) : chip.aiEdited;
+    case 'unnamedFromDraft':
+      return chip.aiEdited;
+    case 'yours':
+      return chip.user;
+    case 'unnamed':
+      return chip.unnamed;
+  }
+}
+
+/** `HeadnoteWriterChip.isAIAssisted`: whether Apple Intelligence had a part, which draws the chip in the headnote's purple. */
+const aiAssisted = (writer: HeadnoteWriter) => ['appleIntelligence', 'personFromDraft', 'unnamedFromDraft'].includes(writer.kind);
+
+/**
+ * The headnote card (`headnoteCard`): Key takeaway · headnote, the chip that names whose headnote it is (L69), read as
+ * the line its export prints under it, its text as the reader shows it, a structured summary's fields, or the app's
+ * line for none; Edit, which opens on the text to change, a structured summary's fields as *Label: text* paragraphs
+ * (`headnoteSeedText(_:)`); Write Your Own (L83), offered where Edit's save would be an edit of Apple Intelligence's
+ * draft, which opens blank and saves the compiler's own; the editor's line where its save is such an edit; and Cancel
+ * and Save, Save dimmed while the text is empty. What it saves is the server's, `commitHeadnote(seed:)`'s rule, stamped
+ * with the collection's author line.
+ */
+function HeadnoteCard({
+  collectionId,
+  entryId,
+  headnote,
+  editSavesAsAnEdit,
+}: {
+  collectionId: string;
+  entryId: string;
+  headnote: Inspected['headnote'];
+  /** Whether Edit's save is an edit of Apple Intelligence's draft (`headnoteSaveAuthorship`), where Write Your Own is offered. */
+  editSavesAsAnEdit: boolean;
+}) {
   const client = useQueryClient();
   const fieldId = useId();
+  const captionId = useId();
   const editButton = useRef<HTMLButtonElement>(null);
+  const writeButton = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  const [editing, setEditing] = useState(false);
+  // The editor, and whether it opened blank, by Write Your Own, whose button takes the focus back.
+  const [editing, setEditing] = useState<'edit' | 'blank' | null>(null);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const words = copy.collectionInspector;
   const empty = draft.trim() === '';
+  // The editor's line, where its save keeps Apple Intelligence's part: never after Write Your Own.
+  const savesAsAnEdit = editing === 'edit' && editSavesAsAnEdit;
 
-  /** Leaves editing, drawn at once, so that Edit, which takes the pressed button's place, takes its focus. */
-  function leave() {
-    closeAtOnce(() => setEditing(false));
-    editButton.current?.focus();
+  /** Opens the editor on the card's text, or blank (`openHeadnoteEditor(on:blank:)`). */
+  function open(blank: boolean) {
+    setDraft(blank ? '' : (headnote?.reading.text ?? ''));
+    setEditing(blank ? 'blank' : 'edit');
+    requestAnimationFrame(() => field.current?.focus());
+  }
+
+  /**
+   * Leaves editing, drawn at once, so that the button that opened it, which takes the editor's place, takes its focus;
+   * Edit where Write Your Own is no longer offered, as after the reader's own text is saved.
+   */
+  function leave(writeOffered = editSavesAsAnEdit) {
+    const opener = editing;
+    closeAtOnce(() => setEditing(null));
+    (opener === 'blank' && writeOffered ? (writeButton.current ?? editButton.current) : editButton.current)?.focus();
   }
 
   async function save() {
-    if (empty || saving) return;
+    if (empty || saving || editing === null) return;
     setSaving(true);
     setFailure(null);
     try {
-      await saveHeadnote(client, collectionId, entryId, draft);
+      await saveHeadnote(client, collectionId, entryId, draft, editing === 'blank');
       // The card shows what was saved, and who wrote it, before it leaves editing, so a second Edit starts from it.
-      await client.refetchQueries({ queryKey: entryInspectorQuery(collectionId, entryId).queryKey });
-      leave();
+      const { queryKey } = entryInspectorQuery(collectionId, entryId);
+      await client.refetchQueries({ queryKey });
+      leave(client.getQueryData(queryKey)?.headnoteEditAuthorship === 'aiEdited');
     } catch (error) {
       setFailure(errorMessage(error));
     } finally {
@@ -440,21 +528,46 @@ function HeadnoteCard({ collectionId, entryId, headnote }: { collectionId: strin
     <div className="headnote-card">
       <div className="headnote-header">
         <p className="headnote-title">{words.headnoteKeyTakeaway}</p>
-        {headnote && <span className="headnote-chip">{words.headnoteChips[headnote.authorship] ?? words.headnoteChips.aiGenerated}</span>}
+        {headnote && (
+          // Read as the line the export prints under the headnote where it prints one, else as its words, as VoiceOver
+          // reads the app's chip.
+          <span className={`headnote-chip${aiAssisted(headnote.writer) ? ' ai' : ''}`}>
+            {headnote.writer.exportLine ? (
+              <>
+                <span aria-hidden="true">{headnoteChipText(headnote.writer)}</span>
+                <span className="visually-hidden">{headnote.writer.exportLine}</span>
+              </>
+            ) : (
+              headnoteChipText(headnote.writer)
+            )}
+          </span>
+        )}
       </div>
       {failure && (
         <p className="error" role="alert">
           {failure}
         </p>
       )}
-      {editing ? (
+      {editing !== null ? (
         <>
           <label htmlFor={fieldId} className="visually-hidden">
             {words.headnoteText}
           </label>
-          <textarea ref={field} id={fieldId} rows={4} value={draft} onChange={(event) => setDraft(event.target.value)} />
+          <textarea
+            ref={field}
+            id={fieldId}
+            rows={4}
+            value={draft}
+            aria-describedby={savesAsAnEdit ? captionId : undefined}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+          {savesAsAnEdit && (
+            <p id={captionId} className="note">
+              {words.headnoteEditsDraft}
+            </p>
+          )}
           <div className="dialog-actions">
-            <button type="button" onClick={leave}>
+            <button type="button" onClick={() => leave()}>
               {words.headnoteCancel}
             </button>
             {/* aria-disabled, not disabled, so Save pressed by keyboard keeps its focus while it is saved. */}
@@ -472,17 +585,16 @@ function HeadnoteCard({ collectionId, entryId, headnote }: { collectionId: strin
           ) : (
             <p className="note">{words.headnoteEmpty}</p>
           )}
-          <button
-            ref={editButton}
-            type="button"
-            onClick={() => {
-              setDraft(headnote?.reading.text ?? '');
-              setEditing(true);
-              requestAnimationFrame(() => field.current?.focus());
-            }}
-          >
-            {words.headnoteEdit}
-          </button>
+          <div className="headnote-actions">
+            <button ref={editButton} type="button" onClick={() => open(false)}>
+              {words.headnoteEdit}
+            </button>
+            {editSavesAsAnEdit && (
+              <button ref={writeButton} type="button" onClick={() => open(true)}>
+                {words.headnoteWriteYourOwn}
+              </button>
+            )}
+          </div>
         </>
       )}
     </div>

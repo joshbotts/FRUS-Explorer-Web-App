@@ -211,7 +211,8 @@ import Testing
         #expect(reserved == "0EAD0000-0000-4000-8000-000000000001")
         #expect(OwnSummary.promptId != String(reserved) && UUID(uuidString: OwnSummary.promptId)?.uuidString == OwnSummary.promptId)
         // A draft's writer, since L43 (FRUS-Explorer#2053), is format 8's, which the store keeps since S32b's migration 10
-        // and the import and export carry; the inspector's stamp of it at Edit is S33c's (CollectionFileParityTests).
+        // and the import and export carry; the web's inspector stamps it at Edit and Write Your Own since S33c, as
+        // CollectionFileParityTests holds.
         #expect(Self.flattened(inspector).contains(
             "promptId: Self.headnoteDraftPromptId, responseText: text, responseFormat: format, authorship: authorship, isHeadnoteDraft: true, writerName:"))
         #expect(UserStoreSchema.tables.first { $0.name == "summaries" }?.columns.contains { $0.name == "writer_name" && $0.optional } == true)

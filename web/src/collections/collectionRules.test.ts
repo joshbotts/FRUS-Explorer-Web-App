@@ -11,6 +11,7 @@ import {
   entryChips,
   heldOrder,
   hiddenCollectionCount,
+  isBlank,
   listNameMatches,
   moveDown,
   moveRequest,
@@ -141,9 +142,14 @@ describe('a document row’s chips', () => {
     expect(entryChips(entry('d', 'document', 0, { noteCount: 7, includeNotesOverride: false }), collection)).toEqual([{ kind: 'notesOff' }]);
   });
 
-  it('shows Headnote wherever it resolves on, the collection’s default among them', () => {
+  it('shows Headnote wherever it resolves on, its own, else its section’s default (L43), else the collection’s', () => {
     expect(entryChips(entry('d', 'document', 0), { defaultIncludeHeadnote: true })).toEqual([{ kind: 'headnote' }]);
     expect(entryChips(entry('d', 'document', 0, { includeHeadnote: false }), { defaultIncludeHeadnote: true })).toEqual([]);
+    expect(entryChips(entry('d', 'document', 0, { sectionHeadnoteDefault: true }), collection)).toEqual([{ kind: 'headnote' }]);
+    expect(entryChips(entry('d', 'document', 0, { sectionHeadnoteDefault: false }), { defaultIncludeHeadnote: true })).toEqual([]);
+    expect(entryChips(entry('d', 'document', 0, { includeHeadnote: true, sectionHeadnoteDefault: false }), collection)).toEqual([
+      { kind: 'headnote' },
+    ]);
   });
 });
 
@@ -164,6 +170,15 @@ describe('a row’s question before its delete (FRUS-Explorer#1941)', () => {
     expect(deletionHolding({ ...block, text: 'Saved', holds: 'noteBlockText' }, '')).toBeNull();
     // Another row's has no typed text to read.
     expect(deletionHolding(entry('h', 'heading', 1), 'Typed')).toBeNull();
+  });
+});
+
+describe('a field the app reads trimmed', () => {
+  it('is blank for Swift’s whitespace and line breaks alone, where a byte order mark is text', () => {
+    expect(isBlank(undefined)).toBe(true);
+    expect(isBlank(' \n\u0085\u2028\u3000\t')).toBe(true);
+    expect(isBlank('\uFEFF')).toBe(false);
+    expect(isBlank(' Moscow ')).toBe(false);
   });
 });
 
