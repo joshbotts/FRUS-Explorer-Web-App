@@ -78,10 +78,10 @@ import Testing
     }
 
     /// The rows of PLAN's phase 5 after S32a's pin move, S32b's format 8, S33a's step 1, S33b's step 2, S33c's
-    /// document's and section's settings, S33d's selected passages, S33e's page and PDF and S34e's Cross-References,
-    /// each of which takes app changes the web follows later.
+    /// document's and section's settings, S33d's selected passages, S33e's page and PDF, S33f's templates and lists and
+    /// S34e's Cross-References, each of which takes app changes the web follows later.
     static let laterRows: Set<String> = [
-        "S33f", "S33g", "S34a", "S34b", "S34c", "S34d", "S34f",
+        "S33g", "S34a", "S34b", "S34c", "S34d", "S34f",
         "S35a", "S35b", "S37a",
     ]
 

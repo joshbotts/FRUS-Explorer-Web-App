@@ -7479,6 +7479,7 @@ input.heading-title {
 
 dialog.collection-settings,
 dialog.entry-inspector,
+dialog.same-settings-sheet,
 dialog.add-documents-sheet,
 dialog.add-highlights,
 dialog.collection-picker {
@@ -7487,12 +7488,14 @@ dialog.collection-picker {
 }
 
 dialog.collection-settings section,
-dialog.entry-inspector section {
+dialog.entry-inspector section,
+dialog.same-settings-sheet section {
   margin-top: 1rem;
 }
 
 dialog.collection-settings h3,
-dialog.entry-inspector h3 {
+dialog.entry-inspector h3,
+dialog.same-settings-sheet h3 {
   margin: 0 0 0.25rem;
 }
 
@@ -7579,6 +7582,45 @@ button.preset-card.active {
 .preset-needs {
   color: var(--text-secondary);
   font-size: 0.6875rem;
+}
+
+/* Your Templates' cards (L47), each with its menu of Rename… and Delete Template at its top corner, clear of its words. */
+.saved-template {
+  position: relative;
+  display: grid;
+}
+
+.saved-template button.preset-card {
+  padding-inline-end: 2.75rem;
+}
+
+.saved-template .template-menu {
+  position: absolute;
+  top: 0.375rem;
+  inset-inline-end: 0.375rem;
+}
+
+/* Save as Template… under the cards, and the name field that opens in its place, with Cancel and the button that writes it. */
+button.save-template {
+  margin-top: 0.5rem;
+}
+
+.template-name {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+}
+
+.template-name label {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.template-name-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
 /* A step's row (`CollectionSettingsSteps`), and Wording's: its name over what it holds, opening what it names under it. */
@@ -7687,6 +7729,33 @@ button.own-count {
   display: flex;
   justify-content: space-between;
   gap: 0.75rem;
+}
+
+/* Same Settings for Others (L47): the eight the document gives, each its name and its choice, as the app's labelled rows. */
+.same-settings-values {
+  margin: 0.25rem 0;
+}
+
+.same-settings-values div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.same-settings-values dt {
+  margin: 0;
+}
+
+.same-settings-values dd {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.same-settings-give {
+  margin-top: 1rem;
 }
 
 /* Step 2's row under step 1's, and under them the one tap that adds the blocks the template in force suggests. */

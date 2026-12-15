@@ -4,7 +4,8 @@
 // first, with the banner that scopes the list to the project the user works in, and back; New
 // Collection, the Mac's sheet, which names it and opens its editor; Import Collection…, which makes a
 // collection of a `.fruscollection` file and opens it (S18f); and on each row the app's context menu, in
-// its order (FRUS-Explorer#1831): Rename, its Rename Collection alert, where a name left empty keeps the
+// its order (FRUS-Explorer#1831, #2049): from S33f Export…, the editor's export sheet, opened on the format the
+// collection last exported as in this browser; Rename, its Rename Collection alert, where a name left empty keeps the
 // old one; Duplicate; Create Static Snapshot for a smart collection, which opens the snapshot (S18f); and
 // Delete…, the web's own button for the menu's Delete, which asks the app's question first. The menu's
 // Word Cloud waits for the web's word cloud (PLAN's S24i). A failed import or snapshot says why under
@@ -14,6 +15,8 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import {
+  collectionGone,
+  collectionQuery,
   collectionsQuery,
   createCollection,
   deleteCollection,
@@ -30,6 +33,7 @@ import { useHeadingReady } from '../shell/headingFocus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
+import { CollectionExportSheet } from './CollectionExportSheet';
 import { hiddenCollectionCount, managerDefaultShowAllCollections, visibleCollections } from './collectionRules';
 
 /** A row's caption, as `CollectionRow` gives it: Smart collection or its documents, then its day. */
@@ -51,6 +55,8 @@ export function CollectionsScreen() {
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<CollectionListItem | null>(null);
   const [deleting, setDeleting] = useState<{ collection: CollectionListItem; index: number } | null>(null);
+  // The collection whose export sheet is open from its row (L35), by its id, once the collection has been read for it.
+  const [exporting, setExporting] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   // 'import' while a file is imported, or the id of the smart collection being snapshotted.
   const [busy, setBusy] = useState<string | null>(null);
@@ -61,6 +67,22 @@ export function CollectionsScreen() {
   const shown = all ? visibleCollections(all, active, showAll) : undefined;
   const project = projects.data?.items.find((item) => item.id === active);
   const projectName = project && project.name !== '' ? project.name : copy.collections.untitledProject;
+
+  /**
+   * Export… from a row (`CollectionListExportSheet`, L35): the collection read for the sheet, as the app's reads its
+   * entries and notes for itself, then the editor's export sheet over it.
+   */
+  async function exportFrom(collection: CollectionListItem) {
+    setFailure(null);
+    try {
+      await client.fetchQuery(collectionQuery(collection.id));
+      setExporting(collection.id);
+    } catch (error) {
+      setFailure(errorMessage(error));
+      // Deleted in another window: its row goes once the list is read again.
+      if (collectionGone(error)) void client.invalidateQueries({ queryKey: ['collections'] });
+    }
+  }
 
   async function duplicate(collection: CollectionListItem) {
     setFailure(null);
@@ -184,6 +206,14 @@ export function CollectionsScreen() {
               <div className="row-actions">
                 <button
                   type="button"
+                  data-export={collection.id}
+                  aria-label={`${copy.collections.export} ${collection.listName}`}
+                  onClick={() => void exportFrom(collection)}
+                >
+                  {copy.collections.export}
+                </button>
+                <button
+                  type="button"
                   data-rename={collection.id}
                   aria-label={`${copy.collections.rename} ${collection.listName}`}
                   onClick={() => setRenaming(collection)}
@@ -227,6 +257,20 @@ export function CollectionsScreen() {
           onCreate={async (name) => (await createCollection(client, name)).id}
         />
       )}
+      {exporting && (
+        <ListExport
+          collectionId={exporting}
+          onClose={() => {
+            const id = exporting;
+            setExporting(null);
+            // Back to the row's Export…, wherever the row now sits, else to New Collection.
+            requestAnimationFrame(() => {
+              const buttons = [...(list.current?.querySelectorAll<HTMLButtonElement>('button[data-export]') ?? [])];
+              (buttons.find((button) => button.dataset.export === id) ?? newButton.current)?.focus();
+            });
+          }}
+        />
+      )}
       {renaming && (
         <RenameCollection
           collection={renaming}
@@ -265,6 +309,19 @@ export function CollectionsScreen() {
       )}
     </section>
   );
+}
+
+/**
+ * A row's export sheet (`CollectionListExportSheet`, L35, FRUS-Explorer#2049): the editor's, over the collection as the
+ * server holds it, read again while the sheet is open as the editor's is. A collection deleted meanwhile closes it.
+ */
+function ListExport({ collectionId, onClose }: { collectionId: string; onClose: () => void }) {
+  const detail = useQuery(collectionQuery(collectionId));
+  const gone = collectionGone(detail.error);
+  useEffect(() => {
+    if (gone) onClose();
+  }, [gone, onClose]);
+  return detail.data && !gone ? <CollectionExportSheet detail={detail.data} onClose={onClose} /> : null;
 }
 
 /** The Mac's New Collection sheet: a name, Cancel, and Create once the name has text. */

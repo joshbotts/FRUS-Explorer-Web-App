@@ -443,15 +443,38 @@ import Testing
         NoteViewParityTests.expect(sheet, holds: [
             "guard let format = stored.flatMap(ExportFormat.init(rawValue:)), offered.contains(format) else { return .pdf }",
         ], file: "CollectionExportSheet.swift")
-        // The sheet opens on the format the collection last exported as on the device since L35, which the web's
-        // opens on from S33f; until then it opens on its grid's first. L35's sheet also says what the export will print
-        // from what it counts, a sentence the kit builds since Copy-6m (FRUS-Explorer#2202): S33f calls
-        // `CollectionExportSentence.text(for:prints:drawsWordCloud:locale:)` over the server's tally, where the web's sheet
-        // says `Collection.compositionSummarySentence`'s until then, held above.
-        NoteViewParityTests.expect(sheet, retired: [
-            .init(row: "S33f", change: "FRUS-Explorer#2049", line: "@State private var selectedFormat: ExportFormat = .pdf"),
+        // The sheet opens on the format the collection last exported as on the device since L35 (FRUS-Explorer#2049), which
+        // the web's opens on in this browser since S33f, under the app's key; a format not offered now opens on the grid's
+        // first; and only a file the sheet's Export made is kept.
+        NoteViewParityTests.expect(sheet, holds: [
+            "_selectedFormat = State(initialValue: CollectionExportFormatMemory.format(for: collection.id, offered: ExportFormat.gridFormats(smartCollection: collection.savedSearchId != nil)))",
+            #"static let defaultsKey = "frus.collections.exportFormatById""#,
+            "let stored = (defaults.dictionary(forKey: defaultsKey) as? [String: String])?[collectionId.uuidString]",
+            "formats[collectionId.uuidString] = format.rawValue",
+            "if exportError == nil, exportedURL != nil { CollectionExportFormatMemory.remember(selectedFormat, for: collection.id) }",
         ], file: "CollectionExportSheet.swift")
+        NoteViewParityTests.expect(sheet, gone: ["@State private var selectedFormat: ExportFormat = .pdf"], file: "CollectionExportSheet.swift")
+        NoteViewParityTests.expect(try CollectionParityTests.web("collections/exportRules.ts"), holds: [
+            "export const exportFormatKey = 'frus.collections.exportFormatById';",
+            "const stored = storedFormats()[collectionId.toUpperCase()]; return offered.find((format) => format === stored) ?? offered[0]!;",
+            "window.localStorage.setItem(exportFormatKey, JSON.stringify({ ...storedFormats(), [collectionId.toUpperCase()]: format }));",
+        ], file: "exportRules.ts")
+        NoteViewParityTests.expect(try CollectionParityTests.web("collections/CollectionExportSheet.tsx"), holds: [
+            "const format = chosen !== null && formats.includes(chosen) ? chosen : rememberedFormat(detail.id, formats);",
+            "const file = await exportCollection(client, detail.id, format, { includeNotes, paperSize: paper }); saveFile(file.blob, file.name); setSaved(file.name);",
+            "rememberFormat(detail.id, format);",
+        ], file: "CollectionExportSheet.tsx")
+        // L35's sheet also says what the export will print from what it counts, and what the device lacks before Export, from
+        // a tally the kit counts since Copy-6m (FRUS-Explorer#2202), whose initializers are internal at the pin. The web's
+        // sheet says `Collection.compositionSummarySentence`'s, held above, until a pin move takes FRUS-Explorer#2273, which
+        // asks for `CollectionExportTally.init(documents:options:)` public (S33f; docs/prep/upstream-export-tally-init.md).
+        // This fails then, so that the web says the kit's sentence and the server's lacks over the server's tally.
         #expect(sheet.contains("CollectionExportSentence.text(for: $0, format: selectedFormat,"))
+        #expect(sheet.contains("tally.flatMap { CollectionExportSentence.deviceLacks($0, format: selectedFormat, availability: .forExport) }"))
+        let tally = try CollectionParityTests.kit("FRUSCoreKit/Collections/CollectionExportSentence.swift")
+        #expect(tally.contains("init(documents resolved: [CollectionExportDocument], options: CollectionExportOptions) {")
+                    && !tally.contains("public init(documents resolved:"),
+                "the kit's tally is made outside the kit at this pin (FRUS-Explorer#2273): say its sentence and the server's lacks")
         let pdf = try CollectionParityTests.app("Collections/PDFCollectionExporter.swift")
         NoteViewParityTests.expect(pdf, holds: [
             #"let url = CollectionExportNaming.temporaryFileURL(savedName: metadata.name, suffix: ".pdf")"#,
@@ -475,9 +498,6 @@ import Testing
             "export const exportFormats = ['pdf', 'html', 'docx', 'bibtex', 'zoteroJSON', 'fruscollection'] as const;",
             "export const previewDocumentCap = 20;",
         ], file: "api/collections.ts")
-        NoteViewParityTests.expect(try CollectionParityTests.web("collections/CollectionExportSheet.tsx"), holds: [
-            "const format = chosen !== null && formats.includes(chosen) ? chosen : formats[0]!;",
-        ], file: "collections/CollectionExportSheet.tsx")
         // The paper (L48, PLAN's S33e): one choice for every collection, kept where the app keeps it on the device and the
         // web in the browser, under the same key; none kept until a choice is made, and Not chosen forgetting it; shown
         // under the PDF's and Word's cards alone, while no export runs; and passed to the format's options.

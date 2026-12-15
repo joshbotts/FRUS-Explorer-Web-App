@@ -160,7 +160,7 @@ test('counts what an export carries as the app’s Contents does, and saves the 
   const drafts = summariesOf(file).filter((summary) => summary.isHeadnoteDraft === true).map((summary) => summary.id);
   expect(drafts).toHaveLength(1);
   expect(ids(first, 'summaries')).toEqual(expect.arrayContaining(drafts));
-  // None here: the suite's file brings none, and no screen saves one before S33f.
+  // None here: the suite's file brings none, and collection-templates.spec.ts deletes those it saves (S33f).
   expect(first.collectionTemplates).toEqual([]);
   expect(counted(first)).toEqual(rows);
   for (const key of ['notes', 'tags', 'highlights', 'collections', 'projects', 'savedSearches', 'readingHistory']) {

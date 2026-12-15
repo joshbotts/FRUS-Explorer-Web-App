@@ -12,7 +12,9 @@
 // away a failed send's error and its Save a Zotero file instead as it starts, as the app's `runExport()` does.
 // From PLAN's S33e, the paper under the PDF's and Word's cards, Not chosen, Letter or A4, with the line under
 // it, kept in this browser for every collection, where the app keeps it on the device, and sent with their
-// export, held while either works, as the app's picker is.
+// export, held while either works, as the app's picker is. From PLAN's S33f the sheet opens on the format the
+// collection last exported as in this browser (`CollectionExportFormatMemory`, L35), which an Export that saves its
+// file keeps, and opens from the Collections list's rows as from the editor.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { ApiError, errorMessage } from '../api/client';
@@ -34,7 +36,15 @@ import { copy } from '../copy';
 import { Modal } from '../shell/Modal';
 import { saveFile } from '../shell/saveFile';
 import { Switch } from './CollectionSettings';
-import { compositionSentence, gridFormats, paperCaption, storedPaperSize, storePaperSize } from './exportRules';
+import {
+  compositionSentence,
+  gridFormats,
+  paperCaption,
+  rememberedFormat,
+  rememberFormat,
+  storedPaperSize,
+  storePaperSize,
+} from './exportRules';
 
 const words = copy.collectionExport;
 
@@ -48,9 +58,10 @@ export function CollectionExportSheet({ detail, onClose }: { detail: CollectionD
   const known = !pdf.isPending;
   const formats = gridFormats(smart, offersPdf(pdf.data));
   const [chosen, setFormat] = useState<ExportFormat | null>(null);
-  // The app's sheet opens on PDF, the grid's first; without it, on HTML, the first then. A format the grid
-  // no longer offers, as the native file once the collection is linked, is the first again.
-  const format = chosen !== null && formats.includes(chosen) ? chosen : formats[0]!;
+  // The app's sheet opens on the format the collection last exported as here, else PDF, the grid's first; without it,
+  // on HTML, the first then. A format chosen that the grid no longer offers, as the native file once the collection is
+  // linked, gives way the same way: to the format remembered, if the grid offers it, else the first.
+  const format = chosen !== null && formats.includes(chosen) ? chosen : rememberedFormat(detail.id, formats);
   // Once shown, the choice holds: an answer that comes later, the sheet's own ask after the editor's has
   // gone stale, changes the cards but not the format chosen, unless it takes that card away.
   if (known && chosen === null) setFormat(format);
@@ -96,6 +107,8 @@ export function CollectionExportSheet({ detail, onClose }: { detail: CollectionD
       const file = await exportCollection(client, detail.id, format, { includeNotes, paperSize: paper });
       saveFile(file.blob, file.name);
       setSaved(file.name);
+      // A file was made: the format the sheet opens on next for this collection in this browser.
+      rememberFormat(detail.id, format);
     } catch (error) {
       setFailure(errorMessage(error));
       // A PDF service that has stopped answering is asked again, and the grid offers PDF no longer.

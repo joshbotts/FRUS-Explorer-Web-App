@@ -529,7 +529,11 @@ enum UserDataRoutes {
         let collections = router.group("/api/v1/me")
             .add(middleware: UserDataGuard(services: services, bodyLimit: UserDataServices.noteBodyLimit))
         CollectionRoutes.add(to: collections, services: services, resources: resources, provider: provider)
+        // The templates a user saves of step 1's seven, listed for every collection (PLAN's S33f).
+        CollectionTemplateRoutes.add(to: collections, services: services, resources: resources, provider: provider)
         CollectionEntryRoutes.add(to: collections, services: services, resources: resources, reader: reader, provider: provider)
+        // Same Settings for Others…, a document's eight given to others of its collection (PLAN's S33f).
+        CollectionSameSettingsRoutes.add(to: collections, services: services, resources: resources, provider: provider)
         AddDocumentsRoutes.add(to: collections, services: services, resources: resources, provider: provider)
         CollectionExportRoutes.add(to: collections, services: services, resources: resources, reader: reader, provider: provider)
         // Send to Zotero Library, a collection's and Cite's document's (PLAN's S22e).

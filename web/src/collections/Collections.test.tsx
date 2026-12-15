@@ -2,11 +2,12 @@
 // server: the list's rows, its scope banner, New Collection, Rename, Duplicate and Delete…; the editor's rows
 // by kind, the Add menu, a heading's menu and its Delete Section, a row's question before its delete takes
 // the reader's work (FRUS-Explorer#1941), Move Down, Collection settings' step 1, citations and page (S33e), and the
-// inspector's inclusions; and the picker's add of a document and of an excerpt.
+// inspector's inclusions; and the picker's add of a document and of an excerpt. From S33f a row's Export…, step 1's Your
+// Templates, and a document's Same Settings for Others….
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CollectionDetail, CollectionEntry, CollectionListItem, EntryInspector } from '../api/collections';
+import type { CollectionDetail, CollectionEntry, CollectionListItem, EntryInspector, SavedTemplate } from '../api/collections';
 import { sent } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 import { collectionCaption } from './CollectionsScreen';
@@ -15,12 +16,15 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  // The format an export keeps is this browser's (S33f): each test's sheet opens as on a browser that has kept none.
+  window.localStorage.removeItem('frus.collections.exportFormatById');
 });
 
 const me = { userId: 'owner', displayName: 'Owner', auth: 'none', roles: ['reader', 'curator', 'admin'], userData: true, csrfToken: 't' };
 const berlinId = 'C0110000-0000-4000-8000-000000000001';
 const cubaId = 'C0110000-0000-4000-8000-000000000002';
 const project = { id: 'P0000000-0000-4000-8000-000000000001', name: 'Cold War' };
+const templateId = '7E000000-0000-4000-8000-000000000001';
 
 function listed(fields: Partial<CollectionListItem> & Pick<CollectionListItem, 'id' | 'name'>): CollectionListItem {
   const count = fields.documentCount ?? 0;
@@ -68,6 +72,7 @@ function detail(fields: Partial<CollectionDetail> = {}): CollectionDetail {
     summariesAvailable: false,
     bodyDepths: ['full', 'index'],
     bodyDepthsWithoutText: ['summaryOnly', 'index'],
+    savedTemplates: [],
     documentsSummary: 'Like Full text as printed · 2 differ',
     opening: 'citation',
     defaultIncludeRelatedDocuments: false,
@@ -221,7 +226,9 @@ describe('the Collections tab', () => {
     const fetch = renaming();
     renderAt('/collections');
     const rows = await screen.findByRole('list', { name: 'Collections' });
+    // Export… first, as the app's row menu has it since L35 (S33f).
     expect(within(within(rows).getAllByRole('listitem')[0]!).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Export…',
       'Rename',
       'Duplicate',
       'Delete…',
@@ -349,6 +356,37 @@ describe('the Collections tab', () => {
     expect(field.isConnected).toBe(true);
     expect(document.activeElement).toBe(field);
     expect(router.state.location.pathname).toBe('/collections');
+  });
+
+  it('exports a collection from its row, the sheet opening on the format it last exported as, and gives the keyboard back to that Export… (L35, S33f)', async () => {
+    // The app's key and map: the collection's id as its uuidString writes it, to its format's raw value.
+    window.localStorage.setItem('frus.collections.exportFormatById', JSON.stringify({ [cubaId]: 'bibtex' }));
+    const items = [listed({ id: berlinId, name: 'Berlin', documentCount: 2 }), listed({ id: cubaId, name: 'Cuba', documentCount: 1 })];
+    const cuba = detail({
+      id: cubaId,
+      name: 'Cuba',
+      listName: 'Cuba',
+      documentCount: 1,
+      entries: [entry({ id: 'E1', kind: 'document', volumeId: 'frus1961-63v06', documentId: 'd1' })],
+    });
+    const fetch = server({
+      '/api/v1/me/collections': { total: 2, items },
+      [`/api/v1/me/collections/${cubaId}`]: cuba,
+      [`/api/v1/me/collections/${cubaId}/excerpt-check`]: { hasFailures: false, verified: 0 },
+      '/api/v1/pdf': { available: true },
+    });
+    const { router } = renderAt('/collections');
+    const open = await screen.findByRole('button', { name: 'Export… Cuba' });
+    await userEvent.click(open);
+    const sheet = await screen.findByRole('dialog', { name: 'Export collection' });
+    expect(((await within(sheet).findAllByRole('radio')) as HTMLInputElement[]).find((radio) => radio.checked)?.value).toBe('bibtex');
+    expect(within(sheet).getByRole('button', { name: 'Export BibTeX' })).toBeTruthy();
+    // The list stays where it was, under the sheet, and Berlin was never read.
+    expect(router.state.location.pathname).toBe('/collections');
+    expect(fetch.mock.calls.some(([url]) => String(url).endsWith(`/collections/${berlinId}`))).toBe(false);
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Export collection' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(open));
   });
 });
 
@@ -683,6 +721,326 @@ describe('a collection’s editor', () => {
     expect(card.getAttribute('aria-pressed')).toBe('false');
     // Highlights in body only where the body depth prints the text.
     expect((within(settings).getByRole('switch', { name: 'Highlights in body' }) as HTMLInputElement).disabled).toBe(false);
+  });
+
+  /** A saved template's card as the server lists it, Briefing by default. */
+  const briefing = (fields: Partial<SavedTemplate> = {}): SavedTemplate => ({
+    id: templateId,
+    name: 'Briefing',
+    line: 'Full text · footnotes · notes · the citation leads',
+    active: false,
+    ...fields,
+  });
+  const templateDocuments = { opening: 'citation', bodyDepth: 'full', footnotes: true, sourceNote: false, notes: true, highlights: false, headnotes: false };
+  const hint = 'Sets the seven settings below. Undo stays offered while this screen is open.';
+
+  it('saves step 1’s seven as a template under the name typed, listed under the six, with the kit’s line and an Undo that deletes it (L47, S33f)', async () => {
+    let current = detail({ entries: outline });
+    const saved = () =>
+      detail({
+        entries: outline,
+        savedTemplates: [briefing({ active: true })],
+        saveRefusal: 'Briefing already has these settings. Change one to save a template of your own.',
+        documentsSummary: 'Briefing',
+      });
+    const fetch = server({
+      [`/api/v1/me/collections/${berlinId}`]: () => current,
+      'POST /api/v1/me/collection-templates': () => {
+        current = saved();
+        return {
+          template: { id: templateId, name: 'Briefing', line: briefing().line, documents: templateDocuments },
+          sentence: 'Saved Briefing. It is listed here for every collection on this server.',
+          collection: current,
+        };
+      },
+      [`DELETE /api/v1/me/collection-templates/${templateId}`]: () => {
+        current = detail({ entries: outline });
+        return { sentence: 'Deleted Briefing. Every collection keeps the settings it has.', restore: { name: 'Briefing', documents: templateDocuments } };
+      },
+    });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
+    const settings = screen.getByRole('dialog', { name: 'Collection settings' });
+    await userEvent.click(within(settings).getByRole('button', { name: 'Step 1, Documents' }));
+    // Your Templates, under the six, with no template yet: Save as Template… with the app's hint, and the footer.
+    const mine = within(settings).getByRole('region', { name: 'Your Templates' });
+    expect(within(settings).getByRole('region', { name: 'Templates' }).compareDocumentPosition(mine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const save = within(mine).getByRole('button', { name: 'Save as Template…', description: 'Keeps the seven settings below as a template you name.' });
+    expect(save.getAttribute('aria-disabled')).toBe('false');
+    expect(
+      within(mine).getByText(
+        'Save the seven settings below as a named template so you can reuse them for other collections. Templates you save are listed here for every collection on this server. Renaming or deleting templates doesn’t affect collections that use them.',
+      ),
+    ).toBeTruthy();
+
+    // The name field, its Save waiting for a name, its Cancel back to the button.
+    await userEvent.click(save);
+    let field = within(mine).getByRole('textbox', { name: 'Name for the new template' });
+    expect(document.activeElement).toBe(field);
+    expect(field.getAttribute('placeholder')).toBe('Template name');
+    expect(within(mine).getByRole('button', { name: 'Save Template' }).getAttribute('aria-disabled')).toBe('true');
+    await userEvent.type(field, '   ');
+    expect(within(mine).getByRole('button', { name: 'Save Template' }).getAttribute('aria-disabled')).toBe('true');
+    await userEvent.click(within(mine).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(document.activeElement).toBe(within(mine).getByRole('button', { name: 'Save as Template…' })));
+    expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/collection-templates'))).toBe(false);
+
+    // Saved under the name trimmed: its card in force, the step's row naming it, the kit's line with Undo, and Save as
+    // Template… not offered, with the kit's refusal under it.
+    await userEvent.click(within(mine).getByRole('button', { name: 'Save as Template…' }));
+    field = within(mine).getByRole('textbox', { name: 'Name for the new template' });
+    await userEvent.type(field, '  Briefing {Enter}');
+    await waitFor(() => expect(within(mine).getByText('Saved Briefing. It is listed here for every collection on this server.')).toBeTruthy());
+    const made = fetch.mock.calls.find(([url, init]) => String(url).endsWith('/collection-templates') && init?.method === 'POST');
+    expect(sent(made?.[1]).body).toEqual({ name: 'Briefing', collection: berlinId });
+    const card = within(mine).getByRole('button', { name: 'Briefing', description: `Active ${hint}` });
+    expect(card.getAttribute('aria-pressed')).toBe('true');
+    expect(within(settings).getByRole('button', { name: 'Step 1, Documents', description: 'Briefing' })).toBeTruthy();
+    const refused = within(mine).getByRole('button', {
+      name: 'Save as Template…',
+      description: 'Briefing already has these settings. Change one to save a template of your own.',
+    });
+    expect(refused.getAttribute('aria-disabled')).toBe('true');
+    await waitFor(() => expect(document.activeElement).toBe(refused));
+    await userEvent.click(refused);
+    expect(within(mine).queryByRole('textbox')).toBeNull();
+
+    // Undo deletes it, and the keyboard goes back to Save as Template….
+    await userEvent.click(within(mine).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(within(mine).queryByRole('button', { name: 'Briefing' })).toBeNull());
+    expect(fetch.mock.calls.some(([url, init]) => String(url).endsWith(`/collection-templates/${templateId}`) && init?.method === 'DELETE')).toBe(true);
+    expect(within(mine).queryByText('Saved Briefing. It is listed here for every collection on this server.')).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(within(mine).getByRole('button', { name: 'Save as Template…' })));
+  });
+
+  it('chooses a saved template as one of the six, renames it, and deletes it with an Undo that saves it again under its id (L47, S33f)', async () => {
+    const before = {
+      defaultBodyDepth: 'index',
+      footnoteStyle: 'all',
+      includeFootnotes: true,
+      includeSourceNote: false,
+      includeNotes: true,
+      applyHighlights: false,
+      defaultIncludeHeadnote: false,
+    };
+    const listing = (fields: Partial<SavedTemplate> = {}) =>
+      detail({
+        entries: outline,
+        defaultBodyDepth: fields.active ? 'full' : 'index',
+        savedTemplates: [briefing(fields)],
+        documentsSummary: fields.active ? (fields.name ?? 'Briefing') : 'Like Citations with your notes · 1 differs',
+        ...(fields.active ? { saveRefusal: `${fields.name ?? 'Briefing'} already has these settings. Change one to save a template of your own.` } : {}),
+      });
+    let current = listing();
+    const restore = { name: 'Brief', documents: templateDocuments, createdAt: '2026-10-24T00:00:00.000Z' };
+    const sentence = 'Changed Body depth from Index / outline to Full document.';
+    const fetch = server({
+      [`/api/v1/me/collections/${berlinId}`]: () => current,
+      [`POST /api/v1/me/collections/${berlinId}/preset`]: () => {
+        current = listing({ active: true });
+        return { collection: current, sentence, before };
+      },
+      [`POST /api/v1/me/collections/${berlinId}/preset/undo`]: () => {
+        current = listing();
+        return current;
+      },
+      [`POST /api/v1/me/collection-templates/${templateId}/rename`]: (_url: URL, init?: RequestInit) => {
+        const name = (sent(init).body as { name: string }).name.trim();
+        current = listing({ name });
+        return { id: templateId, name, line: briefing().line, documents: templateDocuments };
+      },
+      [`DELETE /api/v1/me/collection-templates/${templateId}`]: () => {
+        current = detail({ entries: outline, defaultBodyDepth: 'index', documentsSummary: 'Like Citations with your notes · 1 differs' });
+        return { sentence: 'Deleted Brief. Every collection keeps the settings it has.', restore };
+      },
+      [`POST /api/v1/me/collection-templates/${templateId}/restore`]: () => {
+        current = listing({ name: 'Brief' });
+        return { id: templateId, name: 'Brief', line: briefing().line, documents: templateDocuments, createdAt: restore.createdAt };
+      },
+    });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
+    const settings = screen.getByRole('dialog', { name: 'Collection settings' });
+    await userEvent.click(within(settings).getByRole('button', { name: 'Step 1, Documents' }));
+    const mine = within(settings).getByRole('region', { name: 'Your Templates' });
+    // The card's value is its line, the kit's, and its hint the six's.
+    const card = within(mine).getByRole('button', { name: 'Briefing', description: `Full text · footnotes · notes · the citation leads ${hint}` });
+    expect(card.getAttribute('aria-pressed')).toBe('false');
+
+    // Chosen, it writes its seven by its id, with the kit's line and Undo under its row, as one of the six's.
+    await userEvent.click(card);
+    await waitFor(() => expect(card.getAttribute('aria-pressed')).toBe('true'));
+    expect(sent(fetch.mock.calls.find(([url]) => String(url).endsWith('/preset'))?.[1]).body).toEqual({ template: templateId });
+    expect(within(mine).getByText(sentence).closest('[role="status"]')).not.toBeNull();
+    expect(within(within(settings).getByRole('region', { name: 'Templates' })).queryByText(sentence)).toBeNull();
+    const undo = within(mine).getByRole('button', { name: 'Undo' });
+    expect(card.compareDocumentPosition(undo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(undo);
+    await waitFor(() => expect(card.getAttribute('aria-pressed')).toBe('false'));
+    expect(sent(fetch.mock.calls.find(([url]) => String(url).endsWith('/preset/undo'))?.[1]).body).toEqual({ before });
+    expect(document.activeElement).toBe(card);
+
+    // Rename…, from the card's menu: the field holds the name, Escape is the field's Cancel and not the sheet's.
+    await userEvent.click(within(mine).getByRole('button', { name: 'Actions: Briefing' }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Rename…', 'Delete Template']);
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Rename…' }));
+    let field = within(mine).getByRole('textbox', { name: 'New name for Briefing' });
+    expect(field).toHaveProperty('value', 'Briefing');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: 'Collection settings' })).toBe(settings);
+    await waitFor(() => expect(document.activeElement).toBe(within(mine).getByRole('button', { name: 'Actions: Briefing' })));
+    await userEvent.click(within(mine).getByRole('button', { name: 'Actions: Briefing' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Rename…' }));
+    field = within(mine).getByRole('textbox', { name: 'New name for Briefing' });
+    await userEvent.clear(field);
+    await userEvent.type(field, ' Brief ');
+    await userEvent.click(within(mine).getByRole('button', { name: 'Rename' }));
+    await waitFor(() => expect(within(mine).getByRole('button', { name: 'Brief' })).toBeTruthy());
+    expect(sent(fetch.mock.calls.find(([url]) => String(url).endsWith('/rename'))?.[1]).body).toEqual({ name: 'Brief' });
+    await waitFor(() => expect(document.activeElement).toBe(within(mine).getByRole('button', { name: 'Actions: Brief' })));
+
+    // Delete Template: the kit's line, and the keyboard on its Undo, which saves it again under its id.
+    await userEvent.click(within(mine).getByRole('button', { name: 'Actions: Brief' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete Template' }));
+    await waitFor(() => expect(within(mine).queryByRole('button', { name: 'Brief' })).toBeNull());
+    expect(within(mine).getByText('Deleted Brief. Every collection keeps the settings it has.')).toBeTruthy();
+    const restoreUndo = within(mine).getByRole('button', { name: 'Undo' });
+    await waitFor(() => expect(document.activeElement).toBe(restoreUndo));
+    await userEvent.click(restoreUndo);
+    await waitFor(() => expect(within(mine).getByRole('button', { name: 'Brief' })).toBeTruthy());
+    expect(sent(fetch.mock.calls.find(([url]) => String(url).endsWith('/restore'))?.[1]).body).toEqual(restore);
+    await waitFor(() => expect(document.activeElement).toBe(within(mine).getByRole('button', { name: 'Actions: Brief' })));
+  });
+
+  it('reads step 1 again when a saved template was deleted in another window, its card refused in the server’s words (L47, S33f)', async () => {
+    let current = detail({ entries: outline, savedTemplates: [briefing()] });
+    server({
+      [`/api/v1/me/collections/${berlinId}`]: () => current,
+      [`POST /api/v1/me/collections/${berlinId}/preset`]: () => {
+        current = detail({ entries: outline });
+        return new ProblemAnswer(404, 'TEMPLATE_NOT_FOUND', 'You have no such template.');
+      },
+    });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
+    const settings = screen.getByRole('dialog', { name: 'Collection settings' });
+    await userEvent.click(within(settings).getByRole('button', { name: 'Step 1, Documents' }));
+    const mine = within(settings).getByRole('region', { name: 'Your Templates' });
+    await userEvent.click(within(mine).getByRole('button', { name: 'Briefing' }));
+    expect((await within(settings).findByRole('alert')).textContent).toBe('You have no such template.');
+    // Read again, the step draws the templates as the server holds them: the card is gone.
+    await waitFor(() => expect(within(mine).queryByRole('button', { name: 'Briefing' })).toBeNull());
+  });
+
+  it('gives a document’s eight settings to the others chosen, from its row’s menu, with the kit’s line and an Undo (L47, S33f)', async () => {
+    const documentEntry = (id: string, documentId: string, fields: Partial<CollectionEntry> = {}) =>
+      entry({ id, kind: 'document', depth: 1, volumeId: 'frus1961-63v06', documentId, ...fields });
+    const held = [
+      entry({ id: 'E1', kind: 'heading', text: 'Europe', depth: 1, sectionEnd: 4 }),
+      documentEntry('E2', 'd1', { bodyDepthOverride: 'index', includeFootnotesOverride: false }),
+      documentEntry('E3', 'd2', { includeSourceNoteOverride: true }),
+      documentEntry('E4', 'd3'),
+    ];
+    const given = held.map((each) => (each.id === 'E3' || each.id === 'E4' ? { ...each, bodyDepthOverride: 'index', includeFootnotesOverride: false, includeSourceNoteOverride: undefined } : each));
+    let current = detail({ entries: held, documentCount: 3 });
+    const sheet = {
+      entryId: 'E2',
+      sourceName: 'd1',
+      settings: [
+        { setting: 'bodyDepth', label: 'Body depth', value: 'Index / outline' },
+        { setting: 'summaryPrompt', label: 'Summary prompt', value: 'Follow the collection: None' },
+        { setting: 'footnotes', label: 'Footnotes', value: 'Off' },
+        { setting: 'sourceNote', label: 'Archival source note', value: 'Follow the collection: Off' },
+        { setting: 'seeAlso', label: 'See also', value: 'Follow the collection: Off' },
+        { setting: 'notes', label: 'Research notes', value: 'Follow the collection: On' },
+        { setting: 'highlights', label: 'Highlights in body', value: 'Follow the collection: Off' },
+        { setting: 'headnotes', label: 'Headnotes', value: 'Follow the collection: Off' },
+      ],
+      targets: [
+        { entryId: 'E3', name: 'd2', volumeId: 'frus1961-63v06', documentId: 'd2' },
+        { entryId: 'E4', name: 'd3', volumeId: 'frus1961-63v06', documentId: 'd3' },
+      ],
+    };
+    const undo = { before: [{ entryId: 'E3', choices: { sourceNote: true } }, { entryId: 'E4', choices: {} }] };
+    const sentence = '2 documents now have the same settings as d1.';
+    const fetch = server({
+      [`/api/v1/me/collections/${berlinId}`]: () => current,
+      [`/api/v1/me/collections/${berlinId}/entries/E2/same-settings`]: sheet,
+      [`POST /api/v1/me/collections/${berlinId}/entries/E2/same-settings`]: () => {
+        current = detail({ entries: given, documentCount: 3 });
+        return { collection: current, sentence, undo };
+      },
+      [`POST /api/v1/me/collections/${berlinId}/same-settings/undo`]: () => {
+        current = detail({ entries: held, documentCount: 3 });
+        return current;
+      },
+    });
+    renderAt(`/collections/${berlinId}`);
+    // After Open Document, as the app's menu has it.
+    const menu = await screen.findByRole('button', { name: 'Actions: d1' });
+    await userEvent.click(menu);
+    expect(screen.getAllByRole('menuitem').slice(0, 2).map((item) => item.textContent)).toEqual(['Open Document', 'Same Settings for Others…']);
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Same Settings for Others…' }));
+    const dialog = screen.getByRole('dialog', { name: 'Same Settings for Others' });
+    const done = within(dialog).getByRole('button', { name: 'Done' });
+    await waitFor(() => expect(document.activeElement).toBe(done));
+    const source = await within(dialog).findByRole('region', { name: 'The settings of d1' });
+    expect([...source.querySelectorAll('dt')].map((term) => term.textContent)).toEqual(sheet.settings.map((row) => row.label));
+    expect([...source.querySelectorAll('dd')].map((value) => value.textContent)).toEqual(sheet.settings.map((row) => row.value));
+    expect(
+      within(source).getByText(
+        'Gives the eight settings above, as they are here. A setting on “Follow” stays “Follow”, so a document elsewhere in the collection may get a different value. Titles, date lines, selected notes and highlights, and headnote text are never changed.',
+      ),
+    ).toBeTruthy();
+
+    // Each document chosen with a press, Choose All and None, and Give counting the ones chosen.
+    const targets = within(dialog).getByRole('list', { name: 'Give them to' });
+    const give = within(dialog).getByRole('button', { name: 'Give These Settings' });
+    expect(give.getAttribute('aria-disabled')).toBe('true');
+    const second = within(targets).getByRole('button', { name: 'd2 frus1961-63v06 · d2' });
+    await userEvent.click(second);
+    expect(second.getAttribute('aria-pressed')).toBe('true');
+    expect(give.textContent).toBe('Give 1 Document These Settings');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Choose All' }));
+    expect(within(targets).getAllByRole('button').map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', 'true']);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Choose None' }));
+    expect(give.getAttribute('aria-disabled')).toBe('true');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Choose All' }));
+    expect(give.textContent).toBe('Give 2 Documents These Settings');
+
+    // Given: the kit's line, with Undo, which writes back what each had.
+    await userEvent.click(give);
+    await waitFor(() => expect(within(dialog).getByText(sentence).closest('[role="status"]')).not.toBeNull());
+    const gave = fetch.mock.calls.find(([url, init]) => String(url).endsWith('/entries/E2/same-settings') && init?.method === 'POST');
+    expect(sent(gave?.[1]).body).toEqual({ targets: ['E3', 'E4'] });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(within(dialog).queryByText(sentence)).toBeNull());
+    expect(sent(fetch.mock.calls.find(([url]) => String(url).endsWith('/same-settings/undo'))?.[1]).body).toEqual({ undo });
+    expect(document.activeElement).toBe(give);
+
+    // Done closes it, and the keyboard goes back to the row's menu.
+    await userEvent.click(done);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Same Settings for Others' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions: d1' })));
+  });
+
+  it('offers Same Settings for Others… only where the collection takes documents by hand and holds another document (L47, S33f)', async () => {
+    const one = [entry({ id: 'E2', kind: 'document', volumeId: 'frus1961-63v06', documentId: 'd1' })];
+    const two = [...one, entry({ id: 'E3', kind: 'document', volumeId: 'frus1961-63v06', documentId: 'd2', sortOrder: 1 })];
+    for (const [fields, offered] of [
+      [{ entries: one }, false],
+      [{ entries: two, takesHandAddedEntries: false, savedSearchId: 'S1' }, false],
+      [{ entries: two }, true],
+    ] as const) {
+      server({ [`/api/v1/me/collections/${berlinId}`]: detail({ ...fields }) });
+      renderAt(`/collections/${berlinId}`);
+      await screen.findByRole('heading', { level: 1, name: 'Berlin' });
+      // A smart collection may draw no row for a document entered by hand, and then offers it nowhere.
+      const menu = screen.queryByRole('button', { name: 'Actions: d1' });
+      if (menu) await userEvent.click(menu);
+      expect(screen.queryByRole('menuitem', { name: 'Same Settings for Others…' }) !== null).toBe(offered);
+      cleanup();
+    }
   });
 
   it('lists under a setting the sections and documents that set their own, and clears the ones chosen (L44)', async () => {

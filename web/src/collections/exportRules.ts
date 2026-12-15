@@ -3,8 +3,9 @@
 // carries (`Collection.compositionSummarySentence`), the bar the preview shows past its cap
 // (`CollectionPreviewView.capBar`'s condition) and the time the preview waits for edits to settle; and
 // from S18f the grid's formats for a smart collection (`ExportFormat.gridFormats(smartCollection:)`),
-// with PDF from S25a while the server's PDF service answers; and from S33e the paper the PDF and the Word
-// file are laid out on (`CollectionPaperSizeMemory`), which this browser keeps where the app's device does.
+// with PDF from S25a while the server's PDF service answers; from S33e the paper the PDF and the Word
+// file are laid out on (`CollectionPaperSizeMemory`), which this browser keeps where the app's device does; and from
+// S33f the format each collection last exported as (`CollectionExportFormatMemory`), kept in this browser too.
 import {
   exportFormats,
   paperSizes,
@@ -81,6 +82,44 @@ export function storePaperSize(paper: PaperSize | null): void {
     else window.localStorage.setItem(paperSizeKey, paper);
   } catch {
     // A browser that keeps nothing lays this export out on the paper chosen, and has none when the sheet opens again.
+  }
+}
+
+/**
+ * `CollectionExportFormatMemory.defaultsKey` (L35): where this browser keeps the format each collection last exported as,
+ * the app's own key, a map from a collection's id, as the app's `uuidString` writes it, to the format's raw value.
+ */
+export const exportFormatKey = 'frus.collections.exportFormatById';
+
+/** The map this browser keeps, or none where it keeps nothing readable. */
+function storedFormats(): Record<string, unknown> {
+  try {
+    const stored: unknown = JSON.parse(window.localStorage.getItem(exportFormatKey) ?? '{}');
+    return typeof stored === 'object' && stored !== null && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * `CollectionExportFormatMemory.format(for:offered:)`: the format `collectionId` last exported as in this browser, if the
+ * sheet offers it among `offered`; else the grid's first, where the app's opens on PDF, the first of its grid, which the
+ * web's offers only while the server's PDF service answers.
+ */
+export function rememberedFormat(collectionId: string, offered: readonly ExportFormat[]): ExportFormat {
+  const stored = storedFormats()[collectionId.toUpperCase()];
+  return offered.find((format) => format === stored) ?? offered[0]!;
+}
+
+/**
+ * `CollectionExportFormatMemory.remember(_:for:)`: keeps `format` as the one `collectionId` last exported as here. Only an
+ * export made with the sheet's Export is kept, never the Zotero row's send.
+ */
+export function rememberFormat(collectionId: string, format: ExportFormat): void {
+  try {
+    window.localStorage.setItem(exportFormatKey, JSON.stringify({ ...storedFormats(), [collectionId.toUpperCase()]: format }));
+  } catch {
+    // A browser that keeps nothing opens the sheet on the grid's first next time.
   }
 }
 

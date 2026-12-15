@@ -73,7 +73,7 @@ By S37a's pin move to the tag `1.1-release` (`a07411b7`), steps 1 to 5 (the log'
 - `SearchFinishAnnouncement`: what VoiceOver hears when a search finishes. The web's count line is a status region, said as it changes.
 - `SemanticModelOfferCopy`: a server has no model for a reader to download.
 - `SearchLayerCopy.heldEngineHelp`: the web hides Search by while a list is held, so there is no engine to explain.
-- `CollectionExportSentence`: the export sheet's sentence since L35, S33f's row. The web's sheet says `Collection.compositionSummarySentence`'s, held, until S33f calls the kit's over the server's tally (beside S33f's retired line in `CollectionExportParityTests`).
+- `CollectionExportSentence`: the export sheet's sentence since L35. A host can't make the tally it is written from, since `CollectionExportTally`'s initializers are internal at the pin. So the web's sheet, from the editor and, since S33f, from the Collections list, says `Collection.compositionSummarySentence`'s, held in `CollectionExportParityTests`, and doesn't say what the server lacks before Export. The owner chose on 15 December to ship S33f without both lines. The initializer was filed as [FRUS-Explorer#2273](https://github.com/joshbotts/FRUS-Explorer/issues/2273), with the web's steps in `upstream-export-tally-init.md`.
 - `CrossReferenceError`: the server's graph routes answer with problems of their own.
 
 ### In the server's words (rule 5), for FRUS-Explorer#2197
@@ -90,6 +90,7 @@ Each is the kit's sentence with the phrase on the left replaced by the one on th
 | `FacetPanelCopy.subjectsCoverage`, while subjects are prepared | The app is still preparing subjects for your library | The server is still preparing subjects for its library | the same |
 | `CollectionScreenCopy.previewMissingVolumes` | not downloaded | not on this server | `CollectionWords` (`Collections.swift`) |
 | `WorkingCorpusCapture.statement(coverage:notes:locale:)`, the save's question, over `WorkingCorpusResolver`'s coverage | indexed on this device | indexed on this server | `WorkingCorpora.swift` |
+| `CollectionSavedTemplates.savedSentence(name:)`, a template saved (S33f) | , on each of your devices. | on this server. | `CollectionWords.templateSaved` (`Collections.swift`) |
 | The Meaning mode's sentences (`SemanticSearchCopy`), and a held Meaning list's row (`SearchLayering`'s) | on this device; this device’s index; The app couldn’t rank; the app has no match data; volumes you haven’t downloaded; volumes you have not downloaded; a volume you have not downloaded; Settings' download remedies | on this server; this server’s index; The server couldn’t rank; the server has no match data; volumes this server does not serve, for both; a volume this server does not serve; what is so, or nothing | `MeaningSearchWords` (`MeaningSearch.swift`) |
 
 The web's own sentence stands in for these kit sentences, which speak of a device the web has no counterpart of:
@@ -101,3 +102,10 @@ The web's own sentence stands in for these kit sentences, which speak of a devic
 The kit's export text keeps its device sentences, as the README's Known gaps says: the export is the kit's file, byte for byte the app's. These are the plates' "this device has indexed", the CSV's corpus caveat, the packet's coverage ("indexed on this device"), the method appendix, and the preview frame's "Volume not downloaded — citation only".
 
 Since S33c, a screen shows one of them too. The headnote card's chip in a collection's inspector is read as the line an export prints under the headnote (`CollectionAIAttribution.headnoteLabel(writer:label:)`, L69), as the app's chip is read. A headnote Apple Intelligence wrote is therefore read on the web as "Headnote by Apple Intelligence (on-device)". The phrase says where the model ran when it wrote the headnote, on the Mac, iPhone or iPad of whoever compiled the collection, so it stays true on the web, where no model writes a headnote. It is listed here for #2197 all the same, since the web's reader has no device in the sentence.
+
+Two of the app's own view lines, which the web mirrors, say the web's place where the app names a device. They are the app's words, not the kit's, so #2197 doesn't reach them. They are listed so that a pin move that rewords either one finds both:
+
+- Since S33e, the export sheet's lines about the paper size (`CollectionExportSheet`'s) say "in this browser" where the app says "on this device", since the browser keeps the choice (`copy.ts`'s `paperCaption…` and `pageFooter`).
+- Since S33f, Your Templates' footer (`collection.savedTemplate.footer`, `CollectionCompositionRows`) says "for every collection on this server" where the app says "for every collection, on each of your devices" (`copy.ts`'s `savedTemplatesFooter`), held to the app's footer in `CollectionParityTests`.
+
+The format an export from a collection's sheet opens on (L35, `CollectionExportFormatMemory`) is kept in this browser, under the app's key, as the app keeps it on a device. No line says where it is kept, on the web or in the app.
