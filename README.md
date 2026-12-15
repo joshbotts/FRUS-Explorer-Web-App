@@ -50,7 +50,7 @@ Every feature below runs on the app's own code, held to the app by parity tests.
   - Send to Zotero Library, where a send that stops is finished from where it stopped.
 - **Analytics and language:**
   - Corpus, Person, Cross-Reference and Archival Analytics, Chronology and About the Series;
-  - the Word Cloud, with Distinctive and Collocates, counted by a tagger of the web's own, since Linux has no NaturalLanguage;
+  - the Word Cloud, with Distinctive and Collocates, and its People, Places and Organizations, counted by a tagger of the web's own, since Linux has no NaturalLanguage;
   - the semantic map, with its lasso, its two-pole axis and its export.
 - **Each researcher's own research:**
   - tags, highlights, notes and summaries;
@@ -76,7 +76,7 @@ SPEC gives the detail of each.
   - Browse's own list of a volume's persons;
   - Summarize Again, which is Apple Intelligence;
   - a few parts of search by meaning, the analytics, the Word Cloud, the semantic map and Archives Visits.
-- **The Word Cloud has no People, Places or Organizations lenses.** They need a tagger that recognizes names, and phase 5 teaches the web's own to recognize them (S34f).
+- **The Word Cloud's People, Places and Organizations are the web's tagger's names,** taught by a hand-annotated American English corpus and WordNet's names, not NaturalLanguage's: they agree with the app's in part, by type as [`docs/DEVLOG.md`](docs/DEVLOG.md)'s Session 34f measures it, and each is counted from the served index for every scope, as the app counts them, so a lens over the corpus or a subseries is a job.
 - **Some sentences are the kit's, written for a device:** "you have not downloaded" in Related Documents' Beyond your library; and in the files the web exports as the app writes them, "Downloaded" in the semantic map's export, "this device has indexed" on the analytics figures' short plates, "on this device" in the map's export, an Archives Visit packet's coverage report, the analytics' corpus caveats, About the Series' and the archival scope lines, the Word Cloud's and a collection's counts as printed and the method appendix, and a collection preview's "Volume not downloaded". On screen, the sentences of Search, the reader and Collections that the app's 1.1 built in its kit say a server where the kit says a device, each listed for the app in [`docs/prep/upstream-copy-6m-strings.md`](docs/prep/upstream-copy-6m-strings.md). The web asked the app for a server's wording after 1.1 ([FRUS-Explorer#2197](https://github.com/joshbotts/FRUS-Explorer/issues/2197)).
 - **The cross-reference graph** has no control for its timeline's range. A graph of more than 40 nodes labels only its central document, its clusters and the selection's neighbours.
 - **NARA and Zotero have been tested only against stand-ins.**
@@ -97,7 +97,7 @@ SPEC gives the detail of each.
 
 1. **Phase 5, the app's 1.1 and hardening** ([`docs/PLAN.md`](docs/PLAN.md), Phase 5):
    - the pin is at the app's tag `1.1-release`, FRUS Explorer 1.1 (1865), since S37a, at index version 78 since S32a; the JSON export is at format 8 since S32b;
-   - 1.1's Collections, working corpora, the map's own sets and Series Maps, with the names lenses; 1.1's page links and its Zotero sends that stop and finish are the web's since S35a and S35b;
+   - 1.1's Collections, working corpora, the map's own sets and Series Maps; the Word Cloud's names lenses are the web's since S34f, and 1.1's page links and its Zotero sends that stop and finish since S35a and S35b;
    - remote backup, the upgrade drill, an accessibility audit and a 20-user load test, with checks 11 and 12 as its exit.
 2. **Check 8 and check 7 on the full corpus again,** at index 78: the app's fixes to [FRUS-Explorer#1974](https://github.com/joshbotts/FRUS-Explorer/issues/1974) to [#1977](https://github.com/joshbotts/FRUS-Explorer/issues/1977), which the web took at S32a's pin move, ask for it ([`docs/COORDINATION.md`](docs/COORDINATION.md) §5).
 
