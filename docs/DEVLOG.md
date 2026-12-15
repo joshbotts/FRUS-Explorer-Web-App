@@ -610,7 +610,78 @@ The sixth named three weak tests. Two were made stronger: the drawing test now c
 
 ## Session 33g: the preview's links
 
-Not started: `PLAN.md`'s row S33g. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+15 December 2026 · branch `claude/mystifying-leakey-613cfb` · [#221](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/221) · upstream `a07411b7`, S37a's, unchanged
+
+Phase 5's row S33g, the Collections track's one row that touches only the preview's route. It ran beside S33f, from `main` at `b7b66f8`, #220's merge. A link in a collection's live preview now leads where the app's preview leads it:
+- A contents row and a cross-reference into the collection scroll the frame to their place, by pointer or by keyboard. The editor stays where it is and the browser's history as it was, so Back still leaves the editor.
+- A link outside it, an `http`, `https` or `mailto` address, opens in a new tab, and the frame stays on its page, as the app's preview opens it in the system's browser or mail app.
+- A link of any other kind, which a note block imported from the Mac may hold, is never followed, as a note's is not.
+
+Until now the page ran no script and the browser followed its links itself. Run on this row's image with the script silenced, a followed anchor scrolled the frame but added an entry to the browser's history, so the next Back scrolled the frame back instead of leaving the editor, and a cross-reference outside the collection sent the frame itself away from the preview, to Chromium's error page. Chromium never moved the editor for the frame, with the script or without it.
+
+The row has no upstream pull request, no pin move and no migration. It changes nothing in `Package.swift`, the lockfile, the image or `compose.yaml`, and the frame's sandbox and the editor's component are as S18e left them.
+
+**The script** (`Sources/FRUSLightAPI/CollectionPreviewLinks.swift`, new) is one listener on the page's document, for clicks and for clicks of the other buttons (`auxclick`). It decides each as the app's `CollectionPreviewWebView.Coordinator` decides each navigation:
+- **A link into the collection,** an `href` that begins with `#`, is followed with `location.replace`. The browser scrolls the frame alone to the target and moves the next Tab's starting point there, and adds nothing to the history. The app's web view follows such a link in itself (`.allow`).
+- **A link outside it,** whose address is written with `http`, `https` or `mailto`, opens with `window.open(address, '_blank', 'noopener,noreferrer')`: a tab with no opener and no referrer, which the frame's sandbox lets escape the sandbox (`allow-popups-to-escape-sandbox`). The app opens it with `openExternally` and cancels the navigation (`decidePolicyFor`, an activated link), and a `target="_blank"` link the same way (`createWebViewWith`).
+- **A link of any other kind,** an address with another scheme or with none, is never followed, by any button. It is the web's rule for a note's link (`RichTextRuns.isFollowable`): the Mac links any text its reader types, and the web keeps such a link and never follows it. The app's view loads the page with no base, so there a relative address leads nowhere and another scheme cannot load; in the frame a relative address would resolve against the server's own.
+- **The web's own:** a click on one of the first two with a modifier key or another button is the browser's, which opens it in a tab or a window, as a browser's reader expects. The app's policy reads neither.
+
+**The page** (`CollectionExports.swift`). The preview route adds the script as an element of its own, `<script>`, its text and a line, at the end of the page's head, before any link. The policy's `script-src 'none'` is now the script's SHA-256, computed from its text with swift-crypto, so the page runs that script and nothing else: no other inline script, no handler, no `eval`, no script from anywhere. The rest of the policy, the sandbox, the headers, the HTML export and the Preview Unavailable page are as they were, and neither of the last two carries a script.
+
+**Decided here, each the web's own:**
+- **Inline, allowed by its hash.** The reader's page runs a served script, `/reader/host.js`. The preview's is inline, as the app's preview scripts are, so it needs no route, nothing under the path and no request of its own, and the policy can name it exactly.
+- **At the end of the head.** The app puts its own scripts at the end of the body, but its link policy is the web view's own, in force from the first byte. A script there would leave a long page's links, Render All's, to the browser until the page was read whole, and the link a reader clicked meanwhile would take the old way. A listener on the document needs no page under it.
+- **The comparison takes it out at its place.** The export test compares the served preview with the kit's page once the script's element is taken out where it must stand, just before the page's `</head>`, in UTF-8 bytes, for each collection and the smart collection's. A script anywhere else, or changed, fails the comparison, so the rest of the page is still the kit's to the byte.
+- **A `mailto` address opens a tab,** as an `http` one does, and the browser hands it to the mail app. Chromium in the suite opens no tab for one, so the Playwright test reads where the frame sent it.
+
+**Held** (`CollectionExportParityTests`):
+- `thePreviewsLinksAreTheApps`, new: the app's `decidePolicyFor` with its three schemes and `createWebViewWith` with its two, beside the script's lines that mirror them, and `RichTextRuns.isFollowable` beside the script's reading of a scheme. The element is the script's text whole, and the policy's `script-src` is the SHA-256 of that text, computed again with `ParityFormat`'s digest; that a browser runs it is the Playwright test's.
+- `eachExportAndThePreviewAreTheKitsByteForByte`, and `CollectionFileParityTests`' smart collection, compare the preview with the script taken out at its place, with Render All and without.
+
+**Tests:**
+- **`CollectionPreviewLinksTests`** (FRUSLightServerTests, new, two tests). The served preview's head ends with the script's element, before any link, and the page holds no other script, under the policy whose `script-src` is the script's hash. It holds the kit's links the script follows: a contents row and a cross-reference into the collection, each an anchor on the page, and one outside it, the cited document's page on history.state.gov. The HTML export and a refused preview hold no script. The second test holds the insertion before the first `</head>`, and at the end of a page without one.
+- **Playwright** (`collection-preview-links.spec.ts`, new) makes a collection of `frus1961-63v06`'s d23, d24 and d25, with a note block whose words lead to a `mailto` address, and opens its editor. It follows a contents row and d24's note into d23, each by pointer, and a contents row by Enter, after which Tab goes on in that document. Each time the frame's target comes to the top of its view, and the editor's address, its scroll and the history's length stay as they were. It follows d24's other note, to d22, into a new tab at its address, with history.state.gov routed to a stand-in, and the frame stays on its page. It follows the note's `mailto` address to `window.open` with a new tab, no opener and no referrer, read in the frame. Two links put in the page, an address with no scheme and one with the app's own, are followed by neither button: no tab opens, and the frame, the editor and the history stay as they were. Then it renames the collection, and the frame holds the page built again, and Back leaves the editor. Axe runs before and after, with no violation, and the test holds first that the editor's page scrolls. With the script silenced, the test fails at its first link, on the history's length, 3 then 4.
+- The browser app's unit tests are unchanged: the component changed only in its comment.
+
+**The runs,** on the owner's Mac under the heavy lock, beside S33f's session:
+- **`scripts/swift --postgres test`:** on the final code the whole suite passed in 583 s, 6,524 tests in 21 targets, three of them new, with only the three named skips: #2198's two, and `FTS5StoreTests`' `backupExclusion()`. By target:
+  - FRUSCoreKitTests 3,802 in 468 suites;
+  - FRUSLightServerTests 548 in 82, FRUSParityTests 491 in 100 and FRUSLightCoreTests 343 in 51;
+  - SourceNoteKitTests 364, FTS5StoreTests 219, CentralFilesIndexGeneratorTests 182 and CollectionAuthorityGeneratorTests 88;
+  - CloudVectorsGeneratorTests and ManifestGeneratorTests 68 each, FRUSLanguageTests 67, SemanticVectorsKitTests 58 and WordCloudKitTests 55;
+  - FRUSRichTextTests and VolumeSourcesIndexGeneratorTests 42 each, SourceProvenanceIndexGeneratorTests 31 and SourceExplorerExportGeneratorTests 25;
+  - LotClaimantsIndexGeneratorTests 11, CrossRefKitTests 10, GeneratorKitTests 7 and FTS5CheckTests 3.
+  - The first run, on the first code, failed one test: `CollectionFileParityTests` compares the smart collection's preview with the kit's page byte for byte too, and now takes the script out as the export test does.
+- **The browser app:** `scripts/npm run typecheck`, `run lint`, `test` and `run build` are clean, with 987 tests in 101 files.
+- **The images and the smoke test:** `frus-light:s33g`, built with the release's build arguments, with `frus-light:s33g-parity` beside it, and `scripts/compose-smoke --e2e` on them at port 18342.
+  - The first run, on the first code, passed every step in 16 minutes. The browser suite passed 136 tests at the root and 136 under the path, with 17 skipped in each as gated, and no retry; this row's test passed in each.
+  - The review's fixes came after it, and both images were built again from the final code. The second run passed every step in 16 minutes, with the same counts and no retry; this row's test passed at the root and under the path.
+
+**A cold review** by a fresh subagent read the diff beside the app's preview, the kit's renderer and the web's rich text. It found no serious bug, two gaps and three wording or test points, each now fixed:
+- **The script came too late.** At the end of the body it decided nothing until the page was read whole, so on Render All's long page a click while it loaded took the old way. It now ends the head.
+- **A relative address opened a tab.** The first script resolved every `href` against the page's address, so an address with no scheme, which a note imported from the Mac may hold, opened the server's own path in a tab. The script now reads the scheme as written, as `RichTextRuns.isFollowable` does, and follows no other kind.
+- **The modifier keys are the web's own.** The script's comment said the app's policy left such clicks to its view, but it reads neither keys nor buttons.
+- **The editor can scroll.** The test now holds that the editor's page scrolls, so its check that a link leaves it where it was can fail.
+- **The hash's check restates its definition,** and says so: that the browser runs the script is the Playwright test's, where a refused script is a console error.
+- Left as decided: the `mailto` step reads `window.open`, so it cannot see the frame follow a `mailto` address itself, which headless Chromium ignores.
+
+**For S36c, as given about the preview's frame:**
+- **The frame** is `iframe.preview-frame`, titled with `copy.collectionPreview.frameTitle`, sandboxed with `allow-scripts allow-popups allow-popups-to-escape-sandbox` and no `allow-same-origin`, so its page is an opaque origin. `axeCheck` reaches it, and scans again once a page on its way has come.
+- **Its page is the kit's,** with one script, which adds no element, focus stop, role, name or style, and only decides where a click goes. What axe finds in the frame is the kit's page.
+- **By keyboard,** Tab enters the frame and moves through its links and the notes' buttons. Enter on a contents row or a cross-reference into the collection scrolls the frame to its place; focus stays on the link, and the next Tab goes on from the place. Enter on a link outside it opens a tab. Back leaves the editor in one press however many links were followed.
+- **A change in the editor builds the page again** a second later, as S18e has it. The new page starts at its top, and focus in the frame goes with the old page, where the app's preview keeps the reader's place across a new page (L36).
+
+**For the shared records** (S33f's, the Collections track's last row):
+- SPEC's security part names the SPA's policy and the reader's, not the preview's. The preview's could join them: `default-src 'none'`, its one script by SHA-256, inline styles, `data:` images, `base-uri 'none'`, `form-action 'none'`, `frame-ancestors 'self'`, and the sandbox.
+- INSTALL's Collections paragraph could say that a contents row or a cross-reference in the preview scrolls to its place, and a link to history.state.gov opens a new tab.
+- The README's Known gap for the preview names L36's reveal past the first 20 documents. L36's other half, the reader's place kept across a new page, could join it.
+- This row changed SPEC's two lines that describe the preview itself, under Collections and under the API, as a row edits the sections its feature owns.
+
+**Follow-ups, not this row's:**
+- **The suite runs Chromium alone.** Firefox and Safari were not tried.
+
+**Next:** S36c, the accessibility audit and check 11, which follows the feature rows, with S36b, the load test, beside it; then S37b, the sign-off.
 
 ## Session 33c: a document's and a section's settings
 

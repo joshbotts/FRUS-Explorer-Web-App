@@ -6,7 +6,8 @@
 //   nothing: the first 20 documents, with every apparatus block, until Render All asks for all; a
 //   document of a volume the server's folder lacks as its citation card; a summary not stored as its
 //   placeholder. It is a page of its own, for the editor's sandboxed frame, which loads nothing from
-//   elsewhere and runs no script.
+//   elsewhere and runs one script, the server's, which follows its links as the app's preview follows
+//   them (PLAN's S33g, CollectionPreviewLinks.swift).
 // - The exports, `POST /api/v1/me/collections/{id}/export`: HTML, the page `HTMLCollectionExporter`
 //   writes; Word, `DocxCollectionExporter.documentData`; BibTeX and RIS, `BibTeXCollectionExporter.bibTeX`
 //   and `ZoteroCollectionExporter.ris`, the bytes each exporter writes to its file, named as it names
@@ -210,7 +211,9 @@ enum CollectionExportRoutes {
                     renderer.showsSummaryPlaceholders = true
                     return renderer.pageHTML(metadata: metadata, items: items)
                 }
-                return Response(status: .ok, headers: previewHeaders, body: .init(byteBuffer: ByteBuffer(string: page)))
+                // The page's links followed as the app's preview follows them, by the server's script (PLAN's S33g).
+                return Response(status: .ok, headers: previewHeaders,
+                                body: .init(byteBuffer: ByteBuffer(string: CollectionPreviewLinks.page(page))))
             } catch let problem as APIProblem {
                 return Response(status: problem.status, headers: previewHeaders,
                                 body: .init(byteBuffer: ByteBuffer(string: unavailablePage(problem.detail))))
@@ -638,13 +641,15 @@ enum CollectionExportRoutes {
 
     // MARK: - The preview's page
 
-    /// The preview's page loads nothing from elsewhere, runs no script of its own, styles itself and
-    /// embeds its figures; only the server's own app may frame it, and it is sandboxed wherever it is
-    /// opened, with its links to history.state.gov opening a tab of their own. The sandbox allows
-    /// scripts, as the reader's frame does, so that a browser's own tools, an accessibility check
-    /// among them, reach the page, where the policy lets none of the page's run.
+    /// The preview's page loads nothing from elsewhere, styles itself and embeds its figures; only the
+    /// server's own app may frame it, and it is sandboxed wherever it is opened. It runs one script, the
+    /// server's, which its SHA-256 allows alone (PLAN's S33g, `CollectionPreviewLinks`): a link into the
+    /// collection scrolls the page in place, one outside it opens a tab of its own, which the sandbox's popups
+    /// allow, escaping the sandbox, and a link of any other kind is never followed. The sandbox allows scripts,
+    /// as the reader's frame does, for that script, and so that a browser's own tools, an accessibility check
+    /// among them, reach the page.
     static let previewPolicy = [
-        "default-src 'none'", "script-src 'none'", "style-src 'unsafe-inline'", "img-src data:", "base-uri 'none'",
+        "default-src 'none'", "script-src \(CollectionPreviewLinks.policySource)", "style-src 'unsafe-inline'", "img-src data:", "base-uri 'none'",
         "form-action 'none'", "frame-ancestors 'self'", "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox",
     ].joined(separator: "; ")
 
