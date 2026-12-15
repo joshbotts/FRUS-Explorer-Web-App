@@ -88,9 +88,14 @@ import Testing
                                         listsSHA256: "fedcba9876543210" + String(repeating: "0", count: 48))
         #expect(identity.version == "1+01234567.fedcba98")
         #expect(identity.description == "FRUSLanguage 1+01234567.fedcba98")
+        // A names model's digest follows the lists' (S34f).
+        let named = LanguageIdentity(name: "FRUSLanguage", rulesVersion: 1, modelSHA256: identity.modelSHA256, listsSHA256: identity.listsSHA256,
+                                     namesSHA256: "13579bdf2468ace0" + String(repeating: "0", count: 48))
+        #expect(named.version == "1+01234567.fedcba98.13579bdf")
         #expect(LanguageTagger.sha256([]) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
     }
 
+    /// A tagger made without a names model, as this suite's is, names no one.
     @Test func itNamesNoOne() {
         #expect(Self.tagger.lemmatizes && Self.tagger.classifiesWords && !Self.tagger.recognizesNames)
     }

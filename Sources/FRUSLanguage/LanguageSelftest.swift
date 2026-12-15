@@ -20,7 +20,8 @@ public enum LanguageSelftest {
         """
 
     /// The lines the digest covers: the identity, then each word of ``text``, its start and end in Unicode
-    /// scalars, the word, its tag, its class and its lemma, or `-` for none, separated by tabs.
+    /// scalars, the word, its tag, its class and its lemma, or `-` for none, separated by tabs; then, since S34f,
+    /// the names model's digest and each name the walk gives, `name`, its start and end, the name and its type.
     public static func lines(_ tagger: LanguageTagger) -> [String] {
         var lines = ["identity\t\(tagger.identity.name)\t\(tagger.identity.version)\t\(tagger.identity.modelSHA256)\t\(tagger.identity.listsSHA256)"]
         let scalars = text.unicodeScalars
@@ -28,6 +29,13 @@ public enum LanguageSelftest {
             let start = scalars.distance(from: scalars.startIndex, to: word.range.lowerBound)
             let end = scalars.distance(from: scalars.startIndex, to: word.range.upperBound)
             lines.append("\(start)\t\(end)\t\(Substring(scalars[word.range]))\t\(word.tag)\t\(word.lexicalClass.rawValue)\t\(word.lemma ?? "-")")
+        }
+        guard let names = tagger.identity.namesSHA256 else { return lines }
+        lines.append("names\t\(names)")
+        for name in tagger.names(in: text) {
+            let start = scalars.distance(from: scalars.startIndex, to: name.range.lowerBound)
+            let end = scalars.distance(from: scalars.startIndex, to: name.range.upperBound)
+            lines.append("name\t\(start)\t\(end)\t\(Substring(scalars[name.range]))\t\(name.type.rawValue)")
         }
         return lines
     }

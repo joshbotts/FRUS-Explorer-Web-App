@@ -120,9 +120,10 @@ import WordCloudKit
             #expect(context.lenses.map(\.shortLabel) == ["All terms", "People", "Places", "Organizations", "Topics", "Actions", "Descriptors",
                                                          "Concepts", "Sentiment"])
             #expect(context.lenses.map(\.colorsBySentiment) == [false, false, false, false, false, false, false, false, true])
-            #expect(context.lenses.filter(\.available).map(\.id) == Self.lenses.map(\.rawValue).sorted { a, b in
-                WordCloudLens.allCases.firstIndex { $0.rawValue == a }! < WordCloudLens.allCases.firstIndex { $0.rawValue == b }!
-            }, "every lens the family's files carry, and no entity lens")
+            // Every lens: the six the family's files carry, and since S34f the three names lenses, which the server counts
+            // live for every scope, as the app counts them, since no cloud file carries them.
+            #expect(context.lenses.filter(\.available).map(\.id) == WordCloudLens.allCases.map(\.rawValue), "every lens, the names lenses among them")
+            #expect(Set(WordCloudLens.allCases).subtracting(Self.lenses) == [.people, .places, .organizations], "the names lenses are the family's files' only gap")
             #expect(context.measures.map(\.label) == ["Frequency", "Distinctive"] && context.corpus == "All Indexed Volumes")
             #expect(context.subseries.map(\.id) == subseries)
             #expect(context.subseries.flatMap(\.volumes).map(\.id) == subseries.flatMap { id in host.catalogue.filter { $0.subseries == id }.map(\.volumeId) })

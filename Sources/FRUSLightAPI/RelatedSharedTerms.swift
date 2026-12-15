@@ -210,7 +210,8 @@ final class KeptWalks<Inner: WordCloudTagger & Sendable>: WordCloudTagger, @unch
         if whole { keep(words.withUnsafeBufferPointer(Array.init), under: key) }
     }
 
-    /// Names are not kept: the pass reads none.
+    /// Names are not kept: the pass reads none, counting under All terms (`SemanticSharedTerms.lens`) whatever names the
+    /// tagger recognizes (S34f).
     func enumerateNames(in text: String,
                         using body: (_ range: Range<String.Index>, _ nameType: WordCloudNameType?) -> Bool) {
         inner.enumerateNames(in: text, using: body)

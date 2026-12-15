@@ -13,35 +13,36 @@
     "listsSHA256" : "567088973a45e8951a8b3e8f11330f38593198bbb4608af5144741d003a04216",
     "modelSHA256" : "fa42bd876c051bbcf0ac713d47d3e27a2745f1f271dbcc9d158e0805a844eac8",
     "name" : "FRUSLanguage",
-    "version" : "1+fa42bd87.56708897"
+    "namesSHA256" : "6a82e15cf7d7c7656b99adaafc597a57376f59c10db49a01ecc8f04764210463",
+    "version" : "1+fa42bd87.56708897.6a82e15c"
   },
   "files" : [
     {
-      "bytes" : 389699,
+      "bytes" : 389708,
       "name" : "cloud-vectors-core.json",
-      "sha256" : "9f347980ea0984cd6f00a69e7b17c298e99f86f8ea54752c1f48d43c8800db2d"
+      "sha256" : "a357ba74fb9c9f03f1031071c2b92ae84e10d7438b33240994488fd2055ca9ac"
     },
     {
-      "bytes" : 1941123,
+      "bytes" : 1941132,
       "name" : "cloud-vectors-volumes.json",
-      "sha256" : "1a667c51d21e533e79956820f880ebd73d729c823d9208ef67ae37445a396b83"
+      "sha256" : "75dc603c4946cfeb981af5ac29567e5b159b2aafd1c6b0ef9c25e98374e6db11"
     },
     {
-      "bytes" : 1316145,
+      "bytes" : 1316163,
       "name" : "keyness-baseline.json",
-      "sha256" : "f179afaf13dd6de020bf3d5b93f7c81e1aeaafdf0c2730182e386bc99372fac3"
+      "sha256" : "ec503ea31e479383e9839294c4e90cd783a83dfb5adaa6fa925d9064f92dcac5"
     },
     {
-      "bytes" : 1213600,
+      "bytes" : 1213618,
       "name" : "keyness-baseline-printed.json",
-      "sha256" : "9733c458dda983ca4a765db5601369956f41d8ab5cacf4bfd43024c88db45034"
+      "sha256" : "4f8a35e7a8815a75a6a47440bddd2ce6d4233db318ac202376f4e0df11f97060"
     }
   ],
-  "generated" : "2026-11-24",
+  "generated" : "2026-12-15",
   "inputs" : [
     {
       "name" : "manifest.json",
-      "sha256" : "a1143127480f68841e33620026fa98ce7749e8469ce0fb8e697b682acfde52ac"
+      "sha256" : "aa44fad9c93bed1f0d99a0b41b92febcb116bae15f9391bd42c1b2ec8057ec2e"
     },
     {
       "name" : "word-cloud-lexicons.json",
@@ -60,6 +61,6 @@
     "actions",
     "sentiment"
   ],
-  "remake" : "scripts/make-language --corpus <a folder outside the repository> --commit 216cdb7649a8e29504377d4f2858351dc46331a8 --generated 2026-11-24",
-  "upstream" : "0b839bdebd13f6e2ae228b5d8240809b48a1a16c"
+  "remake" : "scripts/make-language --corpus <a folder outside the repository> --commit 216cdb7649a8e29504377d4f2858351dc46331a8 --generated 2026-12-15",
+  "upstream" : "a07411b731b946a6c20db096873da33a29539b84"
 }

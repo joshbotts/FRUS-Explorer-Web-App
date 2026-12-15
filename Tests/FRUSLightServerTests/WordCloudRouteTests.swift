@@ -1,7 +1,8 @@
 // The Word Cloud's routes (PLAN's S24i, S29e): what a request may ask of the language family's clouds and of a live count,
 // and what is refused; every scope the app's cloud takes, resolved from the reader's rows and the served index and
 // counted live; a count that outlasts a request, a job the page follows; the family's lists at the family's settings
-// and counts under any other; the entity lenses unavailable; the reader's settings carried from their synced
+// and counts under any other; the names lenses counted live, with nothing to count without an index (S34f, where until
+// then they were unavailable); the reader's settings carried from their synced
 // preferences to their clouds, the criteria set by a change to the preferences and the hidden words by routes of their
 // own, each written as the app's settings write it and stored as the app syncs it; the settings bench; and two users'
 // settings and scopes kept apart. The clouds themselves are held to the file's lists and the kit's count, and the
@@ -28,7 +29,7 @@ import Testing
         try await fixture.app.test(.router) { client in
             let context = try decode(CloudContext.self, try await client.execute(uri: "/api/v1/cloud/context", method: .get))
             #expect(context.lenses.map(\.id) == ["allTerms", "people", "places", "organizations", "topics", "actions", "descriptors", "concepts", "sentiment"])
-            #expect(context.lenses.filter { !$0.available }.map(\.id) == ["people", "places", "organizations"], "the entity lenses, by the tagger's health")
+            #expect(context.lenses.allSatisfy { $0.available }, "every lens, by the tagger's health, since it recognizes names (S34f)")
             #expect(context.lenses.map(\.label) == ["All terms", "People", "Places", "Organizations", "Topics (nouns)", "Actions (verbs)",
                                                     "Descriptors (adjectives)", "Concepts", "Sentiment"])
             #expect(context.subseries.count == 107 && context.subseries.first?.id == "1861" && context.subseries.first?.volumes.first?.id == "frus1861")
@@ -47,11 +48,14 @@ import Testing
             // The family's clouds carry All terms and Descriptors too.
             #expect(try await Self.cloud(client, "?lens=descriptors").terms.count == 50)
 
-            // An entity lens: not drawn, in the terms of the kit's health, with no index needed to say so.
-            let people = try await Self.cloud(client, "?scope=vol:frus1961-63v06&lens=people")
-            #expect(people.state == "lensUnavailable" && people.terms.isEmpty && people.countLine == nil)
-            #expect(people.message == .init(title: "Lens Unavailable on This Server",
-                                            detail: "This server’s tagger does not recognize names, so the “People” lens can’t be drawn. All terms, Topics (nouns), Actions (verbs), Descriptors (adjectives), Concepts, and Sentiment still work."))
+            // A names lens (S34f), of which the family holds no list: with no index served there is nothing to count, in the
+            // app's words for a scope with no indexed text, the corpus's at the family's settings too.
+            for query in ["?scope=vol:frus1961-63v06&lens=people", "?lens=places"] {
+                let names = try await Self.cloud(client, query)
+                #expect(names.state == "noIndexedText" && names.source == "live" && names.terms.isEmpty && names.countLine == nil, "\(query)")
+                #expect(names.message == .init(title: "No Terms",
+                                               detail: "There’s no indexed text in this scope yet. Download and index the relevant volumes, then try again."))
+            }
 
             let refusals: [(String, HTTPResponse.Status, String)] = [
                 // A scope counted live waits for an index; a reader's record that is not theirs is not found.
@@ -104,9 +108,9 @@ import Testing
             #expect(ranked.distinctive?.message?.title == "No Distinctiveness Ranking")
             #expect(ranked.distinctive?.message?.detail.contains("this server serves no index at the moment") == true, "not that the index holds none")
             #expect(try await Self.cloud(client, "?scope=vol:frus1961-63v06&lens=topics").distinctive == nil, "Frequency carries no ranking")
-            // A lens the tagger cannot serve says so first, as the app's main area draws the state before any ranking.
+            // A names lens has nothing to count without an index, and so nothing to rank (S34f).
             let people = try await Self.cloud(client, "?scope=vol:frus1961-63v06&lens=people&measure=keyness")
-            #expect(people.state == "lensUnavailable" && people.distinctive == nil)
+            #expect(people.state == "noIndexedText" && people.distinctive == nil)
 
             let refusals: [(String, HTTPResponse.Status, String)] = [
                 ("/api/v1/search/collocates?keywords=treaty", .serviceUnavailable, "INDEX_NOT_READY"),
@@ -471,8 +475,15 @@ import Testing
             let subjectCloud = try await Self.cloud(client, Self.query(signature))
             #expect(subjectCloud.documentCount == held && subjectCloud.scope.title == "\(subject.0) · \(subject.1)")
             #expect(subjectCloud.analyzeWithin?.label == "Analyze within this subject" && subjectCloud.analyzeWithin?.volumeIds == volumes.sorted())
-            // An entity lens under the reader's settings is still unavailable, and counts nothing.
-            #expect(try await Self.cloud(client, Self.query("corpus", "organizations")).state == "lensUnavailable")
+            // A names lens is counted live at any settings, the corpus's a job as All terms' is, since the family holds no
+            // list of it (S34f).
+            let names = try await owner.get("/api/v1/cloud\(Self.query("corpus", "organizations"))")
+            let namesAnswer = try decode(CloudAnswer.self, names)
+            #expect(names.status == .accepted && namesAnswer.state == "counting" && namesAnswer.lens.available)
+            await fixture.jobs.waitUntilIdle()
+            let organizations = try await Self.cloud(client, Self.query("corpus", "organizations"))
+            #expect(organizations.source == "live" && organizations.documentCount == 3 && organizations.job == nil)
+            #expect(["terms", "noTerms"].contains(organizations.state), "\(organizations.state)")
         }
     }
 

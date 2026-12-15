@@ -2,7 +2,8 @@
 // `LanguageTagger.swift` sketched, to S29a's `WordCloudTagger` (FRUS-Explorer#1979, in the pin since S26b's
 // move). Through it the kit's own tokenizers count with the web's words, lemmas and classes, by the kit's
 // rules, so that the app's generator, `CloudVectorsRunner.run(tagger:cloudLenses:environment:)`, counts the
-// family's clouds and references with it, and the server's live counts are to (S29e).
+// family's clouds and references with it, and the server's live counts are to (S29e). Since S34f its name walk is
+// the tagger's, so the kit's People, Places and Organizations lenses count the names the web's names model finds.
 
 import Foundation
 import WordCloudKit
@@ -12,13 +13,13 @@ import WordCloudKit
 ///
 /// The identity is the family's (``LanguageIdentity/wordCloudIdentity``), so every file counted with it names
 /// the family, and a reference of another identity refuses a scope it counted. The health says what
-/// ``LanguageTagger`` says: lemmas and lexical classes, and no names. The word walk is
+/// ``LanguageTagger`` says: lemmas and lexical classes, and names when it has a names model. The word walk is
 /// ``LanguageTagger/enumerateWords(in:reading:using:)``, its reading and its classes mapped case for case; the
-/// name walk gives every word with no type, since the tagger names no one and the kit's entity lenses are
-/// refused by its health.
+/// name walk is ``LanguageTagger/enumerateNames(in:using:)``, its types mapped case for case.
 ///
 /// Version history:
 ///   1.0 — 2026-11-24 (FRUS Explorer Light, S29d): initial implementation
+///   1.1 — 2026-12-14 (FRUS Explorer Light, S34f): the name walk is the tagger's
 public struct FRUSWordCloudTagger: WordCloudTagger, Sendable {
     /// The tagger it walks.
     public let tagger: LanguageTagger
@@ -48,10 +49,10 @@ public struct FRUSWordCloudTagger: WordCloudTagger, Sendable {
         }
     }
 
-    /// Every word of `text` with no name type: the tagger recognizes no names.
+    /// The tagger's name walk: each word of `text`, a name of several words given as one, with its name type.
     public func enumerateNames(in text: String,
                                using body: (_ range: Range<String.Index>, _ nameType: WordCloudNameType?) -> Bool) {
-        tagger.enumerateWords(in: text, reading: []) { range, _, _ in body(range, nil) }
+        tagger.enumerateNames(in: text) { range, type in body(range, type.map(WordCloudNameType.init)) }
     }
 }
 
@@ -69,6 +70,17 @@ extension LanguageReading {
         self = []
         if reading.contains(.lemmas) { insert(.lemmas) }
         if reading.contains(.lexicalClasses) { insert(.lexicalClasses) }
+    }
+}
+
+extension WordCloudNameType {
+    /// The kit's type for a name type of the tagger's.
+    public init(_ type: NameType) {
+        switch type {
+        case .person: self = .person
+        case .place: self = .place
+        case .organization: self = .organization
+        }
     }
 }
 

@@ -43,6 +43,10 @@ const correcting = !!process.env.FRUS_E2E_PEOPLE;
 // collocates, on the smoke test's Standalone server, whose index holds the three fixture volumes' text.
 const language = /distinctive-collocates\.spec\.ts$/;
 const ranking = !!process.env.FRUS_E2E_LANGUAGE;
+// The names lenses (PLAN's S34f): its spec, a volume's and a subseries' People, Places and Organizations, on the smoke
+// test's Standalone server, whose index holds the three fixture volumes' text.
+const names = /names-lenses\.spec\.ts$/;
+const naming = !!process.env.FRUS_E2E_NAMES;
 // Archives Visits (PLAN's S30c): its spec's Standalone tests, a plan seeded from a project's notes over the smoke test's
 // Standalone server's index of the three fixture volumes, whose source notes derive its targets, and (S30d) a document added
 // from its sources and the plan's packet opened and saved.
@@ -71,9 +75,11 @@ export default defineConfig({
                     ? { testMatch: people }
                     : ranking
                       ? { testMatch: language }
-                      : planning
-                        ? { testMatch: visits }
-                        : { testIgnore: [signIn, accounts, updateReview] }),
+                      : naming
+                        ? { testMatch: names }
+                        : planning
+                          ? { testMatch: visits }
+                          : { testIgnore: [signIn, accounts, updateReview] }),
   timeout: 30_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

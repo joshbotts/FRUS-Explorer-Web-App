@@ -96,6 +96,15 @@ public struct PerceptronModel: Sendable, Equatable {
     /// The tag whose weights over `keys` sum highest, a tie going to the tag that comes first.
     @inline(__always)
     func best(_ keys: [UInt32], scores: inout [Int64]) -> UInt8 {
+        score(keys, into: &scores)
+        var best = 0
+        for t in 1..<scores.count where scores[t] > scores[best] { best = t }
+        return UInt8(best)
+    }
+
+    /// Each tag's sum of its weights over `keys`, by place, in `scores`, which holds one for each tag.
+    @inline(__always)
+    func score(_ keys: [UInt32], into scores: inout [Int64]) {
         for t in scores.indices { scores[t] = 0 }
         for key in keys {
             guard let span = features[key] else { continue }
@@ -104,9 +113,6 @@ public struct PerceptronModel: Sendable, Equatable {
                 scores[Int(weightTags[w])] &+= Int64(weightValues[w])
             }
         }
-        var best = 0
-        for t in 1..<scores.count where scores[t] > scores[best] { best = t }
-        return UInt8(best)
     }
 
     /// The class of the token at `index` of a line, given the line's tags and its tokens: its tag's class,

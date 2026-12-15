@@ -61,7 +61,198 @@ Not started: `PLAN.md`'s row S33f. The session that does it replaces this line, 
 
 ## Session 34f: the names lenses
 
-Not started: `PLAN.md`'s row S34f. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+14–15 December 2026 · branch `claude/trusting-allen-c02d8b` · [#220](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/220) · upstream `a07411b7`, S37a's, unchanged
+
+Phase 5's row S34f, the Analysis track's last, in wave 7 beside S33e: the Word Cloud's People, Places and Organizations lenses, by the owner's choice of 8 December. The web's tagger learns names from MASC's hand-checked person, location and organization annotations, reading a list of WordNet 3.0's names beside them by the owner's word of 15 December, and gives the kit's seam each name, joined and typed, so the kit's health says it recognizes names and the lens bar draws all nine lenses. The language family is counted again under the tagger's new identity. There is no upstream pull request, no pin move and no migration, and nothing is stored. `Package.swift`, the lockfile, the Dockerfile and `compose.yaml` are unchanged. The worktree was cut from `main` at `4ee43e3`, #218's merge.
+
+**What it was trained on, and how much** (`frus-language train-names` and `names-lexicon`; `Tests/FRUSLanguageTool/MASCNames.swift`, `NameLists.swift`, `NamesTraining.swift`):
+- **The text:** MASC 3.0.0, from `nancyide/anc-website`'s release `datasets-2026-09-25`, the brief's: `MASC-3.0.0.tgz`, 37,616,026 bytes at SHA-256 `206d8751…589d0c`, the archive S29c trained the class model from. It was fetched again into `.build` for this row and never committed. The brief's gate held: each annotated text has a named-entity layer, a `-ne.xml` file of person, location and organization annotations, and the release is under the Creative Commons Attribution 3.0 United States licence that the owner accepted for S29c on 24 November.
+- **How much:** the written genres' 376 texts, the class model's, in 5,219 paragraphs and 500,948 of the web's tokens. They hold 15,546 names: 7,842 persons, 4,267 locations and 3,437 organizations. Three kinds were left out:
+  - 515 annotations none of whose words begins with a capital ("the president", marked a person), which NaturalLanguage never reads as names;
+  - 351 inside or across another;
+  - the spoken genres' 16 texts, as S29c left them out.
+- **The list,** WordNet 3.0's names, by the owner's word in this row's session on 15 December:
+  - **The archive:** `WordNet-3.0.tar.gz`, fetched again from Princeton's site into `.build`, never committed. It is 11,537,239 bytes at SHA-256 `640db279…3d3a52`, the archive S29c fetched, under the licence `NOTICE` already held.
+  - **What it takes:** `names-lexicon` takes from the noun database (`data.noun`) each proper noun, a word that begins with a capital, of three lexicographer files:
+    - the named people and places, the synsets of `noun.person` and `noun.location` that WordNet marks as instances (`@i`);
+    - the groups, `noun.group` whole, since WordNet keeps its organizations as kinds, not instances (the United Nations, the Senate, the CIA).
+  - **How much:** 13,131 names: 8,380 people's, 3,398 places' and 1,466 groups', 112 of them with more than one type.
+  - **What it leaves out:** 1,728 people's and 60 places' proper nouns that name a kind, not an individual: "Nicaraguan", "Democrat", "European country".
+- **The model:** 12 passes from seed 1, with 104,626 features and 290,972 weights. It is 1,445,243 bytes at SHA-256 `6a82e15c…0463`, the list's 13,133 keys among them, compiled in as `EmbeddedNamesModel.swift` with its provenance, which names the list's source and counts. Training is deterministic: the same text, list and settings made the same model byte for byte.
+- **Held out:** trained again with every tenth paragraph held out, it tags 98.57% of those paragraphs' tokens right. It finds persons at 82.0% precision and 77.2% recall, places at 78.5% and 70.8%, and organizations at 74.0% and 70.8%. Trained the same way without the list, it found persons at 81.9% and 78.8%, places at 73.6% and 59.1%, and organizations at 75.1% and 69.3%.
+- **Why the held-out figures flatter it,** as its provenance says: the held-out paragraphs come from the training texts. The class tags it reads there are the class model's on its own training text, nearly all right, where FRUS's are right about 93% of the time. The agreement with the Mac's names, below, is the measure.
+
+**The names model** (`Sources/FRUSLanguage/NameRecognizer.swift`, new):
+- **What it reads:** it is an averaged perceptron with integer weights, as the class tagger is (`PerceptronModel`, `PerceptronTrainer`), over the splitter's tokens of a line. For each token it reads:
+  - the token's form, printed form, shape, prefix and suffix;
+  - the two tokens either side, and the shapes beside its own;
+  - the class tagger's tags of the token and its neighbours;
+  - the tags it gave the two tokens before, with the word and the shape;
+  - the names of its list that the tokens spell (`NameLexicon`): whether the token begins or continues one, with the name's types, and its neighbours' matches. A name is held by its keys, its tokens lowercased as the splitter splits them before a lowercase word and before a capital.
+- **What it gives:** each token's tag: outside a name, or the beginning of or inside a person's, a place's or an organization's name. Decoding lets an inside tag follow only its own type's. The walk joins each name's words into one range, as NaturalLanguage's `.joinNames` does.
+- **The title rule,** the web's own: a person's name right after "Mr.", "Mrs.", "Ms." or "Dr." begins at the title. MASC's annotators, and so the model, leave titles out. In the golden names, of the names the Mac reads as people's right after a title:
+  - after "Mr.", it begins 599 at the title and 83 after it;
+  - after "Mrs.", all 12 at the title, and after "Dr.", 41 of 43;
+  - after any other title, almost none: "President" none of 169, "King" one of 116, "Ambassador" 14 of 96.
+
+  With the first model, the rule raised People's agreement from 36.56% to 45.42% of the web's names, and from 41.68% to 51.78% of the Mac's.
+- **The file:** `FRUSNMS` and a version byte, the weights as `PerceptronModel` writes them, and the list with its keys in order. A file of the weights alone reads as a model with no list.
+
+**The seam** (`LanguageTagger.swift`, `FamilyTagger.swift`, `Embedded.swift`, `LanguageSelftest.swift`):
+- **The walk:** `LanguageTagger.enumerateNames(in:using:)` gives each word of a text in order, as the kit's `WordCloudTagger.enumerateNames` asks. A name of several words comes as one range with its type, and every other word with none. `FRUSWordCloudTagger` passes it on, mapping each type case for case to `WordCloudNameType`.
+- **The health:** `recognizesNames` is true with a names model, so the kit's `NaturalLanguageHealth` supports all nine lenses and `/cloud/context` offers each.
+- **The identity:** the version gains the first eight hex digits of the names model's SHA-256, `FRUSLanguage 1+fa42bd87.56708897.6a82e15c`, and `LanguageIdentity` gains its `namesSHA256`.
+- **The self-test:** its lines end with the names it finds in the fixed text, so its digest moves to `f47f1405…832a`, which `fixtures/language/selftest.sha256` commits. `frus-light language-selftest` also prints the names model's digest and feature count, and the names it found.
+
+**The lenses on the server** (`Sources/FRUSLightAPI/WordCloud.swift`):
+- **Counted live, for every scope.** The kit counts a names lens live alone (`WordCloudTokenizer.accumulateEntities`). Its generator refuses to write one into a cloud file (`CloudVectorsRunner.requireCloudLenses`; `WordCloudLens.isEntity` says the names lenses are "excluded from the bundled cloud vectors pending curation"), and its references price none. So the family carries none, as the app's bundled clouds carry none. The server counts People, Places and Organizations from the served index for every scope, as the app counts them on a device: a document's and a volume's within the request, and the corpus's and a subseries' as jobs the page follows, by S29e's rules.
+- **With nothing to count:** a names lens with no index served, or none of the scope's text in it, says so in the app's words for a scope with no indexed text. All terms falls back to the family's list there.
+- **Distinctive** says in the app's words that a names lens has no corpus reference (`lensNotPriced`).
+
+**The family, counted again** (`resources/language`, S29d's `scripts/make-language`, under the heavy lock):
+- **The run:** over the corpus's volumes at `216cdb76`, S29d's commit, from a partial clone made for this row outside the repository, with the printed walks' verification (`--verify-printed`), on this Mac's arm64 under Docker. It took 1,126.7 s elapsed and 1,125.2 s of processor time, at a peak resident 782 MB, and 1,140 s with the tool's release build, against S29d's 1,069 s at 775 MB.
+- **The verification:** in all 553 volumes and 314,616 documents, the printed forms the one pass counted are what the verification's walks count.
+- **The files:** the four files' counts are S29d's to the byte, as the kit gives a names lens neither a cloud nor a reference. Only their tokenizer's identity, now `1+fa42bd87.56708897.6a82e15c`, and their date, `2026-12-15`, the run's day in UTC, changed. The provenance names the identity's `namesSHA256`, the pin's manifest and `a07411b7`.
+- **Two runs before it were set aside:**
+  - the interim model's, stopped part-way once the cold review's findings meant training again;
+  - the model's without WordNet's list, whole: 1,132.1 s elapsed at a peak of 779 MB, its files the same but for the identity.
+
+**Related's shared words** read no names, so nothing changes there. `RelatedSharedTerms.swift`'s pass counts under All terms (`SemanticSharedTerms.lens`), whose walk is the word walk, and `RelatedSharedTermsTests` holds that the pass never asks for a name.
+
+**The golden names** (`tools/mac-golden names`, `fixtures/golden/language/names.json`) are the Mac's own walk of each fixture document's body text for the names lenses. It is the pinned `WordCloudTokenizer`'s walk through `NaturalLanguageWordCloudTagger.enumerateNames`, over the texts `language/tags.json` tags.
+- **The run:** `scripts/make-golden`, the source half, ran on this Mac (macOS 27.2.1, Xcode 27.2) under the heavy lock in 109 s. It found 393 documents, 5,295 people, 12,152 places and 3,557 organizations. Every other golden file came out byte for byte, and check-golden passes.
+- **The format:** `ParityFormat`'s `LanguageNamesGolden` reads it, each document's names one line of gap, length and type.
+- **The OS:** the Mac moved to macOS 27.3 later the same day. The file records 27.2.1, which it was made on, and a later run may find other names.
+
+**The agreement with the Mac's names** (`frus-parity names-report`, information as SPEC has it, not a check) is measured over the fixtures' 393 documents, each text held to the one the Mac walked by its SHA-256. A name agrees where both find the same words with the same type. The first figure is the share of the web's names that the Mac finds too; the second is the share of the Mac's names that the web finds:
+- **People:** 51.20% and 56.13% (2,972 agreeing, of the web's 5,805 and the Mac's 5,295). Of the 3,422 persons the TEI's editors marked, the web finds 80.04% as people and the Mac 63.65%.
+- **Places:** 87.13% and 70.48% (8,565 of 9,830 and 12,152).
+- **Organizations:** 41.39% and 39.42% (1,402 of 3,387 and 3,557).
+- **As a cloud counts them,** by the kit's own count of each lens:
+  - People share 3,202 mentions: 60.93% of the Mac's and 56.00% of the web's.
+  - Places share 8,061: 71.24% and 89.24%.
+  - Organizations share 1,036: 36.83% and 40.93%.
+- **Each volume's top 25 terms** that the web and the Mac share, for Nicaragua, 1961–63 VI and 1969–76 E–9 part 1:
+  - People: 14, 16 and 13.
+  - Places: 14, 19 and 21.
+  - Organizations: 6, 13 and 15.
+- **What WordNet's list changed,** against the model trained the same way without it:
+  - **Places,** the most: 87.13% and 70.48% where 82.25% and 51.97%. The countries and cities MASC's texts seldom name, which the model without the list read as people, are places now: Morocco was a person 172 times then and is once now, Libya 71 times and never, Algeria 64 and never, Moscow 56 and twice. In a cloud, Places share 71.24% of the Mac's mentions where 52.16%.
+  - **People:** 51.20% and 56.13% where 46.23% and 54.33%, and 80.04% of the TEI's persons where 71.42%. In a cloud, People share 60.93% of the Mac's mentions where 61.10%, and 56.00% of the web's where 52.36%.
+  - **Organizations:** 41.39% and 39.42% where 37.35% and 36.15%. The USSR is an organization 9 times where 106.
+  - **What it left as it was:** the Soviet Union is still an organization, 312 times, as MASC's own examples mark it, though the list calls it a place; nationality words are still no name.
+  - **What it made worse:** names the list lacks, or types otherwise than FRUS uses them. Bluefields, a town on Nicaragua's coast that WordNet lacks, is a person 96 times where 85, and an organization 88 times where 58. Rama, a Hindu god in WordNet and a town and a river on that coast in the volume, is a person 70 times where 12.
+  - **All its proper nouns, first:** a list of every proper noun of the three files, 14,822 with the kinds among them, gave People 50.35% and 56.24%, Places 86.56% and 69.85%, Organizations 42.34% and 41.07%, and 76.74% of the TEI's persons. But it made "Nicaraguan" a person 109 times, where the model without a list made it one 22 times, and kinds of people about 200 times in all. Against it, the named individuals alone give People's share of the web's names 0.85 points more and of the Mac's 0.11 fewer, Places' 0.57 and 0.63 more, and Organizations' 0.95 and 1.65 fewer, which is training's alone, since the groups are the same; and 3.3 points more of the TEI's persons. The named individuals' list is the one compiled in.
+- **Where they part:**
+  - The Mac reads nationality words as places, which MASC's annotators mark as no name and WordNet as kinds of people: 942 of the 2,603 places the Mac finds where the web finds no name, among them Libyan 388, Spanish 107, Cuban 97 and British 73.
+  - The web reads the Soviet Union as an organization, 312 times, as MASC's annotators mark a state that acts.
+  - The web reads Bluefields and Rama, above, as people.
+  - The web begins a person at "Mr." where the Mac leaves the title apart, about one time in eight: Mr. Gresham 118, Mr. Baker 109.
+  - The web joins a name to a source note's next word: Khrushchev Correspondence 51, and Kennedy Library 103 as a place.
+- **Agreement is not accuracy.** Over the same documents, the Mac reads "Mr." alone as a place 100 times, Gresham as a place 144, Kennedy as a place 107 and as a person 67, Qadhafi as an organization 105, and Telegram as an organization 45.
+- **The rounds:**
+  - the first model (8 passes), without the title rule: People 36.56% and 41.68%;
+  - the title rule: 45.42% and 51.78%;
+  - 12 passes: 46.58% and 53.22%, with Places at 79.52% and 50.76% and Organizations at 39.17% and 36.27%;
+  - the trainer as the cold review fixed it: the figures without WordNet's list, above;
+  - WordNet's proper nouns, all of them, and then its named individuals and its groups: the figures above.
+- **The owner's acceptance:** given on 15 December in this row's session, for these figures and the model with WordNet's list, over the model without it, as they accepted S29c's tagger on 24 November. The pull request merges once CI passes.
+
+**The browser** needed nothing built:
+- **The lens bar** draws each lens that `/cloud/context` offers, and a count's job is followed as S29e made it.
+- **The lens bar's help** (`copy.ts`, the web's own) says what the names lenses count, in the voice guide's word for a tagger's finding, "detects".
+- **`web/e2e/names-lenses.spec.ts`** runs in the smoke test with `FRUS_E2E_NAMES`, on its Standalone server, whose index holds the three fixture volumes:
+  - a volume's People, Places and Organizations, chosen by keyboard, with Khrushchev and Kennedy among its people;
+  - a subseries' three, chosen by pointer, each count a job the page follows;
+  - at each, the list is the server's count word for word, under the lens's chip, with its cloud drawn and axe clean.
+- **The main suite's word cloud spec** reads People where it read the refusal before, for the corpus and for the reader tile's document, in whichever state the server's index gives it.
+
+**The tools:**
+- `frus-language`:
+  - `train-names`, with `--lexicon` and `--hold-out`;
+  - `evaluate-names`;
+  - `names`, which prints a text's names;
+  - `names-lexicon --wordnet`, which writes the list from WordNet 3.0's noun database, its named people and places and its groups;
+  - `selftest --write`.
+- `frus-parity names-report [--names-model <file>] [--details <file>] [--out <file>]`, which scores a candidate before it is compiled in.
+- `tools/mac-golden names`, and its step in `scripts/make-golden`.
+- `frus-light language-selftest`'s Names row.
+
+**The shared records,** as the track's last row:
+- **README:** Status's analytics line and Next, and Known gaps: the names lenses are the web's tagger's.
+- **SPEC:** the analytics parts:
+  - the lenses, six then and nine since S34f;
+  - the names lenses counted live;
+  - the family's identity;
+  - the names model's data;
+  - the lens bar;
+  - a bullet on the web's names.
+- **INSTALL:** the Word Cloud's paragraph and the Language section, since the image's binary carries the names model: the recognizer and WordNet's names, about 4 MB with the rest, what it differs in, and the names lenses counted from the index.
+- **NOTICE:** the MASC section names both models, and WordNet's says the names model reads a list of its names, which its licence, already there, covers.
+- **COORDINATION:** unchanged, since the arrangement did not change.
+
+**Decided here, each the web's own:**
+- **The names lenses are counted live for every scope.** PLAN's done-when asked for the three lenses to be drawn "from the family and live, by the kit's rules", and the brief asked for the family to be counted again with the three lenses. The kit's rules give a names lens no family file and no reference. So the family is counted again for its identity alone, and the lenses are live everywhere, as the app's are. SPEC says so.
+- **WordNet's names as the model's list.** The owner chose, in the orchestrator's session, that this row fetch the archive S29c used, under the licence `NOTICE` already held, add WordNet's noun categories as features, keep training on MASC's names, and report the agreement with and without them before they accept; their word in this row's session on 15 December let the fetch go ahead. Of the categories, the list takes the named individuals of people and places and every group, as above, and MASC's names alone teach the model how far to trust it.
+- **The title rule,** above.
+- **Names with no capital, and names inside or across another, are left out of training,** as above.
+- **MASC's convention for organizations stays:** a state that acts is an organization, so the Soviet Union counts there more often than among places.
+- **The identity holds the names model,** as the plan has it, though each retraining of the names model then counts the family's files again with counts that do not change.
+
+**One cold review,** given the diff and the repository's rules and none of this session's conclusions, found the commit unfinished as it stood: the identity had moved and the family was not yet counted again, which the run above did. It found five things more, each taken:
+- **The training's class tags.** The names model trains on the class model's tags of its own training text, nearly all right where FRUS's are not. The provenance and this entry now say the held-out figures flatter the model. Training on class tags from models that never saw each paragraph would need the treebank archive again: a follow-up.
+- **A tag the trainer rewarded that the tagger can never give.** Where the tags the trainer had guessed before ruled out an inside tag, it still rewarded that tag. It now learns to begin the name there instead. The model was trained again, and finds more of the Mac's people and places, and slightly fewer of its organizations: 54.33% of the Mac's people where 53.22%, 51.97% of its places where 50.76%, and 36.15% of its organizations where 36.27%.
+- **A list name the splitter breaks before a capital.** A list's name whose last period the splitter takes as a sentence's end before a capital ("U.N." before "Security") was held only as it splits before a lowercase word. A name is now held by both keys, with a test. The model had no list then; the one compiled in now reads WordNet's by both keys.
+- **Four weak tests**, each of which now holds:
+  - the names report's walk test passed on no names;
+  - the main suite's word cloud steps took any heading for a state's title;
+  - nothing held the names model to the class model whose tags it learned;
+  - the list's refusals in the file were untested.
+- **A stale doc comment** on the server's lenses still said the names lenses are unavailable.
+
+It also asked whether the names model's digest belongs in the identity the family's files are held to. The plan says it does, so it stays, and the question is left as a follow-up below.
+
+**The runs,** at the final code, each heavy job under the Mac's lock:
+- **Swift:** `scripts/swift --postgres test`, built clean, 6,519 tests in 21 targets, among them FRUSLanguageTests 67, FRUSLightServerTests 545 and FRUSParityTests 490. Every test passed with the three named skips: #2198's two and FTS5StoreTests' backup exclusion. The first whole run failed one test, `WordCloudParityTests.everyCloudIsTheFilesList`, which still held the lens bar to the family's six lenses; it now holds all nine, and that the names lenses are the family's files' only gap. The second, at the final code, passed in 677 s.
+- **The browser app:** `scripts/npm` ci, typecheck, lint and build, and 985 unit tests in 101 files.
+- **The images,** built with the release's build arguments on arm64, `main`'s at `4ee43e3` and then this branch's:
+  - **Unpacked:** 918.1 MB before and 920.1 MB after.
+  - **To pull:** 570.9 MB before (570,946,200 bytes of layers) and 572.2 MB after (572,240,436).
+  - **Where it grew:** the server's binary, by 2.0 MB, to 113,434,280 bytes, holding the names model with its list. The language files are 4.8 MB, as before.
+  - **The self-test:** `frus-light language-selftest` in the image prints the committed digest.
+- **The smoke test:** `scripts/compose-smoke --e2e` on the s34f tag, on ports 18350 and 18351, passed in 975 s:
+  - its tagger step holds the image's self-test to the committed digest;
+  - its names step reads 1961–63 VI's three names lenses, counted live in the request: 253 people with Khrushchev and Kennedy first, 175 places and 142 organizations;
+  - the names spec passed in Playwright, 2 of 2;
+  - the browser suite gave 134 passed and 17 skipped, at the root and under the path, the names spec's two among the skipped there, since it runs in the names step.
+
+  Neither known flake (`corpus-derivation.spec.ts`'s closing dialog and `ClientConnectionTests`' cancelled search) showed in these runs.
+
+**For S36c, the accessibility audit and check 11, from the Analysis track** (S34a to S34f):
+- **What it can take as given:** each row's Playwright specs drove its screens by keyboard and by pointer on Chromium with no axe violations, at the root, and the main suite's ran again under the path in the smoke test. Each entry names its states:
+  - working corpora combined and divided (S34a);
+  - the map's own sets (S34b);
+  - saves from Chronology and the graph (S34c);
+  - Series Maps' Timeline and Cross-References (S34d, S34e), with a 375-pixel window;
+  - the Word Cloud's nine lenses (S34f).
+
+  The lens bar is a radio group named Show that the arrow keys move along, each lens's list is a table named Terms by count, and each cloud is an image named by its count.
+- **What no spec reaches, and is S36c's own:**
+  - a screen reader's reading of these screens;
+  - browsers other than Chromium;
+  - reflow at 320 CSS pixels and text at 200%;
+  - the maps' WebGL canvases, which axe reads only as images, beside their list boxes.
+
+**The Word Cloud's follow-ups:**
+- **A list of FRUS's own names.** WordNet lacks the corpus's own people and places (Bluefields, Lacayo, Braida) and types some of them otherwise (Rama). A list from the volumes' own lists of persons and of abbreviations would suit it better, if the owner wants the list to lean on the corpus. A list from the TEI's marked names would too, but the TEI's persons would then no longer measure the model.
+- **Class tags from models that never saw each paragraph,** for the names model's training, which needs `penn-treebank.tgz` fetched again.
+- **Nationality words as places,** as the Mac reads them, 942 in the fixtures, and the Soviet Union as a place. Each would be a rule after the model, if the owner wants the Mac's reading.
+- **The identity:** whether the family's files should be held to the class model's and the lists' digests alone, so that retraining the names model costs no run of the family.
+- **S34b's:** the scope menu orders a reader's collections the most recently changed first, where the app orders them by the name each row prints (`CollectionEditorNaming.sortedByListName`).
+- **S34a's:** a gone working corpus as a cloud's scope is refused as not found, where the app draws an empty cloud under the scope's own name.
+- **The names lenses in the family's files,** if the kit's generator ever writes them: the kit excludes them "pending curation".
+
+**Next:** the Analysis track is done. S36c, the accessibility audit and check 11, follows once S33f has merged, beside S36b. This entry says what it can take as given from the Analysis track.
 
 ## Session 33e: the page and the PDF
 

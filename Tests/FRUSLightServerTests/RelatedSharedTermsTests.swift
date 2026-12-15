@@ -22,16 +22,23 @@ import WordCloudKit
     static let second = DocumentKey(volumeId: volume, documentId: "d2")
     static let nicaragua = DocumentKey(volumeId: "frus1894Nicaragua", documentId: "d1")
 
-    /// The web's tagger, noting the queue each of its walks runs on, as `CollocationExecutor.label` names it.
+    /// The web's tagger, noting the queue each of its walks runs on, as `CollocationExecutor.label` names it, and how
+    /// many of them were name walks.
     final class QueueNotingTagger: WordCloudTagger, @unchecked Sendable {
         let inner = FRUSWordCloudTagger()
         private let lock = NSLock()
         private var noted: [String?] = []
+        private var named = 0
 
         var queues: [String?] {
             lock.lock()
             defer { lock.unlock() }
             return noted
+        }
+        var nameWalks: Int {
+            lock.lock()
+            defer { lock.unlock() }
+            return named
         }
         var identity: WordCloudTokenizerIdentity { inner.identity }
         var health: NaturalLanguageHealth { inner.health }
@@ -51,6 +58,9 @@ import WordCloudKit
 
         func enumerateNames(in text: String, using body: (Range<String.Index>, WordCloudNameType?) -> Bool) {
             note()
+            lock.lock()
+            named += 1
+            lock.unlock()
             inner.enumerateNames(in: text, using: body)
         }
     }
@@ -99,7 +109,8 @@ import WordCloudKit
 
     /// The pass as the route runs it, with a tagger that notes where each of its walks runs: each of the three texts is
     /// walked once, on the pass's own queue, off the cooperative pool; and its words are the kit's pass's over the same
-    /// index, lists and tagger, made apart.
+    /// index, lists and tagger, made apart. Since S34f the tagger recognizes names, and the pass still reads none: the
+    /// kit's chip counts under All terms (`SemanticSharedTerms.lens`), whose walk is the word walk, a name's words apart.
     @Test func thePassTagsOnTheQueueItPrefersAndItsWordsAreTheKits() async throws {
         let fixture = try await UserDataFixture(indexed: true)
         defer { withExtendedLifetime(fixture) {} }
@@ -112,6 +123,7 @@ import WordCloudKit
         let evidence = try await RelatedDocumentsRoutes.sharedTerms(anchor: Self.anchor, candidates: candidates, pipeline: served.pipeline,
                                                                     lists: lists, tagger: tagger)
         #expect(tagger.queues.count == 3 && tagger.queues.allSatisfy { $0 == RelatedDocumentsRoutes.sharedTermsQueue }, "\(tagger.queues)")
+        #expect(tagger.nameWalks == 0 && tagger.health.recognizesNames && SemanticSharedTerms.lens == .allTerms)
         let kits = await SemanticSharedTerms.sharedTerms(anchor: Self.anchor, candidates: candidates, pipeline: served.pipeline,
                                                          references: lists.references, languageAnalysis: tagger.health,
                                                          stopwords: lists.stopwords, tagger: FRUSWordCloudTagger())

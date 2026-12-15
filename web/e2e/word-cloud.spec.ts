@@ -3,7 +3,7 @@
 // the image with the synthetic export imported; the corpus, a subseries and a volume are the language family's clouds
 // (S29d) at the family's settings, and every other scope, or any of them under other settings, is counted live from the
 // served index. The Word Cloud opens from the header's Analytics menu, after Chronology, on the corpus: the lens is
-// changed by the lens bar's arrow keys, an entity lens saying why the server draws none, the list read back after each,
+// changed by the lens bar's arrow keys, People counting the corpus's names as a job since S34f, the list read back after each,
 // the scope changed to a volume, and since S29f Distinctive counting the volume's two rows here, which hold no word
 // three times, so that the kit ranks none, in the app's words; a word hidden in this lens by its menu leaves a
 // volume's cloud the index holds none of and is shown again from Settings ▸ Word Cloud; the reader's rail opens its
@@ -62,7 +62,37 @@ function lens(page: Page, label: string): Locator {
   return page.getByRole('group', { name: 'Show' }).getByRole('radio', { name: label, exact: true });
 }
 
-const unavailable = 'This server’s tagger does not recognize names, so the “People” lens can’t be drawn. All terms, Topics (nouns), Actions (verbs), Descriptors (adjectives), Concepts, and Sentiment still work.';
+interface Cloud {
+  state: string;
+  lens: { available: boolean };
+  terms: { term: string }[];
+  message?: { title: string };
+}
+
+/**
+ * The page shows the server's cloud of `scope` under `id` once any job counting it has ended: its words, rank by rank, or
+ * its state's title, and never the refusal of a lens the server's tagger cannot draw.
+ */
+async function showsTheCount(page: Page, scope: string, id: string): Promise<void> {
+  const path = `api/v1/cloud?scope=${encodeURIComponent(scope)}&lens=${id}`;
+  const asked = () =>
+    page.evaluate(async (path) => {
+      const response = await fetch(new URL(path, document.baseURI), { headers: { Accept: 'application/json' } });
+      return (await response.json()) as Cloud;
+    }, path);
+  await expect.poll(async () => (await asked()).state, { timeout: 60_000 }).not.toBe('counting');
+  const cloud = await asked();
+  expect(cloud.lens.available).toBe(true);
+  expect(cloud.state).not.toBe('lensUnavailable');
+  if (cloud.state === 'terms') await expect.poll(() => terms(page), { timeout: 60_000 }).toEqual(cloud.terms.map((each) => each.term));
+  else {
+    // A state with no words says so under a title of its own, which an empty name would find in any heading.
+    const title = cloud.message?.title ?? '';
+    expect(title).not.toBe('');
+    await expect(page.getByRole('heading', { level: 2, name: title, exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole('heading', { level: 2, name: 'Lens Unavailable on This Server' })).toHaveCount(0);
+}
 
 test('changes the lens by keyboard and reads the list, then the scope, and sizes words by Distinctive', async ({ page }) => {
   test.setTimeout(90_000);
@@ -86,14 +116,13 @@ test('changes the lens by keyboard and reads the list, then the scope, and sizes
     await expect(page.getByRole('img', { name: /^Word cloud of \d+ of 50 terms/ }).locator('text').first()).toBeVisible();
     await axeCheck(page);
 
-    // The lens, by keyboard: All terms first, then People, which the server's tagger cannot draw, then on to Actions.
+    // The lens, by keyboard: All terms first, then People, whose names the server's tagger finds since S34f, the corpus's
+    // counted from the served index as a job the page follows, as the app counts names for every scope; then on to Actions.
     await tabTo(page, lens(page, 'All terms'));
     await expect(lens(page, 'All terms')).toBeChecked();
     await arrowTo(page, 'ArrowRight', lens(page, 'People'));
     await expect(page).toHaveURL(/lens=people/);
-    await expect(page.getByRole('heading', { level: 2, name: 'Lens Unavailable on This Server' })).toBeVisible();
-    await expect(page.getByText(unavailable)).toBeVisible();
-    await expect(page.getByRole('table', { name: 'Terms by count' })).toHaveCount(0);
+    await showsTheCount(page, 'corpus', 'people');
     await axeCheck(page);
     for (const next of ['Places', 'Organizations', 'Topics (nouns)']) await arrowTo(page, 'ArrowRight', lens(page, next));
     await arrowTo(page, 'ArrowRight', lens(page, 'Actions (verbs)'));
@@ -201,10 +230,11 @@ test('opens its document’s own cloud from the reader’s rail, and changes the
     await expect(page.getByRole('link', { name: 'Back to the document' })).toBeVisible();
     await axeCheck(page);
 
-    // The lens, by keyboard: People unavailable, then Topics, the document's nouns.
+    // The lens, by keyboard: People, the names the server's tagger finds in the document, counted within the request
+    // (S34f), then Topics, its nouns.
     await tabTo(page, lens(page, 'All terms'));
     await arrowTo(page, 'ArrowRight', lens(page, 'People'));
-    await expect(page.getByText(unavailable)).toBeVisible();
+    await showsTheCount(page, 'doc:frus1961-63v06/d1', 'people');
     await axeCheck(page);
     for (const next of ['Places', 'Organizations']) await arrowTo(page, 'ArrowRight', lens(page, next));
     await arrowTo(page, 'ArrowRight', lens(page, 'Topics (nouns)'));
