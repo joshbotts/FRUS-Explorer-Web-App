@@ -163,7 +163,8 @@ import Testing
                 try await CollectionExportParityTests.sameDay { day in
                     let served = String(buffer: try await session.get("\(base)/\(smart.id)/preview?renderAll=\(renderAll)&timeZone=UTC").body)
                     let theirs = try await kit.preview(smart.id, renderAll: renderAll, on: day)
-                    #expect(served == theirs, "the smart collection's preview, renderAll \(renderAll)")
+                    // The server's one addition (PLAN's S33g), its links' script, taken out at its place.
+                    #expect(CollectionExportParityTests.withoutTheLinksScript(served) == theirs, "the smart collection's preview, renderAll \(renderAll)")
                     #expect(served.components(separatedBy: "<section id=\"doc-").count - 1 == (renderAll ? results.total : 20))
                 }
             }

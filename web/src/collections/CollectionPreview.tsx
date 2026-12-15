@@ -1,7 +1,7 @@
 // The live preview beside Contents (PLAN's S18e), the app's `CollectionPreviewView`: the HTML export's
-// page, which the server builds for this frame, sandboxed, its links opening tabs of their own; the
-// page's policy runs no script of its own, and the sandbox allows scripts, as the reader's frame does,
-// only so that the browser's own tools reach it. The frame is sent to the page again a second after
+// page, which the server builds for this frame, sandboxed, with the one script the server adds to it
+// (PLAN's S33g), which the sandbox lets run: a link into the collection scrolls the frame in place,
+// and one outside it opens a tab of its own. The frame is sent to the page again a second after
 // the collection last changed, once the changes sent are answered and only if nothing has changed
 // since, and at once for the first page and for Render All, each time in the frame's own place in the
 // browser's history, so Back leaves the editor; the page it holds stays while the next is built,

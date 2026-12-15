@@ -18,6 +18,7 @@ import FTS5Store
 import Foundation
 import Hummingbird
 import HummingbirdTesting
+import ParityFormat
 import Testing
 
 @testable import FRUSLightAPI
@@ -250,7 +251,8 @@ import Testing
                     try await Self.sameDay { day in
                         let served = String(buffer: try await session.get("\(base)/\(collection)/preview?renderAll=\(renderAll)&timeZone=UTC").body)
                         let theirs = try await kit.preview(collection, renderAll: renderAll, on: day)
-                        #expect(served == theirs, "\(collection)'s preview, renderAll \(renderAll)")
+                        // The server's one addition (PLAN's S33g), its links' script, taken out at its place.
+                        #expect(Self.withoutTheLinksScript(served) == theirs, "\(collection)'s preview, renderAll \(renderAll)")
                     }
                 }
             }
@@ -268,6 +270,52 @@ import Testing
             #expect(capped.components(separatedBy: "<section id=\"doc-").count - 1 == 20)
             #expect(String(buffer: try await session.get("\(base)/\(away.id)/preview").body).contains("Volume not downloaded — citation only"))
         }
+    }
+
+    /// The served preview with the server's one addition taken out (PLAN's S33g): the links' script, which stands at the
+    /// end of the page's head, just before its `</head>`; nil, so that no page compares equal, where it does not stand
+    /// there.
+    static func withoutTheLinksScript(_ served: String) -> String? {
+        let page = Array(served.utf8), script = Array(CollectionPreviewLinks.element.utf8), close = Array("</head>".utf8)
+        guard page.count >= close.count, let end = (0...(page.count - close.count)).first(where: {
+            page[$0..<($0 + close.count)].elementsEqual(close)
+        }), end >= script.count, page[(end - script.count)..<end].elementsEqual(script) else { return nil }
+        return String(decoding: page[..<(end - script.count)] + page[end...], as: UTF8.self)
+    }
+
+    /// The preview's links (PLAN's S33g) lead where the app's preview leads them: the app's navigation policy, which the
+    /// server's script mirrors, an http, https or mailto address opening outside and an anchor followed in place; and the
+    /// preview's policy runs that script alone, by the SHA-256 of its text. The served page holds the script at its place,
+    /// with these bytes, and the policy, by CollectionPreviewLinksTests; what it does in a browser is
+    /// web/e2e/collection-preview-links.spec.ts'.
+    @Test func thePreviewsLinksAreTheApps() throws {
+        NoteViewParityTests.expect(try CollectionParityTests.app("Collections/CollectionPreviewView.swift"), holds: [
+            // decidePolicyFor: an activated http, https or mailto link opens outside, cancelled in the view; the rest, an
+            // anchor on the page among them, the view follows.
+            #"if navigationAction.navigationType == .linkActivated, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" || scheme == "mailto" { Self.openExternally(url) return .cancel } return .allow"#,
+            // createWebViewWith: a link for a window of its own opens outside, and no window is made.
+            #"if let url = navigationAction.request.url, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" { Self.openExternally(url) } return nil"#,
+        ], file: "CollectionPreviewView.swift")
+        NoteViewParityTests.expect(try CollectionParityTests.server("Sources/FRUSLightAPI/CollectionPreviewLinks.swift"), holds: [
+            // An address written with http, https or mailto, read as the web reads a note's link (RichTextRuns.isFollowable);
+            // one of any other kind, or of none, never followed.
+            "try { address = /^(https?|mailto):/i.test(href) ? new URL(href) : null; } catch (_) { address = null; } if (!address) { event.preventDefault(); return; }",
+            // The address outside, in a tab of its own; the anchor, in place.
+            "if (address) { window.open(address.href, '_blank', 'noopener,noreferrer'); } else { window.location.replace(href); }",
+        ], file: "CollectionPreviewLinks.swift")
+        NoteViewParityTests.expect(try CollectionParityTests.server("Sources/FRUSRichText/RichTextRun.swift"), holds: [
+            #"guard let colon = url.firstIndex(of: ":") else { return false } return ["http", "https", "mailto"].contains(url[..<colon].lowercased())"#,
+        ], file: "RichTextRun.swift")
+
+        // The policy runs the script alone, by the SHA-256 of its text, the whole of its element's content. This restates
+        // `policySource` with another digest's code; that a browser runs the script under the policy is the Playwright
+        // test's, where a refused script is a console error, which fails it.
+        #expect(CollectionPreviewLinks.element == "<script>\(CollectionPreviewLinks.source)</script>\n")
+        let hex = Array(ParityFormat.Digest.sha256(CollectionPreviewLinks.source))
+        let digest = Data(stride(from: 0, to: hex.count, by: 2).map { UInt8(String(hex[$0...($0 + 1)]), radix: 16)! })
+        let scripts = CollectionExportRoutes.previewPolicy.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.hasPrefix("script-src") }
+        #expect(scripts == ["script-src 'sha256-\(digest.base64EncodedString())'"])
     }
 
     /// The app's words the preview and the export sheet take, each where the app's source writes it
