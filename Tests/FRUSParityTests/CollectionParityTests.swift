@@ -28,7 +28,7 @@ import Testing
     @Test func theAppsWordsAreTheWebs() throws {
         let raw = try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts")
         let blocks = try Dictionary(uniqueKeysWithValues: ["app", "collections", "collectionEditor", "collectionSettings", "collectionInspector",
-                                                           "addHighlights", "addDocuments"].map {
+                                                           "addHighlights", "addDocuments", "collectionSameSettings"].map {
             ($0, try NoteViewParityTests.block($0, of: raw))
         })
         let tabs = try Self.app("App/MainTabView.swift")
@@ -46,6 +46,7 @@ import Testing
         let data = try Self.app("Collections/CollectionEntryData.swift")
         let rows = try Self.app("Collections/CollectionEntryRows.swift")
         let composition = try Self.app("Collections/CollectionCompositionRows.swift")
+        let sameSettings = try Self.app("Collections/CollectionSameSettingsSheet.swift")
         let inspector = try Self.app("Collections/CollectionEntryInspector.swift")
         let excerpts = try Self.app("Collections/CollectionExcerpts.swift")
         let passages = try Self.app("Collections/CollectionSelectedPassages+App.swift")
@@ -70,6 +71,8 @@ import Testing
              "untitledProject: 'Untitled Project'"),
             (list, "CollectionListView", "collection.duplicate.action", "Duplicate", "collections", "duplicate: 'Duplicate'"),
             // A row's Rename and its Rename Collection alert, and the question before a delete (FRUS-Explorer#1831).
+            // A row's first action since L35 (FRUS-Explorer#2049), the export sheet from the list (PLAN's S33f).
+            (list, "CollectionListView", "collection.editor.actions.export", "Export…", "collections", "export: 'Export…'"),
             (list, "CollectionListView", "common.rename", "Rename", "collections", "rename: 'Rename'"),
             (list, "CollectionListView", "collection.rename.title", "Rename Collection", "collections", "renameTitle: 'Rename Collection'"),
             (list, "CollectionListView", "collection.editor.name.placeholder", "Collection Name", "collections",
@@ -210,6 +213,9 @@ import Testing
             (rows, "CollectionEntryRows", "collection.entry.moveUp", "Move Up", "collectionEditor", "moveUp: 'Move Up'"),
             (rows, "CollectionEntryRows", "collection.entry.moveDown", "Move Down", "collectionEditor", "moveDown: 'Move Down'"),
             (rows, "CollectionEntryRows", "collection.entry.openDocument", "Open Document", "collectionEditor", "openDocument: 'Open Document'"),
+            // A document's row gives its settings to others (L47, FRUS-Explorer#2092, PLAN's S33f).
+            (sameSettings, "CollectionSameSettingsSheet", "collection.sameSettings.action", "Same Settings for Others…", "collectionEditor",
+             "sameSettings: 'Same Settings for Others…'"),
             (rows, "CollectionEntryRows", "collection.entry.duplicate", "Also in collection", "collectionEditor", "duplicate: 'Also in collection'"),
             (rows, "CollectionEntryRows", "collection.entry.generated.unsupported", "Unsupported block", "collectionEditor",
              "generatedUnsupported: 'Unsupported block'"),
@@ -317,6 +323,56 @@ import Testing
              "Sets the seven settings below. Undo stays offered while this screen is open.", "collectionSettings",
              "templateHint: 'Sets the seven settings below. Undo stays offered while this screen is open.'"),
             (composition, "CollectionCompositionRows", "collection.settings.undo", "Undo", "collectionSettings", "undo: 'Undo'"),
+            // Your Templates (L47, FRUS-Explorer#2092, PLAN's S33f): the section's header, Save as Template… and its hint, the
+            // name field's words, and a saved card's menu. Its footer and the line a save writes say this server where the
+            // app says each of the user's devices, held below.
+            (composition, "CollectionCompositionRows", "collection.savedTemplate.header", "Your Templates", "collectionSettings",
+             "savedTemplatesHeader: 'Your Templates'"),
+            (composition, "CollectionCompositionRows", "collection.savedTemplate.saveAction", "Save as Template…", "collectionSettings",
+             "saveTemplate: 'Save as Template…'"),
+            (composition, "CollectionCompositionRows", "collection.savedTemplate.saveAction.hint",
+             "Keeps the seven settings below as a template you name.", "collectionSettings",
+             "saveTemplateHint: 'Keeps the seven settings below as a template you name.'"),
+            (composition, "CollectionCompositionRows", "collection.savedTemplate.name.new", "Name for the new template", "collectionSettings",
+             "templateNameNew: 'Name for the new template'"),
+            (composition, "CollectionCompositionRows", "collection.savedTemplate.name.rename %@", "New name for %@", "collectionSettings",
+             "templateNameRename: (name: string) => `New name for ${name}`"),
+            (composition, "CollectionCompositionRows", "collection.savedTemplate.name.prompt", "Template name", "collectionSettings",
+             "templateNamePrompt: 'Template name'"),
+            (composition, "CollectionCompositionRows", "common.cancel", "Cancel", "collectionSettings", "templateNameCancel: 'Cancel'"),
+            (composition, "CollectionCompositionRows", "collection.savedTemplate.name.saveButton", "Save Template", "collectionSettings",
+             "templateNameSave: 'Save Template'"),
+            (composition, "CollectionCompositionRows", "collection.savedTemplate.name.renameButton", "Rename", "collectionSettings",
+             "templateNameRenameButton: 'Rename'"),
+            (composition, "CollectionCompositionRows", "collection.savedTemplate.rename", "Rename…", "collectionSettings",
+             "templateRename: 'Rename…'"),
+            (composition, "CollectionCompositionRows", "collection.savedTemplate.delete", "Delete Template", "collectionSettings",
+             "templateDelete: 'Delete Template'"),
+            // Same Settings for Others' sheet (L47, PLAN's S33f): its title, what it gives and never does, whom to, Choose
+            // All and None, Give with no document chosen, the line where the source has gone, and Done. The eight's names and
+            // values are the kit's, which the server gives.
+            (sameSettings, "CollectionSameSettingsSheet", "collection.sameSettings.title", "Same Settings for Others", "collectionSameSettings",
+             "title: 'Same Settings for Others'"),
+            (sameSettings, "CollectionSameSettingsSheet", "collection.sameSettings.source.header %@", "The settings of %@",
+             "collectionSameSettings", "sourceHeader: (name: string) => `The settings of ${name}`"),
+            (sameSettings, "CollectionSameSettingsSheet", "collection.sameSettings.source.footer",
+             "Gives the eight settings above, as they are here. A setting on “Follow” stays “Follow”, so a document elsewhere in the collection may get a different value. Titles, date lines, selected notes and highlights, and headnote text are never changed.",
+             "collectionSameSettings",
+             "sourceFooter: 'Gives the eight settings above, as they are here. A setting on “Follow” stays “Follow”, so a document elsewhere in the collection may get a different value. Titles, date lines, selected notes and highlights, and headnote text are never changed.'"),
+            (sameSettings, "CollectionSameSettingsSheet", "collection.sameSettings.targets.header", "Give them to", "collectionSameSettings",
+             "targetsHeader: 'Give them to'"),
+            (sameSettings, "CollectionSameSettingsSheet", "collection.sameSettings.none",
+             "This collection has no other document to give these settings to.", "collectionSameSettings",
+             "none: 'This collection has no other document to give these settings to.'"),
+            (sameSettings, "CollectionSameSettingsSheet", "collection.setting.own.chooseAll", "Choose All", "collectionSameSettings",
+             "chooseAll: 'Choose All'"),
+            (sameSettings, "CollectionSameSettingsSheet", "collection.setting.own.chooseNone", "Choose None", "collectionSameSettings",
+             "chooseNone: 'Choose None'"),
+            (sameSettings, "CollectionSameSettingsSheet", "collection.sameSettings.give.none", "Give These Settings", "collectionSameSettings",
+             "giveNone: 'Give These Settings'"),
+            (sameSettings, "CollectionSameSettingsSheet", "collection.sameSettings.gone", "This document is no longer in the collection.",
+             "collectionSameSettings", "gone: 'This document is no longer in the collection.'"),
+            (sameSettings, "CollectionSameSettingsSheet", "common.done", "Done", "collectionSameSettings", "done: 'Done'"),
             (composition, "CollectionCompositionRows", "composition.seeAlso.subtitle",
              "Under each document, the documents it cites that are also part of this collection.", "collectionSettings",
              "seeAlsoSubtitle: 'Under each document, the documents it cites that are also part of this collection.'"),
@@ -620,6 +676,19 @@ import Testing
             #expect(NoteViewParityTests.writes(word.source, word.key, word.value), "\(word.file) writes \(word.key) as \(word.value)")
             #expect(blocks[word.block]?.contains(word.web) == true, "copy.ts's \(word.block) block holds \(word.web)")
         }
+        // Your Templates' footer (L47), the app's words but for where a template is listed: on each of the user's devices in
+        // the app, on this server on the web (PLAN's rule 5); the line a save writes is the server's, held in
+        // CollectionTemplateTests.
+        let templatesFooter = "Save the seven settings below as a named template so you can reuse them for other collections. Templates you save are listed here for every collection, on each of your devices. Renaming or deleting templates doesn’t affect collections that use them."
+        #expect(NoteViewParityTests.writes(composition, "collection.savedTemplate.footer", templatesFooter))
+        let serverFooter = templatesFooter.replacingOccurrences(of: "for every collection, on each of your devices.", with: "for every collection on this server.")
+        #expect(serverFooter != templatesFooter && blocks["collectionSettings"]?.contains("savedTemplatesFooter: '\(serverFooter)'") == true,
+                "copy.ts's collectionSettings block holds Your Templates' footer, on this server")
+        // Give's name counts the documents chosen, one or many through `CountCopy.phrase`, the count grouped.
+        #expect(NoteViewParityTests.writes(sameSettings, "collection.sameSettings.give.one", "Give %@ Document These Settings"))
+        #expect(NoteViewParityTests.writes(sameSettings, "collection.sameSettings.give.many", "Give %@ Documents These Settings"))
+        #expect(blocks["collectionSameSettings"]?.contains(
+            "give: (count: number) => count === 1 ? 'Give 1 Document These Settings' : `Give ${count.toLocaleString('en-US')} Documents These Settings`,") == true)
         // The page's footer (L48), the app's words but for where the paper is kept: on the device in the app, in this
         // browser on the web (PLAN's rule 5).
         let pageFooter = "Paper size, Letter or A4, is chosen when you export a PDF or a Word file, and kept on this device for every collection."
@@ -1001,12 +1070,82 @@ import Testing
         #expect(!editor.contains("applyFields(to:") && !editor.contains("apparatusBlocks(notAlreadyIn:"),
                 "the editor adds no template's blocks: a template sets step 1 alone (decision 157)")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/CollectionEditing.swift"), holds: [
-            "let before = documentFields(of: collection) let old = documentSettings(collection) applyDocuments(preset.documents, to: &collection) return (before, old.changeSentence(to: preset.documents))",
+            "let before = documentFields(of: collection) let old = documentSettings(collection) applyDocuments(documents, to: &collection) return (before, old.changeSentence(to: documents))",
         ], file: "CollectionEditing.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
-            "let choice = CollectionEditing.choose(preset, in: &collection) made.withLock { $0 = choice }",
+            "let choice = CollectionEditing.choose(chosen.documents, in: &collection) made.withLock { $0 = choice }",
             "CollectionEditing.setDocumentFields(body.before, to: &collection)",
         ], file: "Collections.swift")
+        // Your Templates (L47, PLAN's S33f). Step 1 lists the templates the user saved in the kit's order, draws chosen
+        // those whose seven are the collection's, refuses a save where a template has them already, and writes a saved
+        // card's seven as it writes one of the six; a save keeps the collection's seven under the name typed, with the
+        // kit's line and an Undo that deletes it; a rename writes the name and stamps it; a delete says so with the kit's
+        // line, and its Undo saves the template again under its id, its name and its seven, made now but for the day it was
+        // first made. The server's mirrors, beside the app's: a template is the export's record, saved as the model's init
+        // writes it.
+        NoteViewParityTests.expect(composition, holds: [
+            "CollectionSavedTemplates.sorted(CollectionTemplate.oneCopyEach(templateCopies).map(\\.savedTemplate))",
+            "let savedInForce = Set(CollectionSavedTemplates.inForce(settings, among: saved).map(\\.id))",
+            "saveButton(refusal: CollectionSavedTemplates.saveRefusal(for: settings, saved: saved))",
+            #"CollectionTemplateCard(title: template.name, subtitle: CollectionSavedTemplates.documentsLine(template.documents), needs: nil, isInForce: inForce.contains(template.id), identifier: "collection.savedTemplate.card") { choose(template) }"#,
+            "private func choose(_ template: CollectionSavedTemplate) { choose(template.documents, as: .saved(template.id)) }",
+            "guard let name = CollectionSavedTemplates.validName(draftName), let context = collection.modelContext else { return }",
+            "let template = CollectionTemplate(name: name, documents: collection.documentSettings) context.insert(template)",
+            "lastTemplateChange = TemplateChange(sentence: CollectionSavedTemplates.savedSentence(name: name)) { CollectionTemplate.delete(id, in: context)",
+            "case .rename(let id, _): CollectionTemplate.rename(id, to: name, in: context)",
+            "let createdAt = CollectionTemplate.copies(of: template.id, in: context).first?.createdAt",
+            "lastTemplateChange = TemplateChange(sentence: CollectionSavedTemplates.deletedSentence(name: template.name)) { let restored = CollectionTemplate(name: template.name, documents: template.documents) restored.id = template.id restored.createdAt = createdAt ?? restored.createdAt",
+        ], file: "CollectionCompositionRows.swift")
+        NoteViewParityTests.expect(try Self.app("Models/CollectionTemplate.swift"), holds: [
+            "self.id = UUID() self.name = name self.opening = Self.openingValue(documents.opening) self.bodyDepth = documents.bodyDepth.rawValue self.includeFootnotes = documents.footnotes self.includeSourceNote = documents.sourceNote self.includeNotes = documents.notes self.applyHighlights = documents.highlights self.includeHeadnotes = documents.headnotes let now = Date.now createdAt = now lastModified = now",
+            "(opening == .volumeHeading ? CollectionDocumentPlan.Opening.volumeHeading : CollectionDocumentPlan.Opening.citation).rawValue",
+            "for copy in copies(of: id, in: context) { copy.name = name copy.lastModified = .now }",
+            "for copy in copies(of: id, in: context) { context.delete(copy) }",
+        ], file: "CollectionTemplate.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/CollectionTemplates.swift"), holds: [
+            "CollectionTemplateExport(id: UUID(), name: name, opening: openingValue(documents.opening), bodyDepth: documents.bodyDepth.rawValue, includeFootnotes: documents.footnotes, includeSourceNote: documents.sourceNote, includeNotes: documents.notes, applyHighlights: documents.highlights, includeHeadnotes: documents.headnotes, createdAt: time, lastModified: time)",
+            "(opening == .volumeHeading ? CollectionDocumentPlan.Opening.volumeHeading : CollectionDocumentPlan.Opening.citation).rawValue",
+            "let order = CollectionSavedTemplates.sorted(records.map(\\.savedTemplate)).map(\\.id)",
+            "if let refusal = CollectionSavedTemplates.saveRefusal(for: settings, saved: saved) {",
+            "let record = made(name: name, documents: settings, at: UserStoreDate.rounded(now()))",
+            #"let values: [String: SQLiteValue] = ["name": .text(name), "last_modified": MacImport.date(UserStoreDate.rounded(now()))]"#,
+            "sentence: CollectionSavedTemplates.deletedSentence(name: held.name),",
+            "var record = made(name: name, documents: body.documents.settings, at: UserStoreDate.rounded(now())) record.id = id record.createdAt = createdAt ?? record.createdAt",
+        ], file: "CollectionTemplates.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
+            "let savedInForce = Set(CollectionSavedTemplates.inForce(settings, among: saved).map(\\.id))",
+            "saveRefusal: CollectionSavedTemplates.saveRefusal(for: settings, saved: saved),",
+            "let template = try CollectionTemplateRoutes.record(row).savedTemplate chosen = (template.name, template.documents)",
+        ], file: "Collections.swift")
+        // Same Settings for Others… (L47, PLAN's S33f): each document chosen but the source keeps its eight as they were for
+        // Undo and takes the source's, counted as changed where one of the eight differed, the eight the kit's rule writes
+        // as the app's entry writes them; Undo writes back each one the collection still holds; the sheet names each of the
+        // eight by the source's own value, else what it follows; and its line counts the documents chosen that can take
+        // them. The server's mirrors, beside the app's.
+        let sameSettings = try Self.app("Collections/CollectionSameSettingsSheet.swift")
+        NoteViewParityTests.expect(sameSettings, holds: [
+            "func takeSameSettings(_ choices: CollectionEntryChoices) { bodyDepthOverride = choices.bodyDepth summaryPromptIdOverride = choices.summaryPromptId includeFootnotesOverride = choices.footnotes includeSourceNoteOverride = choices.sourceNote includeRelatedDocuments = choices.seeAlso includeNotesOverride = choices.notes applyHighlightsOverride = choices.highlights includeHeadnote = choices.headnote }",
+            "for target in targets where target.id != source.id && target.entryKind == .document { let own = target.sameSettingsChoices before[target.id] = own if !own.differences(from: choices).isEmpty { changed += 1 } target.takeSameSettings(choices) }",
+            "for entry in entries { if let choices = undo.before[entry.id] { entry.takeSameSettings(choices) } }",
+            "return CollectionSameSettings.targets(for: source.id, in: documentEntries.map(CollectionEntryExport.init)) .compactMap { byId[$0.id] }",
+            "CollectionOwnSettings.rowName(entry, headers: request.headers)",
+            "if CollectionOwnSettings.ownValue(setting, of: source) != nil { return CollectionOwnSettings.valueName(setting, of: source, promptName: promptName) } return CollectionOwnSettings.followedWords(setting, by: source, promptName: promptName)",
+            "give(from: source, to: targets.filter { chosen.contains($0.id) })",
+            "lastCopy = (CollectionSameSettings.doneSentence(count: targets.count, changed: result.changed, source: name(of: source)), result.undo)",
+        ], file: "CollectionSameSettingsSheet.swift")
+        NoteViewParityTests.expect(try Self.kit("FRUSCoreKit/Collections/CollectionSameSettings.swift"), holds: [
+            "var copy = entry copy.bodyDepthOverride = bodyDepth copy.summaryPromptIdOverride = summaryPromptId copy.includeFootnotesOverride = footnotes copy.includeSourceNoteOverride = sourceNote copy.includeRelatedDocuments = seeAlso copy.includeNotesOverride = notes copy.applyHighlightsOverride = highlights copy.includeHeadnote = headnote return copy",
+        ], file: "CollectionSameSettings.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/CollectionSameSettings.swift"), holds: [
+            "for index in entries.indices where targets.contains(entries[index].id) { let target = entries[index] guard target.id != source.id && target.entryKind == .document else { continue } let own = CollectionEntryChoices(of: target)",
+            "if !own.differences(from: choices).isEmpty { changed += 1 } entries[index] = choices.applied(to: target)",
+            "if let choices = before[entries[index].id] { entries[index] = choices.applied(to: entries[index]) }",
+            "let targets = CollectionSameSettings.targets(for: source.id, in: collection.entries).filter { chosen.contains($0.id) }",
+            "let sentence = CollectionSameSettings.doneSentence(count: targets.count, changed: applied.changed, source: CollectionEditing.rowName(source, headers: headers))",
+            "sourceName: CollectionEditing.rowName(entry, headers: headers),",
+            "if CollectionEditing.ownValue(setting, of: entry) != nil { return CollectionEditing.valueName(setting, of: entry, promptName: promptName) } return CollectionEditing.followedWords(setting, of: index, in: collection, promptName: promptName)",
+            "guard CollectionEditing.takesHandAddedEntries(collection) else {",
+        ], file: "CollectionSameSettings.swift")
         // The list's Rename Collection alert saves what `rename` commits, and no more: no `recordEdit()`, so
         // the collection stays in the projects it was in (#1831). The server's mirrors, beside the app's.
         NoteViewParityTests.expect(try Self.app("Collections/CollectionListView.swift"), holds: [
@@ -1318,20 +1457,21 @@ import Testing
         NoteViewParityTests.expect(try Self.app("Collections/CollectionListView.swift"), holds: [
             "return allCollections.filter { !$0.projectIds.contains(projectId) }.count",
             "@Query(sort: \\Collection.lastModified, order: .reverse) private var allCollections: [Collection]",
-            // A row's menu (#1831): Rename, its field holding the name as saved, then Duplicate; Word Cloud, which
-            // the web leaves out until it has a word cloud (S24i); Create Static Snapshot, a smart collection's;
+            // A row's menu (#1831, FRUS-Explorer#2049): Export… first since L35, which opens the export sheet for that
+            // collection (PLAN's S33f); then Rename, its field holding the name as saved, then Duplicate; Word Cloud,
+            // which the web leaves out until it has a word cloud (S24i); Create Static Snapshot, a smart collection's;
             // and Delete last, which asks.
+            #"Button { exporting = collection } label: { Label(String(localized: "collection.editor.actions.export", defaultValue: "Export…"), systemImage: "square.and.arrow.up") } if separated { Divider() } Button { renameText = collection.name renaming = collection } label: {"#,
             #"Button { renameText = collection.name renaming = collection } label: { Label(String(localized: "common.rename", defaultValue: "Rename"), systemImage: "pencil") } Button { _ = collection.duplicate(in: modelContext) try? modelContext.save() } label: {"#,
+            #"systemImage: "camera") } } if !forVoiceOver { Divider() Button(role: .destructive) { pendingDeletionId = collection.id } label: { Label(CollectionDeletion.action, systemImage: "trash") } }"#,
             // The question every delete asks: `CollectionDeletion`'s title, its Delete and Cancel, and its message.
             #"confirmationDialog(CollectionDeletion.title(for: collections), isPresented: isPresented, titleVisibility: .visible, presenting: collections) { doomed in Button(CollectionDeletion.action, role: .destructive) { onDelete(doomed) } Button(String(localized: "common.cancel", defaultValue: "Cancel"), role: .cancel) {} } message: { doomed in Text(CollectionDeletion.message(count: doomed.count)) }"#,
         ], file: "CollectionListView.swift")
-        // The menu's tail as 1.0 drew it, which Export… from the lists (FRUS-Explorer#2049, L35) rearranged; the web's row
-        // keeps 1.0's until S33f.
-        NoteViewParityTests.expect(try Self.app("Collections/CollectionListView.swift"), retired: [
-            .init(row: "S33f", change: "FRUS-Explorer#2049",
-                  line: "Divider() Button { appState.openWordCloud(.collection(id: collection.id), from: sceneID) } label: {"),
-            .init(row: "S33f", change: "FRUS-Explorer#2049",
-                  line: #"systemImage: "camera") } } Divider() Button(role: .destructive) { pendingDeletionId = collection.id } label: { Label(CollectionDeletion.action, systemImage: "trash") } }"#),
+        // The menu's tail as 1.0 drew it, which Export… from the lists (FRUS-Explorer#2049, L35) rearranged, and the web's
+        // row followed in S33f: Export… leads it.
+        NoteViewParityTests.expect(try Self.app("Collections/CollectionListView.swift"), gone: [
+            "Divider() Button { appState.openWordCloud(.collection(id: collection.id), from: sceneID) } label: {",
+            #"systemImage: "camera") } } Divider() Button(role: .destructive) { pendingDeletionId = collection.id } label: { Label(CollectionDeletion.action, systemImage: "trash") } }"#,
         ], file: "CollectionListView.swift")
         NoteViewParityTests.expect(model, holds: [
             // The title names one collection as its row does, and the message is for one.
@@ -1341,7 +1481,8 @@ import Testing
         // The web's row: the menu's buttons in its order, Word Cloud aside; the alert's field holding the name as
         // saved; and the question for the one collection a row deletes, named by its row.
         let screen = try Self.web("collections/CollectionsScreen.tsx")
-        let order = ["{copy.collections.rename}", "{copy.collections.duplicate}", "{copy.collections.snapshot}", "{copy.collections.delete}"]
+        let order = ["{copy.collections.export}", "{copy.collections.rename}", "{copy.collections.duplicate}", "{copy.collections.snapshot}",
+                     "{copy.collections.delete}"]
             .map { screen.range(of: $0)?.lowerBound }
         #expect(order.allSatisfy { $0 != nil } && zip(order, order.dropFirst()).allSatisfy { $0! < $1! },
                 "CollectionsScreen.tsx's row orders its buttons as the app's menu")
@@ -1454,8 +1595,8 @@ import Testing
         ], file: "CollectionCompositionRows.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
             "bodyDepthsWithoutText: CollectionBodyDepth.allCases.filter { !$0.printsText }.map(\\.rawValue),",
-            "documentsSummary: CollectionSavedTemplates.summary(of: settings, saved: []),",
-            "documentsDifferences: CollectionDocumentsState(settings).differencesSentence(settings),",
+            "documentsSummary: CollectionSavedTemplates.summary(of: settings, saved: saved),",
+            "documentsDifferences: savedInForce.isEmpty ? CollectionDocumentsState(settings).differencesSentence(settings) : nil,",
             "opening: collection.opening == CollectionDocumentPlan.Opening.volumeHeading.rawValue ? CollectionDocumentPlan.Opening.volumeHeading.rawValue : CollectionDocumentPlan.Opening.citation.rawValue,",
             "defaultIncludeRelatedDocuments: collection.defaultIncludeRelatedDocuments ?? false,",
             "citationStyle: (collection.citationStyle.flatMap(CitationStyle.init(rawValue:)) ?? .historyAtState).rawValue,",
@@ -1479,6 +1620,44 @@ import Testing
             "updateCollection(client, collectionId, { wording: { [label.label]: value } })",
             "onChange={(on) => void change({ defaultIncludeRelatedDocuments: on })}",
         ], file: "CollectionSettings.tsx")
+        // Your Templates in the browser (L47, PLAN's S33f): a saved card says Active where it is in force and its line
+        // otherwise, with no line of what it needs; Save as Template… is not offered where a template has these seven,
+        // with the kit's reason under it, else its hint; and a name is trimmed, and nothing empty is written.
+        NoteViewParityTests.expect(composition, holds: [
+            ".disabled(refusal != nil) .accessibilityHint(refusal ?? String(localized: \"collection.savedTemplate.saveAction.hint\", defaultValue: \"Keeps the seven settings below as a template you name.\"))",
+            "if let refusal { Text(refusal)",
+            ".disabled(CollectionSavedTemplates.validName(draftName) == nil)",
+        ], file: "CollectionCompositionRows.swift")
+        NoteViewParityTests.expect(settingsSheet, holds: [
+            "{template.active ? words.presetActive : template.line}",
+            "aria-disabled={refusal !== null || busy}",
+            "{refusal !== null ? (",
+            "{words.saveTemplateHint}",
+            "const name = draft.trim();",
+            "aria-disabled={name === '' || busy}",
+        ], file: "CollectionSettings.tsx")
+        // Same Settings for Others… on a document's row (L47, PLAN's S33f): offered only where the collection takes documents
+        // by hand and holds another document; the sheet's Choose All where more than one can take them, Choose None once
+        // every one is chosen, and Give not offered until one is.
+        NoteViewParityTests.expect(try Self.app("Collections/CollectionEditorView.swift"), holds: [
+            "guard takesHandAddedEntries, sortedEntries.contains(where: { $0.id != entry.id && $0.entryKind == .document }) else { return nil }",
+        ], file: "CollectionEditorView.swift")
+        NoteViewParityTests.expect(try Self.web("collections/CollectionEditorScreen.tsx"), holds: [
+            "const documents = entries.filter((entry) => entry.kind === 'document');",
+            "if (!hand || !documents.some((other) => other.id !== entry.id)) return undefined;",
+        ], file: "CollectionEditorScreen.tsx")
+        NoteViewParityTests.expect(try Self.app("Collections/CollectionSameSettingsSheet.swift"), holds: [
+            #"if targets.count > 1 { Button(chosen.count == targets.count ? String(localized: "collection.setting.own.chooseNone", defaultValue: "Choose None") : String(localized: "collection.setting.own.chooseAll", defaultValue: "Choose All")) { chosen = chosen.count == targets.count ? [] : Set(targets.map(\.id)) }"#,
+            ".disabled(chosen.isEmpty)",
+        ], file: "CollectionSameSettingsSheet.swift")
+        NoteViewParityTests.expect(try Self.web("collections/SameSettingsSheet.tsx"), holds: [
+            "const everyOne = targets.length > 0 && chosenTargets.length === targets.length;",
+            "{targets.length > 1 && (",
+            "setChosen(everyOne ? new Set() : new Set(targets.map((target) => target.entryId)))",
+            "{everyOne ? words.chooseNone : words.chooseAll}",
+            "aria-disabled={chosenTargets.length === 0 || busy}",
+            "{chosenTargets.length === 0 ? words.giveNone : words.give(chosenTargets.length)}",
+        ], file: "SameSettingsSheet.tsx")
         NoteViewParityTests.expect(try Self.web("api/collections.ts"), holds: [
             "export const openings = ['volumeHeading', 'citation'] as const;",
         ], file: "collections.ts")

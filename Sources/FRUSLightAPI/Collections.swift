@@ -7,9 +7,11 @@
 // editor's row shows and the outline the kit derives (`CollectionOutline`); changed field by field as
 // the editor commits each (`CollectionEditorCommit`); renamed as the list's Rename alert renames one;
 // deleted with its entries and their headnote drafts; duplicated as `Collection.duplicate(in:)`; given
-// a template's seven in step 1, with the choice's Undo (L44, PLAN's S33a); given step 2's apparatus, by a
-// shortcut, a block's tick or the one tap under its row, with the change's Undo (L44, PLAN's S33b); and listed in
-// the Research rail's Collections section for a document it holds. The entries' routes are CollectionEntries.swift.
+// a template's seven in step 1, with the choice's Undo (L44, PLAN's S33a), a template the user saved among them, which
+// step 1 lists under the six (L47, PLAN's S33f; the templates' routes are CollectionTemplates.swift); given step 2's
+// apparatus, by a shortcut, a block's tick or the one tap under its row, with the change's Undo (L44, PLAN's S33b); and
+// listed in the Research rail's Collections section for a document it holds. The entries' routes are
+// CollectionEntries.swift.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -104,11 +106,19 @@ public struct CollectionDetail: Codable, Equatable, Sendable, ResponseEncodable 
     /// The templates offered, in the kit's order, each with whether it is in force: its seven step-1 settings the
     /// collection's (`CollectionPreset.matches`, L44).
     public var presets: [Preset]
-    /// Step 1's row's words (`CollectionSavedTemplates.summary(of:saved:)`): the template in force, or *Like Full text
-    /// as printed · 2 differ*.
+    /// The templates the user saved (L47), which step 1 lists as *Your Templates* under the six, in the kit's order
+    /// (`CollectionSavedTemplates.sorted`), each with its card's line and whether it is in force: its seven the
+    /// collection's (`CollectionSavedTemplates.inForce`).
+    public var savedTemplates: [SavedTemplate]
+    /// Why *Save as Template…* is not offered, the kit's line under it (`CollectionSavedTemplates.saveRefusal(for:saved:)`):
+    /// one of the six or a saved template has the collection's seven already. Absent where it is offered.
+    public var saveRefusal: String?
+    /// Step 1's row's words (`CollectionSavedTemplates.summary(of:saved:)`): the template in force, one of the six or a
+    /// saved one, or *Like Full text as printed · 2 differ*.
     public var documentsSummary: String
     /// The line under step 1's templates for documents no template's, naming each setting that differs and its value
-    /// (`CollectionDocumentsState.differencesSentence(_:)`); absent where a template is in force.
+    /// (`CollectionDocumentsState.differencesSentence(_:)`); absent where a template is in force, one of the six or a
+    /// saved one.
     public var documentsDifferences: String?
     /// Which line leads a document with no title of the author's, as step 1's *Opening* reads it: `volumeHeading`,
     /// else `citation`, which a collection with none reads as (L43).
@@ -305,6 +315,16 @@ public struct CollectionDetail: Codable, Equatable, Sendable, ResponseEncodable 
         public var passages: PassagesChip?
     }
 
+    /// A template the user saved, as step 1's card shows it (`CollectionTemplateCard`, L47).
+    public struct SavedTemplate: Codable, Equatable, Sendable {
+        public var id: String
+        public var name: String
+        /// The card's line, the kit's (`CollectionSavedTemplates.documentsLine(_:)`).
+        public var line: String
+        /// Whether its seven are the collection's, which draws its card chosen.
+        public var active: Bool
+    }
+
     /// A document row's chip at Selected passages (`EntryPassagesChip`, L46): its words and what it says in full.
     public struct PassagesChip: Codable, Equatable, Sendable {
         /// `CollectionSelectedPassages.chipText(_:)`: *3 passages*, *No passages*, *No passage found* or *1 passage left
@@ -366,7 +386,11 @@ enum CollectionRoutes {
 
     struct Duplicate: Decodable {}
 
-    struct PresetChoice: Decodable { let preset: String }
+    /// A template's card in step 1: exactly one of the six, by its name, or a template the user saved, by its id (L47).
+    struct PresetChoice: Decodable {
+        let preset: String?
+        let template: String?
+    }
 
     /// A template choice's *Undo*: the fields as the choice's answer gave them, and none it does not know, as a body
     /// holds only the fields its route takes.
@@ -759,28 +783,43 @@ enum CollectionRoutes {
                                                              provider: provider))
         }
         // A template's card in step 1 (`CollectionDocumentsStep.choose(_:as:)`, L44): its seven written, and nothing else,
-        // with the line that says what changed and the fields as they were, for its Undo. One the collection is not
-        // offered is refused.
+        // with the line that says what changed and the fields as they were, for its Undo; one of the six, or since S33f a
+        // template the user saved, which the app's card writes as it writes one of the six (L47). One that composes a
+        // summary of each document, where no summary can be had, is refused, as the Summaries card is not offered then and
+        // Summary only is refused (PLAN's S18f).
         me.post("collections/:collectionId/preset") { request, context -> CollectionTemplateChoice in
             try FormQuery(request.uri.query).refuseUnknown([])
             let user = try context.requireUser()
             let id = try context.parameters.require("collectionId")
-            let body = try await JSONBody.decode(PresetChoice.self, from: request, fields: ["preset"])
-            guard let preset = CollectionPreset(rawValue: body.preset) else {
-                let names = CollectionPreset.allCases.map(\.rawValue)
-                throw invalidField("preset", "\(body.preset) is no preset: \(names.joined(separator: ", ")).")
+            let body = try await JSONBody.decode(PresetChoice.self, from: request, fields: ["preset", "template"])
+            let chosen: (name: String, documents: CollectionDocumentSettings)
+            switch (body.preset, body.template) {
+            case (let name?, nil):
+                guard let preset = CollectionPreset(rawValue: name) else {
+                    let names = CollectionPreset.allCases.map(\.rawValue)
+                    throw invalidField("preset", "\(name) is no preset: \(names.joined(separator: ", ")).")
+                }
+                chosen = (preset.displayName, preset.documents)
+            case (nil, let templateId?):
+                guard let row = try await Blocking.run({
+                    try store.researchRow(CollectionTemplateRoutes.table, id: templateId, of: user.id)
+                }) else { throw CollectionTemplateRoutes.notFound() }
+                let template = try CollectionTemplateRoutes.record(row).savedTemplate
+                chosen = (template.name, template.documents)
+            default:
+                throw invalidField("preset", "a choice names one of the six by preset, or a saved template by template.")
             }
             let held = try await collection(id, of: user.id, in: store)
             let summaries = try await summarizedDocuments(of: user.id, in: store)
-            guard offeredPresets(summariesAvailable: summariesAvailable(held, summarized: summaries)).contains(preset) else {
+            guard chosen.documents.bodyDepth != .summaryOnly || summariesAvailable(held, summarized: summaries) else {
                 let none = held.savedSearchId != nil ? "you have no summary stored" : "none of this collection's documents has one stored"
                 throw APIProblem(.conflict, code: "PRESET_NOT_OFFERED",
-                                 detail: "\(preset.displayName) composes a summary of each document, and \(none).")
+                                 detail: "\(chosen.name) composes a summary of each document, and \(none).")
             }
             // Read inside its write, so that the fields kept for Undo are the ones the choice wrote over.
             let made = Mutex<(before: CollectionDocumentFields, sentence: String)?>(nil)
             let rows = try await changed(id, for: user.id, in: store, at: UserStoreDate.rounded(now())) { collection in
-                let choice = CollectionEditing.choose(preset, in: &collection)
+                let choice = CollectionEditing.choose(chosen.documents, in: &collection)
                 made.withLock { $0 = choice }
             }
             guard let choice = made.withLock({ $0 }) else { throw notFound(id) }
@@ -1000,6 +1039,9 @@ enum CollectionRoutes {
         let introduction = NoteFormatting.runs(of: collection.introductionRichText.map { [UInt8]($0) },
                                                text: collection.introductionText ?? "")
         let settings = CollectionEditing.documentSettings(collection)
+        // L47: the templates the user saved, and those whose seven are the collection's.
+        let saved = try await CollectionTemplateRoutes.savedTemplates(of: user, in: store)
+        let savedInForce = Set(CollectionSavedTemplates.inForce(settings, among: saved).map(\.id))
         let wording = CollectionWording(json: collection.labelsJSON)
         let sectionHeadnoteDefaults = CollectionEditing.sectionHeadnoteDefaults(entries)
         // L46: what each document at Selected passages offers, its highlights read only where one is.
@@ -1045,11 +1087,15 @@ enum CollectionRoutes {
             presets: offeredPresets(summariesAvailable: available).map {
                 .init(id: $0.rawValue, active: CollectionEditing.matches($0, collection))
             },
-            // The six alone until S33f: a template the user saved, which an import brings, is not read yet, so the row
-            // names one of the six or the nearest, and the line under them says what differs, where the app's would name
-            // a saved template in force and say nothing.
-            documentsSummary: CollectionSavedTemplates.summary(of: settings, saved: []),
-            documentsDifferences: CollectionDocumentsState(settings).differencesSentence(settings),
+            savedTemplates: saved.map {
+                .init(id: $0.id.uuidString, name: $0.name, line: CollectionSavedTemplates.documentsLine($0.documents),
+                      active: savedInForce.contains($0.id))
+            },
+            saveRefusal: CollectionSavedTemplates.saveRefusal(for: settings, saved: saved),
+            documentsSummary: CollectionSavedTemplates.summary(of: settings, saved: saved),
+            // `CollectionDocumentsStep`: the line only where no saved template is in force, as none of the six is where it
+            // says anything.
+            documentsDifferences: savedInForce.isEmpty ? CollectionDocumentsState(settings).differencesSentence(settings) : nil,
             opening: collection.opening == CollectionDocumentPlan.Opening.volumeHeading.rawValue
                 ? CollectionDocumentPlan.Opening.volumeHeading.rawValue : CollectionDocumentPlan.Opening.citation.rawValue,
             defaultIncludeRelatedDocuments: collection.defaultIncludeRelatedDocuments ?? false,
@@ -1318,4 +1364,16 @@ enum CollectionWords {
         CollectionScreenCopy.previewMissingVolumes(count, locale: SearchItem.locale)
             .replacingOccurrences(of: " not downloaded", with: " not on this server")
     }
+
+    /// `CollectionSavedTemplates.savedSentence(name:)` (L47, PLAN's S33f): a template saved here is listed for every
+    /// collection on this server, where the app's travels to each of the user's devices. The device's words end the
+    /// kit's sentence, so the name, whatever it holds, is left as typed.
+    static func templateSaved(name: String) -> String {
+        let sentence = CollectionSavedTemplates.savedSentence(name: name)
+        guard sentence.hasSuffix(templateDevices) else { return sentence }
+        return String(sentence.dropLast(templateDevices.count)) + " on this server."
+    }
+
+    /// The words that end the kit's line for a template saved, which speak of the user's devices.
+    static let templateDevices = ", on each of your devices."
 }

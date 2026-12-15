@@ -5,7 +5,9 @@
 // import, which can bring collections (`researchImported`). Since S18e, a collection's live preview,
 // a page of the server's for the editor's frame, its exports, which the history keeps, and the
 // quotation check its export sheet runs. Since S18f, a `.fruscollection` file both ways, a smart
-// collection's link to a saved search and its results, Create Static Snapshot, and the headnote card.
+// collection's link to a saved search and its results, Create Static Snapshot, and the headnote card. Since S33f,
+// the templates the user saves of step 1's seven, under /api/v1/me/collection-templates, and Same Settings for
+// Others…, a document's eight given to others of its collection.
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { servedPath } from './base';
 import { ApiError, getJSON, sendFile, sendForFile } from './client';
@@ -204,7 +206,14 @@ export interface CollectionDetail {
   bodyDepthsWithoutText: string[];
   /** The templates offered, with whether each is in force: its seven step-1 settings the collection's (L44). */
   presets: { id: PresetId; active: boolean }[];
-  /** Step 1's row's words, the kit's: the template in force, or the nearest and how many settings differ. */
+  /**
+   * The templates the user saved (L47), listed under the six as Your Templates in the kit's order, each with its card's
+   * line, the kit's, and whether it is in force: its seven the collection's.
+   */
+  savedTemplates: SavedTemplate[];
+  /** Why Save as Template… is not offered, the kit's line under it: a template has these seven already. */
+  saveRefusal?: string;
+  /** Step 1's row's words, the kit's: the template in force, one of the six or a saved one, or the nearest and how many differ. */
   documentsSummary: string;
   /** The kit's line under step 1's templates for documents no template's, naming each setting that differs. */
   documentsDifferences?: string;
@@ -247,6 +256,91 @@ export interface CollectionDetail {
   entries: CollectionEntry[];
   createdAt?: string;
   lastModified?: string;
+}
+
+/** A template the user saved, as step 1's card shows it (L47). */
+export interface SavedTemplate {
+  id: string;
+  name: string;
+  /** What the card says it writes, the kit's: "Full text · footnotes · notes · the volume’s heading leads". */
+  line: string;
+  active: boolean;
+}
+
+/** A template's seven, by the names the server gives them. */
+export interface TemplateDocuments {
+  opening: string;
+  bodyDepth: string;
+  footnotes: boolean;
+  sourceNote: boolean;
+  notes: boolean;
+  highlights: boolean;
+  headnotes: boolean;
+}
+
+/** A template the user saved, as the server keeps it (L47). */
+export interface CollectionTemplate {
+  id: string;
+  name: string;
+  line: string;
+  documents: TemplateDocuments;
+  createdAt?: string;
+  lastModified?: string;
+}
+
+/** What Save Template did: the template, the kit's line, and the collection it was saved from as it then stands. */
+export interface TemplateSave {
+  template: CollectionTemplate;
+  sentence: string;
+  collection: CollectionDetail;
+}
+
+/** What a deleted template's Undo sends back to save it again under its id. */
+export interface TemplateRestore {
+  name: string;
+  documents: TemplateDocuments;
+  createdAt?: string;
+}
+
+/** What Delete Template did: the kit's line, and what its Undo sends back. */
+export interface TemplateDeletion {
+  sentence: string;
+  restore: TemplateRestore;
+}
+
+/**
+ * What Same Settings for Others… shows of a document (L47): its name as its row in a setting's list names it, each of the
+ * eight it gives with its choice in the words its settings show, and the documents that can take them.
+ */
+export interface SameSettingsSheet {
+  entryId: string;
+  sourceName: string;
+  settings: { setting: CascadingSetting; label: string; value: string }[];
+  targets: { entryId: string; name: string; volumeId: string; documentId: string }[];
+}
+
+/** A document's own choices for the eight, each absent where it follows (`CollectionEntryChoices`). */
+export interface EntryChoiceValues {
+  bodyDepth?: string;
+  summaryPromptId?: string;
+  footnotes?: boolean;
+  sourceNote?: boolean;
+  seeAlso?: boolean;
+  notes?: boolean;
+  highlights?: boolean;
+  headnote?: boolean;
+}
+
+/** What a copy's Undo writes back: each target's eight as they were. */
+export interface SameSettingsUndo {
+  before: { entryId: string; choices: EntryChoiceValues }[];
+}
+
+/** What Give These Settings did: the collection then, the kit's line, and what Undo writes back. */
+export interface SameSettingsEdit {
+  collection: CollectionDetail;
+  sentence: string;
+  undo: SameSettingsUndo;
 }
 
 /** A setting a section or a document sets for itself, the kit's `CollectionSetting` but the opening (L44). */
@@ -459,6 +553,7 @@ export interface DocumentRef {
 }
 
 const base = '/api/v1/me/collections';
+const templatesBase = '/api/v1/me/collection-templates';
 
 /** A collection's id as the cache and the queues hold it, in the Mac's uppercase, whatever case an address gives it. */
 const keyOf = (id: string) => id.toUpperCase();
@@ -517,6 +612,22 @@ export function documentCollectionsQuery(volumeId: string, documentId: string) {
         signal,
       ),
     staleTime: 30_000,
+    retry: false,
+  });
+}
+
+/**
+ * Same Settings for Others… of one document, read afresh each time it opens and whenever the collection's `version`
+ * changes, once the changes sent are answered.
+ */
+export function sameSettingsQuery(collectionId: string, entryId: string, version: number) {
+  return queryOptions({
+    queryKey: ['collectionSameSettings', keyOf(collectionId), keyOf(entryId), version],
+    queryFn: async ({ signal }) => {
+      await whenAnswered(collectionId);
+      return getJSON<SameSettingsSheet>(`${base}/${segment(collectionId)}/entries/${segment(entryId)}/same-settings`, undefined, signal);
+    },
+    staleTime: 0,
     retry: false,
   });
 }
@@ -692,7 +803,7 @@ function shown(id: string, detail: CollectionDetail): CollectionDetail {
 }
 
 /** Sends a collection's change, its answer taking the held one's place; one deleted elsewhere leaves. */
-async function send<T extends CollectionDetail | CollectionEdit | TemplateChoice | ApparatusEdit>(
+async function send<T extends CollectionDetail | CollectionEdit | TemplateChoice | ApparatusEdit | TemplateSave | SameSettingsEdit>(
   client: QueryClient,
   id: string,
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
@@ -716,7 +827,7 @@ async function send<T extends CollectionDetail | CollectionEdit | TemplateChoice
 }
 
 /** A collection's change, sent in its turn. */
-function changed<T extends CollectionDetail | CollectionEdit | TemplateChoice | ApparatusEdit>(
+function changed<T extends CollectionDetail | CollectionEdit | TemplateChoice | ApparatusEdit | TemplateSave | SameSettingsEdit>(
   client: QueryClient,
   id: string,
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
@@ -872,6 +983,94 @@ export function applyPreset(client: QueryClient, id: string, preset: PresetId): 
 /** The choice's Undo: the fields written back as the choice found them. */
 export function undoPreset(client: QueryClient, id: string, before: DocumentFields): Promise<CollectionDetail> {
   return changed(client, id, 'POST', `${base}/${segment(id)}/preset/undo`, { before });
+}
+
+/** A saved template's card in step 1 (L47): its seven written, as one of the six's are, with the line and its Undo's fields. */
+export function applyTemplate(client: QueryClient, id: string, templateId: string): Promise<TemplateChoice> {
+  return readAgainIfStale(client, changed(client, id, 'POST', `${base}/${segment(id)}/preset`, { template: templateId }));
+}
+
+/**
+ * A refusal that says step 1 was drawn from a read gone stale, where the app's cards follow its store as it changes: a
+ * template deleted in another window, saved there with the same seven, or saved again there after its delete.
+ */
+const templatesStale = (error: unknown) =>
+  error instanceof ApiError && (error.code === 'TEMPLATE_NOT_FOUND' || error.code === 'TEMPLATE_REFUSED' || error.code === 'TEMPLATE_EXISTS');
+
+/** `work`, after whose stale refusal every collection is read again, so that step 1's cards show the templates as they are. */
+async function readAgainIfStale<T>(client: QueryClient, work: Promise<T>): Promise<T> {
+  try {
+    return await work;
+  } catch (error) {
+    if (templatesStale(error)) void client.invalidateQueries({ queryKey: ['collection'] });
+    throw error;
+  }
+}
+
+/**
+ * Save Template (L47): the collection's seven, as the server holds them once the changes sent before are answered, kept
+ * under `name`, with the kit's line; every other collection's step 1 lists it where it is next shown.
+ */
+export async function saveTemplate(client: QueryClient, id: string, name: string): Promise<TemplateSave> {
+  const saved = await readAgainIfStale(client, changed<TemplateSave>(client, id, 'POST', templatesBase, { name, collection: id }));
+  templatesChanged(client, id);
+  return saved;
+}
+
+/** Rename (L47): the saved template's new name, from a collection's step 1. */
+export function renameTemplate(client: QueryClient, id: string, templateId: string, name: string): Promise<CollectionTemplate> {
+  return templateChanged<CollectionTemplate>(client, id, 'POST', `${templatesBase}/${segment(templateId)}/rename`, { name });
+}
+
+/** Delete Template (L47), with the kit's line and what its Undo sends back. Every collection keeps the settings it has. */
+export function deleteTemplate(client: QueryClient, id: string, templateId: string): Promise<TemplateDeletion> {
+  return templateChanged<TemplateDeletion>(client, id, 'DELETE', `${templatesBase}/${segment(templateId)}`);
+}
+
+/** A delete's Undo: the template saved again under its id, its name and its seven. */
+export function restoreTemplate(client: QueryClient, id: string, templateId: string, restore: TemplateRestore): Promise<CollectionTemplate> {
+  return templateChanged<CollectionTemplate>(client, id, 'POST', `${templatesBase}/${segment(templateId)}/restore`, restore);
+}
+
+/**
+ * A change to the user's templates from a collection's step 1, sent in that collection's turn, and the collection read
+ * again once it is answered, so that its cards show it; every other collection is read again where it is next shown.
+ */
+function templateChanged<T>(
+  client: QueryClient,
+  id: string,
+  method: 'POST' | 'DELETE',
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  return inTurn(id, async () => {
+    const answer = (await readAgainIfStale(client, change<T>(client, method, path, body)))!;
+    try {
+      client.setQueryData(collectionQuery(id).queryKey, shown(id, await getJSON<CollectionDetail>(`${base}/${segment(id)}`)));
+    } catch {
+      void client.invalidateQueries({ queryKey: collectionQuery(id).queryKey });
+    }
+    templatesChanged(client, id);
+    return answer;
+  });
+}
+
+/** After a change to the templates: every collection's step 1 but `answered`'s, which its answer gave, read again. */
+function templatesChanged(client: QueryClient, answered: string) {
+  void client.invalidateQueries({ queryKey: ['collection'], predicate: (query) => query.queryKey[1] !== keyOf(answered) });
+}
+
+/**
+ * Give These Settings (L47): the source's eight given to the documents chosen, with the kit's line and what Undo writes
+ * back. Titles, date lines, selected notes and highlights, and headnote text are never changed.
+ */
+export function giveSameSettings(client: QueryClient, id: string, entryId: string, targets: string[]): Promise<SameSettingsEdit> {
+  return changed(client, id, 'POST', `${base}/${segment(id)}/entries/${segment(entryId)}/same-settings`, { targets });
+}
+
+/** A copy's Undo: each target's eight written back as they were. */
+export function undoSameSettings(client: QueryClient, id: string, undo: SameSettingsUndo): Promise<CollectionDetail> {
+  return changed(client, id, 'POST', `${base}/${segment(id)}/same-settings/undo`, { undo });
 }
 
 /**

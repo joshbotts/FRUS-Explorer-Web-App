@@ -4,8 +4,9 @@
 // sheet's sentence, grid and quotation check, Export {Format} saving the server's file under its name,
 // the native file with its notes switch, which a smart collection's grid drops (S18f), a refusal in
 // the app's words, and focus back on Export… when it closes; from S25a PDF, first and chosen as the
-// sheet opens while the server's PDF service answers, and absent while it does not; and from S33e the
-// paper under the PDF's and Word's cards, kept in this browser and sent with their export.
+// sheet opens while the server's PDF service answers, and absent while it does not; from S33e the
+// paper under the PDF's and Word's cards, kept in this browser and sent with their export; and from S33f the
+// format each collection last exported as, which the sheet opens on, kept in this browser too.
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -62,6 +63,7 @@ function detail(fields: Partial<CollectionDetail> = {}): CollectionDetail {
     summariesAvailable: false,
     bodyDepths: ['full', 'index'],
     bodyDepthsWithoutText: ['summaryOnly', 'index'],
+    savedTemplates: [],
     documentsSummary: 'Like Full text as printed · 2 differ',
     opening: 'citation',
     defaultIncludeRelatedDocuments: false,
@@ -110,6 +112,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
+  // Each sheet opens as on a browser that has exported nothing: the format an export keeps is this browser's (S33f).
+  window.localStorage.removeItem('frus.collections.exportFormatById');
 });
 
 describe('the sheet’s sentence of what an export carries', () => {
@@ -603,10 +607,13 @@ describe('the export sheet', () => {
       { format: 'pdf', timeZone: expect.any(String), paperSize: 'a4' },
       { format: 'html', timeZone: expect.any(String) },
     ]);
-    // Kept for the sheet's next opening, for every collection; Not chosen forgets it.
+    // Kept for the sheet's next opening, for every collection; Not chosen forgets it. The sheet opens on the web page,
+    // the format the collection last exported as (S33f), which prints no pages, so the PDF is chosen again.
     await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
     await userEvent.click(open);
     sheet = screen.getByRole('dialog', { name: 'Export collection' });
+    expect(((await within(sheet).findByRole('radio', { name: 'HTML, Web page' })) as HTMLInputElement).checked).toBe(true);
+    await userEvent.click(within(sheet).getByRole('radio', { name: 'PDF, Formatted reader' }));
     const kept = (await within(sheet).findByRole('combobox', { name: 'Paper size' })) as HTMLSelectElement;
     expect(kept.value).toBe('a4');
     await userEvent.selectOptions(kept, 'Not chosen');
@@ -647,5 +654,58 @@ describe('the export sheet', () => {
     expect(radios.map((radio) => radio.value)).toEqual(['html', 'docx', 'bibtex', 'zoteroJSON', 'fruscollection']);
     expect(radios[0]!.checked).toBe(true);
     expect(within(sheet).getByRole('button', { name: 'Export HTML' }).getAttribute('aria-disabled')).toBe('false');
+  });
+
+  it('opens on the format this browser last exported the collection as, kept once Export saves its file, as the app’s sheet does (L35, S33f)', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:export');
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    // The app's key and its map, from a collection's id as the app's uuidString writes it to its format's raw value.
+    const key = 'frus.collections.exportFormatById';
+    const otherId = 'C0110000-0000-4000-8000-000000000009';
+    window.localStorage.setItem(key, JSON.stringify({ [otherId]: 'html', [berlinId]: 'docx' }));
+    const kept = () => JSON.parse(window.localStorage.getItem(key) ?? '{}') as Record<string, string>;
+    let refuse = true;
+    const answers = (pdf: boolean) => ({
+      [path]: detail(),
+      '/api/v1/pdf': { available: pdf },
+      [`${path}/excerpt-check`]: { hasFailures: false, verified: 0 },
+      [`POST ${path}/export`]: () =>
+        refuse
+          ? new ProblemAnswer(409, 'EXPORT_NOT_RENDERED', 'The export could not be rendered.')
+          : new Response('@book{}', { headers: { 'content-type': 'application/x-bibtex', 'content-disposition': 'attachment; filename="Berlin.bib"' } }),
+    });
+    server(answers(true));
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Export…' }));
+    let sheet = screen.getByRole('dialog', { name: 'Export collection' });
+    expect(((await within(sheet).findAllByRole('radio')) as HTMLInputElement[]).find((radio) => radio.checked)?.value).toBe('docx');
+    // A card chosen keeps nothing, and neither does an export the server refuses.
+    await userEvent.click(within(sheet).getByRole('radio', { name: 'BibTeX, Reference manager' }));
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Export BibTeX' }));
+    expect((await within(sheet).findByRole('alert')).textContent).toBe('The export could not be rendered.');
+    expect(kept()).toEqual({ [otherId]: 'html', [berlinId]: 'docx' });
+    // A file saved keeps its format for this collection alone.
+    refuse = false;
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Export BibTeX' }));
+    await waitFor(() => expect(within(sheet).getByText('Export Complete: Berlin.bib')).toBeTruthy());
+    expect(kept()).toEqual({ [otherId]: 'html', [berlinId]: 'bibtex' });
+    cleanup();
+
+    server(answers(true));
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Export…' }));
+    sheet = screen.getByRole('dialog', { name: 'Export collection' });
+    expect(((await within(sheet).findAllByRole('radio')) as HTMLInputElement[]).find((radio) => radio.checked)?.value).toBe('bibtex');
+    cleanup();
+
+    // A format the sheet does not offer now opens on the grid's first: PDF, kept while the PDF service answered, on HTML.
+    window.localStorage.setItem(key, JSON.stringify({ [berlinId]: 'pdf' }));
+    server(answers(false));
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Export…' }));
+    sheet = screen.getByRole('dialog', { name: 'Export collection' });
+    expect(((await within(sheet).findAllByRole('radio')) as HTMLInputElement[]).find((radio) => radio.checked)?.value).toBe('html');
+    click.mockRestore();
   });
 });

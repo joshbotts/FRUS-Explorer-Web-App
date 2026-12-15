@@ -2309,6 +2309,8 @@ export const copy = {
     /** The picker's count of a collection's documents, the app's own; a list row's is the server's, the kit's. */
     documentCount: (count: number) => `${count} document${count === 1 ? '' : 's'}`,
     smartLabel: 'Smart collection',
+    /** A row's first action since L35 (FRUS-Explorer#2049), the export sheet opened from the list (S33f). */
+    export: 'Export…',
     rename: 'Rename',
     /** The Rename Collection alert, whose Save keeps the old name for a name left empty. */
     renameTitle: 'Rename Collection',
@@ -2473,6 +2475,8 @@ export const copy = {
     moveUp: 'Move Up',
     moveDown: 'Move Down',
     openDocument: 'Open Document',
+    /** `CollectionSameSettingsSheet.actionTitle` (L47, FRUS-Explorer#2092): a document's row gives its settings to others. */
+    sameSettings: 'Same Settings for Others…',
     duplicate: 'Also in collection',
     documentLabel: (title: string) => `Document ${title}`,
     excerptLabel: (documentId: string, text: string) => `Excerpt from ${documentId}: ${text}`,
@@ -2691,6 +2695,24 @@ export const copy = {
         needs: 'A headnote prints only where the document has one.',
       },
     },
+    /**
+     * Your Templates (L47, FRUS-Explorer#2092): the templates the user saved, Save as Template… with its hint, the name
+     * field's words, and a saved card's menu. The footer says this server where the app says each of the user's devices.
+     */
+    savedTemplatesHeader: 'Your Templates',
+    savedTemplatesFooter:
+      'Save the seven settings below as a named template so you can reuse them for other collections. Templates you save are listed here for every collection on this server. Renaming or deleting templates doesn’t affect collections that use them.',
+    saveTemplate: 'Save as Template…',
+    saveTemplateHint: 'Keeps the seven settings below as a template you name.',
+    templateNameNew: 'Name for the new template',
+    /** `collection.savedTemplate.name.rename %@`: the field's name while a saved template is renamed. */
+    templateNameRename: (name: string) => `New name for ${name}`,
+    templateNamePrompt: 'Template name',
+    templateNameCancel: 'Cancel',
+    templateNameSave: 'Save Template',
+    templateNameRenameButton: 'Rename',
+    templateRename: 'Rename…',
+    templateDelete: 'Delete Template',
     documentContent: 'Document content',
     opening: 'Opening',
     /** `CollectionDocumentSettings.openingName(_:)`, the two openings as the picker shows them. */
@@ -2877,6 +2899,30 @@ export const copy = {
     provenance: 'Provenance',
     noSource: 'No archival source note indexed',
     tags: 'Tags',
+  },
+  /**
+   * Same Settings for Others (L47, FRUS-Explorer#2092, PLAN's S33f), in the app's words: what a document gives, to whom,
+   * the Give button with its count, and the sheet's Done. The settings' names and values are the kit's, the server's.
+   */
+  collectionSameSettings: {
+    title: 'Same Settings for Others',
+    /** `collection.sameSettings.source.header %@`: the section of the eight, named by the document's row name. */
+    sourceHeader: (name: string) => `The settings of ${name}`,
+    sourceFooter:
+      'Gives the eight settings above, as they are here. A setting on “Follow” stays “Follow”, so a document elsewhere in the collection may get a different value. Titles, date lines, selected notes and highlights, and headnote text are never changed.',
+    targetsHeader: 'Give them to',
+    none: 'This collection has no other document to give these settings to.',
+    chooseAll: 'Choose All',
+    chooseNone: 'Choose None',
+    giveNone: 'Give These Settings',
+    /** `collection.sameSettings.give.one` and `.many`, through `CountCopy.phrase`, the count grouped. */
+    give: (count: number) =>
+      count === 1 ? 'Give 1 Document These Settings' : `Give ${count.toLocaleString('en-US')} Documents These Settings`,
+    gone: 'This document is no longer in the collection.',
+    undo: 'Undo',
+    done: 'Done',
+    /** What the sheet says while it reads the document's settings, the web's own. */
+    loading: 'Loading the document’s settings…',
   },
   /** Add Highlighted Passages, in the app's words. */
   addHighlights: {

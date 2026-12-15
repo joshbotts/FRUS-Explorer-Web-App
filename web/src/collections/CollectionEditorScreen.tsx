@@ -7,7 +7,9 @@
 // app's has since FRUS-Explorer#1941 (`requestDelete(at:)`), and any other goes at once. From PLAN's S30d the
 // Add menu's Add to Archives Visit…, as the iPad's places it: the collection's reading list, its saved search's results
 // for a smart one, else its documents and excerpts, resolved on the server, opens the plan picker over it with both
-// halves on and the collection's name for a plan made from it; a search that cannot run says why.
+// halves on and the collection's name for a plan made from it; a search that cannot run says why. From PLAN's S33f a
+// document's menu gives its settings to others of the collection (L47), where the app's does: in a collection that takes
+// hand-added entries, with another document in it.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
@@ -56,6 +58,7 @@ import {
   type ContentsRow,
 } from './collectionRules';
 import { EntryInspector } from './EntryInspector';
+import { SameSettingsSheet } from './SameSettingsSheet';
 import { DocumentRow, ExcerptRow, GeneratedRow, HeadingRow, ProseRow, type RowActions, UnrecognizedRow } from './EntryRows';
 
 const route = getRouteApi('/collections/$collectionId');
@@ -110,6 +113,8 @@ function Editor({ detail }: { detail: CollectionDetail }) {
   const narrow = useSyncExternalStore(subscribeToWidth, () => window.matchMedia?.(narrowQuery).matches ?? false, () => false);
   const [pane, setPane] = useState<'outline' | 'preview'>('outline');
   const [inspecting, setInspecting] = useState<string | null>(null);
+  // The document whose settings Same Settings for Others… gives, by its entry's id, while its sheet is open.
+  const [sameSettings, setSameSettings] = useState<string | null>(null);
   const [deletingSection, setDeletingSection] = useState<CollectionEntry | null>(null);
   // A row's delete waiting on its question, by the entry's id, which a delete elsewhere does not move.
   const [deleting, setDeleting] = useState<{ entryId: string; holding: EntryHolding } | null>(null);
@@ -183,6 +188,16 @@ function Editor({ detail }: { detail: CollectionDetail }) {
   function say(text: string) {
     setSaid(null);
     requestAnimationFrame(() => setSaid(text));
+  }
+
+  /**
+   * `sameSettingsAction(for:)`: Same Settings for Others… with `entry` as the source, or nothing where the row offers none:
+   * a smart collection's documents take no settings of their own in an export, and with no other document there is
+   * nothing to give them to.
+   */
+  function sameSettingsAction(entry: CollectionEntry): (() => void) | undefined {
+    if (!hand || !documents.some((other) => other.id !== entry.id)) return undefined;
+    return () => setSameSettings(entry.id);
   }
 
   /** The row's menu button, focused. */
@@ -394,7 +409,13 @@ function Editor({ detail }: { detail: CollectionDetail }) {
                     return (
                       <li key={entry.id} data-id={entry.id} className={`contents-row indent-${outlineSteps(row)} kind-${entry.kind}`}>
                         {entry.kind === 'document' ? (
-                          <DocumentRow entry={entry} collection={detail} actions={rowActions} onConfigure={() => setInspecting(entry.id)} />
+                          <DocumentRow
+                            entry={entry}
+                            collection={detail}
+                            actions={rowActions}
+                            onConfigure={() => setInspecting(entry.id)}
+                            onSameSettings={sameSettingsAction(entry)}
+                          />
                         ) : entry.kind === 'heading' ? (
                           <HeadingRow
                             entry={entry}
@@ -485,6 +506,17 @@ function Editor({ detail }: { detail: CollectionDetail }) {
             requestAnimationFrame(() =>
               list.current?.querySelector<HTMLElement>(`li[data-id="${CSS.escape(id)}"] button.configure`)?.focus(),
             );
+          }}
+        />
+      )}
+      {sameSettings && (
+        <SameSettingsSheet
+          detail={detail}
+          entryId={sameSettings}
+          onClose={() => {
+            const id = sameSettings;
+            setSameSettings(null);
+            requestAnimationFrame(() => focusRowMenu(id));
           }}
         />
       )}

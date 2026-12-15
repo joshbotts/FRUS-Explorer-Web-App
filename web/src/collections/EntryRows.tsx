@@ -120,17 +120,23 @@ function PassagesChipText({ entry, offered, collection }: { entry: CollectionEnt
   );
 }
 
-/** A document's row, a report (`EntryRow`): its header or id, its volume line, the duplicate badge and the chips, with Configure. */
+/**
+ * A document's row, a report (`EntryRow`): its header or id, its volume line, the duplicate badge and the chips, with
+ * Configure; its menu opens the document, and since S33f gives its settings to others (L47) where the collection offers it.
+ */
 export function DocumentRow({
   entry,
   collection,
   actions,
   onConfigure,
+  onSameSettings,
 }: {
   entry: CollectionEntry;
   collection: CollectionDetail;
   actions: RowActions;
   onConfigure: () => void;
+  /** Same Settings for Others…, absent where the row offers none (`sameSettingsAction(for:)`). */
+  onSameSettings?: () => void;
 }) {
   const navigate = useNavigate();
   // The row's first line: a title of the author's, else the indexed header, else the raw id, with the volume's
@@ -171,6 +177,7 @@ export function DocumentRow({
               onSelect: () =>
                 void navigate({ to: '/doc/$volumeId/$documentId', params: { volumeId: entry.volumeId, documentId: entry.documentId } }),
             },
+            ...(onSameSettings ? [{ kind: 'item' as const, label: copy.collectionEditor.sameSettings, onSelect: onSameSettings }] : []),
           ]}
         />
       </div>

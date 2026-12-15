@@ -592,15 +592,16 @@ enum CollectionEditing {
         preset.documents == documentSettings(collection)
     }
 
-    /// `CollectionDocumentsStep.choose(_:as:)`: writes the template's seven, and keeps what was there for *Undo* with
-    /// the line that says what changed, old to new (`CollectionDocumentSettings.changeSentence(to:)`). No block is
-    /// added, since a template sets step 1 alone (decision 157).
-    static func choose(_ preset: CollectionPreset,
+    /// `CollectionDocumentsStep.choose(_:as:)`: writes a template's seven, one of the six's or a saved template's (L47),
+    /// and keeps what was there for *Undo* with the line that says what changed, old to new
+    /// (`CollectionDocumentSettings.changeSentence(to:)`). No block is added, since a template sets step 1 alone
+    /// (decision 157).
+    static func choose(_ documents: CollectionDocumentSettings,
                        in collection: inout CollectionExport) -> (before: CollectionDocumentFields, sentence: String) {
         let before = documentFields(of: collection)
         let old = documentSettings(collection)
-        applyDocuments(preset.documents, to: &collection)
-        return (before, old.changeSentence(to: preset.documents))
+        applyDocuments(documents, to: &collection)
+        return (before, old.changeSentence(to: documents))
     }
 
     /// `Collection.applyNewCollectionDefaults(citationStyle:)` (L43): what a collection the reader has just made starts

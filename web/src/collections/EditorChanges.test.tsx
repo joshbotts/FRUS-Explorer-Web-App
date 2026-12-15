@@ -86,6 +86,7 @@ function detail(fields: Partial<CollectionDetail> = {}): CollectionDetail {
     summariesAvailable: false,
     bodyDepths: ['full', 'index'],
     bodyDepthsWithoutText: ['summaryOnly', 'index'],
+    savedTemplates: [],
     documentsSummary: 'Like Full text as printed · 2 differ',
     opening: 'citation',
     defaultIncludeRelatedDocuments: false,

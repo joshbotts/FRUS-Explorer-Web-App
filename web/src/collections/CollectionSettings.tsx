@@ -1,7 +1,8 @@
 // Collection settings (PLAN's S18d), the iPad editor's ⚙ sheet, in the app's order and words since L44
 // (FRUS-Explorer#2058, PLAN's S33a and S33b): the name; Template, whose rows 1 · Documents and 2 · Apparatus each open
 // their step under them, one at a time, as the Mac's popover opens a step in place, with the one tap under them that
-// adds the blocks the template in force suggests; step 1's six templates and the seven settings a template sets, and
+// adds the blocks the template in force suggests; step 1's six templates, from S33f the templates the user saved
+// (L47) with Save as Template…, and the seven settings a template sets, and
 // See also, each with the count of the sections and documents that set it for themselves, which opens their list
 // with Clear (S33c); step 2's shortcuts, contents list and word cloud, a tick for each of the nine blocks, and the three switches
 // no shortcut sets; the note; the title page and introduction; Citations & wording; the page (S33e); and the Smart
@@ -12,6 +13,7 @@ import { Component, Fragment, lazy, type ReactNode, Suspense, useEffect, useId, 
 import {
   applyApparatus,
   applyPreset,
+  applyTemplate,
   type ApparatusChoice,
   type ApparatusUndo,
   type CascadingSetting,
@@ -19,6 +21,7 @@ import {
   type CollectionChanges,
   type CollectionDetail,
   documentBreaks,
+  deleteTemplate,
   type DocumentFields,
   generatedBlockTypes,
   type GeneratedBlockType,
@@ -26,6 +29,10 @@ import {
   type Opening,
   openings,
   type PresetId,
+  renameTemplate,
+  restoreTemplate,
+  type SavedTemplate,
+  saveTemplate,
   tocStyles,
   undoApparatus,
   undoPreset,
@@ -461,11 +468,305 @@ function templateRows<T>(templates: T[]): T[][] {
   return rows;
 }
 
+/** Where Your Templates sends the keyboard after a change: a saved card's menu, Save as Template…, or the line's Undo. */
+type FocusTarget = { menu: string } | 'save' | 'undo';
+
+/** A template chosen in step 1 (`CollectionDocumentsStep.Choice`): its card, the kit's line, and the fields before it. */
+interface Choice {
+  /** The card: one of the six's id, or a saved template's. */
+  card: string;
+  /** Whether the card is a saved template's (`ChosenTemplate.saved`, L47), whose line goes under Your Templates' rows. */
+  saved: boolean;
+  sentence: string;
+  before: DocumentFields;
+}
+
+/**
+ * Your Templates (`CollectionDocumentsStep.savedTemplatesSection`, L47, FRUS-Explorer#2092): a card for each template the
+ * user saved, two to a row as the six are, in the kit's order, chosen as one of the six is, with a menu of Rename… and
+ * Delete Template, the web's way to the app's context menu; Save as Template…, which opens the name field in its place,
+ * or where a template has these seven already, the kit's line under it, which the button is described by; and the line a
+ * save or a delete writes, with Undo, while the step is open: a save's Undo deletes the template, and a delete's saves it
+ * again under its id, its name and its seven. A rename says nothing, as the app's. A delete changes no collection, since
+ * a collection never records which template set it.
+ */
+function YourTemplates({
+  detail,
+  stepId,
+  choice,
+  cardRef,
+  onChoose,
+  onUndoChoice,
+  onDeleted,
+}: {
+  detail: CollectionDetail;
+  stepId: string;
+  /** The step's last choice, where a saved template made it: its line goes under that card's row. */
+  choice: Choice | null;
+  cardRef: (id: string, card: HTMLButtonElement | null) => void;
+  onChoose: (template: SavedTemplate) => void;
+  onUndoChoice: (choice: Choice) => void;
+  /** A template deleted here, whose choice's line goes with it, as the app's `lastChoice` does. */
+  onDeleted: (id: string) => void;
+}) {
+  const client = useQueryClient();
+  const fieldId = useId();
+  const words = copy.collectionSettings;
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const changeUndo = useRef<HTMLButtonElement>(null);
+  const menus = useRef(new Map<string, HTMLDivElement>());
+  // What the name field is for (`NameEditor`): a new template of the collection's seven, or a saved one's new name.
+  const [editor, setEditor] = useState<{ kind: 'new' } | { kind: 'rename'; id: string; name: string } | null>(null);
+  const [draft, setDraft] = useState('');
+  // The last save or delete while the step is open (`TemplateChange`): its line, its Undo, and where Undo leaves the keyboard.
+  const [change, setChange] = useState<{ sentence: string; undo: () => Promise<unknown>; then: FocusTarget } | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const saved = detail.savedTemplates;
+  const rows = templateRows(saved);
+  // The row whose card made the step's last choice, as the six's: the last row's where that card is gone.
+  const chosenRow = choice === null ? -1 : rows.findIndex((row) => row.some((template) => template.id === choice.card));
+  const lineRow = choice === null ? -1 : chosenRow === -1 ? rows.length - 1 : chosenRow;
+  // `CollectionSavedTemplates.validName`: the text trimmed, which neither Save nor Rename writes empty.
+  const name = draft.trim();
+  const refusal = detail.saveRefusal ?? null;
+
+  /** Runs one change to the templates at a time, saying a refusal in the step. */
+  async function run(work: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setFailure(null);
+    try {
+      await work();
+    } catch (error) {
+      setFailure(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Where the keyboard goes once the step is drawn again, since what it goes to may be drawn only once the collection
+  // is read again after a change: a saved card's menu, Save as Template…, or the line's Undo.
+  const focusNext = useRef<FocusTarget | null>(null);
+  useEffect(() => {
+    const next = focusNext.current;
+    if (next === null) return;
+    const target =
+      next === 'save' ? saveButton.current : next === 'undo' ? changeUndo.current : (menus.current.get(next.menu)?.querySelector('button') ?? null);
+    if (target) {
+      focusNext.current = null;
+      target.focus();
+    }
+  });
+
+  function closeEditor() {
+    const open = editor;
+    setEditor(null);
+    setDraft('');
+    focusNext.current = open?.kind === 'rename' ? { menu: open.id } : 'save';
+  }
+
+  /** `commitName(_:)`: a new template of the collection's seven, said with Undo, or a saved one renamed. */
+  async function commit() {
+    if (!editor || name === '') return;
+    await run(async () => {
+      if (editor.kind === 'new') {
+        const answer = await saveTemplate(client, detail.id, name);
+        const id = answer.template.id;
+        setChange({ sentence: answer.sentence, undo: () => deleteTemplate(client, detail.id, id), then: 'save' });
+      } else {
+        await renameTemplate(client, detail.id, editor.id, name);
+      }
+      closeEditor();
+    });
+  }
+
+  /** `delete(_:)`: the template deleted, said with Undo, which saves it again under its id, its name and its seven. */
+  async function remove(template: SavedTemplate) {
+    await run(async () => {
+      const answer = await deleteTemplate(client, detail.id, template.id);
+      onDeleted(template.id);
+      if (editor?.kind === 'rename' && editor.id === template.id) {
+        setEditor(null);
+        setDraft('');
+      }
+      setChange({
+        sentence: answer.sentence,
+        undo: () => restoreTemplate(client, detail.id, template.id, answer.restore),
+        then: { menu: template.id },
+      });
+      // The card and its menu go, so the keyboard goes to the line's Undo, which brings them back.
+      focusNext.current = 'undo';
+    });
+  }
+
+  async function undoChange() {
+    if (!change) return;
+    const held = change;
+    await run(async () => {
+      await held.undo();
+      setChange(null);
+      focusNext.current = held.then;
+    });
+  }
+
+  function beginRename(template: SavedTemplate) {
+    setDraft(template.name);
+    setEditor({ kind: 'rename', id: template.id, name: template.name });
+  }
+
+  const choiceLine = (line: Choice | null) => (
+    <>
+      <div role="status" className="change-line">
+        {line && <p>{line.sentence}</p>}
+      </div>
+      {line && (
+        <button type="button" className="change-undo" onClick={() => onUndoChoice(line)}>
+          {words.undo}
+        </button>
+      )}
+    </>
+  );
+
+  return (
+    <section aria-labelledby={`${stepId}-saved`}>
+      <h3 id={`${stepId}-saved`}>{words.savedTemplatesHeader}</h3>
+      {failure && (
+        <p className="error" role="alert">
+          {failure}
+        </p>
+      )}
+      <div className="preset-grid">
+        {rows.map((row, index) => (
+          <Fragment key={row.map((template) => template.id).join(' ')}>
+            <div className="preset-row">
+              {row.map((template) => (
+                <div key={template.id} className="saved-template">
+                  <button
+                    ref={(card) => cardRef(template.id, card)}
+                    type="button"
+                    className={`preset-card${template.active ? ' active' : ''}`}
+                    aria-pressed={template.active}
+                    aria-labelledby={`${stepId}-${template.id}`}
+                    aria-describedby={`${stepId}-${template.id}-value ${stepId}-hint`}
+                    onClick={() => onChoose(template)}
+                  >
+                    <span id={`${stepId}-${template.id}`} className="preset-name">
+                      {template.name}
+                    </span>
+                    <span className="preset-subtitle">{template.line}</span>
+                    <span id={`${stepId}-${template.id}-value`} className="visually-hidden">
+                      {template.active ? words.presetActive : template.line}
+                    </span>
+                  </button>
+                  <div
+                    ref={(menu) => {
+                      if (menu) menus.current.set(template.id, menu);
+                      else menus.current.delete(template.id);
+                    }}
+                    className="template-menu"
+                  >
+                    <MenuButton
+                      className="row-menu"
+                      label={copy.collectionEditor.actions}
+                      accessibleLabel={`${copy.collectionEditor.actions}: ${template.name}`}
+                      entries={[
+                        { kind: 'item', label: words.templateRename, onSelect: () => beginRename(template) },
+                        { kind: 'item', label: words.templateDelete, onSelect: () => void remove(template), destructive: true },
+                      ]}
+                    >
+                      <span aria-hidden="true">⋯</span>
+                    </MenuButton>
+                  </div>
+                </div>
+              ))}
+            </div>
+            {choiceLine(index === lineRow ? choice : null)}
+          </Fragment>
+        ))}
+        {/* A saved template's choice whose card went elsewhere with every other: its line, and its Undo, stay. */}
+        {rows.length === 0 && choice && choiceLine(choice)}
+      </div>
+      {editor ? (
+        <div className="template-name">
+          <label htmlFor={`${fieldId}-name`}>{editor.kind === 'new' ? words.templateNameNew : words.templateNameRename(editor.name)}</label>
+          <input
+            id={`${fieldId}-name`}
+            type="text"
+            value={draft}
+            placeholder={words.templateNamePrompt}
+            // The field opens where its button was, and takes the keyboard's focus as the app's does as it appears.
+            autoFocus
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                void commit();
+              } else if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+                // The field's Cancel, not the sheet's.
+                event.preventDefault();
+                event.stopPropagation();
+                closeEditor();
+              }
+            }}
+          />
+          <div className="template-name-actions">
+            <button type="button" onClick={closeEditor}>
+              {words.templateNameCancel}
+            </button>
+            {/* aria-disabled, not disabled, so the button keeps its focus while the name is written. */}
+            <button type="button" aria-disabled={name === '' || busy} onClick={() => void commit()}>
+              {editor.kind === 'new' ? words.templateNameSave : words.templateNameRenameButton}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* aria-disabled where a template has these seven already, so that the keyboard still reaches it and its reason. */}
+          <button
+            ref={saveButton}
+            type="button"
+            className="save-template"
+            aria-disabled={refusal !== null || busy}
+            aria-describedby={`${fieldId}-save`}
+            onClick={() => {
+              if (refusal !== null || busy) return;
+              setDraft('');
+              setEditor({ kind: 'new' });
+            }}
+          >
+            {words.saveTemplate}
+          </button>
+          {refusal !== null ? (
+            <p id={`${fieldId}-save`} className="note">
+              {refusal}
+            </p>
+          ) : (
+            <span id={`${fieldId}-save`} className="visually-hidden">
+              {words.saveTemplateHint}
+            </span>
+          )}
+        </>
+      )}
+      <div role="status" className="change-line">
+        {change && <p>{change.sentence}</p>}
+      </div>
+      {change && (
+        <button ref={changeUndo} type="button" className="change-undo" onClick={() => void undoChange()}>
+          {words.undo}
+        </button>
+      )}
+      <p className="note">{words.savedTemplatesFooter}</p>
+    </section>
+  );
+}
+
 /**
  * Step 1, Documents (`CollectionDocumentsStep`, L44): the six templates, a card each, the one in force drawn chosen, and
- * under them the seven settings a template sets, with the summary prompt and See also, which no template sets. A card
- * writes its seven and nothing else, and a line under its row says what changed, with Undo, which writes the fields
- * back as they were, while the step is open; where no template is in force, a line under the cards names what differs.
+ * since S33f Your Templates under them (L47), and the seven settings a template sets, with the summary prompt and See
+ * also, which no template sets. A card, one of the six or a saved one, writes its seven and nothing else, and a line under
+ * its row says what changed, with Undo, which writes the fields back as they were, while the step is open; where no
+ * template is in force, a line under the six names what differs.
  * Under each setting some sections or documents set for themselves, their count, which opens their list in place, one
  * list at a time (`ownCount(_:)`, S33c). It ends with Next: Apparatus, which opens step 2 in its place.
  */
@@ -476,7 +777,8 @@ function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: (
   const depthId = useId();
   const promptId = useId();
   const words = copy.collectionSettings;
-  const cards = useRef(new Map<PresetId, HTMLButtonElement>());
+  // Every card, one of the six's by its id and a saved template's by its own, which no preset's id can be.
+  const cards = useRef(new Map<string, HTMLButtonElement>());
   // The one list of the rows that set their own open under its setting (`openOwnList`).
   const [openOwn, setOpenOwn] = useState<CascadingSetting | null>(null);
   const own = (setting: CascadingSetting, name: string) => (
@@ -488,8 +790,9 @@ function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: (
       onToggle={() => setOpenOwn((open) => (open === setting ? null : setting))}
     />
   );
-  // The last template chosen while the step is open, the kit's line of what it changed, and the fields before it.
-  const [lastChoice, setLastChoice] = useState<{ preset: PresetId; sentence: string; before: DocumentFields } | null>(null);
+  // The last template chosen while the step is open, one of the six or a saved one (`ChosenTemplate`, L47), by its card,
+  // the kit's line of what it changed, and the fields before it.
+  const [lastChoice, setLastChoice] = useState<Choice | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   // Summary only, which the server offers only where a document has a summary stored, and the collection does not hold.
   const summaryOnlyRefused = !detail.bodyDepths.includes('summaryOnly') && detail.defaultBodyDepth !== 'summaryOnly';
@@ -497,9 +800,10 @@ function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: (
   const bodyPrintsText = !detail.bodyDepthsWithoutText.includes(detail.defaultBodyDepth);
   const rows = templateRows(detail.presets);
   // The row whose card made the last choice, under which its line goes: the last row's, where that card is no longer
-  // offered, so that its Undo stays.
-  const chosenRow = lastChoice === null ? -1 : rows.findIndex((row) => row.some((offered) => offered.id === lastChoice.preset));
-  const lineRow = lastChoice === null ? -1 : chosenRow === -1 ? rows.length - 1 : chosenRow;
+  // offered, so that its Undo stays. A saved template's line goes under Your Templates' rows.
+  const presetChoice = lastChoice?.saved === false ? lastChoice : null;
+  const chosenRow = presetChoice === null ? -1 : rows.findIndex((row) => row.some((offered) => offered.id === presetChoice.card));
+  const lineRow = presetChoice === null ? -1 : chosenRow === -1 ? rows.length - 1 : chosenRow;
 
   async function change(changes: CollectionChanges) {
     setFailure(null);
@@ -514,22 +818,38 @@ function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: (
     setFailure(null);
     try {
       const choice = await applyPreset(client, detail.id, preset);
-      setLastChoice({ preset, sentence: choice.sentence, before: choice.before });
+      setLastChoice({ card: preset, saved: false, sentence: choice.sentence, before: choice.before });
     } catch (error) {
       setFailure(errorMessage(error));
     }
   }
 
-  async function undo(choice: { preset: PresetId; before: DocumentFields }) {
+  /** A saved template's card (L47): its seven written as one of the six's are. */
+  async function chooseSaved(template: SavedTemplate) {
+    setFailure(null);
+    try {
+      const choice = await applyTemplate(client, detail.id, template.id);
+      setLastChoice({ card: template.id, saved: true, sentence: choice.sentence, before: choice.before });
+    } catch (error) {
+      setFailure(errorMessage(error));
+    }
+  }
+
+  async function undo(choice: Choice) {
     setFailure(null);
     try {
       await undoPreset(client, detail.id, choice.before);
       setLastChoice(null);
       // The line and its Undo go, so the keyboard goes back to the card that made the change.
-      cards.current.get(choice.preset)?.focus();
+      cards.current.get(choice.card)?.focus();
     } catch (error) {
       setFailure(errorMessage(error));
     }
+  }
+
+  function cardRef(id: string, card: HTMLButtonElement | null) {
+    if (card) cards.current.set(id, card);
+    else cards.current.delete(id);
   }
 
   return (
@@ -555,10 +875,7 @@ function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: (
                     return (
                       <button
                         key={offered.id}
-                        ref={(card) => {
-                          if (card) cards.current.set(offered.id, card);
-                          else cards.current.delete(offered.id);
-                        }}
+                        ref={(card) => cardRef(offered.id, card)}
                         type="button"
                         className={`preset-card${offered.active ? ' active' : ''}`}
                         aria-pressed={offered.active}
@@ -598,6 +915,15 @@ function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: (
         {!lastChoice && detail.documentsDifferences && <p className="note">{detail.documentsDifferences}</p>}
         <p className="note">{words.templatesFooter}</p>
       </section>
+      <YourTemplates
+        detail={detail}
+        stepId={stepId}
+        choice={lastChoice?.saved ? lastChoice : null}
+        cardRef={cardRef}
+        onChoose={(template) => void chooseSaved(template)}
+        onUndoChoice={(choice) => void undo(choice)}
+        onDeleted={(id) => setLastChoice((choice) => (choice?.card === id ? null : choice))}
+      />
       <section aria-labelledby={`${stepId}-content`}>
         <h3 id={`${stepId}-content`}>{words.documentContent}</h3>
         <div className="field">
