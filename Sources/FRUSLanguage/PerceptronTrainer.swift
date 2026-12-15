@@ -146,14 +146,19 @@ public struct PerceptronTrainer {
 
     /// The current weights' best tag over `keys`, a tie going to the tag that comes first.
     func predict(_ keys: [UInt32], scores: inout [Int64]) -> UInt8 {
+        score(keys, into: &scores)
+        var best = 0
+        for t in 1..<scores.count where scores[t] > scores[best] { best = t }
+        return UInt8(best)
+    }
+
+    /// Each tag's sum of its current weights over `keys`, by place, in `scores`, which holds one for each tag.
+    func score(_ keys: [UInt32], into scores: inout [Int64]) {
         for t in scores.indices { scores[t] = 0 }
         for key in keys {
             guard let slot = slots[key] else { continue }
             for cell in cells[slot] { scores[Int(cell.tag)] &+= Int64(cell.weight) }
         }
-        var best = 0
-        for t in 1..<scores.count where scores[t] > scores[best] { best = t }
-        return UInt8(best)
     }
 
     /// One step: when the guess is wrong, each feature's weight for the truth gains one and for the guess

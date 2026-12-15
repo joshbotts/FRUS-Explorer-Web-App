@@ -2939,8 +2939,9 @@ export const copy = {
     document: (documentId: string) => `Document ${documentId}`,
     viewInChronology: 'View in Chronology',
     show: 'Show',
+    /** The web's own: since S34f the names lenses count the names the server's tagger finds. */
     lensHelp:
-      'The lens narrows the cloud to a kind of term. This server’s tagger recognizes no names, so the People, Places and Organizations lenses say why they are not drawn.',
+      'The lens narrows the cloud to a kind of term. People, Places and Organizations count the names this server’s tagger detects in the text.',
     sizeBy: 'Size words by',
     measureHelp: 'Frequency sizes each word by how often it appears here. Distinctive compares this scope with the whole corpus.',
     positive: 'Positive',

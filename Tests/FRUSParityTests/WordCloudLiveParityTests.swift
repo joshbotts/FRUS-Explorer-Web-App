@@ -1,6 +1,6 @@
 // Live word clouds (PLAN's S29e) over the fixture index: a live count of each fixture volume is the language family's
 // list for it, and a document's, a collection's and a saved search's clouds through the API are the kit's count over the
-// same texts.
+// same texts, a collection's under the names lenses too since S34f.
 //
 // The family's lists were counted by the app's generator from the TEI's document divisions (`TEIBodyTextExtractor`),
 // and a live count reads the index's text. Over the documents the family counted, a live count of each fixture volume at
@@ -211,6 +211,23 @@ import WordCloudKit
                 #expect(answer.terms.map { "\($0.term) \($0.count)" } == Self.lines(kits.terms) && answer.documentCount == 4, "the collection under \(lens)")
                 #expect(answer.scope.title == "Live parity" && answer.source == "live")
             }
+            // The names lenses (PLAN's S34f): the names the web's tagger finds, each counted by the kit's tokenizer as any
+            // lens's word, of which the family holds no list.
+            for lens in [WordCloudLens.people, .places, .organizations] {
+                let answer = try await Self.cloud(client, "col:\(collection)", lens)
+                let kits = try await Self.kitsCount(keys, lens: lens, pipeline: pipeline)
+                #expect(answer.lens.available && answer.source == "live" && answer.documentCount == 4, "the collection under \(lens)")
+                #expect(answer.state == (kits.terms.isEmpty ? "noTerms" : "terms"), "the collection under \(lens)")
+                #expect(answer.terms.map { "\($0.term) \($0.count)" } == Self.lines(kits.terms), "the collection under \(lens)")
+                if lens != .organizations { #expect(!kits.terms.isEmpty, "the collection's \(lens)") }
+            }
+            // Distinctive prices no names lens, as the app's reference prices none, and says so in the app's words.
+            let scope = "col:\(collection)".addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+            let ranking = try await client.execute(uri: "/api/v1/cloud?scope=\(scope)&lens=people&measure=keyness", method: .get)
+            let ranked = try ServedFixture.decode(CloudAnswer.self, ranking)
+            #expect(ranking.status == .ok && ranked.state == "terms" && ranked.distinctive?.state == "unavailable")
+            #expect(ranked.distinctive?.reason == "lensNotPriced" && ranked.distinctive?.scores.isEmpty == true)
+            #expect(ranked.distinctive?.message?.detail.contains("lens has no corpus reference") == true, "\(String(describing: ranked.distinctive))")
 
             // A saved search: its results, run as the reader's search at the app's 1,000.
             let saved = try await Self.send(client, .post, "/api/v1/me/saved-searches", #"{"name":"Treaties","search":"keywords=treaty"}"#)

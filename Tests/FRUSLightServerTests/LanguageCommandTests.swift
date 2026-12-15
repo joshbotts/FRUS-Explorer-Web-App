@@ -15,12 +15,15 @@ import Testing
         return (status, lines)
     }
 
-    @Test func itPrintsTheIdentityAndTheDigest() {
+    @Test func itPrintsTheIdentityAndTheDigest() throws {
         let (status, lines) = Self.run([])
         let digest = LanguageSelftest.digest(LanguageTagger.shared)
         #expect(status == 0)
         #expect(lines.first == "Language self-test")
-        #expect(lines.contains("  Family    \(LanguageTagger.shared.identity), which names no one"))
+        #expect(lines.contains("  Family    \(LanguageTagger.shared.identity)"))
+        let names = try #require(LanguageTagger.shared.identity.namesSHA256)
+        #expect(lines.contains { $0.hasPrefix("  Names     SHA-256 \(names): people, places and organizations, ") })
+        #expect(lines.contains { $0.hasPrefix("  Words     ") && $0.contains(" of the fixed text, tagged and lemmatized, and ") })
         #expect(lines.contains("  Digest    \(digest)"))
     }
 

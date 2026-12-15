@@ -23,8 +23,11 @@
 // (`KeynessBaselineFile.Configuration.mismatches`), since the clouds were counted under the generator's configuration
 // (`CloudVectorsRunner`: the standard tuning, the diplomatic layer on). Since S29f the Distinctive measure ranks a live
 // count against the family's reference (WordCloudDistinctive.swift), and Search's Collocates rank against it too
-// (Collocates.swift). The lenses are the app's nine, its bar's order, and those the server's tagger cannot serve, the
-// entity lenses, which name people, places and organizations, are said to be unavailable in the terms of the kit's health.
+// (Collocates.swift). The lenses are the app's nine, its bar's order, and a lens the server's tagger cannot serve is said
+// to be unavailable in the terms of the kit's health. Since S34f the tagger recognizes names, so it serves all nine: the
+// entity lenses, which count the names of people, places and organizations, are counted live for every scope, the
+// corpus, a subseries and a volume among them, as the app counts them, since the family's files carry none of them (the
+// kit's run counts no entity lens).
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -315,8 +318,8 @@ public struct CloudLens: Codable, Equatable, Sendable {
     public var shortLabel: String
     /// Whether the cloud colours its words by sentiment (`WordCloudLens.colorsBySentiment`).
     public var colorsBySentiment: Bool
-    /// Whether the server's tagger can draw it, by the kit's health (`NaturalLanguageHealth.supports`): not the entity
-    /// lenses, since it recognizes no names (PLAN's S29e).
+    /// Whether the server's tagger can draw it, by the kit's health (`NaturalLanguageHealth.supports`): every lens since
+    /// the tagger recognizes names (PLAN's S34f), where until then the entity lenses were not (S29e).
     public var available: Bool
 }
 
@@ -483,7 +486,8 @@ enum CloudRules {
     static let generatorIncludesDiplomatic = true
 
     /// The lenses the page offers, the app's bar's (`WordCloudLens.allCases`), All terms first (PLAN's S29e). The family's
-    /// clouds carry six of them; the entity lenses are unavailable, by the server's tagger's health.
+    /// clouds carry six of them; the three names lenses, which the kit counts live alone, are counted from the served
+    /// index for every scope (S34f).
     static let lenses: [WordCloudLens] = WordCloudLens.allCases
 
     /// `BundledCloudVectors.terms(forScope:lens:)`: a scope's list, and, for a volume whose own list the generator
@@ -1020,7 +1024,9 @@ enum WordCloudRoutes {
     /// scope is counted, with an index served. A count kept answers at once; one that outlasts a request is `counting`,
     /// with its job. Under Distinctive (PLAN's S29f) the three are counted at any settings, as the app's view counts
     /// every scope it ranks, since a family's list is too short a pool, and a count with words to draw carries the kit's
-    /// ranking of them, less `hidden`; a family's list stood in for a count says why there is none.
+    /// ranking of them, less `hidden`; a family's list stood in for a count says why there is none. A names lens
+    /// (PLAN's S34f), of which the family holds no list, is counted from the index for every scope, and where the index
+    /// holds none of the scope's text it says so, as the app does.
     static func cloud(_ scope: WordCloudScope, lens: WordCloudLens, reader: Reader, provider: ServedIndexProvider,
                       resources: ServerResources, services: UserDataServices?, measure: KeynessCloudMeasure = .frequency,
                       hidden: Set<String> = []) async throws -> CloudAnswer {
@@ -1059,6 +1065,17 @@ enum WordCloudRoutes {
             // by the settings, which Distinctive cannot rank.
             let held = atTheFamilys && ownList && measure == .frequency ? nil : (try? await provider.servedIfReady()) ?? nil
             guard let held, holdsText(resolution, served: held) else {
+                // A names lens, which the family's files never carry, is counted from the index alone: with none served,
+                // or none of the scope's text in it, there is nothing to count, as the app says of a scope with no
+                // indexed text (PLAN's S34f).
+                if lens.isEntity {
+                    let indexed = held?.indexedVolumeIds ?? []
+                    answer.analyzeWithin = CloudRules.analyzeWithin(resolution, indexed: indexed, resources: resources)
+                    answer.coverage = coverage(resolution, indexed: indexed)
+                    answer.state = "noIndexedText"
+                    answer.message = CloudRules.message(state: "noIndexedText", lens: lens)
+                    return answer
+                }
                 var family = try await Blocking.run { Self.answer(familyScope, lens: lens, settings: reader.settings, resources: resources) }
                 if measure == .keyness, family.state == "terms" { family.distinctive = held == nil ? CloudRules.withoutIndex : CloudRules.withoutCount }
                 return family

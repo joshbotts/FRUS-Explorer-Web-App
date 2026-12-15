@@ -12,6 +12,7 @@ let usage = """
            mac-golden results     --db <export> [--any-volumes] [--repo <root>] [--queries <jsonl>] [--out <json>]
            mac-golden rich-text   [--repo <root>] [--out <json>]
            mac-golden tags        [--repo <root>] [--out <json>]
+           mac-golden names       [--repo <root>] [--out <json>]
            mac-golden neighbours  [--repo <root>] [--out <json>]
            mac-golden embed       --model <gguf> [--repo <root>] [--out <json>]
            mac-golden corpus-neighbours --shards <dir> [--repo <root>] [--out <json>]
@@ -31,6 +32,9 @@ let usage = """
       tags         NaturalLanguage's words, lexical classes and lemmas for each fixture document's body text, as
                    the word cloud walks a text, which frus-parity language-report compares the web's tagger with
                    (default out: fixtures/golden/language/tags.json)
+      names        NaturalLanguage's people, places and organizations in the same body texts, as the word cloud's
+                   People, Places and Organizations lenses walk a text, which frus-parity names-report compares the
+                   web's tagger with (default out: fixtures/golden/language/names.json)
       neighbours   check 9's kernel half: each vectored fixture document's ten nearest by the kit's two stages, the
                    Hamming scan over the bundled tier at its rerank pool, fenced to the three volumes, and the int8 rerank
                    against their shards from fixtures/semantic, through the app's own store, with each score's bits
@@ -84,6 +88,10 @@ do {
         let out = arguments.path("--out") ?? repo.url(TagsPaths.golden)
         try arguments.finish()
         try await tagsGolden(repo: repo, out: out)
+    case "names":
+        let out = arguments.path("--out") ?? repo.url(NamesPaths.golden)
+        try arguments.finish()
+        try await namesGolden(repo: repo, out: out)
     case "neighbours":
         let out = arguments.path("--out") ?? repo.url(NeighboursPaths.golden)
         try arguments.finish()

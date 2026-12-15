@@ -22,6 +22,7 @@
 //   frus-parity check-citations --api <url> --index <db> [--per-volume <n>] [--resources <dir>] [--out <report.json>] [--repo <root>]
 //   frus-parity embed --api <url> [--fixture <json>] [--shards <dir>] [--out <report.json>] [--repo <root>]
 //   frus-parity language-report [--golden <tags.json>] [--model <file>] [--out <report.json>] [--no-speed] [--repo <root>]
+//   frus-parity names-report [--golden <names.json>] [--names-model <file>] [--details <jsonl>] [--out <report.json>] [--no-speed] [--repo <root>]
 //   frus-parity neighbours [--golden <neighbours.json>] [--out <neighbours.json>] [--repo <root>]
 //   frus-parity corpus-neighbours --shards <dir> [--golden <corpus-neighbours.json>] [--out <corpus-neighbours.json>] [--repo <root>]
 //
@@ -60,6 +61,7 @@ let usage = """
            frus-parity check-citations --api <url> --index <db> [--per-volume <n>] [--resources <dir>] [--out <report.json>] [--repo <root>]
            frus-parity embed --api <url> [--fixture <json>] [--shards <dir>] [--out <report.json>] [--repo <root>]
            frus-parity language-report [--golden <tags.json>] [--model <file>] [--out <report.json>] [--no-speed] [--repo <root>]
+           frus-parity names-report [--golden <names.json>] [--names-model <file>] [--details <jsonl>] [--out <report.json>] [--no-speed] [--repo <root>]
            frus-parity neighbours [--golden <neighbours.json>] [--out <neighbours.json>] [--repo <root>]
            frus-parity corpus-neighbours --shards <dir> [--golden <corpus-neighbours.json>] [--out <corpus-neighbours.json>] [--repo <root>]
     """
@@ -857,6 +859,54 @@ func languageReport(_ arguments: Arguments) async throws {
     }
 }
 
+/// The web's names against the Mac's over the fixtures (PLAN's S34f): the fixture volumes indexed by the kit, each
+/// document's body text held to the one the Mac walked, the TEI's persons placed in it, and the names compared by
+/// type, with the names walked a second unless --no-speed; with --names-model, a names model's file frus-language
+/// wrote in place of the one compiled in, to compare a candidate; with --details, each document's text and both
+/// taggers' names, a JSON line a document. Information: it fails only when the inputs do.
+func namesReport(_ arguments: Arguments) async throws {
+    guard arguments.positional.isEmpty else { throw UsageError("names-report takes no arguments") }
+    let layout = try repository(arguments)
+    let goldenURL = arguments.options["--golden"].map { URL(fileURLWithPath: $0) }
+        ?? layout.golden.appendingPathComponent(GoldenFile.languageNames.rawValue)
+    let golden = try GoldenJSON.read(LanguageNamesGolden.self, from: goldenURL)
+    let scratch = FileManager.default.temporaryDirectory
+        .appendingPathComponent("frus-parity-names-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let resources = layout.upstream.appendingPathComponent(ParityIndex.resourcesPath)
+    let index = try await ParityIndex.build(volumes: ParityFixtures.volumes, tei: layout.tei, resources: resources,
+                                            database: scratch.appendingPathComponent("frus.db"))
+    var documents = try await NamesComparison.documents(golden: golden, pipeline: index.pipeline)
+    try await NamesComparison.placeTEIPersons(in: &documents, tei: layout.tei)
+    var tagger = LanguageTagger.shared
+    if let path = arguments.options["--names-model"] {
+        let bytes = [UInt8](try Data(contentsOf: URL(fileURLWithPath: path)))
+        let shared = LanguageTagger.shared
+        tagger = LanguageTagger(model: shared.model, lemmatizer: shared.lemmatizer,
+                                identity: LanguageIdentity(name: shared.identity.name, rulesVersion: LanguageTagger.rulesVersion,
+                                                           modelSHA256: shared.identity.modelSHA256, listsSHA256: shared.identity.listsSHA256,
+                                                           namesSHA256: LanguageTagger.sha256(bytes)),
+                                names: try NamesModel(decoding: bytes))
+    }
+    var report = try NamesComparison.report(documents: documents, golden: golden, tagger: tagger, lists: resources)
+    if !arguments.flags.contains("--no-speed") { report.speed = NamesComparison.speed(documents: documents, tagger: tagger) }
+    print(report.text)
+    #if DEBUG
+    print("a debug build: its speed is not a measurement; build with -c release")
+    #endif
+    if let details = arguments.options["--details"] {
+        try NamesComparison.details(documents: documents, tagger: tagger).write(to: URL(fileURLWithPath: details))
+        print("wrote \(details)")
+    }
+    if let out = arguments.options["--out"] {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        try encoder.encode(report).write(to: URL(fileURLWithPath: out))
+        print("wrote \(out)")
+    }
+}
+
 /// Check 9's kernel half on the fixtures (PLAN's S26c): each vectored fixture document's ten nearest by the kit's two
 /// stages on Linux, over the server's own store of the fixture volumes' shards, held to the Mac's lists, in rows,
 /// order and score bits; with --out, Linux's lists in the golden file's form.
@@ -965,6 +1015,9 @@ do {
         try await embed(Arguments(arguments.dropFirst(), options: ["--api", "--fixture", "--shards", "--out", "--repo"]))
     case "language-report":
         try await languageReport(Arguments(arguments.dropFirst(), flags: ["--no-speed"], options: ["--golden", "--model", "--out", "--repo"]))
+    case "names-report":
+        try await namesReport(Arguments(arguments.dropFirst(), flags: ["--no-speed"],
+                                        options: ["--golden", "--names-model", "--details", "--out", "--repo"]))
     case "neighbours":
         try await neighbours(Arguments(arguments.dropFirst(), options: ["--golden", "--out", "--repo"]))
     case "corpus-neighbours":

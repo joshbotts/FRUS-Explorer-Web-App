@@ -1,6 +1,7 @@
-// The model and the lists this module carries (S29c): each read and held to its recorded digest, the
-// family's identity made from both, the self-test's digest the one committed, which the smoke test holds
-// the image's binary to on each architecture, and the tagger reading FRUS's English as a tagger should.
+// The model, the lists and the names model this module carries (S29c, S34f): each read and held to its
+// recorded digest, the family's identity made from the three, the self-test's digest the one committed, which
+// the smoke test holds the image's binary to on each architecture, and the tagger reading FRUS's English as a
+// tagger should.
 
 @testable import FRUSLanguage
 import Foundation
@@ -29,10 +30,24 @@ import Testing
         #expect(LanguageTagger.sha256(model) == EmbeddedModel.sha256)
         let lists = try EmbeddedWordNet.canonicalText()
         #expect(LanguageTagger.sha256(Array(lists.utf8)) == EmbeddedWordNet.sha256)
+        let names = try EmbeddedNamesModel.bytes()
+        #expect(names.count == EmbeddedNamesModel.byteCount)
+        #expect(LanguageTagger.sha256(names) == EmbeddedNamesModel.sha256)
         let identity = LanguageTagger.shared.identity
-        #expect(identity.modelSHA256 == EmbeddedModel.sha256 && identity.listsSHA256 == EmbeddedWordNet.sha256)
+        #expect(identity.modelSHA256 == EmbeddedModel.sha256 && identity.listsSHA256 == EmbeddedWordNet.sha256
+                && identity.namesSHA256 == EmbeddedNamesModel.sha256)
         #expect(identity.name == "FRUSLanguage")
-        #expect(identity.version == "\(LanguageTagger.rulesVersion)+\(EmbeddedModel.sha256.prefix(8)).\(EmbeddedWordNet.sha256.prefix(8))")
+        #expect(identity.version == "\(LanguageTagger.rulesVersion)+\(EmbeddedModel.sha256.prefix(8)).\(EmbeddedWordNet.sha256.prefix(8))"
+                + ".\(EmbeddedNamesModel.sha256.prefix(8))")
+        #expect(LanguageTagger.shared.recognizesNames && LanguageTagger.shared.names?.encoded() == names)
+    }
+
+    @Test func theNamesModelWasTrainedOnTheClassModelsTags() throws {
+        // The names model reads the class tagger's tags as features, so it is trained again whenever the class model is,
+        // and its provenance names the class model whose tags it learned from.
+        let provenance = try #require(try JSONSerialization.jsonObject(with: Data(EmbeddedNamesModel.provenance.utf8)) as? [String: Any])
+        #expect(provenance["classModelSHA256"] as? String == EmbeddedModel.sha256, "train the names model again with this class model")
+        #expect(provenance["sha256"] as? String == EmbeddedNamesModel.sha256)
     }
 
     @Test func theSelftestsDigestIsTheOneCommitted() throws {
@@ -54,6 +69,7 @@ import Testing
         #expect(LanguageData.modelProvenance.contains("Creative Commons Attribution 3.0 United States"))
         #expect(LanguageData.listsProvenance.contains("WordNet 3.0"))
         #expect(LanguageData.listsProvenance.contains("https://wordnet.princeton.edu/license-and-commercial-use"))
+        #expect(LanguageData.namesProvenance.contains("MASC 3.0.0") && LanguageData.namesProvenance.contains("CC BY 3.0 US"))
     }
 
     /// FRUS's English, read as a tagger should: what the lenses keep, and the lemmas a cloud counts.

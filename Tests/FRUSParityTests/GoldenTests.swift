@@ -248,7 +248,7 @@ import Testing
     func eachRequiredInputMustBeRecorded(_ file: GoldenFile) throws {
         let repository = try GoldenRepository()
         try writePending(in: repository.layout.golden, except: .render, .expressions, .results, .indexSummary, .richText, .languageTags,
-                         .semanticNeighbours, .semanticEmbeddings, .semanticCorpusNeighbours)
+                         .languageNames, .semanticNeighbours, .semanticEmbeddings, .semanticCorpusNeighbours)
         for each in GoldenFile.allCases { try repository.write(each) }
         #expect(GoldenValidation.validate(repository.layout, sourceDigest: "current").problems == [])
 
@@ -272,6 +272,7 @@ import Testing
         #expect(GoldenValidation.requiredInputs(.indexSummary) == tei + stamp)
         #expect(GoldenValidation.requiredInputs(.richText)
             == ["tools/mac-golden/Sources/mac-golden/RichText.swift", "fixtures/rich-text/web/cases.json"])
+        #expect(GoldenValidation.requiredInputs(.languageNames) == tei)
         #expect(GoldenValidation.requiredInputs(.semanticNeighbours) == [
             "fixtures/semantic/frus1894Nicaragua.vec", "fixtures/semantic/frus1961-63v06.vec",
             "fixtures/semantic/frus1969-76ve09p1.vec", "fixtures/semantic/SHA256SUMS",
@@ -419,7 +420,7 @@ struct GoldenRepository {
             for path in [RichTextGolden.harnessPath, RichTextWebCases.path] {
                 inputs[path] = try ParityFormat.Digest.sha256(contentsOf: layout.root.appendingPathComponent(path))
             }
-        case .languageTags: inputs = tei
+        case .languageTags, .languageNames: inputs = tei
         case .semanticNeighbours: inputs = try SemanticNeighboursLoop.verifiedShardInputs(root: layout.root)
         case .semanticEmbeddings:
             let script = SemanticEmbeddingsGolden.encoderScriptPath
@@ -477,6 +478,13 @@ struct GoldenRepository {
             try GoldenJSON.write(LanguageTagsGolden(provenance: provenance, configuration: "tests",
                                                     health: ["lemmatizes": true, "classifiesWords": true, "recognizesNames": true],
                                                     documents: documents), to: url)
+        case .languageNames:
+            let documents = ParityFixtures.volumes.map { volume in
+                LanguageNamesDocument(volume: volume, document: "d1", textSHA256: ParityFormat.Digest.sha256("Rusk"), scalars: 4, names: "0,4,P")
+            }
+            try GoldenJSON.write(LanguageNamesGolden(provenance: provenance, configuration: "tests",
+                                                     health: ["lemmatizes": true, "classifiesWords": true, "recognizesNames": true],
+                                                     documents: documents), to: url)
         case .semanticNeighbours:
             let anchors = ParityFixtures.volumes.enumerated().map { index, volume in
                 SemanticNeighboursAnchor(document: "\(volume)/d1", row: index, fencedCandidates: SemanticNeighboursLoop.record([index + 10]),

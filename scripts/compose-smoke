@@ -330,9 +330,9 @@ else
 fi
 
 echo "== install: the web's tagger in the image (PLAN's S29c)"
-# The tagger's model and WordNet's lists are compiled into the binary, so the hardened container tags the fixed
-# text with nothing beside it, and the digest of what it makes is the one fixtures/language/selftest.sha256
-# commits, on each architecture this test runs on.
+# The tagger's model and WordNet's lists are compiled into the binary, and since S34f its names model, so the
+# hardened container tags the fixed text and finds its names with nothing beside it, and the digest of what it
+# makes is the one fixtures/language/selftest.sha256 commits, on each architecture this test runs on.
 expected_tags=$(cut -d' ' -f1 fixtures/language/selftest.sha256)
 docker compose exec -T frus frus-light language-selftest --expect "$expected_tags" > "$work/language.txt" \
   || fail "the tagger's self-test is not the committed one: $(cat "$work/language.txt")"
@@ -881,6 +881,31 @@ if [ -n "$e2e" ]; then
   echo "   the language spec in Playwright on Chromium: a fixture volume's cloud sized by Distinctive and a search's collocates read, by keyboard"
   FRUS_E2E_LANGUAGE=1 FRUS_E2E_NETWORK="container:$(library_compose ps -q frus)" FRUS_E2E_BASE_URL=http://localhost:8080/ scripts/npm --playwright \
     || fail "the language spec failed; web/playwright-report has its report"
+fi
+
+echo "== the language: the Word Cloud's People, Places and Organizations over the Standalone server's index of the three fixture volumes (PLAN's S34f)"
+# frus1961-63v06's cloud under each names lens, counted live in the request, as the app counts names for every scope:
+# the kit's count of the names the image's tagger finds, each joined and typed, and the exchanges' two correspondents
+# among the people. With --e2e, the names spec draws the volume's three lenses by keyboard and a subseries' by pointer,
+# each count of the subseries a job the page follows, on Chromium with no axe violations.
+for lens in people places organizations; do
+  curl -s --max-time 60 -H "Host: localhost:8080" -o "$work/names-$lens.json" \
+    "$library_base/api/v1/cloud?scope=vol%3Afrus1961-63v06&lens=$lens" || fail "the Word Cloud did not answer under $lens"
+done
+python3 - "$work/names-people.json" "$work/names-places.json" "$work/names-organizations.json" <<'PY' || fail "the names lenses drew no names: $(head -c 400 "$work/names-people.json")"
+import json, sys
+clouds = [json.load(open(path, encoding="utf-8")) for path in sys.argv[1:]]
+for cloud in clouds:
+    assert cloud["lens"]["available"] and cloud["source"] == "live" and cloud["state"] == "terms", (cloud["lens"], cloud.get("state"), cloud.get("message"))
+people = {term["term"] for term in clouds[0]["terms"]}
+assert {"Khrushchev", "Kennedy"} <= people, sorted(people)[:20]
+print("   frus1961-63v06's names: " + "; ".join(
+    f"{cloud['lens']['id']} {len(cloud['terms'])}, first {[term['term'] for term in cloud['terms'][:3]]}" for cloud in clouds))
+PY
+if [ -n "$e2e" ]; then
+  echo "   the names spec in Playwright on Chromium: a fixture volume's three names lenses by keyboard and a subseries' by pointer"
+  FRUS_E2E_NAMES=1 FRUS_E2E_NETWORK="container:$(library_compose ps -q frus)" FRUS_E2E_BASE_URL=http://localhost:8080/ scripts/npm --playwright \
+    || fail "the names spec failed; web/playwright-report has its report"
 fi
 
 echo "== the language: Related Documents' shares chips over the Standalone server's index of the three fixture volumes (PLAN's S29g)"

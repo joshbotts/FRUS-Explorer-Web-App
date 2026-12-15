@@ -69,14 +69,25 @@ import WordCloudKit
         #expect(count == 2)
     }
 
-    @Test func itNamesNoOne() {
-        var names: [String] = []
+    /// The name walk is the tagger's (S34f), its types mapped case for case, and gives every word the plain walk gives,
+    /// a name's words together.
+    @Test func itsNameWalkIsTheTaggers() {
+        var kit: [String] = [], family: [String] = []
         Self.tagger.enumerateNames(in: Self.text) { range, type in
-            #expect(type == nil)
-            names.append(String(Self.text[range]))
+            kit.append("\(Self.text[range]) \(type.map { "\($0)" } ?? "-")")
             return true
         }
-        #expect(names == Self.walk([]).map { String($0.split(separator: " ")[0]) })
+        LanguageTagger.shared.enumerateNames(in: Self.text) { range, type in
+            family.append("\(Self.text[range]) \(type.map { "\(WordCloudNameType($0))" } ?? "-")")
+            return true
+        }
+        #expect(kit == family && !kit.isEmpty)
+        #expect(kit.contains { !$0.hasSuffix(" -") }, "the names model finds a name in it: \(kit)")
+        let words = Self.walk([]).map { String($0.split(separator: " ")[0]) }
+        #expect(kit.map { $0.split(separator: " ").dropLast().joined(separator: " ") }.joined(separator: " ")
+                == words.joined(separator: " "), "every word, a name's together")
+        #expect(WordCloudNameType(NameType.person) == .person && WordCloudNameType(NameType.place) == .place
+                && WordCloudNameType(NameType.organization) == .organization)
     }
 
     @Test func itsIdentityAndHealthAreTheFamilys() {
@@ -84,8 +95,8 @@ import WordCloudKit
         #expect(Self.tagger.identity == WordCloudTokenizerIdentity(name: "FRUSLanguage", version: identity.version))
         #expect(Self.tagger.identity.description == "FRUSLanguage \(identity.version)" && identity.version.hasPrefix("\(LanguageTagger.rulesVersion)+"))
         #expect(Self.tagger.identity != .naturalLanguage && Self.tagger.identity != .legacyNaturalLanguage)
-        #expect(Self.tagger.health == NaturalLanguageHealth(lemmatizes: true, classifiesWords: true, recognizesNames: false))
-        #expect(Self.tagger.health.supports(.topics) && Self.tagger.health.supports(.allTerms) && !Self.tagger.health.supports(.people))
+        #expect(Self.tagger.health == NaturalLanguageHealth(lemmatizes: true, classifiesWords: true, recognizesNames: true))
+        #expect(WordCloudLens.allCases.allSatisfy { Self.tagger.health.supports($0) }, "every lens, the names lenses since S34f")
         #expect(Self.tagger.health.wordForm == .dictionary)
     }
 

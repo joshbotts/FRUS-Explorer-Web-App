@@ -79,6 +79,10 @@ public enum GoldenValidation {
                     let golden = try GoldenJSON.read(LanguageTagsGolden.self, from: url)
                     provenance = golden.provenance
                     problems = format(golden.format, LanguageTagsGolden.currentFormat, file) + languageTagsProblems(golden)
+                case .languageNames:
+                    let golden = try GoldenJSON.read(LanguageNamesGolden.self, from: url)
+                    provenance = golden.provenance
+                    problems = format(golden.format, LanguageNamesGolden.currentFormat, file) + languageNamesProblems(golden)
                 case .semanticNeighbours:
                     let golden = try GoldenJSON.read(SemanticNeighboursGolden.self, from: url)
                     provenance = golden.provenance
@@ -166,7 +170,7 @@ public enum GoldenValidation {
         case .results: return [records] + ParityFixtures.teiInputKeys + requiredStampKeys
         case .indexSummary: return ParityFixtures.teiInputKeys + requiredStampKeys
         case .richText: return [RichTextGolden.harnessPath, RichTextWebCases.path]
-        case .languageTags: return ParityFixtures.teiInputKeys
+        case .languageTags, .languageNames: return ParityFixtures.teiInputKeys
         case .semanticNeighbours: return SemanticNeighboursLoop.shardInputKeys
         case .semanticEmbeddings: return [SemanticEmbeddingsGolden.encoderScriptPath]
         case .semanticCorpusNeighbours: return []
@@ -440,6 +444,36 @@ public enum GoldenValidation {
             }
             if previousEnd > document.scalars {
                 problems.append("\(file): \(key)'s words run past its text's \(document.scalars) scalars")
+            }
+            if document.textSHA256.wholeMatch(of: /[0-9a-f]{64}/) == nil {
+                problems.append("\(file): \(key) has no SHA-256 of its text")
+            }
+        }
+        return problems
+    }
+
+    /// The Mac's names are whole: made where NaturalLanguage recognizes names, so that no lens was left empty;
+    /// documents of the fixture volumes alone, volumes in order, none twice; and each document's names in the
+    /// form, in order and apart, inside its text's length. The texts themselves are the index's, which the names
+    /// report holds each digest to.
+    public static func languageNamesProblems(_ golden: LanguageNamesGolden) -> [String] {
+        let file = GoldenFile.languageNames.rawValue
+        var problems: [String] = []
+        if golden.health["recognizesNames"] != true {
+            problems.append("\(file): NaturalLanguage could not recognize names on the Mac that made it (\(golden.health)): make it again")
+        }
+        let volumes = golden.documents.map(\.volume)
+        if Set(volumes) != Set(ParityFixtures.volumes) || volumes != volumes.sorted() {
+            problems.append("\(file): its documents are not the fixture volumes', volumes in order")
+        }
+        var keys: Set<String> = []
+        for document in golden.documents {
+            let key = "\(document.volume)/\(document.document)"
+            if !keys.insert(key).inserted { problems.append("\(file): \(key) is listed twice") }
+            do {
+                _ = try LanguageNameCodec.decode(document.names, scalars: document.scalars)
+            } catch {
+                problems.append("\(file): \(key)'s names are not in the form, or run past its text's \(document.scalars) scalars")
             }
             if document.textSHA256.wholeMatch(of: /[0-9a-f]{64}/) == nil {
                 problems.append("\(file): \(key) has no SHA-256 of its text")
