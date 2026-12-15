@@ -57,7 +57,127 @@ Not started: `PLAN.md`'s row S36c. The session that does it replaces this line, 
 
 ## Session 33f: saved templates and the lists
 
-Not started: `PLAN.md`'s row S33f. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+15 December 2026 · branch `claude/recursing-golick-71c498` · [#222](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/222) · upstream `a07411b7`, S37a's, unchanged
+
+Phase 5's row S33f is the Collections track's sixth row and the last in its order, so it also brings the track's shared records up to date (PLAN, How phase 5's sessions run beside each other, rule 4). It started after S33e's merge, beside S33g, the track's one row apart from its order, which merged first, so the shared records take in S33g's too. Three of 1.1's Collections features reach the web (L47, L35):
+- **Saved templates.** Step 1 lists the templates the user saved under the six, as *Your Templates*, for every collection, in the kit's order. A card is chosen as one of the six is. *Save as Template…* keeps the collection's seven under a name, with the kit's refusal and lines, and a template can be renamed or deleted, with the app's Undo. A template saved on the web reaches the JSON export, and the kit's import plan reads it back whole.
+- **Same Settings for Others…**, on a document's row, gives the document's eight choices to the other documents chosen, by the kit's `CollectionSameSettings`, with its line and an Undo.
+- **Export… from the Collections list**, first on each row, opens the editor's export sheet. The sheet now opens on the format the collection last exported as in this browser.
+
+One part waits for a pin move: the export sheet's sentence, the kit's `CollectionExportSentence` over a tally of what the export prints, and the line on what the server lacks before Export. The tally's initializer is internal at the pin. The owner chose on 15 December to ship without both lines and to file a kit issue, [FRUS-Explorer#2273](https://github.com/joshbotts/FRUS-Explorer/issues/2273).
+
+The row has no upstream pull request, no pin move and no migration. A template is a row of `collection_templates`, the 24th model type's table, which S32b's migration 10 made. It is written and read through the store's generic research rows, so the store gains no method. The row changes nothing in `Package.swift`, the lockfile, the image or `compose.yaml`. The worktree was cut from `main` at `b7b66f8`, #220's merge.
+
+**Saved templates** (`CollectionTemplates.swift`, new; `Collections.swift`; `CollectionSettings.tsx`):
+- **The record.** A template is the research export's record of it, `CollectionTemplateExport`. It is written as the import writes a Mac's (`MacImport.template`) and read as the export reads one (`ResearchExport.template`), and every rule reads the kit's reading of it (`savedTemplate`). So a template saved here is in the next JSON export as the Mac's is, and a template an import brings is listed at once.
+- **The routes,** under `/api/v1/me/collection-templates`:
+  - `GET` lists them in the kit's order (`CollectionSavedTemplates.sorted`), each with its card's line (`documentsLine`) and its seven.
+  - `POST` with `{name, collection}` is *Save Template*. It keeps the collection's seven under the name, trimmed (`validName`), and answers 201 with the kit's line. Where one of the six or a saved template has those seven already, it answers `TEMPLATE_REFUSED` (409) in the kit's words (`saveRefusal(for:saved:)`).
+  - `POST …/{id}/rename` renames one, as the app's `CollectionTemplate.rename(_:to:in:)` does.
+  - `DELETE …/{id}` deletes one, answering the kit's line and what its Undo needs. `POST …/{id}/restore` saves it again under the same id, with the time it was first made, as the Undo of the app's `delete(_:)` does. An id the user holds already is `TEMPLATE_EXISTS` (409).
+- **The collection** answers its `savedTemplates`, each with whether it is in force (`inForce`), and its `saveRefusal`. Step 1's row names a saved template in force, by the kit's `summary(of:saved:)`, to which S33a gave no saved templates, and no line of what differs shows while one is.
+- **Choosing one:** `POST …/preset` takes `{"template": id}` beside `{"preset"}`. It writes the template's seven as it writes one of the six's (`CollectionEditing.choose(_:in:)`, now over a `CollectionDocumentSettings`), with the same line and Undo. A saved template at Summary only is refused where no summary is stored, as the Summaries card isn't offered then (`PRESET_NOT_OFFERED`).
+- **The browser** (`YourTemplates`):
+  - The cards come two to a row under the six. Each is chosen as one of the six is, with the line under its row and Undo.
+  - Each card has a menu, *Actions: <name>*, of *Rename…* and *Delete Template*, the web's way to the app's context menu.
+  - *Save as Template…* opens the name field in its place. Where the kit refuses, its line goes under the button and describes it, and the button stays reachable (`aria-disabled`).
+  - A save and a delete each say the kit's line, with Undo, while the step is open. A rename says nothing, as the app's does.
+- **Where the keyboard goes:** after a save, or Escape in its field, back to *Save as Template…*, with the line's Undo the next stop; after a rename, or Escape in its field, to the card's menu; after a delete, to its Undo, and after that Undo, to the card's menu.
+
+**Same Settings for Others…** (`CollectionSameSettings.swift`, new; `SameSettingsSheet.tsx`, new; `EntryRows.tsx`; `CollectionEditorScreen.tsx`):
+- **Where it's offered:** on a document's row menu, in a collection that takes documents by hand and holds another document, as the app's `sameSettingsAction(for:)` offers it.
+- **The sheet's read,** `GET …/entries/{entryId}/same-settings`, gives:
+  - the document's row name;
+  - each of the kit's eight (`CollectionEntryChoices.settings`) in the words its settings show: its own value, or what it follows (*Follow the collection: Off*);
+  - the documents that can take them (`CollectionSameSettings.targets(for:in:)`).
+- **Give These Settings,** `POST` of the same path with `{targets}`:
+  - Each document chosen takes the eight, a choice that follows given as following, as the kit's `applied(to:)` writes them. Nothing else changes: never a title, a date line, the notes and highlights chosen, or a headnote's text.
+  - It answers the kit's line (`doneSentence(count:changed:source:)`) and the fields for Undo, which `POST …/same-settings/undo` writes back to the documents still there.
+  - The app's writes (`CollectionSameSettingsWrite.apply` and `undo`) are mirrored and held.
+  - The web's own: where the source's own Body depth is Summary only, the copy is refused for the documents chosen with no summary stored, named in the refusal (`DEPTH_NOT_OFFERED`, 409), as each one's own setting is refused it. The app writes their summaries at export with Apple Intelligence, and this server writes none.
+- **The sheet** is the app's. Choose All, or Choose None, shows where more than one document can take the settings. Give is named by the count chosen and is `aria-disabled` until one is. The line is in a status region. Done has the keyboard as the sheet opens, Undo gives it back to Give, and closing gives it back to the row's menu.
+
+**Export… from the lists** (`CollectionsScreen.tsx`, `exportRules.ts`, `CollectionExportSheet.tsx`):
+- **The row:** *Export…*, named *Export… <name>*, leads each row's buttons, as the app's `CollectionListView.rowActions` leads its menu (decision 156). It reads the collection and opens the editor's sheet over it. When the sheet closes, the keyboard goes back to that *Export…*.
+- **The format remembered** (`CollectionExportFormatMemory`, L35):
+  - It is a map in local storage, under the app's key, `frus.collections.exportFormatById`, from a collection's id to the format its sheet last exported. The id is in capitals, as the app's `uuidString` writes it.
+  - It is written only when Export saves a file, never by the Zotero row.
+  - The sheet opens on it, from the list or the editor, where the grid offers it. Otherwise it opens on the grid's first, PDF while the server makes PDFs and HTML otherwise; the app's falls back to PDF.
+- **The sentence, not taken.** The app's sheet says what the export will print: the kit's `CollectionExportSentence.text(for:prints:drawsWordCloud:locale:)` over a `CollectionExportTally`. Above Export it says what the device lacks (`deviceLacks`, from the tally's `summariesToWrite`).
+  - Both of the tally's initializers are internal, at the pin and at `v2`'s head, `7b52db9d`.
+  - The owner chose on 15 December to ship without the two lines rather than count beside the kit, and to file the initializer. [FRUS-Explorer#2273](https://github.com/joshbotts/FRUS-Explorer/issues/2273) asks for `init(documents:options:)` to be public, with a hand-over for the web, filed here as `docs/prep/upstream-export-tally-init.md`.
+  - The web's sheet says 1.0's sentence meanwhile (`Collection.compositionSummarySentence`), held as before. The server says what it lacks when Export is pressed, by its `SUMMARY_NOT_STORED` refusal.
+  - `CollectionExportParityTests` checks that the app's sheet still says both lines over the tally and that the initializer is still internal. So the pin move that takes #2273 fails there until it takes the hand-over.
+
+**Decided here, each the web's own:**
+- **The server's words.** A save's line (`CollectionWords.templateSaved`) and the section's footer say *on this server* where the kit's say *on each of your devices* (PLAN's rule 5). Both are listed in `docs/prep/upstream-copy-6m-strings.md`, for FRUS-Explorer#2197.
+- **A save the kit refuses is refused.** The app's name field, opened before a setting below is changed to make the seven another template's, saves a second template drawn chosen beside the first, since its `commitName(_:)` checks only the name. The server refuses it with the kit's reason (`saveRefusal(for:saved:)`), which the step says.
+- **A saved template at Summary only** is listed in every collection, as the app lists it, and refused where no summary is stored, as the Summaries card isn't offered there. The refusal says why.
+- **Same Settings' Summary only,** refused for a document with no summary stored, as above.
+- **Step 1 reads the collection again** after a refusal that shows it stale: a template deleted in another window (`TEMPLATE_NOT_FOUND`), saved there with the same seven (`TEMPLATE_REFUSED`), or saved again there after its delete (`TEMPLATE_EXISTS`). The app's cards follow its store as it changes. The two refusals of a template by its id say no id (the voice guide's rule 14).
+- **A saved card's menu,** *Actions: <name>*, is the web's way to the app's context menu, as for the outline's rows.
+- **The remembered format's fallback** is the grid's first, where the app's is PDF, since the web's grid has no PDF while the server's PDF service is down.
+
+**The held lines.** S32a retired three lines to this row:
+- In `CollectionParityTests`, two lines of the list's row menu as 1.0 drew it: Word Cloud after a divider, and the tail before Delete. #2049 put Export… first. Both are held gone, and the app's new menu is held whole beside the web's row, whose buttons follow its order.
+- In `CollectionExportParityTests`, the sheet's `selectedFormat`, which opened on PDF. It is held gone. `CollectionExportFormatMemory`'s key, read and write, and the sheet's Export that remembers, are held beside `exportRules.ts` and the browser's sheet.
+- `NoteViewParityTests.laterRows` no longer names S33f. Its three were the last lines a test had retired to a later row, so what S32a's pin move set aside is all held, and the set has no caller until a pin move retires lines again.
+- **Held besides:**
+  - Your Templates' words and lines; `CollectionTemplate`'s init, opening value, rename and delete; and the step's save, choose, rename and delete, each beside the server's or the browser's mirror.
+  - The Same Settings sheet's words; `takeSameSettings`; the write and its Undo; the sheet's targets, row names, choice words and give; and the kit's `applied(to:)`.
+  - The web's footer and saved line in the server's words, each held to the app's.
+
+**Tests:**
+- **`CollectionTemplateTests`,** new, on both stores:
+  - `aTemplateIsSavedListedChosenRenamedDeletedAndSavedAgain`: the save and its record; the refusals (the same seven, an empty name, a field it doesn't take, a collection the user doesn't hold, and one of the six's seven); a second collection choosing it, with the kit's line and Undo's fields; the order; a rename; a delete that leaves the collection's seven; and the restore, refused a second time, for an id that names none, and for a time the store doesn't write.
+  - `aTemplateSavedHereReachesTheExportAndTheKitsImportReadsItWhole`: S32b's round trip. A template saved on the web is in the JSON export, and the kit's `ResearchImportPlan` reads it back whole.
+  - `aDocumentsEightGoToTheOthersChosenAndNothingElse`: the eight given and nothing else, a following choice given as following, the kit's other line when none changed, Undo, the refusals, the source's own Summary only refused for a document with no summary stored and given once it has one, and a smart collection's documents.
+- **`CollectionParityTests`, `CollectionExportParityTests` and `NoteViewParityTests`:** as above.
+- **The browser app's unit tests:** seven new. They cover Export… from a row, the remembered format, a save with its line and Undo, a saved card chosen, renamed and deleted with the Undo that saves it again, a card deleted in another window read away, Same Settings' Give with its line and Undo, and where Same Settings is offered. The collection fixtures gained `savedTemplates: []`.
+- **Playwright:** `collection-templates.spec.ts`, new, three tests, with axe at each stage:
+  - by keyboard, a template saved, refused a second time, renamed, deleted and saved again, and found in the JSON export; then, by pointer, chosen in another collection, with the kit's line and Undo;
+  - by pointer, Same Settings for Others… with Choose All, Give and Undo;
+  - by keyboard, a collection exported as BibTeX from its row. The sheet opens on BibTeX again from the row, after a reload and from the editor, and another collection's opens on the grid's first.
+  - `export.spec.ts`'s comment on the export's empty templates now says why they are empty.
+
+**The runs,** on the owner's Mac under the heavy lock, beside S33g's session:
+- **`scripts/swift --postgres test`:** after a clean rebuild of this package's own targets, the whole suite passed on its first run, in 785 s: 6,524 tests in 21 targets, three of them new. It had only the three named skips: #2198's two, and `FTS5StoreTests`' `backupExclusion()`. By target:
+  - FRUSCoreKitTests 3,802 in 468 suites;
+  - FRUSLightServerTests 549 in 82, FRUSParityTests 490 in 100 and FRUSLightCoreTests 343 in 51;
+  - SourceNoteKitTests 364, FTS5StoreTests 219, CentralFilesIndexGeneratorTests 182 and CollectionAuthorityGeneratorTests 88;
+  - CloudVectorsGeneratorTests and ManifestGeneratorTests 68 each, FRUSLanguageTests 67, SemanticVectorsKitTests 58 and WordCloudKitTests 55;
+  - FRUSRichTextTests and VolumeSourcesIndexGeneratorTests 42 each, SourceProvenanceIndexGeneratorTests 31 and SourceExplorerExportGeneratorTests 25;
+  - LotClaimantsIndexGeneratorTests 11, CrossRefKitTests 10, GeneratorKitTests 7 and FTS5CheckTests 3.
+  - The review's fixes came after that run. On the final code FRUSLightServerTests and FRUSParityTests passed again on both stores, the extended Same Settings test among them.
+- **The browser app:** `scripts/npm run typecheck`, `run lint`, `test` and `run build` are clean, with 994 tests in 101 files on the final code.
+- **The images and the smoke test:** `frus-light:s33f`, built with the release's build arguments, with `frus-light:s33f-parity` beside it, and `scripts/compose-smoke --e2e` on them at port 18340.
+  - The first run stopped in the browser suite at the root, at this row's Same Settings test. The sheet names d3 by its volume and number, as the kit's row name does for a document the index has no heading of, and the synthetic export's index has none for d3. The spec expected a heading, and now reads the line's end. Every other test passed, 137 of them, S33a's beside the new region among them.
+  - The review's fixes came next. Both images were built again from the final code, and the row's spec passed alone, all three tests, on a server made from them by S33g's `dev-server.sh`.
+  - The second run, on the final images, passed every step in 16 minutes. The browser suite passed 138 tests at the root and 138 under the path, with 17 skipped in each as gated, and no retry. This row's three tests passed in each.
+- **With S33g:** #221 merged before this row's pull request opened, and the two merge with no conflict. A trial merge of `main` at `b56d41e`, made in this worktree and undone, passed FRUSLightServerTests (551 tests) and FRUSParityTests (491) on both stores, and the browser app's typecheck, lint and 994 unit tests. On an image built from it, S33g's spec, this row's and the four other collection and export specs passed, 21 tests, with the two that need the PDF service skipped, since that server had none.
+
+**A cold review** by a fresh subagent read the diff beside the app's and the kit's sources. It found one bug, which is fixed, and four smaller points:
+- **Same Settings gave Summary only to documents this server refuses it for.** A document at its own Summary only, with a summary stored, gave the depth to documents with none, whose own setting the PATCH refuses, and every export of the collection was then refused (`SUMMARY_NOT_STORED`). Fixed: the copy is refused for them, named, as above, and `CollectionTemplateTests` holds it.
+- **A refusal left step 1 stale,** and a template's 404 named its id. Fixed: step 1 reads the collection again after a stale refusal, and the two refusals say no id; a unit test holds the first. Export… on a row deleted in another window reads the list again, so the row goes.
+- **The web refuses a save the app makes.** Kept, as the web's own, above.
+- **A saved Summary only card is listed but refused** where no summary is stored. Kept, as the web's own, above.
+- **A comment** on the sheet's fallback was out of date. Fixed.
+
+**For S36c, as given** (the accessibility audit and check 11):
+- **What axe has seen:** `collection-templates.spec.ts` runs axe on the settings sheet with step 1 open: before a template is saved, with the name field open, with a template saved and in force, and with a template deleted, its line and Undo shown. It also runs axe on a saved template chosen in another collection, on the Same Settings sheet before and after Give, and on the export sheet opened from the list. None reports a violation.
+- **By keyboard alone:** Save as Template…, its field, Save Template and the refusal; a saved card's menu, Rename… and Delete Template, whose Undo and the card's menu take the keyboard in turn; and a row's Export… in the list, with the sheet's cards and Export.
+- **By pointer only:** the Same Settings sheet, and choosing a saved card. Every control on the sheet is a button, and Done has the keyboard as it opens, but no test walks it by keyboard. A saved card is a button, as each of the six is, and S33a's test of the six is by pointer too.
+- **`aria-disabled`:** *Save as Template…*, *Save Template* and *Give These Settings* keep the keyboard while they wait, as the sheet's Export does. Each is named or described by what it waits for.
+- **Two regions in step 1,** *Templates* and *Your Templates*. Playwright's `getByRole('region', { name: 'Templates' })` matches part of a name, so it finds both. S33a's spec (`collections.spec.ts`, about :463 and :664) still passes, since it reads only the six's cards and lines. A new test should pass `exact: true`.
+
+**The shared records,** brought up to S33a–S33g, S33g's from the list its own entry leaves for them:
+- COORDINATION §5 has a paragraph on what the Collections rows leave upstream, #2273 among it, and the app's link policy, which S33g's script mirrors.
+- README's Known gap on the preview gains L36's other half, the reader's place, which the app's preview keeps when it is built again, and its *Next* no longer waits for S33g. Its Known gaps name the export sheet's sentence and #2273 where they named S33c to S33f's coming work, and the JSON export's line says the editor sets every 1.1 setting.
+- SPEC: step 1's Your Templates, a bullet of S33f's own, the collection's new fields, the template and Same Settings routes, and `CollectionTemplate`'s row; and in its security part, the preview's policy beside the browser app's and the reader's.
+- INSTALL's Collections paragraph names S33c's title override and date line, S33d's Selected passages, Same Settings for Others…, Your Templates, Export… from the list, and where the preview's links go.
+- `docs/prep/upstream-copy-6m-strings.md` has the kit's saved line in the rule 5 table, the two app lines that name the web's place (S33e's paper, S33f's footer), and `CollectionExportSentence`'s state. `docs/prep/README.md` names the new hand-over.
+
+**Next:** S36c, the accessibility audit and check 11, which follows the feature rows, with S36b, the load test, beside it; then S37b, the sign-off.
 
 ## Session 34f: the names lenses
 
