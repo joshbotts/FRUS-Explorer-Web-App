@@ -4,8 +4,9 @@
 // day, asked of the server by its column and reach, and its card, its documents' Open and Not on this server, its steps,
 // the presses made while one is on its way sent together, Open in Chronology, and Escape back to the strip; a decade's
 // Enter, its busiest day; Export, the Timeline's own; the series maps' refusal in the server's words, and the map's
-// reading's; counts that are not their answer's, asked again; and the Cross-References' place, which S34e fills. jsdom
-// draws no canvas, so the strips' context stands in, keeping what was put on each.
+// reading's; counts that are not their answer's, asked again; and the Cross-References, which `SeriesGraph.test.tsx`
+// reads, given here to a browser without WebGL2 as their table and a sentence. jsdom draws no canvas, so the strips'
+// context stands in, keeping what was put on each.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -154,6 +155,17 @@ function serve(more: Record<string, unknown> = {}) {
     '/api/v1/semantic/series/timeline': timeline,
     '/api/v1/semantic/series/timeline/counts': () => new Response(counts.slice(), { headers: { 'content-type': 'application/octet-stream' } }),
     '/api/v1/semantic/series/timeline/day': (url: URL) => (url.searchParams.get('step') === 'next' ? next : day),
+    '/api/v1/semantic/series/graph': {
+      isScoped: false,
+      rowCount: 10,
+      linkCount: 0,
+      footnoteCount: 0,
+      gridExtent: 30_000,
+      summary: 'No cross-references.',
+      mostCited: [],
+      table: { title: 'The series’ most-cited documents', columns: ['Rank', 'Document', 'Cited by'], rows: [] },
+      markers: [],
+    },
     ...more,
   });
 }
@@ -179,7 +191,7 @@ describe('Series Maps', () => {
     await waitFor(() => expect(router.state.location.search).toEqual({ show: 'crossReferences' }));
     expect(await screen.findByRole('heading', { level: 2, name: 'The entire series’ cross-references' })).toBeTruthy();
     expect(screen.getByText('Every cross-reference the editors printed.')).toBeTruthy();
-    expect(screen.getByText('This server does not draw the series’ cross-reference graph yet.')).toBeTruthy();
+    expect(await screen.findByText('This browser cannot draw the graph, which needs WebGL2. Its most-cited documents are in the table.')).toBeTruthy();
     fireEvent.click(within(show).getByRole('radio', { name: 'Meaning' }));
     await waitFor(() => expect(router.state.location.search).toEqual({}));
   });

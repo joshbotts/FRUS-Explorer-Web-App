@@ -1,9 +1,9 @@
-// Series Maps' routes (PLAN's S34d), over the bundled files and a server with no index: what each refuses, in the API's
-// words; the series maps refused, every Timeline answer alike and in the app's words, when one of the four files is
-// missing, was made for another map or cannot be read, while the headers' lines are given without the index's counts, as
-// the app's are before it reads them, and a president's term scopes the map by its volumes, whole, as the app's falls
-// back; and the strips' counts revalidated by their own bytes. Every answer's agreement with the kit over the bundled
-// files is `SeriesMapsParityTests`'.
+// Series Maps' routes (PLAN's S34d, S34e), over the bundled files and a server with no index: what each refuses, in the
+// API's words; the series maps refused, every Timeline and Cross-References answer alike and in the app's words, when one
+// of the four files is missing, was made for another map or cannot be read, while the headers' lines are given without
+// the index's counts, as the app's are before it reads them, and a president's term scopes the map by its volumes,
+// whole, as the app's falls back; and the strips' counts and the graph's bytes revalidated by their own bytes. Every
+// answer's agreement with the kit over the bundled files is `SeriesMapsParityTests`'.
 
 import FRUSLightCore
 import FRUSLightTestSupport
@@ -37,6 +37,33 @@ import Testing
                 ("/api/v1/semantic/series/timeline/day?decade=1960&column=0&reach=-1", 400, "INVALID_PARAMETER"),
                 ("/api/v1/semantic/series/timeline/export?timeZone=Mars%2FOlympus", 400, "INVALID_PARAMETER"),
                 ("/api/v1/semantic/series/timeline/plate?zoom=1", 400, "UNKNOWN_PARAMETER"),
+                // The Cross-References: their answers take the scope, and only their exports the lens.
+                ("/api/v1/semantic/series/graph?lens=era", 400, "UNKNOWN_PARAMETER"),
+                ("/api/v1/semantic/series/graph/points?x=1", 400, "UNKNOWN_PARAMETER"),
+                ("/api/v1/semantic/series/graph/links?volume=frus1961-63v06", 400, "UNKNOWN_PARAMETER"),
+                ("/api/v1/semantic/series/graph/scope", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/graph/frame?lens=era", 400, "UNKNOWN_PARAMETER"),
+                ("/api/v1/semantic/series/graph/labels?x=0&y=0&halfExtent=0&width=900&height=600&rows=&lines=&key=1,2,3,4", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/graph/labels?x=0&y=0&halfExtent=900&width=900&height=600&key=1,2,3,4", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/graph/labels?x=0&y=0&halfExtent=900&width=900&height=600&rows=7&lines=1,2,3&key=1,2,3,4", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/graph/labels?x=0&y=0&halfExtent=900&width=900&height=600&rows=7&lines=1,2,3,-4&key=1,2,3,4", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/graph/labels?x=0&y=0&halfExtent=900&width=900&height=600&rows=a&lines=1,2,3,4&key=1,2,3,4", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/graph/labels?x=0&y=0&halfExtent=900&width=900&height=600&rows=07&lines=1,2,3,4&key=1,2,3,4", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/graph/labels?x=0&y=0&halfExtent=900&width=900&height=600&rows=&lines=&key=1,2,3", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/graph/labels?x=0&y=0&halfExtent=900&width=900&height=600&rows=1,2,3,4,5,6,7,8,9,10,11&lines=&key=1,2,3,4", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/graph/labels?x=0&y=0&halfExtent=900&width=900&height=600&rows=&lines=\(Array(repeating: "1", count: 41).joined(separator: ","))&key=1,2,3,4", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/graph/labels?x=0&y=0&halfExtent=900&width=900&height=600&rows=&lines=&key=1,2,3,4,5", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/graph/labels?x=0&y=0&halfExtent=900&width=99999&height=600&rows=&lines=&key=1,2,3,4", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/graph/labels?x=0&y=0&halfExtent=900&width=900&height=600&rows=&lines=&key=1,2,3,4&lens=era", 400, "UNKNOWN_PARAMETER"),
+                ("/api/v1/semantic/series/graph/pick?x=0&y=0", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/graph/pick?x=0&y=0&tolerance=-1", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/graph/card", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/graph/card?row=first", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/graph/card?row=1&volume=frus1961-63v06", 400, "UNKNOWN_PARAMETER"),
+                ("/api/v1/semantic/series/graph/export?timeZone=Mars%2FOlympus", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/graph/export?lens=administration", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/series/graph/plate?zoom=1", 400, "UNKNOWN_PARAMETER"),
+                ("/api/v1/semantic/series/graph/plate?x=0&y=0&rows=&lines=&key=1,2,3,4", 400, "INVALID_PARAMETER"),
             ] {
                 let (answered, named) = try await SemanticMapReadingRouteTests.status(client, uri)
                 #expect(answered == expected && named == code, "\(uri) answered \(answered) \(named)")
@@ -103,6 +130,12 @@ import Testing
             "/api/v1/semantic/series/timeline", "/api/v1/semantic/series/timeline/counts?lens=era",
             "/api/v1/semantic/series/timeline/day?day=1961-01-21", "/api/v1/semantic/series/timeline/export",
             "/api/v1/semantic/series/timeline/plate?administration=kennedy",
+            "/api/v1/semantic/series/graph", "/api/v1/semantic/series/graph/points", "/api/v1/semantic/series/graph/links",
+            "/api/v1/semantic/series/graph/scope?administration=kennedy",
+            "/api/v1/semantic/series/graph/labels?x=0&y=0&halfExtent=900&width=900&height=600&rows=&lines=&key=1,2,3,4",
+            "/api/v1/semantic/series/graph/pick?x=0&y=0&tolerance=10", "/api/v1/semantic/series/graph/card?row=0",
+            "/api/v1/semantic/series/graph/frame?volume=frus1961-63v06", "/api/v1/semantic/series/graph/export",
+            "/api/v1/semantic/series/graph/plate?x=0&y=0&halfExtent=900&rows=&lines=&key=1,2,3,4",
         ]
         for (what, folder, detail) in cases {
             let router = buildRouter(state: fixture.state, resources: fixture.resources, reader: fixture.reader,
@@ -142,6 +175,29 @@ import Testing
             let regions = try await client.execute(uri: "/api/v1/semantic/series/timeline/counts?administration=kennedy", method: .get)
             let whole = try await client.execute(uri: "/api/v1/semantic/series/timeline/counts?lens=era", method: .get)
             #expect(Set([tag, regions.headers[.eTag], whole.headers[.eTag]]).count == 3)
+        }
+    }
+
+    @Test func theGraphsBytesRevalidateByTheirTags() async throws {
+        let fixture = try await ServerFixture()
+        try await fixture.app.test(.router) { client in
+            var tags: [String] = []
+            for uri in ["/api/v1/semantic/series/graph/points", "/api/v1/semantic/series/graph/links",
+                        "/api/v1/semantic/series/graph/scope?administration=kennedy", "/api/v1/semantic/series/graph/scope?volume=frus1961-63v06"] {
+                let first = try await client.execute(uri: uri, method: .get)
+                let tag = try #require(first.headers[.eTag], "\(uri) names its bytes")
+                #expect(first.status == .ok && first.headers[.contentType] == "application/octet-stream" && first.body.readableBytes > 0)
+                let again = try await client.execute(uri: uri, method: .get, headers: [.ifNoneMatch: tag])
+                #expect(again.status == .notModified && again.body.readableBytes == 0, "\(uri)")
+                tags.append(tag)
+            }
+            #expect(Set(tags).count == 4)
+            // The graph's answer names the ghost and the links' states drawn under its scope.
+            let graph = try decode(SeriesGraphAnswer.self, try await client.execute(
+                uri: "/api/v1/semantic/series/graph?administration=kennedy", method: .get))
+            #expect(graph.isScoped && graph.scopeTag == tags[2])
+            let whole = try decode(SeriesGraphAnswer.self, try await client.execute(uri: "/api/v1/semantic/series/graph", method: .get))
+            #expect(!whole.isScoped && whole.scopeTag == nil && whole.mostCited.count == 10)
         }
     }
 }

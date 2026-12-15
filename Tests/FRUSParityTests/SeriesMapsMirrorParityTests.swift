@@ -1,10 +1,13 @@
-// What Series Maps mirrors of the app's window of the series' three maps (PLAN's S34d), held to the app's source at the
-// pin, line beside line: the Show picker and Meaning's header (`SeriesMapsHeader`, L93); the Timeline's raster
+// What Series Maps mirrors of the app's window of the series' three maps (PLAN's S34d, S34e), held to the app's source
+// at the pin, line beside line: the Show picker and Meaning's header (`SeriesMapsHeader`, L93); the Timeline's raster
 // (`SeriesChronologyRaster`), its rows (`SeriesChronologyRows`) and the figure's rectangle (`exportChronologyFigure`); a
 // click's day and a step from it (`SeriesViewsModel`); the day's card (`SeriesDayCard`) and Chronology around its day
-// (`openChronology(around:)`); and every word the server writes and copy.ts holds, under the app's key, a server's where
-// the app's names a device or a build. That the counts, the rows and the cards are the kit's over the bundled files is
-// `SeriesMapsParityTests`'.
+// (`openChronology(around:)`); the Cross-References' links as the renderer draws them (`seriesLinkVertex`, L76, L97),
+// its key and labels (`SeriesGraphKey`, `SeriesGraphLabels`, `SeriesGraphLabelLayer`, L93, L100), a document's card
+// (`SeriesDocumentCard`), a set's frame and the exports (`exportGraphCSV`, `exportGraphFigure`); and every word the
+// server writes and copy.ts holds, under the app's key, a server's where the app's names a device or a build. That the
+// counts, the rows, the link states, the labels' places and the cards are the kit's over the bundled files is
+// `SeriesMapsParityTests`' and `SeriesMapsGraphParityTests`'.
 
 import FRUSLightCore
 import FRUSLightTestSupport
@@ -26,6 +29,14 @@ import Testing
     static let figure = "web:analytics/seriesTimelineFigure.ts"
     static let headerWeb = "web:analytics/SeriesMapsHeader.tsx"
     static let screen = "web:analytics/SemanticAnalyticsScreen.tsx"
+    static let renderer = "Semantic/Map/SemanticMapRenderer.swift"
+    static let kit = "kit:FRUSCoreKit/Semantic/SeriesGraph.swift"
+    static let graphRules = "web:analytics/seriesGraphRules.ts"
+    static let graphView = "web:analytics/SeriesGraph.tsx"
+    static let graphFigure = "web:analytics/seriesGraphFigure.ts"
+    static let graphApi = "web:api/seriesMaps.ts"
+    static let webRenderer = "web:analytics/semanticMapRenderer.ts"
+    static let styles = "web:styles/app.css"
 
     @Test func theTimelinesStripsAreTheApps() throws {
         try ArchivalAndSeriesMirrorParityTests.expect([
@@ -179,6 +190,372 @@ import Testing
         ])
     }
 
+    @Test func theGraphsLinksAreTheApps() throws {
+        try ArchivalAndSeriesMirrorParityTests.expect([
+            // Every link in one call under the points, two vertices a link, each end its document's place; a link's
+            // kind by its place, the footnotes first, in the website's two colours.
+            (Self.renderer, #"if let pointBuffer, pointCount > 0, let linkBuffer, let linkPipeline, linkCount > 0 {"#,
+             Self.webRenderer, #"this.drawLinks(scaleX, scaleY, camera, pixelsPerUnit(width, height, camera.halfExtent)); // Points are drawn once each has its slot: never with a lens of another count."#),
+            (Self.renderer, #"encoder.drawPrimitives(type: .line, vertexStart: 0, vertexCount: linkCount * 2)"#,
+             Self.webRenderer, #"gl.drawArrays(gl.LINES, 0, this.linkCount * 2);"#),
+            (Self.renderer, #"MapPoint citing = points[links[link * 2u]]; MapPoint cited = points[links[link * 2u + 1u]];"#,
+             Self.graphRules, #"const citing = ends[2 * link] ?? rows; const cited = ends[2 * link + 1] ?? rows;"#),
+            (Self.renderer, #"bool footnote = link < linkUniforms.footnoteCount;"#, Self.webRenderer, #"bool footnote = gl_VertexID / 2 < footnoteCount;"#),
+            (Self.renderer, #"float3 rgb = footnote ? float3(0.55, 0.62, 0.78) : float3(1.00, 0.74, 0.30);"#,
+             Self.webRenderer, #"vec3 rgb = footnote ? ${vec3(footnoteColour)} : ${vec3(textColour)};"#),
+            (Self.graph, #"static let footnoteColour = Color(red: 0.55, green: 0.62, blue: 0.78)"#,
+             Self.graphRules, #"export const footnoteColour: readonly [number, number, number] = [0.55, 0.62, 0.78];"#),
+            (Self.graph, #"static let textColour = Color(red: 1.00, green: 0.74, blue: 0.30)"#,
+             Self.graphRules, #"export const textColour: readonly [number, number, number] = [1.0, 0.74, 0.3];"#),
+            // Each line its kind's weight, a footnote's rising with the square root of the view's magnification, no
+            // brighter than the text's: on screen at the drawing buffer's density, and in a figure at its raster's, where
+            // the app's pass at twice the raster doubles the weights its halving dims (`linkScale`).
+            (Self.renderer, #"float weight = footnote ? linkUniforms.footnoteWeight : linkUniforms.textWeight;"#,
+             Self.webRenderer, #"float weight = footnote ? footnoteWeight : textWeight;"#),
+            (Self.renderer, #"static let footnoteLinkBaseWeight: Float = 0.35"#, Self.graphRules, #"export const footnoteLinkBaseWeight = 0.35;"#),
+            (Self.renderer, #"static let footnoteLinkReferenceDensity: Float = 1_000 / 60_000"#,
+             Self.graphRules, #"export const footnoteLinkReferenceDensity = 1_000 / 60_000;"#),
+            (Self.renderer, #"static let textLinkWeight: Float = 0.55"#, Self.graphRules, #"export const textLinkWeight = 0.55;"#),
+            (Self.renderer, #"guard pixelsPerUnit.isFinite, pixelsPerUnit > 0 else { return footnoteLinkBaseWeight }"#,
+             Self.graphRules, #"if (!Number.isFinite(pixelsPerUnit) || pixelsPerUnit <= 0) return footnoteLinkBaseWeight;"#),
+            (Self.renderer, #"let magnification = max(1, pixelsPerUnit / footnoteLinkReferenceDensity)"#,
+             Self.graphRules, #"const magnification = Math.max(1, pixelsPerUnit / footnoteLinkReferenceDensity);"#),
+            (Self.renderer, #"return min(textLinkWeight, footnoteLinkBaseWeight * magnification.squareRoot())"#,
+             Self.graphRules, #"return Math.min(textLinkWeight, footnoteLinkBaseWeight * Math.sqrt(magnification));"#),
+            (Self.renderer, #"Float(min(plate.width, plate.height)) / (2 * max(camera.halfExtent, .leastNormalMagnitude))"#,
+             Self.graphRules, #"return Math.min(width, height) / (2 * Math.max(halfExtent, leastNormalMagnitude));"#),
+            (Self.renderer, #"footnoteWeight: Self.footnoteLinkWeight(pixelsPerUnit: pixelsPerUnit) * linkScale"#,
+             Self.webRenderer, #"gl.uniform1f(layer.uniforms.footnoteWeight, footnoteLinkWeight(pixelsPerUnit));"#),
+            (Self.renderer, #"textWeight: Self.textLinkWeight * linkScale * uniforms.alpha)"#,
+             Self.webRenderer, #"gl.uniform1f(layer.uniforms.textWeight, textLinkWeight);"#),
+            // Under a scope, each link's state the kit's, which the server sends: leaving the scope or entering it,
+            // dimmer, never faded away; outside it, the grey of a point outside it.
+            (Self.renderer, #"if (linkUniforms.scopeActive > 0.5) {"#, Self.webRenderer, #"if (scopeActive > 0.5) {"#),
+            (Self.renderer, #"if (citingIn != citedIn) {"#, Self.webRenderer, #"if (state == 1u || state == 2u) {"#),
+            (Self.kit, #"case leaving = 1"#, Self.webRenderer, #"if (state == 1u || state == 2u) {"#),
+            (Self.kit, #"case entering = 2"#, Self.webRenderer, #"if (state == 1u || state == 2u) {"#),
+            (Self.renderer, #"weight *= 0.4;"#, Self.webRenderer, #"weight *= 0.4;"#),
+            (Self.renderer, #"} else if (!citingIn) {"#, Self.webRenderer, #"} else if (state == 3u) {"#),
+            (Self.kit, #"case outOfScope = 3"#, Self.webRenderer, #"} else if (state == 3u) {"#),
+            (Self.renderer, #"float grey = dot(rgb, float3(0.2126, 0.7152, 0.0722)) * 0.55; rgb = float3(grey); weight *= 0.3;"#,
+             Self.webRenderer, #"float grey = dot(rgb, vec3(0.2126, 0.7152, 0.0722)) * 0.55; rgb = vec3(grey); weight *= 0.3;"#),
+            (Self.model, #"linkMask = SeriesGraph.linkMask(links: maps.links, scope: scopeFlags)"#,
+             Self.server, #"let linkMask = SeriesGraph.linkMask(links: links, scope: flags)"#),
+            // Each line its colour times its weight, screened over the ground (L97).
+            (Self.renderer, #"out.colour = half4(half3(rgb * weight), 1.0h);"#, Self.webRenderer, #"colour = rgb * weight;"#),
+            (Self.renderer, #"""
+             descriptor.colorAttachments[0].sourceRGBBlendFactor = .oneMinusDestinationColor
+             descriptor.colorAttachments[0].destinationRGBBlendFactor = .one
+             descriptor.colorAttachments[0].sourceAlphaBlendFactor = .zero
+             descriptor.colorAttachments[0].destinationAlphaBlendFactor = .one
+             """#,
+             Self.webRenderer, #"gl.blendFuncSeparate(gl.ONE_MINUS_DST_COLOR, gl.ONE, gl.ZERO, gl.ONE);"#),
+            // A small scope's markers over the graph's own flags, as the map's; none for flags of another length.
+            (Self.model, #"let flags = scopeFlags?.count == graphPositions.count ? scopeFlags ?? [] : []"#,
+             Self.server, #"let drawn = flags?.count == graph.positions.count ? flags ?? [] : []"#),
+            (Self.model, #"graphRenderer.setMarkers(rows: SemanticMapMarkers.rows(scopeFlags: flags))"#,
+             Self.server, #"markers: SemanticMapMarkers.rows(scopeFlags: drawn).map(Int.init), scope: scope)"#),
+        ])
+    }
+
+    @Test func theGraphsKeyAndLabelsAreTheApps() throws {
+        try ArchivalAndSeriesMirrorParityTests.expect([
+            // The key in the top leading corner: its measures, drawn and boxed alike, its box the labels keep clear of.
+            (Self.graph, #"static let margin: CGFloat = 12"#, Self.graphRules, #"export const keyMargin = 12;"#),
+            (Self.graph, #"static let margin: CGFloat = 12"#, Self.server, #"static let margin: CGFloat = 12"#),
+            (Self.graph, #"private static let inset: CGFloat = 8"#, Self.graphRules, #"export const keyInset = 8;"#),
+            (Self.graph, #"private static let inset: CGFloat = 8"#, Self.server, #"static let inset: CGFloat = 8"#),
+            (Self.graph, #"private static let lineSpacing: CGFloat = 4"#, Self.graphRules, #"export const keyLineSpacing = 4;"#),
+            (Self.graph, #"private static let lineSpacing: CGFloat = 4"#, Self.server, #"static let lineSpacing: CGFloat = 4"#),
+            (Self.graph, #"private static let swatchWidth: CGFloat = 18"#, Self.graphRules, #"export const swatchWidth = 18;"#),
+            (Self.graph, #"private static let swatchWidth: CGFloat = 18"#, Self.server, #"static let swatchWidth: CGFloat = 18"#),
+            (Self.graph, #"private static let swatchSpacing: CGFloat = 6"#, Self.graphRules, #"export const swatchSpacing = 6;"#),
+            (Self.graph, #"private static let swatchSpacing: CGFloat = 6"#, Self.server, #"static let swatchSpacing: CGFloat = 6"#),
+            (Self.graph, #"let lines = [footnoteText, textText].map { SeriesGraphLabels.textSize($0, weight: .regular) }"#,
+             Self.server, #"let keyLines = [SeriesGraphLabels.textSize(width: measured.key[0], height: measured.key[1]),"#),
+            (Self.graph, #"let words = (lines.map(\.width).max() ?? 0) + SeriesGraphLabels.widthSlack"#,
+             Self.server, #"let words = (lines.map(\.width).max() ?? 0) + SeriesGraphLabels.widthSlack"#),
+            (Self.graph, #"""
+             return CGRect(x: margin, y: margin, width: inset + swatchWidth + swatchSpacing + words + inset,
+                           height: inset + lines.map(\.height).reduce(0, +) + lineSpacing + inset)
+             """#,
+             Self.server, #"""
+             return CGRect(x: margin, y: margin, width: inset + swatchWidth + swatchSpacing + words + inset,
+                           height: inset + lines.map(\.height).reduce(0, +) + lineSpacing + inset)
+             """#),
+            (Self.graph, #"""
+             VStack(alignment: .leading, spacing: Self.lineSpacing) {
+                 entry(colour: Self.footnoteColour, text: Self.footnoteText)
+                 entry(colour: Self.textColour, text: Self.textText)
+             }
+             .padding(Self.inset)
+             .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
+             """#,
+             Self.styles, #"""
+             .series-graph-key {
+               position: absolute;
+               top: 12px;
+               left: 12px;
+               display: flex;
+               flex-direction: column;
+               gap: 4px;
+               padding: 8px;
+               border-radius: 8px;
+               background: rgba(0, 0, 0, 0.45);
+               color: rgb(217, 217, 217);
+             """#),
+            (Self.graph, #".background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))"#,
+             Self.graphFigure, #"context.fillStyle = 'rgba(0, 0, 0, 0.45)';"#),
+            (Self.graph, #"HStack(spacing: Self.swatchSpacing) { Rectangle().fill(colour).frame(width: Self.swatchWidth, height: 2)"#,
+             Self.styles, #".series-graph-key-entry { display: flex; align-items: center; gap: 6px; }"#),
+            (Self.graph, #"Rectangle().fill(colour).frame(width: Self.swatchWidth, height: 2)"#,
+             Self.styles, #".series-graph-swatch { flex: none; display: inline-block; width: 18px; height: 2px; }"#),
+            (Self.graph, #".foregroundStyle(Color(white: 0.85))"#, Self.graphFigure, #"context.fillStyle = 'rgb(217, 217, 217)';"#),
+            // A label's widest: 260 points, or two fifths of a narrow frame (L100); its lines as the browser measured them,
+            // the name whole in the caption's medium weight and the detail in its regular, rounded up as the platform's
+            // measure is, with the slack beside, the detail never cut.
+            (Self.graph, #"nonisolated static let maximumWidth: CGFloat = 260"#, Self.server, #"static let maximumWidth: CGFloat = 260"#),
+            (Self.graph, #"nonisolated static let maximumShareOfWidth: CGFloat = 0.4"#, Self.server, #"static let maximumShareOfWidth: CGFloat = 0.4"#),
+            (Self.graph, #"min(maximumWidth, (size.width * maximumShareOfWidth).rounded(.down))"#,
+             Self.server, #"min(maximumWidth, (size.width * maximumShareOfWidth).rounded(.down))"#),
+            (Self.graph, #"nonisolated static let widthSlack: CGFloat = 8"#, Self.server, #"static let widthSlack: CGFloat = 8"#),
+            (Self.graph, #"let name = entry.topic.isEmpty ? entry.tag : entry.topic + " · " + entry.tag"#,
+             Self.graphView, #"<span data-line="name" className="series-graph-name-measure"> {nameLabel(each.topic, each.tag)}"#),
+            (Self.graph, #"let nameLine = textSize(name, weight: .medium)"#, Self.styles, #".series-graph-name-measure { font-weight: 500; }"#),
+            (Self.graph, #"return CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up))"#,
+             Self.server, #"return CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up))"#),
+            (Self.graph, #"let widest = max(widest, detailLine.width + widthSlack)"#, Self.server, #"let widest = max(widest, detailLine.width + widthSlack)"#),
+            (Self.graph, #"""
+             return CGSize(width: min(widest, max(nameLine.width, detailLine.width) + widthSlack),
+                           height: nameLine.height + detailLine.height)
+             """#,
+             Self.server, #"""
+             return CGSize(width: min(widest, max(nameLine.width, detailLine.width) + widthSlack),
+                           height: nameLine.height + detailLine.height)
+             """#),
+            // The ten most cited, each projected through the camera and placed by the kit, none on the key; a figure
+            // names the ranks its labels name.
+            (Self.model, #"static let labelledDocumentLimit = 10"#, Self.server, #"static let labelledDocumentLimit = 10"#),
+            (Self.model, #"mostCited = SeriesGraph.mostCited(citedBy: citedBy, scope: scopeFlags, limit: Self.labelledDocumentLimit)"#,
+             Self.server, #"let mostCited = SeriesGraph.mostCited(citedBy: graph.citedBy, scope: flags, limit: Self.labelledDocumentLimit)"#),
+            (Self.model, #"citedBy = SeriesGraph.citedBy(links: maps.links)"#, Self.server, #"citedBy: SeriesGraph.citedBy(links: links),"#),
+            (Self.model, #"groups = SeriesGraph.groups(links: maps.links)"#, Self.server, #"groups: SeriesGraph.groups(links: links),"#),
+            (Self.graph, #"guard let document = index.document(at: row), row < model.citedBy.count else { return nil }"#,
+             Self.server, #"guard let document = plane.index.document(at: row), row < graph.citedBy.count else { return nil }"#),
+            (Self.graph, #"row: row, rank: offset + 1,"#, Self.server, #"row: row, rank: offset + 1, volumeId: document.volumeID, documentId: document.documentID,"#),
+            (Self.graph, #"name: SeriesMapsExport.documentName(volumeTitle: topic.isEmpty ? tag : topic + " · " + tag,"#,
+             Self.server, #"name: SeriesMapsExport.documentName(volumeTitle: topic.isEmpty ? tag : topic + " · " + tag,"#),
+            (Self.graph, #"CountCopy.documents(Int(model.citedBy[row]))))"#,
+             Self.server, #"CountCopy.documents(Int(graph.citedBy[row]), locale: SearchItem.locale)"#),
+            (Self.graph, #"tag: document.tag, detail: document.documentID + " · " + document.citedBy)"#,
+             Self.server, #"citedBy: citedBy, detail: document.documentID + " · " + citedBy,"#),
+            (Self.graph, #"guard size.width > 0, size.height > 0 else { return [] }"#,
+             Self.server, #"guard size.width > 0, size.height > 0, measured.rows == named.map(\.row) else {"#),
+            (Self.graph, #"let named = named(model: model, volumeLabel: volumeLabel).filter { $0.row < model.graphPositions.count }"#,
+             Self.server, #"let shown = named.filter { $0.row < graph.positions.count }"#),
+            (Self.graph, #"let widest = maximumLabelWidth ?? maximumWidth(for: size)"#, Self.server, #"let widest = SeriesGraphLabels.maximumWidth(for: size)"#),
+            (Self.graph, #"let anchor = SemanticMapLabelLayout.project(SIMD2<Float>(Float(grid.x), Float(grid.y)),"#,
+             Self.server, #"let anchor = SemanticMapLabelLayout.project(SIMD2<Float>(Float(grid.x), Float(grid.y)),"#),
+            (Self.graph, #"return SeriesGraph.LabelLayout.place(candidates, in: size, avoiding: [SeriesGraphKey.box]).map { placement in"#,
+             Self.server, #"let placements = SeriesGraph.LabelLayout.place(candidates, in: size, avoiding: [key])"#),
+            (Self.graph, #"labels.flatMap { $0.entries.map(\.rank) }.sorted()"#, Self.kit, #"placements.flatMap(\.ranks).sorted()"#),
+            (Self.window, #"labelledRanks: SeriesGraphLabels.ranks(labels))"#,
+             Self.server, #"labelledRanks: SeriesGraph.LabelLayout.ranks(placed.placements))"#),
+            // A label drawn: against the side its lines meet, or centred above its document; each document's name, its
+            // topic cut at its end and its tag never, over its id and count, in white over two shadows.
+            (Self.graph, #"guard let leaderEnd else { return .center }"#, Self.graphRules, #"if (!label.leaderEnd) return 'center';"#),
+            (Self.graph, #"return leaderEnd.x <= frame.minX + 0.5 ? .leading : .trailing"#,
+             Self.graphRules, #"return label.leaderEnd[0] <= label.frame.x + 0.5 ? 'leading' : 'trailing';"#),
+            (Self.graph, #"VStack(alignment: label.alignment, spacing: SeriesGraph.LabelLayout.entrySpacing) {"#,
+             Self.graphRules, #"export const entrySpacing = 2;"#),
+            (Self.kit, #"public static let entrySpacing: CGFloat = 2"#, Self.graphRules, #"export const entrySpacing = 2;"#),
+            (Self.kit, #"public static let entrySpacing: CGFloat = 2"#,
+             Self.styles, #".series-graph-label { position: absolute; display: flex; flex-direction: column; gap: 2px; color: #fff;"#),
+            (Self.graph, #".shadow(color: .black.opacity(0.9), radius: 2) .shadow(color: .black.opacity(0.6), radius: 5)"#,
+             Self.styles, #"text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 0 5px rgba(0, 0, 0, 0.6);"#),
+            (Self.graph, #".shadow(color: .black.opacity(0.9), radius: 2) .shadow(color: .black.opacity(0.6), radius: 5)"#,
+             Self.graphFigure, #"[5, 'rgba(0, 0, 0, 0.6)'], [2, 'rgba(0, 0, 0, 0.9)'],"#),
+            (Self.graph, #"SeriesDocumentNameLine(topic: entry.topic, tail: entry.tag) .font(.caption2.weight(.medium))"#,
+             Self.graphView, #"<span className="series-graph-tail">{nameTail(document.topic, document.tag)}</span>"#),
+            (Self.graph, #".font(.caption2.weight(.medium))"#,
+             Self.styles, #".series-graph-name { display: flex; max-width: 100%; min-width: 0; font-weight: 500; white-space: nowrap; }"#),
+            (Self.graph, #"Text(verbatim: topic) .lineLimit(1) .truncationMode(.tail)"#,
+             Self.styles, #".series-graph-topic { min-width: 0; overflow: hidden; text-overflow: ellipsis; }"#),
+            (Self.graph, #"Text(verbatim: topic.isEmpty ? tail : " · " + tail) .lineLimit(1) .fixedSize() .layoutPriority(1)"#,
+             Self.styles, #".series-graph-tail { flex: none; }"#),
+            (Self.graph, #"Text(verbatim: topic.isEmpty ? tail : " · " + tail)"#, Self.graphRules, #"return topic === '' ? tail : ' · ' + tail;"#),
+            (Self.graph, #".accessibilityLabel(topic.isEmpty ? tail : topic + " · " + tail)"#,
+             Self.graphRules, #"return topic === '' ? tail : topic + ' · ' + tail;"#),
+            // The lines from a label's documents to it where it is set beside them, and a ring on each.
+            (Self.graph, #"guard let end = label.leaderEnd else { continue }"#, Self.graphView, #"label.leaderEnd ? label.anchors.map((anchor, at) => ("#),
+            (Self.graph, #".stroke(Color.white.opacity(0.8), lineWidth: 1) .shadow(color: .black.opacity(0.9), radius: 1.5)"#,
+             Self.styles, #".series-graph-leaders line { stroke: rgba(255, 255, 255, 0.8); stroke-width: 1; }"#),
+            (Self.graph, #".stroke(Color.white.opacity(0.8), lineWidth: 1) .shadow(color: .black.opacity(0.9), radius: 1.5)"#,
+             Self.graphFigure, #"context.lineWidth = 1; context.strokeStyle = 'rgba(255, 255, 255, 0.8)'; context.shadowColor = 'rgba(0, 0, 0, 0.9)';"#),
+            (Self.graph, #".strokeBorder(Color.white.opacity(0.9), lineWidth: 1.2)"#,
+             Self.styles, #".series-graph-leaders circle { fill: none; stroke: rgba(255, 255, 255, 0.9); stroke-width: 1.2; }"#),
+            (Self.graph, #".strokeBorder(Color.white.opacity(0.9), lineWidth: 1.2)"#,
+             Self.graphFigure, #"context.lineWidth = 1.2; context.strokeStyle = 'rgba(255, 255, 255, 0.9)'; context.shadowColor = 'rgba(0, 0, 0, 0.8)';"#),
+            (Self.graph, #"static let ringDiameter: CGFloat = 7"#, Self.graphRules, #"export const ringDiameter = 7;"#),
+            (Self.graph, #".frame(width: Self.ringDiameter, height: Self.ringDiameter)"#, Self.graphView, #"r={ringDiameter / 2 - 0.6}"#),
+            // The selected document's ring, the map's.
+            (Self.graph, #"Circle() .strokeBorder(.white, lineWidth: 2) .frame(width: 18, height: 18) .shadow(color: .black.opacity(0.8), radius: 3)"#,
+             Self.styles, #".semantic-map-marker, .semantic-map-ring { position: absolute; width: 18px; height: 18px; transform: translate(-50%, -50%); border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 3px rgba(0, 0, 0, 0.8);"#),
+            // The figure: the plate, the labels over it at its geometry, and the key in its corner.
+            (Self.graph, #"SeriesGraphLabelLayer(labels: labels) .frame(width: size.width, height: size.height) SeriesGraphKey() .padding(SeriesGraphKey.margin)"#,
+             Self.graphFigure, #"context.roundRect(keyMargin, keyMargin, boxWidth, boxHeight, 8);"#),
+            // To a screen reader: the line under the graph, and each document it names with its count.
+            (Self.graph, #"Text(verbatim: named.name + ". " + named.citedBy)"#, Self.graphView, #"{each.name}. {each.citedBy}"#),
+            (Self.graph, #"""
+             Text(verbatim: SeriesMapsExport.graphSummary(
+                 links: maps.links, linkedDocuments: model.groups?.linkedDocuments ?? 0, mask: model.linkMask))
+             """#,
+             Self.server, #"""
+             summary: SeriesMapsExport.graphSummary(links: links, linkedDocuments: graph.groups.linkedDocuments,
+                                                    mask: scoped.mask, locale: SearchItem.locale),
+             """#),
+        ])
+    }
+
+    @Test func aDocumentsCardAndTheGraphsExportsAreTheApps() throws {
+        try ArchivalAndSeriesMirrorParityTests.expect([
+            // A click: the nearest document within the map's reach, among the scope's under a scope; none clears the
+            // card. A row of a card's lists, in or out of the scope, and its first hop.
+            (Self.model, #"""
+             guard let hit = SemanticMapPicking.hit(at: point, positions: graphPositions, camera: graphCamera,
+                                                    size: size, scopeMask: scopeFlags) else {
+                 clearGraphSelection()
+                 return
+             }
+             """#,
+             Self.server, #"SemanticMapPicking.hit(nearGrid: target, tolerance: tolerance, positions: graph.positions, scopeMask: flags)"#),
+            // No document within reach clears the card: the server answers none, and the page draws none.
+            (Self.model, #"clearGraphSelection() return"#, Self.server, #"guard let hit else { return SeriesGraphPickAnswer(card: nil) }"#),
+            (Self.model, #"clearGraphSelection() return"#,
+             Self.graphApi, #"return (await getJSON<{ card?: SeriesGraphCard | null }>('/api/v1/semantic/series/graph/pick', params, signal)).card ?? undefined;"#),
+            (Self.model, #"clearGraphSelection() return"#, Self.graphView, #"setFailure(undefined); setCard(found); } catch (error) {"#),
+            (Self.model, #"guard let maps, row >= 0, row < graphPositions.count else { return }"#,
+             Self.server, #"guard row < graph.positions.count, let key = plane.index.document(at: row) else {"#),
+            (Self.model, #"firstHop = SeriesSelection.firstHop(of: row, links: maps.links)"#,
+             Self.server, #"let hop = SeriesSelection.firstHop(of: row, links: graph.loaded.maps.links)"#),
+            // The card: its headline, Dismiss, its volume and id, Open Document where its volume is served, its own
+            // graph, the note where it is not, and the two directions of its first hop.
+            (Self.cards, #"Button { model.clearGraphSelection() } label: {"#, Self.graphView, #"aria-label={cardWords.dismiss} onClick={onDismiss}>"#),
+            (Self.cards, #"Text(verbatim: "\(document.volumeID) · \(document.documentID)")"#, Self.graphView, #"{card.volumeId} · {card.documentId}"#),
+            (Self.cards, #"if document.isOnDevice { Button(String(localized: "semanticMap.selection.open", defaultValue: "Open Document")) {"#,
+             Self.graphView, #"{card.served && ( <Link to="/doc/$volumeId/$documentId""#),
+            (Self.cards, #"Button(String(localized: "seriesMaps.card.graph.open", defaultValue: "Cross-Reference Graph")) { actions.openGraph(document) }"#,
+             Self.graphView, #"<Link to="/graph/$volumeId/$documentId" params={{ volumeId: card.volumeId, documentId: card.documentId }} className="button"> {cardWords.graph}"#),
+            (Self.cards, #"if !document.isOnDevice {"#, Self.graphView, #"{!card.served && <p className="semantic-card-absent">{cardWords.notServed}</p>}"#),
+            (Self.cards, #"""
+             hopSection(title: String(format: String(localized: "seriesMaps.card.graph.cites %@",
+                                                     defaultValue: "Cites %@"),
+                                      CountCopy.documents(hop.cites.count)),
+                        neighbours: hop.cites)
+             """#,
+             Self.server, #"""
+             citesLine: String(format: appWords("seriesMaps.card.graph.cites %@", "Cites %@"),
+                               CountCopy.documents(hop.cites.count, locale: SearchItem.locale)),
+             cites: hop.cites.compactMap(neighbour),
+             """#),
+            (Self.cards, #"""
+             hopSection(title: String(format: String(localized: "seriesMaps.card.graph.citedBy %@",
+                                                     defaultValue: "Cited by %@"),
+                                      CountCopy.documents(hop.citedBy.count)),
+                        neighbours: hop.citedBy)
+             """#,
+             Self.server, #"""
+             citedByLine: String(format: appWords("seriesMaps.card.graph.citedBy %@", "Cited by %@"),
+                                 CountCopy.documents(hop.citedBy.count, locale: SearchItem.locale)),
+             citedBy: hop.citedBy.compactMap(neighbour))
+             """#),
+            (Self.cards, #"neighbours: hop.cites)"#,
+             Self.graphView, #"<Hop title={card.citesLine} neighbours={card.cites} onSelect={onSelect} /> <Hop title={card.citedByLine} neighbours={card.citedBy} onSelect={onSelect} />"#),
+            // Each of its documents a click away from its own card, marked with its link's colour, named by its
+            // volume's topic, cut, and its tag and id, never, and told to a screen reader with its link's kind.
+            (Self.cards, #"model.selectGraphRow(neighbour.row)"#, Self.graphView, #"onClick={() => onSelect(neighbour.row)}"#),
+            (Self.cards, #".fill(neighbour.kind == .footnote ? SeriesGraphKey.footnoteColour : SeriesGraphKey.textColour) .frame(width: 10, height: 2)"#,
+             Self.graphView, #"style={{ background: cssColour(neighbour.kind === 'footnote' ? footnoteColour : textColour) }}"#),
+            (Self.cards, #".frame(width: 10, height: 2)"#, Self.styles, #".series-graph-neighbour .series-graph-swatch { width: 10px; }"#),
+            (Self.cards, #"SeriesDocumentNameLine(topic: document.topic, tail: document.labelTail)"#,
+             Self.graphView, #"const tail = labelTail(neighbour.tag, neighbour.documentId);"#),
+            (Self.cards, #"var labelTail: String { tag + " · " + documentID }"#, Self.graphRules, #"return tag + ' · ' + documentId;"#),
+            (Self.cards, #".accessibilityValue(neighbour.kind == .footnote ? SeriesGraphKey.footnoteText : SeriesGraphKey.textText)"#,
+             Self.graphView, #"const kind = neighbour.kind === 'footnote' ? series.graph.key.footnote : series.graph.key.text;"#),
+            (Self.cards, #".fill(neighbour.kind == .footnote ? SeriesGraphKey.footnoteColour : SeriesGraphKey.textColour)"#,
+             Self.server, #"return SeriesGraphCard.Neighbour(row: found.row, kind: found.kind == .footnote ? "footnote" : "text","#),
+            // No wider than 340 points, its lists no taller than 240.
+            (Self.cards, #".frame(maxWidth: 340)"#, Self.styles, #".series-graph-card { max-width: 340px; }"#),
+            (Self.cards, #"static let firstHop: CGFloat = 240"#, Self.styles, #".series-graph-hops { max-height: 240px; overflow-y: auto; }"#),
+            // A set's frame on the graph, in its own layout, owed until the graph is given the set's scope, and let go
+            // by a move of the graph or another scope; a set the graph places none of leaves the frame owed.
+            (Self.window, #"model.requestScopeFrame() seriesModel.requestScopeFrame()"#,
+             Self.screen, #"setGraphOwed(chosen.startsWith(setValue) ? chosen : undefined);"#),
+            (Self.model, #"""
+             let framed = SemanticMapFraming.camera(positions: graphPositions, scopeFlags: scopeFlags,
+                                                    wholeExtent: Float(maps.layout.gridExtent)) else { return }
+             owesScopeFrame = false
+             """#,
+             Self.screen, #"if (graphOwed !== key || !answer.camera) return; setGraphOwed(undefined);"#),
+            (Self.model, #"let framed = SemanticMapFraming.camera(positions: graphPositions, scopeFlags: scopeFlags,"#,
+             Self.server, #"SemanticMapFraming.camera(positions: graph.positions, scopeFlags: flags, wholeExtent: whole)"#),
+            (Self.model, #"wholeExtent: Float(maps.layout.gridExtent)) else { return }"#,
+             Self.server, #"let whole = Float(graph.loaded.maps.layout.gridExtent)"#),
+            (Self.model, #"transitTask = nil owesScopeFrame = false"#,
+             Self.screen, #"function dropGraphFrame() { setGraphOwed(undefined); setGraphFocus(undefined); }"#),
+            (Self.model, #"transitTask = nil owesScopeFrame = false"#, Self.screen, #"onMove={dropGraphFrame}"#),
+            // The CSV: the scope's hundred most cited, named by their volumes' titles, under the graph's statement.
+            (Self.window, #"let rows = SeriesGraph.mostCited(citedBy: seriesModel.citedBy, scope: seriesModel.scopeFlags, limit: 100)"#,
+             Self.server, #"static let exportedDocumentLimit = 100"#),
+            (Self.window, #"let rows = SeriesGraph.mostCited(citedBy: seriesModel.citedBy, scope: seriesModel.scopeFlags, limit: 100)"#,
+             Self.server, #"SeriesGraph.mostCited(citedBy: graph.citedBy, scope: flags, limit: Self.exportedDocumentLimit)"#),
+            (Self.window, #"""
+             let table = SeriesMapsExport.mostCitedTable(
+                 rows: rows, citedBy: seriesModel.citedBy,
+                 document: { row in index.document(at: row).map { (volumeID: $0.volumeID, documentID: $0.documentID) } },
+                 volumeTitle: { appState.manifestStore.entry(forVolumeId: $0)?.displayTitle })
+             """#,
+             Self.server, #"""
+             return SeriesMapsExport.mostCitedTable(
+                 rows: rows, citedBy: graph.citedBy,
+                 document: { row in plane.index.document(at: row).map { (volumeID: $0.volumeID, documentID: $0.documentID) } },
+                 volumeTitle: { resources.volume($0)?.displayTitle })
+             """#),
+            (Self.window, #"""
+             SeriesMapsExport.graphProvenance(
+                 index: maps.index, mask: seriesModel.linkMask,
+                 linkedDocuments: seriesModel.groups?.linkedDocuments ?? 0, links: maps.links,
+             """#,
+             Self.server, #"""
+             return SeriesMapsExport.graphProvenance(
+                 index: graph.loaded.maps.index, mask: scoped.mask, linkedDocuments: graph.groups.linkedDocuments,
+                 links: graph.loaded.maps.links,
+             """#),
+            (Self.window, #"figureTitle: figureTitle, labelledRanks: labelledRanks, coloringLens: lens, plateScope: plateScope)"#,
+             Self.server, #"figureTitle: figureTitle, labelledRanks: labelledRanks, coloringLens: lens, plateScope: mask.plateScope, locale: SearchItem.locale)"#),
+            // The figure: a plate of the exporter's width less its margins by 900, its markers said as the map's are.
+            (Self.window, #"let plateSize = CGSize(width: AnalyticsFigureExporter.defaultWidth - 56, height: 900)"#,
+             Self.server, #"static let plateWidth: Double = 1_200 - 56 static let plateHeight: Double = 900"#),
+            (Self.exporter, #"static let defaultWidth: CGFloat = 1200"#, Self.server, #"static let plateWidth: Double = 1_200 - 56"#),
+            (Self.window, #"""
+             if let markers = SemanticMapMarkers.figureCaveat(markedDocumentCount: seriesModel.markedDocumentCount) {
+                 provenance.extraCaveats.append(markers)
+             }
+             if let markers = SemanticMapMarkers.plateSentence(markedDocumentCount: seriesModel.markedDocumentCount) {
+                 provenance.plate?.scope.append(markers)
+             }
+             """#,
+             Self.server, #"""
+             if let markers = SemanticMapMarkers.figureCaveat(markedDocumentCount: marked, locale: SearchItem.locale) {
+                 provenance.extraCaveats.append(markers)
+             }
+             if let markers = SemanticMapMarkers.plateSentence(markedDocumentCount: marked) {
+                 provenance.plate?.scope.append(markers)
+             }
+             """#),
+        ])
+    }
+
     @Test func thePickerAndHeaderAreTheApps() throws {
         try ArchivalAndSeriesMirrorParityTests.expect([
             (Self.window, #"Picker(String(localized: "seriesMaps.kind.picker", defaultValue: "Show"), selection: $shownView) {"#,
@@ -215,6 +592,7 @@ import Testing
         let model = try sources.app(Self.model)
         let cards = try sources.app(Self.cards)
         let rows = try sources.app(Self.rows)
+        let graph = try sources.app(Self.graph)
         let copy = try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts")
         let block = try NoteViewParityTests.block("seriesMaps", of: copy)
         let server = try SearchSetParityTests.server(Self.server)
@@ -244,6 +622,14 @@ import Testing
             (cards, "seriesMaps.card.day.outside", "Outside the scope", "outside: 'Outside the scope',"),
             (cards, "seriesMaps.card.row.open", "Open", "open: 'Open',"),
             (cards, "seriesMaps.card.day.openChronology", "Open in Chronology", "openChronology: 'Open in Chronology',"),
+            // The Cross-References' key and a document's card (S34e).
+            (graph, "seriesMaps.graph.key.footnote", "In a footnote",
+             "key: { footnote: 'In a footnote', text: 'In an editorial note or other text' },"),
+            (graph, "seriesMaps.graph.key.text", "In an editorial note or other text",
+             "key: { footnote: 'In a footnote', text: 'In an editorial note or other text' },"),
+            (cards, "semanticMap.selection.dismiss", "Dismiss", "card: { dismiss: 'Dismiss', open: 'Open Document', graph: 'Cross-Reference Graph',"),
+            (cards, "semanticMap.selection.open", "Open Document", "card: { dismiss: 'Dismiss', open: 'Open Document', graph: 'Cross-Reference Graph',"),
+            (cards, "seriesMaps.card.graph.open", "Cross-Reference Graph", "card: { dismiss: 'Dismiss', open: 'Open Document', graph: 'Cross-Reference Graph',"),
         ] {
             #expect(NoteViewParityTests.writes(source, key, words), "the app writes \(key)")
             #expect(block.contains(line), "copy.ts holds \(line)")
@@ -258,6 +644,9 @@ import Testing
             ("seriesMaps.card.row.notOnDevice", "Not on this device", "notServed: 'Not on this server',"),
             ("seriesMaps.card.day.chronologyNote", "Chronology lists the documents in the volumes on this device, by day, around this one.",
              "chronologyNote: 'Chronology lists the documents in the volumes on this server, by day, around this one.',"),
+            ("seriesMaps.card.graph.notOnDevice",
+             "This volume is not on this device, so its cross-reference graph shows only the documents in other volumes that cite it.",
+             "notServed: 'This volume is not on this server, so its cross-reference graph shows only the documents in other volumes that cite it.',"),
         ] {
             #expect(NoteViewParityTests.writes(cards, key, app), "the app writes \(key)")
             #expect(block.contains(web), "copy.ts holds \(web)")
@@ -272,6 +661,11 @@ import Testing
             (model, "seriesMaps.malformed", "The series maps could not be read."),
             (rows, "seriesMaps.chronology.emptyDecade", "No document placed in this decade"),
             (window, "seriesMaps.chronology.export.title", "The series’ chronology"),
+            // The Cross-References' counts, a card's two lists' titles and the figure's title (S34e).
+            (graph, "seriesMaps.graph.citedBy %@", "Cited by %@"),
+            (cards, "seriesMaps.card.graph.cites %@", "Cites %@"),
+            (cards, "seriesMaps.card.graph.citedBy %@", "Cited by %@"),
+            (window, "seriesMaps.graph.export.title", "The series’ cross-references"),
         ] {
             #expect(NoteViewParityTests.writes(source, key, words), "the app writes \(key)")
             #expect(server.contains("appWords(\"\(key)\", \"\(words)\")"), "the server writes \(key) as the app does")

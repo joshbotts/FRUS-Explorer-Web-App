@@ -6,7 +6,17 @@
 // the Right arrow moves to the next day with documents, and Escape closes the card, the focus back on the strip; a click
 // on a strip opens the card of the nearest day with documents, with Open in Chronology around it. Kennedy's term as the
 // scope holds the documents dated in it, 10,374 in 31 volumes, and the Timeline is drawn again under it.
-import type { Page } from '@playwright/test';
+//
+// S34e's done-when: Playwright reads the Cross-References, their most cited and a document's card on Chromium, by pointer
+// and by keyboard, with no axe violations, and a frame keeps S28b's budget, measured as S28b measured the map's. Show, by
+// keyboard, turns to the Cross-References under their header: the graph drawn whole, its links and points under the
+// kit's labels, none of them on the key; the ten most cited in the list box, as the app names them to VoiceOver, and in
+// the table; + zooms by the Mac's step and the labels are laid out again for the view; Enter opens a most-cited
+// document's card, a row of its lists opens its own, and Escape closes it; a click on a document opens its card, and one
+// on the frame's empty corner clears it. What a frame costs here is printed. Kennedy's term ghosts the rest of the series and names
+// its own most cited; and in a narrow window the header sits under Show with no band between, the labels no wider than
+// two fifths of the frame but for a count's line, which is never cut, and the card under the graph, over none of it.
+import type { Locator, Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { expect, test } from './fixtures';
 import { tabTo } from './keyboard';
@@ -123,5 +133,210 @@ test('opens the nearest day a click finds, and draws the Timeline under a presid
   await expect(page.locator('.series-timeline-caption')).toHaveText(/^In scope: [\d,]+ documents placed on the day each is dated\./);
   await expect(rows.getByRole('button', { name: /^1960s: / })).toHaveAccessibleName(/^1960s: [\d,]+ documents\. Densest month: [A-Z][a-z]+ 196[1-3], /);
   await expect(rows.getByRole('button', { name: /^1950s: / })).toHaveAccessibleName('1950s: 0 documents. No document placed in this decade');
+  await axeCheck(page);
+});
+
+/** The Cross-References' frame, once it has drawn the whole graph with the labels laid out for it. */
+async function graphDrawn(page: Page): Promise<Locator> {
+  const frame = page.locator('.series-graph-frame');
+  await expect(frame).toHaveAttribute('data-view', '1.000 0 0', { timeout: 60_000 });
+  await expect(frame).toHaveAttribute('data-names', 'laid-out', { timeout: 30_000 });
+  return frame;
+}
+
+/** Each of `keys` dispatched on the graph, and the time from the key to the frame it brings being done on the GPU, which a
+ *  pixel read back waits for: S28b's measure of the map's frame (`semantic-map.spec.ts`), on the graph's. */
+async function graphFrameTimes(page: Page, keys: string[]): Promise<number[]> {
+  return page.evaluate(async (pressed) => {
+    const frame = document.querySelector<HTMLElement>('.series-graph-frame');
+    const keys = frame?.querySelector<HTMLElement>('.semantic-map-keys');
+    const gl = frame?.querySelector('canvas')?.getContext('webgl2');
+    if (!frame || !keys || !gl) return [];
+    const pixel = new Uint8Array(4);
+    const times: number[] = [];
+    for (const key of pressed) {
+      const before = frame.dataset.view;
+      const start = performance.now();
+      keys.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey: key.startsWith('Arrow'), bubbles: true, cancelable: true }));
+      for (let waited = 0; frame.dataset.view === before && waited < 300; waited++) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      times.push(performance.now() - start);
+    }
+    return times;
+  }, keys);
+}
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? NaN;
+}
+
+/** The labels' boxes and the key's, in the frame's own pixels, as the page lays them out. */
+async function labelBoxes(frame: Locator) {
+  return frame.evaluate((element) => {
+    const origin = element.getBoundingClientRect();
+    const box = (node: Element) => {
+      const rect = node.getBoundingClientRect();
+      return { x: rect.left - origin.left, y: rect.top - origin.top, width: rect.width, height: rect.height };
+    };
+    const key = element.querySelector('.series-graph-key');
+    return {
+      frame: { width: origin.width, height: origin.height },
+      key: key ? box(key) : undefined,
+      labels: [...element.querySelectorAll('.series-graph-label')].map((label) => ({
+        ...box(label),
+        // Each count line's own text, which a label is never narrower than (the span itself is as wide as its label).
+        details: [...label.querySelectorAll('.series-graph-detail')].map((detail) => {
+          const text = document.createRange();
+          text.selectNodeContents(detail);
+          return text.getBoundingClientRect().width;
+        }),
+      })),
+    };
+  });
+}
+
+/** Whether two boxes share any area. */
+function overlap(a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+test('shows the Cross-References by keyboard, the kit’s labels clear of the key, a card by Enter and by click, at the map’s budget', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto('analytics/semantic');
+  const show = page.getByRole('group', { name: 'Show' });
+  await tabTo(page, show.getByRole('radio', { name: 'Meaning' }));
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(show.getByRole('radio', { name: 'Cross-References' })).toBeChecked();
+  await expect(page).toHaveURL(/[?&]show=crossReferences(&|$)/);
+  await expect(page.getByRole('heading', { level: 2, name: 'The entire series’ cross-references' })).toBeVisible();
+
+  // The graph drawn whole: its links, a line under it, its key, and the kit's labels, none on the key.
+  const frame = await graphDrawn(page);
+  // Every link of the series' file (series-maps-index.json's 146,699: 139,285 in a footnote, 7,414 in other text).
+  await expect(frame).toHaveAttribute('data-links', '146699');
+  await expect(frame).toHaveAttribute('data-ghost', 'whole');
+  await expect(page.locator('.series-graph-caption')).toHaveText(/\d/);
+  await expect(frame.locator('.series-graph-key')).toHaveText('In a footnoteIn an editorial note or other text');
+  await expect(frame).toHaveAttribute('data-ranks', /^1( \d+)*$/);
+  const placed = await labelBoxes(frame);
+  expect(placed.labels.length, 'the labels drawn').toBeGreaterThan(0);
+  for (const label of placed.labels) {
+    expect(placed.key && overlap(label, placed.key), `a label at ${label.x}, ${label.y} lies on the key`).toBe(false);
+    expect(label.x >= -0.5 && label.y >= -0.5 && label.x + label.width <= placed.frame.width + 0.5 && label.y + label.height <= placed.frame.height + 0.5).toBe(true);
+  }
+  // The ten most cited, in the list box as the app names them to VoiceOver, and in the table.
+  const keys = page.getByRole('listbox', { name: 'Cross-reference graph' });
+  await expect(keys.getByRole('option')).toHaveCount(10);
+  await expect(keys.getByRole('option').first()).toHaveText(/\. Cited by [\d,]+ documents$/);
+  await expect(keys).toHaveAccessibleDescription(/Shift with an arrow key moves across the graph, \+ and − zoom in and out, and 0 fits the whole graph/);
+  await expect(page.locator('.series-graph-layout .semantic-regions table tbody tr')).toHaveCount(10);
+  await axeCheck(page);
+
+  // By keyboard: + zooms by the Mac's step and the labels are laid out again for the view; 0 fits the whole graph.
+  await tabTo(page, keys);
+  await expect(page.locator('.series-graph-entry.is-active, .series-graph-frame .semantic-map-ring')).toHaveCount(1);
+  await page.keyboard.press('+');
+  await expect(frame).toHaveAttribute('data-view', '1.400 0 0');
+  await expect(frame).toHaveAttribute('data-names', 'laid-out');
+  await page.keyboard.press('0');
+  await expect(frame).toHaveAttribute('data-view', '1.000 0 0');
+  await expect(frame).toHaveAttribute('data-names', 'laid-out');
+
+  // Down and Enter: the second most cited's card, with the documents it cites and those that cite it.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const card = page.locator('.series-graph-card');
+  await expect(card.getByRole('heading', { level: 2 })).toBeVisible();
+  await expect(card.getByRole('heading', { level: 3 })).toHaveText([/^Cites [\d,]+ documents?$/, /^Cited by [\d,]+ documents?$/]);
+  await expect(card.getByRole('link', { name: 'Cross-Reference Graph' })).toHaveAttribute('href', /\/graph\/[^/]+\/d\d+$/);
+  await expect(frame).toHaveAttribute('data-selected', /^\d+$/);
+  await axeCheck(page);
+  // A row of its lists, by keyboard: that document's card, its heading taking the focus.
+  const first = (await card.getByRole('heading', { level: 2 }).textContent()) ?? '';
+  const neighbour = card.locator('.series-graph-neighbour').first();
+  await expect(neighbour).toHaveAccessibleName(/, In (a footnote|an editorial note or other text)$/);
+  await tabTo(page, neighbour, 80);
+  await page.keyboard.press('Enter');
+  await expect(card.getByRole('heading', { level: 2 })).not.toHaveText(first);
+  await expect(card.getByRole('heading', { level: 2 })).toBeFocused();
+  // Escape on the graph closes it.
+  await keys.focus();
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+
+  // By pointer: a click on the most cited's ring opens a card; one on the frame's empty corner clears it.
+  const ring = await frame.locator('.series-graph-leaders circle').first().evaluate((circle) => ({
+    x: Number(circle.getAttribute('cx')),
+    y: Number(circle.getAttribute('cy')),
+  }));
+  await frame.click({ position: ring });
+  await expect(card.getByRole('heading', { level: 2 })).toBeVisible();
+  await expect(frame).toHaveAttribute('data-selected', /^\d+$/);
+  await frame.click({ position: { x: placed.frame.width - 6, y: placed.frame.height - 6 } });
+  await expect(card).toHaveCount(0);
+  await expect(frame).not.toHaveAttribute('data-selected', /./);
+
+  // What a frame costs here: from a key to its frame done, for ten moves of the view.
+  const times = await graphFrameTimes(page, ['+', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', '+', 'ArrowRight', '-', '-', '0']);
+  expect(times).toHaveLength(10);
+  // The map's budget under a software renderer is a frame in 100 ms (docs/DEVLOG.md, Session 28b); the suite fails only at
+  // ten times it, as the map's does.
+  expect(median(times), 'the median frame after a key, done, in ms').toBeLessThan(1_000);
+  const renderer = await page.evaluate(() => {
+    const gl = document.querySelector<HTMLCanvasElement>('.series-graph-frame canvas')?.getContext('webgl2');
+    const info = gl?.getExtension('WEBGL_debug_renderer_info');
+    return gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : 'unknown';
+  });
+  console.log(
+    `cross-references: 146,699 links; a key's frame, done: median ${median(times).toFixed(1)} ms, slowest ${Math.max(...times).toFixed(1)} ms; ` +
+      `renderer ${renderer}`,
+  );
+});
+
+test('ghosts the series outside a president’s term, and in a narrow window draws the header under Show and the card under the graph', async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.goto('analytics/semantic?show=crossReferences&administration=kennedy');
+  const frame = await graphDrawn(page);
+  await expect(frame).toHaveAttribute('data-ghost', 'scoped');
+  await expect(frame).toHaveAttribute('data-scope', 'administration:kennedy');
+  await expect(page.getByRole('listbox', { name: 'Cross-reference graph' }).getByRole('option')).toHaveCount(10);
+  await axeCheck(page);
+
+  // A narrow window: no band between Show and the header, the labels no wider than two fifths of the frame but for a
+  // count's line, and a document's card under the graph.
+  await page.setViewportSize({ width: 375, height: 812 });
+  // The header's top against the bottom of Show's margin: nothing between them, as the app's #2170 has it.
+  const band = await page.evaluate(() => {
+    const show = document.querySelector('.series-maps-show');
+    const header = document.querySelector('.series-maps-header');
+    if (!show || !header) return NaN;
+    const margin = parseFloat(getComputedStyle(show).marginBottom);
+    return header.getBoundingClientRect().top - (show.getBoundingClientRect().bottom + margin);
+  });
+  expect(Math.abs(band), 'the band between Show and the header, in pixels').toBeLessThanOrEqual(1);
+  // The size the graph lays its labels out for narrows first (`data-size`), then the labels for it come.
+  await expect
+    .poll(async () => Number((await frame.getAttribute('data-size'))?.split(' ')[0] ?? NaN), { message: 'the graph narrows with the window' })
+    .toBeLessThan(375);
+  await expect(frame).toHaveAttribute('data-names', 'laid-out');
+  const narrow = await labelBoxes(frame);
+  const widest = Math.floor(narrow.frame.width * 0.4);
+  for (const label of narrow.labels) {
+    const counts = Math.max(0, ...label.details) + 8;
+    expect(label.width, 'a label’s width in a narrow frame').toBeLessThanOrEqual(Math.max(widest, Math.ceil(counts)) + 1);
+    expect(narrow.key && overlap(label, narrow.key), 'a label lies on the key').toBe(false);
+  }
+  const keys = page.getByRole('listbox', { name: 'Cross-reference graph' });
+  await keys.focus();
+  await page.keyboard.press('Enter');
+  const card = page.locator('.series-graph-card');
+  await expect(card.getByRole('heading', { level: 2 })).toBeVisible();
+  const cardBox = await card.boundingBox();
+  const frameBox = await frame.boundingBox();
+  expect((cardBox?.y ?? 0) >= (frameBox?.y ?? 0) + (frameBox?.height ?? 0), 'the card is under the graph').toBe(true);
   await axeCheck(page);
 });
