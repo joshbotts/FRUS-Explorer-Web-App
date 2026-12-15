@@ -6,15 +6,25 @@
 # It reads the PDFs Chromium writes through Skia: a PDF 1.4 file of indirect objects listed in its xref
 # table, or found by scanning when it has none, their streams deflated; each page's text in fonts whose
 # ToUnicode maps give the characters, one or two bytes a code, shown with Tj, TJ, ' and " between BT and
-# ET; and form XObjects drawn with Do, with resources of their own or the page's. It does not read
-# object streams, encryption, or text in fonts with no ToUnicode map beyond Latin-1. A line of output is
-# a text object's text.
+# ET; and form XObjects drawn with Do, with resources of their own or the page's. Since PLAN's S33e it
+# reads an incremental update too, as ExifTool appends one when Gotenberg writes a PDF's title: each xref
+# table along its trailer's /Prev, the newest entry for an object winning. It does not read object
+# streams, encryption, or text in fonts with no ToUnicode map beyond Latin-1. A line of output is a text
+# object's text. A page's number at its foot, which a collection's PDF prints (PLAN's S33e), is no line of
+# the text: each page's last line, when every page ends with its own number, counted from 1.
 #   scripts/pdf-text <file.pdf>                    prints the text
 #   scripts/pdf-text <file.pdf> --contains <text>  exits 0 if the text holds <text>, and 1 if not, white
 #                                                  space aside on both sides, since a line may break
 #                                                  anywhere a title does and Chromium starts a text
 #                                                  object for each run of a font; one --contains a text
+#   scripts/pdf-text <file.pdf> --summary          prints, as JSON, what a printed collection is checked
+#                                                  for (PLAN's S33e): its title, whether it is tagged,
+#                                                  its language, each page's size in points and its first
+#                                                  and last lines, its outline's entries, each with its depth, its
+#                                                  named destinations, and each link's page and target,
+#                                                  "#name" for a named destination
 #   scripts/pdf-text selftest                      reads the PDF it writes, with each feature above
+import json
 import re
 import sys
 import zlib
@@ -176,28 +186,46 @@ class Lexer:
 class Document:
     def __init__(self, data):
         self.data = data
+        self.newest_trailer = None
         self.offsets = self.xref() or self.scan()
         self.cache = {}
 
     def xref(self):
-        """The offsets the xref table gives, or none for a file without one."""
+        """The offsets the xref tables give, the newest first, each table's trailer naming the one before it in
+        /Prev, as an incremental update appends a table; or none for a file without one. The newest trailer is
+        kept, which names the catalogue and the information as the update leaves them."""
         found = re.search(rb'startxref\s+(\d+)\s+%%EOF\s*$', self.data[-1024:])
         if not found:
             return None
-        lexer = Lexer(self.data, int(found.group(1)))
-        if lexer.token() != 'xref':
-            return None
         offsets = {}
-        while True:
-            start = lexer.token()
-            if not isinstance(start, int):
+        listed = set()
+        at = int(found.group(1))
+        read = set()
+        while at is not None and at not in read and at < len(self.data):
+            read.add(at)
+            lexer = Lexer(self.data, at)
+            if lexer.token() != 'xref':
                 break
-            count = lexer.token()
-            for number in range(start, start + count):
-                offset, _generation, kind = lexer.token(), lexer.token(), lexer.token()
-                if kind == 'n':
-                    offsets[number] = offset
-        return offsets
+            while True:
+                start = lexer.token()
+                if not isinstance(start, int):
+                    break
+                count = lexer.token()
+                for number in range(start, start + count):
+                    offset, _generation, kind = lexer.token(), lexer.token(), lexer.token()
+                    # A newer table's entry, free or in use, stands over an older one's.
+                    if number not in listed:
+                        listed.add(number)
+                        if kind == 'n':
+                            offsets[number] = offset
+            trailer = lexer.value() if start == 'trailer' else None
+            if not isinstance(trailer, dict):
+                break
+            if self.newest_trailer is None:
+                self.newest_trailer = trailer
+            previous = trailer.get('Prev')
+            at = previous if isinstance(previous, int) and not isinstance(previous, bool) else None
+        return offsets or None
 
     def scan(self):
         return {int(m.group(1)): m.start() for m in re.finditer(rb'(?<![0-9])(\d+)\s+\d+\s+obj\b', self.data)}
@@ -244,23 +272,30 @@ class Document:
         return data
 
     def pages(self):
-        root = self.resolve(self.trailer().get('Root'))
+        """Each page, its resources and its media box, the two inherited from the page tree where the page
+        names none."""
         found = []
 
-        def walk(node, inherited):
+        def walk(node, resources, box):
             node = self.resolve(node)
-            resources = self.resolve(node.get('Resources', inherited))
+            resources = self.resolve(node.get('Resources', resources))
+            box = self.resolve(node.get('MediaBox', box))
             if node.get('Type') == 'Pages' or 'Kids' in node:
                 for kid in self.resolve(node.get('Kids', [])):
-                    walk(kid, resources)
+                    walk(kid, resources, box)
             else:
-                found.append((node, resources))
+                found.append((node, resources, box))
 
-        walk(root.get('Pages'), None)
+        walk(self.catalogue().get('Pages'), None, None)
         return found
 
+    def catalogue(self):
+        return self.resolve(self.trailer().get('Root')) or {}
+
     def trailer(self):
-        # The trailer follows the last object; the word elsewhere may be a stream's bytes.
+        if self.newest_trailer is not None:
+            return self.newest_trailer
+        # With no xref table, the trailer follows the last object; the word elsewhere may be a stream's bytes.
         at = self.data.rfind(b'trailer')
         if at >= 0 and at > self.data.rfind(b'endobj'):
             lexer = Lexer(self.data, at + 7)
@@ -369,46 +404,144 @@ def page_text(document, contents, resources, fonts, depth=0):
     return [each for each in lines if each.strip()]
 
 
-def text(data):
-    document = Document(data)
+def pages_text(document):
+    """Each page's lines, in the pages' order."""
     fonts = {}
-    lines = []
-    for page, resources in document.pages():
+    pages = []
+    for page, resources, _box in document.pages():
         contents = document.resolve(page.get('Contents'))
         streams = contents if isinstance(contents, list) else [contents] if contents is not None else []
         stream = b'\n'.join(document.decoded(document.resolve(each)) for each in streams)
-        lines += page_text(document, stream, resources, fonts)
-    return '\n'.join(lines)
+        pages.append(page_text(document, stream, resources, fonts))
+    return pages
+
+
+def text(data):
+    """The pages' lines, each page's number at its foot left out: its last line, when every page ends with its own
+    number, as a collection's PDF does (PLAN's S33e); a PDF without numbered pages keeps every line."""
+    pages = pages_text(Document(data))
+    numbered = bool(pages) and all(page and page[-1].strip() == str(number) for number, page in enumerate(pages, start=1))
+    return '\n'.join(line for page in pages for line in (page[:-1] if numbered else page))
+
+
+def text_string(value):
+    """A PDF text string: UTF-16BE after its byte order mark, UTF-8 after its own, else PDFDocEncoding, read as
+    Latin-1, which it matches for the letters a title holds."""
+    if not isinstance(value, bytes):
+        return None if value is None else str(value)
+    if value.startswith(b'\xfe\xff'):
+        return value[2:].decode('utf-16-be', 'replace')
+    if value.startswith(b'\xef\xbb\xbf'):
+        return value[3:].decode('utf-8', 'replace')
+    return value.decode('latin-1')
+
+
+def points(value):
+    value = round(float(value), 2)
+    return int(value) if value.is_integer() else value
+
+
+def summary(data):
+    """What a printed collection is checked for (PLAN's S33e), as `--summary` prints it."""
+    document = Document(data)
+    catalogue = document.catalogue()
+    info = document.resolve(document.trailer().get('Info')) or {}
+    mark = document.resolve(catalogue.get('MarkInfo')) or {}
+    lines = pages_text(document)
+    pages = []
+    links = []
+    for number, (page, _resources, box) in enumerate(document.pages(), start=1):
+        box = [document.resolve(each) for each in (box or [0, 0, 0, 0])]
+        page_lines = lines[number - 1]
+        pages.append({'width': points(box[2] - box[0]), 'height': points(box[3] - box[1]),
+                      'first': page_lines[0].strip() if page_lines else '',
+                      'last': page_lines[-1].strip() if page_lines else ''})
+        for annotation in document.resolve(page.get('Annots')) or []:
+            annotation = document.resolve(annotation)
+            if not isinstance(annotation, dict) or annotation.get('Subtype') != 'Link':
+                continue
+            action = document.resolve(annotation.get('A')) or {}
+            target = document.resolve(annotation.get('Dest', action.get('D')))
+            if isinstance(target, (str, bytes)):
+                links.append([number, '#' + (target if isinstance(target, str) else text_string(target))])
+            elif action.get('S') == 'URI':
+                links.append([number, text_string(document.resolve(action.get('URI')))])
+    outline = []
+    read = set()
+
+    def walk(item, depth):
+        while isinstance(item, Ref) and item.number not in read:
+            read.add(item.number)
+            entry = document.resolve(item) or {}
+            outline.append([depth, text_string(document.resolve(entry.get('Title')))])
+            walk(entry.get('First'), depth + 1)
+            item = entry.get('Next')
+
+    walk((document.resolve(catalogue.get('Outlines')) or {}).get('First'), 0)
+    destinations = set((document.resolve(catalogue.get('Dests')) or {}).keys())
+
+    def named(node, depth=0):
+        node = document.resolve(node) or {}
+        names = document.resolve(node.get('Names')) or []
+        destinations.update(text_string(each) for each in names[0::2])
+        for kid in (document.resolve(node.get('Kids')) or []) if depth < 16 else []:
+            named(kid, depth + 1)
+
+    named((document.resolve(catalogue.get('Names')) or {}).get('Dests'))
+    return {
+        'title': text_string(document.resolve(info.get('Title'))),
+        'tagged': mark.get('Marked') is True and catalogue.get('StructTreeRoot') is not None,
+        'lang': text_string(document.resolve(catalogue.get('Lang'))),
+        'pages': pages,
+        'outline': outline,
+        'destinations': sorted(destinations),
+        'links': links,
+    }
 
 
 def compact(value):
     return ''.join(value.split())
 
 
-def sample():
+def sample(numbered=True):
     """A PDF with the features the reader reads: two pages under a tree, the second inheriting its
-    resources, a Type0 font with a ToUnicode map of single codes, a range and an array, a simple font with
-    none, Tj, TJ, ', a form XObject, an inline image, deflated streams and a xref table."""
+    resources and its media box, a Type0 font with a ToUnicode map of single codes, a range and an array, a
+    simple font with none, Tj, TJ, ', a form XObject, an inline image, deflated streams and a xref table;
+    each page's number as its last text, or, not `numbered`, another number on the second; and what
+    `--summary` reads: a title, the tags' marks, a language,
+    an outline of two levels, named destinations in a dictionary and in a name tree, and two links. Then an
+    incremental update, as ExifTool appends one, which writes the title and the catalogue again and adds the
+    name tree, its trailer naming the first table in /Prev."""
     cmap = b'''/CIDInit /ProcSet findresource begin 12 dict begin begincmap
 1 begincodespacerange <0000> <FFFF> endcodespacerange
 2 beginbfchar <0003> <0020> <0010> <00E9> endbfchar
 2 beginbfrange <0024> <0026> <0041> <0030> <0031> [<0074> <D83DDE00>] endbfrange
 endcmap CMapName currentdict /CMap defineresource pop end end'''
-    page1 = b'BT /F1 12 Tf <0024002500260003> Tj [<0030> -120 <0031>] TJ ET q BI /W 1 /H 1 /CS /G /BPC 8 ID \x00 EI Q BT /F2 9 Tf (Plain \\(Latin\\)) Tj (second line) \' ET'
-    page2 = b'/X1 Do'
+    page1 = b'BT /F1 12 Tf <0024002500260003> Tj [<0030> -120 <0031>] TJ ET q BI /W 1 /H 1 /CS /G /BPC 8 ID \x00 EI Q BT /F2 9 Tf (Plain \\(Latin\\)) Tj (second line) \' ET BT /F2 10 Tf (1) Tj ET'
+    page2 = b'/X1 Do BT /F2 10 Tf (%s) Tj ET' % (b'2' if numbered else b'7')
     form = b'BT /F1 10 Tf <00240010> Tj ET'
+    catalogue = b'<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> /StructTreeRoot 11 0 R /Lang (en) /Outlines 12 0 R /Dests 15 0 R'
     objects = {
-        1: b'<< /Type /Catalog /Pages 2 0 R >>',
-        2: b'<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /Resources << /Font << /F1 5 0 R /F2 6 0 R >> /XObject << /X1 9 0 R >> >> >>',
-        3: b'<< /Type /Page /Parent 2 0 R /Contents 7 0 R >>',
+        1: catalogue + b' >>',
+        2: b'<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> /XObject << /X1 9 0 R >> >> >>',
+        3: b'<< /Type /Page /Parent 2 0 R /Contents 7 0 R /MediaBox [0 0 595.91998 841.91998] /Annots [16 0 R 17 0 R] >>',
         4: b'<< /Type /Page /Parent 2 0 R /Contents [8 0 R] >>',
         5: b'<< /Type /Font /Subtype /Type0 /BaseFont /AAAAAA+Serif /Encoding /Identity-H /ToUnicode 10 0 R >>',
         6: b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        11: b'<< /Type /StructTreeRoot >>',
+        12: b'<< /Type /Outlines /First 13 0 R /Last 14 0 R /Count 3 >>',
+        13: b'<< /Title <FEFF0043006F006E00740065006E00740073> /Parent 12 0 R /Next 14 0 R /Dest /doc-1 >>',
+        14: b'<< /Title (Caf\\351) /Parent 12 0 R /Prev 13 0 R /First 18 0 R /Last 18 0 R /Count 1 /Dest /doc-2 >>',
+        15: b'<< /doc-1 [3 0 R /XYZ 0 792 0] /doc-2 [4 0 R /XYZ 0 792 0] >>',
+        16: b'<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest /doc-1 >>',
+        17: b'<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /A << /S /URI /URI (https://history.state.gov/) >> >>',
+        18: b'<< /Title <FEFF0046006F006F0074006E006F007400650073> /Parent 14 0 R >>',
+        19: b'<< /Title (Untitled) /Producer (Skia/PDF) >>',
     }
     streams = {7: page1, 8: page2, 9: form, 10: cmap}
     out = bytearray(b'%PDF-1.4\n%\xe2\xe3\xcf\xd3\n')
     offsets = {}
-    for number in range(1, 11):
+    for number in range(1, 20):
         offsets[number] = len(out)
         if number in streams:
             body = zlib.compress(streams[number])
@@ -416,35 +549,77 @@ endcmap CMapName currentdict /CMap defineresource pop end end'''
             out += b'%d 0 obj\n<< /Filter /FlateDecode /Length %d%s >>\nstream\n' % (number, len(body), extra) + body + b'\nendstream\nendobj\n'
         else:
             out += b'%d 0 obj\n' % number + objects[number] + b'\nendobj\n'
-    xref = len(out)
-    out += b'xref\n0 11\n0000000000 65535 f \n' + b''.join(b'%010d 00000 n \n' % offsets[n] for n in range(1, 11))
-    out += b'trailer\n<< /Size 11 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n' % xref
+    first = len(out)
+    out += b'xref\n0 20\n0000000000 65535 f \n' + b''.join(b'%010d 00000 n \n' % offsets[n] for n in range(1, 20))
+    out += b'trailer\n<< /Size 20 /Root 1 0 R /Info 19 0 R >>\nstartxref\n%d\n%%%%EOF\n' % first
+    # The update: the title in UTF-16, the catalogue with a name tree of destinations, and the tree.
+    title = b'<' + ('﻿' + SAMPLE_TITLE).encode('utf-16-be').hex().upper().encode('ascii') + b'>'
+    updated = {
+        19: b'<< /Title ' + title + b' /Producer (Skia/PDF) >>',
+        1: catalogue + b' /Names << /Dests 20 0 R >> >>',
+        20: b'<< /Kids [21 0 R] >>',
+        21: b'<< /Names [(section-1) [4 0 R /XYZ 0 792 0]] /Limits [(section-1) (section-1)] >>',
+    }
+    for number, value in updated.items():
+        offsets[number] = len(out)
+        out += b'%d 0 obj\n' % number + value + b'\nendobj\n'
+    second = len(out)
+    out += b'xref\n0 2\n0000000000 65535 f \n%010d 00000 n \n19 3\n' % offsets[1]
+    out += b''.join(b'%010d 00000 n \n' % offsets[n] for n in (19, 20, 21))
+    out += b'trailer\n<< /Size 22 /Root 1 0 R /Info 19 0 R /Prev %d >>\nstartxref\n%d\n%%%%EOF\n' % (first, second)
     return bytes(out)
+
+
+SAMPLE_TITLE = 'Café / Berlin — 東京'
 
 
 def selftest():
     data = sample()
     expected = 'ABC t\U0001F600\nPlain (Latin)\nsecond line\nAé'
-    for label, pdf in [('with its xref table', data), ('without it', data.replace(b'startxref', b'startxrfe'))]:
+    expected_summary = {
+        'title': SAMPLE_TITLE, 'tagged': True, 'lang': 'en',
+        'pages': [{'width': 595.92, 'height': 841.92, 'first': 'ABC t\U0001F600', 'last': '1'},
+                  {'width': 612, 'height': 792, 'first': 'A\u00e9', 'last': '2'}],
+        'outline': [[0, 'Contents'], [0, 'Café'], [1, 'Footnotes']],
+        'destinations': ['doc-1', 'doc-2', 'section-1'],
+        'links': [[1, '#doc-1'], [1, 'https://history.state.gov/']],
+    }
+    for label, pdf in [('with its xref tables', data), ('without them', data.replace(b'startxref', b'startxrfe'))]:
         got = text(pdf)
         if got != expected:
             sys.stderr.write('pdf-text selftest, %s: %r, not %r\n' % (label, got, expected))
             return 1
-    print('pdf-text selftest: ok, two ways')
+        got = summary(pdf)
+        if got != expected_summary:
+            sys.stderr.write('pdf-text selftest, %s: the summary %r, not %r\n' % (label, got, expected_summary))
+            return 1
+    # A PDF whose pages do not all end with their own numbers keeps every line, the first page's 1 among them.
+    got = text(sample(numbered=False))
+    if got != 'ABC t\U0001F600\nPlain (Latin)\nsecond line\n1\nAé\n7':
+        sys.stderr.write('pdf-text selftest, a page not numbered: %r\n' % got)
+        return 1
+    print('pdf-text selftest: ok, two ways, with the summary, and with a page not numbered')
     return 0
 
 
 def main(argv):
     if argv == ['selftest']:
         return selftest()
+    summarize = len(argv) == 2 and argv[1] == '--summary'
+    if summarize:
+        argv = argv[:1]
     if not argv or len(argv) % 2 == 0 or any(flag != '--contains' for flag in argv[1::2]):
-        sys.stderr.write('usage: scripts/pdf-text <file.pdf> [--contains <text>]...\n       scripts/pdf-text selftest\n')
+        sys.stderr.write('usage: scripts/pdf-text <file.pdf> [--contains <text>]...\n       scripts/pdf-text <file.pdf> --summary\n'
+                         '       scripts/pdf-text selftest\n')
         return 2
     with open(argv[0], 'rb') as file:
         data = file.read()
     if not data.startswith(b'%PDF-'):
         sys.stderr.write('pdf-text: %s is no PDF\n' % argv[0])
         return 2
+    if summarize:
+        print(json.dumps(summary(data), ensure_ascii=False))
+        return 0
     found = text(data)
     wanted = argv[2::2]
     if not wanted:

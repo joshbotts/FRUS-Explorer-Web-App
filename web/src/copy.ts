@@ -2586,6 +2586,21 @@ export const copy = {
     includeNotes: 'Include my research notes',
     nativeHint:
       'Shares an editable copy of this collection: its documents, settings, sections, prose and headnotes, each headnote named by who wrote it. Recipients open it in FRUS Explorer and download any volumes they don’t have. Your research notes stay private unless you include them above.',
+    /**
+     * `paperOptions` (L48), under the PDF's and Word's cards: `CollectionPaperSizeMemory`'s control and its choices, each
+     * with the kit's dimensions, and the line under it, in the app's words, but kept in this browser where the app's are
+     * kept on its device.
+     */
+    paperSize: 'Paper size',
+    paperNotChosen: 'Not chosen',
+    papers: {
+      letter: { name: 'Letter', dimensions: '8.5 × 11 in' },
+      a4: { name: 'A4', dimensions: '210 × 297 mm' },
+    },
+    paperCaptionNotChosenWord:
+      'Until you choose, the Word file names no paper size, so Word or Pages uses its own. Your choice is kept in this browser, for every collection.',
+    paperCaptionNotChosenPdf: 'Until you choose, the PDF prints on Letter. Your choice is kept in this browser, for every collection.',
+    paperCaptionChosen: 'Kept in this browser, for every collection’s PDF and Word file.',
     /** `Collection.compositionSummarySentence`: the default body depth, then what the composition turns on. */
     lead: {
       full: 'Exports the full text of each document',
@@ -2747,6 +2762,21 @@ export const copy = {
     wordingSubtitle: 'Your own words for the labels an export prints. A word left empty prints the app’s default.',
     /** `composition.wording.field.accessibility %@`: a label's field, named by the app's word. */
     wordingField: (word: string) => `${word}, printed as`,
+    // The page (L48, `CollectionPageRows`), under Citations & wording: Between documents, with the kit's names and the
+    // line under it for each choice, and Page numbers in Word; the footer's paper is kept in this browser, where the app
+    // keeps it on the device.
+    pageHeader: 'Page',
+    documentBreak: 'Between documents',
+    documentBreaks: { formatDefault: 'Each format’s own', newPage: 'A new page for each', runOn: 'Run on' },
+    documentBreakSentences: {
+      formatDefault:
+        'A PDF starts each document on a new page, a printed web page starts a new page after each document, and a Word file runs on.',
+      newPage: 'Each document starts on a new page, in a PDF, a printed web page and a Word file.',
+      runOn: 'Each document follows the one before it on the page, in a PDF, a printed web page and a Word file.',
+    },
+    pageNumbersInWord: 'Page numbers in Word',
+    pageNumbersInWordSubtitle: 'At the foot of each page of the Word file. A PDF numbers its pages whatever this says.',
+    pageFooter: 'Paper size, Letter or A4, is chosen when you export a PDF or a Word file, and kept in this browser for every collection.',
     wordCloud: 'Word-cloud overview',
     tocStyle: 'Contents list',
     tocStyles: { citation: 'Citation', headerAndDateline: 'Header & Dateline' } as Record<string, string>,

@@ -8170,6 +8170,11 @@ dialog.export-sheet {
   margin-top: 0.75rem;
 }
 
+/* S33e: the paper, under the PDF's and Word's cards, with the line under it. */
+.paper-options {
+  margin: 0.75rem 0 0;
+}
+
 /* The headnote card, the app's purple "key takeaway" card. */
 .headnote-card {
   margin-top: 0.5rem;

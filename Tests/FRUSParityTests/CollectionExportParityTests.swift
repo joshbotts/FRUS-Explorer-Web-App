@@ -154,6 +154,10 @@ import Testing
             // bibliography; and one of a volume the folder lacks.
             let plain = try await session.json(CollectionDetail.self, .post, base, ["name": "Two letters"])
             _ = try await session.send(.post, "\(base)/\(plain.id)/documents", try Self.json(Self.documents(Self.kennedy, ["d1", "d2"])))
+            // Two letters with the page's two choices (L48, PLAN's S33e): a new page for each, and Word's page numbers.
+            let paged = try await session.json(CollectionDetail.self, .post, base, ["name": "Two letters, paged"])
+            _ = try await session.send(.post, "\(base)/\(paged.id)/documents", try Self.json(Self.documents(Self.kennedy, ["d1", "d2"])))
+            _ = try await session.send(.patch, "\(base)/\(paged.id)", try Self.json(["documentBreak": "newPage", "pageNumbersInWord": true]))
             let many = try await session.json(CollectionDetail.self, .post, base, ["name": "Twenty-two letters"])
             _ = try await session.send(.post, "\(base)/\(many.id)/documents", try Self.json(Self.documents(Self.kennedy, (1...22).map { "d\($0)" })))
             _ = try await session.send(.post, "\(base)/\(many.id)/blocks", try Self.json(["generatedBlockType": "bibliography"]))
@@ -202,7 +206,7 @@ import Testing
             let active = try ServedFixture.decode(ProjectList.self, try await session.get("/api/v1/me/projects")).activeProjectId
             #expect(active == project.id)
             let kit = try await KitReference(files: files, session: session, activeProject: active)
-            for collection in [rich.id, plain.id, many.id, away.id, passages.id, received.id] {
+            for collection in [rich.id, plain.id, paged.id, many.id, away.id, passages.id, received.id] {
                 // The native file is CollectionFileParityTests'; the PDF is Chromium's print of the HTML page
                 // held here, which this server, with no PDF service, does not export (PDFExportTests).
                 for format in CollectionExportFormat.allCases where format != .fruscollection && format != .pdf {
@@ -250,6 +254,16 @@ import Testing
                     }
                 }
             }
+            // The Word file on the paper the request names, as the app's sheet hands the device's to Word's exporter (L48).
+            for paper in CollectionPaperSize.allCases {
+                try await Self.sameDay { day in
+                    let served = Data(buffer: try await session.send(.post, "\(base)/\(paged.id)/export", try Self.json([
+                        "format": "docx", "timeZone": "UTC", "paperSize": paper.rawValue,
+                    ])).body)
+                    let theirs = try await kit.export(paged.id, .docx, on: day, paperSize: paper)
+                    #expect(served == theirs, "\(paged.id) as Word on \(paper.rawValue): \(served.count) bytes, the kit's \(theirs.count)")
+                }
+            }
             let capped = String(buffer: try await session.get("\(base)/\(many.id)/preview").body)
             #expect(capped.components(separatedBy: "<section id=\"doc-").count - 1 == 20)
             #expect(String(buffer: try await session.get("\(base)/\(away.id)/preview").body).contains("Volume not downloaded — citation only"))
@@ -269,6 +283,7 @@ import Testing
         let formats = try CollectionParityTests.app("Collections/CollectionExporter+App.swift")
         let model = try CollectionParityTests.app("Models/Collection.swift")
         let editor = try CollectionParityTests.app("Collections/CollectionEditorView.swift")
+        let kitExporter = try CollectionParityTests.kit("FRUSCoreKit/Collections/CollectionExporter.swift")
         let words: [(source: String, file: String, key: String, value: String, block: String, web: String)] = [
             (editor, "CollectionEditorView", "collection.editor.actions.export", "Export…", "collectionEditor", "export: 'Export…'"),
             (editor, "CollectionEditorView", "collection.editor.pane.picker", "View", "collectionEditor", "pane: 'View'"),
@@ -284,6 +299,16 @@ import Testing
             (sheet, "CollectionExportSheet", "export.close", "Close", "collectionExport", "close: 'Close'"),
             (sheet, "CollectionExportSheet", "export.progress.label", "Exporting…", "collectionExport", "exporting: 'Exporting…'"),
             (sheet, "CollectionExportSheet", "export.mac.success.title", "Export Complete", "collectionExport", "complete: 'Export Complete'"),
+            // The paper under the PDF's and Word's cards (L48, PLAN's S33e): `CollectionPaperSizeMemory`'s control and its
+            // first choice, and the kit's names and dimensions for the two papers.
+            (sheet, "CollectionExportSheet", "export.paper.label", "Paper size", "collectionExport", "paperSize: 'Paper size'"),
+            (sheet, "CollectionExportSheet", "export.paper.notChosen", "Not chosen", "collectionExport", "paperNotChosen: 'Not chosen'"),
+            (kitExporter, "CollectionPaperSize", "export.paper.letter", "Letter", "collectionExport", "letter: { name: 'Letter', dimensions: '8.5 × 11 in' }"),
+            (kitExporter, "CollectionPaperSize", "export.paper.letter.dimensions", "8.5 × 11 in", "collectionExport",
+             "letter: { name: 'Letter', dimensions: '8.5 × 11 in' }"),
+            (kitExporter, "CollectionPaperSize", "export.paper.a4", "A4", "collectionExport", "a4: { name: 'A4', dimensions: '210 × 297 mm' }"),
+            (kitExporter, "CollectionPaperSize", "export.paper.a4.dimensions", "210 × 297 mm", "collectionExport",
+             "a4: { name: 'A4', dimensions: '210 × 297 mm' }"),
             (formats, "CollectionExporter+App", "export.grid.pdf.caption", "Formatted reader", "collectionExport",
              "pdf: { label: 'PDF', caption: 'Formatted reader' }"),
             (formats, "CollectionExporter+App", "export.grid.html.caption.v2", "Web page", "collectionExport", "html: { label: 'HTML', caption: 'Web page' }"),
@@ -315,6 +340,23 @@ import Testing
         for word in words {
             #expect(NoteViewParityTests.writes(word.source, word.key, word.value), "\(word.file) writes \(word.key) as \(word.value)")
             #expect(blocks[word.block]?.contains(word.web) == true, "copy.ts's \(word.block) block holds \(word.web)")
+        }
+        // The line under the paper, the app's words, which say where the choice is kept: on the device in the app, in this
+        // browser on the web (PLAN's rule 5).
+        let captions: [(key: String, value: String, web: String)] = [
+            ("export.paper.caption.notChosen.word",
+             "Until you choose, the Word file names no paper size, so Word or Pages uses its own. Your choice is kept on this device, for every collection.",
+             "paperCaptionNotChosenWord"),
+            ("export.paper.caption.notChosen.pdf",
+             "Until you choose, the PDF prints on Letter. Your choice is kept on this device, for every collection.", "paperCaptionNotChosenPdf"),
+            ("export.paper.caption.chosen", "Kept on this device, for every collection’s PDF and Word file.", "paperCaptionChosen"),
+        ]
+        for caption in captions {
+            #expect(NoteViewParityTests.writes(sheet, caption.key, caption.value), "CollectionExportSheet writes \(caption.key) as \(caption.value)")
+            let browser = caption.value.replacingOccurrences(of: "kept on this device", with: "kept in this browser")
+                .replacingOccurrences(of: "Kept on this device", with: "Kept in this browser")
+            #expect(browser != caption.value && blocks["collectionExport"]?.contains("\(caption.web): '\(browser)'") == true,
+                    "copy.ts's collectionExport block holds \(caption.web): '\(browser)'")
         }
         // The words with a count or a name in them, as the app formats them and copy.ts's functions say them.
         let counted: [(source: String, line: String, block: String, web: String)] = [
@@ -367,12 +409,20 @@ import Testing
             #"let url = CollectionExportNaming.temporaryFileURL(savedName: metadata.name, suffix: ".pdf")"#,
             "let margin: CGFloat = 72", "page = PageGeometry(paper: options.paperSize ?? .letter)",
         ], file: "PDFCollectionExporter.swift")
-        // The page is the device's paper, Letter or A4, since L48, which the web offers from S33e; until then Letter.
-        NoteViewParityTests.expect(pdf, retired: [
-            .init(row: "S33e", change: "FRUS-Explorer#2062",
-                  line: "private static let pageWidth: CGFloat = 612 private static let pageHeight: CGFloat = 792 private static let margin: CGFloat = 72"),
+        // The page is the device's paper, Letter or A4, since L48, which the web takes from the browser since S33e
+        // (`PDFService.CollectionPage`); tagged and titled since L60, with an outline since #2108; and numbered at the foot
+        // of each page, in the box `drawPageNumber` draws its number in, which the footer Gotenberg prints draws it in.
+        NoteViewParityTests.expect(pdf, holds: [
+            "init(paper: CollectionPaperSize) { width = CGFloat(paper.widthInPoints) height = CGFloat(paper.heightInPoints) }",
+            "let info = [kCGPDFContextTitle: CollectionExportNaming.title(savedName: collection.name)] as CFDictionary",
+            "private func drawPageNumber(ctx: CGContext, number: Int) { let W = page.width, M = page.margin",
+            #"draw(NSAttributedString(string: "\(number)", attributes: makeAttrs(fontSize: 10, bold: false, gray: 0.5)), in: ctx, rect: CGRect(x: W / 2 - 20, y: M / 2 - 8, width: 40, height: 14))"#,
+        ], file: "PDFCollectionExporter.swift")
+        NoteViewParityTests.expect(pdf, gone: [
+            "private static let pageWidth: CGFloat = 612 private static let pageHeight: CGFloat = 792 private static let margin: CGFloat = 72",
         ], file: "PDFCollectionExporter.swift")
         #expect(CollectionPaperSize.letter.widthInPoints == 612 && CollectionPaperSize.letter.heightInPoints == 792)
+        #expect(CollectionPaperSize.a4.widthInPoints == 595.28 && CollectionPaperSize.a4.heightInPoints == 841.89)
         NoteViewParityTests.expect(try CollectionParityTests.web("api/collections.ts"), holds: [
             "export const exportFormats = ['pdf', 'html', 'docx', 'bibtex', 'zoteroJSON', 'fruscollection'] as const;",
             "export const previewDocumentCap = 20;",
@@ -380,10 +430,58 @@ import Testing
         NoteViewParityTests.expect(try CollectionParityTests.web("collections/CollectionExportSheet.tsx"), holds: [
             "const format = chosen !== null && formats.includes(chosen) ? chosen : formats[0]!;",
         ], file: "collections/CollectionExportSheet.tsx")
+        // The paper (L48, PLAN's S33e): one choice for every collection, kept where the app keeps it on the device and the
+        // web in the browser, under the same key; none kept until a choice is made, and Not chosen forgetting it; shown
+        // under the PDF's and Word's cards alone, while no export runs; and passed to the format's options.
+        NoteViewParityTests.expect(sheet, holds: [
+            #"static let defaultsKey = "frus.collections.paperSize""#,
+            "defaults.string(forKey: defaultsKey).flatMap(CollectionPaperSize.init(rawValue:))",
+            "if let paperSize { defaults.set(paperSize.rawValue, forKey: defaultsKey) } else { defaults.removeObject(forKey: defaultsKey) }",
+            "switch (paperSize, format) { case (nil, .docx):",
+            "if selectedFormat.printsOnPaper { VStack(alignment: .leading, spacing: 6) { paperOptions } }",
+            "Picker(selection: Binding(get: { paperSize }, set: { paperSize = $0; CollectionPaperSizeMemory.remember($0) })) {",
+            "Text(CollectionPaperSizeMemory.notChosenName).tag(CollectionPaperSize?.none) ForEach(CollectionPaperSize.allCases) { size in",
+            ".pickerStyle(.menu) .disabled(isExporting) .accessibilityIdentifier(\"collection.export.paper\")",
+            "Text(CollectionPaperSizeMemory.caption(for: paperSize, format: selectedFormat))",
+        ], file: "CollectionExportSheet.swift")
+        NoteViewParityTests.expect(try CollectionParityTests.web("collections/exportRules.ts"), holds: [
+            "export const paperSizeKey = 'frus.collections.paperSize';",
+            "return paperSizes.find((size) => size === stored) ?? null;",
+            "if (paper === null) window.localStorage.removeItem(paperSizeKey); else window.localStorage.setItem(paperSizeKey, paper);",
+            "if (paper !== null) return words.paperCaptionChosen; return format === 'docx' ? words.paperCaptionNotChosenWord : words.paperCaptionNotChosenPdf;",
+        ], file: "collections/exportRules.ts")
+        NoteViewParityTests.expect(try CollectionParityTests.web("collections/CollectionExportSheet.tsx"), holds: [
+            "const [paper, setPaper] = useState<PaperSize | null>(storedPaperSize);",
+            "{known && printsOnPaper(format) && (",
+            "disabled={exporting || zoteroBusy}",
+            "await exportCollection(client, detail.id, format, { includeNotes, paperSize: paper });",
+        ], file: "collections/CollectionExportSheet.tsx")
+        NoteViewParityTests.expect(try CollectionParityTests.web("api/collections.ts"), holds: [
+            "export const paperSizes = ['letter', 'a4'] as const;",
+            "export const printsOnPaper = (format: ExportFormat): boolean => format === 'pdf' || format === 'docx';",
+            "...(printsOnPaper(format) && paperSize !== null ? { paperSize } : {}),",
+        ], file: "api/collections.ts")
         #expect(CollectionExportFormat.pdf.suffix == ".pdf" && CollectionExportFormat.pdf.mediaType == "application/pdf")
-        #expect(PDFService.printFields.map { "\($0.name)=\($0.value)" }
-            == ["paperWidth=8.5", "paperHeight=11", "marginTop=1", "marginBottom=1", "marginLeft=1", "marginRight=1", "printBackground=true"],
-            "612 by 792 points are 8.5 by 11 inches, and 72 points an inch")
+        // The fields Gotenberg's Chromium reads: the paper in the kit's points, Letter where none is chosen; the margin,
+        // `PageGeometry.margin`; tags and an outline; and the title the app writes, `CollectionExportNaming.title`, written
+        // only where the kit's page's own `<title>`, the saved name, would not give it.
+        func fields(_ paper: CollectionPaperSize?, _ name: String) -> [String] {
+            PDFService.CollectionPage(paper: paper, savedName: name).fields.map { "\($0.name)=\($0.value)" }
+        }
+        let tagged = ["marginTop=72pt", "marginBottom=72pt", "marginLeft=72pt", "marginRight=72pt", "printBackground=true",
+                      "generateTaggedPdf=true", "generateDocumentOutline=true"]
+        #expect(fields(nil, "Berlin") == ["paperWidth=612pt", "paperHeight=792pt"] + tagged)
+        #expect(fields(.letter, "Berlin") == ["paperWidth=612pt", "paperHeight=792pt"] + tagged)
+        #expect(fields(.a4, "Berlin") == ["paperWidth=595.28pt", "paperHeight=841.89pt"] + tagged)
+        #expect(fields(.a4, " ") == ["paperWidth=595.28pt", "paperHeight=841.89pt"] + tagged + [#"metadata={"Title":"Untitled Collection"}"#])
+        #expect(PDFService.CollectionPage.margin == 72)
+        let box = PDFService.CollectionPage.numberBox
+        #expect(box.fromMiddle == 20 && box.width == 40 && box.height == 14 && box.aboveFoot == 72 / 2 - 8, "drawPageNumber's rect")
+        // The page Chromium prints is titled with the saved name, which Chromium gives the PDF trimmed as the app trims
+        // it, each run of spaces within made one (`CollectionPage.pageTitle(of:)`).
+        NoteViewParityTests.expect(try CollectionParityTests.kit("FRUSCoreKit/Collections/CollectionItemHTMLRenderer.swift"), holds: [
+            "let title = escaped(metadata.name)", #"<title>\(title)</title>"#,
+        ], file: "CollectionItemHTMLRenderer.swift")
     }
 
     /// The server's mirrors of the app's preview and sheet, of its resolver and of what they read, each
@@ -434,10 +532,12 @@ import Testing
             "let provenance = projectProvenance( enabled: collection.includeProjectProvenance, projectName: activeProject?.name, researchQuestion: activeProject?.researchQuestion)",
             "return CollectionExportMetadata( name: collection.name, note: collection.note, subtitle: collection.subtitle, authorLine: collection.authorLine, projectName: provenance.name, projectResearchQuestion: provenance.question, includeColophon: collection.includeColophon, methodAppendixLines: appendixLines)",
         ], file: "CollectionExportSheet.swift")
-        // The export's options carry the device's paper since L48, which the web sends from S33e.
-        NoteViewParityTests.expect(sheet, retired: [
-            .init(row: "S33e", change: "FRUS-Explorer#2062",
-                  line: "let url = try await exporter.export( metadata: metadata, items: items, options: selectedFormat.exportOptions(for: collection))"),
+        // The export's options carry the device's paper since L48, which the web's request names since S33e.
+        NoteViewParityTests.expect(sheet, holds: [
+            "let url = try await exporter.export( metadata: metadata, items: items, options: selectedFormat.exportOptions(for: collection, paperSize: paperSize))",
+        ], file: "CollectionExportSheet.swift")
+        NoteViewParityTests.expect(sheet, gone: [
+            "let url = try await exporter.export( metadata: metadata, items: items, options: selectedFormat.exportOptions(for: collection))",
         ], file: "CollectionExportSheet.swift")
         let formats = try CollectionParityTests.app("Collections/CollectionExporter+App.swift")
         NoteViewParityTests.expect(formats, holds: [
@@ -448,9 +548,13 @@ import Testing
             "if let ns = ProseRichText.decodedRTF(rtf) { return ns.length > 0 ? paragraphs(fromDecoded: ns) : [] }",
             "var paragraphs: [[ProseFormattedSpan]] = [[]]",
         ], file: "CollectionExporter+App.swift")
-        NoteViewParityTests.expect(formats, retired: [
-            .init(row: "S33e", change: "FRUS-Explorer#2062",
-                  line: "var options = CollectionExportOptions(composing: collection) options.includeWordCloud = options.includeWordCloud && drawsWordCloud return options"),
+        NoteViewParityTests.expect(formats, holds: [
+            "var printsOnPaper: Bool { switch self { case .pdf, .docx: return true case .html, .zoteroJSON, .bibtex, .fruscollection: return false",
+            "func exportOptions(for collection: Collection, paperSize: CollectionPaperSize? = nil) -> CollectionExportOptions {",
+            "var options = CollectionExportOptions(composing: collection) options.includeWordCloud = options.includeWordCloud && drawsWordCloud options.paperSize = printsOnPaper ? paperSize : nil return options",
+        ], file: "CollectionExporter+App.swift")
+        NoteViewParityTests.expect(formats, gone: [
+            "var options = CollectionExportOptions(composing: collection) options.includeWordCloud = options.includeWordCloud && drawsWordCloud return options",
         ], file: "CollectionExporter+App.swift")
         NoteViewParityTests.expect(try CollectionParityTests.app("Collections/CollectionRichTextEditor.swift"), holds: [
             "if let stored = richText, let decoded = decodedRTF(stored), decoded.length > 0 { return stored } guard let plain = plainText, !plain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil } return rtfData(from: NSAttributedString(string: plain))",
@@ -527,7 +631,10 @@ import Testing
             "if entry.entryKind == .document { documentCount += 1 } if documentCount > cap { if entry.entryKind == .generated { out.append(entry) } continue } out.append(entry) } return out",
             "var options = CollectionExportFormat.html.exportOptions(for: collection) options.includeWordCloud = false return options",
             "let items: [CollectionExportItem] = format == .bibtex ? try await resolveDocuments(collection, smartRefs: refs, research: research, served: served, resources: resources, parses: parses).map(CollectionExportItem.document)",
-            "var options = CollectionExportOptions(composing: collection) options.includeWordCloud = options.includeWordCloud && drawsWordCloud return options",
+            "var printsOnPaper: Bool { self == .pdf || self == .docx }",
+            "func exportOptions(for collection: CollectionExport, paperSize: CollectionPaperSize? = nil) -> CollectionExportOptions {",
+            "var options = CollectionExportOptions(composing: collection) options.includeWordCloud = options.includeWordCloud && drawsWordCloud options.paperSize = printsOnPaper ? paperSize : nil return options",
+            "let options = format.exportOptions(for: collection, paperSize: paperSize)",
             #"case .html: ".html" case .docx: ".docx" case .bibtex: ".bib" case .zoteroJSON: "-zotero.ris""#,
             "guard entry.entryKind == .excerpt, let text = entry.text, !text.isEmpty, !entry.volumeId.isEmpty, !entry.documentId.isEmpty else { return nil }",
             #"changeKinds[key] = row?.changeKind ?? """#,
@@ -667,12 +774,14 @@ struct KitReference: Sendable {
         try #require(envelope.collections.first { $0.id.uuidString == id })
     }
 
-    /// The export sheet's file for `format`: the exporter's own, written to its temporary file.
+    /// The export sheet's file for `format`: the exporter's own, written to its temporary file, on `paperSize`, the
+    /// device's paper, which `ExportFormat.exportOptions(for:paperSize:)` hands the PDF and Word alone (L48).
     @MainActor
-    func export(_ id: String, _ format: CollectionExportFormat, on day: Date) async throws -> Data {
+    func export(_ id: String, _ format: CollectionExportFormat, on day: Date, paperSize: CollectionPaperSize? = nil) async throws -> Data {
         let collection = try collection(id)
         var options = CollectionExportOptions(composing: collection)
         options.includeWordCloud = options.includeWordCloud && (format == .html || format == .docx)
+        options.paperSize = format == .pdf || format == .docx ? paperSize : nil
         let url: URL
         switch format {
         case .zoteroJSON:

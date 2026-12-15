@@ -65,7 +65,100 @@ Not started: `PLAN.md`'s row S34f. The session that does it replaces this line, 
 
 ## Session 33e: the page and the PDF
 
-Not started: `PLAN.md`'s row S33e. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+14–15 December 2026 · branch `claude/gifted-euclid-5f944e` · [#219](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/219) · upstream `a07411b7`, S37a's, unchanged
+
+Phase 5's row S33e, the Collections track's fifth. It started after S33d's merge, beside S34f. The PDF and the Word file are now laid out on the paper the browser chooses, and the collection's page settings are set on the web (L48):
+- Letter or A4 is chosen on the export sheet, under the PDF's and Word's cards, as the app's sheet has it. The choice is kept in this browser for every collection, under the app's own key, and sent with the export's request.
+- The PDF prints at that size. It is tagged, with an outline of the page's headings, each contents row leading to its place, its pages numbered at the foot as the app numbers them, and the collection's name as its title.
+- Word's page is that size, as the kit writes it.
+- Collection settings has the app's Page rows. *Between documents* starts each document on a new page or runs them on, in the PDF, the printed web page and Word, and *Page numbers in Word* numbers the Word file's pages.
+
+The row has no upstream pull request, no pin move and no migration. The break and the numbers are S32b's columns, `documentBreak` and `pageNumbersInWord`, so the store gains nothing, and the paper is the browser's. The row changes nothing in `Package.swift`, the lockfile, the image or `compose.yaml`. The worktree was cut from `main` at `45f0182`, #217's merge.
+
+**The paper** (`CollectionExportSheet.tsx`, `exportRules.ts`, `CollectionExports.swift`), as the app's `CollectionPaperSizeMemory` has it:
+- Under the PDF's and Word's cards, the sheet has *Paper size*: *Not chosen*, *Letter, 8.5 × 11 in* and *A4, 210 × 297 mm*, with the kit's names and dimensions. The line under it is the app's, with *in this browser* where the app says *on this device*.
+- The choice is kept in the browser's local storage, under the app's key, `frus.collections.paperSize`. It is read as the sheet opens and written as it changes. *Not chosen* forgets it, and a value this build doesn't know reads as none.
+- The export's request carries `paperSize`, `letter` or `a4`, for the PDF and Word once one is chosen. The server takes it with any format, with `null` for none, and refuses any other value as `INVALID_FIELD`. It gives the paper to the PDF and Word alone, as the app's `ExportFormat.exportOptions(for:paperSize:)` does.
+- Word's page is the kit's: `w:pgSz` in the paper's twips, and an inch's `w:pgMar`. With no paper chosen it writes neither, so Word or Pages uses its own, as 1.0's file did (J28).
+
+**The PDF** (`PDFService.swift`'s `PDFService.CollectionPage`). The server now sends Gotenberg's Chromium route these fields with the collection's page:
+- `paperWidth` and `paperHeight`, in the kit's points: `612pt` by `792pt` for Letter, which the PDF prints on until a paper is chosen, and `595.28pt` by `841.89pt` for A4, which Chromium prints as its own A4, 595.92 by 841.92;
+- `marginTop`, `marginRight`, `marginBottom` and `marginLeft`, each `72pt`, the app's inch;
+- `printBackground`, `true`, as before;
+- `generateTaggedPdf` and `generateDocumentOutline`, both `true`;
+- `metadata`, the app's title as `{"Title": …}`, only where Chromium would give the PDF another: *Untitled Collection* for a collection with no name, and the name itself where it holds two spaces together or a tab;
+- and a file beside `index.html`, `footer.html`: the page's number where the app's `PDFCollectionExporter.drawPageNumber` draws it, at 10 points in half gray, in a box 40 points wide centered on the page, 28 points above the paper's foot.
+
+Each was measured on `gotenberg/gotenberg:8-chromium`, which is 8.40.0, Gotenberg 8's last release, with HeadlessChrome 156, and read back with `scripts/pdf-text --summary`. The PDF's MarkInfo is Marked, with a structure tree and `/Lang (en)`. Its outline holds the page's headings, and each contents row is a link to a named destination. Its title is the page's `<title>`, the collection's name as the kit escapes it. Each page's last text is its number, from 1.
+
+**The page settings** (`CollectionSettings.tsx`, `Collections.swift`), as the app's `CollectionPageRows` has them, under Citations & wording:
+- *Between documents*: *Each format's own*, *A new page for each* or *Run on*, the kit's `CollectionDocumentBreak` names, with the kit's sentence for the choice under the control;
+- *Page numbers in Word*, with its subtitle;
+- a line in the web's words that says where the paper is chosen.
+
+The collection's PATCH takes `documentBreak`, which is `newPage`, `runOn` or `null` for each format's own, and `pageNumbersInWord`, `true` or `false`. The detail gives both, and reads a break this build doesn't know as none. Every export prints them as the kit renders them: the HTML page's print rules (`printBreakCSS`), and so the PDF; and Word's `w:pageBreakBefore` and its footer's PAGE field.
+
+**Decided here, each the web's own:**
+- **The outline is Chromium's,** made from the page's headings. It holds the collection's title, *Contents*, each section and document, and each document's *Footnotes*, the last two in the capitals the page's styles give them. Chromium 156 drops the space where a heading wraps on the page, so a long heading's entry can read *Kennedy toChairman*. The app's outline is the contents rows' tree (FRUS-Explorer#2108), with no entry for the title, the contents or the notes.
+- **The title is the page's `<title>`,** as the kit writes it, unless Chromium would print another. Chromium reads a title with each run of spaces and controls made one space, the line tabulation aside, and trims its ends nearly as the app trims a name, a no-break space among them but not a zero-width space; with an empty title it writes a temporary file's name. Where that differs from the app's title (`CollectionExportNaming.title(savedName:)`), the server sends the app's as `metadata`, which Gotenberg writes with ExifTool. ExifTool refuses a value with a line break and writes a character beyond the Basic Multilingual Plane as its low 16 bits, U+1F600 as U+F600. So a title with either, or with a control other than a tab, is left as Chromium gives it. Each case was measured on 8.40.0, and `PDFService.CollectionPage.pageTitle(of:)` and `writable(_:)` hold them.
+- **Chromium draws the number in its footer,** outside the structure tree, where the app's is drawn by Core Graphics. The two stand in the same box.
+- **The paper is the browser's,** where the app's is the device's.
+
+**The held lines.** The three lines S32a retired to S33e in `CollectionExportParityTests` are held again, and the lines they replaced are held gone:
+- the sheet's export call, which now passes `exportOptions(for: collection, paperSize: paperSize)`, with the server's mirror;
+- `ExportFormat.exportOptions(for:paperSize:)`'s signature and body, with `printsOnPaper`;
+- the PDF exporter's page: `PageGeometry(paper:)`, where the static Letter page was, with its title and `drawPageNumber`'s box, which `PDFService.CollectionPage`'s fields and footer are held to.
+
+`NoteViewParityTests.laterRows` now begins at S33f, and the lines retired to S33f and later rows stay where they were.
+- **Held,** each beside the server's or the browser's mirror:
+  - the sheet's paper: its key, its read and write, the caption's three cases, its picker and its place under the two cards;
+  - `CollectionPageRows`: the break's picker with its sentence, and *Page numbers in Word*, in `CollectionCitationsRows`' body;
+  - the kit renderer's `<title>`, which titles the PDF.
+- **The words:** *Paper size*, *Not chosen*, the papers' names and dimensions, the three captions, *Page*, *Between documents*, the breaks' names and sentences, and *Page numbers in Word* with its subtitle. Each is held where the app writes it and in `copy.ts`, the captions with *in this browser* for *on this device*.
+
+**For S33f, as given:**
+- **Where the sheet keeps a browser's choice:** `web/src/collections/exportRules.ts` has `paperSizeKey`, `storedPaperSize()` and `storePaperSize()`, over local storage. The sheet reads it as it opens (`useState(storedPaperSize)` in `CollectionExportSheet.tsx`) and writes it at each change.
+- **The format remembered** is the app's `CollectionExportFormatMemory`: a map under `frus.collections.exportFormatById` from a collection's id to the format it last exported as with the sheet's Export, not the Zotero send. The sheet opens on it if it still offers it, and on PDF otherwise. The web's sheet opens on `gridFormats`' first today, PDF while the service answers and HTML otherwise. The helpers beside the paper's are the place for it, keyed by the collection's id.
+- **A template's page settings:** none. A saved template holds step 1's seven settings alone (`CollectionSavedTemplate.documents`, `CollectionDocumentSettings`; decision 195), as the six do. The break and Word's numbers are the collection's own, set in the Page rows, and the paper is the browser's, so neither is in a template. A collection file carries the break and the numbers (S32b) but never the paper. *Same Settings for Others…* copies a document's choices (`CollectionEntryChoices`), and none of them is the page's.
+- **The request:** `exportCollection(client, id, format, { includeNotes, paperSize })` in `api/collections.ts` sends `{format, timeZone}`, with `includeNotes` for the collection file and `paperSize` for the PDF and Word once chosen. An Export… opened from the lists sends the same.
+
+**Tests:**
+- **`PDFServiceTests`:** `aCollectionsPageIsTheAppsInGotenbergsFields`, new. It holds the fields for no paper, Letter and A4, the margins, the tags and the outline, and the footer in `drawPageNumber`'s box. It holds the title written only where Chromium would give the PDF another and ExifTool writes the app's as it is: for two spaces together, a tab, or a zero-width space at an edge, and not for a no-break space at an edge, a line tabulation, a line break, another control or an emoji. The form test holds the footer file between the page and the fields.
+- **`PDFExportTests`:** a collection's PDF sends `index.html`, `footer.html` and nine fields, on Letter until the browser chooses and on A4 as it sends it. An unnamed collection's sends `metadata` too, and the history keeps the PDF as the app keeps it.
+- **`CollectionExportTests`:** `thePagePrintsOnThePaperChosenWithTheCollectionsBreakAndNumbers`, new. Before anything is chosen, the Word file names no paper, numbers no page and runs on. Then it takes the paper the request names, at the kit's size with its margins, and the collection's break and numbers; the web page's print rules follow the break. The web page names no paper whatever the request says, and a paper this server does not print on is refused for every format.
+- **`CollectionTests`:** the PATCH sets, clears and refuses the break and the numbers, and neither files the collection.
+- **`CollectionExportParityTests`:** the three retired lines held again, and the lines they replaced held gone; the sheet's paper and its captions; `CollectionPage`'s fields and `drawPageNumber`'s box; and the kit's `<title>`. A collection with a new page for each and Word's numbers is the kit's byte for byte in every format, and so is its Word file on each paper.
+- **`CollectionParityTests`**, **`CollectionFileParityTests`** and **`NoteViewParityTests`:** the Page rows' words and lines, their place after the Citations rows, and S33e off `laterRows`.
+- **The browser app's unit tests:** two new. The sheet's paper is chosen under the PDF's and Word's cards, kept, and sent with their export. The Page rows send their two choices, each with its line.
+- **Playwright:** `collection-exports.spec.ts`'s new test chooses A4 under the PDF's card, or Word's where the PDF service is not up. It exports, reads each page's size or Word's `w:pgSz`, and finds no paper under the HTML card. After a reload A4 is kept, and *Not chosen* forgets it. Axe runs at each stage.
+- **`scripts/compose-smoke`:** the collection's PDF on Letter and on A4, each read for its pages' sizes and numbers, its tags and language, its title, its outline against the page's headings, and its contents rows' links; then a new page for each and run on, at the kit's index depth, and the unnamed collection's title. Its Selected passages step still passes after them. `scripts/pdf-text` gained `--summary`, reads an incremental update, and leaves each page's number out of the text when every page ends with its own.
+
+**The runs,** on the owner's Mac under the heavy lock, beside S34f's session:
+- **`scripts/swift --postgres test`:** after a clean rebuild of this package's own targets, the whole suite passed on its first run, in 735 s: 6,496 tests in 21 targets, two of them new. It had only the three named skips: #2198's two, and `FTS5StoreTests`' `backupExclusion()`. By target:
+  - FRUSCoreKitTests 3,802 in 468 suites;
+  - FRUSLightServerTests 545 in 81, FRUSParityTests 479 in 99 and FRUSLightCoreTests 343 in 51;
+  - SourceNoteKitTests 364, FTS5StoreTests 219, CentralFilesIndexGeneratorTests 182 and CollectionAuthorityGeneratorTests 88;
+  - CloudVectorsGeneratorTests and ManifestGeneratorTests 68 each, SemanticVectorsKitTests 58, WordCloudKitTests 55 and FRUSLanguageTests 54;
+  - FRUSRichTextTests and VolumeSourcesIndexGeneratorTests 42 each, SourceProvenanceIndexGeneratorTests 31 and SourceExplorerExportGeneratorTests 25;
+  - LotClaimantsIndexGeneratorTests 11, CrossRefKitTests 10, GeneratorKitTests 7 and FTS5CheckTests 3.
+  - The review's title fix came after that run. On the final code `PDFServiceTests`, `PDFExportTests`, `CollectionExportTests`, `CollectionExportParityTests` and `CollectionTests` passed again, after a first try whose zero-width space showed Foundation's trim is not Chromium's.
+- **The browser app:** `scripts/npm run typecheck`, `run lint`, `test` and `run build` are clean, with 965 tests in 99 files.
+- **The images and the smoke test:** `frus-light:s33e`, built with the release's build arguments, with `frus-light:s33e-parity` beside it, and `scripts/compose-smoke --e2e` on them at port 18338.
+  - The first run stopped at the new outline check. Chromium writes *Contents* and *Footnotes* in the capitals the page's styles give them, and drops the space where a heading wraps. The check now compares each entry with its heading by letters and digits, case aside.
+  - The Mac then restarted for a system update. Docker Desktop was started again, and both images were built again from the final code.
+  - The second run stopped at run on, which printed the five pages a new page for each did. At full text, d1's last page leaves too little room for d2 whole, and the kit's `section { break-inside: avoid; }` carries it to a page of its own whatever the choice, as it does the back matter after it. The two choices are now printed at the kit's index depth, each letter's citation and date alone, where the letters fit on one page, and the collection's depth is put back after.
+  - The third run passed every step in 15 minutes. The browser suite passed 133 tests at the root and 133 under the path, with 15 skipped in each as gated, and no retry; this row's test passed in each. The collections step read 5 pages on Letter and on A4, each numbered, with 9 entries in the outline and 5 contents rows linked. At the index depth, a new page for each printed 4 pages and run on 3.
+
+**The merge of `main`** (rule 8): S34e's #218 merged while this row ran, as `4ee43e3`, and GitHub reported a conflict in `NoteViewParityTests.laterRows` when this pull request opened, since each row had taken itself from the set. So `main` was merged once, at `4ee43e3`, with both removals kept and S34e named beside S33e in the set's comment. The log, the plan, `copy.ts` and `app.css` merged cleanly, each row's lines in their own places. On the merged tree, the held-pairs checker found all 2,240 quoted lines. FRUSParityTests, 487 tests, and FRUSLightServerTests, 546, passed on both stores, with this package's targets built clean. `scripts/npm run typecheck` and `lint` are clean, and `test` passes 987 tests in 101 files.
+
+**A cold review** by a fresh subagent read the diff beside the app's sources and Chromium's and Gotenberg 8.40.0's. It found no serious bug, and one bug in the mirror, one risk and three nits:
+- **The title, fixed.** Chromium gives the PDF the page's title as it reads it, so a name with two spaces together or a tab printed with one space where the app's title keeps them. The review modelled Chromium's reading on HTML's. A probe of Gotenberg showed two more rules: Blink counts the delete and each control below the space, but the line tabulation, as a space, and the PDF's title is then trimmed of `base`'s white space, which is Foundation's but for the zero-width space. `pageTitle(of:)` now models that reading, which 36 titles probed on 8.40.0 bear out, and the server writes the app's title wherever the two differ and ExifTool writes it as it is.
+- **The fields are Gotenberg 8's.** By the review's reading of Gotenberg 9, which this row didn't check, a move to it would print the PDF untagged and with no outline while the swift job stayed green. `PDFService.CollectionPage`'s comment now says the fields are 8's, and that a move to another major version checks each again, as the smoke's collections PDF steps would.
+- **The new-page check.** The kit's print rules start a page after the contents and after each document whatever the choice, so the smoke's check that each letter begins a page also passes with none. Its comment now says so; run on's fewer pages show the choice reaching Chromium.
+- **`pdf-text` dropped a page's last line from any PDF** where that line was the page's number. It now drops it only when every page ends with its own number, as a collection's PDF does, and its selftest holds a PDF that keeps them.
+- **Nothing reads where the footer's number lands.** Left as it is: the parity test holds the footer's rules to `drawPageNumber`'s box, and the number was measured once by hand, 286 points from the left on Letter, half the width less 20.
+
+**Next:** S33f, saved templates, *Same Settings for Others…* and Export… from the lists, which follows this row in the Collections track.
 
 ## Session 34e: Series Maps, the Cross-References
 

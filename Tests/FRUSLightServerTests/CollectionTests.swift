@@ -140,6 +140,24 @@ import Testing
                                       #"{"opening": "volumeHeading", "defaultIncludeRelatedDocuments": false, "citationStyle": "historyAtState"}"#)
             #expect(try fixture.rows.firstRow(row) == ["volumeHeading", "0", "historyAtState", "-"])
 
+            // The page's two choices (L48, S33e), as migration 10 stores them: no break, each format's own, until one is
+            // made, and no page numbers in Word, the column's false, as the app's model starts.
+            #expect(cited.documentBreak == nil && !cited.pageNumbersInWord)
+            let paged = "SELECT coalesce(document_break, '-'), page_numbers_in_word FROM collections WHERE name = 'Berlin 1961'"
+            #expect(try fixture.rows.firstRow(paged) == ["-", "0"])
+            let runOn = try await Self.detail(owner, .patch, "\(Self.base)/\(berlin.id)", #"{"documentBreak": "runOn", "pageNumbersInWord": true}"#)
+            #expect(runOn.documentBreak == "runOn" && runOn.pageNumbersInWord && runOn.projectIds.isEmpty, "the composition's fields, which file nothing")
+            #expect(try fixture.rows.firstRow(paged) == ["runOn", "1"])
+            let newPage = try await Self.detail(owner, .patch, "\(Self.base)/\(berlin.id)", #"{"documentBreak": "newPage"}"#)
+            #expect(newPage.documentBreak == "newPage" && newPage.pageNumbersInWord, "a field the request leaves out is kept")
+            let unbroken = try await Self.detail(owner, .patch, "\(Self.base)/\(berlin.id)", #"{"documentBreak": null, "pageNumbersInWord": false}"#)
+            #expect(unbroken.documentBreak == nil && !unbroken.pageNumbersInWord)
+            #expect(try fixture.rows.firstRow(paged) == ["-", "0"])
+            // A break the kit does not know, as a later app might write one, reads as none, as the kit's export reads it.
+            try fixture.rows.run("UPDATE collections SET document_break = 'oddPage' WHERE name = 'Berlin 1961'")
+            #expect(try await Self.detail(owner, .get, "\(Self.base)/\(berlin.id)").documentBreak == nil)
+            try fixture.rows.run("UPDATE collections SET document_break = NULL WHERE name = 'Berlin 1961'")
+
             // The front matter's switches commit, and the introduction keeps its formatting as RTF.
             let flagged = try await Self.detail(owner, .patch, "\(Self.base)/\(berlin.id)",
                                                 #"{"includeColophon": true, "includeMethodAppendix": true}"#)
@@ -164,7 +182,10 @@ import Testing
                                  // A collection never sets the author's title as its opening, which the app's picker does not offer.
                                  (#"{"opening": "title"}"#, "INVALID_FIELD"), (#"{"citationStyle": "mla"}"#, "INVALID_FIELD"),
                                  (#"{"wording": {"preface": "Foreword"}}"#, "INVALID_FIELD"), (#"{"wording": {"contents": 5}}"#, "INVALID_FIELD"),
-                                 (#"{"defaultIncludeRelatedDocuments": null}"#, "INVALID_FIELD")] {
+                                 (#"{"defaultIncludeRelatedDocuments": null}"#, "INVALID_FIELD"),
+                                 (#"{"documentBreak": "oddPage"}"#, "INVALID_FIELD"), (#"{"documentBreak": true}"#, "INVALID_FIELD"),
+                                 (#"{"pageNumbersInWord": null}"#, "INVALID_FIELD"), (#"{"pageNumbersInWord": "yes"}"#, "INVALID_FIELD"),
+                                 (#"{"paperSize": "a4"}"#, "UNKNOWN_FIELD")] {
                 let refused = try await owner.send(.patch, "\(Self.base)/\(berlin.id)", body)
                 #expect(refused.status == .badRequest && problemCode(refused) == code, "\(body)")
             }
@@ -997,8 +1018,7 @@ import Testing
             let draft = "D2AF0000-0000-4000-8000-000000000001"
             try fixture.rows.addSummary(draft, documentId: "d1", responseText: "A draft.", isHeadnoteDraft: true)
             try fixture.rows.run("UPDATE collection_entries SET headnote_summary_id = '\(draft)', include_headnote = 1 WHERE id = '\(detail.entries[0].id)'")
-            // Format 8's facts as an import writes them: S33a's routes set four, and the document break and Word's page
-            // numbers wait for S33e.
+            // Format 8's facts as an import writes them, which S33a's routes and S33e's set.
             try fixture.rows.run("""
                 UPDATE collections SET citation_style = 'turabian', opening = 'volumeHeading', labels_json = '{"contents":"Letters"}',
                     default_include_related_documents = 1, document_break = 'runOn', page_numbers_in_word = 1 WHERE upper(id) = upper('\(made.id)')

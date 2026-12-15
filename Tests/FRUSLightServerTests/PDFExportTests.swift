@@ -2,8 +2,10 @@
 // machine, which the server reaches as it reaches the `pdf` service, over HTTP. `GET /api/v1/pdf` says
 // whether the service answers: never without `FRUS_PDF_URL`, and not while it cannot be reached or says
 // its Chromium is down. A collection's PDF is its HTML export's page, posted to Chromium's route as
-// `index.html` with the app's page, US Letter with an inch's margin, and its backgrounds; the service's
-// PDF is answered under the name the app gives its file, and kept in the history as a PDF. What goes
+// `index.html` with the app's page: the paper the browser chose, Letter until it chooses, with an inch's
+// margin, its backgrounds, tagged and outlined, titled where Chromium would not title it, and numbered by
+// `footer.html` (PLAN's S33e); the service's PDF is answered under the name the app gives its file, and
+// kept in the history as a PDF. What goes
 // wrong is the sheet's refusal, kept nowhere: a service that does not answer or is too busy a 503 the
 // sheet can try again, any other failure a 502 with the service's words. The servers here wait longer than
 // the server's three seconds for the stand-in's health check, which answers beside the target's other
@@ -175,8 +177,9 @@ struct FormPart: Equatable {
                 #expect(pdf.headers[.cacheControl] == "no-store" && pdf.headers[.xContentTypeOptions] == "nosniff")
                 #expect(Data(buffer: pdf.body) == StandInPDFService.pdf)
 
-                // What Chromium was given: the HTML export's page, byte for byte, as `index.html`, then the
-                // app's page, US Letter with an inch's margin, and its backgrounds printed.
+                // What Chromium was given: the HTML export's page, byte for byte, as `index.html`, and the footer
+                // that numbers the pages, then the app's page: Letter until the browser chooses, an inch's
+                // margin, its backgrounds printed, tagged, with an outline; titled by the page's own title.
                 let html = try await CollectionExportTests.export(owner, cafe, "html", timeZone: "Europe/London")
                 let prints = await service.prints
                 #expect(prints.count == 1)
@@ -184,19 +187,42 @@ struct FormPart: Equatable {
                 let boundary = try #require(form.contentType.components(separatedBy: "multipart/form-data; boundary=").last)
                 #expect(form.contentType == "multipart/form-data; boundary=\(boundary)" && !boundary.isEmpty)
                 let parts = FormPart.parts(of: form.body, boundary: boundary)
-                #expect(parts.map(\.name) == ["files", "paperWidth", "paperHeight", "marginTop", "marginBottom", "marginLeft", "marginRight",
-                                              "printBackground"])
+                let names = ["files", "files", "paperWidth", "paperHeight", "marginTop", "marginBottom", "marginLeft", "marginRight",
+                             "printBackground", "generateTaggedPdf", "generateDocumentOutline"]
+                #expect(parts.map(\.name) == names)
                 let page = try #require(parts.first)
                 #expect(page.fileName == "index.html" && page.contentType == "text/html; charset=utf-8")
                 #expect(page.body == Data(buffer: html.body), "the HTML export's page")
-                #expect(String(decoding: page.body, as: UTF8.self).contains("@media print"), "with its print CSS")
-                #expect(parts.dropFirst().map { String(decoding: $0.body, as: UTF8.self) } == ["8.5", "11", "1", "1", "1", "1", "true"])
+                let text = String(decoding: page.body, as: UTF8.self)
+                #expect(text.contains("@media print") && text.contains("<title>Café / Berlin</title>"), "with its print CSS and its title")
+                let footer = parts[1]
+                #expect(footer.fileName == "footer.html" && footer.contentType == "text/html; charset=utf-8")
+                #expect(footer.body == Data(PDFService.CollectionPage.footer.utf8))
+                func values(_ parts: [FormPart]) -> [String] { parts.dropFirst(2).map { String(decoding: $0.body, as: UTF8.self) } }
+                let common = ["72pt", "72pt", "72pt", "72pt", "true", "true", "true"]
+                #expect(values(parts) == ["612pt", "792pt"] + common)
+
+                // On A4, as the browser chooses it; and for a collection with no name, the app's title, which
+                // Gotenberg writes, where the page's own title is empty.
+                let a4 = try await CollectionExportTests.export(owner, cafe, "pdf", paperSize: "a4")
+                #expect(a4.status == .ok)
+                _ = try await CollectionTests.detail(owner, .patch, "\(Self.base)/\(cafe)", #"{"name": ""}"#)
+                let untitled = try await CollectionExportTests.export(owner, cafe, "pdf")
+                #expect(untitled.status == .ok && untitled.headers[.contentDisposition]?.contains("Untitled Collection.pdf") == true)
+                let later = await service.prints.dropFirst().map { print in
+                    let boundary = print.contentType.components(separatedBy: "multipart/form-data; boundary=").last ?? ""
+                    return FormPart.parts(of: print.body, boundary: boundary)
+                }
+                #expect(later.count == 2)
+                #expect(later.first.map(values) == ["595.28pt", "841.89pt"] + common)
+                #expect(later.last?.map(\.name) == names + ["metadata"])
+                #expect(later.last.map(values) == ["612pt", "792pt"] + common + [#"{"Title":"Untitled Collection"}"#])
 
                 // Kept in the history as the app keeps a PDF: its format's raw value and name.
                 let history = try decode(HistoryPage.self, try await owner.get("/api/v1/me/history"))
-                #expect(history.exports.map(\.format) == ["html", "pdf"])
-                #expect(history.exports.map(\.formatName) == ["HTML", "PDF"])
-                #expect(history.exports.map(\.documentCount) == [2, 2])
+                #expect(history.exports.map(\.format) == ["pdf", "pdf", "html", "pdf"])
+                #expect(history.exports.map(\.formatName) == ["PDF", "PDF", "HTML", "PDF"])
+                #expect(history.exports.map(\.documentCount) == [2, 2, 2, 2])
             }
         }
     }

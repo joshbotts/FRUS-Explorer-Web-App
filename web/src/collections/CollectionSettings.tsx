@@ -4,8 +4,9 @@
 // adds the blocks the template in force suggests; step 1's six templates and the seven settings a template sets, and
 // See also, each with the count of the sections and documents that set it for themselves, which opens their list
 // with Clear (S33c); step 2's shortcuts, contents list and word cloud, a tick for each of the nine blocks, and the three switches
-// no shortcut sets; the note; the title page and introduction; Citations & wording; and the Smart Collection rows. Each
-// field saves as it is typed and each switch as it is turned, as the app's commits each field from its binding.
+// no shortcut sets; the note; the title page and introduction; Citations & wording; the page (S33e); and the Smart
+// Collection rows. Each field saves as it is typed and each switch as it is turned, as the app's commits each field from
+// its binding.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Component, Fragment, lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react';
 import {
@@ -17,6 +18,7 @@ import {
   clearOwnSettings,
   type CollectionChanges,
   type CollectionDetail,
+  documentBreaks,
   type DocumentFields,
   generatedBlockTypes,
   type GeneratedBlockType,
@@ -430,6 +432,7 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
         <p className="note">{words.frontMatterFooter}</p>
       </section>
       <CitationsRows detail={detail} />
+      <PageRows detail={detail} />
       <SmartCollectionRows detail={detail} />
     </Modal>
   );
@@ -1020,7 +1023,7 @@ function ApparatusStep({ detail }: { detail: CollectionDetail }) {
  * Citations & wording (`CollectionCitationsRows`, L43, in the place L44 gives them): the style every citation in the
  * collection's exports prints in, and Wording, a row that opens under it, as the Mac's popover opens it, a field for each
  * label an export prints, each showing the app's word, which prints where the field is left empty. The page's two
- * choices, which the app places under these, are S33e's.
+ * choices follow, under these, as the app places them (`PageRows`).
  */
 function CitationsRows({ detail }: { detail: CollectionDetail }) {
   const client = useQueryClient();
@@ -1079,6 +1082,66 @@ function CitationsRows({ detail }: { detail: CollectionDetail }) {
           ))}
         </div>
       )}
+    </section>
+  );
+}
+
+/**
+ * The page (`CollectionPageRows`, L48), the two choices of it the collection keeps: Between documents, Each format’s own
+ * until a choice is made, with the line under it that says what the choice prints in each format that prints pages,
+ * said with the picker, as the app's label says it; and Page numbers in Word, with its line. The page's third choice,
+ * its paper, is this browser's, chosen in the export sheet, as the section's footer says.
+ */
+function PageRows({ detail }: { detail: CollectionDetail }) {
+  const client = useQueryClient();
+  const headingId = useId();
+  const breakId = useId();
+  const [failure, setFailure] = useState<string | null>(null);
+  const words = copy.collectionSettings;
+
+  async function change(changes: CollectionChanges) {
+    setFailure(null);
+    try {
+      await updateCollection(client, detail.id, changes);
+    } catch (error) {
+      setFailure(errorMessage(error));
+    }
+  }
+
+  return (
+    <section aria-labelledby={`${headingId}-page`}>
+      <h3 id={`${headingId}-page`}>{words.pageHeader}</h3>
+      {failure && (
+        <p className="error" role="alert">
+          {failure}
+        </p>
+      )}
+      <div className="field">
+        <label htmlFor={breakId}>{words.documentBreak}</label>
+        <ChosenSelect
+          id={breakId}
+          value={detail.documentBreak ?? ''}
+          aria-describedby={`${breakId}-sentence`}
+          onChoose={(value) => void change({ documentBreak: documentBreaks.find((each) => each === value) ?? null })}
+        >
+          <option value="">{words.documentBreaks.formatDefault}</option>
+          {documentBreaks.map((choice) => (
+            <option key={choice} value={choice}>
+              {words.documentBreaks[choice]}
+            </option>
+          ))}
+        </ChosenSelect>
+        <p id={`${breakId}-sentence`} className="note">
+          {words.documentBreakSentences[detail.documentBreak ?? 'formatDefault']}
+        </p>
+      </div>
+      <Switch
+        label={words.pageNumbersInWord}
+        detail={words.pageNumbersInWordSubtitle}
+        checked={detail.pageNumbersInWord}
+        onChange={(on) => void change({ pageNumbersInWord: on })}
+      />
+      <p className="note">{words.pageFooter}</p>
     </section>
   );
 }

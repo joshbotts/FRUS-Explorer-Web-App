@@ -16,7 +16,9 @@
 //   `NativeCollectionSerializer` writes of the collection's source, which resolves nothing
 //   (CollectionFiles.swift). From PLAN's S25a, PDF, while the server has a PDF service
 //   (`FRUS_PDF_URL`): the HTML export's page, printed by the service's Chromium with its print CSS
-//   (PDFService.swift), named as the app's `PDFCollectionExporter` names its file.
+//   (PDFService.swift), named as the app's `PDFCollectionExporter` names its file. From PLAN's S33e, on the
+//   paper the browser keeps, Letter or A4, which the export's request names, as the app's sheet passes the
+//   device's, and which the Word file is laid out on too; tagged, outlined, titled and numbered as the app's.
 // - The quotation check, `GET /api/v1/me/collections/{id}/excerpt-check`, which the export sheet runs
 //   as it opens and which warns without blocking: the kit's `ExcerptVerifier` over the served index's
 //   body texts, a document an update removed told apart by its revision, and the report's sentence.
@@ -28,7 +30,7 @@
 // - `CollectionPreviewView`: its cap, `capEntries(_:cap:)`, `previewOptions()` and the volumes it
 //   names as not downloaded, here those the server's folder of volumes lacks, none for a smart
 //   collection, whose results it caps before they are resolved;
-// - `ExportFormat`: the six formats' raw values, suffixes and `exportOptions(for:)`;
+// - `ExportFormat`: the six formats' raw values, suffixes, `printsOnPaper` and `exportOptions(for:paperSize:)`;
 // - `CollectionExportMetadata.forExport(of:activeProject:modelContext:)`, with its method appendix
 //   (`ResearchDataExporter.collectionMethodAppendixLines`);
 // - `ProseRichText.exportRTF` read by `CollectionProse.paragraphs(fromRTF:)`, through the web's codec;
@@ -105,16 +107,22 @@ enum CollectionExportFormat: String, CaseIterable, Sendable {
     /// `ExportFormat.drawsWordCloud`: PDF, HTML and Word draw the word cloud when the collection asks.
     var drawsWordCloud: Bool { self == .pdf || self == .html || self == .docx }
 
+    /// `ExportFormat.printsOnPaper` (L48): the PDF and the Word file are laid out on paper, Letter or A4; a web page is
+    /// printed on the paper its browser's print dialog chooses, and the other three print no pages.
+    var printsOnPaper: Bool { self == .pdf || self == .docx }
+
     /// The formats this server exports: PDF only while it has a PDF service, whether or not it answers now.
     static func offered(pdf: PDFService?) -> [CollectionExportFormat] {
         allCases.filter { $0 != .pdf || pdf != nil }
     }
 
-    /// `ExportFormat.exportOptions(for:)`: the collection's composition, the word cloud asked of a
-    /// format that draws one.
-    func exportOptions(for collection: CollectionExport) -> CollectionExportOptions {
+    /// `ExportFormat.exportOptions(for:paperSize:)`: the collection's composition, the word cloud asked of a
+    /// format that draws one, and the paper (L48), the browser's where the app's is the device's, only for a
+    /// format laid out on it; none, by default, so that each format prints as 1.0 did.
+    func exportOptions(for collection: CollectionExport, paperSize: CollectionPaperSize? = nil) -> CollectionExportOptions {
         var options = CollectionExportOptions(composing: collection)
         options.includeWordCloud = options.includeWordCloud && drawsWordCloud
+        options.paperSize = printsOnPaper ? paperSize : nil
         return options
     }
 }
@@ -131,6 +139,10 @@ enum CollectionExportRoutes {
         let timeZone: String?
         /// The native file's "Include my research notes", off unless asked, as the app's sheet has it.
         let includeNotes: Bool?
+        /// The paper the browser keeps (PLAN's S33e), `letter` or `a4`, the kit's `CollectionPaperSize`, which the
+        /// app's sheet passes from the device for every format and a format not laid out on paper sets aside; none
+        /// until the browser chooses, where the PDF prints on Letter and the Word file names no size.
+        let paperSize: String?
     }
 
     /// A smart collection's results, which the preview's bar counts.
@@ -218,7 +230,7 @@ enum CollectionExportRoutes {
         me.post("collections/:collectionId/export") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])
             let user = try context.requireUser()
-            let body = try await JSONBody.decode(Export.self, from: request, fields: ["format", "timeZone", "includeNotes"])
+            let body = try await JSONBody.decode(Export.self, from: request, fields: ["format", "timeZone", "includeNotes", "paperSize"])
             let offered = CollectionExportFormat.offered(pdf: pdf)
             guard let format = CollectionExportFormat(rawValue: body.format), offered.contains(format) else {
                 let names = offered.map(\.rawValue).joined(separator: ", ")
@@ -228,6 +240,7 @@ enum CollectionExportRoutes {
                 throw CollectionRoutes.invalidField("includeNotes", "only a .fruscollection file carries research notes.")
             }
             let timeZone = try zone(body.timeZone, field: "timeZone")
+            let paperSize = try paper(body.paperSize)
             let collection = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: user.id, in: store)
             // The sheet's Export is disabled for a collection with no entry that is not smart, as its button is.
             guard !collection.entries.isEmpty || collection.savedSearchId != nil else {
@@ -247,7 +260,7 @@ enum CollectionExportRoutes {
             let research = try await Blocking.run { try CollectionResearch.read(for: user.id, in: store) }
             let served = try await provider.servedIfReady()
             try await warm(collection, resources: resources)
-            let options = format.exportOptions(for: collection)
+            let options = format.exportOptions(for: collection, paperSize: paperSize)
             if format == .zoteroJSON {
                 // `exportZoteroRIS()`: the documents alone, no summary phase, and metadata of the name and
                 // note, which names the file; none to send is the sheet's refusal.
@@ -278,7 +291,10 @@ enum CollectionExportRoutes {
                                             served: served, resources: resources, parses: parses, purpose: .export,
                                             printsFigureImages: format.printsFigureImages)
                     let page = try await Blocking.run { rendered(items, metadata: metadata, format: format, options: options, figures: figures) }
-                    let data = format == .pdf ? try await printed(page, by: pdf, context: context) : page
+                    let data = format == .pdf
+                        ? try await printed(page, by: pdf, on: PDFService.CollectionPage(paper: options.paperSize, savedName: collection.name),
+                                            context: context)
+                        : page
                     return (data, items.documents.count, CollectionExportNaming.fileName(savedName: metadata.name, suffix: format.suffix))
                 }
             }
@@ -548,11 +564,13 @@ enum CollectionExportRoutes {
     }
 
     /// The HTML export's `page` printed as a PDF by the server's PDF service, Gotenberg's Chromium, with its
-    /// print CSS; what goes wrong is said in the log and is the sheet's refusal.
-    static func printed(_ page: Data, by service: PDFService?, context: APIRequestContext) async throws -> Data {
+    /// print CSS, on the app's page (`PDFService.CollectionPage`); what goes wrong is said in the log and is the
+    /// sheet's refusal.
+    static func printed(_ page: Data, by service: PDFService?, on paper: PDFService.CollectionPage,
+                        context: APIRequestContext) async throws -> Data {
         guard let service else { throw PDFRoutes.unavailable }
         do {
-            return try await service.pdf(fromHTML: page)
+            return try await service.pdf(fromHTML: page, fields: paper.fields, files: paper.files)
         } catch let error as PDFServiceError {
             context.logger.error("The PDF service at \(service.url) made no PDF of a collection: \(error)")
             throw PDFRoutes.problem(error)
@@ -702,6 +720,17 @@ enum CollectionExportRoutes {
     }
 
     // MARK: - Fields
+
+    /// The paper an export's request names (PLAN's S33e), one of the kit's two, by its raw value; none when it names
+    /// none.
+    static func paper(_ name: String?) throws -> CollectionPaperSize? {
+        guard let name else { return nil }
+        guard let paper = CollectionPaperSize(rawValue: name) else {
+            let names = CollectionPaperSize.allCases.map(\.rawValue).joined(separator: ", ")
+            throw CollectionRoutes.invalidField("paperSize", "\(name) is not a paper size this server prints on: \(names).")
+        }
+        return paper
+    }
 
     /// The time zone an export's day is read in, the browser's: UTC when none is named, and a zone this
     /// server does not know refused.

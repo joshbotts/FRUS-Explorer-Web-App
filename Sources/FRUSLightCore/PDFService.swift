@@ -2,13 +2,17 @@
 // profile of that name, whose Chromium prints a page of HTML. The server asks it two things: whether its
 // Chromium is up, which `GET /api/v1/pdf` answers for the export sheet, so that PDF is offered only while
 // the service answers; and the PDF of a page, the kit's self-contained HTML export of a collection, which
-// Chromium prints with the page's own print CSS, on the app's page: US Letter with an inch's margin, as
-// the app's `PDFCollectionExporter` draws it, backgrounds printed, as a highlight's is.
+// Chromium prints with the page's own print CSS, on the app's page (`CollectionPage`, PLAN's S33e): the
+// paper the browser chose, Letter until it chooses, with an inch's margin, as the app's
+// `PDFCollectionExporter` draws it, backgrounds printed, as a highlight's is; tagged, with an outline of
+// its headings; titled with the collection's name; and each page numbered at its foot, as the app numbers
+// its pages.
 //
 // Each request is one HTTP/1.1 exchange on a connection of its own, through NIO, which the server already
 // links for its PostgreSQL store: FoundationNetworking's URLSession would need libcurl, which the image
 // does not carry.
 
+import FRUSCoreKit
 import Foundation
 import NIOCore
 import NIOPosix
@@ -47,15 +51,6 @@ public actor PDFService {
     static let printTimeout: Duration = .seconds(320)
     /// The largest PDF the server takes, as it holds the file to send it.
     static let largestPDF = 512 * 1_048_576
-
-    /// The app's page (`PDFCollectionExporter`): 612 by 792 points, US Letter, with 72 points of margin,
-    /// in Gotenberg's inches; and backgrounds printed, as a highlight's and a card's are. Chromium prints
-    /// the page as its print media, its own `@media print` rules, which is Gotenberg's default.
-    public static let printFields: [(name: String, value: String)] = [
-        ("paperWidth", "8.5"), ("paperHeight", "11"),
-        ("marginTop", "1"), ("marginBottom", "1"), ("marginLeft", "1"), ("marginRight", "1"),
-        ("printBackground", "true"),
-    ]
 
     /// The address, as the configuration gives it.
     public nonisolated let url: String
@@ -153,12 +148,13 @@ public actor PDFService {
     // MARK: - Printing
 
     /// The PDF Chromium prints of `html`, a page that loads nothing from elsewhere, through Gotenberg's
-    /// `POST /forms/chromium/convert/html`, the page as its `index.html`, on the page `fields` sets: a
-    /// collection's, `printFields`, unless the caller names another, as an Archives Visit's packet does (PLAN's
-    /// S30d).
-    public nonisolated func pdf(fromHTML html: Data, fields: [(name: String, value: String)] = PDFService.printFields) async throws -> Data {
-        let boundary = Self.boundary(avoiding: html)
-        let body = Self.form(html: html, boundary: boundary, fields: fields)
+    /// `POST /forms/chromium/convert/html`, the page as its `index.html`, on the page `fields` sets, with the
+    /// route's other `files` beside it, as a collection's footer (`CollectionPage`, PLAN's S33e); an Archives
+    /// Visit's packet names its own page (PLAN's S30d).
+    public nonisolated func pdf(fromHTML html: Data, fields: [(name: String, value: String)],
+                                files: [(name: String, data: Data)] = []) async throws -> Data {
+        let boundary = Self.boundary(avoiding: [html] + files.map(\.data))
+        let body = Self.form(html: html, files: files, boundary: boundary, fields: fields)
         let answer: HTTPAnswer
         do {
             answer = try await exchange(
@@ -178,25 +174,29 @@ public actor PDFService {
         return answer.body
     }
 
-    /// A boundary the page does not hold, as `multipart/form-data` needs.
-    static func boundary(avoiding html: Data) -> String {
+    /// A boundary none of the files holds, as `multipart/form-data` needs.
+    static func boundary(avoiding files: [Data]) -> String {
         while true {
             let boundary = "frus-light-" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-            if html.range(of: Data(boundary.utf8)) == nil { return boundary }
+            if files.allSatisfy({ $0.range(of: Data(boundary.utf8)) == nil }) { return boundary }
         }
     }
 
     /// The form Gotenberg's Chromium route reads: the page as `files`, named `index.html`, which the route
-    /// requires, then the print fields.
-    static func form(html: Data, boundary: String, fields printFields: [(name: String, value: String)] = PDFService.printFields) -> [UInt8] {
+    /// requires, then the other files, each under its name, as `footer.html` is the route's footer, then the
+    /// print fields.
+    static func form(html: Data, files: [(name: String, data: Data)] = [], boundary: String,
+                     fields printFields: [(name: String, value: String)]) -> [UInt8] {
         var form: [UInt8] = []
         func line(_ text: String) { form += Array(text.utf8) + [13, 10] }
-        line("--\(boundary)")
-        line("Content-Disposition: form-data; name=\"files\"; filename=\"index.html\"")
-        line("Content-Type: text/html; charset=utf-8")
-        line("")
-        form += html
-        line("")
+        for file in [(name: "index.html", data: html)] + files {
+            line("--\(boundary)")
+            line("Content-Disposition: form-data; name=\"files\"; filename=\"\(file.name)\"")
+            line("Content-Type: text/html; charset=utf-8")
+            line("")
+            form += file.data
+            line("")
+        }
         for field in printFields {
             line("--\(boundary)")
             line("Content-Disposition: form-data; name=\"\(field.name)\"")
@@ -347,6 +347,149 @@ public actor PDFService {
         var serverName: String? {
             (try? SocketAddress(ipAddress: host, port: 0)) == nil ? host : nil
         }
+    }
+}
+
+extension PDFService {
+    /// The page a collection's PDF is printed on (PLAN's S33e), as the app's `PDFCollectionExporter` draws its own
+    /// (L48, L60), in the fields and the footer Gotenberg's Chromium route reads. They are Gotenberg 8's, as
+    /// `compose.yaml`'s `gotenberg/gotenberg:8-chromium` names them, measured on 8.40.0, its last release; a move to
+    /// another major version checks each again, as the smoke test's collections PDF steps read them:
+    /// - the paper, the browser's choice, else Letter, as the app's PDF prints until a device chooses
+    ///   (`PageGeometry(paper: options.paperSize ?? .letter)`), in the kit's points, which Chromium rounds to its own
+    ///   device units: Letter is 612 by 792 points to the point, A4 595.92 by 841.92, Chromium's A4, where the kit's
+    ///   is 595.28 by 841.89;
+    /// - the margin on every side, the app's inch (`PageGeometry.margin`), as points;
+    /// - backgrounds printed, as a highlight's and a card's are; Chromium prints the page as its print media, its own
+    ///   `@media print` rules, which is Gotenberg's default;
+    /// - tagged, as the app's is from macOS 27, with an outline Chromium builds from the page's headings, which leads
+    ///   to the collection's title, the contents, each section and document, and each document's notes; and each
+    ///   contents row a link to its place, a named destination of Chromium's, from the page's own anchors;
+    /// - titled as the app titles its PDF (`kCGPDFContextTitle`): the collection's name trimmed, or Untitled
+    ///   Collection. Chromium titles the PDF with the page's own title, the kit's `<title>`, which holds the name,
+    ///   as it reads one (`pageTitle(of:)`): with each run of spaces and controls within made one space, and trimmed
+    ///   nearly as the app trims it. Where that differs from the app's title, as it does for a name with two spaces
+    ///   together or a tab, and for a collection with no name, whose page's title is empty and which Chromium would
+    ///   title with the file's name, Gotenberg writes the app's, through its ExifTool, as `metadata`, if ExifTool
+    ///   writes it as it is (`writable(_:)`). ExifTool refuses a line break in a title, and writes a character
+    ///   beyond Unicode's first 65,536 as another, an emoji among them, which a name may hold and the page's title
+    ///   keeps; a title it might not write is left as Chromium gives it;
+    /// - each page's number at its foot, from 1, the cover's included, as the app's `drawPageNumber` draws it: in
+    ///   Helvetica at 10 points, the gray of 0.5, in a box 40 points wide whose left edge is 20 points before the
+    ///   page's middle, from `M / 2 - 8` points above the page's foot, 14 points high. Gotenberg prints `footer.html`
+    ///   on each page, over the whole page, with the page's number in its `pageNumber`; Chromium draws it with no
+    ///   element of the tags, as the app draws its number as an artifact.
+    public struct CollectionPage: Sendable, Equatable {
+        /// The paper the page is printed on.
+        public var paper: CollectionPaperSize
+        /// The title Gotenberg writes, the app's, where the page's own title would give the PDF another and ExifTool
+        /// writes it as it is; nil where the page's title, the name as Chromium reads it, is the app's.
+        public var writtenTitle: String?
+
+        /// The page for a collection saved under `savedName`, on `paper`, the browser's choice, or Letter for none.
+        public init(paper: CollectionPaperSize?, savedName: String) {
+            self.paper = paper ?? .letter
+            let title = CollectionExportNaming.title(savedName: savedName)
+            writtenTitle = title == Self.pageTitle(of: savedName) || !Self.writable(title) ? nil : title
+        }
+
+        /// The title Chromium gives a PDF from a page titled `name`, as it was measured to on Gotenberg 8.40.0: Blink
+        /// reads a `<title>` with each run of spaces and controls, every character to U+0020 but the line tabulation,
+        /// and the delete, made one space, and none at either end; and the PDF's title is that trimmed of Chromium's
+        /// white space (`isChromiumWhiteSpace(_:)`).
+        static func pageTitle(of name: String) -> String {
+            var title: [Unicode.Scalar] = []
+            var spaced = false
+            for scalar in name.unicodeScalars {
+                if scalar.value <= 0x20 && scalar != "\u{0B}" || scalar == "\u{7F}" {
+                    if !title.isEmpty { spaced = true }
+                } else {
+                    if spaced { title.append(" ") }
+                    spaced = false
+                    title.append(scalar)
+                }
+            }
+            while let first = title.first, isChromiumWhiteSpace(first) { title.removeFirst() }
+            while let last = title.last, isChromiumWhiteSpace(last) { title.removeLast() }
+            return String(String.UnicodeScalarView(title))
+        }
+
+        /// The white space Chromium trims a PDF's title of, `base`'s `kWhitespaceUTF16`, each character as measured:
+        /// the controls from the tab to the carriage return, the space, the next line, the no-break space, the Ogham
+        /// space mark, the spaces from U+2000 to U+200A, the line and paragraph separators, the narrow no-break space,
+        /// the medium mathematical space and the ideographic space. Foundation's `.whitespacesAndNewlines`, which the
+        /// app's title is trimmed of, holds these and the zero-width space, which Chromium keeps.
+        static func isChromiumWhiteSpace(_ scalar: Unicode.Scalar) -> Bool {
+            switch scalar.value {
+            case 0x09...0x0D, 0x20, 0x85, 0xA0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000: true
+            default: false
+            }
+        }
+
+        /// Whether ExifTool, which writes Gotenberg's `metadata`, writes `title` as it is: a title of tabs and
+        /// characters from U+0020 to U+FFFF. Measured on Gotenberg 8.40.0, a carriage return or a line feed has
+        /// Gotenberg answer with an error, and a character beyond Unicode's first 65,536 is written as its last 16
+        /// bits; no other control is sent, since one might be refused.
+        static func writable(_ title: String) -> Bool {
+            title.unicodeScalars.allSatisfy { $0 == "\t" || (0x20...0xFFFF).contains($0.value) }
+        }
+
+        /// The app's margin on every side, one inch (`PageGeometry.margin`).
+        public static let margin: Double = 72
+
+        /// The fields Gotenberg's route reads, in order.
+        public var fields: [(name: String, value: String)] {
+            let margin = Self.points(Self.margin)
+            var fields = [
+                (name: "paperWidth", value: Self.points(paper.widthInPoints)),
+                (name: "paperHeight", value: Self.points(paper.heightInPoints)),
+                (name: "marginTop", value: margin), (name: "marginBottom", value: margin),
+                (name: "marginLeft", value: margin), (name: "marginRight", value: margin),
+                (name: "printBackground", value: "true"),
+                (name: "generateTaggedPdf", value: "true"), (name: "generateDocumentOutline", value: "true"),
+            ]
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            if let writtenTitle, let metadata = try? encoder.encode(["Title": writtenTitle]) {
+                fields.append((name: "metadata", value: String(decoding: metadata, as: UTF8.self)))
+            }
+            return fields
+        }
+
+        /// The files beside the page: its footer.
+        public var files: [(name: String, data: Data)] {
+            [(name: "footer.html", data: Data(Self.footer.utf8))]
+        }
+
+        /// A length in points as Gotenberg reads it, a whole number without its point: `612pt`, `595.28pt`.
+        static func points(_ value: Double) -> String {
+            (value.rounded() == value ? String(Int(value)) : String(value)) + "pt"
+        }
+
+        /// `drawPageNumber`'s box: 20 points before the page's middle, 40 wide, 14 high, `M / 2 - 8` above the foot.
+        public static let numberBox = (fromMiddle: 20.0, width: 40.0, height: 14.0, aboveFoot: margin / 2 - 8)
+
+        /// The footer Gotenberg prints on each page, which Chromium fills with the page's number: the app's number, in
+        /// its box, in Helvetica, which the image's fonts print as Liberation Sans, its metrics', at 10 points on lines
+        /// of 10, left to right from the box's left edge as Core Text sets it, in the gray of 0.5, printed as it is,
+        /// since Chromium prints a footer's colour only when told to.
+        public static let footer = """
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+            <meta charset="utf-8">
+            <style>
+              html, body { margin: 0; padding: 0; }
+              p { position: absolute; left: calc(50% - \(points(numberBox.fromMiddle))); bottom: \(points(numberBox.aboveFoot));
+                  width: \(points(numberBox.width)); height: \(points(numberBox.height)); margin: 0;
+                  font: 10pt/10pt Helvetica, Arial, sans-serif; color: rgb(50%, 50%, 50%); text-align: left; white-space: nowrap;
+                  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            </style>
+            </head>
+            <body><p><span class="pageNumber"></span></p></body>
+            </html>
+
+            """
     }
 }
 

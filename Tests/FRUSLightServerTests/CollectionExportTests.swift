@@ -21,8 +21,26 @@ import Testing
     static let volume = CollectionTests.volume
     static let base = CollectionTests.base
 
-    static func export(_ browser: Browser, _ id: String, _ format: String, timeZone: String? = nil) async throws -> TestResponse {
-        try await browser.send(.post, "\(base)/\(id)/export", try CollectionTests.json(["format": format, "timeZone": timeZone]))
+    static func export(_ browser: Browser, _ id: String, _ format: String, timeZone: String? = nil,
+                       paperSize: String? = nil) async throws -> TestResponse {
+        var body: [String: Any?] = ["format": format, "timeZone": timeZone]
+        if let paperSize { body["paperSize"] = paperSize }
+        return try await browser.send(.post, "\(base)/\(id)/export", try CollectionTests.json(body))
+    }
+
+    /// The parts of a Word file by name, read from their local headers: the kit's writer stores each part whole.
+    static func parts(ofWordFile docx: [UInt8]) -> [String: String] {
+        var parts: [String: String] = [:]
+        var at = 0
+        while at + 30 <= docx.count, NotesExportTests.le32(docx, at) == 0x0403_4B50 {
+            let size = Int(NotesExportTests.le32(docx, at + 18))
+            let (nameLength, extraLength) = (NotesExportTests.le16(docx, at + 26), NotesExportTests.le16(docx, at + 28))
+            let name = String(decoding: docx[(at + 30)..<(at + 30 + nameLength)], as: UTF8.self)
+            let start = at + 30 + nameLength + extraLength
+            parts[name] = String(decoding: docx[start..<(start + size)], as: UTF8.self)
+            at = start + size
+        }
+        return parts
     }
 
     static func count(_ needle: String, in text: String) -> Int {
@@ -149,6 +167,65 @@ import Testing
             try fixture.rows.run("UPDATE collections SET saved_search_id = '\(CollectionTests.stranger)' WHERE upper(id) = '\(cafe.id)'")
             let smart = try await Self.export(owner, cafe.id, "html")
             #expect(smart.status == .serviceUnavailable && problemCode(smart) == "SEARCH_NOT_READY", "no index serves its search")
+        }
+    }
+
+    /// The page (L48, PLAN's S33e): the paper a request names lays out the Word file, at the kit's size, and the web page
+    /// names none, as the app's sheet sets it aside there; the collection's break between documents and its page
+    /// numbers in Word print as the kit writes them; and a paper this server does not print on is refused.
+    @Test func thePagePrintsOnThePaperChosenWithTheCollectionsBreakAndNumbers() async throws {
+        let fixture = try await UserDataFixture(volumes: [Self.volume])
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let berlin = try await CollectionTests.made(owner, "Berlin")
+            let path = "\(Self.base)/\(berlin.id)"
+            _ = try await CollectionTests.edit(owner, "\(path)/documents", try CollectionTests.documents(["d1", "d2"]))
+            func word(_ paperSize: String? = nil) async throws -> [String: String] {
+                let response = try await Self.export(owner, berlin.id, "docx", paperSize: paperSize)
+                #expect(response.status == .ok, "\(String(buffer: response.body))")
+                return Self.parts(ofWordFile: Array(Data(buffer: response.body)))
+            }
+            func breaks(_ parts: [String: String]) -> Int { Self.count("<w:pageBreakBefore/>", in: parts["word/document.xml"] ?? "") }
+
+            // Before anything is chosen, each format's own: the Word file names no paper, numbers no page and runs on.
+            let plain = try await word()
+            #expect(plain["word/document.xml"]?.contains("<w:sectPr/>") == true, "1.0's section, which leaves the page to Word")
+            #expect(plain["word/footer1.xml"] == nil && breaks(plain) == 0)
+
+            // The paper the request names, at the kit's size, and its margins.
+            let a4 = try await word("a4")
+            #expect(a4["word/document.xml"]?.contains(#"<w:pgSz w:w="11906" w:h="16838"/>"#) == true)
+            #expect(a4["word/document.xml"]?.contains(#"<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" "#) == true)
+            let letter = try await word("letter")
+            #expect(letter["word/document.xml"]?.contains(#"<w:pgSz w:w="12240" w:h="15840"/>"#) == true)
+
+            // The collection's two choices.
+            _ = try await CollectionTests.detail(owner, .patch, path, #"{"documentBreak": "newPage", "pageNumbersInWord": true}"#)
+            let paged = try await word("a4")
+            #expect(paged["word/footer1.xml"]?.contains(#"<w:instrText xml:space="preserve"> PAGE </w:instrText>"#) == true)
+            #expect(paged["word/document.xml"]?.contains(#"<w:sectPr><w:footerReference w:type="default" r:id="rIdFooter1"/><w:pgSz w:w="11906""#) == true)
+            #expect(breaks(paged) == 1, "d2 begins a page; the body's first item follows the break above")
+            let html = String(buffer: try await Self.export(owner, berlin.id, "html", paperSize: "a4").body)
+            #expect(html.contains(#"section[id^="doc-"], section[id^="doc-"] + * { break-before: page; }"#), "the printed page's break")
+            _ = try await CollectionTests.detail(owner, .patch, path, #"{"documentBreak": "runOn", "pageNumbersInWord": false}"#)
+            let runOn = try await word()
+            #expect(breaks(runOn) == 0 && runOn["word/footer1.xml"] == nil)
+            let ranOn = String(buffer: try await Self.export(owner, berlin.id, "html").body)
+            #expect(ranOn.contains(#"section[id^="doc-"] + * { page-break-before: auto; break-before: auto; }"#))
+
+            // The web page names no paper, whatever the request says, as the app's sheet sets it aside there; a paper
+            // this server does not print on is refused for every format.
+            #expect(try await Self.export(owner, berlin.id, "html", paperSize: "a4").body == Self.export(owner, berlin.id, "html").body)
+            for format in ["html", "docx", "bibtex"] {
+                let refused = try await Self.export(owner, berlin.id, format, paperSize: "legal")
+                #expect(refused.status == .badRequest && problemCode(refused) == "INVALID_FIELD", "\(format)")
+                #expect(try decode(APIProblem.Body.self, refused).detail
+                    == "paperSize: legal is not a paper size this server prints on: letter, a4.", "\(format)")
+            }
+            let none = try await owner.send(.post, "\(path)/export", #"{"format": "docx", "paperSize": null}"#)
+            #expect(none.status == .ok && Self.parts(ofWordFile: Array(Data(buffer: none.body)))["word/document.xml"]?.contains("<w:sectPr/>") == true,
+                    "null, as not chosen")
         }
     }
 
