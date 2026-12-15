@@ -13,15 +13,15 @@ import FTS5Store
 import Foundation
 
 /// The live index as the kit reads it, for one installed `CorpusIndex`: `FTS5Store(readingDatabaseAt:)`,
-/// the pipeline's read-only open and a `SearchService` over both, and the page-range, person and
-/// cross-reference stores' read-only opens. Nothing here writes to the file: in Import mode every
-/// connection is `mode=ro&immutable=1`, as `CorpusIndex`'s own; over a Standalone server's own index,
-/// which `CorpusIndex.isLive` marks, each is the kit's read-only open without `immutable`
-/// (`FTS5Store(readingLiveDatabaseAt:)`, `IndexingPipeline(readingLiveIndexAt:…)` and the three stores'
-/// `init(databaseURL:…)`), which reads the file as its writer last committed it (PLAN's S21e). The
-/// pipeline's connection also attaches the user store's search database, when the server keeps user
-/// data, read-only and never immutable, as the kit attaches a store its host writes to while it is served
-/// (`attachedUserStoreSchema`).
+/// the pipeline's read-only open and a `SearchService` over both, a second pipeline's for what opening a
+/// document reads, and the page-range, person and cross-reference stores' read-only opens. Nothing here
+/// writes to the file: in Import mode every connection is `mode=ro&immutable=1`, as `CorpusIndex`'s own;
+/// over a Standalone server's own index, which `CorpusIndex.isLive` marks, each is the kit's read-only
+/// open without `immutable` (`FTS5Store(readingLiveDatabaseAt:)`, `IndexingPipeline(readingLiveIndexAt:…)`
+/// and the three stores' `init(databaseURL:…)`), which reads the file as its writer last committed it
+/// (PLAN's S21e). The first pipeline's connection also attaches the user store's search database, when
+/// the server keeps user data, read-only and never immutable, as the kit attaches a store its host writes
+/// to while it is served (`attachedUserStoreSchema`).
 public final class ServedIndex: Sendable {
     public let corpus: CorpusIndex
     public let pipeline: IndexingPipeline
@@ -29,6 +29,11 @@ public final class ServedIndex: Sendable {
     /// that acts for no one, Citation Lookup's matcher, and what compiles a query.
     public let service: SearchService
     private let fts5: FTS5Store
+    /// The index as opening a document reads it, on a connection of its own (PLAN's S36b): the document's page, its details
+    /// and its volume's reading order, what an update changed of it, and its visit's title. Each read takes milliseconds,
+    /// over the full corpus a scan of the documents' dates the longest, at some 15. Over ``pipeline``'s connection, which
+    /// every search, facet section and series runs on one at a time, it would wait for whichever another reader had asked.
+    let reading: IndexingPipeline
     /// Whether the user store's search database is attached, so that a search can read a user's half.
     let attachesUserStore: Bool
     /// Which document holds a printed page, for a page link.
@@ -92,6 +97,8 @@ public final class ServedIndex: Sendable {
             let store = try FTS5Store(readingLiveDatabaseAt: url)
             pipeline = try IndexingPipeline(readingLiveIndexAt: url, fts5Store: store, resources: resources.indexing,
                                             volumesDirectory: volumesDirectory, userStore: userStore)
+            reading = try IndexingPipeline(readingLiveIndexAt: url, fts5Store: store, resources: resources.indexing,
+                                           volumesDirectory: volumesDirectory)
             fts5 = store
             pages = try PageRangeStore(databaseURL: url)
             persons = try PersonMentionStore(databaseURL: url)
@@ -102,6 +109,8 @@ public final class ServedIndex: Sendable {
             let store = try FTS5Store(readingDatabaseAt: url)
             pipeline = try IndexingPipeline(readingIndexAt: url, fts5Store: store, resources: resources.indexing,
                                             volumesDirectory: volumesDirectory, userStore: userStore)
+            reading = try IndexingPipeline(readingIndexAt: url, fts5Store: store, resources: resources.indexing,
+                                           volumesDirectory: volumesDirectory)
             fts5 = store
             pages = try PageRangeStore(readingDatabaseAt: url)
             persons = try PersonMentionStore(readingDatabaseAt: url)
@@ -176,13 +185,14 @@ public actor ServedIndexProvider {
     private(set) var opened = 0
 
     /// A stack, its pipeline, which a computation kept beside a search holds past the stack's last
-    /// request, and its cross-reference store, which reads the file through a connection of its own, held
-    /// without keeping them.
+    /// request, and its reading connection and its cross-reference store, each of which reads the file
+    /// through a connection of its own, held without keeping them.
     private struct WeakStack {
         weak var stack: ServedIndex?
         weak var pipeline: IndexingPipeline?
+        weak var reading: IndexingPipeline?
         weak var crossReferences: CrossReferenceStore?
-        var held: Bool { stack != nil || pipeline != nil || crossReferences != nil }
+        var held: Bool { stack != nil || pipeline != nil || reading != nil || crossReferences != nil }
     }
 
     /// Why no stack is given while a job of the library's holds the index to itself (PLAN's S21d, S21e): a
@@ -229,7 +239,7 @@ public actor ServedIndexProvider {
         let served = try await task.value
         // A Standalone server's indexing opens a stack a volume (S21e): those released are let go as it goes.
         stacks.removeAll { !$0.held }
-        stacks.append(WeakStack(stack: served, pipeline: served.pipeline, crossReferences: served.crossReferences))
+        stacks.append(WeakStack(stack: served, pipeline: served.pipeline, reading: served.reading, crossReferences: served.crossReferences))
         if let hold = await state.indexHold { throw Self.beingWritten(hold) }
         if current?.corpus != key, await state.index.map(ObjectIdentifier.init) == key { current = (key, served) }
         return served

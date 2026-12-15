@@ -230,7 +230,7 @@ enum CatalogRoutes {
             let served = try await provider.served()
             let browse = try await VolumeBrowse(volumeId, served: served)
             let page = Array(browse.sequence.dropFirst(offset).prefix(limit))
-            let dates = try await served.pipeline.datesByDocumentKey(
+            let dates = try await served.reading.datesByDocumentKey(
                 page.filter { browse.indexed.contains($0.documentId) }.map { (volumeId: volumeId, documentId: $0.documentId) })
             return DocumentList(total: browse.sequence.count, limit: limit, offset: offset,
                                 items: page.map { DocumentEntry($0, inIndex: browse.indexed.contains($0.documentId),
@@ -269,7 +269,7 @@ enum CatalogRoutes {
                 // The reader works without an index.
                 return try await fromTEI(otherwise: error)
             }
-            guard let entry = try await served.pipeline.document(forDocumentId: documentId, inVolume: volumeId) else {
+            guard let entry = try await served.reading.document(forDocumentId: documentId, inVolume: volumeId) else {
                 // A leaf the index leaves out, such as a back-of-volume index or a list of persons, is in
                 // its reading order all the same, and the app's reader turns its pages from it as from a
                 // document (`DocumentViewModel.loadAdjacentEntries`): read for a page the reader opens
@@ -282,8 +282,8 @@ enum CatalogRoutes {
             }
             let browse = try await VolumeBrowse(volumeId, served: served)
             let (previous, next) = browse.neighbours(of: entry.documentId, readable: parsed)
-            let date = try await served.pipeline.datesByDocumentKey([(volumeId: volumeId, documentId: entry.documentId)])
-            let classification = try await served.pipeline.effectiveIsEditorialNote(volumeId: volumeId, documentId: entry.documentId)
+            let date = try await served.reading.datesByDocumentKey([(volumeId: volumeId, documentId: entry.documentId)])
+            let classification = try await served.reading.effectiveIsEditorialNote(volumeId: volumeId, documentId: entry.documentId)
             var document = DocumentEntry(entry, inIndex: true, dateISO: date["\(volumeId)/\(entry.documentId)"])
             document.classify(asEditorialNote: classification ?? entry.isEditorialNote)
             return DocumentDetail(document: document,
@@ -437,8 +437,8 @@ struct VolumeBrowse {
     let indexed: Set<String>
 
     init(_ volumeId: String, served: ServedIndex) async throws {
-        sequence = try await served.pipeline.readingSequence(forVolume: volumeId)
-        indexed = Set(try await served.pipeline.documents(forVolume: volumeId).map(\.documentId))
+        sequence = try await served.reading.readingSequence(forVolume: volumeId)
+        indexed = Set(try await served.reading.documents(forVolume: volumeId).map(\.documentId))
     }
 
     /// The entries before and after `documentId` in the reading order, none where it is not in it, each

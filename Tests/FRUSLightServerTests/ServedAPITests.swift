@@ -460,6 +460,36 @@ func servingSyntheticExport(volumes: [String] = [], edits: String? = nil, includ
         }
     }
 
+    /// The page says in `Server-Timing` whether the server held its volume's parse or how long it waited for it, whoever's
+    /// request the parse was made for: check 12 holds a warm page alone to its target (PLAN's S36b). A changed volume is
+    /// parsed again, and says so; a page not sent again says it too.
+    @Test func thePageSaysWhetherItsVolumeWasHeld() async throws {
+        let fixture = try await ServerFixture(volumes: ["frus1894Nicaragua"])
+        let file = fixture.files.volumesDirectory.appendingPathComponent("frus1894Nicaragua.xml")
+        @Sendable func isParsed(_ timing: String) -> Bool { timing.wholeMatch(of: /volume;desc="parsed";dur=[0-9]+/) != nil }
+        try await fixture.app.test(.router) { client in
+            func timing(_ query: String = "", _ headers: HTTPFields = [:]) async throws -> String {
+                try #require(try await client.execute(uri: Self.uri(query), method: .get, headers: headers).headers[ReaderRoutes.serverTimingHeader])
+            }
+            let first = try await timing()
+            #expect(isParsed(first), "\(first)")
+            #expect(try await timing() == "volume;desc=\"held\"")
+            #expect(try await timing("part=body") == "volume;desc=\"held\"")
+            let tag = try #require(try await client.execute(uri: Self.uri(), method: .get).headers[.eTag])
+            #expect(try await timing("", [.ifNoneMatch: tag]) == "volume;desc=\"held\"")
+            let text = try String(contentsOf: file, encoding: .utf8)
+            try Data((text + "\n").utf8).write(to: file, options: .atomic)
+            let changed = try await timing()
+            #expect(isParsed(changed), "\(changed)")
+            #expect(try await timing() == "volume;desc=\"held\"")
+        }
+        // Four pages asked for before any parse: the first waits on it, and so does each that joins it.
+        let reader = ReaderService(volumesDirectory: fixture.files.volumesDirectory, resources: fixture.resources)
+        let together = try await reader.askedAtOnce(4, volume: "frus1894Nicaragua", document: "d1").map(ReaderRoutes.serverTiming)
+        #expect(together.count == 4 && together.allSatisfy(isParsed), "\(together)")
+        #expect(await reader.parseCount == 1)
+    }
+
     /// The index's effective classification reshapes the page, as the app's reader applies it: a
     /// document the index calls an editorial note is rendered as one, and the same document reads
     /// as its TEI shapes it when no index is served. The fixture index cannot show this, since its
@@ -579,5 +609,16 @@ func servingSyntheticExport(volumes: [String] = [], edits: String? = nil, includ
         #expect(ReaderRoutes.figureURL(for: image, under: base)?.absoluteString == "/frus-explorer/api/v1/volumes/frus1969-76ve09p1/figures/SpanishSaharaMap.jpg.png")
         #expect(ReaderRoutes.figureURL(for: FigureImageName(volumeId: "../x", graphic: "a"), under: .root) == nil)
         #expect(ReaderRoutes.figureURL(for: FigureImageName(volumeId: nil, graphic: "a"), under: .root) == nil)
+    }
+}
+
+extension ReaderService {
+    /// A document asked for `times` times, each before the first is answered: a task begun here is in the actor's line
+    /// before this leaves it, and the first one's parse cannot end until the actor is free.
+    fileprivate func askedAtOnce(_ times: Int, volume: String, document documentId: String) async throws -> [Parsed] {
+        let asked = (0..<times).map { _ in Task { try await self.document(volume: volume, document: documentId) } }
+        var parsed: [Parsed] = []
+        for task in asked { parsed.append(try await task.value) }
+        return parsed
     }
 }

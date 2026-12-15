@@ -65,7 +65,7 @@ struct UpdateReviewSources: Sendable {
             return Change(revision: row, comparison: comparison)
         }
         guard let served,
-              let row = try? await served.pipeline.documentRevision(volumeId: document.volumeId, documentId: document.documentId),
+              let row = try? await served.reading.documentRevision(volumeId: document.volumeId, documentId: document.documentId),
               row.changedAt != nil else { return nil }
         return Change(revision: row, comparison: nil)
     }
