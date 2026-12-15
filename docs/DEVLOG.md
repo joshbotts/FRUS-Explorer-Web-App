@@ -156,7 +156,7 @@ Phase 5's row S34f, the Analysis track's last, in wave 7 beside S33e: the Word C
   - 12 passes: 46.58% and 53.22%, with Places at 79.52% and 50.76% and Organizations at 39.17% and 36.27%;
   - the trainer as the cold review fixed it: the figures without WordNet's list, above;
   - WordNet's proper nouns, all of them, and then its named individuals and its groups: the figures above.
-- **The owner's acceptance:** asked in this row's session, with these figures; the pull request merges only once they accept.
+- **The owner's acceptance:** given on 15 December in this row's session, for these figures and the model with WordNet's list, over the model without it, as they accepted S29c's tagger on 24 November. The pull request merges once CI passes.
 
 **The browser** needed nothing built:
 - **The lens bar** draws each lens that `/cloud/context` offers, and a count's job is followed as S29e made it.
