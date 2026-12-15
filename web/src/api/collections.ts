@@ -80,6 +80,14 @@ export type TocStyle = (typeof tocStyles)[number];
 export const openings = ['volumeHeading', 'citation'] as const;
 export type Opening = (typeof openings)[number];
 
+/** Between documents' two choices, the kit's `CollectionDocumentBreak` in its order, beside Each format’s own (L48). */
+export const documentBreaks = ['newPage', 'runOn'] as const;
+export type DocumentBreak = (typeof documentBreaks)[number];
+
+/** The two papers a PDF and a Word file are laid out on, the kit's `CollectionPaperSize` in its order (L48). */
+export const paperSizes = ['letter', 'a4'] as const;
+export type PaperSize = (typeof paperSizes)[number];
+
 /** One entry, as stored, with what its row shows and the outline's facts for it. */
 export interface CollectionEntry {
   id: string;
@@ -206,6 +214,10 @@ export interface CollectionDetail {
   defaultIncludeRelatedDocuments: boolean;
   /** The style every citation in its exports prints in (L43). */
   citationStyle: CitationStyleName;
+  /** Between documents (L48): where its exports break the page between documents; absent for Each format’s own. */
+  documentBreak?: DocumentBreak;
+  /** Page numbers in Word (L48): whether the Word file numbers its pages. */
+  pageNumbersInWord: boolean;
   /** Step 2's row's words, the kit's: the contents list's style, the word cloud where it prints, and the blocks (L44). */
   apparatusSummary: string;
   /** The blocks the outline has a row of, in step 2's order: step 2's ticks. */
@@ -365,6 +377,9 @@ export interface CollectionChanges {
   citationStyle?: CitationStyleName;
   /** Wording's fields, a label's name to its text: an empty one, or the app's word, prints the app's word. */
   wording?: Record<string, string>;
+  /** Between documents (L48), or null for Each format’s own. */
+  documentBreak?: DocumentBreak | null;
+  pageNumbersInWord?: boolean;
 }
 
 /**
@@ -516,6 +531,12 @@ export const collectionGone = (error: unknown) => error instanceof ApiError && e
 export const exportFormats = ['pdf', 'html', 'docx', 'bibtex', 'zoteroJSON', 'fruscollection'] as const;
 export type ExportFormat = (typeof exportFormats)[number];
 
+/**
+ * `ExportFormat.printsOnPaper` (L48): the PDF and the Word file are laid out on paper, Letter or A4; a web page is
+ * printed on the paper its browser's print dialog chooses, and the other three print no pages.
+ */
+export const printsOnPaper = (format: ExportFormat): boolean => format === 'pdf' || format === 'docx';
+
 /** A smart collection's results, which the preview's bar counts. */
 export interface SmartResults {
   total: number;
@@ -582,17 +603,23 @@ export function excerptCheckQuery(id: string) {
 
 /**
  * Exports a collection as the sheet's chosen format, once the changes sent to it are answered: the
- * file the server's exporter writes, with the name it gives, which the history then lists.
+ * file the server's exporter writes, with the name it gives, which the history then lists. The native
+ * file carries the reader's notes when the sheet's switch says so; a PDF and a Word file are laid out on
+ * the paper this browser keeps, once it has chosen one (S33e), as the app's sheet passes the device's.
  */
 export async function exportCollection(
   client: QueryClient,
   id: string,
   format: ExportFormat,
-  includeNotes = false,
+  { includeNotes = false, paperSize = null }: { includeNotes?: boolean; paperSize?: PaperSize | null } = {},
 ): Promise<{ blob: Blob; name: string }> {
   await whenAnswered(id);
-  // Only the native file carries notes, and only when the sheet's switch says so.
-  const body = format === 'fruscollection' ? { format, timeZone: browserTimeZone(), includeNotes } : { format, timeZone: browserTimeZone() };
+  const body = {
+    format,
+    timeZone: browserTimeZone(),
+    ...(format === 'fruscollection' ? { includeNotes } : {}),
+    ...(printsOnPaper(format) && paperSize !== null ? { paperSize } : {}),
+  };
   const path = `${base}/${segment(id)}/export`;
   const me = await client.ensureQueryData(meQuery);
   let file: { blob: Blob; name: string };
@@ -744,6 +771,8 @@ const shownCollectionFields = [
   'opening',
   'defaultIncludeRelatedDocuments',
   'citationStyle',
+  'documentBreak',
+  'pageNumbersInWord',
 ] as const;
 
 /** An entry's own settings, which a change shows at once; null follows, which the entry holds as none. */

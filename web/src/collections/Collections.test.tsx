@@ -1,8 +1,8 @@
 // The Collections tab, a collection's editor and the Add to Collection picker (S18d), against a stubbed
 // server: the list's rows, its scope banner, New Collection, Rename, Duplicate and Delete…; the editor's rows
 // by kind, the Add menu, a heading's menu and its Delete Section, a row's question before its delete takes
-// the reader's work (FRUS-Explorer#1941), Move Down, Collection settings' step 1 and citations, and the inspector's
-// inclusions; and the picker's add of a document and of an excerpt.
+// the reader's work (FRUS-Explorer#1941), Move Down, Collection settings' step 1, citations and page (S33e), and the
+// inspector's inclusions; and the picker's add of a document and of an excerpt.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -72,6 +72,7 @@ function detail(fields: Partial<CollectionDetail> = {}): CollectionDetail {
     opening: 'citation',
     defaultIncludeRelatedDocuments: false,
     citationStyle: 'historyAtState',
+    pageNumbersInWord: false,
     apparatusSummary: 'Contents by citation',
     apparatusBlocks: [],
     blockCoverage: [],
@@ -828,6 +829,60 @@ describe('a collection’s editor', () => {
         { opening: 'volumeHeading' },
         { citationStyle: 'chicago' },
         { wording: { contents: 'Documents printed' } },
+      ]),
+    );
+  });
+
+  it('sends the page’s two choices, Between documents with the line under it for each, and Page numbers in Word (L48)', async () => {
+    const stored: Partial<CollectionDetail> = {};
+    const fetch = server({
+      [`/api/v1/me/collections/${berlinId}`]: detail(),
+      [`PATCH /api/v1/me/collections/${berlinId}`]: (_url: URL, init?: RequestInit) => {
+        const fields = sent(init).body as { documentBreak?: CollectionDetail['documentBreak'] | null; pageNumbersInWord?: boolean };
+        if ('documentBreak' in fields) stored.documentBreak = fields.documentBreak ?? undefined;
+        if (fields.pageNumbersInWord !== undefined) stored.pageNumbersInWord = fields.pageNumbersInWord;
+        return detail(stored);
+      },
+    });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
+    const settings = screen.getByRole('dialog', { name: 'Collection settings' });
+    const page = within(settings).getByRole('region', { name: 'Page' });
+    const sentences = {
+      formatDefault:
+        'A PDF starts each document on a new page, a printed web page starts a new page after each document, and a Word file runs on.',
+      newPage: 'Each document starts on a new page, in a PDF, a printed web page and a Word file.',
+      runOn: 'Each document follows the one before it on the page, in a PDF, a printed web page and a Word file.',
+    };
+    const between = within(page).getByRole('combobox', { name: 'Between documents', description: sentences.formatDefault }) as HTMLSelectElement;
+    expect([...between.options].map((option) => option.text)).toEqual(['Each format’s own', 'A new page for each', 'Run on']);
+    await userEvent.selectOptions(between, 'Run on');
+    await waitFor(() => expect(within(page).getByRole('combobox', { name: 'Between documents', description: sentences.runOn })).toBe(between));
+    await userEvent.selectOptions(between, 'A new page for each');
+    await waitFor(() => expect(within(page).getByRole('combobox', { name: 'Between documents', description: sentences.newPage })).toBe(between));
+    await userEvent.selectOptions(between, 'Each format’s own');
+    await waitFor(() =>
+      expect(within(page).getByRole('combobox', { name: 'Between documents', description: sentences.formatDefault })).toBe(between),
+    );
+    const numbers = within(page).getByRole('switch', {
+      name: 'Page numbers in Word',
+      description: 'At the foot of each page of the Word file. A PDF numbers its pages whatever this says.',
+    }) as HTMLInputElement;
+    expect(numbers.checked).toBe(false);
+    await userEvent.click(numbers);
+    await waitFor(() => expect(numbers.checked).toBe(true));
+    // The paper is not the collection's: the footer says where it is chosen and kept.
+    expect(
+      within(page).getByText(
+        'Paper size, Letter or A4, is chosen when you export a PDF or a Word file, and kept in this browser for every collection.',
+      ),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => sent(init).body)).toEqual([
+        { documentBreak: 'runOn' },
+        { documentBreak: 'newPage' },
+        { documentBreak: null },
+        { pageNumbersInWord: true },
       ]),
     );
   });

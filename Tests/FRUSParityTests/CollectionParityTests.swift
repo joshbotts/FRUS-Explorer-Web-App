@@ -330,6 +330,32 @@ import Testing
              "wordingSubtitle: 'Your own words for the labels an export prints. A word left empty prints the app’s default.'"),
             (composition, "CollectionCompositionRows", "composition.wording.field.accessibility %@", "%@, printed as", "collectionSettings",
              "wordingField: (word: string) => `${word}, printed as`"),
+            // The page (L48, PLAN's S33e), under Citations & wording: its header; Between documents, by the kit's names, with
+            // the kit's line under it for each choice; and Page numbers in Word. Its footer is held with the paper's words, in
+            // this browser where the app's paper is the device's.
+            (composition, "CollectionPageRows", "composition.group.page", "Page", "collectionSettings", "pageHeader: 'Page'"),
+            (exporter, "CollectionDocumentBreak", "collection.page.break.label", "Between documents", "collectionSettings",
+             "documentBreak: 'Between documents'"),
+            (exporter, "CollectionDocumentBreak", "collection.page.break.formatDefault", "Each format’s own", "collectionSettings",
+             "formatDefault: 'Each format’s own'"),
+            (exporter, "CollectionDocumentBreak", "collection.page.break.newPage", "A new page for each", "collectionSettings",
+             "newPage: 'A new page for each'"),
+            (exporter, "CollectionDocumentBreak", "collection.page.break.runOn", "Run on", "collectionSettings", "runOn: 'Run on'"),
+            (exporter, "CollectionDocumentBreak", "collection.page.break.formatDefault.sentence",
+             "A PDF starts each document on a new page, a printed web page starts a new page after each document, and a Word file runs on.",
+             "collectionSettings",
+             "formatDefault: 'A PDF starts each document on a new page, a printed web page starts a new page after each document, and a Word file runs on.'"),
+            (exporter, "CollectionDocumentBreak", "collection.page.break.newPage.sentence",
+             "Each document starts on a new page, in a PDF, a printed web page and a Word file.", "collectionSettings",
+             "newPage: 'Each document starts on a new page, in a PDF, a printed web page and a Word file.'"),
+            (exporter, "CollectionDocumentBreak", "collection.page.break.runOn.sentence",
+             "Each document follows the one before it on the page, in a PDF, a printed web page and a Word file.", "collectionSettings",
+             "runOn: 'Each document follows the one before it on the page, in a PDF, a printed web page and a Word file.'"),
+            (composition, "CollectionPageRows", "composition.page.numbersInWord", "Page numbers in Word", "collectionSettings",
+             "pageNumbersInWord: 'Page numbers in Word'"),
+            (composition, "CollectionPageRows", "composition.page.numbersInWord.subtitle",
+             "At the foot of each page of the Word file. A PDF numbers its pages whatever this says.", "collectionSettings",
+             "pageNumbersInWordSubtitle: 'At the foot of each page of the Word file. A PDF numbers its pages whatever this says.'"),
             // Step 2, Apparatus (L44, FRUS-Explorer#2058; PLAN's S33b): its row, read as Step 2, Apparatus; the one tap's hint
             // under the rows; step 1's Next: Apparatus; the shortcuts, with the kit's names for All and None; the blocks'
             // header and footer; what the Note on the Text would say (L58); and On export. The contents list's and the word
@@ -594,6 +620,13 @@ import Testing
             #expect(NoteViewParityTests.writes(word.source, word.key, word.value), "\(word.file) writes \(word.key) as \(word.value)")
             #expect(blocks[word.block]?.contains(word.web) == true, "copy.ts's \(word.block) block holds \(word.web)")
         }
+        // The page's footer (L48), the app's words but for where the paper is kept: on the device in the app, in this
+        // browser on the web (PLAN's rule 5).
+        let pageFooter = "Paper size, Letter or A4, is chosen when you export a PDF or a Word file, and kept on this device for every collection."
+        #expect(NoteViewParityTests.writes(composition, "composition.group.page.footer", pageFooter))
+        let browserFooter = pageFooter.replacingOccurrences(of: "kept on this device", with: "kept in this browser")
+        #expect(browserFooter != pageFooter && blocks["collectionSettings"]?.contains("pageFooter: '\(browserFooter)'") == true,
+                "copy.ts's collectionSettings block holds the page's footer, kept in this browser")
         // The Collections settings' words 1.0 wrote, which the app's two steps (FRUS-Explorer#2058), its document's and
         // section's settings and its EditableContent review (#2154) no longer write, and which the web wrote until S33c took
         // the app's settings and the words above: written by neither.
@@ -1449,6 +1482,37 @@ import Testing
         NoteViewParityTests.expect(try Self.web("api/collections.ts"), holds: [
             "export const openings = ['volumeHeading', 'citation'] as const;",
         ], file: "collections.ts")
+        // The page (L48, PLAN's S33e), under Citations & wording: Between documents, Each format’s own for none, which a
+        // value this build does not know reads as, with the kit's line under it for the choice; and Page numbers in Word,
+        // off until turned on. The server's mirrors write each as its binding writes it, and the browser's controls send
+        // them so.
+        NoteViewParityTests.expect(composition, holds: [
+            "CollectionPageRows(collection: collection)",
+            "collection.documentBreak.flatMap(CollectionDocumentBreak.init(rawValue:))",
+            "Picker(selection: Binding(get: { documentBreak }, set: { collection.documentBreak = $0?.rawValue })) {",
+            "Text(CollectionDocumentBreak.formatDefaultName).tag(CollectionDocumentBreak?.none) ForEach(CollectionDocumentBreak.allCases) { choice in Text(choice.displayName).tag(CollectionDocumentBreak?.some(choice)) }",
+            "Text(CollectionDocumentBreak.controlName) Text(CollectionDocumentBreak.sentence(for: documentBreak))",
+            "Toggle(isOn: $collection.pageNumbersInWord) {",
+        ], file: "CollectionCompositionRows.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
+            "documentBreak: collection.documentBreak.flatMap(CollectionDocumentBreak.init(rawValue:))?.rawValue,",
+            "pageNumbersInWord: collection.pageNumbersInWord ?? false,",
+            "if let documentBreak { collection.documentBreak = documentBreak?.rawValue }",
+            "if let flag = body.pageNumbersInWord { collection.pageNumbersInWord = flag }",
+        ], file: "Collections.swift")
+        NoteViewParityTests.expect(settingsSheet, holds: [
+            "value={detail.documentBreak ?? ''}",
+            "onChoose={(value) => void change({ documentBreak: documentBreaks.find((each) => each === value) ?? null })}",
+            #"<option value="">{words.documentBreaks.formatDefault}</option>"#,
+            "{words.documentBreakSentences[detail.documentBreak ?? 'formatDefault']}",
+            "checked={detail.pageNumbersInWord}",
+            "onChange={(on) => void change({ pageNumbersInWord: on })}",
+        ], file: "CollectionSettings.tsx")
+        NoteViewParityTests.expect(try Self.web("api/collections.ts"), holds: [
+            "export const documentBreaks = ['newPage', 'runOn'] as const;",
+        ], file: "collections.ts")
+        #expect(CollectionDocumentBreak.allCases.map(\.rawValue) == ["newPage", "runOn"], "the web's documentBreaks are the kit's")
+        #expect(CollectionPaperSize.allCases.map(\.rawValue) == ["letter", "a4"], "the web's paperSizes are the kit's")
         // What a new collection starts with (L43, decisions 159 and 160): the volume's heading leading, in the style chosen
         // in Settings ▸ Display, History at State where none is, from both editors' New Collection; and the server's
         // New Collection, which reads the user's synced style.

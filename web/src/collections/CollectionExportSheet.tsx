@@ -10,10 +10,21 @@
 // the grid: with the user's Zotero key it sends the collection's documents, else it saves the RIS file. Export
 // and the row hold each other while either works, as the app's one `isExporting` holds both, and Export takes
 // away a failed send's error and its Save a Zotero file instead as it starts, as the app's `runExport()` does.
+// From PLAN's S33e, the paper under the PDF's and Word's cards, Not chosen, Letter or A4, with the line under
+// it, kept in this browser for every collection, where the app keeps it on the device, and sent with their
+// export, held while either works, as the app's picker is.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { ApiError, errorMessage } from '../api/client';
-import { excerptCheckQuery, exportCollection, type CollectionDetail, type ExportFormat } from '../api/collections';
+import {
+  excerptCheckQuery,
+  exportCollection,
+  paperSizes,
+  printsOnPaper,
+  type CollectionDetail,
+  type ExportFormat,
+  type PaperSize,
+} from '../api/collections';
 import { sendCollectionToZotero, zoteroCollectionPath } from '../api/nara';
 import { secretsQuery } from '../api/secrets';
 import { offersPdf, pdfServiceQuery } from '../api/pdf';
@@ -23,7 +34,7 @@ import { copy } from '../copy';
 import { Modal } from '../shell/Modal';
 import { saveFile } from '../shell/saveFile';
 import { Switch } from './CollectionSettings';
-import { compositionSentence, gridFormats } from './exportRules';
+import { compositionSentence, gridFormats, paperCaption, storedPaperSize, storePaperSize } from './exportRules';
 
 const words = copy.collectionExport;
 
@@ -44,6 +55,8 @@ export function CollectionExportSheet({ detail, onClose }: { detail: CollectionD
   // gone stale, changes the cards but not the format chosen, unless it takes that card away.
   if (known && chosen === null) setFormat(format);
   const [includeNotes, setIncludeNotes] = useState(false);
+  // The paper this browser keeps, read as the sheet opens, as the app's reads the device's.
+  const [paper, setPaper] = useState<PaperSize | null>(storedPaperSize);
   const [exporting, setExporting] = useState(false);
   // The Zotero row's send, or the RIS file it saves, under way: Export waits for it, as the row waits for Export.
   const [zoteroWorking, setZoteroWorking] = useState(false);
@@ -80,7 +93,7 @@ export function CollectionExportSheet({ detail, onClose }: { detail: CollectionD
     setFailure(null);
     setSaved(null);
     try {
-      const file = await exportCollection(client, detail.id, format, includeNotes);
+      const file = await exportCollection(client, detail.id, format, { includeNotes, paperSize: paper });
       saveFile(file.blob, file.name);
       setSaved(file.name);
     } catch (error) {
@@ -119,6 +132,33 @@ export function CollectionExportSheet({ detail, onClose }: { detail: CollectionD
             </label>
           ))}
       </fieldset>
+      {/* L48: the paper, under the PDF's and Word's cards. */}
+      {known && printsOnPaper(format) && (
+        <div className="field paper-options">
+          <label htmlFor={`${id}-paper`}>{words.paperSize}</label>
+          <select
+            id={`${id}-paper`}
+            value={paper ?? ''}
+            disabled={exporting || zoteroBusy}
+            aria-describedby={`${id}-paper-caption`}
+            onChange={(event) => {
+              const chosenPaper = paperSizes.find((size) => size === event.target.value) ?? null;
+              setPaper(chosenPaper);
+              storePaperSize(chosenPaper);
+            }}
+          >
+            <option value="">{words.paperNotChosen}</option>
+            {paperSizes.map((size) => (
+              <option key={size} value={size}>
+                {`${words.papers[size].name}, ${words.papers[size].dimensions}`}
+              </option>
+            ))}
+          </select>
+          <p id={`${id}-paper-caption`} className="note">
+            {paperCaption(paper, format)}
+          </p>
+        </div>
+      )}
       {format === 'fruscollection' && (
         <div className="native-options">
           <Switch label={words.includeNotes} detail={words.nativeHint} checked={includeNotes} onChange={setIncludeNotes} />

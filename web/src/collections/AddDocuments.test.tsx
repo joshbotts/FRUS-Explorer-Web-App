@@ -56,6 +56,7 @@ function detail(entries: CollectionEntry[] = []): CollectionDetail {
     opening: 'citation',
     defaultIncludeRelatedDocuments: false,
     citationStyle: 'historyAtState',
+    pageNumbersInWord: false,
     apparatusSummary: 'Contents by citation',
     apparatusBlocks: [],
     blockCoverage: [],

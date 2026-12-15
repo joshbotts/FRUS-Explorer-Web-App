@@ -1454,10 +1454,11 @@ for block in documentsCited abbreviations archivalFilesCited noteOnTheText; do
     "$base/api/v1/me/collections/$collection/apparatus" || true)
   [ "$ticked" = 200 ] || fail "ticking step 2's $block answered $ticked"
 done
-export_as() {  # $1: the format; $2: the file it writes, with its headers beside it. Prints the status and the type.
+export_as() {  # $1: the format; $2: the file it writes, with its headers beside it; $3: the paper, if one is chosen (PLAN's
+  # S33e). Prints the status and the type.
   curl -s --max-time 330 -X POST "${as_app[@]}" -H "X-CSRF-Token: $token" -H 'Content-Type: application/json' \
-    --data "{\"format\":\"$1\",\"timeZone\":\"America/New_York\"}" -D "$2.headers" -o "$2" -w '%{http_code} %{content_type}' \
-    "$base/api/v1/me/collections/$collection/export" || true
+    --data "{\"format\":\"$1\",\"timeZone\":\"America/New_York\"${3:+,\"paperSize\":\"$3\"}}" -D "$2.headers" -o "$2" \
+    -w '%{http_code} %{content_type}' "$base/api/v1/me/collections/$collection/export" || true
 }
 answer=$(export_as pdf "$work/refused.json")
 case "$answer $(cat "$work/refused.json")" in '503 application/problem+json'*'"code":"PDF_SERVICE_UNAVAILABLE"'*) ;;
@@ -1531,6 +1532,108 @@ sys.exit(0 if counted and not wrong else 1)
 ' "$work/collection.html") || fail "the PDF does not print each note as the page shows it: $printed"
 kept=$(curl -s --max-time 5 "${as_app[@]}" "$base/api/v1/me/history") || fail "the history did not answer"
 case "$kept" in *'"format":"pdf"'*'"formatName":"PDF"'*|*'"formatName":"PDF"'*'"format":"pdf"'*) ;; *) fail "the history does not keep the PDF: $kept" ;; esac
+# The page (PLAN's S33e, L48), as `scripts/pdf-text --summary` reads it: Letter until the browser chooses, 612 by 792 points,
+# and A4, Chromium's, within a point of the kit's 595.28 by 841.89; tagged, in English; titled with the collection's name,
+# or the app's Untitled Collection for one with none; an outline of the page's headings, in their order; each contents row
+# a link to the place it names; and each page's number, from 1, the last text on it. Chromium writes a heading in the
+# outline as it prints, in the capitals the page's styles give Contents and Footnotes, and with no space where it wraps
+# ("Kennedy toChairman"), so each is compared by its letters and digits, case aside.
+page_holds() {  # $1: the PDF's summary; $2: the paper it was asked on, or default; $3: its title. Prints what is wrong.
+  python3 - "$work/collection.html" "$1" "$2" "$3" <<'PY'
+import html, json, re, sys
+page = open(sys.argv[1], encoding='utf-8').read()
+got = json.load(open(sys.argv[2], encoding='utf-8'))
+paper, title = sys.argv[3], sys.argv[4]
+wrong = []
+for number, each in enumerate(got['pages'], start=1):
+    size = (each['width'], each['height'])
+    if paper == 'a4' and (abs(size[0] - 595.28) > 1 or abs(size[1] - 841.89) > 1) or paper != 'a4' and size != (612, 792):
+        wrong.append(f'page {number} is {size[0]} by {size[1]} points')
+    if each['last'] != str(number):
+        wrong.append(f'page {number} ends {each["last"]!r}, not its number')
+if not got['tagged'] or got['lang'] != 'en':
+    wrong.append(f'tagged {got["tagged"]}, in {got["lang"]!r}')
+if got['title'] != title:
+    wrong.append(f'titled {got["title"]!r}')
+shown = re.sub(r'<(aside|style|script)\b.*?</\1>', '', page, flags=re.S)
+headings = [' '.join(html.unescape(re.sub(r'<[^>]+>', '', text)).split())
+            for _, text in re.findall(r'<h([1-6])\b[^>]*>(.*?)</h\1>', shown, re.S)]
+outline = [entry for _, entry in got['outline']]
+def letters(text):
+    return ''.join(character for character in text if character.isalnum()).casefold()
+if [letters(entry) for entry in outline] != [letters(heading) for heading in headings] or not outline or got['outline'][0][0] != 0:
+    wrong.append(f'the outline is {got["outline"]}, where the page has the headings {headings}')
+nav = re.search(r'<nav>.*?</nav>', page, re.S)
+rows = re.findall(r'href="#([^"]+)"', nav.group(0)) if nav else []
+linked = {target[1:] for _, target in got['links'] if target.startswith('#')}
+unlinked = [row for row in rows if row not in got['destinations'] or row not in linked]
+if not rows or unlinked:
+    wrong.append(f'of the contents rows {rows}, these lead nowhere: {unlinked}')
+pages = len(got['pages'])
+print('; '.join(wrong) if wrong else f'{pages} pages numbered 1 to {pages}, {len(outline)} entries in its outline and {len(rows)} contents rows linked')
+sys.exit(1 if wrong else 0)
+PY
+}
+python3 scripts/pdf-text "$work/collection.pdf" --summary > "$work/collection.json" || fail "the collection's PDF cannot be summarized"
+letter=$(page_holds "$work/collection.json" default "Smoke letters") || fail "the collection's PDF is not the app's page on Letter: $letter"
+answer=$(export_as pdf "$work/collection-a4.pdf" a4)
+[ "$answer" = "200 application/pdf" ] || fail "the collection's PDF on A4 answered $answer: $(head -c 300 "$work/collection-a4.pdf")"
+python3 scripts/pdf-text "$work/collection-a4.pdf" --summary > "$work/collection-a4.json" || fail "the collection's PDF on A4 cannot be summarized"
+a4=$(page_holds "$work/collection-a4.json" a4 "Smoke letters") || fail "the collection's PDF is not the app's page on A4: $a4"
+# Between documents (L48): a new page for each, where each letter's first line begins its page; and run on, where the two
+# letters and the blocks after them take fewer pages. Both print at the kit's index depth, each letter's citation and date
+# alone, where the two letters fit on one page: at full text the kit's `section { break-inside: avoid; }` can carry a letter
+# to a page of its own whatever the choice. The collection's depth is put back after.
+pages_of() { python3 -c 'import json, sys; print(len(json.load(open(sys.argv[1]))["pages"]))' "$1"; }
+held_depth=$(curl -s --max-time 30 "${as_app[@]}" "$base/api/v1/me/collections/$collection" \
+  | python3 -c 'import json, sys; print(json.load(sys.stdin)["defaultBodyDepth"])') || fail "the collection's depth cannot be read"
+code=$(curl -s --max-time 30 -X PATCH "${as_app[@]}" -H "X-CSRF-Token: $token" -H 'Content-Type: application/json' \
+  --data '{"defaultBodyDepth":"index"}' -o /dev/null -w '%{http_code}' "$base/api/v1/me/collections/$collection" || true)
+[ "$code" = 200 ] || fail "setting the collection's depth to index answered $code"
+for choice in newPage runOn; do
+  code=$(curl -s --max-time 30 -X PATCH "${as_app[@]}" -H "X-CSRF-Token: $token" -H 'Content-Type: application/json' \
+    --data "{\"documentBreak\":\"$choice\"}" -o /dev/null -w '%{http_code}' "$base/api/v1/me/collections/$collection" || true)
+  [ "$code" = 200 ] || fail "choosing $choice between documents answered $code"
+  answer=$(export_as pdf "$work/collection-$choice.pdf")
+  [ "$answer" = "200 application/pdf" ] || fail "the collection's PDF, $choice, answered $answer: $(head -c 300 "$work/collection-$choice.pdf")"
+  python3 scripts/pdf-text "$work/collection-$choice.pdf" --summary > "$work/collection-$choice.json" \
+    || fail "the collection's PDF, $choice, cannot be summarized"
+done
+# A page's first text is the first run of a font on it, white space aside, which may be the start of a letter's first line
+# alone; so each letter must begin a page of its own. The kit's print rules start a page after the contents and after
+# each document whatever the choice, so here this holds that a new page for each keeps them; that the choice reaches
+# Chromium shows in run on's fewer pages.
+starts=$(python3 - "$work/collection-newPage.json" "${titles[1]}" "${titles[3]}" <<'PY'
+import json, sys
+def compact(text):
+    return ''.join(text.split())
+firsts = [compact(page['first']) for page in json.load(open(sys.argv[1]))['pages']]
+begun = [[number for number, first in enumerate(firsts, start=1) if first and compact(title).startswith(first)]
+         for title in sys.argv[2:]]
+apart = len(begun) == 2 and any(one != other for one in begun[0] for other in begun[1])
+print(f'each letter begins its page, pages {begun[0]} and {begun[1]}' if apart else f'its pages begin {firsts}')
+sys.exit(0 if apart else 1)
+PY
+) || fail "with a new page for each, the two letters do not begin pages of their own: $starts"
+[ "$(pages_of "$work/collection-runOn.json")" -lt "$(pages_of "$work/collection-newPage.json")" ] \
+  || fail "run on prints $(pages_of "$work/collection-runOn.json") pages, and a new page for each $(pages_of "$work/collection-newPage.json")"
+# A collection with no name, its break and its depth put back: the app's title, which Gotenberg writes where the page's own
+# is empty. The name is put back after.
+code=$(curl -s --max-time 30 -X PATCH "${as_app[@]}" -H "X-CSRF-Token: $token" -H 'Content-Type: application/json' \
+  --data "{\"name\":\"\",\"documentBreak\":null,\"defaultBodyDepth\":\"$held_depth\"}" -o /dev/null -w '%{http_code}' \
+  "$base/api/v1/me/collections/$collection" || true)
+[ "$code" = 200 ] || fail "unnaming the collection answered $code"
+answer=$(export_as pdf "$work/untitled.pdf")
+[ "$answer" = "200 application/pdf" ] || fail "the unnamed collection's PDF answered $answer: $(head -c 300 "$work/untitled.pdf")"
+untitled=$(python3 scripts/pdf-text "$work/untitled.pdf" --summary | python3 -c 'import json, sys; print(json.load(sys.stdin)["title"])') \
+  || fail "the unnamed collection's PDF cannot be summarized"
+[ "$untitled" = "Untitled Collection" ] || fail "the unnamed collection's PDF is titled $untitled"
+code=$(curl -s --max-time 30 -X PATCH "${as_app[@]}" -H "X-CSRF-Token: $token" -H 'Content-Type: application/json' \
+  --data '{"name":"Smoke letters"}' -o /dev/null -w '%{http_code}' "$base/api/v1/me/collections/$collection" || true)
+[ "$code" = 200 ] || fail "naming the collection again answered $code"
+echo "   on Letter, $letter; on A4, $a4; at the index depth, with a new page for each, $starts, and run on in"\
+  "$(pages_of "$work/collection-runOn.json") pages, against $(pages_of "$work/collection-newPage.json"); and titled Untitled"\
+  "Collection with no name"
 # Selected passages (PLAN's S33d, L46): the collection at the kit's fourth depth, with a highlight of the reader's over
 # d1's text, in the version of the page read above, which prints under the document's heading and dateline with the
 # sign where the rest of its text is left out, before it and after it; d2, with none, given by its citation alone; and

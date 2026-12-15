@@ -3,8 +3,9 @@
 // for the cap and the volumes the server lacks, and a smart collection's results counted (S18f); the
 // sheet's sentence, grid and quotation check, Export {Format} saving the server's file under its name,
 // the native file with its notes switch, which a smart collection's grid drops (S18f), a refusal in
-// the app's words, and focus back on Export… when it closes; and from S25a PDF, first and chosen as the
-// sheet opens while the server's PDF service answers, and absent while it does not.
+// the app's words, and focus back on Export… when it closes; from S25a PDF, first and chosen as the
+// sheet opens while the server's PDF service answers, and absent while it does not; and from S33e the
+// paper under the PDF's and Word's cards, kept in this browser and sent with their export.
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -65,6 +66,7 @@ function detail(fields: Partial<CollectionDetail> = {}): CollectionDetail {
     opening: 'citation',
     defaultIncludeRelatedDocuments: false,
     citationStyle: 'historyAtState',
+    pageNumbersInWord: false,
     apparatusSummary: 'Contents by citation',
     apparatusBlocks: [],
     blockCoverage: [],
@@ -544,6 +546,71 @@ describe('the export sheet', () => {
     expect(saved).toEqual([{ name: 'Berlin.pdf', type: 'application/pdf' }]);
     // Asked as the editor opened, and not again for the sheet, within the ten seconds an answer holds.
     expect(fetch.mock.calls.filter(([url]) => new URL(String(url), 'http://localhost').pathname === '/api/v1/pdf')).toHaveLength(1);
+    click.mockRestore();
+  });
+
+  it('lays a PDF and a Word file out on the paper this browser keeps, chosen under their cards and sent with their export (S33e)', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:export');
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    window.localStorage.removeItem('frus.collections.paperSize');
+    const fetch = server({
+      [path]: detail(),
+      '/api/v1/pdf': { available: true },
+      [`${path}/excerpt-check`]: { hasFailures: false, verified: 0 },
+      [`POST ${path}/export`]: () =>
+        new Response('%PDF-1.4', { headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="Berlin.pdf"' } }),
+    });
+    renderAt(`/collections/${berlinId}`);
+    const open = await screen.findByRole('button', { name: 'Export…' });
+    await userEvent.click(open);
+    let sheet = screen.getByRole('dialog', { name: 'Export collection' });
+    await within(sheet).findByRole('radio', { name: 'PDF, Formatted reader' });
+    // Not chosen until a choice is made, and the line under it says what each format prints on then.
+    const paper = within(sheet).getByRole('combobox', {
+      name: 'Paper size',
+      description: 'Until you choose, the PDF prints on Letter. Your choice is kept in this browser, for every collection.',
+    }) as HTMLSelectElement;
+    expect([...paper.options].map((option) => option.text)).toEqual(['Not chosen', 'Letter, 8.5 × 11 in', 'A4, 210 × 297 mm']);
+    expect(paper.value).toBe('');
+    await userEvent.click(within(sheet).getByRole('radio', { name: 'Word, Editable .docx' }));
+    expect(
+      within(sheet).getByRole('combobox', {
+        name: 'Paper size',
+        description:
+          'Until you choose, the Word file names no paper size, so Word or Pages uses its own. Your choice is kept in this browser, for every collection.',
+      }),
+    ).toBeTruthy();
+    // The web page and the other three print no pages of their own.
+    for (const name of ['HTML, Web page', 'BibTeX, Reference manager', 'RIS, Zotero / EndNote', '.fruscollection, Editable copy for a colleague']) {
+      await userEvent.click(within(sheet).getByRole('radio', { name }));
+      expect(within(sheet).queryByRole('combobox', { name: 'Paper size' })).toBeNull();
+    }
+    await userEvent.click(within(sheet).getByRole('radio', { name: 'PDF, Formatted reader' }));
+    await userEvent.selectOptions(within(sheet).getByRole('combobox', { name: 'Paper size' }), 'A4, 210 × 297 mm');
+    expect(window.localStorage.getItem('frus.collections.paperSize')).toBe('a4');
+    expect(
+      within(sheet).getByRole('combobox', { name: 'Paper size', description: 'Kept in this browser, for every collection’s PDF and Word file.' }),
+    ).toBeTruthy();
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Export PDF' }));
+    await waitFor(() => expect(within(sheet).getByText('Export Complete: Berlin.pdf')).toBeTruthy());
+    await userEvent.click(within(sheet).getByRole('radio', { name: 'HTML, Web page' }));
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Export HTML' }));
+    const exports = () => fetch.mock.calls.filter(([url, init]) => String(url).endsWith('/export') && init?.method === 'POST');
+    await waitFor(() => expect(exports()).toHaveLength(2));
+    // The PDF's request names the paper; the web page's names none.
+    expect(exports().map(([, init]) => sent(init).body)).toEqual([
+      { format: 'pdf', timeZone: expect.any(String), paperSize: 'a4' },
+      { format: 'html', timeZone: expect.any(String) },
+    ]);
+    // Kept for the sheet's next opening, for every collection; Not chosen forgets it.
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+    await userEvent.click(open);
+    sheet = screen.getByRole('dialog', { name: 'Export collection' });
+    const kept = (await within(sheet).findByRole('combobox', { name: 'Paper size' })) as HTMLSelectElement;
+    expect(kept.value).toBe('a4');
+    await userEvent.selectOptions(kept, 'Not chosen');
+    expect(window.localStorage.getItem('frus.collections.paperSize')).toBeNull();
     click.mockRestore();
   });
 

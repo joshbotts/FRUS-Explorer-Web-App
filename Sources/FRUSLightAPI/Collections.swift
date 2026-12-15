@@ -119,6 +119,12 @@ public struct CollectionDetail: Codable, Equatable, Sendable, ResponseEncodable 
     /// The style every citation in the collection's exports prints in, a `CitationStyle` raw value: History at State
     /// for none, or for one this build does not know (L43).
     public var citationStyle: String
+    /// *Between documents* (L48; PLAN's S33e): where the exports break the page between documents, a
+    /// `CollectionDocumentBreak` raw value, `newPage` or `runOn`; absent for none, each format's own, which a value this
+    /// build does not know reads as.
+    public var documentBreak: String?
+    /// *Page numbers in Word* (L48): whether the Word file numbers its pages, at the foot of each.
+    public var pageNumbersInWord: Bool
     /// Step 2's row's words (`CollectionApparatusSettings.summary`, L44): the contents list's style, the word cloud where
     /// it prints, and the blocks the outline has a row of, *Contents by citation · Bibliography · Note on the Text*.
     public var apparatusSummary: String
@@ -485,6 +491,10 @@ enum CollectionRoutes {
         var defaultIncludeRelatedDocuments: Bool?
         /// *Citation style* (L43): a `CitationStyle` raw value.
         var citationStyle: String?
+        /// *Between documents* (L48): a `CollectionDocumentBreak` raw value, or null for each format's own.
+        var documentBreak: String??
+        /// *Page numbers in Word* (L48).
+        var pageNumbersInWord: Bool?
         /// *Wording*'s fields (L43): a label's name to its text, each written as the field writes it, an empty text or
         /// the app's word removing the label's own (`CollectionWording.updating(_:label:with:)`).
         var wording: [String: String]?
@@ -493,14 +503,15 @@ enum CollectionRoutes {
             "name", "note", "subtitle", "authorLine", "introductionText", "introductionRuns", "includeColophon",
             "includeProjectProvenance", "includeMethodAppendix", "defaultBodyDepth", "includeFootnotes", "includeSourceNote",
             "tocStyle", "applyHighlights", "includeNotes", "includeWordCloud", "defaultIncludeHeadnote", "summaryPromptId",
-            "savedSearchId", "opening", "defaultIncludeRelatedDocuments", "citationStyle", "wording",
+            "savedSearchId", "opening", "defaultIncludeRelatedDocuments", "citationStyle", "wording", "documentBreak",
+            "pageNumbersInWord",
         ]
 
         enum CodingKeys: String, CodingKey {
             case name, note, subtitle, authorLine, introductionText, introductionRuns, includeColophon, includeProjectProvenance
             case includeMethodAppendix, defaultBodyDepth, includeFootnotes, includeSourceNote, tocStyle, applyHighlights
             case includeNotes, includeWordCloud, defaultIncludeHeadnote, summaryPromptId, savedSearchId
-            case opening, defaultIncludeRelatedDocuments, citationStyle, wording
+            case opening, defaultIncludeRelatedDocuments, citationStyle, wording, documentBreak, pageNumbersInWord
         }
 
         init(from decoder: any Decoder) throws {
@@ -549,6 +560,9 @@ enum CollectionRoutes {
             defaultIncludeRelatedDocuments = try given(.defaultIncludeRelatedDocuments)
             citationStyle = try given(.citationStyle)
             wording = try given(.wording)
+            documentBreak = container.contains(.documentBreak)
+                ? .some(try container.decodeIfPresent(String.self, forKey: .documentBreak)) : nil
+            pageNumbersInWord = try given(.pageNumbersInWord)
         }
     }
 
@@ -609,6 +623,8 @@ enum CollectionRoutes {
             let opening = try body.opening.map(Self.takenOpening)
             let style = try body.citationStyle.map(Self.takenCitationStyle)
             let wording = try body.wording.map(Self.takenWording)
+            // The page's two choices (L48): a break between documents *Between documents* offers, or none.
+            let documentBreak = try body.documentBreak.map { try $0.map(Self.takenDocumentBreak) }
             let summaryOnly = CollectionBodyDepth.summaryOnly.rawValue
             let summaryOnlyOffered: Bool
             if body.defaultBodyDepth == summaryOnly {
@@ -698,6 +714,10 @@ enum CollectionRoutes {
                 for (label, text) in wording ?? [] {
                     collection.labelsJSON = CollectionWording.updating(collection.labelsJSON, label: label, with: text)
                 }
+                // `CollectionPageRows`' *Between documents* and *Page numbers in Word* (L48), each written as its binding
+                // writes it: the choice's raw value, or none for *Each format’s own*.
+                if let documentBreak { collection.documentBreak = documentBreak?.rawValue }
+                if let flag = body.pageNumbersInWord { collection.pageNumbersInWord = flag }
             }
             return try await detail(values(rows), for: user.id, in: store, resources: resources, provider: provider)
         }
@@ -1034,6 +1054,8 @@ enum CollectionRoutes {
                 ? CollectionDocumentPlan.Opening.volumeHeading.rawValue : CollectionDocumentPlan.Opening.citation.rawValue,
             defaultIncludeRelatedDocuments: collection.defaultIncludeRelatedDocuments ?? false,
             citationStyle: (collection.citationStyle.flatMap(CitationStyle.init(rawValue:)) ?? .historyAtState).rawValue,
+            documentBreak: collection.documentBreak.flatMap(CollectionDocumentBreak.init(rawValue:))?.rawValue,
+            pageNumbersInWord: collection.pageNumbersInWord ?? false,
             apparatusSummary: apparatus.summary,
             apparatusBlocks: apparatus.orderedBlocks.map(\.rawValue),
             blockCoverage: CollectionGeneratedBlockType.allCases.compactMap { type in
@@ -1130,6 +1152,16 @@ enum CollectionRoutes {
             throw invalidField("opening", "\(name) is no opening: volumeHeading or citation.")
         }
         return opening
+    }
+
+    /// The break between documents a request names: one of the kit's two (`CollectionDocumentBreak.allCases`), as
+    /// *Between documents* offers them beside *Each format’s own*, which is null.
+    static func takenDocumentBreak(_ name: String) throws -> CollectionDocumentBreak {
+        guard let choice = CollectionDocumentBreak(rawValue: name) else {
+            let names = CollectionDocumentBreak.allCases.map(\.rawValue).joined(separator: " or ")
+            throw invalidField("documentBreak", "\(name) is no break between documents: \(names), or null for none.")
+        }
+        return choice
     }
 
     /// The citation style a request names: one of the kit's (`CitationStyle.allCases`), as *Citation style* offers them.

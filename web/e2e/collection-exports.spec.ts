@@ -8,7 +8,9 @@
 // PDF, the app's choice, and exports it by keyboard, named as the app names it, with no axe violations;
 // the sheet's specs hold without it too, HTML first. S33a's done-when: Chicago, chosen as the collection's
 // citation style in its settings sheet, with no axe violations there, is the style its PDF's notes print in.
-// Each test deletes the collections it made and the exports it recorded.
+// S33e's: A4, chosen on the sheet under the PDF's card, or Word's while the server offers no PDF, with no axe
+// violations, lays the file out on A4, and is kept after a reload. Each test deletes the collections it made and
+// the exports it recorded.
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -63,6 +65,14 @@ function holds(file: string, text: string): boolean {
   const read = spawnSync('python3', [reader, file, '--contains', text], { encoding: 'utf8' });
   if (read.status !== 0 && read.status !== 1) throw new Error(`scripts/pdf-text failed: ${read.stderr}`);
   return read.status === 0;
+}
+
+/** The PDF at `file` as `scripts/pdf-text --summary` reads it: here, each page's size in points. */
+function pageSizes(file: string): { width: number; height: number }[] {
+  const reader = fileURLToPath(new URL('../../scripts/pdf-text', import.meta.url));
+  const read = spawnSync('python3', [reader, file, '--summary'], { encoding: 'utf8' });
+  if (read.status !== 0) throw new Error(`scripts/pdf-text failed: ${read.stderr}`);
+  return (JSON.parse(read.stdout) as { pages: { width: number; height: number }[] }).pages;
 }
 
 /** The collection's PDF, exported from the editor's sheet, PDF chosen as it opens. */
@@ -214,6 +224,66 @@ test('exports a PDF by keyboard through the server’s PDF service, named as the
   const exported = page.getByRole('region', { name: 'Collections Exported' });
   await expect(exported.getByText('PDF · 2 documents', { exact: false }).first()).toBeVisible();
   expect((await recorded(page)).filter((row) => !exportsBefore.has(row.id)).map((row) => [row.format, row.formatName])).toEqual([['pdf', 'PDF']]);
+});
+
+test('lays the PDF or the Word file out on A4, chosen under its card and kept in this browser after a reload', async ({ page }) => {
+  const pdf = await offersPdf(page);
+  const id = await made(page, 'Paper letters', letters(2));
+  await page.goto(`collections/${id}`);
+  const open = page.getByRole('button', { name: 'Export…' });
+  await open.click();
+  let sheet = page.getByRole('dialog', { name: 'Export collection' });
+  // PDF, as the sheet opens on it while the server offers it; Word otherwise, the other format laid out on paper.
+  const [label, radio, button, suffix] = pdf
+    ? (['PDF', 'PDF, Formatted reader', 'Export PDF', '.pdf'] as const)
+    : (['Word', 'Word, Editable .docx', 'Export Word', '.docx'] as const);
+  const choose = async () => {
+    await sheet.getByText(label, { exact: true }).click();
+    await expect(sheet.getByRole('radio', { name: radio })).toBeChecked();
+  };
+  await choose();
+  let paper = sheet.getByRole('combobox', { name: 'Paper size' });
+  await expect(paper).toHaveValue('');
+  await expect(paper).toHaveAccessibleDescription(
+    pdf
+      ? 'Until you choose, the PDF prints on Letter. Your choice is kept in this browser, for every collection.'
+      : 'Until you choose, the Word file names no paper size, so Word or Pages uses its own. Your choice is kept in this browser, for every collection.',
+  );
+  await paper.selectOption({ label: 'A4, 210 × 297 mm' });
+  await expect(paper).toHaveAccessibleDescription('Kept in this browser, for every collection’s PDF and Word file.');
+  await axeCheck(page);
+  const saving = page.waitForEvent('download');
+  await sheet.getByRole('button', { name: button }).click();
+  const file = await saving;
+  expect(file.suggestedFilename()).toBe(`Paper letters${suffix}`);
+  if (pdf) {
+    // Chromium's A4, within a point of the kit's 595.28 by 841.89 points.
+    for (const size of pageSizes(await file.path())) {
+      expect(Math.abs(size.width - 595.28)).toBeLessThanOrEqual(1);
+      expect(Math.abs(size.height - 841.89)).toBeLessThanOrEqual(1);
+    }
+  } else {
+    // The kit stores each part of a Word file whole, so its page's size is there as Word writes A4's.
+    expect((await readFile(await file.path())).toString('utf8')).toContain('<w:pgSz w:w="11906" w:h="16838"/>');
+  }
+  await expect(sheet.getByText(`Export Complete: Paper letters${suffix}`)).toBeVisible();
+  // The web page prints on the paper the browser's print dialog chooses: no paper under its card.
+  await sheet.getByText('HTML', { exact: true }).click();
+  await expect(sheet.getByRole('combobox', { name: 'Paper size' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+
+  // Kept in this browser: after a reload, the sheet shows A4 again.
+  await page.reload();
+  await page.getByRole('button', { name: 'Export…' }).click();
+  sheet = page.getByRole('dialog', { name: 'Export collection' });
+  await choose();
+  paper = sheet.getByRole('combobox', { name: 'Paper size' });
+  await expect(paper).toHaveValue('a4');
+  await axeCheck(page);
+  // Not chosen forgets it.
+  await paper.selectOption({ label: 'Not chosen' });
+  expect(await page.evaluate(() => window.localStorage.getItem('frus.collections.paperSize'))).toBeNull();
 });
 
 test('prints the PDF’s notes in the citation style chosen in the settings sheet, Chicago’s', async ({ page }) => {

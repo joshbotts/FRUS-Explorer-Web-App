@@ -399,8 +399,9 @@ import Testing
             "savedSearchName: allSavedSearches.first(where: { $0.id == searchId })?.name,",
         ], file: "CollectionEditorView.swift")
         // Collection settings in two steps since L44 (PLAN's S33a and S33b): the name, the steps' rows, the note, the title
-        // page, Citations & wording, and the linked saved search last; and the web's sheet in that order, the step open in
-        // place under the rows, one at a time, step 1's Next: Apparatus opening step 2 in its place.
+        // page, Citations & wording with the page under it (L48, PLAN's S33e), and the linked saved search last; and the
+        // web's sheet in that order, the step open in place under the rows, one at a time, step 1's Next: Apparatus opening
+        // step 2 in its place.
         NoteViewParityTests.expect(try CollectionParityTests.app("Collections/CollectionEditorView.swift"), holds: [
             "nameSection CollectionSettingsSteps(collection: collection, host: settingsHost, presentation: .pushed) noteSection frontMatterSection CollectionCitationsRows(collection: collection, presentation: .pushed) smartCollectionSection",
         ], file: "CollectionEditorView.swift")
@@ -414,7 +415,7 @@ import Testing
         let order = ["<section aria-labelledby={`${headingId}-name`}>", "<section aria-labelledby={`${headingId}-steps`}>",
                      "{openStep === 'documents' && (", "{openStep === 'apparatus' && <ApparatusStep detail={detail} />}",
                      "<section aria-labelledby={`${headingId}-note`}>", "<section aria-labelledby={`${headingId}-front`}>",
-                     "<CitationsRows detail={detail} />", "<SmartCollectionRows detail={detail} />"]
+                     "<CitationsRows detail={detail} />", "<PageRows detail={detail} />", "<SmartCollectionRows detail={detail} />"]
         #expect(sheetBody.contains("setOpenStep((open) => (open === 'documents' ? null : 'documents'))")
                 && sheetBody.contains("setOpenStep((open) => (open === 'apparatus' ? null : 'apparatus'))"),
                 "a step's row opens its step in place, and closes it")
