@@ -10,7 +10,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { backTabTo, tabTo } from './keyboard';
 import { getJSON, send } from './notes';
 
@@ -38,12 +38,12 @@ test('saves a region as a working corpus from its card, by keyboard', async ({ p
   await expect(keys.getByRole('option').first()).toHaveText(/^edc nato nuclear, region, 79 documents/);
   await page.keyboard.press('Enter');
   const region = page.getByRole('region', { name: 'Region', exact: true });
-  await expect(region.getByText(/ documents in the series · 79 in scope$/)).toBeVisible();
+  await expect(textIn(region, / documents in the series · 79 in scope$/)).toBeVisible();
   // The app's Save as Working Corpus, after the era's caveat, the keyboard's path from the map to a corpus.
   const save = region.getByRole('button', { name: 'Save as Working Corpus' });
   await tabTo(page, save);
   await page.keyboard.press('Enter');
-  const saved = region.getByText(/^Saved as “edc nato nuclear — .+”\. Find it under Working Corpora, where it can scope a search\.$/);
+  const saved = textIn(region, /^Saved as “edc nato nuclear — .+”\. Find it under Working Corpora, where it can scope a search\.$/);
   await expect(saved).toBeFocused();
   await expect(save).toHaveCount(0);
   await axeCheck(page);
@@ -65,13 +65,13 @@ test('sets the axis’s two poles from points’ cards and resets them, by keybo
   await page.goto('analytics/semantic?document=frus1961-63v06%2Fd1');
   const map = await drawn(page, '33.333 -19710 -219');
   const d1 = page.getByRole('region', { name: /· d1$/ });
-  await expect(d1.getByText(/^On the map no direction has a meaning\./)).toBeVisible();
+  await expect(textIn(d1, /^On the map no direction has a meaning\./)).toBeVisible();
   await expect(d1.getByRole('button', { name: '…to here' })).toBeDisabled();
   await tabTo(page, d1.getByRole('button', { name: 'Axis: from here' }));
   await page.keyboard.press('Enter');
   const axis = page.getByRole('region', { name: 'Axis', exact: true });
-  await expect(axis.getByText('frus1961-63v06', { exact: true })).toBeVisible();
-  await expect(axis.getByText(/^Select a document in a different volume and choose “…to here”\./)).toBeVisible();
+  await expect(textIn(axis, 'frus1961-63v06', { exact: true })).toBeVisible();
+  await expect(textIn(axis, /^Select a document in a different volume and choose “…to here”\./)).toBeVisible();
   await axeCheck(page);
 
   // The largest region's first document, of another volume, from its card by keyboard: the map's list box is above the
@@ -84,7 +84,7 @@ test('sets the axis’s two poles from points’ cards and resets them, by keybo
   const first = region.getByRole('button', { name: /^Show on the map: / }).first();
   await tabTo(page, first);
   await page.keyboard.press('Enter');
-  const other = page.getByRole('region', { name: /· d\d+[a-z]*$/ }).filter({ hasNot: page.getByText('frus1961-63v06 · d1', { exact: true }) });
+  const other = page.getByRole('region', { name: /· d\d+[a-z]*$/ }).filter({ hasNot: textIn(page, 'frus1961-63v06 · d1', { exact: true }) });
   await expect(other.getByRole('heading', { level: 2 })).toBeFocused();
   const ids = (await other.locator('.semantic-card-ids').first().textContent()) ?? '';
   const volume = ids.split(' · ')[0] ?? '';
@@ -96,13 +96,13 @@ test('sets the axis’s two poles from points’ cards and resets them, by keybo
   // The slice: the address carries both ends, the card names them, the map is laid out again with no names, the caveat is
   // the slice's, and a point's card no longer says what a slice adds.
   await expect(page).toHaveURL(new RegExp(`[?&]from=frus1961-63v06&to=${volume}(&|$)`));
-  await expect(axis.getByText(`frus1961-63v06 → ${volume}`, { exact: true })).toBeVisible();
+  await expect(textIn(axis, `frus1961-63v06 → ${volume}`, { exact: true })).toBeVisible();
   await expect(map).toHaveAttribute('data-layout', `slice:frus1961-63v06|${volume}`, { timeout: 60_000 });
   await drawn(page, '1.000 0 0', 'none');
-  await expect(page.getByText(new RegExp(`^Left to right is how far each document leans from frus1961-63v06 toward ${volume}\\.`))).toBeVisible();
+  await expect(textIn(page, new RegExp(`^Left to right is how far each document leans from frus1961-63v06 toward ${volume}\\.`))).toBeVisible();
   await expect(page.locator('.semantic-slice-pole').first()).toHaveText('← frus1961-63v06');
   await expect(page.locator('.semantic-slice-tick').first()).toHaveText(/^\d{4}$/);
-  await expect(other.getByText(/^On the map no direction has a meaning\./)).toHaveCount(0);
+  await expect(textIn(other, /^On the map no direction has a meaning\./)).toHaveCount(0);
   await axeCheck(page);
 
   // Back to the map: the poles cleared, the address with them, the map's own plane, and the keyboard on the map.
@@ -113,7 +113,7 @@ test('sets the axis’s two poles from points’ cards and resets them, by keybo
   await expect(keys).toBeFocused();
   await expect(map).toHaveAttribute('data-layout', 'map');
   await drawn(page, '1.000 0 0');
-  await expect(page.getByText('Layout preserves local similarity; distances between far regions are not meaningful.')).toBeVisible();
+  await expect(textIn(page, 'Layout preserves local similarity; distances between far regions are not meaningful.')).toBeVisible();
   await axeCheck(page);
 });
 
@@ -123,7 +123,7 @@ test('gathers what a shape holds from its corners pressed one at a time, with no
   await page.goto('analytics/semantic?document=frus1961-63v06%2Fd1');
   const map = await drawn(page, '33.333 -19710 -219');
   await page.getByRole('button', { name: 'Lasso' }).click();
-  await expect(page.getByText('To gather without dragging, click each corner of a shape in turn, then its first corner again.')).toBeVisible();
+  await expect(textIn(page, 'To gather without dragging, click each corner of a shape in turn, then its first corner again.')).toBeVisible();
   const { width, height } = (await map.boundingBox())!;
   // By its place on the map, which the list of scopes, as it comes, moves down the page.
   const click = (x: number, y: number) => map.click({ position: { x: width / 2 + x, y: height / 2 + y } });
@@ -173,9 +173,9 @@ test('draws a lasso by pointer around a document, saves what it caught, and expo
   expect(total).toBeGreaterThan(0);
   const card = page.getByRole('region', { name: 'Lasso', exact: true });
   await expect(card.getByRole('heading', { level: 2 })).toHaveText(total === 1 ? '1 document' : `${total.toLocaleString('en-US')} documents`);
-  await expect(card.getByText(answer.capture?.regionNames.join(' · ') ?? '', { exact: true })).toBeVisible();
+  await expect(textIn(card, answer.capture?.regionNames.join(' · ') ?? '', { exact: true })).toBeVisible();
   await expect(card.getByRole('img', { name: 'Source: computed by this app.' })).toBeVisible();
-  await expect(card.getByText(/ indexed on this server$/)).toBeVisible();
+  await expect(textIn(card, / indexed on this server$/)).toBeVisible();
   await axeCheck(page);
   await tabTo(page, card.getByRole('button', { name: 'Save as Working Corpus' }));
   await page.keyboard.press('Enter');

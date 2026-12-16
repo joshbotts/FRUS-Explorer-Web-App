@@ -16,7 +16,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 import { getJSON, send } from './notes';
 import { firstFormat, offersPdf } from './pdf';
@@ -98,16 +98,16 @@ test('previews a collection beside its contents, the first 20 documents until Re
   await expect(frame.locator('header h1')).toHaveText('Twenty-two letters');
   await expect(frame.locator('section[id^="doc-"]')).toHaveCount(20);
   await expect(frame.locator('#doc-frus1961-63v06-d1')).toContainText('Allow me to congratulate you');
-  await expect(page.getByText('Showing the first 20 of 22 documents')).toBeVisible();
-  await expect(page.getByText('Preview of the HTML export — PDF and Word pagination will differ')).toBeVisible();
+  await expect(textIn(page, 'Showing the first 20 of 22 documents')).toBeVisible();
+  await expect(textIn(page, 'Preview of the HTML export — PDF and Word pagination will differ')).toBeVisible();
   await axeCheck(page);
 
   await page.getByRole('button', { name: 'Render All' }).click();
   await expect(frame.locator('section[id^="doc-"]')).toHaveCount(22);
-  await expect(page.getByText('Showing the first 20 of 22 documents')).toBeHidden();
+  await expect(textIn(page, 'Showing the first 20 of 22 documents')).toBeHidden();
   // Its bar gone, focus is on the preview, which says what it shows.
   await expect(page.getByRole('region', { name: 'Preview' })).toBeFocused();
-  await expect(page.getByText('Showing all 22 documents')).toBeAttached();
+  await expect(textIn(page, 'Showing all 22 documents')).toBeAttached();
 
   // A change shows in the page once it settles: a new name.
   await page.getByRole('button', { name: 'Collection settings' }).click();
@@ -123,7 +123,7 @@ test('previews a collection beside its contents, the first 20 documents until Re
   // A volume the server's folder lacks: its document as the citation card, and the bar names it.
   const away = await made(page, 'A volume away', [{ volumeId: 'frus1961-63v05', documentId: 'd1' }]);
   await page.goto(`collections/${away}`);
-  await expect(page.getByText('1 volume not on this server')).toBeVisible();
+  await expect(textIn(page, '1 volume not on this server')).toBeVisible();
   await expect(page.frameLocator('iframe.preview-frame').locator('.citation-card-note')).toHaveText('Volume not downloaded — citation only');
   await axeCheck(page);
 });
@@ -146,8 +146,8 @@ test('exports each format by keyboard and pointer, after the quotation check, an
   await tabTo(page, open);
   await page.keyboard.press('Enter');
   const sheet = page.getByRole('dialog', { name: 'Export collection' });
-  await expect(sheet.getByText('Exports the full text of each document, with your notes and footnotes.')).toBeVisible();
-  await expect(sheet.getByText('One quotation was not found in the document it cites.')).toBeVisible();
+  await expect(textIn(sheet, 'Exports the full text of each document, with your notes and footnotes.')).toBeVisible();
+  await expect(textIn(sheet, 'One quotation was not found in the document it cites.')).toBeVisible();
   await expect(sheet.getByRole('radio', { name: firstFormat(pdf) })).toBeChecked();
   await axeCheck(page);
 
@@ -161,7 +161,7 @@ test('exports each format by keyboard and pointer, after the quotation check, an
   const docx = await word;
   expect(docx.suggestedFilename()).toBe('Café letters.docx');
   expect([...(await readFile(await docx.path())).subarray(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]);
-  await expect(sheet.getByText('Export Complete: Café letters.docx')).toBeVisible();
+  await expect(textIn(sheet, 'Export Complete: Café letters.docx')).toBeVisible();
   await expect(sheet.getByRole('button', { name: 'Export Word' })).toBeFocused();
 
   for (const [radio, button, name, holds] of [
@@ -169,7 +169,7 @@ test('exports each format by keyboard and pointer, after the quotation check, an
     ['BibTeX, Reference manager', 'Export BibTeX', 'Café letters.bib', '@incollection{frus1961-63v06_d1,'],
     ['RIS, Zotero / EndNote', 'Export RIS', 'Café letters-zotero.ris', 'TY  - CHAP'],
   ] as const) {
-    await sheet.getByText(radio.split(',')[0]!, { exact: true }).click();
+    await textIn(sheet, radio.split(',')[0]!, { exact: true }).click();
     await expect(sheet.getByRole('radio', { name: radio })).toBeChecked();
     const saving = page.waitForEvent('download');
     await sheet.getByRole('button', { name: button }).click();
@@ -184,7 +184,7 @@ test('exports each format by keyboard and pointer, after the quotation check, an
   await page.goto('research/history');
   const exported = page.getByRole('region', { name: 'Collections Exported' });
   for (const format of ['Zotero RIS (desktop)', 'BibTeX', 'HTML', 'DOCX']) {
-    await expect(exported.getByText(`${format} · 2 documents`, { exact: false }).first()).toBeVisible();
+    await expect(textIn(exported, `${format} · 2 documents`, { exact: false }).first()).toBeVisible();
   }
   expect((await recorded(page)).filter((row) => !exportsBefore.has(row.id)).map((row) => row.format)).toEqual([
     'zoteroJSON',
@@ -213,7 +213,7 @@ test('exports a PDF by keyboard through the server’s PDF service, named as the
   const file = await saving;
   expect(file.suggestedFilename()).toBe('Café letters.pdf');
   expect((await readFile(await file.path())).subarray(0, 5).toString('latin1')).toBe('%PDF-');
-  await expect(sheet.getByText('Export Complete: Café letters.pdf')).toBeVisible();
+  await expect(textIn(sheet, 'Export Complete: Café letters.pdf')).toBeVisible();
   await expect(sheet.getByRole('button', { name: 'Export PDF' })).toBeFocused();
   await axeCheck(page);
   await page.keyboard.press('Escape');
@@ -222,7 +222,7 @@ test('exports a PDF by keyboard through the server’s PDF service, named as the
 
   await page.goto('research/history');
   const exported = page.getByRole('region', { name: 'Collections Exported' });
-  await expect(exported.getByText('PDF · 2 documents', { exact: false }).first()).toBeVisible();
+  await expect(textIn(exported, 'PDF · 2 documents', { exact: false }).first()).toBeVisible();
   expect((await recorded(page)).filter((row) => !exportsBefore.has(row.id)).map((row) => [row.format, row.formatName])).toEqual([['pdf', 'PDF']]);
 });
 
@@ -238,7 +238,7 @@ test('lays the PDF or the Word file out on A4, chosen under its card and kept in
     ? (['PDF', 'PDF, Formatted reader', 'Export PDF', '.pdf'] as const)
     : (['Word', 'Word, Editable .docx', 'Export Word', '.docx'] as const);
   const choose = async () => {
-    await sheet.getByText(label, { exact: true }).click();
+    await textIn(sheet, label, { exact: true }).click();
     await expect(sheet.getByRole('radio', { name: radio })).toBeChecked();
   };
   await choose();
@@ -266,9 +266,9 @@ test('lays the PDF or the Word file out on A4, chosen under its card and kept in
     // The kit stores each part of a Word file whole, so its page's size is there as Word writes A4's.
     expect((await readFile(await file.path())).toString('utf8')).toContain('<w:pgSz w:w="11906" w:h="16838"/>');
   }
-  await expect(sheet.getByText(`Export Complete: Paper letters${suffix}`)).toBeVisible();
+  await expect(textIn(sheet, `Export Complete: Paper letters${suffix}`)).toBeVisible();
   // The web page prints on the paper the browser's print dialog chooses: no paper under its card.
-  await sheet.getByText('HTML', { exact: true }).click();
+  await textIn(sheet, 'HTML', { exact: true }).click();
   await expect(sheet.getByRole('combobox', { name: 'Paper size' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();

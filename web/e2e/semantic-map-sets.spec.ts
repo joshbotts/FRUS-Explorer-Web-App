@@ -8,7 +8,7 @@
 // address carries, its frame answered with none; and a point's card opens its region in Browse, under the map's layout.
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { getJSON, send } from './notes';
 
 const names = { tag: 'Kennedy’s first telegram', collection: 'Kennedy’s telegrams', corpus: 'Treaty reading', search: 'Treaty search' };
@@ -141,7 +141,7 @@ test('opens a point’s region in Browse from its card, under the map’s layout
   test.setTimeout(120_000);
   await page.goto('analytics/semantic?document=frus1961-63v06%2Fd1');
   const card = page.getByRole('region', { name: /· d1$/ });
-  await expect(card.getByText('edc nato nuclear', { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(textIn(card, 'edc nato nuclear', { exact: true })).toBeVisible({ timeout: 60_000 });
   const browse = card.getByRole('link', { name: 'Show Cluster in Browse' });
   await axeCheck(page);
   await browse.focus();

@@ -10,7 +10,7 @@
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { d1Text } from './expected';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { documentPath, dragOver, drawn, listed } from './highlights';
 import { tabTo } from './keyboard';
 
@@ -28,7 +28,7 @@ async function signInByKeyboard(page: Page, name: string) {
   await expect(page.getByLabel('Password')).toBeFocused();
   await page.keyboard.type(password);
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('banner').getByText(`Signed in as ${name}`)).toBeVisible();
+  await expect(textIn(page.getByRole('banner'), `Signed in as ${name}`)).toBeVisible();
 }
 
 /** Signs out from the top of a page just opened, by keyboard alone. */
@@ -65,7 +65,7 @@ test('signs in and out by keyboard, and the next person finds none of the last o
   await page.goto('research/notes');
   await expect(page.getByRole('heading', { level: 1, name: 'All Notes' })).toBeVisible();
   await signOutByKeyboard(page);
-  await expect(page.getByRole('banner').getByText(/^Signed in as/)).toHaveCount(0);
+  await expect(textIn(page.getByRole('banner'), /^Signed in as/)).toHaveCount(0);
   await axeCheck(page);
 
   // Frank, at the same tab, finds none of hers: not in the browser, which forgot her, nor the server.

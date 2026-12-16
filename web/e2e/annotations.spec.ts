@@ -7,7 +7,7 @@
 // (`VolumeAnnotationsSectionTests`, `AnnotationsAxisBrowseTests`).
 import { axeCheck } from './axe';
 import { v06Title } from './expected';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { backTabTo, tabTo } from './keyboard';
 
 const peopleRule = 'A volume counts when at least half its documents link a name to its List of Persons.';
@@ -38,10 +38,10 @@ test('opens a layer from a volume’s Editors’ Annotations, lists its volumes 
   await expect(page).toHaveURL(/\/browse\/annotations\/people\?from=frus1961-63v06$/);
   await expect(heading).toHaveText('People tagged');
   await expect(heading).toBeFocused();
-  await expect(page.getByText('288 of 553 volumes', { exact: true })).toBeVisible();
-  await expect(page.getByText(peopleRule, { exact: true })).toBeVisible();
-  await expect(page.getByText('Standard in the volumes covering 1955 on.')).toBeVisible();
-  await expect(page.getByText('1955–1968: 114 of 114 volumes')).toBeAttached();
+  await expect(textIn(page, '288 of 553 volumes', { exact: true })).toBeVisible();
+  await expect(textIn(page, peopleRule, { exact: true })).toBeVisible();
+  await expect(textIn(page, 'Standard in the volumes covering 1955 on.')).toBeVisible();
+  await expect(textIn(page, '1955–1968: 114 of 114 volumes')).toBeAttached();
   await axeCheck(page);
 
   // Volumes with it: the volume the page came from first, marked, in the rest's place in volume order.
@@ -50,13 +50,13 @@ test('opens a layer from a volume’s Editors’ Annotations, lists its volumes 
   await expect(page).toHaveURL(/\/browse\/annotations\/people\/with\?from=frus1961-63v06$/);
   await expect(heading).toHaveText('With: People tagged');
   await expect(heading).toBeFocused();
-  await expect(page.getByText(`288 of 553 volumes. ${peopleRule}`)).toBeVisible();
+  await expect(textIn(page, `288 of 553 volumes. ${peopleRule}`)).toBeVisible();
   const list = page.getByRole('list', { name: 'With: People tagged' });
   await expect(list.getByRole('listitem')).toHaveCount(288);
   const first = list.getByRole('listitem').first();
   await expect(first.getByRole('link')).toHaveText(v06Title);
   await expect(first).toContainText('frus1961-63v06 · 120/120');
-  await expect(first.getByText('You came here from this volume.')).toBeVisible();
+  await expect(textIn(first, 'You came here from this volume.')).toBeVisible();
   await axeCheck(page);
 
   // The breadcrumb's axis: each group a matrix, a layer's row beside a cell for each era.
@@ -84,7 +84,7 @@ test('opens a layer from a volume’s Editors’ Annotations, lists its volumes 
   await expect(page).toHaveURL(/\/browse\/annotations\/people\/era\/1955-1968$/);
   await expect(heading).toHaveText('People tagged, 1955–1968');
   await expect(heading).toBeFocused();
-  await expect(page.getByText(`1955–1968: 114 of 114 volumes. ${peopleRule}`)).toBeVisible();
+  await expect(textIn(page, `1955–1968: 114 of 114 volumes. ${peopleRule}`)).toBeVisible();
   await expect(page.getByRole('list', { name: 'People tagged, 1955–1968' }).getByRole('listitem')).toHaveCount(114);
   await axeCheck(page);
 });
@@ -95,7 +95,7 @@ test('opens what a volume lacks by keyboard, and its absent row lists the volume
   const section = page.getByRole('region', { name: 'Editors’ Annotations' });
   await expect(section.getByRole('link', { name: 'Senders and recipients: 138 documents.' })).toBeVisible();
   await expect(section.getByRole('link', { name: 'Cross-references: 13 documents cite others in this volume; 2 documents cite printed pages.' })).toBeVisible();
-  const summary = section.getByText('Not in this volume (7)', { exact: true });
+  const summary = textIn(section, 'Not in this volume (7)', { exact: true });
   const absent = section.getByRole('link', {
     name: 'Not in this volume: People tagged. Standard in the volumes covering 1955 on. Search the names instead.',
   });
@@ -118,7 +118,7 @@ test('opens what a volume lacks by keyboard, and its absent row lists the volume
   const list = page.getByRole('list', { name: 'Without: People tagged' });
   await expect(list.getByRole('listitem').first()).toContainText('You came here from this volume.');
   // frus1977-80v27 prints a List of Persons that none of its documents links to.
-  await expect(list.getByText('Prints a List of Persons, but none of its documents links a name to it.')).toHaveCount(1);
+  await expect(textIn(list, 'Prints a List of Persons, but none of its documents links a name to it.')).toHaveCount(1);
   await axeCheck(page);
 });
 
@@ -138,14 +138,15 @@ test('reads when Redactions began from the statute, not an era, and lists a volu
   await expect(page).toHaveURL(/\/browse\/annotations\/excisions\?from=frus1969-76ve09p1$/);
   await expect(heading).toHaveText('Redactions marked as not declassified');
   await expect(heading).toBeFocused();
-  await expect(page.getByText('210 of 553 volumes', { exact: true })).toBeVisible();
+  await expect(textIn(page, '210 of 553 volumes', { exact: true })).toBeVisible();
   await expect(
-    page.getByText(
+    textIn(
+      page,
       'Volumes produced after the passage of the 1991 statute include explicit editorial annotation of redactions made during the declassification process.',
       { exact: true },
     ),
   ).toBeVisible();
-  await expect(page.getByText(/^Standard in the volumes covering/)).toHaveCount(0);
+  await expect(textIn(page, /^Standard in the volumes covering/)).toHaveCount(0);
   await axeCheck(page);
 
   // The axis: the sixteenth layer, in Where it came from, between Redactions and Despatch numbers.
@@ -169,7 +170,7 @@ test('reads when Redactions began from the statute, not an era, and lists a volu
   await expect(page).toHaveURL(/\/browse\/annotations\/editorialOmissions$/);
   await expect(heading).toHaveText('Marked editorial omissions');
   await expect(heading).toBeFocused();
-  await expect(page.getByText('456 of 553 volumes', { exact: true })).toBeVisible();
+  await expect(textIn(page, '456 of 553 volumes', { exact: true })).toBeVisible();
   await axeCheck(page);
 
   // Volumes without it: the 97 the gate or their own text keeps out, 74 of them published before the
@@ -182,7 +183,7 @@ test('reads when Redactions began from the statute, not an era, and lists a volu
   const list = page.getByRole('list', { name: 'Without: Marked editorial omissions' });
   await expect(list.getByRole('listitem')).toHaveCount(97);
   const before1925 = 'Published before the 1925 order, when the editors marked an omission with a row of asterisks, not a bracketed note.';
-  await expect(list.getByText(before1925, { exact: true })).toHaveCount(74);
+  await expect(textIn(list, before1925, { exact: true })).toHaveCount(74);
   await expect(list.getByRole('listitem').filter({ hasText: 'frus1894Nicaragua' })).toContainText(before1925);
   await axeCheck(page);
 });

@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { d1Text, treatiesResults } from './expected';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { documentPath, drawn, listed as highlights, removeAll } from './highlights';
 import { backTabTo, caretBrowsing, focusProblems, inFirefox, tabTo } from './keyboard';
 import { getJSON, notes, removeNotesAndSummaries, send, settle } from './notes';
@@ -152,7 +152,7 @@ test('searches, opens a result, highlights, writes a note, puts the document in 
   await press(sheet.getByRole('button', { name: 'Export HTML' }));
   const file = await saving;
   expect(file.suggestedFilename()).toBe(`${collectionName}.html`);
-  await expect(sheet.getByText(`Export Complete: ${collectionName}.html`)).toBeVisible();
+  await expect(textIn(sheet, `Export Complete: ${collectionName}.html`)).toBeVisible();
   await axeCheck(page);
   const text = await readFile(await file.path(), 'utf8');
   expect(text).toContain(`<title>${collectionName}</title>`);

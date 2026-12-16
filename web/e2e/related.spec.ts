@@ -11,7 +11,7 @@
 // shares with the document, and, with the lexical axis raised by keyboard, the same word under it.
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 import { getJSON, removeNotesAndSummaries, send } from './notes';
 
@@ -52,7 +52,7 @@ test('opens Related from the reader by keyboard, changes its scope and a weight,
     const list = page.locator('ol.related-list');
     const empty = page.getByRole('heading', { level: 2, name: 'No Related Documents' });
     await expect(list.or(empty).first()).toBeVisible();
-    await expect(page.getByText('Ranking the related documents…')).toHaveCount(0);
+    await expect(textIn(page, 'Ranking the related documents…')).toHaveCount(0);
     await axeCheck(page);
 
     // The scope, by keyboard: the picker is a group of radios, as the app's segmented control. This volume's
@@ -80,7 +80,7 @@ test('opens Related from the reader by keyboard, changes its scope and a weight,
     await expect(thisVolume).toBeFocused();
 
     // A weight, by keyboard: Adjust weights opens, and Corpus proximity's slider moves up by a step.
-    await tabTo(page, page.getByText('Adjust weights'));
+    await tabTo(page, textIn(page, 'Adjust weights'));
     await page.keyboard.press('Enter');
     const proximity = page.getByRole('slider', { name: 'Corpus proximity' });
     await tabTo(page, proximity);
@@ -94,7 +94,7 @@ test('opens Related from the reader by keyboard, changes its scope and a weight,
     await expect(proximity).toBeFocused();
     // Every axis ranks since S26d, the experimental ones saying what they are where their sliders are.
     await expect(page.getByRole('slider', { name: 'Semantically similar (experimental)' })).toBeEnabled();
-    await expect(page.getByText(/^Matches carry a “Semantic match” score/)).toBeVisible();
+    await expect(textIn(page, /^Matches carry a “Semantic match” score/)).toBeVisible();
     await expect(page.getByRole('slider', { name: 'Similar wording (experimental)' })).toBeEnabled();
     await expect(page.getByRole('slider', { name: 'Cross-references' })).toBeEnabled();
     await axeCheck(page);
@@ -104,7 +104,7 @@ test('opens Related from the reader by keyboard, changes its scope and a weight,
     await expect(proximity).toHaveValue('0.3');
     await expect.poll(() => page.evaluate(() => localStorage.getItem('frus.related.weights'))).toBeNull();
     // The focus goes back to the weights' heading, Reset being unavailable once it has reset.
-    await expect(page.getByText('Adjust weights')).toBeFocused();
+    await expect(textIn(page, 'Adjust weights')).toBeFocused();
 
     // A row opens its document, and Back returns to the list as it was. The synthetic export gives d1 no
     // document of its archival container; its rows are the semantic axis's, over the image's shards.
@@ -134,7 +134,7 @@ test('opens Related from the reader by keyboard, changes its scope and a weight,
     await tabTo(page, refresh);
     await page.keyboard.press('Enter');
     await expect.poll(async () => (await getJSON<Home>(page, `api/v1/me/projects/${project.id}/home`)).leadsRefresh?.state).toBe('succeeded');
-    await expect(leads.getByText('Finding leads…')).toHaveCount(0);
+    await expect(textIn(leads, 'Finding leads…')).toHaveCount(0);
     await expect(refresh).toBeFocused();
     await expect(refresh).toHaveAttribute('aria-disabled', 'false');
     const home = await getJSON<Home>(page, `api/v1/me/projects/${project.id}/home`);
@@ -156,10 +156,10 @@ test('raises the semantic axis’s weight and marks a match by keyboard, and Set
     await page.goto('related/frus1961-63v06/d1');
     await expect(page.getByRole('heading', { level: 1, name: 'Related Documents' })).toBeVisible();
     await expect(page.locator('ol.related-list')).toBeVisible();
-    await expect(page.getByText('Ranking the related documents…')).toHaveCount(0);
+    await expect(textIn(page, 'Ranking the related documents…')).toHaveCount(0);
 
     // The semantic axis, by keyboard: Adjust weights opens, and its slider moves up a step, ranked again with it.
-    await tabTo(page, page.getByText('Adjust weights'));
+    await tabTo(page, textIn(page, 'Adjust weights'));
     await page.keyboard.press('Enter');
     const meaning = page.getByRole('slider', { name: 'Semantically similar (experimental)' });
     await tabTo(page, meaning);
@@ -167,7 +167,7 @@ test('raises the semantic axis’s weight and marks a match by keyboard, and Set
     await page.keyboard.press('ArrowRight');
     await expect(meaning).toHaveValue('0.6');
     await expect(page).toHaveURL(/weights=semanticSimilarity%3A0\.6/);
-    await expect(page.getByText('Ranking the related documents…')).toHaveCount(0);
+    await expect(textIn(page, 'Ranking the related documents…')).toHaveCount(0);
     await expect(meaning).toBeFocused();
 
     // A row the semantic axis scored says its match, by the words it shares with the document or, sharing none, by its
@@ -183,7 +183,7 @@ test('raises the semantic axis’s weight and marks a match by keyboard, and Set
     await expect(page.getByRole('menuitem', { name: 'Semantic match: not useful' })).toBeVisible();
     await axeCheck(page);
     await page.keyboard.press('Enter');
-    await expect(row.getByText('Marked helpful')).toBeVisible();
+    await expect(textIn(row, 'Marked helpful')).toBeVisible();
     await expect(feedback).toBeFocused();
 
     // Beyond your library follows the rows: the volumes this server does not serve, each opening its page in Browse.
@@ -196,8 +196,8 @@ test('raises the semantic axis’s weight and marks a match by keyboard, and Set
     expect(await getJSON<{ total: number; helpful: number }>(page, 'api/v1/me/semantic-feedback')).toMatchObject({ total: 1, helpful: 1 });
     await page.goto('settings/data');
     const section = page.getByRole('region', { name: 'Semantic Match Feedback' });
-    await expect(section.getByText('Verdicts recorded')).toBeVisible();
-    await expect(section.getByText('Marked helpful')).toBeVisible();
+    await expect(textIn(section, 'Verdicts recorded')).toBeVisible();
+    await expect(textIn(section, 'Marked helpful')).toBeVisible();
     await expect(section.getByRole('link', { name: 'Download Feedback File' })).toHaveAttribute('download', 'frus-semantic-feedback.json');
     await axeCheck(page);
   } finally {
@@ -213,7 +213,7 @@ test('reads by keyboard what a row matched by meaning, and then by wording, shar
     await page.goto('related/frus1961-63v06/d1');
     await expect(page.getByRole('heading', { level: 1, name: 'Related Documents' })).toBeVisible();
     await expect(page.locator('ol.related-list')).toBeVisible();
-    await expect(page.getByText('Ranking the related documents…')).toHaveCount(0);
+    await expect(textIn(page, 'Ranking the related documents…')).toHaveCount(0);
 
     // The export's second document is matched by meaning, and shares one word with the first that no stop list holds,
     // as the server's tagger reduces them, "treaty", which the first prints as "treaties", so the chip names it in its
@@ -229,14 +229,14 @@ test('reads by keyboard what a row matched by meaning, and then by wording, shar
     await axeCheck(page);
 
     // The lexical axis, by keyboard: Adjust weights opens, and its slider moves up a step, the list ranked again with it.
-    await tabTo(page, page.getByText('Adjust weights'));
+    await tabTo(page, textIn(page, 'Adjust weights'));
     await page.keyboard.press('Enter');
     const wording = page.getByRole('slider', { name: 'Similar wording (experimental)' });
     await tabTo(page, wording);
     await page.keyboard.press('ArrowRight');
     await expect(wording).toHaveValue('0.1');
     await expect(page).toHaveURL(/weights=lexicalSimilarity%3A0\.1/);
-    await expect(page.getByText('Ranking the related documents…')).toHaveCount(0);
+    await expect(textIn(page, 'Ranking the related documents…')).toHaveCount(0);
     await expect(wording).toBeFocused();
 
     // The row's wording is its chip's too: the same word, the one pass naming it under both axes, as the app's does.

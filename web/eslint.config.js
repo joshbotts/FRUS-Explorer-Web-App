@@ -32,4 +32,21 @@ export default tseslint.config(
     files: ['e2e/**/*.ts', '*.config.{ts,js}'],
     languageOptions: { globals: globals.node },
   },
+  {
+    // The app's announcer says some of a page's own lines again (src/shell/announce.ts), so a spec looks for text with
+    // fixtures.ts's `textIn`, which leaves it out. A frame has no announcer: its text is looked for by getByText, the frame
+    // named as here.
+    files: ['e2e/**/*.ts'],
+    ignores: ['e2e/fixtures.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "CallExpression[callee.property.name='getByText']:not([callee.object.callee.property.name='frameLocator']):not([callee.object.name=/^(frame|preview|reader)$/])",
+          message: 'Look for text with textIn(page, …) of fixtures.ts, which leaves out what the announcer says again.',
+        },
+      ],
+    },
+  },
 );

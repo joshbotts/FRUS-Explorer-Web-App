@@ -1,4 +1,10 @@
+import { configure } from '@testing-library/dom';
 import { afterAll } from 'vitest';
+
+// The announcer says some of a page's own lines again, half a second after the page shows them (shell/announce.ts), so a
+// look for a line by its text would find one or two, as the machine is quick or slow. It finds the page's alone, and a test
+// reads what is said with `said` and `hearing` (access.ts).
+configure({ defaultIgnore: 'script, style, .announcer' });
 
 // What looks after the focus goes on for two frames once an answer has come (shell/focus.ts), which may be after the last
 // test of a file is done: its page stays until then.

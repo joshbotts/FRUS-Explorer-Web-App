@@ -9,7 +9,7 @@
 // with none.
 import { axeCheck } from './axe';
 import { d1Text } from './expected';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { documentPath, removeAll } from './highlights';
 import { backTabTo, caretBrowsing, tabTo } from './keyboard';
 import { notes, noteWithRuns, removeNotesAndSummaries, run, settle } from './notes';
@@ -201,6 +201,6 @@ test('writes, formats, links and saves a note from the bar’s Note, discards an
   await page.keyboard.press('Enter');
   await expect(question).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1, name: 'All Notes' })).toBeFocused();
-  await expect(page.getByText('No notes yet. Notes you write from a document appear here.')).toBeVisible();
+  await expect(textIn(page, 'No notes yet. Notes you write from a document appear here.')).toBeVisible();
   expect(await notes(page)).toEqual([]);
 });

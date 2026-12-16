@@ -4,7 +4,7 @@
 // 1894 in frus1894Nicaragua, of the canal.
 import { axeCheck } from './axe';
 import { d2Header } from './expected';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 
 test('the timeline counts the results the search keeps by year, in a chart with its table and in a list under each year', async ({ page }) => {
@@ -23,10 +23,10 @@ test('the timeline counts the results the search keeps by year, in a chart with 
   // The timeline covers every result the search keeps, so it has no pages; every match is kept,
   // so no caption says the shape is a ranking's.
   await expect(page.getByRole('navigation', { name: 'Pages' })).toHaveCount(0);
-  await expect(page.getByText(/not a sample across time/)).toHaveCount(0);
+  await expect(textIn(page, /not a sample across time/)).toHaveCount(0);
 
   // Its figures are all in its table, which the keyboard opens.
-  await tabTo(page, page.getByText('Table of the counts'));
+  await tabTo(page, textIn(page, 'Table of the counts'));
   await page.keyboard.press('Enter');
   const rows = page.getByRole('table').getByRole('row');
   await expect(rows).toHaveText(['YearDocuments', '18941', '19602']);
@@ -72,7 +72,7 @@ test('the concordance lines up each occurrence on the page between its contexts,
   await expect(lines.nth(1)).toHaveAccessibleName(
     'The ambassador was negotiating treaties with the minister.. 1. Telegram From the Embassy in the Soviet Union · 1960-11-09',
   );
-  await expect(page.getByText('2 occurrences', { exact: true })).toBeVisible();
+  await expect(textIn(page, '2 occurrences', { exact: true })).toBeVisible();
   // The concordance shows one page, so the pages stay.
   await expect(page.getByRole('navigation', { name: 'Pages' })).toBeVisible();
   await axeCheck(page);
@@ -97,7 +97,7 @@ test('the concordance lines up each occurrence on the page between its contexts,
   await box.fill('=negotiating');
   await box.press('Enter');
   await expect(page.getByRole('heading', { name: 'No Aligned Occurrences' })).toBeVisible();
-  await expect(page.getByText(/contributed no line — /)).toBeVisible();
+  await expect(textIn(page, /contributed no line — /)).toBeVisible();
   await expect(page).toHaveURL(/[?&]reading=concordance(&|$)/);
   await axeCheck(page);
 });

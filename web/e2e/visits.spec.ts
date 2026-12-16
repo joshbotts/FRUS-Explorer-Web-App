@@ -16,7 +16,7 @@ import { readFile } from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
 import { reflow } from './audit';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { backTabTo, tabTo } from './keyboard';
 
 const planning = !!process.env.FRUS_E2E_VISITS;
@@ -137,7 +137,7 @@ test('plans a visit by keyboard: seeds it from its project, adds a tier, sets a 
     await more(page, 'Re-seed from Project');
     await expect(page.getByRole('heading', { level: 2, name: 'National Archives at College Park' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 2, name: 'Confirm before you travel' })).toBeVisible();
-    await expect(page.getByText('3 targets across 1 repository.')).toBeVisible();
+    await expect(textIn(page, '3 targets across 1 repository.')).toBeVisible();
     await axeCheck(page);
 
     // Priority Tiers…: Add a priority tier, which reads "Priority 1".
@@ -146,8 +146,8 @@ test('plans a visit by keyboard: seeds it from its project, adds a tier, sets a 
     await expect(sheet).toBeVisible();
     await reach(page, sheet.getByRole('button', { name: 'Add a priority tier' }));
     await page.keyboard.press('Enter');
-    await expect(sheet.getByText('Priority 1', { exact: true })).toBeVisible();
-    await expect(sheet.getByText('0 targets')).toBeVisible();
+    await expect(textIn(sheet, 'Priority 1', { exact: true })).toBeVisible();
+    await expect(textIn(sheet, '0 targets')).toBeVisible();
     await axeCheck(page);
     await reach(page, sheet.getByRole('button', { name: 'Done' }));
     await page.keyboard.press('Enter');
@@ -175,7 +175,7 @@ test('plans a visit by keyboard: seeds it from its project, adds a tier, sets a 
     await page.keyboard.type('Box 4, the Vienna letters');
     await page.keyboard.press('Enter');
     await expect(note).toHaveCount(0);
-    await expect(page.getByText('Box 4, the Vienna letters')).toBeVisible();
+    await expect(textIn(page, 'Box 4, the Vienna letters')).toBeVisible();
     await expect(page.getByRole('button', { name: `Actions for ${lot}` })).toBeFocused();
 
     // The other lot, excluded from the packet.
@@ -186,8 +186,8 @@ test('plans a visit by keyboard: seeds it from its project, adds a tier, sets a 
     await expect(page.getByRole('menuitem', { name: 'Exclude from Packet' })).toBeFocused();
     await page.keyboard.press('Enter');
     const excluded = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: other, exact: true }) });
-    await expect(excluded.getByText('Excluded from the exported packet')).toBeVisible();
-    await expect(page.getByText('Box 4, the Vienna letters')).toBeVisible();
+    await expect(textIn(excluded, 'Excluded from the exported packet')).toBeVisible();
+    await expect(textIn(page, 'Box 4, the Vienna letters')).toBeVisible();
     await axeCheck(page);
 
     // The tier filter narrows the list to the tier's one target.
@@ -226,7 +226,7 @@ test('adds a document from its sources, opens the packet and saves it, by keyboa
     // Add to Archives Visit ▸ Add archival source, then the picker's New row: a plan made with d10 alone.
     await choose(page, add, 'Add archival source');
     const picker = page.getByRole('dialog', { name: 'Add to Archives Visit' });
-    await expect(picker.getByText('Adding 1 document: archival sources — from Source Explorer')).toBeVisible();
+    await expect(textIn(picker, 'Adding 1 document: archival sources — from Source Explorer')).toBeVisible();
     await expect(picker.getByRole('button', { name: 'Cancel' })).toBeFocused();
     await axeCheck(page);
     const made = page.waitForResponse((response) => response.request().method() === 'POST' && /api\/v1\/me\/visits$/.test(response.url()));
@@ -256,7 +256,7 @@ test('adds a document from its sources, opens the packet and saves it, by keyboa
     await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.type('The Vienna letters of June 1961');
     await expect(text).toContainText('Topic: The Vienna letters of June 1961');
-    await expect(sheet.getByText('The inquiry drafts include what you write here.')).toBeVisible();
+    await expect(textIn(sheet, 'The inquiry drafts include what you write here.')).toBeVisible();
 
     // What to Include: the citation guidance, by Space.
     const crib = sheet.getByRole('checkbox', { name: 'Include NARA citation guidance' });
@@ -269,7 +269,7 @@ test('adds a document from its sources, opens the packet and saves it, by keyboa
     const copyDraft = sheet.getByRole('group', { name: 'Copy inquiry draft' }).getByRole('button', { name: 'National Archives at College Park' });
     await reach(page, copyDraft);
     await page.keyboard.press('Enter');
-    await expect(sheet.getByText('Copied the inquiry draft for National Archives at College Park.')).toBeVisible();
+    await expect(textIn(sheet, 'Copied the inquiry draft for National Archives at College Park.')).toBeVisible();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied.startsWith('## Advance inquiry')).toBe(true);
     expect(copied).toContain('Topic: The Vienna letters of June 1961');
@@ -284,7 +284,7 @@ test('adds a document from its sources, opens the packet and saves it, by keyboa
     expect(file.suggestedFilename()).toMatch(/^Archives Visit — .+\.txt$/);
     const saved = await readFile(await file.path(), 'utf8');
     expect(saved).toBe(shown);
-    await expect(sheet.getByText(`Saved ${file.suggestedFilename()}.`)).toBeVisible();
+    await expect(textIn(sheet, `Saved ${file.suggestedFilename()}.`)).toBeVisible();
 
     // Done closes the sheet, focus back on Export packet.
     await reach(page, sheet.getByRole('button', { name: 'Done' }));

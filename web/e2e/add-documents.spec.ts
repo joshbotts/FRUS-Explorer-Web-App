@@ -7,7 +7,7 @@
 // chosen, with the focus on Tags, and Add puts them at the end. Against the image, which the test leaves as it found it.
 import type { Locator, Page } from '@playwright/test';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 import { getJSON, removeNotesAndSummaries, send } from './notes';
 
@@ -67,7 +67,7 @@ test("resolves a paste and adds what resolved, then a tag's documents, by keyboa
   await page.goto(`collections/${detail.id}`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Add Documents by citation and tag');
   await expect(
-    page.getByText('Search the index, browse volumes, paste citations or history.state.gov links, or gather a tag. New documents are added to the end of the list.'),
+    textIn(page, 'Search the index, browse volumes, paste citations or history.state.gov links, or gather a tag. New documents are added to the end of the list.'),
   ).toBeVisible();
 
   // Citations: a citation by page, one of a part the volume does not have, and one of a volume the index does not hold.
@@ -76,7 +76,7 @@ test("resolves a paste and adds what resolved, then a tag's documents, by keyboa
   await tabTo(page, citationsTab);
   await page.keyboard.press('Enter');
   await expect(citationsTab).toHaveAttribute('aria-pressed', 'true');
-  await expect(sheet.getByText('Each line is resolved against the FRUS manifest and this server’s index', { exact: false })).toBeVisible();
+  await expect(textIn(sheet, 'Each line is resolved against the FRUS manifest and this server’s index', { exact: false })).toBeVisible();
   await axeCheck(page);
   const paste = sheet.getByRole('textbox', { name: 'Paste citations or history.state.gov links, one per line…' });
   await tabTo(page, paste);

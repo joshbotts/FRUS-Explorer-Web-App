@@ -7,7 +7,7 @@
 // person…, the picker searched by name, the question, Merge; the screen says what was done and lists one identity of
 // the two; and Corrections undoes it by keyboard, the list as it was again.
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 
 const standalone = !!process.env.FRUS_E2E_PEOPLE;
@@ -46,7 +46,7 @@ test('reaches People from Browse and opens a person’s sheet by keyboard', asyn
   // Administration ▸ Corrections, the log, empty on the synthetic export's server.
   await page.goto('admin/corrections');
   await expect(page.getByRole('heading', { level: 1, name: 'Corrections' })).toBeVisible();
-  await expect(page.getByText('No curator has corrected the index on this server.')).toBeVisible();
+  await expect(textIn(page, 'No curator has corrected the index on this server.')).toBeVisible();
   await axeCheck(page);
 });
 
@@ -64,7 +64,7 @@ test('reads a person’s Career and Subjects, and follows a subject chip to a vo
   const sheet = page.getByRole('dialog', { name: /^Bohlen, Charles Eustis/ });
 
   // The lifespan line, and Career: the register's posts in its order, each its title, its dates and its note.
-  await expect(sheet.getByText('1904–1974', { exact: true })).toBeVisible();
+  await expect(textIn(sheet, '1904–1974', { exact: true })).toBeVisible();
   const career = sheet.getByRole('region', { name: 'Career' });
   const posts = career.getByRole('listitem');
   await expect(posts).toHaveCount(8);

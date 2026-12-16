@@ -4,7 +4,7 @@
 // Remove Key and its question. Against the image's single user, whom the test leaves with no keys, as it
 // found them; it runs at the root and again under the path.
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 import { getJSON, send } from './notes';
 
@@ -23,7 +23,7 @@ test('sets and clears the NARA Catalog key in Settings ▸ Keys, by keyboard alo
   await page.reload();
   try {
     const nara = page.getByRole('region', { name: 'NARA Catalog' });
-    await expect(nara.getByText('No key stored', { exact: true })).toBeVisible();
+    await expect(textIn(nara, 'No key stored', { exact: true })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Keys' })).toHaveAttribute('aria-current', 'page');
     await axeCheck(page);
 
@@ -39,7 +39,7 @@ test('sets and clears the NARA Catalog key in Settings ▸ Keys, by keyboard alo
     await page.keyboard.type(key);
     await page.keyboard.press('Enter');
 
-    await expect(nara.getByText('Key stored', { exact: true })).toBeVisible();
+    await expect(textIn(nara, 'Key stored', { exact: true })).toBeVisible();
     await expect(nara.getByRole('status')).toHaveText('Saved');
     const replace = nara.getByRole('button', { name: 'Replace Key…' });
     await expect(replace).toBeFocused();
@@ -60,7 +60,7 @@ test('sets and clears the NARA Catalog key in Settings ▸ Keys, by keyboard alo
     await tabTo(page, question.getByRole('button', { name: 'Remove', exact: true }));
     await page.keyboard.press('Enter');
     await expect(question).toHaveCount(0);
-    await expect(nara.getByText('No key stored', { exact: true })).toBeVisible();
+    await expect(textIn(nara, 'No key stored', { exact: true })).toBeVisible();
     await expect(nara.getByRole('status')).toHaveText('Removed');
     await expect(nara.getByRole('button', { name: 'Add Key…' })).toBeFocused();
     const cleared = await getJSON<SecretList>(page, 'api/v1/me/secrets');

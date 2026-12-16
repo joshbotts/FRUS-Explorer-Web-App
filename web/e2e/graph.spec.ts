@@ -7,7 +7,7 @@
 // node the keyboard reaches said by the kit's words and ringed on the canvas, and a date cluster expanded.
 import type { Locator, Page } from '@playwright/test';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { backTabTo, tabTo } from './keyboard';
 
 const standalone = !!process.env.FRUS_E2E_GRAPH;
@@ -81,18 +81,18 @@ test('opens the graph from the reader by keyboard, reaches its nodes, and shows 
   await expect(page.getByRole('heading', { level: 1, name: 'Cross-References' })).toBeFocused();
   // A document of a volume the server does not hold cites d2, by the bundled index, and the banner counts it.
   await expect(
-    page.getByText('1 document in 1 volume this server does not hold also cites this one. It is shown without a title.'),
+    textIn(page, '1 document in 1 volume this server does not hold also cites this one. It is shown without a title.'),
   ).toBeVisible();
   const list = page.getByRole('listbox', { name: 'Cross-reference graph' });
   await expect(list.getByRole('option')).toHaveCount(2);
-  await expect(page.getByText('Drawing the graph…')).toHaveCount(0);
+  await expect(textIn(page, 'Drawing the graph…')).toHaveCount(0);
   await axeCheck(page);
   const heard = await walk(page, list);
   expect(heard[1]).toBe('Inbound: frus1961-63v05/d134');
   // Enter shows the citer's details: the server holds none of its volume, so it has no head and no Open.
   await page.keyboard.press('Enter');
   const details = page.getByRole('region', { name: 'frus1961-63v05/d134' });
-  await expect(details.getByText('Not on this server')).toBeVisible();
+  await expect(textIn(details, 'Not on this server')).toBeVisible();
   await expect(details.getByRole('button', { name: 'View Document' })).toBeDisabled();
   await expect(list).toBeFocused();
   await axeCheck(page);
@@ -109,7 +109,7 @@ test('opens the graph from the reader by keyboard, reaches its nodes, and shows 
   await expect(twoHops).toBeChecked();
   await expect(page).toHaveURL(/degree=2/);
   await expect(twoHops).toBeFocused();
-  await expect(page.getByText('Drawing the graph…')).toHaveCount(0);
+  await expect(textIn(page, 'Drawing the graph…')).toHaveCount(0);
   await axeCheck(page);
 });
 
@@ -123,7 +123,7 @@ test('walks every node of a graph at three hops by keyboard, on the timeline and
   const graph = (await (await answered).json()) as Graph;
   await expect(page.getByRole('heading', { level: 1, name: 'Cross-References' })).toBeVisible();
   const list = page.getByRole('listbox', { name: 'Cross-reference graph' });
-  await expect(page.getByText('Drawing the graph…')).toHaveCount(0);
+  await expect(textIn(page, 'Drawing the graph…')).toHaveCount(0);
   expect(graph.layout).toBe('timeline');
   expect(
     graph.nodes.some((node) => node.kind === 'unit' || node.kind === 'centralFileClass'),
@@ -142,7 +142,7 @@ test('walks every node of a graph at three hops by keyboard, on the timeline and
     await page.keyboard.press('Enter');
     const opened = (await (await expanded).json()) as Graph;
     await expect(page).toHaveURL(/dates=datecluster/);
-    await expect(page.getByText('Drawing the graph…')).toHaveCount(0);
+    await expect(textIn(page, 'Drawing the graph…')).toHaveCount(0);
     await expect(list.getByRole('option', { name: cluster.label, exact: true })).toHaveCount(0);
     // Its documents are drawn now, and the keyboard reaches each.
     const reached = await walk(page, list);
@@ -159,7 +159,7 @@ test('walks every node of a graph at three hops by keyboard, on the timeline and
   const inNetwork = (await (await relaid).json()) as Graph;
   await expect(network).toBeChecked();
   await expect(page).toHaveURL(/layout=network/);
-  await expect(page.getByText('Drawing the graph…')).toHaveCount(0);
+  await expect(textIn(page, 'Drawing the graph…')).toHaveCount(0);
   expect(inNetwork.timeline).toBeUndefined();
   const heard = await walk(page, list);
   expect([...heard].sort()).toEqual(drawnLabels(inNetwork));
@@ -171,7 +171,7 @@ test('walks every node of a graph at three hops by keyboard, on the timeline and
   await moveTo(page, list, archival.label);
   await page.keyboard.press('Enter');
   const details = page.locator('.graph-details');
-  await expect(details.getByText(archival.kind === 'unit' ? 'Not printed' : 'Central file, not printed', { exact: true })).toBeVisible();
+  await expect(textIn(details, archival.kind === 'unit' ? 'Not printed' : 'Central file, not printed', { exact: true })).toBeVisible();
   await expect(details.getByRole('link', { name: 'Recenter' })).toHaveCount(0);
   await axeCheck(page);
 });

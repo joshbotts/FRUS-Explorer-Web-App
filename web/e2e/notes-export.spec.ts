@@ -5,7 +5,7 @@
 // image, whose user store starts with no notes, and which the test leaves with none.
 import { readFile } from 'node:fs/promises';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { removeNotesAndSummaries, send } from './notes';
 
 test.afterEach(async ({ page }) => {
@@ -16,8 +16,8 @@ test('exports every note as the app’s Markdown files, in one ZIP, from Setting
   await page.goto('settings/data');
   await expect(page.getByRole('heading', { level: 1, name: 'Data' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Data' })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByText('No research notes to export.')).toBeVisible();
-  await expect(page.getByText(/^One Markdown file per research note/)).toBeVisible();
+  await expect(textIn(page, 'No research notes to export.')).toBeVisible();
+  await expect(textIn(page, /^One Markdown file per research note/)).toBeVisible();
   await axeCheck(page);
 
   const made = (await send(page, 'POST', 'api/v1/me/volumes/frus1961-63v06/documents/d1/notes', {

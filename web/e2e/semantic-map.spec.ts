@@ -9,7 +9,7 @@
 // summary. What a frame costs under this browser's renderer is printed: under CI's Chromium, its software one.
 import type { Locator, Page } from '@playwright/test';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { backTabTo, tabTo } from './keyboard';
 
 /** The share of an image's pixels that are not the map's ground, read in the page from the screenshot's PNG. */
@@ -90,8 +90,8 @@ test('opens the map from the Analytics menu, zooms and pans it by keyboard, fits
   const firstFrame = Date.now() - opened;
   await expect(keys).toHaveAccessibleDescription(/Shift with an arrow key moves across the map, \+ and − zoom in and out, and 0 fits the whole map/);
   await expect(page.getByRole('status').filter({ hasText: 'The whole map.' })).toBeVisible();
-  await expect(page.getByText('Between regions', { exact: true })).toBeVisible();
-  await expect(page.getByText('Color separates neighboring regions rather than naming them; the names are on the map.')).toBeVisible();
+  await expect(textIn(page, 'Between regions', { exact: true })).toBeVisible();
+  await expect(textIn(page, 'Color separates neighboring regions rather than naming them; the names are on the map.')).toBeVisible();
   await expect(map).toHaveAttribute('data-names', 'laid-out');
   await axeCheck(page);
 
@@ -170,7 +170,8 @@ test('opens the map from the Analytics menu, zooms and pans it by keyboard, fits
 
   // The regions' table: the 140 regions, largest first, with the app's summary over it.
   await expect(
-    page.getByText(
+    textIn(
+      page,
       'Semantic map: 140 regions covering 226,557 documents. 88,059 more sit between regions and are not listed. Position shows similarity, not time; distances between far-apart regions are not meaningful.',
     ),
   ).toBeVisible();

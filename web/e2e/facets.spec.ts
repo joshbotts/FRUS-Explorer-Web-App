@@ -2,7 +2,7 @@
 // Against the image, with the synthetic export imported: three documents, two of 1960 in
 // frus1961-63v06, both mentioning Khrushchev, and one of 1894 in frus1894Nicaragua.
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 
 test('the facets stage years to include or exclude, then Apply, and narrow to a person and a type, each a filter that clears', async ({ page }) => {
   await page.goto('search?keywords=negotiating+OR+canal');
@@ -64,7 +64,7 @@ test('the facets stage years to include or exclude, then Apply, and narrow to a 
 
   // Every section open, over the narrowed match: nothing on the page fails axe.
   for (const name of ['Volumes', 'Archival provenance', 'Subjects']) await panel.getByRole('button', { name }).click();
-  await expect(panel.getByText('Counting…')).toHaveCount(0);
+  await expect(textIn(panel, 'Counting…')).toHaveCount(0);
   await axeCheck(page);
 
   await page.getByRole('button', { name: 'Person Khrushchev, Nikita Sergeyevich, clear this filter' }).click();

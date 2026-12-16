@@ -26,7 +26,7 @@ import { readFile } from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { d1Text, d2Header, v06Title } from './expected';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { documentPath, dragOver } from './highlights';
 import { backTabTo, tabTo } from './keyboard';
 import { getJSON, removeNotesAndSummaries, type Run, run, send, settle, summariesPath } from './notes';
@@ -135,7 +135,7 @@ test('makes a collection three sections deep, with documents, a note block and a
   await expect(page).toHaveURL(/\/collections\/[0-9A-F-]{36}$/i);
   await expect(heading).toHaveText('Kennedy–Khrushchev letters');
   await expect(heading).toBeFocused();
-  await expect(page.getByText('No content yet. Add documents, headings, notes, and apparatus from the toolbar above.')).toBeVisible();
+  await expect(textIn(page, 'No content yet. Add documents, headings, notes, and apparatus from the toolbar above.')).toBeVisible();
   const id = new URL(page.url()).pathname.split('/').pop()!;
   await axeCheck(page);
 
@@ -476,7 +476,7 @@ test('offers the app’s templates in step 1, says what a choice changed and und
     /^Citations with source notes/,
     /^Full text with everything/,
   ]);
-  await expect(templates.getByText('Like Full text as printed, except Archival source note, Off and Research notes, On.')).toBeVisible();
+  await expect(textIn(templates, 'Like Full text as printed, except Archival source note, Off and Research notes, On.')).toBeVisible();
   await expect(settings.getByRole('combobox', { name: 'Opening' })).toHaveValue('volumeHeading');
   await axeCheck(page);
   // Full text with your annotations, the second of its row: its seven, what changed said under the row, and Undo the
@@ -731,7 +731,7 @@ test('freezes an excerpt from the selection bar, adds the document from the rail
   const section = rail.getByRole('button', { name: 'Collections', exact: true });
   await section.click();
   await expect(section).toHaveAttribute('aria-expanded', 'true');
-  await expect(rail.getByText('Not in any collection yet.')).toBeVisible();
+  await expect(textIn(rail, 'Not in any collection yet.')).toBeVisible();
   await rail.getByRole('button', { name: 'Add to Collection' }).click();
   const adding = page.getByRole('dialog', { name: 'Add to Collection', exact: true });
   await adding.getByRole('list', { name: 'Collections' }).getByRole('button', { name: /^Excerpts for teaching/ }).click();
@@ -780,7 +780,7 @@ test('freezes an excerpt from the selection bar, adds the document from the rail
   await configure.click();
   let inspector = page.getByRole('dialog', { name: 'Excerpts for teaching' });
   await expect(inspector.getByRole('button', { name: 'Done' })).toBeFocused();
-  await expect(inspector.getByText('No research notes')).toBeVisible();
+  await expect(textIn(inspector, 'No research notes')).toBeVisible();
   const depth = inspector.getByRole('combobox', { name: 'Body depth' });
   await expect(depth).toHaveValue('');
   // What it follows, the collection's depth, and, as no summary of the document is stored, why Summary only is not
@@ -932,7 +932,7 @@ test('sets a section’s defaults and its headnote default, clears the rows that
   await title.blur();
   const dateLine = inspector.getByRole('textbox', { name: 'Date line' });
   await expect(dateLine).toHaveAttribute('placeholder', 'Date line, such as Moscow, 22 February 1946');
-  await expect(inspector.getByText('Prints under your title, above the words As published: and the volume’s own heading and dateline.')).toBeVisible();
+  await expect(textIn(inspector, 'Prints under your title, above the words As published: and the volume’s own heading and dateline.')).toBeVisible();
   await dateLine.fill('Moscow, 9 November 1960');
   await dateLine.blur();
   await expect
@@ -944,21 +944,21 @@ test('sets a section’s defaults and its headnote default, clears the rows that
   // collection's author line, after which only Edit is offered (L83).
   const headnote = inspector.getByRole('region', { name: 'Headnote', exact: true });
   await expect(headnote.getByRole('combobox', { name: 'Headnotes' }).getByRole('option').first()).toHaveText('Follow the section: On');
-  await expect(headnote.getByText('Khrushchev answers the President-elect at once.')).toBeVisible();
-  await expect(headnote.getByText('AI draft', { exact: true })).toHaveAttribute('aria-hidden', 'true');
-  await expect(headnote.getByText('Headnote by Apple Intelligence (on-device)', { exact: true })).toHaveClass('visually-hidden');
+  await expect(textIn(headnote, 'Khrushchev answers the President-elect at once.')).toBeVisible();
+  await expect(textIn(headnote, 'AI draft', { exact: true })).toHaveAttribute('aria-hidden', 'true');
+  await expect(textIn(headnote, 'Headnote by Apple Intelligence (on-device)', { exact: true })).toHaveClass('visually-hidden');
   await axeCheck(page);
   await headnote.getByRole('button', { name: 'Write Your Own' }).click();
   const text = headnote.getByRole('textbox', { name: 'Headnote text' });
   await expect(text).toBeFocused();
   await expect(text).toHaveValue('');
-  await expect(headnote.getByText(/^Saved as an edit of Apple Intelligence’s draft/)).toHaveCount(0);
+  await expect(textIn(headnote, /^Saved as an edit of Apple Intelligence’s draft/)).toHaveCount(0);
   await text.fill('Khrushchev’s answer, in his own words, before any reply.');
   await axeCheck(page);
   await headnote.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(headnote.getByText('Khrushchev’s answer, in his own words, before any reply.')).toBeVisible();
-  await expect(headnote.getByText('Ana Ruiz', { exact: true })).toHaveAttribute('aria-hidden', 'true');
-  await expect(headnote.getByText('Headnote by Ana Ruiz', { exact: true })).toHaveClass('visually-hidden');
+  await expect(textIn(headnote, 'Khrushchev’s answer, in his own words, before any reply.')).toBeVisible();
+  await expect(textIn(headnote, 'Ana Ruiz', { exact: true })).toHaveAttribute('aria-hidden', 'true');
+  await expect(textIn(headnote, 'Headnote by Ana Ruiz', { exact: true })).toHaveClass('visually-hidden');
   await expect(headnote.getByRole('button', { name: 'Write Your Own' })).toHaveCount(0);
   await expect(headnote.getByRole('button', { name: 'Edit', exact: true })).toBeFocused();
   await axeCheck(page);
@@ -1011,23 +1011,23 @@ test('chooses a document’s passages at Selected passages, which its row, the p
   await contents.getByRole('button', { name: `Configure: ${d1Header}` }).click();
   const inspector = page.getByRole('dialog', { name: 'Moscow, in passages' });
   await inspector.getByRole('combobox', { name: 'Body depth' }).selectOption({ label: 'Selected passages' });
-  await expect(inspector.getByText(/^At Selected passages, the selected passages are this document’s text/)).toBeVisible();
-  await expect(inspector.getByText('2 passages print, under the document’s heading and dateline.', { exact: true })).toBeVisible();
+  await expect(textIn(inspector, /^At Selected passages, the selected passages are this document’s text/)).toBeVisible();
+  await expect(textIn(inspector, '2 passages print, under the document’s heading and dateline.', { exact: true })).toBeVisible();
   const other = inspector.getByRole('checkbox', { name: /^Include the passage “the eyes of many people/ });
   await expect(other).toBeChecked();
   // Unselected, the second is left out with the rest of the text, and the first prints alone.
   await other.click();
   await expect(other).not.toBeChecked();
-  await expect(inspector.getByText('1 passage prints, under the document’s heading and dateline.', { exact: true })).toBeVisible();
+  await expect(textIn(inspector, '1 passage prints, under the document’s heading and dateline.', { exact: true })).toBeVisible();
   await expect.poll(async () => (await collection(page, id)).entries.find((entry) => entry.documentId === 'd1')?.selectedHighlightIds).toEqual([chosen]);
   await axeCheck(page);
   await inspector.getByRole('button', { name: 'Done' }).click();
   await expect(inspector).toHaveCount(0);
 
   // Its row's chips: the depth it sets, and what it prints, read aloud as the sentence.
-  await expect(row.getByText('Passages', { exact: true })).toBeVisible();
-  await expect(row.getByText('1 passage', { exact: true })).toHaveAttribute('aria-hidden', 'true');
-  await expect(row.getByText('1 passage prints, under the document’s heading and dateline.', { exact: true })).toHaveClass('visually-hidden');
+  await expect(textIn(row, 'Passages', { exact: true })).toBeVisible();
+  await expect(textIn(row, '1 passage', { exact: true })).toHaveAttribute('aria-hidden', 'true');
+  await expect(textIn(row, '1 passage prints, under the document’s heading and dateline.', { exact: true })).toHaveClass('visually-hidden');
 
   // The preview prints the passage chosen, with the sign where the rest of the document's text is left out, and not the other.
   const preview = page.frameLocator('iframe.preview-frame');
@@ -1039,7 +1039,7 @@ test('chooses a document’s passages at Selected passages, which its row, the p
   // The HTML export prints them so, and the collection's file carries the passage chosen as its text, with its colour.
   await page.getByRole('button', { name: 'Export…' }).click();
   const sheet = page.getByRole('dialog', { name: 'Export collection' });
-  await sheet.getByText('HTML', { exact: true }).click();
+  await textIn(sheet, 'HTML', { exact: true }).click();
   await expect(sheet.getByRole('radio', { name: 'HTML, Web page' })).toBeChecked();
   await axeCheck(page);
   let saving = page.waitForEvent('download');
@@ -1048,7 +1048,7 @@ test('chooses a document’s passages at Selected passages, which its row, the p
   expect(html).toContain(d1Text);
   expect(html).toContain('Left out of this collection.');
   expect(html).not.toContain(eyes);
-  await sheet.getByText('.fruscollection', { exact: true }).click();
+  await textIn(sheet, '.fruscollection', { exact: true }).click();
   await expect(sheet.getByRole('radio', { name: '.fruscollection, Editable copy for a colleague' })).toBeChecked();
   saving = page.waitForEvent('download');
   await sheet.getByRole('button', { name: 'Export .fruscollection' }).click();

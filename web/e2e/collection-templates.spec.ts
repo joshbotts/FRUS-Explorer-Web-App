@@ -12,7 +12,7 @@ import { readFile } from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { d2Header } from './expected';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { backTabTo, focusProblems, tabTo } from './keyboard';
 import { getJSON, send } from './notes';
 import { firstFormat, offersPdf } from './pdf';
@@ -261,7 +261,7 @@ test('gives a document’s settings to the others chosen with Same Settings for 
     'Follow the collection: Off',
     'Follow the collection: Off',
   ]);
-  await expect(sheet.getByText('Titles, date lines, selected notes and highlights, and headnote text are never changed.', { exact: false })).toBeVisible();
+  await expect(textIn(sheet, 'Titles, date lines, selected notes and highlights, and headnote text are never changed.', { exact: false })).toBeVisible();
 
   // Whom to: the collection's other documents, each chosen with a press, and Give, offered once one is. Each is named
   // as its row in a setting's list is: d3, which the synthetic export's index holds no heading of, by its volume and number.

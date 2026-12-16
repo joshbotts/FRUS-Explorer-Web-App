@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
 import { figureContrast, inTheDark } from './audit';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { backTabTo, said, tabTo } from './keyboard';
 
 /** Leaves the unit, the weight and the link strength as this browser kept them. */
@@ -51,7 +51,7 @@ test('changes the era and the unit by keyboard and reads the ranking, then walks
     const before = await rows(ranking);
     expect(before[0]).toEqual(['Archival unit', 'Custodian', 'Documents']);
     expect(before).toHaveLength(13);
-    await expect(page.getByText(/ in 1948–1960\. The 12 rows below account for /)).toBeVisible();
+    await expect(textIn(page, / in 1948–1960\. The 12 rows below account for /)).toBeVisible();
     await expect(page.getByRole('img', { name: 'Top collections by era. The table beside the chart lists its numbers.' }).locator('svg')).toBeVisible();
     await axeCheck(page);
 
@@ -60,7 +60,7 @@ test('changes the era and the unit by keyboard and reads the ranking, then walks
     await tabTo(page, era);
     await page.keyboard.press('ArrowDown');
     await expect(page).toHaveURL(/band=2/);
-    await expect(page.getByText(/ in 1961–1968\. The \d+ rows? below accounts? for /)).toBeVisible();
+    await expect(textIn(page, / in 1961–1968\. The \d+ rows? below accounts? for /)).toBeVisible();
     await expect.poll(async () => (await rows(ranking))[1]).not.toEqual(before[1]);
     await expect(era).toBeFocused();
     // The focus stays on the era, so that the chart and the table changed is said (S36c).
@@ -100,7 +100,7 @@ test('changes the era and the unit by keyboard and reads the ranking, then walks
     await expect(page).toHaveURL(/mode=network/);
     const network = page.getByRole('listbox', { name: /^Collections co-cited with / });
     await expect(network).toBeAttached();
-    await expect(page.getByText('Select a node to see the link')).toBeVisible();
+    await expect(textIn(page, 'Select a node to see the link')).toBeVisible();
     await tabTo(page, network);
     const first = network.getByRole('option').first();
     await expect(network).toHaveAttribute('aria-activedescendant', (await first.getAttribute('id')) ?? '');
@@ -109,7 +109,7 @@ test('changes the era and the unit by keyboard and reads the ranking, then walks
     await expect(network).toHaveAttribute('aria-activedescendant', (await second.getAttribute('id')) ?? '');
     await page.keyboard.press('Enter');
     await expect(second).toHaveAttribute('aria-selected', 'true');
-    await expect(page.locator('.archival-dock').getByText(/cite both /)).toBeVisible();
+    await expect(textIn(page.locator('.archival-dock'), /cite both /)).toBeVisible();
     const neighbourhood = page.getByRole('table', { name: /^Co-cited with / });
     expect((await rows(neighbourhood))[0]).toEqual(['Archival unit', 'Kind', 'Custodian', 'Shared volumes', 'Jointly supplied documents', 'Share of strongest link']);
     await axeCheck(page);
@@ -117,7 +117,7 @@ test('changes the era and the unit by keyboard and reads the ranking, then walks
     expect(await figureContrast(page)).toEqual([]);
     await inTheDark(page, async () => expect(await figureContrast(page)).toEqual([]));
     await page.keyboard.press('Escape');
-    await expect(page.getByText('Select a node to see the link')).toBeVisible();
+    await expect(textIn(page, 'Select a node to see the link')).toBeVisible();
 
     // The Flows: the heaviest hand-offs of the series, and their table.
     await tabTo(page, page.getByRole('radio', { name: 'Network', exact: true }));

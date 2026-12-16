@@ -5,7 +5,7 @@
 // (FRUS-Explorer#2107, PLAN's S35a). Against the image, with the
 // synthetic export imported and fixtures/tei mounted: frus1889 and frus1961-63v14 are neither.
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 
 test('a page link into a volume this server does not hold lands on the document the page map names, by keyboard alone', async ({ page }) => {
@@ -39,14 +39,14 @@ test('a page link the page map names no document on opens the volume in Browse, 
   const heading = page.getByRole('heading', { level: 1 });
   await expect(heading).toHaveText('Foreign Relations of the United States, 1961–1963, Volume XIV, Berlin Crisis, 1961–1962');
   await expect(heading).toBeFocused();
-  const followed = page.getByText('You followed a link to page 859 of this volume, which isn’t on this server.');
+  const followed = textIn(page, 'You followed a link to page 859 of this volume, which isn’t on this server.');
   await expect(followed).toBeVisible();
   // Under it, the printed page on history.state.gov, as the app offers it (FRUS-Explorer#2107).
   await expect(page.getByRole('link', { name: 'Open Page 859 on history.state.gov' })).toHaveAttribute(
     'href',
     'https://history.state.gov/historicaldocuments/frus1961-63v14/pg_859',
   );
-  await expect(page.getByText('Its TEI isn’t on this server, so its documents can’t be read here.')).toBeVisible();
+  await expect(textIn(page, 'Its TEI isn’t on this server, so its documents can’t be read here.')).toBeVisible();
   await axeCheck(page);
 
   // Back returns to the document; Forward to the same visit, which still names the page, as a
@@ -62,6 +62,6 @@ test('a page link the page map names no document on opens the volume in Browse, 
   await page.getByRole('searchbox', { name: 'Title or volume number' }).fill('Berlin Crisis');
   await page.getByRole('list', { name: 'All Volumes' }).getByRole('link', { name: /Volume XIV, Berlin Crisis/ }).click();
   await expect(page).toHaveURL(/\/browse\/frus1961-63v14$/);
-  await expect(page.getByText('Its TEI isn’t on this server, so its documents can’t be read here.')).toBeVisible();
-  await expect(page.getByText(/You followed a link/)).toHaveCount(0);
+  await expect(textIn(page, 'Its TEI isn’t on this server, so its documents can’t be read here.')).toBeVisible();
+  await expect(textIn(page, /You followed a link/)).toHaveCount(0);
 });

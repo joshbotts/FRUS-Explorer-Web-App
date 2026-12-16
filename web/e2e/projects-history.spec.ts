@@ -7,7 +7,7 @@
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { treatiesResults } from './expected';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 import { getJSON, send } from './notes';
 
@@ -63,7 +63,7 @@ test('makes a project, works in it, and sees its Project Home and history fill, 
     // Searched and read under it: "Working on:" over Search, and the trail records both.
     await page.goto('search?keywords=treaties');
     await expect(page.getByRole('list', { name: 'Results' }).getByRole('heading')).toHaveText(treatiesResults);
-    await expect(page.getByText('How did treaties follow the grain?')).toBeVisible();
+    await expect(textIn(page, 'How did treaties follow the grain?')).toBeVisible();
     await page.getByRole('link', { name: treatiesResults[0] }).click();
     await expect(page.getByRole('heading', { level: 1, name: treatiesResults[0] })).toBeVisible();
 
@@ -74,7 +74,7 @@ test('makes a project, works in it, and sees its Project Home and history fill, 
     await expect(question).toHaveValue('How did treaties follow the grain?');
     const recent = page.getByRole('region', { name: 'Recent Activity' });
     await expect(recent.getByRole('link', { name: treatiesResults[0] })).toBeVisible();
-    await expect(recent.getByText('treaties', { exact: true })).toBeVisible();
+    await expect(textIn(recent, 'treaties', { exact: true })).toBeVisible();
     await expect(page.getByRole('listitem').filter({ hasText: 'Documents Visited' })).toContainText('1');
     await axeCheck(page);
     // The question, saved as it is typed.
@@ -94,17 +94,17 @@ test('makes a project, works in it, and sees its Project Home and history fill, 
     await expect(visited.getByRole('link', { name: treatiesResults[0] })).toBeVisible();
     const searched = page.getByRole('region', { name: 'Searches Executed' });
     await expect(searched.getByRole('link', { name: 'treaties' })).toBeVisible();
-    await expect(searched.getByText(/^2 results/)).toBeVisible();
+    await expect(textIn(searched, /^2 results/)).toBeVisible();
     await axeCheck(page);
     await tabTo(page, page.getByRole('searchbox', { name: 'Search history' }));
     await page.keyboard.type('frus1961');
-    await expect(searched.getByText('No Matches')).toBeVisible();
+    await expect(textIn(searched, 'No Matches')).toBeVisible();
     await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.press('Backspace');
     const remove = searched.getByRole('button', { name: 'Delete treaties' });
     await tabTo(page, remove);
     await page.keyboard.press('Enter');
-    await expect(searched.getByText('No Searches Executed')).toBeVisible();
+    await expect(textIn(searched, 'No Searches Executed')).toBeVisible();
     await axeCheck(page);
   } finally {
     await removeProjects(page, 'Grain diplomacy');
@@ -169,7 +169,7 @@ test('stops the trail with Log Research Sessions, reads the Session Log, and del
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Telegram');
     await page.goto('research/history');
     const visited = page.getByRole('region', { name: 'Documents Visited' });
-    await expect(visited.getByText(/Research logging is off/)).toBeVisible();
+    await expect(textIn(visited, /Research logging is off/)).toBeVisible();
     await expect(visited.getByRole('link')).toHaveCount(1);
     await axeCheck(page);
 
@@ -178,7 +178,7 @@ test('stops the trail with Log Research Sessions, reads the Session Log, and del
     const session = page.locator('details').first();
     await expect(session).toContainText('1 event');
     await session.locator('summary').click();
-    await expect(session.getByText(treatiesResults[1])).toBeVisible();
+    await expect(textIn(session, treatiesResults[1])).toBeVisible();
     await axeCheck(page);
 
     // Delete Recorded Sessions…, asked first, naming the events.
@@ -187,7 +187,7 @@ test('stops the trail with Log Research Sessions, reads the Session Log, and del
     await tabTo(page, deleteAll);
     await page.keyboard.press('Enter');
     const ask = page.getByRole('alertdialog', { name: 'Delete Recorded Sessions?' });
-    await expect(ask.getByText(/^1 event will be permanently deleted/)).toBeVisible();
+    await expect(textIn(ask, /^1 event will be permanently deleted/)).toBeVisible();
     await axeCheck(page);
     await ask.getByRole('button', { name: 'Delete' }).click();
     await expect(ask).toHaveCount(0);

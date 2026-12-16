@@ -9,7 +9,7 @@
 // measure, window and order.
 import type { Locator, Page } from '@playwright/test';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 import { send } from './notes';
 
@@ -80,8 +80,8 @@ async function sizeByDistinctive(page: Page, scope: string): Promise<{ caveat?: 
   const words = ranking.distinctive!.scores.map((score) => score.term);
   await expect.poll(() => listed(page, 'Terms by distinctiveness')).toEqual(words);
   await expect(page.getByRole('columnheader', { name: 'Keyness' })).toBeVisible();
-  await expect(page.getByText(ranking.distinctive!.caveat!, { exact: true })).toBeVisible();
-  await expect(page.getByText(ranking.distinctive!.countLine!, { exact: true })).toBeVisible();
+  await expect(textIn(page, ranking.distinctive!.caveat!, { exact: true })).toBeVisible();
+  await expect(textIn(page, ranking.distinctive!.countLine!, { exact: true })).toBeVisible();
   // The cloud is sized by the ranking, each word's title its word alone, never a count.
   const canvas = page.getByRole('img', { name: /each sized by how distinctive it is of this scope/ });
   await expect(canvas.locator('text').first()).toBeVisible();
@@ -155,7 +155,7 @@ test('reads a search’s collocates by keyboard, widens the window, ranks by Con
     const ten = await asked<Collocates>(page, 'api/v1/search/collocates?keywords=Berlin&window=10');
     expect(ten.state).toBe('ranked');
     await expect.poll(() => neighbours(page)).toEqual(ten.items.map((item) => item.term));
-    await expect(page.getByText(ten.caveat!, { exact: true })).toBeVisible();
+    await expect(textIn(page, ten.caveat!, { exact: true })).toBeVisible();
     // A neighbour is read with its numbers: its multiple and its two counts.
     const first = page.getByRole('list', { name: 'Words near your matches' }).getByRole('link').first();
     await expect(first).toHaveAccessibleDescription(/^[\d,.]+× more often here · [\d,]+ nearby · /);

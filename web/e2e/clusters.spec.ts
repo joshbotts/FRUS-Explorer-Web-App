@@ -9,7 +9,7 @@
 // answers 409, is the unit suite's and the route tests': the browser logs any answer of an error status as a console
 // error, which fails a test here.
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { backTabTo, tabTo } from './keyboard';
 import { getJSON, send } from './notes';
 
@@ -24,7 +24,8 @@ test('browses to a region by keyboard, opens one of its documents, and opens the
   await expect(page).toHaveURL(/\/browse\/clusters$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Clusters' })).toBeFocused();
   await expect(
-    page.getByText(
+    textIn(
+      page,
       "140 clusters computed from document text. Labels are the most distinctive sampled terms, not subject headings. 88,059 documents (28.0%) belong to no cluster and cannot be reached from this list. Era bars reflect each volume's coverage era, not document dates.",
     ),
   ).toBeVisible();
@@ -40,12 +41,12 @@ test('browses to a region by keyboard, opens one of its documents, and opens the
   await expect(page).toHaveURL(/\/browse\/clusters\/115\?layout=/);
   const title = page.getByRole('heading', { level: 1, name: 'edc · nato · nuclear · soviet' });
   await expect(title).toBeFocused();
-  await expect(page.getByText('Documents in the series')).toBeVisible();
-  await expect(page.getByText('10,878', { exact: true })).toBeVisible();
+  await expect(textIn(page, 'Documents in the series')).toBeVisible();
+  await expect(textIn(page, '10,878', { exact: true })).toBeVisible();
   // By volume, as the kit's resolver counts: frus1961-63v06's 79 members, and those of any other volume the export serves.
-  await expect(page.getByText(/^\d+ of 10,914 documents indexed on this server$/)).toHaveClass('count warning');
-  await expect(page.getByText(/^A cluster is a grouping detected by an AI model/)).toBeVisible();
-  await expect(page.getByText('Showing the first 500 of 10,914 documents, in volume order.')).toBeVisible();
+  await expect(textIn(page, /^\d+ of 10,914 documents indexed on this server$/)).toHaveClass('count warning');
+  await expect(textIn(page, /^A cluster is a grouping detected by an AI model/)).toBeVisible();
+  await expect(textIn(page, 'Showing the first 500 of 10,914 documents, in volume order.')).toBeVisible();
   await expect(page.getByRole('link', { name: telegram })).toHaveCount(0);
   await axeCheck(page);
 
@@ -54,7 +55,7 @@ test('browses to a region by keyboard, opens one of its documents, and opens the
   await tabTo(page, more);
   for (let shown = 1_000; shown <= 8_000; shown += 500) {
     await page.keyboard.press('Enter');
-    await expect(page.getByText(`Showing the first ${shown.toLocaleString('en-US')} of 10,914 documents, in volume order.`)).toBeVisible();
+    await expect(textIn(page, `Showing the first ${shown.toLocaleString('en-US')} of 10,914 documents, in volume order.`)).toBeVisible();
     await expect(more).toBeFocused();
   }
   const opened = page.getByRole('link', { name: telegram });
@@ -68,7 +69,7 @@ test('browses to a region by keyboard, opens one of its documents, and opens the
   // Back in the list as it was; See on the semantic map opens the map on the region's card, in its layout.
   await page.goBack();
   await expect(title).toBeFocused();
-  await expect(page.getByText('Showing the first 8,000 of 10,914 documents, in volume order.')).toBeVisible();
+  await expect(textIn(page, 'Showing the first 8,000 of 10,914 documents, in volume order.')).toBeVisible();
   const map = page.getByRole('link', { name: 'See on the semantic map' });
   await tabTo(page, map);
   await page.keyboard.press('Enter');
@@ -76,7 +77,7 @@ test('browses to a region by keyboard, opens one of its documents, and opens the
   const frame = page.locator('.semantic-map-frame');
   await expect(frame).toHaveAttribute('data-view', /^8\.333 /, { timeout: 60_000 });
   await expect(frame).toHaveAttribute('data-names', 'laid-out');
-  await expect(page.getByRole('region', { name: 'Region', exact: true }).getByText('edc nato nuclear', { exact: true })).toBeVisible();
+  await expect(textIn(page.getByRole('region', { name: 'Region', exact: true }), 'edc nato nuclear', { exact: true })).toBeVisible();
   await expect(page.getByRole('listbox', { name: 'Semantic map' }).getByRole('option', { selected: true })).toHaveText(/^edc nato nuclear, region/);
   await axeCheck(page);
 });
@@ -87,7 +88,7 @@ test('saves a region as a working corpus, the app’s 7,500 of its documents, by
   const save = page.getByRole('button', { name: 'Save as Working Corpus' });
   await tabTo(page, save);
   await page.keyboard.press('Enter');
-  const saved = page.getByText(/^Saved “edc nato nuclear — .+” with the first 7,500 of 10,914 documents\.$/);
+  const saved = textIn(page, /^Saved “edc nato nuclear — .+” with the first 7,500 of 10,914 documents\.$/);
   await expect(saved).toBeVisible();
   await expect(saved).toHaveAttribute('role', 'status');
   await expect(save).toBeFocused();

@@ -6,7 +6,7 @@
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { treatiesResults } from './expected';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { said, tabTo } from './keyboard';
 import { getJSON, removeNotesAndSummaries, send } from './notes';
 
@@ -63,8 +63,8 @@ test('saves a search, recalls it, and says what it has gained since, by keyboard
     await expect(open).toBeFocused();
     await page.keyboard.press('Enter');
     const item = list.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^treaties talks/ }) });
-    await expect(item.getByText('+1 since last run')).toBeVisible();
-    await expect(item.getByText('NEW', { exact: true })).toBeVisible();
+    await expect(textIn(item, '+1 since last run')).toBeVisible();
+    await expect(textIn(item, 'NEW', { exact: true })).toBeVisible();
     await axeCheck(page);
 
     // Rename, as given, and Delete, from the row.
@@ -116,7 +116,7 @@ test('saves the rows a search shows as a working corpus, opens it in Browse, and
     await tabTo(page, corpus);
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { level: 1, name: 'Treaty talks' })).toBeVisible();
-    await expect(page.getByText('2 of 2 documents indexed on this server')).toBeVisible();
+    await expect(textIn(page, '2 of 2 documents indexed on this server')).toBeVisible();
     const documents = page.getByRole('region', { name: 'Kennedy-Khrushchev Exchanges' }).getByRole('link');
     await expect(documents).toHaveText(treatiesResults);
     await axeCheck(page);
@@ -221,7 +221,7 @@ test('hides results reviewed in Checklist Mode, marked or opened, and brings a p
   await tabTo(page, strip.getByRole('button', { name: 'Mark Page Reviewed' }), 60, 'Shift+Tab');
   await page.keyboard.press('Enter');
   await expect(strip).toContainText('2 reviewed hidden');
-  await expect(page.getByText('All Results Reviewed')).toBeVisible();
+  await expect(textIn(page, 'All Results Reviewed')).toBeVisible();
   await expect(said(page)).toHaveText('1 result marked reviewed');
   await axeCheck(page);
   await page.keyboard.press('Shift+Tab');
@@ -235,7 +235,7 @@ test('hides results reviewed in Checklist Mode, marked or opened, and brings a p
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(treatiesResults[1]!);
   await page.goBack();
-  await expect(page.getByText('All Results Reviewed')).toBeVisible();
+  await expect(textIn(page, 'All Results Reviewed')).toBeVisible();
   await expect(strip).toContainText('2 reviewed hidden');
 
   // Off, every result again.

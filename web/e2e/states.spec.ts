@@ -10,7 +10,7 @@
 import type { Locator, Page, Route } from '@playwright/test';
 import { chosen, figureContrast, type Finding, reflow, walk } from './audit';
 import { axeCheck } from './axe';
-import { expect, test, underPath } from './fixtures';
+import { expect, test, textIn, underPath } from './fixtures';
 import { focusProblems, said, tabTo } from './keyboard';
 import { type Kept, kept, lists, removeNew } from './leftovers';
 import { send } from './notes';
@@ -361,7 +361,7 @@ test('states: a history longer than its page', async ({ page }) => {
     totalDocuments: 3,
   }));
   await page.goto('research/history');
-  await expect(page.getByText('Showing 2 of 3')).toBeVisible();
+  await expect(textIn(page, 'Showing 2 of 3')).toBeVisible();
   await axeCheck(page);
   await press(page, page.getByRole('button', { name: 'Show More' }));
   await expect(page.getByRole('link', { name: 'Letter 3' })).toBeFocused();
@@ -670,11 +670,14 @@ for (const [kind, of] of Object.entries(kinds)) {
       // Why, in words on the page, where a screen reader is told of them as they come. Find by Citation asks for nothing
       // until it is given a citation, and these two panes for what the shell has.
       if (!/^(lookup|settings\/(projects|word-cloud))$/.test(address)) {
-        const words = page.getByRole('main').getByText(why).first();
+        const words = textIn(page.getByRole('main'), why).first();
         // Browse asks for its volumes again before it gives up.
         const shown = await words.waitFor({ timeout: 15_000 }).then(() => true, () => false);
+        // Said where it stands, or by the announcer, half a second after the page shows it.
+        const read = () => words.evaluate((element) => element.closest('[role="alert"], [role="status"], [aria-live]') !== null);
+        const announced = () => said(page).filter({ hasText: why }).waitFor({ state: 'attached', timeout: 5_000 }).then(() => true, () => false);
         if (!shown) silent.push(`${address}: nothing on the page`);
-        else if (!(await words.evaluate((element) => element.closest('[role="alert"], [role="status"], [aria-live]') !== null)) && !(await said(page).textContent())?.includes(why)) silent.push(`${address}: not said`);
+        else if (!(await read()) && !(await announced())) silent.push(`${address}: not said`);
       }
       await held(page, address);
     }
@@ -697,7 +700,7 @@ test('states: each page on a server that keeps no research', async ({ page, prob
 test('states: Administration, for a reader who is not an admin', async ({ page }) => {
   await changed<object>(page, /\/api\/v1\/me$/, (answer) => ({ ...answer, roles: ['reader'] }));
   await page.goto('admin/library');
-  await expect(page.getByText('Administration is for admins, and your account does not hold the role.')).toBeVisible();
+  await expect(textIn(page, 'Administration is for admins, and your account does not hold the role.')).toBeVisible();
   await held(page, 'admin/library');
 });
 
@@ -723,6 +726,7 @@ test('states: at 320 pixels, what the keyboard reaches behind the rail, and the 
     own.getSelection()!.setBaseAndExtent(words!, 0, words!, 20);
   });
   const bar = page.getByRole('toolbar', { name: 'Selection' });
+  await expect(bar).toBeVisible();
   await page.locator('iframe.reader-frame').focus();
   await page.keyboard.press('Alt+F10');
   await expect(bar.getByRole('button', { name: 'Highlight Yellow' })).toBeFocused();

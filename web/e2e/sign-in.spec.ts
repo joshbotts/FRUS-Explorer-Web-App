@@ -10,7 +10,7 @@
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { d1Text } from './expected';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { documentPath, dragOver, drawn, listed, removeAll } from './highlights';
 import { send } from './notes';
 
@@ -27,14 +27,14 @@ async function signIn(page: Page, user: string, path: string) {
   await page.getByLabel('User name').fill(user);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(new RegExp(`/${path}$`));
-  await expect(page.getByRole('banner').getByText(`Signed in as ${user}`)).toBeVisible();
+  await expect(textIn(page.getByRole('banner'), `Signed in as ${user}`)).toBeVisible();
   await expect(page.getByRole('contentinfo')).toContainText('Whoever runs this instance can read everything it keeps for you');
 }
 
 test('two people sign in through the proxy, are named, and keep their research apart', async ({ page, browser, baseURL }) => {
   await signIn(page, 'carol', 'research/notes');
   await expect(page.getByRole('heading', { level: 1, name: 'All Notes' })).toBeVisible();
-  await expect(page.getByText('No notes yet. Notes you write from a document appear here.')).toBeVisible();
+  await expect(textIn(page, 'No notes yet. Notes you write from a document appear here.')).toBeVisible();
   await axeCheck(page);
 
   // The frame's scripts come through the proxy with no session: the selection bar comes, and the

@@ -9,7 +9,7 @@
 // none.
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 
 /** The map's frame, once it has drawn the view it was asked for with its names laid out for it. */
@@ -26,7 +26,7 @@ test('changes the lens, reaches a region and one of its documents by keyboard, a
   await expect(page.getByRole('heading', { level: 1, name: 'Series Maps' })).toBeVisible();
   const map = await drawn(page, '1.000 0 0');
   await expect(map).toHaveAttribute('data-scope', 'volume:frus1961-63v06');
-  await expect(page.getByText('In scope: 120 mapped documents — whole volumes, 1 of 553.')).toBeVisible();
+  await expect(textIn(page, 'In scope: 120 mapped documents — whole volumes, 1 of 553.')).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Analysis scope' })).toHaveValue('volume:frus1961-63v06');
 
   // Color by, by keyboard: Era, with its four eras in the key; then On This Server, the app's Downloaded.
@@ -36,11 +36,11 @@ test('changes the lens, reaches a region and one of its documents by keyboard, a
   await page.keyboard.press('ArrowDown');
   await expect(page).toHaveURL(/[?&]lens=era(&|$)/);
   await expect(map).toHaveAttribute('data-lens', 'era');
-  for (const era of ['Before 1900', '1900–1944', '1945–1990']) await expect(page.getByText(era, { exact: true })).toBeVisible();
+  for (const era of ['Before 1900', '1900–1944', '1945–1990']) await expect(textIn(page, era, { exact: true })).toBeVisible();
   await page.keyboard.press('ArrowDown');
   await expect(map).toHaveAttribute('data-lens', 'availability');
-  await expect(page.getByText('Not on this server', { exact: true })).toBeVisible();
-  await expect(page.getByText('On this server', { exact: true })).toBeVisible();
+  await expect(textIn(page, 'Not on this server', { exact: true })).toBeVisible();
+  await expect(textIn(page, 'On this server', { exact: true })).toBeVisible();
   await axeCheck(page);
 
   // The canvas's one stop: the regions the scope fills, largest first, the first ringed on the map.
@@ -59,9 +59,9 @@ test('changes the lens, reaches a region and one of its documents by keyboard, a
 
   // Its card: the app's, with the kit's headline and era rows, and its documents in the scope, d1 first.
   const region = page.getByRole('region', { name: 'Region', exact: true });
-  await expect(region.getByText('edc nato nuclear', { exact: true })).toBeVisible();
-  await expect(region.getByText(/ documents in the series · 79 in scope$/)).toBeVisible();
-  await expect(region.getByText('Era is the volume’s coverage midpoint, not each document’s own date.')).toBeVisible();
+  await expect(textIn(region, 'edc nato nuclear', { exact: true })).toBeVisible();
+  await expect(textIn(region, / documents in the series · 79 in scope$/)).toBeVisible();
+  await expect(textIn(region, 'Era is the volume’s coverage midpoint, not each document’s own date.')).toBeVisible();
   await expect(region.getByRole('heading', { level: 3, name: 'Its documents in the scope' })).toBeVisible();
   const document = region.getByRole('button', { name: 'Show on the map: 1. Telegram From the Embassy in the Soviet Union' });
   await tabTo(page, document);
@@ -71,8 +71,8 @@ test('changes the lens, reaches a region and one of its documents by keyboard, a
   // The document's point, shown on the map, and its card, which takes the focus.
   const point = page.getByRole('region', { name: /· d1$/ });
   await expect(point.getByRole('heading', { level: 2 })).toBeFocused();
-  await expect(point.getByText('frus1961-63v06 · d1', { exact: true })).toBeVisible();
-  await expect(point.getByText('edc nato nuclear', { exact: true })).toBeVisible();
+  await expect(textIn(point, 'frus1961-63v06 · d1', { exact: true })).toBeVisible();
+  await expect(textIn(point, 'edc nato nuclear', { exact: true })).toBeVisible();
   await expect(map).toHaveAttribute('data-marker', '-19710 -219');
   await expect(map).toHaveAttribute('data-view', '33.333 -19710 -219');
   const open = point.getByRole('link', { name: 'Open Document' });
@@ -96,8 +96,8 @@ test('opens the map from a document’s rail, revealing it, and a link that name
   const map = await drawn(page, '33.333 -19710 -219');
   await expect(map).toHaveAttribute('data-marker', '-19710 -219');
   const point = page.getByRole('region', { name: /· d1$/ });
-  await expect(point.getByText('1. Telegram From the Embassy in the Soviet Union', { exact: true })).toBeVisible();
-  await expect(point.getByText('edc nato nuclear', { exact: true })).toBeVisible();
+  await expect(textIn(point, '1. Telegram From the Embassy in the Soviet Union', { exact: true })).toBeVisible();
+  await expect(textIn(point, 'edc nato nuclear', { exact: true })).toBeVisible();
   await expect(point.getByRole('link', { name: 'Open Document' })).toHaveAttribute('href', /\/doc\/frus1961-63v06\/d1$/);
   await axeCheck(page);
 
@@ -105,7 +105,7 @@ test('opens the map from a document’s rail, revealing it, and a link that name
   await page.goto('analytics/semantic?document=frus1969-76v12%2Fd45');
   await drawn(page, /^33\.333 /);
   const absent = page.getByRole('region', { name: /· d45$/ });
-  await expect(absent.getByText('This volume is not on this server.')).toBeVisible();
+  await expect(textIn(absent, 'This volume is not on this server.')).toBeVisible();
   await expect(absent.getByRole('link', { name: 'Open Document' })).toHaveCount(0);
 
   // A link that names a region opens the map on its card, in the layout it was named in; in another, unfocused.
@@ -114,7 +114,7 @@ test('opens the map from a document’s rail, revealing it, and a link that name
   expect(named).toBeTruthy();
   await page.goto(`analytics/semantic?region=115&layout=${encodeURIComponent(regions.layoutIdentity)}`);
   await drawn(page, `8.333 ${named?.centreX} ${named?.centreY}`);
-  await expect(page.getByRole('region', { name: 'Region', exact: true }).getByText('edc nato nuclear', { exact: true })).toBeVisible();
+  await expect(textIn(page.getByRole('region', { name: 'Region', exact: true }), 'edc nato nuclear', { exact: true })).toBeVisible();
   await expect(page.getByRole('listbox', { name: 'Semantic map' }).getByRole('option', { selected: true })).toHaveText(/^edc nato nuclear, region/);
   await axeCheck(page);
   // The request is answered before the map is read for it, so that a focus landing late would be seen.
@@ -128,6 +128,6 @@ test('opens the map from a document’s rail, revealing it, and a link that name
   await page.goto('analytics/semantic?document=frus1961-63v06%2Fch1');
   await drawn(page, '1.000 0 0');
   const notice = page.getByRole('region', { name: 'This document has no place on the map' });
-  await expect(notice.getByText(/^Chapter openers, front matter and appendix material were not included when the map was built, so .+ has no point to show\. The rest of the series is here\.$/)).toBeVisible();
+  await expect(textIn(notice, /^Chapter openers, front matter and appendix material were not included when the map was built, so .+ has no point to show\. The rest of the series is here\.$/)).toBeVisible();
   await axeCheck(page);
 });

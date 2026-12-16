@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { reflow } from './audit';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { drawn } from './highlights';
 import { getJSON, removeNotesAndSummaries, run, type Run, send } from './notes';
 
@@ -113,12 +113,12 @@ test('imports the kit’s export of every type, imports it again and keeps it, t
   expect(first.find((type) => type.type === 'SyncedPreferences')).toMatchObject({ inFile: 2, setAside: 1 });
   expectTable(await tableRows(page), first);
   const section = page.getByRole('region', { name: 'Import a JSON Export' });
-  await expect(section.getByText('A version-7 export, written on October 24, 2026.')).toBeVisible();
-  await expect(section.getByText(/^The file held a second set of synced settings/)).toBeVisible();
-  await expect(section.getByText('One note keeps formatting this server cannot show: it opens as plain text until you edit it here.')).toBeVisible();
+  await expect(textIn(section, 'A version-7 export, written on October 24, 2026.')).toBeVisible();
+  await expect(textIn(section, /^The file held a second set of synced settings/)).toBeVisible();
+  await expect(textIn(section, 'One note keeps formatting this server cannot show: it opens as plain text until you edit it here.')).toBeVisible();
   // The kit names a smart collection whose saved search is not held only where the import writes it: under the path
   // the collections are the run before's, kept.
-  const unlinked = section.getByText("A deleted search's: The linked saved search could not be found. It may have been deleted.");
+  const unlinked = textIn(section, "A deleted search's: The linked saved search could not be found. It may have been deleted.");
   if (first.find((type) => type.type === 'Collection')!.added > 0) await expect(unlinked).toBeVisible();
   else await expect(unlinked).toHaveCount(0);
   await axeCheck(page);

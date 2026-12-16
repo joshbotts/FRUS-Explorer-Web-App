@@ -10,7 +10,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 import { getJSON, notes, send } from './notes';
 import { firstFormat, offersPdf } from './pdf';
@@ -77,7 +77,7 @@ test('writes a collection’s file with its notes by keyboard, and imports it as
   await expect(sheet.getByRole('radio', { name: '.fruscollection, Editable copy for a colleague' })).toBeChecked();
   const notesSwitch = sheet.getByRole('switch', { name: 'Include my research notes' });
   await expect(notesSwitch).not.toBeChecked();
-  await expect(sheet.getByText(/Shares an editable copy of this collection/)).toBeVisible();
+  await expect(textIn(sheet, /Shares an editable copy of this collection/)).toBeVisible();
   await axeCheck(page);
   await tabTo(page, notesSwitch);
   await page.keyboard.press('Space');
@@ -100,7 +100,7 @@ test('writes a collection’s file with its notes by keyboard, and imports it as
     ['document', 'd1', ['Read beside the second letter.']],
     ['document', 'd2', undefined],
   ]);
-  await expect(sheet.getByText('Export Complete: Shared letters.fruscollection')).toBeVisible();
+  await expect(textIn(sheet, 'Export Complete: Shared letters.fruscollection')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(open).toBeFocused();
 
@@ -129,7 +129,7 @@ test('links a collection to a saved search, previews and exports its results, an
   const picker = page.getByRole('dialog', { name: 'Link to Saved Search' });
   await axeCheck(page);
   await picker.getByRole('button', { name: /Treaties/ }).click();
-  await expect(smart.getByText('Documents are resolved from this saved search at export time. Static entries are ignored.')).toBeVisible();
+  await expect(textIn(smart, 'Documents are resolved from this saved search at export time. Static entries are ignored.')).toBeVisible();
   await expect(smart.getByRole('button', { name: 'Unlink' })).toBeFocused();
   await axeCheck(page);
   await settings.getByRole('button', { name: 'Done' }).click();
@@ -140,7 +140,7 @@ test('links a collection to a saved search, previews and exports its results, an
   await axeCheck(page);
   await earlier.getByRole('button', { name: 'Remove These Entries' }).click();
   const question = page.getByRole('alertdialog', { name: 'Remove These Entries?' });
-  await expect(question.getByText('Removes the entry added before this collection was linked to its saved search.')).toBeVisible();
+  await expect(textIn(question, 'Removes the entry added before this collection was linked to its saved search.')).toBeVisible();
   await question.getByRole('button', { name: 'Remove These Entries' }).click();
   await expect(earlier).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Contents' })).toBeFocused();
@@ -153,7 +153,7 @@ test('links a collection to a saved search, previews and exports its results, an
   // No native file in a smart collection's grid; PDF first while the server offers it (S25a), so HTML is chosen.
   const pdf = await offersPdf(page);
   await expect(sheet.getByRole('radio')).toHaveCount(pdf ? 5 : 4);
-  if (pdf) await sheet.getByText('HTML', { exact: true }).click();
+  if (pdf) await textIn(sheet, 'HTML', { exact: true }).click();
   await expect(sheet.getByRole('radio', { name: 'HTML, Web page' })).toBeChecked();
   const saving = page.waitForEvent('download');
   await sheet.getByRole('button', { name: 'Export HTML' }).click();
@@ -163,7 +163,7 @@ test('links a collection to a saved search, previews and exports its results, an
 
   // Create Static Snapshot, from its row: a collection of its results' documents, which opens.
   await page.goto('collections');
-  await expect(page.getByRole('listitem').filter({ hasText: 'Treaty letters' }).getByText('Smart collection')).toBeVisible();
+  await expect(textIn(page.getByRole('listitem').filter({ hasText: 'Treaty letters' }), 'Smart collection')).toBeVisible();
   await page.getByRole('button', { name: 'Create Static Snapshot: Treaty letters' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Treaty letters (Snapshot)' })).toBeVisible();
   await expect(page.getByRole('group', { name: /^Document / })).toHaveCount(2);
@@ -179,19 +179,19 @@ test('lists Summary only with the app’s reason, and writes a headnote and a no
   await settings.getByRole('button', { name: 'Step 1, Documents' }).click();
   const depth = settings.getByRole('combobox', { name: 'Body depth' });
   await expect(depth.getByRole('option', { name: 'Summary only' })).toBeDisabled();
-  await expect(settings.getByText(/none of this collection’s documents has a summary stored\. Summaries are generated on demand/)).toBeVisible();
+  await expect(textIn(settings, /none of this collection’s documents has a summary stored\. Summaries are generated on demand/)).toBeVisible();
   await settings.getByRole('button', { name: 'Done' }).click();
 
   const configure = page.getByRole('button', { name: /^Configure: / });
   await configure.click();
   const inspector = page.getByRole('dialog', { name: 'Headnoted letters' });
   await inspector.getByRole('combobox', { name: 'Headnotes' }).selectOption('on');
-  await expect(inspector.getByText('Key takeaway · headnote')).toBeVisible();
-  await expect(inspector.getByText('No headnote yet. Edit to write a key takeaway, or generate a document summary to seed one.')).toBeVisible();
+  await expect(textIn(inspector, 'Key takeaway · headnote')).toBeVisible();
+  await expect(textIn(inspector, 'No headnote yet. Edit to write a key takeaway, or generate a document summary to seed one.')).toBeVisible();
   await inspector.getByRole('button', { name: 'Edit' }).click();
   await inspector.getByRole('textbox', { name: 'Headnote text' }).fill('Khrushchev answers the President at once.');
   await inspector.getByRole('button', { name: 'Save' }).click();
-  await expect(inspector.getByText('Yours')).toBeVisible();
+  await expect(textIn(inspector, 'Yours')).toBeVisible();
   await expect(inspector.getByRole('button', { name: 'Edit' })).toBeFocused();
   await axeCheck(page);
 
