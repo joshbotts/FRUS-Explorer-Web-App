@@ -29,6 +29,7 @@ import { meQuery } from '../api/userData';
 import { copy } from '../copy';
 import { useAnswerSaid } from '../shell/announce';
 import { useScheme } from '../shell/AppShell';
+import { noteFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton } from '../shell/MenuButton';
 import { saveFile } from '../shell/saveFile';
@@ -574,8 +575,9 @@ function NetworkMode({
   const network = useQuery(networkQuery(focus, scope));
   // Explore connections' trail, which Back walks (`history`), is the address's, so the browser's Back and Forward keep it.
   const trail = search.trail ?? [];
-  // Explore and Back replace the graph, the focused control with it: the new graph's list box takes the focus.
-  const refocusRef = useRef(false);
+  // Explore and Back replace the graph, the focused control with it: the new graph's list box takes the focus, unless the
+  // reader has gone on while it came.
+  const refocusRef = useRef<(() => boolean) | null>(null);
   const graph = network.data && network.data.focus.rollupId === focus ? network.data : undefined;
   return (
     <section className="analytics-result person-network" aria-label={words.network}>
@@ -612,11 +614,11 @@ function NetworkMode({
           onBack={() => {
             const previous = trail.at(-1);
             if (previous === undefined) return;
-            refocusRef.current = true;
+            refocusRef.current = noteFocus();
             onChange({ focus: previous, trail: trail.length > 1 ? trail.slice(0, -1) : undefined });
           }}
           onExplore={(rollupId) => {
-            refocusRef.current = true;
+            refocusRef.current = noteFocus();
             onChange({ focus: rollupId, trail: [...trail, graph.focus.rollupId] });
           }}
         />
@@ -635,8 +637,8 @@ function Network({
 }: {
   answer: NetworkAnswer;
   canGoBack: boolean;
-  /** Set when Explore or Back replaced the graph: its list box then takes the focus as it is drawn. */
-  takeFocusRef: RefObject<boolean>;
+  /** Set when Explore or Back replaced the graph: its list box then takes the focus as it is drawn, where this says so. */
+  takeFocusRef: RefObject<(() => boolean) | null>;
   onBack: () => void;
   onExplore: (rollupId: number) => void;
 }) {
@@ -736,7 +738,7 @@ function PartnerList({
   onClear,
 }: {
   focus: NetworkNode;
-  takeFocusRef: RefObject<boolean>;
+  takeFocusRef: RefObject<(() => boolean) | null>;
   partners: NetworkNode[];
   active?: number;
   shown?: number;
@@ -752,9 +754,9 @@ function PartnerList({
     partners.findIndex((node) => node.rollupId === active),
   );
   useEffect(() => {
-    if (!takeFocusRef.current) return;
-    takeFocusRef.current = false;
-    list.current?.focus();
+    const unmoved = takeFocusRef.current;
+    takeFocusRef.current = null;
+    if (unmoved?.()) list.current?.focus();
   }, [focus.rollupId, takeFocusRef]);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {

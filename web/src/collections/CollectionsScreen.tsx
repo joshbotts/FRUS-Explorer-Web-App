@@ -33,6 +33,7 @@ import { announce, useAnswerSaid } from '../shell/announce';
 import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { useNotePage } from '../shell/notePage';
 import { useActiveProjectId } from '../shell/ProjectPicker';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { CollectionExportSheet } from './CollectionExportSheet';
@@ -48,6 +49,7 @@ export function collectionCaption(collection: CollectionListItem): string {
 export function CollectionsScreen() {
   const client = useQueryClient();
   const navigate = useNavigate();
+  const notePage = useNotePage();
   const collections = useQuery(collectionsQuery);
   const projects = useQuery(projectsQuery);
   const active = useActiveProjectId(projects.data) ?? null;
@@ -111,14 +113,15 @@ export function CollectionsScreen() {
     }
   }
 
-  /** `importCollection(from:)`: the file chosen made a collection, whose editor then opens. */
+  /** `importCollection(from:)`: the file chosen made a collection, whose editor then opens, if the reader is still here. */
   async function importFile(file: File) {
     if (busy) return;
     setBusy('import');
     setFailure(null);
+    const onPage = notePage();
     try {
       const made = await importCollectionFile(client, file);
-      void navigate({ to: '/collections/$collectionId', params: { collectionId: made.id } });
+      if (onPage()) void navigate({ to: '/collections/$collectionId', params: { collectionId: made.id } });
     } catch (error) {
       setFailure(`${copy.collections.importFailedTitle}: ${errorMessage(error)}`);
     } finally {
@@ -126,14 +129,15 @@ export function CollectionsScreen() {
     }
   }
 
-  /** `snapshotSmartCollection(_:)`: the smart collection's results made a collection, whose editor then opens. */
+  /** `snapshotSmartCollection(_:)`: the smart collection's results made a collection, whose editor opens in the same way. */
   async function snapshot(collection: CollectionListItem) {
     if (busy) return;
     setBusy(collection.id);
     setFailure(null);
+    const onPage = notePage();
     try {
       const made = await snapshotCollection(client, collection.id);
-      void navigate({ to: '/collections/$collectionId', params: { collectionId: made.id } });
+      if (onPage()) void navigate({ to: '/collections/$collectionId', params: { collectionId: made.id } });
     } catch (error) {
       setFailure(`${copy.collections.snapshotFailedTitle}: ${errorMessage(error)}`);
     } finally {

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AdminJob, AdminStatus, AdminUser, ResearchHoldings } from '../api/admin';
 import type { Me } from '../api/types';
 import { hearing, said } from '../test/access';
+import { framesPass, gate } from '../test/held';
 import { me } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 
@@ -249,6 +250,35 @@ describe('Administration', () => {
     const bodies = sent(fetch, 'POST', '/api/v1/admin/users/bob/research/erase').map(([, init]) => JSON.parse(String(init?.body)) as unknown);
     expect(bodies).toEqual([3, 4, 5].map((notes) => ({ expected: { notes, tags: 2, secrets: 1 } })));
     expect(screen.getByRole('button', { name: 'Erase Research of bob' })).toBe(document.activeElement);
+  });
+
+  it('leaves the focus on Cancel for an admin who has gone on to it before it counts again, where Return erases nothing (S36c)', async () => {
+    const counted = (notes: number): ResearchHoldings => ({ userId: 'bob', holdings: [{ type: 'ResearchNote', table: 'notes', count: notes }], total: notes });
+    const erasure = gate();
+    let notes = 3;
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/me': alice,
+      '/api/v1/admin/users': { auth: 'local', users: [user({ id: 'alice', role: 'admin' }), user({ id: 'bob' })] },
+      '/api/v1/admin/users/bob/research': () => counted(notes),
+      'POST /api/v1/admin/users/bob/research/erase': async () => {
+        await erasure.opened;
+        notes = 4;
+        return new ProblemAnswer(409, 'RESEARCH_CHANGED', 'changed');
+      },
+    });
+    renderAt('/admin/users');
+    await userEvent.click(await screen.findByRole('button', { name: 'Erase Research of bob' }));
+    const dialog = within(await screen.findByRole('alertdialog', { name: 'Erase the research of bob?' }));
+    expect(await dialog.findByText('3 Research Notes')).toBeTruthy();
+    await userEvent.click(dialog.getByRole('button', { name: 'Erase' }));
+    await userEvent.tab({ shift: true });
+    const cancel = dialog.getByRole('button', { name: 'Cancel' });
+    expect(document.activeElement).toBe(cancel);
+    erasure.open();
+    expect(await dialog.findByText('4 Research Notes')).toBeTruthy();
+    await framesPass();
+    expect(document.activeElement).toBe(cancel);
   });
 
   it('lists the backups with a link to the newest', async () => {

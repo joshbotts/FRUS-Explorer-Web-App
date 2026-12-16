@@ -35,7 +35,7 @@ import {
 } from '../api/visits';
 import { copy } from '../copy';
 import { announce, useAnswerSaid } from '../shell/announce';
-import { handBack, restoreFocus } from '../shell/focus';
+import { focusIsLost, handBack, restoreFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { HeldButton } from '../shell/HeldButton';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
@@ -1074,7 +1074,7 @@ function TiersDialog({ plan, onClose }: { plan: VisitPlan; onClose: () => void }
     const id = moved.current;
     if (id === null) return;
     moved.current = null;
-    tierMenu(id)?.focus();
+    if (focusIsLost()) tierMenu(id)?.focus();
   }, [tiers]);
   /** A tier one place up or down, and where it is now. */
   async function move(id: string, by: -1 | 1) {

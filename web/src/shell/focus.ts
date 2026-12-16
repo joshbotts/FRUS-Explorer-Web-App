@@ -7,10 +7,31 @@ import { flushSync } from 'react-dom';
 
 type Target = () => HTMLElement | null | undefined;
 
-/** Whether nothing holds the focus: what held it has gone, and the browser has left it at the page. */
-function focusIsLost(): boolean {
+/**
+ * Whether nothing holds the focus: what held it has gone, and the browser has left it at the page; or a pointer's press on
+ * what takes none has left it at the main region or the dialog round that, as every press on a button does in Safari. The
+ * main region that the Skip link has given it holds it, and the browser draws the focus there.
+ */
+export function focusIsLost(): boolean {
   const active = document.activeElement;
-  return !active || active === document.body || !active.isConnected;
+  if (!active || active === document.body || !active.isConnected) return true;
+  return active.matches('main, dialog') && !active.matches(':focus-visible');
+}
+
+/** Whether the focus is at one of `places`, or nowhere, what held it having gone. */
+export function focusIsAt(...places: (Element | null | undefined)[]): boolean {
+  return focusIsLost() || places.some((place) => place && place === document.activeElement);
+}
+
+/**
+ * Notes where the focus is as a request is sent, and says, once its answer is drawn, whether it is still there, or nowhere,
+ * what held it having gone with the answer. Only then does the answer give it on: a reader who has gone on while it came
+ * keeps their place. It is for an effect, and for an answer whose next place is drawn already, which has the focus before
+ * what was pressed goes; `restoreFocus` waits for what took it away to be drawn.
+ */
+export function noteFocus(): () => boolean {
+  const from = document.activeElement;
+  return () => focusIsAt(from);
 }
 
 /**

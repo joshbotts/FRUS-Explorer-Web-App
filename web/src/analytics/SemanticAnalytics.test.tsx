@@ -23,9 +23,10 @@ import type {
   SemanticMapScope,
   SemanticMapSlice,
 } from '../api/semanticMap';
-import { hearing, heldOff } from '../test/access';
+import { hearing, heldOff, said as lastSaid } from '../test/access';
+import { framesPass, gate } from '../test/held';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
-import { AxisCard } from './SemanticMapCards';
+import { AxisCard, LassoCard } from './SemanticMapCards';
 
 const webGL2 = vi.hoisted(() => ({ supported: false, draws: false }));
 vi.mock('./semanticMapRenderer', () => ({
@@ -497,6 +498,32 @@ describe('Series Maps’ Meaning, the semantic map', () => {
       .map((url) => `${url.searchParams.get('offset')}+${url.searchParams.get('limit')}`);
     expect(offsets).toEqual(['0+50', '50+50']);
   });
+
+  it('leaves the keyboard where the reader is, gone on before Show More’s page comes (S36c)', async () => {
+    drawing();
+    const more = gate();
+    const documents = (from: number, count: number) =>
+      Array.from({ length: count }, (_, at) => ({ volumeId: 'frus1969-76v12', documentId: `d${from + at}`, headline: `Volume XII · d${from + at}`, served: false }));
+    serve({
+      '/api/v1/semantic/map/regions/1': (url: URL) =>
+        url.searchParams.get('offset') === '50'
+          ? more.opened.then(() => ({ ...card, total: 60, kept: 60, offset: 50, documents: documents(51, 10) }))
+          : { ...card, total: 60, kept: 60, documents: documents(1, 50) },
+    });
+    renderAt('/analytics/semantic');
+    const keys = await screen.findByRole('listbox', { name: 'Semantic map' });
+    keys.focus();
+    fireEvent.keyDown(keys, { key: 'Enter' });
+    const region = within(await screen.findByRole('region', { name: 'Region' }));
+    const button = await region.findByRole('button', { name: 'Show More' });
+    button.focus();
+    fireEvent.click(button);
+    keys.focus();
+    more.open();
+    expect(await region.findByRole('button', { name: 'Show on the map: Volume XII · d51' })).toBeTruthy();
+    await framesPass();
+    expect(document.activeElement).toBe(keys);
+  });
 });
 
 describe('the map’s tools (S28e)', () => {
@@ -587,6 +614,31 @@ describe('the map’s tools (S28e)', () => {
     expect(document.activeElement).toBe(keys);
     await waitFor(() => expect(document.querySelector('.semantic-map-frame')?.getAttribute('data-layout')).toBe('map'));
     expect(screen.getByText('Layout preserves local similarity; distances between far regions are not meaningful.')).toBeTruthy();
+  });
+
+  it('leaves a reader who has gone to another page there as the slice comes (S36c)', async () => {
+    drawing();
+    const asked = gate();
+    const coming = gate();
+    serve({
+      '/api/v1/semantic/map/request': reveals,
+      '/api/v1/semantic/map/nearest': nearest,
+      '/api/v1/semantic/map/slice': () => {
+        asked.open();
+        return coming.opened.then(() => slice);
+      },
+      '/api/v1/semantic/map/slice/points': slicePoints,
+    });
+    const { router } = renderAt('/analytics/semantic?document=frus1961-63v06%2Fd1');
+    const shown = within(await screen.findByRole('region', { name: point.headline }));
+    fireEvent.click(shown.getByRole('button', { name: 'Axis: from here' }));
+    fireEvent.click(shown.getByRole('button', { name: '…to here' }));
+    await asked.opened;
+    fireEvent.click(screen.getByRole('link', { name: 'Search' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/search'));
+    coming.open();
+    await framesPass();
+    expect(router.state.location.pathname).toBe('/search');
   });
 
   it('opens a slice the address names, and shows a document at its place on the slice', async () => {
@@ -698,6 +750,43 @@ describe('the map’s tools (S28e)', () => {
     expect(JSON.parse(String(init?.body))).toMatchObject({ region: 1, layout: regions.layoutIdentity });
   });
 
+  it('leaves the keyboard where the reader is, gone on before a region’s document is shown or its corpus saved, and says each (S36c)', async () => {
+    drawing();
+    const showing = gate();
+    const saving = gate();
+    const shown = { lens: 'cluster', reveal: { key: 'frus1961-63v06/d1', revealed: true, point, camera: { x: 120, y: 210, halfExtent: 900 }, volumeTitle: 'x' } };
+    serve({
+      '/api/v1/me': me,
+      '/api/v1/semantic/map/regions/1': card,
+      '/api/v1/semantic/map/request': (url: URL) => (url.searchParams.has('document') ? showing.opened.then(() => shown) : { lens: 'cluster' }),
+      'POST /api/v1/me/working-corpora/region': () => saving.opened.then(() => ({ id: 'c1', name: 'berlin', documentCount: 2, isMeaningCapture: false })),
+    });
+    renderAt('/analytics/semantic');
+    const keys = await screen.findByRole('listbox', { name: 'Semantic map' });
+    keys.focus();
+    fireEvent.keyDown(keys, { key: 'Enter' });
+    const region = within(await screen.findByRole('region', { name: 'Region' }));
+    /** Presses a button of the card's from the keyboard, and goes back to the map before it is answered. */
+    const pressAndLeave = (button: HTMLElement) => {
+      button.focus();
+      fireEvent.click(button);
+      keys.focus();
+    };
+    pressAndLeave(await region.findByRole('button', { name: `Show on the map: ${point.title}` }));
+    showing.open();
+    expect(await screen.findByRole('heading', { level: 2, name: point.headline })).toBeTruthy();
+    await waitFor(() => expect(lastSaid()).toBe(`${point.headline}. Its card is open after the map.`));
+    await framesPass();
+    expect(document.activeElement).toBe(keys);
+
+    pressAndLeave(region.getByRole('button', { name: 'Save as Working Corpus' }));
+    saving.open();
+    const line = 'Saved as “berlin”. Find it under Working Corpora, where it can scope a search.';
+    expect(await region.findByText(line)).toBeTruthy();
+    await waitFor(() => expect(lastSaid()).toBe(line));
+    expect(document.activeElement).toBe(keys);
+  });
+
   it('offers no save on a server that keeps no user data', async () => {
     drawing();
     serve({ '/api/v1/me': { ...me, userData: false }, '/api/v1/semantic/map/regions/1': card });
@@ -708,6 +797,26 @@ describe('the map’s tools (S28e)', () => {
     const region = await screen.findByRole('region', { name: 'Region' });
     expect(await within(region).findByText('3 documents in the series')).toBeTruthy();
     expect(within(region).queryByRole('button', { name: 'Save as Working Corpus' })).toBeNull();
+  });
+
+  it('leaves the keyboard where the reader is, gone on before a lasso’s corpus is saved, and says it (S36c)', async () => {
+    const saving = gate();
+    const onSave = () => saving.opened.then(() => ({ id: 'c2', name: 'berlin soviet', documentCount: 2, isMeaningCapture: false, truncationWarns: false }));
+    render(
+      <>
+        <p className="announcer" role="status" />
+        <LassoCard capture={{ total: 2, kept: 2, regionNames: [] }} canSave onSave={onSave} onDismiss={() => {}} />
+      </>,
+    );
+    const save = screen.getByRole('button', { name: 'Save as Working Corpus' });
+    save.focus();
+    fireEvent.click(save);
+    const dismiss = screen.getByRole('button', { name: 'Dismiss' });
+    dismiss.focus();
+    saving.open();
+    expect(await screen.findByText('Saved as berlin soviet')).toBeTruthy();
+    await waitFor(() => expect(lastSaid()).toBe('Saved as berlin soviet'));
+    expect(document.activeElement).toBe(dismiss);
   });
 
   it('draws a lasso by pointer with Lasso on, says what it caught as the app’s card does, and saves it', async () => {

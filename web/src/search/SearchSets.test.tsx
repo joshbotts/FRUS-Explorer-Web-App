@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SavedSearch, VolumeScope, WorkingCorpus } from '../api/searchSets';
 import type { SearchItem, SearchResultList } from '../api/types';
 import { heldOff, said } from '../test/access';
+import { framesPass, gate } from '../test/held';
 import { coverage, ProblemAnswer, ready, renderAt, sortChoices, stubServer } from '../test/renderRoute';
 import { sent } from '../test/notes';
 import { checklistStore } from './checklist';
@@ -172,6 +173,114 @@ describe('saved searches in Search', () => {
     expect(within(dialog).getByText('Use Save this search in Search to save a search for quick access later.')).toBeTruthy();
     expect(document.activeElement).toBe(within(dialog).getByRole('heading', { name: 'Saved Searches' }));
   });
+
+  it('leaves the focus where the reader is, gone on before a rename or a deletion is answered (S36c)', async () => {
+    let items = [saved({ id: 'S1', name: 'Treaties', queryText: 'treaties' })];
+    const renamed = gate();
+    const deleted = gate();
+    server({
+      '/api/v1/me/saved-searches': () => ({ total: items.length, items }),
+      'PATCH /api/v1/me/saved-searches/S1': async () => {
+        await renamed.opened;
+        items = [{ ...items[0]!, name: 'Talks' }];
+        return items[0];
+      },
+      'DELETE /api/v1/me/saved-searches/S1': async () => {
+        await deleted.opened;
+        items = [];
+        return null;
+      },
+    });
+    renderAt('/search?keywords=x');
+    await userEvent.click(await screen.findByRole('button', { name: 'Saved searches' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Saved Searches' }));
+    const done = dialog.getByRole('button', { name: 'Done' });
+    await userEvent.click(await dialog.findByRole('button', { name: 'Rename Treaties' }));
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Rename' }), '{Enter}');
+    done.focus();
+    renamed.open();
+    const remove = await dialog.findByRole('button', { name: 'Delete Talks' });
+    await framesPass();
+    expect(document.activeElement).toBe(done);
+    await userEvent.click(remove);
+    done.focus();
+    deleted.open();
+    expect(await dialog.findByText('No Saved Searches')).toBeTruthy();
+    await framesPass();
+    expect(document.activeElement).toBe(done);
+  });
+
+  it('leaves another search’s form, opened since, and the name being typed in it, as a rename is answered (S36c)', async () => {
+    let items = [saved({ id: 'S1', name: 'Treaties', queryText: 'treaties' }), saved({ id: 'S2', name: 'Suez', queryText: 'suez' })];
+    const renamed = gate();
+    server({
+      '/api/v1/me/saved-searches': () => ({ total: items.length, items }),
+      'PATCH /api/v1/me/saved-searches/S1': async () => {
+        await renamed.opened;
+        items = [{ ...items[0]!, name: 'Talks' }, items[1]!];
+        return items[0];
+      },
+    });
+    renderAt('/search?keywords=x');
+    await userEvent.click(await screen.findByRole('button', { name: 'Saved searches' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Saved Searches' }));
+    await userEvent.click(await dialog.findByRole('button', { name: 'Rename Treaties' }));
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Rename' }), '{Enter}');
+    await userEvent.click(dialog.getByRole('button', { name: 'Rename Suez' }));
+    const field = dialog.getByRole('textbox', { name: 'Rename' }) as HTMLInputElement;
+    await userEvent.type(field, ' Canal');
+    renamed.open();
+    expect(await dialog.findByText('Talks')).toBeTruthy();
+    await framesPass();
+    expect(field.isConnected).toBe(true);
+    expect(field.value).toBe('Suez Canal');
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('gives the sheet’s heading the focus as a deleted search’s row goes with it, whatever else was answered since the press (S36c)', async () => {
+    const treaties = saved({ id: 'S1', name: 'Treaties', queryText: 'treaties' });
+    const suez = saved({ id: 'S2', name: 'Suez', queryText: 'suez' });
+    // Another search's rename; another's deletion, refused; or the deleted one's own form, opened.
+    for (const since of ['renamed', 'refused', 'opened'] as const) {
+      let items = [treaties, suez];
+      const first = gate();
+      const second = gate();
+      server({
+        '/api/v1/me/saved-searches': () => ({ total: items.length, items }),
+        'PATCH /api/v1/me/saved-searches/S1': async () => {
+          await first.opened;
+          items = [{ ...treaties, name: 'Talks' }, suez];
+          return items[0];
+        },
+        'DELETE /api/v1/me/saved-searches/S1': () => first.opened.then(() => new ProblemAnswer(503, 'NOT_READY', 'Try again in a moment.')),
+        'DELETE /api/v1/me/saved-searches/S2': async () => {
+          await second.opened;
+          items = items.filter(({ id }) => id !== 'S2');
+          return null;
+        },
+      });
+      renderAt('/search?keywords=x');
+      await userEvent.click(await screen.findByRole('button', { name: 'Saved searches' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'Saved Searches' }));
+      const remove = await dialog.findByRole('button', { name: 'Delete Suez' });
+      if (since === 'renamed') {
+        await userEvent.click(dialog.getByRole('button', { name: 'Rename Treaties' }));
+        await userEvent.type(dialog.getByRole('textbox', { name: 'Rename' }), '{Enter}');
+      }
+      if (since === 'refused') await userEvent.click(dialog.getByRole('button', { name: 'Delete Treaties' }));
+      await userEvent.click(remove);
+      if (since === 'opened') await userEvent.click(dialog.getByRole('button', { name: 'Rename Suez' }));
+      first.open();
+      if (since === 'renamed') expect(await dialog.findByText('Talks')).toBeTruthy();
+      if (since === 'refused') expect((await dialog.findByRole('alert')).textContent).toContain('Try again in a moment.');
+      await framesPass();
+      second.open();
+      await waitFor(() => expect(dialog.getAllByRole('listitem')).toHaveLength(1));
+      await framesPass();
+      expect(document.activeElement, since).toBe(dialog.getByRole('heading', { name: 'Saved Searches' }));
+      cleanup();
+    }
+  });
 });
 
 describe('working corpora and volume scopes in Search', () => {
@@ -335,6 +444,33 @@ describe('Checklist Mode', () => {
     await userEvent.click(toggle);
     expect(screen.queryByRole('group', { name: 'Checklist Mode' })).toBeNull();
     expect(await screen.findByRole('link', { name: 'Telegram' })).toBeTruthy();
+  });
+
+  it('gives the focus to the row that takes a marked one’s place, unless the reader has gone on before the page comes (S36c)', async () => {
+    const all = [item('d1', 'Telegram'), item('d2', 'Memorandum'), item('d3', 'Letter')];
+    const second = gate();
+    server({
+      'POST /api/v1/search': async (_url: URL, init?: RequestInit) => {
+        const reviewed = new URLSearchParams(String(init?.body)).getAll('reviewed');
+        if (reviewed.length > 1) await second.opened;
+        const shown = all.filter((row) => !reviewed.includes(`${row.volumeId}/${row.documentId}`));
+        return list(shown, { total: 3, hidden: all.length - shown.length });
+      },
+      '/api/v1/search': list(all),
+    });
+    renderAt('/search?keywords=treaties');
+    await userEvent.click(await screen.findByRole('button', { name: 'Checklist Mode' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Mark Reviewed: Telegram' }));
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Telegram' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Mark Reviewed: Memorandum' })));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Mark Reviewed: Memorandum' }));
+    const words = screen.getByRole('searchbox', { name: 'Search the documents' });
+    words.focus();
+    second.open();
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Memorandum' })).toBeNull());
+    await framesPass();
+    expect(document.activeElement).toBe(words);
   });
 
   it('makes no mark of the last search’s rows while the next search’s are coming, as the Mac waits for them', async () => {

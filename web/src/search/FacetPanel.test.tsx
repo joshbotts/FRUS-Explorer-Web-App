@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SearchFacetSection, SearchItem, SearchResultList } from '../api/types';
 import { heldOff, said } from '../test/access';
+import { framesPass, gate } from '../test/held';
 import { coverage, ProblemAnswer, ready, renderAt, sortChoices, stubServer } from '../test/renderRoute';
 
 afterEach(() => {
@@ -190,6 +191,81 @@ describe('the facet panel', () => {
     await waitFor(() => expect(screen.getByText(/narrowed from 3/)).toBeTruthy());
     // A new search clears the staged rows; the section is computed again.
     await waitFor(() => expect(within(panel).queryByText('1 included · 1 excluded')).toBeNull());
+  });
+
+  it('gives the focus back to the section as Apply is answered, unless the reader has gone on before (S36c)', async () => {
+    const selection = { section: 'years', keys: ['1894'], change: { yearKeys: ['1894'] }, coverage };
+    let applying = gate();
+    server({ '/api/v1/search/facets/selection': () => applying.opened.then(() => selection) });
+    const apply = async (goOn?: () => HTMLElement) => {
+      const { router } = renderAt('/search?keywords=negotiating+OR+canal&panel=facets');
+      const panel = within(await screen.findByRole('complementary', { name: 'Result-set facets' }));
+      await userEvent.click(panel.getByRole('button', { name: 'Years' }));
+      await userEvent.click(await panel.findByRole('button', { name: '1894 1, Not selected' }));
+      await userEvent.click(panel.getByRole('button', { name: 'Apply' }));
+      const place = goOn?.() ?? panel.getByRole('button', { name: 'Years' });
+      applying.open();
+      await waitFor(() => expect(searchOf(router)).toMatchObject({ yearKeys: ['1894'] }));
+      await framesPass();
+      expect(document.activeElement).toBe(place);
+    };
+    await apply();
+    cleanup();
+    applying = gate();
+    await apply(() => {
+      const words = screen.getByRole('searchbox', { name: 'Search the documents' });
+      words.focus();
+      return words;
+    });
+    cleanup();
+    applying = gate();
+    // The strip's Clear goes with the rows chosen, so the section's button stands in for it.
+    await apply(() => {
+      const panel = within(screen.getByRole('complementary', { name: 'Result-set facets' }));
+      panel.getByRole('button', { name: 'Clear' }).focus();
+      return panel.getByRole('button', { name: 'Years' });
+    });
+  });
+
+  it('narrows the search Apply was pressed on, its panel closed or not, and neither another nor a page opened since (S36c)', async () => {
+    const selection = { section: 'years', keys: ['1894'], change: { yearKeys: ['1894'] }, coverage };
+    /** Goes on, after Apply, by `goOn`, has the answer come, and gives where the reader is then. */
+    const after = async (goOn: (router: ReturnType<typeof renderAt>['router']) => Promise<void>) => {
+      const applying = gate();
+      server({ '/api/v1/search/facets/selection': () => applying.opened.then(() => selection) });
+      const { router } = renderAt('/search?keywords=negotiating+OR+canal&panel=facets');
+      const panel = within(await screen.findByRole('complementary', { name: 'Result-set facets' }));
+      await userEvent.click(panel.getByRole('button', { name: 'Years' }));
+      await userEvent.click(await panel.findByRole('button', { name: '1894 1, Not selected' }));
+      await userEvent.click(panel.getByRole('button', { name: 'Apply' }));
+      await goOn(router);
+      applying.open();
+      await framesPass();
+      const there = { path: router.state.location.pathname, search: searchOf(router) };
+      cleanup();
+      return there;
+    };
+    const closed = await after(async (router) => {
+      await userEvent.click(screen.getByRole('button', { name: 'Facets' }));
+      await waitFor(() => expect(searchOf(router).panel).toBeUndefined());
+    });
+    expect(closed).toMatchObject({ path: '/search', search: { keywords: 'negotiating OR canal', yearKeys: ['1894'] } });
+    expect(closed.search.panel).toBeUndefined();
+
+    const another = await after(async (router) => {
+      const words = screen.getByRole('searchbox', { name: 'Search the documents' });
+      await userEvent.clear(words);
+      await userEvent.type(words, 'suez{Enter}');
+      await waitFor(() => expect(searchOf(router).keywords).toBe('suez'));
+    });
+    expect(another).toMatchObject({ path: '/search', search: { keywords: 'suez' } });
+    expect(another.search.yearKeys).toBeUndefined();
+
+    const page = await after(async (router) => {
+      await userEvent.click(screen.getByRole('link', { name: 'Browse' }));
+      await waitFor(() => expect(router.state.location.pathname).toBe('/browse'));
+    });
+    expect(page.path).toBe('/browse');
   });
 
   it('narrows to a person on a click, as the server says the row narrows, and the token clears it', async () => {

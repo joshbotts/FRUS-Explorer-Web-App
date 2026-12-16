@@ -13,7 +13,9 @@ import type { FacetSectionName, SearchFacetSection } from '../api/types';
 import { copy } from '../copy';
 import { applySearchChange, filterFields, type SearchState } from './searchState';
 import { useAnswerSaid } from '../shell/announce';
+import { noteFocus, useKeptFocus } from '../shell/focus';
 import { HeldButton } from '../shell/HeldButton';
+import { useNotePage } from '../shell/notePage';
 
 const sections: readonly FacetSectionName[] = ['years', 'volumes', 'people', 'documentType', 'provenance', 'subjects'];
 
@@ -51,6 +53,8 @@ export interface FacetPanelState {
   setDisplay: (section: FacetSectionName, display: FacetDisplay) => void;
   selections: Partial<Record<FacetSectionName, Selection>>;
   setSelection: (section: FacetSectionName, selection: Selection) => void;
+  /** The search on screen, with the panel open or closed, if it is still the one `signature` names; null if not. */
+  shown: (signature: string) => SearchState | null;
 }
 
 /**
@@ -75,11 +79,21 @@ export function useFacetPanelState(state: SearchState): FacetPanelState {
     });
     setSelections({});
   }
+  // An Apply's answer is for the search it was asked of, which the reader may have changed by then, or left. It narrows
+  // the search as it stands, in the order and the reading chosen since, and with its panel closed if it has been.
+  const onScreen = useRef<{ signature: string; state: SearchState } | null>(null);
+  useEffect(() => {
+    onScreen.current = { signature, state };
+    return () => {
+      onScreen.current = null;
+    };
+  }, [signature, state]);
   return {
     displays,
     setDisplay: (section, display) => setDisplays((previous) => ({ ...previous, [section]: display })),
     selections,
     setSelection: (section, selection) => setSelections((previous) => ({ ...previous, [section]: selection })),
+    shown: (asked) => (onScreen.current?.signature === asked ? onScreen.current.state : null),
   };
 }
 
@@ -126,6 +140,7 @@ export function FacetPanel({
           onDisplay={(display) => panel.setDisplay(section, display)}
           selection={panel.selections[section] ?? nothingChosen}
           onSelection={(selection) => panel.setSelection(section, selection)}
+          shown={panel.shown}
           onSearch={onSearch}
         />
       ))}
@@ -142,6 +157,7 @@ function FacetSectionView({
   onDisplay,
   selection,
   onSelection,
+  shown,
   onSearch,
 }: {
   section: FacetSectionName;
@@ -152,20 +168,22 @@ function FacetSectionView({
   onDisplay: (display: FacetDisplay) => void;
   selection: Selection;
   onSelection: (selection: Selection) => void;
+  shown: FacetPanelState['shown'];
   onSearch: (next: SearchState) => void;
 }) {
   const bodyId = useId();
   const hintId = useId();
+  const area = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const query = useQuery({ ...facetSectionQuery(state, section, display), enabled: open });
   const [applying, setApplying] = useState(false);
   // An Apply's failure belongs to the search it was for, and so does its answer.
   const signature = JSON.stringify(filterFields(state));
   const [applyError, setApplyError] = useState<{ signature: string; message: string } | null>(null);
-  const current = useRef(signature);
-  useEffect(() => {
-    current.current = signature;
-  }, [signature]);
+  const notePage = useNotePage();
+  // Another search counts the section's rows again, and what has the focus in it goes meanwhile: the section's own button
+  // has it then.
+  useKeptFocus(area, () => null, () => toggle.current);
 
   // The filter field asks for its rows once typing pauses; a new search empties it.
   const [filterText, setFilterText] = useState(display.filter ?? '');
@@ -183,21 +201,27 @@ function FacetSectionView({
     return () => clearTimeout(timer);
   }, [filterText, shownFilter]);
 
-  /** The search the change makes, run, with focus back on the section, whose rows are counted again. */
-  function narrow(next: SearchState) {
+  /**
+   * The search the change makes, run, with focus back on the section, whose rows are counted again, unless the reader has
+   * gone on while it was asked for.
+   */
+  function narrow(next: SearchState, unmoved = true) {
     onSearch(next);
-    toggle.current?.focus();
+    if (unmoved) toggle.current?.focus();
   }
 
   async function apply() {
     if (section !== 'years' && section !== 'volumes') return;
     const asked = signature;
+    const unmoved = noteFocus();
+    const onPage = notePage();
     setApplying(true);
     setApplyError(null);
     try {
       const resolved = await fetchFacetSelection(state, section, selection.included, selection.excluded);
-      // A search made meanwhile is the reader's latest word; this answer was for the one before it.
-      if (current.current === asked) narrow(applySearchChange(state, resolved.change));
+      // A search made meanwhile is the reader's latest word, and so is a page opened; this answer was for the one before it.
+      const now = shown(asked);
+      if (now && onPage()) narrow(applySearchChange(now, resolved.change), unmoved());
     } catch (error) {
       if (error instanceof ApiError && error.code === 'SECTION_CHANGED') {
         // The rows chosen are not this search's any more, as after a new index: they are
@@ -215,7 +239,7 @@ function FacetSectionView({
 
   const title = copy.facets.sections[section];
   return (
-    <section className="facet-section">
+    <section ref={area} className="facet-section">
       <h3>
         <button ref={toggle} type="button" className="facet-toggle" aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={onToggle}>
           <span aria-hidden="true">{open ? '▾ ' : '▸ '}</span>

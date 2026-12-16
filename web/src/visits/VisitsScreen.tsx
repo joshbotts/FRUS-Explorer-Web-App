@@ -16,6 +16,7 @@ import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton } from '../shell/MenuButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { useNotePage } from '../shell/notePage';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 
 /** A row's line (`summaryLine`): the kit's count once derived, its documents' until then, and the day it changed. */
@@ -29,6 +30,7 @@ export function visitRowLine(plan: VisitPlanItem): string {
 export function VisitsScreen() {
   const client = useQueryClient();
   const navigate = useNavigate();
+  const notePage = useNotePage();
   const visits = useQuery(visitsQuery);
   useDocumentTitle(copy.visits.title);
   useHeadingReady(!visits.isPending);
@@ -59,9 +61,10 @@ export function VisitsScreen() {
 
   async function create() {
     setFailure(null);
+    const onPage = notePage();
     try {
       const plan = await createVisit(client);
-      void navigate({ to: '/visits/$planId', params: { planId: plan.id } });
+      if (onPage()) void navigate({ to: '/visits/$planId', params: { planId: plan.id } });
     } catch (error) {
       setFailure(errorMessage(error));
     }
@@ -69,9 +72,10 @@ export function VisitsScreen() {
 
   async function duplicate(plan: VisitPlanItem) {
     setFailure(null);
+    const onPage = notePage();
     try {
       const copied = await duplicateVisit(client, plan.id);
-      void navigate({ to: '/visits/$planId', params: { planId: copied.id } });
+      if (onPage()) void navigate({ to: '/visits/$planId', params: { planId: copied.id } });
     } catch (error) {
       setFailure(errorMessage(error));
     }

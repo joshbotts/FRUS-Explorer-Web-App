@@ -1,21 +1,26 @@
 // The cross-reference graph's page (PLAN's S23e) over a stubbed server, its canvas stubbed too, since
 // jsdom draws no canvas: the banner, the toolbar and its note, the keyboard's walk through the nodes and
 // what Enter does, the details, the reference list, and the degree in the address.
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DocumentGraph } from '../api/graph';
-import { said } from '../test/access';
+import type { DocumentGraph, GraphNode, GraphTimeline } from '../api/graph';
+import { hearing, said } from '../test/access';
+import { framesPass, gate } from '../test/held';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 
 vi.mock('./GraphCanvas', () => ({
-  GraphCanvas: (props: { nodes: { id: string }[]; activeNode?: string; selectedNode?: string }) => (
+  GraphCanvas: (props: { nodes: { id: string }[]; activeNode?: string; selectedNode?: string; onNode: (id: string) => void }) => (
     <div
       data-testid="canvas"
       data-nodes={props.nodes.map((node) => node.id).join(' ')}
       data-active={props.activeNode}
       data-selected={props.selectedNode}
-    />
+    >
+      {props.nodes.map((node) => (
+        <i key={node.id} data-testid={`canvas ${node.id}`} onClick={() => props.onNode(node.id)} />
+      ))}
+    </div>
   ),
 }));
 
@@ -298,6 +303,196 @@ describe('the cross-reference graph', () => {
     await waitFor(() =>
       expect(fetch.mock.calls.some(([url]) => String(url).includes('expand=cluster%2Finbound%2Ffrus1952-54v02p1'))).toBe(true),
     );
+  });
+
+  const cluster = 'cluster/inbound/frus1952-54v02p1';
+  const airgram = { ...answer().nodes[1]!, id: 'frus1952-54v02p1/d3', label: 'Inbound: Airgram', rowTitle: 'Airgram', volumeId: 'frus1952-54v02p1', documentId: 'd3' };
+  /** The graph once its cluster is expanded, to one document. */
+  const expanded = answer({
+    nodes: answer().nodes.map((node) => (node.id === cluster ? airgram : node)),
+    edges: answer().edges.map((edge) => (edge.source === cluster ? { ...edge, source: airgram.id } : edge)),
+    referenceList: { inbound: ['frus1961-63v06/d2', airgram.id], outbound: [], extended: ['frus1955-57v24/pg_12'] },
+  });
+  const clusterName = '31 inbound documents from volume frus1952-54v02p1';
+  /** The node the list box is at, as a screen reader hears it. */
+  const at = () => {
+    const nodes = screen.getByRole('listbox', { name: 'Cross-reference graph' });
+    return window.document.getElementById(nodes.getAttribute('aria-activedescendant') ?? '')?.textContent;
+  };
+  /** A timeline that draws `visible`, with the date clusters that hold the rest. */
+  const timeline = (visible: string[], dateClusters: GraphNode[] = []): Partial<DocumentGraph> => ({
+    layout: 'timeline',
+    timelineEligible: true,
+    timeline: {
+      width: 960,
+      height: 560,
+      visible: [...visible, ...dateClusters.map(({ id }) => id)],
+      dateClusters,
+      edges: [],
+      positions: Object.fromEntries([...visible, ...dateClusters.map(({ id }) => id)].map((id, place) => [id, { x: 40 * place, y: 100 }])),
+      ticks: [],
+      axisY: 500,
+      axisEndX: 900,
+      hasParkedNodes: false,
+      expandedDateClusters: [],
+    } satisfies GraphTimeline,
+  });
+  const dates = (id: string, label: string, members: string[]): GraphNode => ({
+    id,
+    kind: 'dateCluster',
+    degree: 1,
+    isDownloaded: true,
+    label,
+    rowTitle: id,
+    isPageNode: false,
+    opens: false,
+    count: members.length,
+    members,
+  });
+
+  it('moves the list box to the first document a cluster expands to, unless the reader has moved it before the graph comes (S36c)', async () => {
+    // Or has moved it and come back to the cluster, which the graph then draws no more.
+    for (const [keys, lands] of [
+      ['', 'Inbound: Airgram'],
+      ['{ArrowDown}', 'Degree 2: 1955–57, vol. XXIV, p. 12'],
+      ['{ArrowDown}{ArrowUp}', 'Inbound: Airgram'],
+    ] as const) {
+      const coming = gate();
+      stubServer({
+        '/readyz': ready,
+        [anchor]: document,
+        [path]: (url: URL) => (url.searchParams.has('expand') ? coming.opened.then(() => expanded) : answer()),
+      });
+      renderAt('/graph/frus1961-63v06/d1');
+      const nodes = await screen.findByRole('listbox', { name: 'Cross-reference graph' });
+      nodes.focus();
+      await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+      expect(at()).toBe(clusterName);
+      await userEvent.keyboard('{Enter}');
+      if (keys) await userEvent.keyboard(keys);
+      coming.open();
+      expect(await screen.findByRole('button', { name: 'Inbound: Airgram' })).toBeTruthy();
+      await framesPass();
+      expect(at(), keys).toBe(lands);
+      expect(window.document.activeElement).toBe(nodes);
+      cleanup();
+    }
+  });
+
+  it('leaves the list box at a document chosen on the canvas, or by its row, before an expansion’s graph comes (S36c)', async () => {
+    // A timeline whose date cluster holds the document chosen by its row, which that row expands.
+    const held = { ...answer().nodes[1]!, id: 'frus1961-63v06/d4', label: 'Inbound: Letter', rowTitle: 'Letter', documentId: 'd4' };
+    const group = dates('dates/1961-01', '4 documents, January 1961', [held.id]);
+    const base = answer({
+      nodes: [...answer().nodes, held],
+      referenceList: { inbound: ['frus1961-63v06/d2', held.id, cluster], outbound: [], extended: [] },
+      ...timeline(['frus1961-63v06/d1', 'frus1961-63v06/d2', cluster], [group]),
+    });
+    const after = {
+      ...base,
+      nodes: [...expanded.nodes, held],
+      referenceList: { inbound: ['frus1961-63v06/d2', held.id, airgram.id], outbound: [], extended: [] },
+      ...timeline(['frus1961-63v06/d1', 'frus1961-63v06/d2', held.id, airgram.id]),
+    };
+    for (const byRow of [false, true]) {
+      const coming = gate();
+      stubServer({
+        '/readyz': ready,
+        [anchor]: document,
+        [path]: (url: URL) => (url.searchParams.has('expand') ? coming.opened.then(() => after) : base),
+      });
+      renderAt('/graph/frus1961-63v06/d1');
+      const nodes = await screen.findByRole('listbox', { name: 'Cross-reference graph' });
+      nodes.focus();
+      await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+      expect(at()).toBe(clusterName);
+      await userEvent.keyboard('{Enter}');
+      if (byRow) await userEvent.click(screen.getByRole('button', { name: 'Inbound: Letter' }));
+      else fireEvent.click(await screen.findByTestId('canvas frus1961-63v06/d2'));
+      coming.open();
+      expect(await screen.findByRole('button', { name: 'Inbound: Airgram' })).toBeTruthy();
+      await framesPass();
+      expect(at()).toBe(byRow ? 'Inbound: Letter' : 'Inbound: Memorandum of Conversation');
+      cleanup();
+    }
+  });
+
+  it('goes on from a volume’s cluster whose documents the timeline puts in date clusters, as the list shows them (S36c)', async () => {
+    const group = dates('dates/1953-02', '4 documents, February 1953', [airgram.id]);
+    for (const byRow of [false, true]) {
+      stubServer({
+        '/readyz': ready,
+        [anchor]: document,
+        [path]: (url: URL) =>
+          url.searchParams.has('expand')
+            ? { ...expanded, ...timeline(['frus1961-63v06/d1', 'frus1961-63v06/d2'], [group]) }
+            : answer(timeline(['frus1961-63v06/d1', 'frus1961-63v06/d2', cluster])),
+      });
+      renderAt('/graph/frus1961-63v06/d1');
+      const nodes = await screen.findByRole('listbox', { name: 'Cross-reference graph' });
+      if (byRow) await userEvent.click(screen.getByRole('button', { name: clusterName }));
+      else {
+        nodes.focus();
+        await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+      }
+      const row = await screen.findByRole('button', { name: 'Inbound: Airgram' });
+      await framesPass();
+      expect(window.document.activeElement).toBe(byRow ? row : nodes);
+      expect(at()).toBe('4 documents, February 1953');
+      cleanup();
+    }
+  });
+
+  it('gives the focus to the first row a cluster’s row expands to, unless the reader has gone on before the graph comes (S36c)', async () => {
+    for (const goOn of [false, true]) {
+      const coming = gate();
+      stubServer({
+        '/readyz': ready,
+        [anchor]: document,
+        [path]: (url: URL) => (url.searchParams.has('expand') ? coming.opened.then(() => expanded) : answer()),
+      });
+      renderAt('/graph/frus1961-63v06/d1');
+      const nodes = await screen.findByRole('listbox', { name: 'Cross-reference graph' });
+      await userEvent.click(screen.getByRole('button', { name: '31 inbound documents from volume frus1952-54v02p1' }));
+      if (goOn) nodes.focus();
+      coming.open();
+      const row = await screen.findByRole('button', { name: 'Inbound: Airgram' });
+      await framesPass();
+      expect(window.document.activeElement).toBe(goOn ? nodes : row);
+      if (goOn) await waitFor(() => expect(said()).toBe('The graph is updated.'));
+      else expect(said()).toBe('');
+      cleanup();
+    }
+  });
+
+  it('says once that the graph is updated, to a reader gone on from a cluster’s row to another layout or another document’s graph (S36c)', async () => {
+    const next = { ...answer().nodes[1]!, kind: 'central' as const, degree: 0, label: 'Memorandum of Conversation' };
+    // The next document's graph, which draws a document of the cluster's volume too.
+    const other = answer({ documentId: 'd2', centralKey: next.id, nodes: [next, airgram], edges: [], referenceList: { inbound: [airgram.id], outbound: [], extended: [] } });
+    for (const recentered of [false, true]) {
+      const coming = gate();
+      stubServer({
+        '/readyz': ready,
+        [anchor]: document,
+        [path]: (url: URL) =>
+          url.searchParams.has('expand') ? coming.opened.then(() => ({ ...expanded, timelineEligible: true })) : answer({ timelineEligible: true }),
+        [anchor.replace('d1', 'd2')]: { ...document, document: { ...document.document, documentId: 'd2' } },
+        [path.replace('d1', 'd2')]: () => coming.opened.then(() => other),
+      });
+      const { router } = renderAt('/graph/frus1961-63v06/d1');
+      const row = await screen.findByRole('button', { name: clusterName });
+      const heard = hearing();
+      await userEvent.click(row);
+      if (recentered) await act(() => router.navigate({ to: '/graph/$volumeId/$documentId', params: { volumeId: 'frus1961-63v06', documentId: 'd2' } }));
+      else await userEvent.click(screen.getByRole('radio', { name: 'Timeline' }));
+      coming.open();
+      expect(await screen.findByRole('button', { name: 'Inbound: Airgram' })).toBeTruthy();
+      if (recentered) expect(at()).toBe('Memorandum of Conversation');
+      // Longer than a screen's account stands before it is said.
+      await act(() => new Promise((done) => setTimeout(done, 800)));
+      expect(heard).toEqual(['The graph is updated.']);
+      cleanup();
+    }
   });
 
   it('loads the degree chosen, kept in the address, and shows a refusal as the app’s error', async () => {

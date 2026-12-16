@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VisitPlan, VisitPlanItem, VisitTarget } from '../api/visits';
 import { hearing, said } from '../test/access';
+import { framesPass, gate } from '../test/held';
 import { ready, renderAt, stubServer } from '../test/renderRoute';
 import { sent } from '../test/notes';
 import { visitRowLine } from './VisitsScreen';
@@ -343,5 +344,35 @@ describe('an Archives Visit’s editor', () => {
     // Said by the sheet, where the focus stays on the tier's menu.
     await waitFor(() => expect(said()).toBe('Moved to 1 of 2.'));
     expect(document.activeElement).toBe(within(sheet).getByRole('button', { name: 'Actions for Priority 2' }));
+  });
+
+  it('keeps the focus on the menu of a tier moved down, whose row goes with it, and leaves a reader who has gone on (S36c)', async () => {
+    const tiers = [
+      { id: 'T1', label: null, displayName: 'Priority 1', order: 0, members: 0 },
+      { id: 'T2', label: null, displayName: 'Priority 2', order: 1, members: 0 },
+    ];
+    const turned = [{ ...tiers[1]!, order: 0 }, { ...tiers[0]!, order: 1 }];
+    const second = gate();
+    server({
+      [`/api/v1/me/visits/${planId}`]: plan({ tiers }),
+      [`POST /api/v1/me/visits/${planId}/tiers/T1/move`]: plan({ tiers: turned }),
+      [`POST /api/v1/me/visits/${planId}/tiers/T2/move`]: () => second.opened.then(() => plan({ tiers })),
+    });
+    renderAt(`/visits/${planId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'More' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Priority Tiers…' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Priority Tiers' }));
+    await userEvent.click(sheet.getByRole('button', { name: 'Actions for Priority 1' }));
+    await userEvent.click(sheet.getByRole('menuitem', { name: 'Move Down' }));
+    await waitFor(() => expect(said()).toBe('Moved to 2 of 2.'));
+    await waitFor(() => expect(document.activeElement).toBe(sheet.getByRole('button', { name: 'Actions for Priority 1' })));
+    await userEvent.click(sheet.getByRole('button', { name: 'Actions for Priority 2' }));
+    await userEvent.click(sheet.getByRole('menuitem', { name: 'Move Down' }));
+    const done = sheet.getByRole('button', { name: 'Done' });
+    done.focus();
+    second.open();
+    await waitFor(() => expect(sheet.getAllByRole('listitem').map((row) => row.dataset.tier)).toEqual(['T1', 'T2']));
+    await framesPass();
+    expect(document.activeElement).toBe(done);
   });
 });

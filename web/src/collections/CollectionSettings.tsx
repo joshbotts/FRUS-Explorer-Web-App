@@ -47,7 +47,7 @@ import { runsText } from '../editor/runs';
 import { MenuButton } from '../shell/MenuButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
-import { handBack, useKeptFocus } from '../shell/focus';
+import { focusIsAt, handBack, noteFocus, restoreFocus, useKeptFocus } from '../shell/focus';
 import { ChosenCheckbox, ChosenSelect } from './chosen';
 import { bodyDepthChoices } from './collectionRules';
 import { useSaver } from './useSaver';
@@ -215,7 +215,10 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
   // tap's Undo; the tap again, once the answer that offers it again is drawn; or the step's row, where none is offered.
   // A place not drawn yet is waited for over one more drawing, the answer's, and then the row takes the keyboard, so
   // that where a change queued behind the answer leaves nothing to offer, no later offer takes the keyboard instead.
-  const focusAfterOffer = useRef<{ to: 'undo' | 'offer' | 'row'; waited: boolean } | null>(null);
+  const focusAfterOffer = useRef<{ to: 'undo' | 'offer' | 'row'; waited: boolean; unmoved: () => boolean } | null>(null);
+  // Whether the row has the keyboard because the tap went by itself from under it, a press of it unanswered perhaps, not
+  // because the reader went to the row.
+  const rowStandsIn = useRef(false);
   const words = copy.collectionSettings;
 
   useEffect(() => {
@@ -226,8 +229,11 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
       pending.waited = true;
       return;
     }
-    (place ?? apparatusRow.current)?.focus();
     focusAfterOffer.current = null;
+    // From the control pressed, or the row that stands in for it: a reader who has gone on while it was answered keeps
+    // their place.
+    const stoodIn = rowStandsIn.current && document.activeElement === apparatusRow.current;
+    if (pending.unmoved() || stoodIn) (place ?? apparatusRow.current)?.focus();
   }, [offerUndo, detail]);
 
   // The one tap goes by itself too, where the answer to a word being saved brings in what another tab has made of the
@@ -236,15 +242,21 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
   useKeptFocus(
     steps,
     (element) => element === offerButton.current,
-    (offered) => (offered && !focusAfterOffer.current ? apparatusRow.current : null),
+    (offered) => {
+      if (!offered || focusAfterOffer.current) return null;
+      rowStandsIn.current = true;
+      return apparatusRow.current;
+    },
   );
 
   /** The one tap (`CollectionApparatusSettings.offer`): the template's suggested blocks added, with the line it writes. */
   async function addOffered() {
     setFailure(null);
+    rowStandsIn.current = false;
+    const unmoved = noteFocus();
     try {
       const edit = await applyApparatus(client, detail.id, { offer: true });
-      focusAfterOffer.current = { to: 'undo', waited: false };
+      focusAfterOffer.current = { to: 'undo', waited: false, unmoved };
       setOfferUndo({ sentence: edit.sentence, undo: edit.undo });
     } catch (error) {
       setFailure(errorMessage(error));
@@ -253,9 +265,11 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
 
   async function undoOffered(kept: { undo: ApparatusUndo }) {
     setFailure(null);
+    rowStandsIn.current = false;
+    const unmoved = noteFocus();
     try {
       const answer = await undoApparatus(client, detail.id, kept.undo);
-      focusAfterOffer.current = { to: answer.apparatusOffer ? 'offer' : 'row', waited: false };
+      focusAfterOffer.current = { to: answer.apparatusOffer ? 'offer' : 'row', waited: false, unmoved };
       setOfferUndo(null);
     } catch (error) {
       setFailure(errorMessage(error));
@@ -557,29 +571,32 @@ function YourTemplates({
   }
 
   // Where the keyboard goes once the step is drawn again, since what it goes to may be drawn only once the collection
-  // is read again after a change: a saved card's menu, Save as Template…, or the line's Undo.
-  const focusNext = useRef<FocusTarget | null>(null);
+  // is read again after a change: a saved card's menu, Save as Template…, or the line's Undo. A reader who has gone on
+  // meanwhile keeps their place.
+  const focusNext = useRef<{ to: FocusTarget; unmoved: () => boolean } | null>(null);
   useEffect(() => {
     const next = focusNext.current;
     if (next === null) return;
+    const { to, unmoved } = next;
     const target =
-      next === 'save' ? saveButton.current : next === 'undo' ? changeUndo.current : (menus.current.get(next.menu)?.querySelector('button') ?? null);
+      to === 'save' ? saveButton.current : to === 'undo' ? changeUndo.current : (menus.current.get(to.menu)?.querySelector('button') ?? null);
     if (target) {
       focusNext.current = null;
-      target.focus();
+      if (unmoved()) target.focus();
     }
   });
 
-  function closeEditor() {
+  /** The name's field goes, unless it has been opened since for another: an answer closes the one it was asked from. */
+  function closeEditor(unmoved = noteFocus()) {
     const open = editor;
-    setEditor(null);
-    setDraft('');
-    focusNext.current = open?.kind === 'rename' ? { menu: open.id } : 'save';
+    setEditor((held) => (held === open ? null : held));
+    focusNext.current = { to: open?.kind === 'rename' ? { menu: open.id } : 'save', unmoved };
   }
 
   /** `commitName(_:)`: a new template of the collection's seven, said with Undo, or a saved one renamed. */
   async function commit() {
     if (!editor || name === '') return;
+    const unmoved = noteFocus();
     await run(async () => {
       if (editor.kind === 'new') {
         const answer = await saveTemplate(client, detail.id, name);
@@ -588,36 +605,35 @@ function YourTemplates({
       } else {
         await renameTemplate(client, detail.id, editor.id, name);
       }
-      closeEditor();
+      closeEditor(unmoved);
     });
   }
 
   /** `delete(_:)`: the template deleted, said with Undo, which saves it again under its id, its name and its seven. */
   async function remove(template: SavedTemplate) {
+    const unmoved = noteFocus();
     await run(async () => {
       const answer = await deleteTemplate(client, detail.id, template.id);
       onDeleted(template.id);
-      if (editor?.kind === 'rename' && editor.id === template.id) {
-        setEditor(null);
-        setDraft('');
-      }
+      setEditor((held) => (held?.kind === 'rename' && held.id === template.id ? null : held));
       setChange({
         sentence: answer.sentence,
         undo: () => restoreTemplate(client, detail.id, template.id, answer.restore),
         then: { menu: template.id },
       });
       // The card and its menu go, so the keyboard goes to the line's Undo, which brings them back.
-      focusNext.current = 'undo';
+      focusNext.current = { to: 'undo', unmoved };
     });
   }
 
   async function undoChange() {
     if (!change) return;
     const held = change;
+    const unmoved = noteFocus();
     await run(async () => {
       await held.undo();
       setChange(null);
-      focusNext.current = held.then;
+      focusNext.current = { to: held.then, unmoved };
     });
   }
 
@@ -699,7 +715,7 @@ function YourTemplates({
         {rows.length === 0 && choice && choiceLine(choice)}
       </div>
       {editor ? (
-        <div className="template-name">
+        <div key={editor.kind === 'new' ? 'new' : editor.id} className="template-name">
           <label htmlFor={`${fieldId}-name`}>{editor.kind === 'new' ? words.templateNameNew : words.templateNameRename(editor.name)}</label>
           <input
             id={`${fieldId}-name`}
@@ -722,7 +738,7 @@ function YourTemplates({
             }}
           />
           <div className="template-name-actions">
-            <button type="button" onClick={closeEditor}>
+            <button type="button" onClick={() => closeEditor()}>
               {words.templateNameCancel}
             </button>
             {/* aria-disabled, not disabled, so the button keeps its focus while the name is written. */}
@@ -848,11 +864,12 @@ function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: (
 
   async function undo(choice: Choice) {
     setFailure(null);
+    const unmoved = noteFocus();
     try {
       await undoPreset(client, detail.id, choice.before);
       setLastChoice(null);
-      // The line and its Undo go, so the keyboard goes back to the card that made the change.
-      cards.current.get(choice.card)?.focus();
+      // The line and its Undo go, so the keyboard goes back to the card that made the change, unless the reader has gone on.
+      if (unmoved()) cards.current.get(choice.card)?.focus();
     } catch (error) {
       setFailure(errorMessage(error));
     }
@@ -1078,12 +1095,15 @@ function OwnCount({
               setting={setting}
               name={name}
               rows={own.rows}
-              onEmptied={() => {
+              onEmptied={(unmoved) => {
                 // The list and its count go with the last row that set its own: the keyboard goes to the setting, or,
                 // where its control is dimmed (Highlights in body, while the body prints no text), to the control after it.
+                // So it does for a reader who has gone on to what goes with them, once it has gone.
                 const control = (element: Element | null | undefined) =>
                   element?.querySelector<HTMLElement>('input:not(:disabled), select:not(:disabled)');
-                (control(place.current?.previousElementSibling) ?? control(place.current?.nextElementSibling))?.focus();
+                const next = () => control(place.current?.previousElementSibling) ?? control(place.current?.nextElementSibling);
+                if (unmoved) next()?.focus();
+                else restoreFocus(next);
               }}
             />
           )}
@@ -1111,7 +1131,8 @@ function OwnSettingsList({
   setting: CascadingSetting;
   name: string;
   rows: { entryId: string; name: string; value: string }[];
-  onEmptied: () => void;
+  /** The last row that set its own follows now, the reader still where Clear left them, or gone on. */
+  onEmptied: (unmoved: boolean) => void;
 }) {
   const client = useQueryClient();
   const hintId = useId();
@@ -1125,6 +1146,7 @@ function OwnSettingsList({
 
   async function clear() {
     if (chosenRows.length === 0 || busy) return;
+    const unmoved = noteFocus();
     setBusy(true);
     setFailure(null);
     try {
@@ -1135,7 +1157,7 @@ function OwnSettingsList({
         chosenRows.map((row) => row.entryId),
       );
       setChosen(new Set());
-      if (!answer.ownSettings.some((held) => held.setting === setting)) onEmptied();
+      if (!answer.ownSettings.some((held) => held.setting === setting)) onEmptied(unmoved());
     } catch (error) {
       setFailure(errorMessage(error));
     } finally {
@@ -1545,10 +1567,11 @@ function SmartCollectionRows({ detail }: { detail: CollectionDetail }) {
   const linked = Boolean(detail.savedSearchId);
 
   useEffect(() => {
-    if (focusNext.current === 'unlink' && linked) unlinkButton.current?.focus();
-    else if (focusNext.current === 'link' && !linked) linkButton.current?.focus();
-    else return;
+    const next = focusNext.current;
+    if (next === null || (next === 'unlink') !== linked) return;
     focusNext.current = null;
+    // Unless the reader has gone on while it was answered.
+    if (focusIsAt(linkButton.current, unlinkButton.current)) (linked ? unlinkButton : linkButton).current?.focus();
   }, [linked]);
 
   /** Links or unlinks once the answer comes, the picker open until then, holding the pressed row's focus. */

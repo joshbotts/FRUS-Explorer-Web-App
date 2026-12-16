@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { heldOff } from '../test/access';
-import { handBack, restoreFocus, useKeptFocus } from './focus';
+import { focusIsLost, handBack, noteFocus, restoreFocus, useKeptFocus } from './focus';
 import { requestHeadingFocus } from './headingFocus';
 import { HeldButton } from './HeldButton';
 import { closeAtOnce, Modal } from './Modal';
@@ -60,6 +60,42 @@ describe('the focus handed on', () => {
     expect(document.activeElement).toBe(document.body);
     act(() => restoreFocus(() => screen.queryByRole('button', { name: 'Next' })));
     expect(document.activeElement).toBe(button('Next'));
+  });
+
+  it('is an answer’s to give only where the press it answers left it, or where that has gone', () => {
+    render(<Rows later />);
+    button('Delete').focus();
+    const unmoved = noteFocus();
+    expect(unmoved()).toBe(true);
+    button('Next').focus();
+    expect(unmoved(), 'the reader has gone on').toBe(false);
+    button('Delete').focus();
+    fireEvent.click(button('Delete'));
+    expect(document.activeElement).toBe(document.body);
+    expect(unmoved(), 'what held it has gone').toBe(true);
+    // A browser that gives a pressed button no focus notes the page itself, which a reader who has gone on has left.
+    const atThePage = noteFocus();
+    expect(atThePage()).toBe(true);
+    button('Next').focus();
+    expect(atThePage()).toBe(false);
+  });
+
+  // WebKit gives a pressed button no focus, on Apple's platforms: it goes to the nearest thing round it that can take one.
+  it('counts as nowhere the main region or a dialog that a pointer’s press has left it at, and not one that shows it', () => {
+    render(
+      <main tabIndex={-1}>
+        <dialog open tabIndex={-1} aria-label="A dialog" />
+      </main>,
+    );
+    for (const place of [screen.getByRole('main'), screen.getByRole('dialog')]) {
+      place.focus();
+      // Whether the browser draws the focus there, as it does once the Skip link has given it.
+      let drawn = true;
+      vi.spyOn(place, 'matches').mockImplementation((selector) => (selector === ':focus-visible' ? drawn : Element.prototype.matches.call(place, selector)));
+      expect(focusIsLost()).toBe(false);
+      drawn = false;
+      expect(focusIsLost()).toBe(true);
+    }
   });
 
   it('waits for what is to have it to take it', async () => {

@@ -29,11 +29,13 @@ import {
   updateEntry,
   whenAnswered,
   type CollectionDetail,
+  type CollectionEdit,
   type CollectionEntry,
   type EntryHolding,
 } from '../api/collections';
 import { copy } from '../copy';
-import { handBack, restoreFocus } from '../shell/focus';
+import { announce } from '../shell/announce';
+import { handBack, noteFocus, restoreFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { MenuButton } from '../shell/MenuButton';
@@ -171,9 +173,21 @@ function Editor({ detail }: { detail: CollectionDetail }) {
     }
   }
 
-  async function added(made: Promise<{ entryIds: string[] }>) {
+  const adds = useRef(0);
+
+  /**
+   * A row added, which takes the focus once it is drawn, the last of them where several are asked for, or is said to a
+   * reader who has gone on while it was made, to a dialog perhaps, which is all that is read while it is open.
+   */
+  async function added(made: Promise<CollectionEdit>) {
+    const mine = ++adds.current;
+    const unmoved = noteFocus();
     const answer = await run(() => made);
-    if (answer?.entryIds[0]) setFocusEntry(answer.entryIds[0]);
+    const id = answer?.entryIds[0];
+    if (!id) return;
+    const entry = answer.collection.entries.find((each) => each.id === id);
+    if (mine === adds.current && unmoved()) setFocusEntry(id);
+    else if (entry) announce(copy.said.added(rowName(entry)));
   }
 
   function openDialog(which: 'settings' | 'documents' | 'highlights' | 'export') {

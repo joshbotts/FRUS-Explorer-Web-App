@@ -182,9 +182,10 @@ export const workingCorporaQuery = queryOptions({
   retry: false,
 });
 
+/** One of the user's working corpora, by its id in any letter case, as its page reads it. */
 export function workingCorpusQuery(id: string) {
   return queryOptions({
-    queryKey: ['workingCorpus', id],
+    queryKey: ['workingCorpus', id.toUpperCase()],
     queryFn: ({ signal }) => getJSON<WorkingCorpusDetail>(`/api/v1/me/working-corpora/${segment(id)}`, undefined, signal),
     staleTime: 60_000,
     retry: false,
@@ -279,7 +280,7 @@ export async function saveDerivedCorpus(client: QueryClient, request: CorpusDeri
 export async function renameCorpus(client: QueryClient, id: string, name: string): Promise<WorkingCorpus> {
   const corpus = (await change<WorkingCorpus>(client, 'PATCH', `/api/v1/me/working-corpora/${segment(id)}`, { name }))!;
   void client.invalidateQueries({ queryKey: ['workingCorpora'] });
-  void client.invalidateQueries({ queryKey: ['workingCorpus', id] });
+  void client.invalidateQueries({ queryKey: workingCorpusQuery(id).queryKey });
   return corpus;
 }
 

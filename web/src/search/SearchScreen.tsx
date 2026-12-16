@@ -59,6 +59,7 @@ import {
   type SearchState,
 } from './searchState';
 import { rowChipLimit, tagChips, tagFilterLabel } from './tagRules';
+import { noteFocus } from '../shell/focus';
 import { HeldButton } from '../shell/HeldButton';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { applyOrder } from '../research/listOrder';
@@ -1161,15 +1162,17 @@ function Results({
   const meaning = byMeaning ? (list as MeaningSearchResult | undefined)?.meaning : undefined;
   const reading: Reading = byMeaning || held ? 'list' : (state.reading ?? 'list');
   // A row marked reviewed leaves the list once the page has loaded again, and its button with it: the
-  // focus goes to the Mark Reviewed of the row that takes its place, or past the last to Mark Page Reviewed.
+  // focus goes to the Mark Reviewed of the row that takes its place, or past the last to Mark Page Reviewed, unless the
+  // reader has gone on while the page loaded.
   const listElement = useRef<HTMLOListElement>(null);
-  const focusAfterMark = useRef<number | null>(null);
+  const focusAfterMark = useRef<{ index: number; unmoved: () => boolean } | null>(null);
   useEffect(() => {
-    const index = focusAfterMark.current;
-    if (index === null || results.isFetching || results.isPlaceholderData) return;
+    const mark = focusAfterMark.current;
+    if (mark === null || results.isFetching || results.isPlaceholderData) return;
     focusAfterMark.current = null;
+    if (!mark.unmoved()) return;
     const buttons = listElement.current?.querySelectorAll<HTMLButtonElement>('button.mark-reviewed') ?? [];
-    (buttons[index] ?? document.querySelector<HTMLButtonElement>('.checklist-strip button[data-mark-page]'))?.focus();
+    (buttons[mark.index] ?? document.querySelector<HTMLButtonElement>('.checklist-strip button[data-mark-page]'))?.focus();
   }, [list, results.isFetching, results.isPlaceholderData]);
   const hidden = list?.hidden ?? 0;
   // What the pages reach: the results kept, less those Checklist Mode hides.
@@ -1324,7 +1327,7 @@ function Results({
                       // Not while another search's rows are on screen: the mark would be kept under the next.
                       off={!checklist.canMark}
                       onClick={() => {
-                        focusAfterMark.current = index;
+                        focusAfterMark.current = { index, unmoved: noteFocus() };
                         checklist.markOne(reviewedKey(item.volumeId, item.documentId));
                       }}
                     >

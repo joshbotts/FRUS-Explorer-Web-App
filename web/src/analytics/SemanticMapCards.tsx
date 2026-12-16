@@ -30,7 +30,8 @@ import {
 import type { WorkingCorpus } from '../api/searchSets';
 import { copy } from '../copy';
 import { ProvenanceChip } from '../sources/Chips';
-import { useAnswerSaid } from '../shell/announce';
+import { announce, useAnswerSaid } from '../shell/announce';
+import { focusIsLost, noteFocus } from '../shell/focus';
 import { HeldButton } from '../shell/HeldButton';
 
 const words = copy.semanticAnalytics;
@@ -81,27 +82,31 @@ export function RegionCard({
       setSaving(false);
     }
   }
-  // The button gives way to the line that says where the corpus is, which takes the keyboard from it.
+  // The button gives way to the line that says where the corpus is, which takes the keyboard from it, or is said to a reader
+  // who has gone on while it was saved.
   useEffect(() => {
-    if (saved) savedLine.current?.focus();
+    if (!saved) return;
+    if (focusIsLost()) savedLine.current?.focus();
+    else announce(words.regionSave.saved(saved.name));
   }, [saved]);
   const pages = card.data?.pages ?? [];
   const answer = pages[0]?.id === region ? pages[0] : undefined;
   const documents = pages.flatMap((each) => each.documents);
   useAnswerSaid(String(opened), answer && opened !== undefined ? copy.said.cardOpen(answer.name) : undefined, { fromTheFirst: true });
 
-  // Show More keeps its place while the page comes, and then the keyboard goes on to the first document it added.
-  const focusFrom = useRef<number | undefined>(undefined);
+  // Show More keeps its place while the page comes, and then the keyboard goes on to the first document it added, unless the
+  // reader has gone on meanwhile.
+  const focusFrom = useRef<{ index: number; unmoved: () => boolean } | undefined>(undefined);
   function more() {
     if (card.isFetchingNextPage) return;
-    focusFrom.current = documents.length;
+    focusFrom.current = { index: documents.length, unmoved: noteFocus() };
     void card.fetchNextPage();
   }
   useEffect(() => {
     const from = focusFrom.current;
-    if (from === undefined || documents.length <= from) return;
+    if (from === undefined || documents.length <= from.index) return;
     focusFrom.current = undefined;
-    list.current?.querySelectorAll<HTMLButtonElement>('button[data-key]')[from]?.focus();
+    if (from.unmoved()) list.current?.querySelectorAll<HTMLButtonElement>('button[data-key]')[from.index]?.focus();
   }, [documents.length]);
   return (
     <section className="semantic-card" aria-labelledby={heading}>
@@ -424,8 +429,11 @@ export function LassoCard({
       setSaving(false);
     }
   }
+  // As a region's card does: the line takes the keyboard from the button, or is said to a reader who has gone on.
   useEffect(() => {
-    if (saved) savedLine.current?.focus();
+    if (!saved) return;
+    if (focusIsLost()) savedLine.current?.focus();
+    else announce(words.lasso.saved(saved.name));
   }, [saved]);
   const empty = capture.total === 0;
   return (

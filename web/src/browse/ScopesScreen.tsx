@@ -16,6 +16,7 @@ import { announce, useMatchesSaid } from '../shell/announce';
 import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { useNotePage } from '../shell/notePage';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { BrowseAxes } from './BrowseAxes';
 import { Breadcrumb } from './Breadcrumb';
@@ -35,6 +36,7 @@ export function scopeCaption(scope: VolumeScope): string {
 export function ScopesScreen() {
   const client = useQueryClient();
   const navigate = useNavigate();
+  const notePage = useNotePage();
   const scopes = useQuery(volumeScopesQuery);
   useDocumentTitle(copy.scopes.title);
   useHeadingReady(!scopes.isPending);
@@ -43,9 +45,10 @@ export function ScopesScreen() {
 
   async function create() {
     setFailure(null);
+    const onPage = notePage();
     try {
       const scope = await createScope(client);
-      void navigate({ to: '/browse/scopes/$scopeId/edit', params: { scopeId: scope.id } });
+      if (onPage()) void navigate({ to: '/browse/scopes/$scopeId/edit', params: { scopeId: scope.id } });
     } catch (error) {
       setFailure(errorMessage(error));
     }

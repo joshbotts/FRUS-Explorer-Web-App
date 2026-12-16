@@ -22,6 +22,7 @@ import { restoreFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { HeldButton } from '../shell/HeldButton';
 import { Modal } from '../shell/Modal';
+import { useNotePage } from '../shell/notePage';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { FocusSubjects } from './FocusSubjects';
 import { ProjectReach } from './ProjectReach';
@@ -131,6 +132,7 @@ function Workspace({ home, onFailure }: { home: ProjectHome; onFailure: () => vo
 function PlanVisit({ projectId }: { projectId: string }) {
   const client = useQueryClient();
   const navigate = useNavigate();
+  const notePage = useNotePage();
   const visit = useQuery(projectVisitQuery(projectId));
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -138,9 +140,10 @@ function PlanVisit({ projectId }: { projectId: string }) {
   async function plan() {
     setBusy(true);
     setFailure(null);
+    const onPage = notePage();
     try {
       const answer = await planVisit(client, projectId);
-      void navigate({ to: '/visits/$planId', params: { planId: answer.plan.id } });
+      if (onPage()) void navigate({ to: '/visits/$planId', params: { planId: answer.plan.id } });
     } catch (error) {
       setFailure(errorMessage(error));
       setBusy(false);

@@ -151,6 +151,35 @@ describe('Browse’s Working Corpora', () => {
     expect(askedFor(fetch, `/api/v1/me/working-corpora/${talksId}`)).toEqual(['GET', 'DELETE', 'GET']);
   });
 
+  it('renames and deletes a corpus opened by its id in lower case, whose last reading goes with it (S36c)', async () => {
+    const address = talksId.toLowerCase();
+    let name: string | undefined = 'Talks';
+    const fetch = server({
+      [`/api/v1/me/working-corpora/${address}`]: () =>
+        name === undefined ? new ProblemAnswer(404, 'CORPUS_NOT_FOUND', 'gone') : { corpus: corpus({ id: talksId, name }), sections: [], coverage },
+      [`PATCH /api/v1/me/working-corpora/${talksId}`]: (_url: URL, init?: RequestInit) => {
+        name = (sent(init).body as { name: string }).name;
+        return corpus({ id: talksId, name });
+      },
+      [`DELETE /api/v1/me/working-corpora/${talksId}`]: () => {
+        name = undefined;
+        return null;
+      },
+    });
+    const { router } = renderAt(`/browse/corpora/${address}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename Corpus' }));
+    const field = within(await screen.findByRole('dialog', { name: 'Rename Working Corpus' })).getByRole('textbox');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Berlin talks{Enter}');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Berlin talks' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Delete Corpus' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog', { name: 'Delete Working Corpus?' })).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Working Corpora' })).toBeTruthy();
+    expect(askedFor(fetch, `/api/v1/me/working-corpora/${address}`)).toEqual(['GET', 'GET']);
+    router.history.back();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Corpus Unavailable' })).toBeTruthy();
+  });
+
   it('says a corpus is unavailable once it is gone', async () => {
     server({ [`/api/v1/me/working-corpora/${talksId}`]: new ProblemAnswer(404, 'CORPUS_NOT_FOUND', 'gone') });
     renderAt(`/browse/corpora/${talksId}`);
@@ -200,17 +229,21 @@ describe('Browse’s My Scopes', () => {
 
   it('edits a scope’s name as typed, removes a volume, adds volumes from the catalogue as one sorted set, and deletes it', async () => {
     let current = scope({ id: scopeId, name: 'Cuba', volumeIds: ['frus-gone', 'frus1961-63v10'] });
+    let deleted = false;
     const edits: unknown[] = [];
     const fetch = server({
-      '/api/v1/me/volume-scopes': () => ({ total: 1, items: [current] }),
-      [`/api/v1/me/volume-scopes/${scopeId}`]: () => current,
+      '/api/v1/me/volume-scopes': () => ({ total: deleted ? 0 : 1, items: deleted ? [] : [current] }),
+      [`/api/v1/me/volume-scopes/${scopeId}`]: () => (deleted ? new ProblemAnswer(404, 'SCOPE_NOT_FOUND', 'gone') : current),
       [`PATCH /api/v1/me/volume-scopes/${scopeId}`]: (_url: URL, init?: RequestInit) => {
         const body = sent(init).body;
         edits.push(body);
         current = { ...current, ...body };
         return current;
       },
-      [`DELETE /api/v1/me/volume-scopes/${scopeId}`]: null,
+      [`DELETE /api/v1/me/volume-scopes/${scopeId}`]: () => {
+        deleted = true;
+        return null;
+      },
     });
     const { router } = renderAt(`/browse/scopes/${scopeId}/edit`);
     const name = await screen.findByRole('textbox', { name: 'Name' });
@@ -236,8 +269,13 @@ describe('Browse’s My Scopes', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete Scope' }));
     await userEvent.click(within(await screen.findByRole('alertdialog', { name: 'Delete Scope?' })).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/browse/scopes'));
-    // Asked for once, as the editor opened, and not again as it went (S36c).
-    expect(askedFor(fetch, `/api/v1/me/volume-scopes/${scopeId}`).filter((method) => method === 'GET')).toEqual(['GET']);
+    expect(await screen.findByRole('heading', { level: 1, name: 'My Scopes' })).toBeTruthy();
+    // Asked for once, as the editor opened, and not again as it went; and a reader who goes back is told it is gone (S36c).
+    const reads = () => askedFor(fetch, `/api/v1/me/volume-scopes/${scopeId}`).filter((method) => method === 'GET');
+    expect(reads()).toEqual(['GET']);
+    router.history.back();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Scope Unavailable' })).toBeTruthy();
+    expect(reads()).toEqual(['GET', 'GET']);
   });
 });
 

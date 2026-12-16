@@ -25,6 +25,7 @@ import { ApiError, errorMessage } from '../api/client';
 import { meQuery, researchImported } from '../api/userData';
 import { copy } from '../copy';
 import { useAnswerSaid } from '../shell/announce';
+import { restoreFocus } from '../shell/focus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { AdminFrame, useAdmin } from './AdminPanes';
 
@@ -446,7 +447,7 @@ function holdingLines(holdings: ResearchHoldings): string[] {
 /**
  * "Erase the research of bob?": what they hold, counted as the dialog opens, then Erase and Cancel, which
  * wait for the erasure sent; when what they hold changed meanwhile, the server erases nothing, and the
- * dialog counts again, says so, and asks once more, its Erase focused. The admin's own research erased
+ * dialog counts again, says so, and asks once more, the focus where it was. The admin's own research erased
  * leaves nothing of it in what the app holds of theirs.
  */
 function EraseDialog({ user, onDone, onCancel }: { user: AdminUser; onDone: (message: string) => void; onCancel: () => void }) {
@@ -490,8 +491,8 @@ function EraseDialog({ user, onDone, onCancel }: { user: AdminUser; onDone: (mes
           setRecounts((times) => times + 1);
           setBusy(false);
         });
-        // With nothing left to erase, there is no Erase.
-        (eraser.current ?? cancel.current)?.focus();
+        // With nothing left to erase, there is no Erase. A reader who has gone on to Cancel meanwhile stays there.
+        restoreFocus(() => eraser.current ?? cancel.current);
       } else {
         setFailure(errorMessage(error));
         setBusy(false);

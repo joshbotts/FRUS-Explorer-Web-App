@@ -35,7 +35,7 @@ import { SummaryReadingText } from '../research/SummaryReadingText';
 import { announce } from '../shell/announce';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
-import { handBack } from '../shell/focus';
+import { handBack, restoreFocus } from '../shell/focus';
 import { ChosenCheckbox, ChosenSelect } from './chosen';
 import { bodyDepthChoices, isBlank } from './collectionRules';
 import { SavedText } from './CollectionSettings';
@@ -546,12 +546,13 @@ function HeadnoteCard({
 
   /**
    * Leaves editing, drawn at once, so that the button that opened it, which takes the editor's place, takes its focus;
-   * Edit where Write Your Own is no longer offered, as after the reader's own text is saved.
+   * Edit where Write Your Own is no longer offered, as after the reader's own text is saved. A reader who has gone on while
+   * it was saved keeps their place.
    */
   function leave(writeOffered = editSavesAsAnEdit) {
     const opener = editing;
     closeAtOnce(() => setEditing(null));
-    (opener === 'blank' && writeOffered ? (writeButton.current ?? editButton.current) : editButton.current)?.focus();
+    restoreFocus(() => (opener === 'blank' && writeOffered ? (writeButton.current ?? editButton.current) : editButton.current));
   }
 
   async function save() {

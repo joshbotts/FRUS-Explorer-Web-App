@@ -39,6 +39,7 @@ import { meQuery } from '../api/userData';
 import { copy } from '../copy';
 import { useAnswerSaid } from '../shell/announce';
 import { useScheme } from '../shell/AppShell';
+import { focusIsAt, noteFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { saveFile } from '../shell/saveFile';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
@@ -568,7 +569,7 @@ function NetworkMode({
   const focusButton = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   // The focus whose graph's list box takes the keyboard once it comes, after Explore, Back or a pick.
-  const takeFocus = useRef<string | undefined>(undefined);
+  const takeFocus = useRef<{ id: string; unmoved: () => boolean } | undefined>(undefined);
   // A new focus is a new graph, whose selection starts empty (`recentre(on:)`): let go as the address's focus changes, the
   // browser's Back and Forward included, so the new focus is asked for with no partner of the last.
   const [lastFocus, setLastFocus] = useState(search.focus);
@@ -601,11 +602,13 @@ function NetworkMode({
   if (answer && shown !== undefined && !answer.nodes.some((node) => node.id === shown) && !network.isPlaceholderData) {
     setShown(undefined);
   }
-  // The new graph's list box takes the keyboard once its focus's answer comes, or the Focus button where it is empty.
+  // The new graph's list box takes the keyboard once its focus's answer comes, or the Focus button where it is empty: from
+  // the control pressed, or the Focus button, which holds it meanwhile. A reader who has gone on keeps their place.
   useEffect(() => {
     const wanted = takeFocus.current;
-    if (wanted === undefined || !answer || network.isPlaceholderData || answer.focus?.id !== wanted) return;
+    if (wanted === undefined || !answer || network.isPlaceholderData || answer.focus?.id !== wanted.id) return;
     takeFocus.current = undefined;
+    if (!wanted.unmoved() && !focusIsAt(focusButton.current)) return;
     (answer.empty || !list.current ? focusButton.current : list.current)?.focus();
   }, [answer, network.isPlaceholderData]);
 
@@ -622,14 +625,14 @@ function NetworkMode({
       (list.current ?? focusButton.current)?.focus();
       return;
     }
-    takeFocus.current = id;
+    takeFocus.current = { id, unmoved: noteFocus() };
     onChange({ focus: id, trail: current && current !== id ? [...trail, current].join('\u001f') : search.trail });
   }
 
   function back() {
     const previous = trail[trail.length - 1];
     if (previous === undefined) return;
-    takeFocus.current = previous;
+    takeFocus.current = { id: previous, unmoved: noteFocus() };
     // The last step back takes the Back button away: the Focus button holds the keyboard until the graph comes.
     if (trail.length === 1) focusButton.current?.focus();
     onChange({ focus: previous, trail: trail.slice(0, -1).join('\u001f') || undefined });

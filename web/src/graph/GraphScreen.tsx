@@ -36,8 +36,8 @@ import { meQuery } from '../api/userData';
 import { useCaptureSave } from '../browse/CaptureSave';
 import { copy } from '../copy';
 import type { MoveView } from '../analytics/networkView';
-import { useAnswerSaid } from '../shell/announce';
-import { handBack } from '../shell/focus';
+import { announce, useAnswerSaid } from '../shell/announce';
+import { handBack, noteFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton } from '../shell/MenuButton';
 import { plainTitle, useDocumentTitle } from '../shell/useDocumentTitle';
@@ -148,6 +148,10 @@ export function GraphScreen() {
 
   const [selection, setSelection] = useState<Selection>(undefined);
   const [active, setActive] = useState<string | undefined>(undefined);
+  // An expansion whose graph has still to come: which documents it reveals, whether they are a volume's, and whether the
+  // reader has gone on to another node since. Then the first that it revealed.
+  const [pending, setPending] = useState<{ reveals: (node: GraphNode) => boolean; ofVolume?: boolean; passed?: boolean } | undefined>(undefined);
+  const [revealed, setRevealed] = useState<string | undefined>(undefined);
   const [resetToken, setResetToken] = useState(0);
   const view = useRef<MoveView | null>(null);
   const reducedMotion = useReducedMotion();
@@ -156,12 +160,14 @@ export function GraphScreen() {
   const [visit, setVisit] = useState<PlanPickerRequest | null>(null);
   const [preparingVisit, setPreparingVisit] = useState(false);
   // A new document starts with nothing selected and the keyboard on its own node, and with no picker of the last one's
-  // documents; its saves' question and line start afresh too (`useCaptureSave`).
+  // documents, nor an expansion of its graph to come; its saves' question and line start afresh too (`useCaptureSave`).
   const [shownKey, setShownKey] = useState(key);
   if (shownKey !== key) {
     setShownKey(key);
     setSelection(undefined);
     setActive(undefined);
+    setPending(undefined);
+    setRevealed(undefined);
     setVisit(null);
     setPreparingVisit(false);
   }
@@ -189,33 +195,58 @@ export function GraphScreen() {
       : drawn.edges.some((edge) => edge.id === selectedEdge);
     return shown ? focusKeys(drawn.edges, selectedNode, selectedEdge) : undefined;
   }, [drawn, selectedNode, selectedEdge]);
-  // After an expansion, the keyboard goes to the first document it reveals, once the graph that draws it has come.
-  const [pending, setPending] = useState<((node: GraphNode) => boolean) | undefined>(undefined);
-  const revealed = pending ? order.find(pending) : undefined;
-  if (pending && revealed) {
+  /** The date cluster that holds a document, so that the timeline does not draw it. */
+  const holderOf = (id: string) => data?.timeline?.dateClusters.find((cluster) => cluster.members?.includes(id));
+  // After an expansion, the keyboard goes to the first document it reveals, once the graph that draws it has come, unless
+  // the reader has gone on to another meanwhile that it still draws. A volume's documents may all be in date clusters: the
+  // list shows them then, and the keyboard goes to the cluster that holds the first.
+  const listed = data ? [...data.referenceList.inbound, ...data.referenceList.outbound, ...data.referenceList.extended] : [];
+  const first =
+    pending && (order.find(pending.reveals) ?? (pending.ofVolume ? listed.flatMap((id) => byId.get(id) ?? []).find(pending.reveals) : undefined));
+  if (pending && first) {
     setPending(undefined);
-    setActive(revealed.id);
+    setRevealed(first.id);
+    if (!pending.passed || !order.some((node) => node.id === active)) setActive(holderOf(first.id)?.id ?? first.id);
   }
   const activeNode = active && order.some((node) => node.id === active) ? active : order[0]?.id;
-  // A cluster expanded from its row hands the focus to the first row it reveals, since its own row is gone.
-  const rowFocus = useRef(false);
+  // A cluster expanded from its row hands the focus to the first row it reveals, since its own row is gone. A reader who has
+  // gone on while the graph came is told that it has.
+  const rowFocus = useRef<(() => boolean) | null>(null);
   useEffect(() => {
-    if (!rowFocus.current || pending || !active) return;
-    const row = document.querySelector<HTMLElement>(`.graph-row[data-node="${CSS.escape(active)}"]`);
+    const unmoved = rowFocus.current;
+    if (!unmoved || pending || !revealed) return;
+    const row = document.querySelector<HTMLElement>(`.graph-row[data-node="${CSS.escape(revealed)}"]`);
     if (row) {
-      row.focus();
-      rowFocus.current = false;
+      rowFocus.current = null;
+      if (unmoved()) row.focus();
+      else announce(copy.said.graphUpdated);
     }
-  }, [pending, active, data]);
+  }, [pending, revealed, data]);
 
   function retune(change: (previous: GraphSearch) => GraphSearch) {
     void navigate({ search: change, replace: true });
   }
 
-  /** What a click or Enter on a node does: a cluster expands, any other node shows its details, or hides them. */
+  /** Another layout or degree: the reader has gone on from a row they expanded, and its graph is said once, as theirs. */
+  function redraw(change: (previous: GraphSearch) => GraphSearch) {
+    rowFocus.current = null;
+    retune(change);
+  }
+
+  /** The reader's own move to a node, which an expansion's graph still to come leaves them at. */
+  const moveTo = useCallback((id: string) => {
+    setActive(id);
+    setPending((held) => held && { ...held, passed: true });
+  }, []);
+
+  /**
+   * What a click or Enter on a node does: a cluster expands, any other node shows its details, or hides them. `unmoved` is
+   * noted by a cluster's row, which hands its focus on.
+   */
   const activate = useCallback(
-    (node: GraphNode) => {
+    (node: GraphNode, unmoved?: () => boolean) => {
       if (node.kind === 'dateCluster') {
+        rowFocus.current = unmoved ?? null;
         void navigate({
           search: (previous: GraphSearch) => ({
             ...previous,
@@ -224,10 +255,11 @@ export function GraphScreen() {
           replace: true,
         });
         const members = new Set(node.members ?? []);
-        setPending(() => (each: GraphNode) => members.has(each.id));
+        setPending({ reveals: (each) => members.has(each.id) });
         return;
       }
       if (isCluster(node)) {
+        rowFocus.current = unmoved ?? null;
         void navigate({
           search: (previous: GraphSearch) => ({
             ...previous,
@@ -236,7 +268,7 @@ export function GraphScreen() {
           replace: true,
         });
         const direction = node.kind === 'clusterInbound' ? 'inbound' : 'outbound';
-        setPending(() => (each: GraphNode) => each.kind === direction && each.volumeId === node.volumeId);
+        setPending({ reveals: (each) => each.kind === direction && each.volumeId === node.volumeId, ofVolume: true });
         return;
       }
       setSelection((current) => (current && 'node' in current && current.node === node.id ? undefined : { node: node.id }));
@@ -248,10 +280,10 @@ export function GraphScreen() {
     (id: string) => {
       const node = byId.get(id);
       if (!node) return;
-      setActive(id);
+      moveTo(id);
       activate(node);
     },
-    [byId, activate],
+    [byId, activate, moveTo],
   );
   const onCanvasEdge = useCallback(
     (id: string) => {
@@ -268,13 +300,13 @@ export function GraphScreen() {
     const selected = selectedNode === node.id;
     setSelection(selected ? undefined : { node: node.id });
     if (selected || !data?.timeline || data.timeline.visible.includes(node.id)) return;
-    const holder = data.timeline.dateClusters.find((cluster) => cluster.members?.includes(node.id));
+    const holder = holderOf(node.id);
     if (holder)
       retune((previous) => ({
         ...previous,
         dates: [...(previous.dates ?? []), holder.id],
       }));
-    setActive(node.id);
+    moveTo(node.id);
   }
 
   // The graph's two saves (`saveActions`), where the server keeps user data: offered once the graph the address asks for
@@ -359,7 +391,7 @@ export function GraphScreen() {
           chosen={search.layout}
           degree={search.degree ?? 1}
           onLayout={(layout) =>
-            retune((previous) => ({
+            redraw((previous) => ({
               ...previous,
               layout,
               dates: undefined,
@@ -368,7 +400,7 @@ export function GraphScreen() {
             }))
           }
           onDegree={(degree) =>
-            retune((previous) => ({
+            redraw((previous) => ({
               ...previous,
               degree,
               expand: undefined,
@@ -431,8 +463,8 @@ export function GraphScreen() {
                   graph={data}
                   active={activeNode}
                   selected={selectedNode}
-                  onActive={setActive}
-                  onActivate={activate}
+                  onActive={moveTo}
+                  onActivate={(node) => activate(node)}
                   onClear={() => setSelection(undefined)}
                 />
               </>
@@ -455,7 +487,7 @@ export function GraphScreen() {
                 setSelection(undefined);
                 (row ?? document.querySelector<HTMLElement>('.graph-keys'))?.focus();
               }}
-              onActivate={activate}
+              onActivate={(node) => activate(node)}
               onLine={(id) => {
                 setSelection({ edge: id });
                 // The line's own details take the place of the document's, the button pressed among them.
@@ -467,10 +499,7 @@ export function GraphScreen() {
               byId={byId}
               selected={selectedNode}
               onSelect={selectFromList}
-              onExpand={(node) => {
-                rowFocus.current = true;
-                activate(node);
-              }}
+              onExpand={(node) => activate(node, noteFocus())}
               saves={keepsUserData ? saves : undefined}
             />
           </aside>

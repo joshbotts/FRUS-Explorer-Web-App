@@ -1,3 +1,13 @@
+import { afterAll } from 'vitest';
+
+// What looks after the focus goes on for two frames once an answer has come (shell/focus.ts), which may be after the last
+// test of a file is done: its page stays until then.
+if (typeof requestAnimationFrame !== 'undefined') {
+  afterAll(async () => {
+    for (let left = 3; left > 0; left -= 1) await new Promise<void>((done) => setTimeout(() => requestAnimationFrame(() => done())));
+  });
+}
+
 // jsdom leaves <dialog>'s showModal and close out, so unit tests get the part of them the app uses, as a browser does it
 // (PLAN's S36c): open toggles; close gives the focus back to what had it as the dialog opened, and the close event comes
 // after what called it has finished, by when the page may have been drawn again; and while a dialog is open over the page

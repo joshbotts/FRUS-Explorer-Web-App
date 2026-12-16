@@ -781,6 +781,11 @@ test('states: at 320 pixels, what the keyboard reaches behind the rail, and the 
   await expect(sheet).toHaveCount(0);
 
   // A table scrolls in its own box, which would cut off the menu of its last row: that one opens upward, whole in the box.
+  // Under the settings of a reader who has set none: those the export's spec brings leave the fixtures' cloud three words,
+  // too few for a menu to open upward over.
+  await send(page, 'PATCH', 'api/v1/me/preferences', {
+    wordCloud: { minLength: 3, minCount: 1, foldPlurals: true, filterMarkings: true, excludeBoilerplate: true },
+  });
   await page.goto('cloud');
   await settled(page);
   const table = page.locator('.cloud-list');

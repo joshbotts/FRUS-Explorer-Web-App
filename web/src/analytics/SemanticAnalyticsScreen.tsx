@@ -87,9 +87,11 @@ import {
 } from '../api/seriesMaps';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
-import { useAnswerSaid } from '../shell/announce';
+import { announce, useAnswerSaid } from '../shell/announce';
+import { noteFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton } from '../shell/MenuButton';
+import { useNotePage } from '../shell/notePage';
 import { saveFile } from '../shell/saveFile';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { addressScope, type ScopeGroup, scopeFields, scopeGroups, scopeValue } from './analyticsRules';
@@ -240,6 +242,7 @@ export function SemanticAnalyticsScreen() {
   useDocumentTitle(words.title);
   const search = route.useSearch();
   const navigate = route.useNavigate();
+  const notePage = useNotePage();
   // The map shown (L76, L93): Meaning, the semantic map, or in its place the Timeline or the Cross-References, whose
   // answers are read while it is shown and the map's while it is.
   const shownKind = search.show;
@@ -409,7 +412,7 @@ export function SemanticAnalyticsScreen() {
   const pointHeading = useRef<HTMLHeadingElement>(null);
   const keysRef = useRef<HTMLDivElement>(null);
   const cardsRef = useRef<HTMLDivElement>(null);
-  const wantsPointFocus = useRef(false);
+  const wantsPointFocus = useRef<(() => boolean) | null>(null);
   // The document whose button in a region's card showed the point, where the keyboard goes back to when its card closes.
   const returnTo = useRef<string | undefined>(undefined);
   // Only the latest pick or show lands, and only under the scope it was asked in: a late answer is let go.
@@ -544,14 +547,14 @@ export function SemanticAnalyticsScreen() {
     return () => controller.abort();
   }, [asked, requestReady, requestKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A point shown from a region's card takes the focus, so that the keyboard is on its card.
+  // A point shown from a region's card takes the focus, so that the keyboard is on its card, or is said to a reader who has
+  // gone on while it was looked up.
   useEffect(() => {
-    if (!point) {
-      wantsPointFocus.current = false;
-    } else if (wantsPointFocus.current) {
-      wantsPointFocus.current = false;
-      pointHeading.current?.focus();
-    }
+    const unmoved = wantsPointFocus.current;
+    wantsPointFocus.current = null;
+    if (!point || !unmoved) return;
+    if (unmoved()) pointHeading.current?.focus();
+    else announce(copy.said.cardOpen(point.headline));
   }, [point]);
 
   function change(fields: Partial<SemanticSearch>) {
@@ -584,6 +587,7 @@ export function SemanticAnalyticsScreen() {
     setShowFailure(undefined);
     const asked = chosen;
     const askedLayout = layoutKey;
+    const unmoved = noteFocus();
     try {
       const shown = await semanticMapReveal(key, scope);
       if (serial !== askSerial.current || asked !== latestScope.current || askedLayout !== latestLayout.current) return;
@@ -591,7 +595,7 @@ export function SemanticAnalyticsScreen() {
       if (reveal?.revealed && reveal.point) {
         const at = placed(reveal.point, reveal.camera);
         returnTo.current = key;
-        wantsPointFocus.current = true;
+        wantsPointFocus.current = unmoved;
         setCards((current) => ({ region: current.region, point: at.point }));
         bring(at.camera);
       } else if (reveal) {
@@ -606,9 +610,10 @@ export function SemanticAnalyticsScreen() {
   /**
    * Makes a document's volume one end of the axis (`setPole`): the low end, or the high one. With both set the server
    * lays the slice out, or refuses the pair in the app's words, which lets the end just set go, so that the reader's
-   * earlier choice stands; a slice laid out goes in the address.
+   * earlier choice stands; a slice laid out goes in the address, unless the reader has gone to another page meanwhile.
    */
   async function setPole(volume: string, positive: boolean) {
+    const onPage = notePage();
     const next: Poles = positive ? { ...poles, positive: volume } : { ...poles, negative: volume };
     const serial = ++poleSerial.current;
     setNotice(undefined);
@@ -616,7 +621,7 @@ export function SemanticAnalyticsScreen() {
     if (next.negative === undefined || next.positive === undefined) return;
     try {
       const answer = await client.fetchQuery(semanticMapSliceQuery({ from: next.negative, to: next.positive }));
-      if (serial !== poleSerial.current) return;
+      if (serial !== poleSerial.current || !onPage()) return;
       if (answer.refusal) {
         setPoles(positive ? { negative: next.negative } : { positive: next.positive });
         setNotice(answer.refusal.notice);
