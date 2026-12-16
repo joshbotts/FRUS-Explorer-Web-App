@@ -112,34 +112,18 @@ export function wholeLabel(whole: WholeScope): string {
 }
 
 /**
- * The scope menu's choices, as `AnalyticsScopeBar.scopeMenuItems` offers them: the scope with nothing narrowed, named
- * for what the host counts (`whole`, the volumes indexed unless a host says the series); By Subseries, each
- * indexed subseries; By Volume, each subseries's indexed volumes; My Volume Scopes, the user's, sorted by name,
- * each with its indexed count or disabled when none is indexed; and By Subject, each category's
- * sub-categories with their counts, a sub-category none of whose volumes is indexed disabled.
+ * The scope menu's choices, those `AnalyticsScopeBar.scopeMenuItems` offers: the scope with nothing narrowed, named for
+ * what the host counts (`whole`, the volumes indexed unless a host says the series); My Volume Scopes, the user's,
+ * sorted by name, each with its indexed count or disabled when none is indexed; By Subseries, each indexed subseries;
+ * By Subject, each category's sub-categories with their counts, a sub-category none of whose volumes is indexed
+ * disabled; and By Volume, each subseries's indexed volumes.
+ *
+ * The order is the web's own (S37b). The app's menu gives each list one line, which opens it, where a browser's menu
+ * lays out every choice of every list, some 900 lines over the whole series. So the reader's own come first, and the
+ * volumes, which are most of those lines, last.
  */
 export function scopeGroups(context: AnalyticsContext, scopes: VolumeScope[] | undefined, whole: WholeScope = 'indexed'): ScopeGroup[] {
   const groups: ScopeGroup[] = [{ label: '', options: [{ value: 'whole', label: wholeLabel(whole) }] }];
-  if (context.subseries.length > 0) {
-    groups.push({
-      label: words.bySubseries,
-      options: context.subseries.map((sub) => ({
-        value: `subseries:${sub.name}`,
-        label: sub.name,
-        scope: { kind: 'subseries', subseries: sub.name },
-      })),
-    });
-    for (const sub of context.subseries) {
-      groups.push({
-        label: words.byVolumeIn(sub.name),
-        options: sub.volumes.map((volume) => ({
-          value: `volume:${volume.id}`,
-          label: volume.title,
-          scope: { kind: 'volume', volumeId: volume.id },
-        })),
-      });
-    }
-  }
   if (scopes && scopes.length > 0) {
     const sorted = [...scopes].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
     groups.push({
@@ -156,6 +140,16 @@ export function scopeGroups(context: AnalyticsContext, scopes: VolumeScope[] | u
       }),
     });
   }
+  if (context.subseries.length > 0) {
+    groups.push({
+      label: words.bySubseries,
+      options: context.subseries.map((sub) => ({
+        value: `subseries:${sub.name}`,
+        label: sub.name,
+        scope: { kind: 'subseries', subseries: sub.name },
+      })),
+    });
+  }
   for (const category of context.topics) {
     groups.push({
       label: words.topicGroup(category.label),
@@ -170,7 +164,22 @@ export function scopeGroups(context: AnalyticsContext, scopes: VolumeScope[] | u
       ),
     });
   }
+  for (const sub of context.subseries) {
+    groups.push({
+      label: words.byVolumeIn(sub.name),
+      options: sub.volumes.map((volume) => ({
+        value: `volume:${volume.id}`,
+        label: volume.title,
+        scope: { kind: 'volume', volumeId: volume.id },
+      })),
+    });
+  }
   return groups;
+}
+
+/** Where a host puts a short list of its own in the scope menu, as the presidencies: after the reader's scopes, before the long lists. */
+export function shortListPlace(groups: ScopeGroup[]): number {
+  return groups[1]?.label === words.customScopes ? 2 : 1;
 }
 
 // ─── The addresses ──────────────────────────────────────────────────────────

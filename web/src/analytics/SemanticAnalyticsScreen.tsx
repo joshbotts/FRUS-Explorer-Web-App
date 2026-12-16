@@ -94,7 +94,7 @@ import { MenuButton } from '../shell/MenuButton';
 import { useNotePage } from '../shell/notePage';
 import { saveFile } from '../shell/saveFile';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
-import { addressScope, type ScopeGroup, scopeFields, scopeGroups, scopeValue } from './analyticsRules';
+import { addressScope, type ScopeGroup, scopeFields, scopeGroups, scopeValue, shortListPlace } from './analyticsRules';
 import { Empty, ScopeOptions } from './CorpusAnalyticsScreen';
 import { DataTable } from './PersonAnalyticsScreen';
 import { type DrawnView, type MapFocus, SemanticMap, type SliceScale } from './SemanticMap';
@@ -147,7 +147,8 @@ const setValue = 'set:';
  * The scope's choices over the series, as the app's map offers them (`scopeControls`): the analytics scope menu's, and
  * the administration menu's presidencies, one with no volume the map places disabled and saying so; and since S34b the
  * reader's own sets, Your Research's four lists in its order, each a group named by its kind, none when the reader has
- * none (`SemanticMapReaderSetsMenu`).
+ * none (`SemanticMapReaderSetsMenu`). The app gives each of these a menu of its own; here they are one, so the reader's
+ * sets come first and the presidencies before the long lists, as `scopeGroups` orders its own (S37b).
  */
 function useMapScopes(reading: SemanticMapReadingContext | undefined): ScopeGroup[] {
   const context = useQuery(archivalContextQuery);
@@ -164,7 +165,7 @@ function useMapScopes(reading: SemanticMapReadingContext | undefined): ScopeGrou
     const groups = scopeGroups(asContext, resolved, 'series');
     const administrations = reading?.administrations ?? [];
     if (administrations.length > 0) {
-      groups.push({
+      groups.splice(shortListPlace(groups), 0, {
         label: copy.archivalAnalytics.administration,
         options: administrations.map((profile) =>
           profile.mappedVolumes > 0
@@ -181,13 +182,11 @@ function useMapScopes(reading: SemanticMapReadingContext | undefined): ScopeGrou
         { kind: 'workingCorpus', items: research.workingCorpora, label: words.research.workingCorpus },
         { kind: 'savedSearch', items: research.savedSearches, label: words.research.savedSearch },
       ];
-      for (const list of lists) {
-        if (list.items.length === 0) continue;
-        groups.push({
-          label: words.research.group(list.label),
-          options: list.items.map((item) => ({ value: `${setValue}${list.kind}:${item.id}`, label: item.name })),
-        });
-      }
+      const own = lists.filter((list) => list.items.length > 0).map((list) => ({
+        label: words.research.group(list.label),
+        options: list.items.map((item) => ({ value: `${setValue}${list.kind}:${item.id}`, label: item.name })),
+      }));
+      groups.splice(1, 0, ...own);
     }
     return groups;
   }, [context.data, scopes.data, sets.data, reading]);

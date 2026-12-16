@@ -398,9 +398,11 @@ interface ReaderRecords {
 
 
 /**
- * The scope bar (`WordCloudScopeBar`): All Indexed Volumes, each subseries, each volume under its subseries, the reader's
- * collections, tags, saved searches, working corpora and volume scopes, By Subject's sub-categories under their
- * categories, and Date Range, whose two days follow it, as the app's two date pickers do.
+ * The scope bar (`WordCloudScopeBar`): All Indexed Volumes; the reader's collections, tags, saved searches, working
+ * corpora and volume scopes; Date Range, whose two days follow it, as the app's two date pickers do; each subseries; By
+ * Subject's sub-categories under their categories; and each volume under its subseries. The order is the analytics
+ * menus' own (`scopeGroups`), the reader's lists first and the volumes last, since a browser's menu lays every list out
+ * where the app's opens one at a time (S37b).
  */
 function ScopeBar({ context, scope, records, onChange }: { context: CloudContext; scope: string; records: ReaderRecords; onChange: (scope: string) => void }) {
   const id = useId();
@@ -430,22 +432,6 @@ function ScopeBar({ context, scope, records, onChange }: { context: CloudContext
           </option>
         )}
         <option value="corpus">{context.corpus}</option>
-        <optgroup label={words.subseries}>
-          {context.subseries.map((each) => (
-            <option key={each.id} value={`sub:${each.id}`}>
-              {each.id}
-            </option>
-          ))}
-        </optgroup>
-        {context.subseries.map((each) => (
-          <optgroup key={each.id} label={words.volumesOf(each.id)}>
-            {each.volumes.map((volume) => (
-              <option key={volume.id} value={`vol:${volume.id}`}>
-                {volume.title.replace(/\s+/g, ' ')}
-              </option>
-            ))}
-          </optgroup>
-        ))}
         {records.collections.length > 0 && (
           <optgroup label={words.collection}>
             {records.collections.map((each) => (
@@ -494,6 +480,16 @@ function ScopeBar({ context, scope, records, onChange }: { context: CloudContext
             ))}
           </optgroup>
         )}
+        <optgroup label={words.dateRange}>
+          <option value="daterange">{words.dateRange}</option>
+        </optgroup>
+        <optgroup label={words.subseries}>
+          {context.subseries.map((each) => (
+            <option key={each.id} value={`sub:${each.id}`}>
+              {each.id}
+            </option>
+          ))}
+        </optgroup>
         {context.subjects.map((each) => (
           <optgroup key={each.label} label={`${words.bySubject}: ${each.label}`}>
             {each.subcategories.map((sub) => (
@@ -503,9 +499,15 @@ function ScopeBar({ context, scope, records, onChange }: { context: CloudContext
             ))}
           </optgroup>
         ))}
-        <optgroup label={words.dateRange}>
-          <option value="daterange">{words.dateRange}</option>
-        </optgroup>
+        {context.subseries.map((each) => (
+          <optgroup key={each.id} label={words.volumesOf(each.id)}>
+            {each.volumes.map((volume) => (
+              <option key={volume.id} value={`vol:${volume.id}`}>
+                {volume.title.replace(/\s+/g, ' ')}
+              </option>
+            ))}
+          </optgroup>
+        ))}
       </select>
       {range && <DateRangeFields range={range} onApply={onChange} />}
     </div>

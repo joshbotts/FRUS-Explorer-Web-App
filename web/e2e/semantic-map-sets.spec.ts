@@ -68,7 +68,8 @@ test('scopes the map to each kind of the reader’s own sets, framed and ringed,
     const map = page.locator('.semantic-map-frame');
     await expect(map).toHaveAttribute('data-view', '1.000 0 0', { timeout: 60_000 });
     const scope = page.getByRole('combobox', { name: 'Analysis scope' });
-    // Your Research's lists, each a group named by its kind.
+    // Your Research's lists, each a group named by its kind, before every other list (S37b).
+    await expect(scope.locator('optgroup').first()).toHaveAttribute('label', 'Your Research: Tag');
     for (const kind of ['Tag', 'Collection', 'Working Corpus', 'Saved Search']) {
       await expect(scope.locator(`optgroup[label="Your Research: ${kind}"]`)).toHaveCount(1);
     }
