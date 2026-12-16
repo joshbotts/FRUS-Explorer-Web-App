@@ -684,5 +684,10 @@ declare module '@tanstack/history' {
      * visit to the page names, as the app keeps FollowedPageLink.
      */
     followedPage?: FollowedPage;
+    /**
+     * Whether the link opened another page of the screen it was on, whose path stays, as a word among Collocates opens its own
+     * search: the link goes with what it was among, so the new page's heading takes the focus, as a new screen's does (S36c).
+     */
+    opensAnew?: true;
   }
 }

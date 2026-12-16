@@ -173,7 +173,16 @@ export function CorpusBanner({ state, onLeave }: { state: SearchState; onLeave: 
  * reaches of it and where it came from, applied by a click, or refused with a warning when the server
  * holds none of it, as an empty gate would read as no matches; the applied one checked, and Clear.
  */
-export function CorpusFilter({ state, update }: { state: SearchState; update: (changes: Partial<SearchState>) => void }) {
+export function CorpusFilter({
+  state,
+  update,
+  onCleared,
+}: {
+  state: SearchState;
+  update: (changes: Partial<SearchState>) => void;
+  /** Called when Clear has left the corpus, and so removed itself. */
+  onCleared: () => void;
+}) {
   const corpora = useQuery(workingCorporaQuery);
   const [warning, setWarning] = useState<string | null>(null);
   const items = [...(corpora.data?.items ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'en-US'));
@@ -226,7 +235,14 @@ export function CorpusFilter({ state, update }: { state: SearchState; update: (c
         })}
       </ul>
       {state.workingCorpusId !== undefined && (
-        <button type="button" className="destructive" onClick={() => update({ workingCorpusId: undefined })}>
+        <button
+          type="button"
+          className="destructive"
+          onClick={() => {
+            update({ workingCorpusId: undefined });
+            onCleared();
+          }}
+        >
           {copy.corpora.clear}
         </button>
       )}

@@ -133,7 +133,8 @@ a.button {
 }
 
 button:disabled,
-button[aria-disabled='true'] {
+button[aria-disabled='true'],
+input[role='switch'][aria-disabled='true'] {
   cursor: default;
   opacity: 0.5;
 }
@@ -1373,6 +1374,8 @@ button.facet-row:hover {
 dialog.card {
   max-width: min(32rem, calc(100vw - 2rem));
   padding: 1rem 1.25rem;
+  /* A control the focus scrolls to stops the width of its ring short of the sheet's edge (PLAN's S36c). */
+  scroll-padding: 6px;
   border: 1px solid var(--control-border);
   border-radius: 12px;
   background: var(--bg);
@@ -1381,6 +1384,12 @@ dialog.card {
 
 dialog.card::backdrop {
   background: rgb(0 0 0 / 40%);
+}
+
+/* A group of fields is as wide as its longest choice unless it is told otherwise, and so wider than a sheet in a window of
+   320 pixels (PLAN's S36c). */
+dialog.card fieldset {
+  min-width: 0;
 }
 
 dialog.card h2 {
@@ -4440,6 +4449,8 @@ dialog.cross-volume {
   height: 12px;
   border-radius: 2px;
   background: #007aff;
+  /* The five steps are the key itself, and forced colours would take the ink of each (S36c). */
+  forced-color-adjust: none;
 }
 
 /* The matrix's ink, the charts' system blue. */
@@ -7969,6 +7980,7 @@ button.apparatus-offer {
 
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
   margin: 0.5rem 0;
 }
@@ -8735,6 +8747,7 @@ dialog.packet-sheet {
 
 .packet-options {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
 }
 
@@ -8809,7 +8822,8 @@ button.neighbours-add-visit {
 }
 
 /* Text for a screen reader alone is positioned, so a box that scrolls has to be as well: where it isn't, the text stands
-   past the box's edge and the page scrolls to it, sideways in a window of 320 pixels (PLAN's S36c). */
+   past the box's edge and the page scrolls to it, sideways in a window of 320 pixels (PLAN's S36c). And a control the
+   focus scrolls to stops the width of its ring short of the box's edge, rather than against it. */
 .picker-list,
 .picker-rows,
 .saved-search-list,
@@ -8832,6 +8846,7 @@ button.neighbours-add-visit {
 .cloud-list,
 .kwic-scroll {
   position: relative;
+  scroll-padding: 6px;
 }
 
 /* ─── Forced colours (PLAN's S36c) ───────────────────────────────────────── */

@@ -919,6 +919,11 @@ function Details({
   );
 }
 
+/** The name of the way to a row's document: by its number and its title, since many documents share a title (S36c). */
+function openName(node: GraphNode): string {
+  return `${copy.graph.open}: ${node.rowNumber ? `${node.rowNumber}. ` : ''}${node.rowTitle}`;
+}
+
 /**
  * The reference list (`ReferenceListPanel`): the documents and clusters citing the document, those it
  * cites, and those further out, each section in the kit's order, each row the document's number and head,
@@ -1011,13 +1016,13 @@ function ReferenceList({
                         documentId: node.documentId,
                       }}
                       className="graph-open"
-                      aria-label={`${copy.graph.open}: ${node.rowTitle}`}
+                      aria-label={openName(node)}
                       title={copy.graph.open}
                     >
                       <span aria-hidden="true">↗</span>
                     </Link>
                   ) : (
-                    <button type="button" className="graph-open" aria-label={`${copy.graph.open}: ${node.rowTitle}`} disabled>
+                    <button type="button" className="graph-open" aria-label={openName(node)} disabled>
                       <span aria-hidden="true">↗</span>
                     </button>
                   )}

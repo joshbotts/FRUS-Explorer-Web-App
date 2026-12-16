@@ -185,12 +185,13 @@ test('reads a search’s collocates by keyboard, widens the window, ranks by Con
     ]);
     await axeCheck(page);
 
-    // A neighbour opens its own search.
+    // A neighbour opens its own search, whose heading has the focus, since the ranking goes with the link (S36c).
     const neighbour = page.getByRole('list', { name: 'Words near your matches' }).getByRole('link').first();
     const term = (await neighbour.textContent()) ?? '';
     await tabTo(page, neighbour, 20);
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(new RegExp(`search\\?keywords=${encodeURIComponent(term)}$`));
+    await expect(page.getByRole('heading', { level: 1, name: 'Search' })).toBeFocused();
     await expect(page.getByRole('list', { name: 'Results' }).getByRole('link').first()).toBeVisible();
     await axeCheck(page);
   } finally {

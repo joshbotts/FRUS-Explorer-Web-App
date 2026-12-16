@@ -62,6 +62,7 @@ export function CollectionsScreen() {
   const [failure, setFailure] = useState<string | null>(null);
   // 'import' while a file is imported, or the id of the smart collection being snapshotted.
   const [busy, setBusy] = useState<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const newButton = useRef<HTMLButtonElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -69,7 +70,7 @@ export function CollectionsScreen() {
   const shown = all ? visibleCollections(all, active, showAll) : undefined;
   const project = projects.data?.items.find((item) => item.id === active);
   const projectName = project && project.name !== '' ? project.name : copy.collections.untitledProject;
-  // The banner's line for Show All and for the way back, which the button under it keeps the focus through.
+  // The banner's line for Show All and for the way back, which the button under it keeps the focus through where there is one.
   const hidden = all ? hiddenCollectionCount(all, active) : 0;
   const scopeLine = showAll
     ? copy.collections.showingAll(projectName)
@@ -77,6 +78,12 @@ export function CollectionsScreen() {
       ? copy.collections.filteredWithHidden(projectName, hidden)
       : copy.collections.filteredNoHidden(projectName);
   useAnswerSaid(String(showAll), all && scopeLine);
+
+  /** Scopes the list to the project. With no collection outside it, there is no Show All to have the focus, and the heading has it. */
+  function scopeToProject() {
+    setShowAll(false);
+    if (hidden === 0) handBack(() => heading.current);
+  }
 
   /**
    * Export… from a row (`CollectionListExportSheet`, L35): the collection read for the sheet, as the app's reads its
@@ -137,7 +144,9 @@ export function CollectionsScreen() {
   return (
     <section className="screen collections">
       <div className="screen-header">
-        <h1 tabIndex={-1}>{copy.collections.title}</h1>
+        <h1 ref={heading} tabIndex={-1}>
+          {copy.collections.title}
+        </h1>
         <button ref={newButton} type="button" onClick={() => setCreating(true)}>
           {copy.collections.new}
         </button>
@@ -167,7 +176,7 @@ export function CollectionsScreen() {
           {showAll ? (
             <>
               <p>{scopeLine}</p>
-              <button type="button" onClick={() => setShowAll(false)}>
+              <button type="button" onClick={scopeToProject}>
                 {copy.collections.scopeToProject(projectName)}
               </button>
             </>

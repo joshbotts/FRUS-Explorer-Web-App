@@ -560,7 +560,7 @@ describe('the reader’s highlights', () => {
     renderAt('/doc/frus1961-63v06/d1');
     const { frame, posted } = await loadedFrame();
     await waitFor(() => expect(highlightsSent(posted)).toHaveLength(1));
-    // The chord comes from the text, which is given the focus again once its selection is a caret (S36c).
+    // The chord comes from the text, which is given the focus again once the highlight is made (S36c).
     frame.focus();
     const given = vi.spyOn(frame, 'focus');
     fromFrame(frame, 'highlightShortcut', { start: 12, end: 40, rect });

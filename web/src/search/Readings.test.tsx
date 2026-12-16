@@ -491,8 +491,12 @@ describe('Collocates', () => {
     expect(asked?.searchParams.has('limit')).toBe(false);
     expect(asked?.searchParams.has('offset')).toBe(false);
 
-    await user.click(treaty);
+    // The word goes with the ranking it was in, so the new search's heading takes the focus, as a new screen's does (S36c).
+    treaty.focus();
+    await user.keyboard('{Enter}');
     await waitFor(() => expect(router.state.location.search).toEqual({ keywords: 'treaty' }));
+    expect(treaty.isConnected).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Search' }));
   });
 
   it('ranks by Concentration without asking again, asks again within another window, and keeps both in this browser', async () => {

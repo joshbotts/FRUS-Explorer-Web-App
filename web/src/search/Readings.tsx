@@ -609,7 +609,7 @@ function CollocatesRow({ neighbour, rank, order }: { neighbour: CollocatesNeighb
         {rank}
       </span>
       <span className="collocates-word">
-        <Link to="/search" search={{ keywords: neighbour.term }} title={copy.collocates.searchHint} aria-describedby={captionId}>
+        <Link to="/search" search={{ keywords: neighbour.term }} state={{ opensAnew: true }} title={copy.collocates.searchHint} aria-describedby={captionId}>
           {neighbour.term}
         </Link>
         <span id={captionId} className="caption">

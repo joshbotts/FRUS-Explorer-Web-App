@@ -494,8 +494,12 @@ export function NoteEditor({
                   type="checkbox"
                   role="switch"
                   checked={formatted}
-                  disabled={fallback !== null}
-                  onChange={(event) => setRichText(event.target.checked ? 'true' : 'false')}
+                  // Held off, not disabled: a press that turned it on may be how the editor was found to fail, and the focus
+                  // stays (S36c).
+                  aria-disabled={fallback !== null || undefined}
+                  onChange={(event) => {
+                    if (fallback === null) setRichText(event.target.checked ? 'true' : 'false');
+                  }}
                 />{' '}
                 {copy.noteEditor.formatting}
               </label>

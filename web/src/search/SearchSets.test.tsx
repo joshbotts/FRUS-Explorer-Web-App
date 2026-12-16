@@ -245,8 +245,17 @@ describe('working corpora and volume scopes in Search', () => {
     const banner = screen.getByRole('group', { name: 'My Working Corpora' });
     expect(banner.textContent).toContain('Inside “Talks”');
     expect(summary.closest('summary')?.textContent).toBe('My Working Corpora Inside “Talks” · Search results');
+    // The button goes with the banner, and the filter's own with the corpus: the box takes the focus from each (S36c).
+    const box = screen.getByRole('searchbox', { name: 'Search the documents' });
     await userEvent.click(within(banner).getByRole('button', { name: 'Leave this working corpus' }));
     await waitFor(() => expect(router.state.matches.at(-1)?.search).toMatchObject({ workingCorpusId: undefined }));
+    expect(banner.isConnected).toBe(false);
+    expect(document.activeElement).toBe(box);
+    await userEvent.click(talks);
+    const clear = await screen.findByRole('button', { name: 'Clear working corpus' });
+    await userEvent.click(clear);
+    await waitFor(() => expect(clear.isConnected).toBe(false));
+    expect(document.activeElement).toBe(box);
   });
 
   it('fills the volume filter with a scope’s indexed members, and refuses one this server indexes none of', async () => {

@@ -139,6 +139,8 @@ test('saves the rows a search shows as a working corpus, opens it in Browse, and
     await tabTo(page, leave);
     await page.keyboard.press('Enter');
     await expect(page).not.toHaveURL(/workingCorpusId=/);
+    // The banner goes with its button, so the box has the focus (S36c).
+    await expect(page.getByRole('searchbox', { name: 'Search the documents' })).toBeFocused();
     await expect(titles).toHaveCount(3);
   } finally {
     await removeNamed(page, 'api/v1/me/working-corpora', 'Treaty talks');

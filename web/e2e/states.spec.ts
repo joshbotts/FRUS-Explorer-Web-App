@@ -770,12 +770,13 @@ test('states: at 320 pixels, what the keyboard reaches behind the rail, and the 
     await page.keyboard.press('Escape');
   }
 
-  // Add Documents' search and its button, one under the other.
+  // Add Documents: its four tabs in the sheet, and the search's field and its button one under the other.
   await choose(page, page.getByRole('button', { name: /^Add documents, a section heading/ }), 'Add Documents…');
   const sheet = page.getByRole('dialog', { name: 'Add Documents' });
   await expect(sheet).toBeVisible();
-  const panel = sheet.locator('.tab-panel');
-  expect(await panel.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+  for (const box of [sheet, sheet.locator('.tab-panel')]) {
+    expect(await box.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+  }
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
 

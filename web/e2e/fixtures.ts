@@ -3,7 +3,8 @@
 import { test as base, expect } from '@playwright/test';
 import { auditWatch } from './audit';
 
-// Playwright's own picture of a page adds a style to it, which the page's policy refuses in WebKit, saying so.
+// Playwright's own picture of a page adds a style to it, which the page's policy refuses in WebKit, saying so. A style of the
+// app's own refused so would be let off there too, and is caught in Chromium, which CI runs.
 const ownPicture = process.env.FRUS_E2E_BROWSER === 'webkit' ? /^Refused to apply a stylesheet because its hash/ : null;
 
 export const test = base.extend<{ problems: string[] }>({

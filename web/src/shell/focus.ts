@@ -36,10 +36,11 @@ export function handBack(target: Target, options?: FocusOptions): void {
 }
 
 /**
- * Keeps Tab going on from a heading the app gives the focus, a new screen's or the rail's, in Firefox with caret browsing on
- * (F7), which is how text is selected by keyboard there. Firefox puts its caret in what takes the focus, and from inside a
- * heading its next Tab starts again at the page's first control, and Shift+Tab stays where it is. From just before it, Tab,
- * Shift+Tab and the arrow keys all go on. A caret the reader has put there is at a letter of the words, and stays.
+ * Keeps Tab going on from what the app gives the focus and Tab itself passes over, a new screen's heading or the rail's, in
+ * Firefox with caret browsing on (F7), which is how text is selected by keyboard there. Firefox puts its caret in what takes
+ * the focus, and from inside a heading its next Tab starts again at the page's first control, and Shift+Tab stays where it
+ * is. From just before it, Tab, Shift+Tab and the arrow keys all go on. A caret the reader has put there is at a letter of
+ * the words, and stays.
  */
 export function caretBeforeFocus(): () => void {
   const came = ({ target }: FocusEvent) => {

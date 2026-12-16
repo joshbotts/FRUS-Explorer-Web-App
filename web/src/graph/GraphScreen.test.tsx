@@ -189,7 +189,7 @@ describe('the cross-reference graph', () => {
     expect(row.textContent).toContain('Jan 3, 1961');
     expect(row.textContent).toContain('×2');
     expect(row.textContent).toContain('See Document 1.');
-    expect(within(row.closest('li')!).getByRole('link', { name: 'Open document: Memorandum of Conversation' }).getAttribute('href')).toBe('/doc/frus1961-63v06/d2');
+    expect(within(row.closest('li')!).getByRole('link', { name: 'Open document: 2. Memorandum of Conversation' }).getAttribute('href')).toBe('/doc/frus1961-63v06/d2');
     // A page, which opens nothing, has its Open set aside.
     const page = screen.getByRole('button', { name: 'Degree 2: 1955–57, vol. XXIV, p. 12' });
     expect((within(page.closest('li')!).getByRole('button', { name: 'Open document: 1955–57, vol. XXIV, p. 12' }) as HTMLButtonElement).disabled).toBe(true);
@@ -326,8 +326,8 @@ describe('the cross-reference graph', () => {
     stubServer({ '/readyz': ready, [anchor]: document, [path]: answer() });
     renderAt('/graph/frus1961-63v06/d1');
     const row = await screen.findByRole('button', { name: 'Inbound: Memorandum of Conversation' });
-    // Its way to the document says which, out of its row too (S36c).
-    expect(screen.getByRole('link', { name: 'Open document: Memorandum of Conversation' }).getAttribute('href')).toBe('/doc/frus1961-63v06/d2');
+    // Its way to the document says which, out of its row too, by its number, since many documents share a title (S36c).
+    expect(screen.getByRole('link', { name: 'Open document: 2. Memorandum of Conversation' }).getAttribute('href')).toBe('/doc/frus1961-63v06/d2');
     fireEvent.click(row);
     expect(row.getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByTestId('canvas').getAttribute('data-selected')).toBe('frus1961-63v06/d2');

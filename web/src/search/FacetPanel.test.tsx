@@ -142,6 +142,23 @@ describe('the facet panel', () => {
     expect(facetRequests(fetch)).toEqual([]);
   });
 
+  it('keeps the focus on its toggle once it closes over a search that finds nothing, where there is nothing to open it for (S36c)', async () => {
+    server({ '/api/v1/search': results(0) });
+    const { router } = renderAt('/search?keywords=zanzibar&panel=facets');
+    expect(await screen.findByRole('complementary', { name: 'Result-set facets' })).toBeTruthy();
+    const toggle = screen.getByRole('button', { name: 'Facets' });
+    expect(heldOff(toggle)).toBe(false);
+    toggle.focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(searchOf(router)).not.toHaveProperty('panel', 'facets'));
+    expect(screen.queryByRole('complementary', { name: 'Result-set facets' })).toBeNull();
+    expect(heldOff(toggle)).toBe(true);
+    expect(document.activeElement).toBe(toggle);
+    // Held off, it opens nothing.
+    await userEvent.keyboard('{Enter}');
+    expect(screen.queryByRole('complementary', { name: 'Result-set facets' })).toBeNull();
+  });
+
   it('stages years to include and exclude, and applies them as the server resolves them', async () => {
     const fetch = server();
     const { router } = renderAt('/search?keywords=negotiating+OR+canal&panel=facets');

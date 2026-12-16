@@ -690,7 +690,10 @@ describe('the note editor', () => {
       ),
     ).toBeTruthy();
     expect((within(dialog).getByRole('textbox', { name: 'Research note body' }) as HTMLTextAreaElement).value).toBe('Text');
-    expect(within(dialog).getByRole('switch', { name: 'Formatting' })).toHaveProperty('disabled', true);
+    const formatting = within(dialog).getByRole('switch', { name: 'Formatting' });
+    expect(formatting.getAttribute('aria-disabled')).toBe('true');
+    await userEvent.click(formatting);
+    expect(formatting).toHaveProperty('checked', false);
     // The preference stays as it was.
     expect(window.localStorage.getItem('frus.notes.editor.richText')).toBeNull();
     cleanup();
@@ -709,6 +712,22 @@ describe('the note editor', () => {
     dialog = await screen.findByRole('dialog', { name: 'Edit Note' });
     expect(await within(dialog).findByText('The formatting editor could not be loaded, so this note is open as plain text.')).toBeTruthy();
     expect(within(dialog).getByRole('textbox', { name: 'Research note body' })).toBeTruthy();
+  });
+
+  it('keeps the focus on the Formatting switch when the press that turned it on finds that the editor cannot be loaded (S36c)', async () => {
+    plainMode();
+    fake.fail = true;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    server({ [notePath]: note({ id: noteId, bodyText: 'Text' }) });
+    editNote();
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Note' });
+    const formatting = await within(dialog).findByRole('switch', { name: 'Formatting' });
+    formatting.focus();
+    await userEvent.keyboard(' ');
+    expect(await within(dialog).findByText('The formatting editor could not be loaded, so this note is open as plain text.')).toBeTruthy();
+    expect(formatting.getAttribute('aria-disabled')).toBe('true');
+    expect(formatting).toHaveProperty('checked', false);
+    expect(document.activeElement).toBe(formatting);
   });
 
   it('says a note’s formatting is kept until its text is changed when the editor cannot be loaded for a note that has some', async () => {

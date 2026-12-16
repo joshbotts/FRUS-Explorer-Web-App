@@ -289,6 +289,12 @@ export function SearchScreen() {
     return { ...state, keywords: list.keywords, by: list.by, sort: list.sort, within: undefined, offset: undefined };
   }
 
+  /** Leaves the working corpus from its banner, which goes: the box takes the focus, as it does where a filter's token goes (S36c). */
+  function leaveTheCorpus() {
+    update({ workingCorpusId: undefined });
+    setBoxFocus((count) => count + 1);
+  }
+
   /** Leaves the held list: its search's rows come back, with its order and its engine, and the trail's anchor with them. */
   function leaveTheList() {
     if (!held) return;
@@ -508,7 +514,7 @@ export function SearchScreen() {
           )
         }
       />
-      {keepsUserData && <CorpusBanner state={state} onLeave={() => update({ workingCorpusId: undefined })} />}
+      {keepsUserData && <CorpusBanner state={state} onLeave={leaveTheCorpus} />}
       {/* Mounted with the held list, so that what it says as the list is held, swapped or left is heard. */}
       {(held !== undefined || layerAnnouncement !== '') && (
         <p className="visually-hidden" role="status">
@@ -611,18 +617,19 @@ export function SearchScreen() {
               // The facets count a keyword match, so they wait for Keywords, and for no list held.
               !byMeaning &&
               !held && (
-                <button
+                <HeldButton
                   type="button"
                   className="facets-toggle"
                   title={panelOpen ? copy.facets.hideHelp : copy.facets.toggleHelp}
                   aria-expanded={panelOpen}
                   aria-controls={panelOpen ? 'facet-panel' : undefined}
-                  // Nothing to break down while nothing matches; an open panel can always be closed.
-                  disabled={!panelOpen && !(results.data && results.data.total > 0)}
+                  // Nothing to break down while nothing matches; an open panel can always be closed, which holds this off under
+                  // the keyboard where nothing does (S36c).
+                  off={!panelOpen && !(results.data && results.data.total > 0)}
                   onClick={() => setPanel(!panelOpen)}
                 >
                   {copy.facets.toggle}
-                </button>
+                </HeldButton>
               )
             }
           />
@@ -800,7 +807,7 @@ function Filters({
   keepsUserData: boolean;
   userTags: UserTag[] | undefined;
   update: (changes: Partial<SearchState>) => void;
-  /** Called when a chip or a token has cleared its filter, and so removed itself. */
+  /** Called when a chip, a token or My Working Corpora's Clear has cleared its filter, and so removed itself. */
   onCleared: () => void;
   /** Whether the search runs by meaning, which reads none of Search in's places. */
   byMeaning: boolean;
@@ -880,7 +887,7 @@ function Filters({
       )}
       {userTags !== undefined && userTags.length > 0 && <MyTags state={state} tags={userTags} update={update} counting={counting} />}
       {keepsUserData && <ScopeFilter update={update} />}
-      {keepsUserData && <CorpusFilter state={state} update={update} />}
+      {keepsUserData && <CorpusFilter state={state} update={update} onCleared={onCleared} />}
       {(state.yearKeys ||
         state.personRollupId ||
         state.userTagIds ||

@@ -118,6 +118,26 @@ test('highlights by keyboard alone, recolours, reloads and removes', async ({ pa
   expect(await listed(page)).toEqual([]);
 });
 
+// S36c: Firefox with caret browsing on puts its caret in the note that takes the focus, and its next Tab started again at the
+// document's first link. Chromium, which CI runs, goes on from the focus, and has always.
+test('goes on by Tab, and back, from a note a link has landed on', async ({ page }) => {
+  const frame = page.frameLocator('iframe.reader-frame');
+  const follow = async () => {
+    await page.goto('doc/frus1961-63v06/d87');
+    const link = frame.getByRole('link', { name: 'footnote 2, Document 56' });
+    await expect(link).toBeVisible();
+    await link.focus();
+    await page.keyboard.press('Enter');
+    await expect(frame.locator('#fnote-x-d56fn2')).toBeFocused();
+  };
+  await follow();
+  await page.keyboard.press('Tab');
+  await expect(frame.locator('#fnote-x-d56fn3').getByRole('link', { name: 'volume V' })).toBeFocused();
+  await follow();
+  await page.keyboard.press('Shift+Tab');
+  await expect(frame.locator('#fnote-x-d56fn1').getByRole('link').last()).toBeFocused();
+});
+
 // S22e's follow-up, finding 5: on a server that keeps no user data the chord highlights nothing, so the frame leaves
 // it to the browser, as the page around it does, where it took the key and posted a shortcut the page dropped. The
 // page is told that the server keeps none, as such a server's /api/v1/me says, and tells the frame as it loads.

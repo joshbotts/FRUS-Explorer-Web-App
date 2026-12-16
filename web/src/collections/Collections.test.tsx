@@ -169,6 +169,16 @@ describe('the Collections tab', () => {
     expect(within(screen.getByRole('list', { name: 'Collections' })).getAllByRole('link')).toHaveLength(2);
   });
 
+  it('gives the heading the focus where the project hides no collection, and so there is no Show All to have it (S36c)', async () => {
+    const items = [listed({ id: berlinId, name: 'Berlin', projectIds: [project.id] })];
+    server({ '/api/v1/me/collections': { total: 1, items }, '/api/v1/me/projects': { items: [project], activeProjectId: project.id } });
+    renderAt('/collections');
+    await userEvent.click(await screen.findByRole('button', { name: 'Scope to “Cold War”' }));
+    expect(screen.getByText('Showing collections for “Cold War”.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Show All' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Collections' }));
+  });
+
   it('makes a collection by the New Collection sheet, its name required, and opens it', async () => {
     const fetch = server({
       '/api/v1/me/collections': { total: 0, items: [] },

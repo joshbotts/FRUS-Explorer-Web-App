@@ -199,7 +199,7 @@ export function useReaderHighlights({
       making.current = false;
       // To the text either way. Where the text has it, it is given again: a link there that kept it would keep the arrow keys from
       // the caret the selection has left (caret browsing). Where nothing has it, as after a press on a colour in Safari, it is
-      // given once. A reader who has gone on stays where they are.
+      // given once. A reader who has gone on in the app stays where they are.
       if (document.activeElement === frame.current) frame.current?.focus({ preventScroll: true });
       else restoreFocus(() => frame.current, { preventScroll: true });
     }

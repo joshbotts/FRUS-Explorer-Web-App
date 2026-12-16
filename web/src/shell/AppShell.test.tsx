@@ -29,7 +29,7 @@ describe('the shell', () => {
 
   // As Firefox does it with caret browsing on: its caret goes to the start of what a script gives the focus, and from inside a
   // heading its next Tab starts again at the page's first control, where Shift+Tab stays.
-  it('has Firefox’s caret just before what it gives the focus, so that Tab and Shift+Tab go on from there (S36c)', async () => {
+  it('puts Firefox’s caret just before what takes the focus, where it isn’t a control (S36c)', async () => {
     stubServer({ '/readyz': ready, '/api/v1/me': me });
     renderAt('/settings/tags');
     const heading = await screen.findByRole('heading', { level: 1 });
@@ -47,7 +47,7 @@ describe('the shell', () => {
       expect(held.anchorNode).toBe(element.parentNode);
       expect(element.parentNode!.childNodes[held.anchorOffset]).toBe(element);
     }
-    // A caret the reader has put at a letter of the heading stays, as one before a control does.
+    // A caret the reader has put at a letter of the heading stays, as one in a control does.
     for (const [element, node, letter] of [
       [skip, skip, 0],
       [heading, heading.firstChild!, 3],

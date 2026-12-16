@@ -546,6 +546,9 @@ func servingSyntheticExport(volumes: [String] = [], edits: String? = nil, includ
             #expect(script.contains("['\(ReaderLinkRoutes.footnoteEntryPrefix)', landOnFootnote]"))
             #expect(script.contains("['\(ReaderLinkRoutes.indexEntryPrefix)', landOnIndexEntry]"))
             #expect(script.contains("fn-arrived") && script.contains("ix-arrived"))
+            // Firefox's caret browsing goes on by Tab from just before what is landed on (PLAN's S36c), which
+            // web/e2e/highlights-keyboard.spec.ts follows in a browser.
+            #expect(script.contains("caret.collapse(target.parentNode, "))
             // Highlights: drawn by the kit's renderer, each first built by the kit's buildRanges; the
             // selection collapsed once a colour is chosen; the app's shortcut; and no tap from the
             // keyboard or from a link.

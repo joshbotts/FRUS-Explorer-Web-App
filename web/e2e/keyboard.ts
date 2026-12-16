@@ -33,21 +33,29 @@ export async function comeRound(page: Page): Promise<void> {
   await page.mouse.click(1, 1);
 }
 
-/** Whether what has the focus is what had it when this was last asked: a date's field, which is a stop for each of its parts, aside. */
-function stayed(): boolean | 'frame' {
+/**
+ * Whether what has the focus is what had it when this was last asked, a date's field, which is a stop for each of its parts,
+ * aside; and whether that is a frame, whose own document says what has it there.
+ */
+function stayed(): { same: boolean; frame: boolean } {
   const asked = window as unknown as { frusAt?: Element | null };
   const active = document.activeElement;
   const same = asked.frusAt === active && !active?.matches('input[type="date"], input[type="time"], input[type="month"]');
   asked.frusAt = active;
-  return active instanceof HTMLIFrameElement ? 'frame' : same;
+  return { same, frame: active instanceof HTMLIFrameElement };
 }
 
-/** Whether the last press of Tab moved nothing, in the app or in the frame that has the keyboard. */
+/**
+ * Whether the last press of Tab moved nothing, in the app or in the frame that has the keyboard. The frame's own answer
+ * counts only where the frame had the keyboard before the press too: a document of one stop gives it again each time Tab
+ * comes in.
+ */
 async function movedNothing(page: Page): Promise<boolean> {
   const here = await page.evaluate(stayed);
-  if (here !== 'frame') return here;
+  if (!here.frame) return here.same;
   const frame = await focusedFrame(page);
-  return frame !== null && (await frame.evaluate(stayed).catch(() => false)) === true;
+  const inside = (await frame?.evaluate(stayed).catch(() => null)) ?? null;
+  return here.same && inside?.same === true;
 }
 
 /** Presses Tab until `target` has focus, its document included; fails after `limit` presses. */

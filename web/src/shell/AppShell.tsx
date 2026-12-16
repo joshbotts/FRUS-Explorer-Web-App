@@ -79,11 +79,12 @@ export function AppShell() {
 
   // A new screen takes focus at its heading, so a screen reader announces where it arrived. The
   // router says when the new screen has rendered; a new search on the same screen keeps its focus,
-  // and a page just loaded starts at its top, where Skip to content is the first stop.
+  // unless the link that opened it went with the last one's results, and a page just loaded starts
+  // at its top, where Skip to content is the first stop.
   useEffect(
     () =>
       router.subscribe('onRendered', (event) => {
-        if (event.pathChanged && event.fromLocation) requestHeadingFocus();
+        if ((event.pathChanged || event.toLocation.state.opensAnew) && event.fromLocation) requestHeadingFocus();
       }),
     [router],
   );

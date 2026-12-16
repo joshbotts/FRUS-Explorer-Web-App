@@ -17,7 +17,7 @@
 // reader's settings took out of a family's list, and what a count says of itself.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type RefObject, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   type CloudAnswer,
   cloudContextQuery,
@@ -42,6 +42,7 @@ import { copy } from '../copy';
 import { Empty, Segmented } from '../analytics/CorpusAnalyticsScreen';
 import { useSyncedPreferences } from '../settings/syncedPreferences';
 import { useAnswerSaid } from '../shell/announce';
+import { useKeptFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
@@ -66,6 +67,8 @@ import {
 
 const route = getRouteApi('/cloud');
 const words = copy.wordCloud;
+/** The milliseconds after which a count no longer brings the keyboard back to the row it was asked from. */
+const longCount = 10_000;
 
 export function CloudScreen() {
   const search = route.useSearch();
@@ -130,6 +133,8 @@ export function CloudScreen() {
   const [announcement, setAnnouncement] = useState('');
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const title = useRef<HTMLHeadingElement>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const scopeHeading = useRef<HTMLHeadingElement>(null);
   const listHeading = useId();
   useDocumentTitle(words.title);
   useHeadingReady(!context.isPending);
@@ -177,6 +182,37 @@ export function CloudScreen() {
     (document.getElementById(listHeading) ?? title.current)?.focus();
   }
 
+  // A word hidden in a list of the reader's has the cloud counted again where no family holds it, and the list goes until the
+  // count is done: the scope's heading has the focus meanwhile, and then the row in the place the word had, unless the reader
+  // has gone on, or the count was a long one, which a screen reader's user may be reading on through (PLAN's S36c).
+  const awaited = useRef<{ row: number; since: number } | null>(null);
+  const rowButtons = () => page.current?.querySelectorAll<HTMLElement>('.cloud-list tbody .link-button') ?? [];
+  useKeptFocus(
+    page,
+    (element) => {
+      const row = element.closest('.cloud-list tbody tr');
+      return row ? [...row.parentElement!.children].indexOf(row) : null;
+    },
+    (row) => {
+      if (row !== null) {
+        const rows = rowButtons();
+        if (rows.length > 0) return rows[Math.min(row, rows.length - 1)];
+        awaited.current = { row, since: performance.now() };
+      }
+      return scopeHeading.current ?? title.current;
+    },
+  );
+  useEffect(() => {
+    const was = awaited.current;
+    if (!was) return;
+    if (document.activeElement === scopeHeading.current && performance.now() - was.since < longCount) {
+      const rows = rowButtons();
+      if (rows.length === 0) return;
+      rows[Math.min(was.row, rows.length - 1)]!.focus();
+    }
+    awaited.current = null;
+  });
+
   async function hideInList(term: string, inLens: boolean) {
     setFailure(undefined);
     setLeaving({ answer, words: [...leavingWords, term.toLowerCase()] });
@@ -190,7 +226,7 @@ export function CloudScreen() {
   }
 
   return (
-    <div className="analytics-page word-cloud">
+    <div ref={page} className="analytics-page word-cloud">
       <h1 ref={title} tabIndex={-1} data-loading={context.isPending ? 'true' : undefined}>
         {words.title}
       </h1>
@@ -280,7 +316,7 @@ export function CloudScreen() {
             </p>
           ) : (
             <section className="analytics-result" aria-labelledby="cloud-scope-title" aria-busy={asked || undefined}>
-              <Header answer={answer} shownCount={ranking ? ranking.scores.length : shown.length} distinctive={distinctive} />
+              <Header answer={answer} heading={scopeHeading} shownCount={ranking ? ranking.scores.length : shown.length} distinctive={distinctive} />
               {answer.lens.colorsBySentiment && (
                 <p className="cloud-legend">
                   <span data-color="positive">{words.positive}</span> <span data-color="negative">{words.negative}</span>
@@ -567,12 +603,24 @@ function DateRangeFields({ range, onApply }: { range: { from: string; to: string
  * settings took out or cannot show. Under Distinctive the count line counts the words ranked, as the app's counts what is
  * shown, with the line a ranking of printed forms says.
  */
-function Header({ answer, shownCount, distinctive }: { answer: CloudAnswer; shownCount: number; distinctive?: CloudAnswer['distinctive'] }) {
+function Header({
+  answer,
+  heading,
+  shownCount,
+  distinctive,
+}: {
+  answer: CloudAnswer;
+  heading: RefObject<HTMLHeadingElement | null>;
+  shownCount: number;
+  distinctive?: CloudAnswer['distinctive'];
+}) {
   const listed = distinctive?.state === 'ranked' ? distinctive.scores.length : answer.terms.length;
   const line = distinctive?.state === 'ranked' ? distinctive.countLine : answer.countLine;
   return (
     <div className="cloud-header">
-      <h2 id="cloud-scope-title">{answer.scope.title.replace(/\s+/g, ' ')}</h2>
+      <h2 ref={heading} id="cloud-scope-title" tabIndex={-1}>
+        {answer.scope.title.replace(/\s+/g, ' ')}
+      </h2>
       {answer.state === 'terms' && (
         <p className="analytics-caption">
           {shownCount === listed

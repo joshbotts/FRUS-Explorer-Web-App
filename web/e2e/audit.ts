@@ -80,11 +80,12 @@ function readLayout(): Layout {
   }
 
   const sideways: string[] = [];
-  for (const element of root.querySelectorAll('*')) {
+  for (const element of [root, ...root.querySelectorAll('*')]) {
     const style = styleOf(element);
     if (style.overflowX !== 'auto' && style.overflowX !== 'scroll') continue;
     if (element.scrollWidth <= element.clientWidth + 1 || !element.checkVisibility()) continue;
-    if (element.matches('textarea, pre, input') || element.querySelector('table, figure, canvas, svg:not(.symbol), pre, [role="grid"], [role="table"]')) continue;
+    // A dialog fits whatever it holds: a table in one scrolls in a box of its own.
+    if (element !== root && (element.matches('textarea, pre, input') || element.querySelector('table, figure, canvas, svg:not(.symbol), pre, [role="grid"], [role="table"]'))) continue;
     sideways.push(`${named(element)}: ${element.scrollWidth} in ${element.clientWidth}`);
   }
 

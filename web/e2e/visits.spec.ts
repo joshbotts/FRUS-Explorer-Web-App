@@ -14,6 +14,7 @@
 // Save as Text saves the text the sheet shows, under the kit's name; axe at each step, the plan deleted after.
 import { readFile } from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
+import { reflow } from './audit';
 import { axeCheck } from './axe';
 import { expect, test } from './fixtures';
 import { backTabTo, tabTo } from './keyboard';
@@ -246,6 +247,8 @@ test('adds a document from its sources, opens the packet and saves it, by keyboa
     await expect(text).toContainText('Files, Lot 66 D 204, RG 59, Department of State');
     await expect(text).toContainText('## What this packet covers');
     await axeCheck(page);
+    // It fits a window of 320 pixels, the repository's name and all (WCAG 1.4.10).
+    expect((await reflow(page)).filter(({ check }) => check.includes('sideways'))).toEqual([]);
 
     // The topic, written: the packet's drafts carry it once the pause has passed.
     const topic = sheet.getByRole('textbox', { name: 'Inquiry topic sentence' });
