@@ -82,15 +82,14 @@ SPEC gives the detail of each.
 - **NARA and Zotero have been tested only against stand-ins.**
 - **A collection's preview** shows its first 20 documents until Render All, and starts at its top each time it is built again. The app's preview also raises that cap to a document chosen past it, brings the document into view, and keeps your place when it is built again (L36).
 - **The Collections editor is FRUS Explorer 1.1's** since phase 5's S33a to S33g: step 1's templates, your own among them, step 2's blocks, a document's and a section's settings, Selected passages, the page, Same Settings for Others…, Export… from the Collections list, and links in the preview that lead where the app's do. The export sheet's sentence is still 1.0's, from the collection's defaults, and the sheet doesn't say what the server lacks for an export, a summary at Summary only, until Export is pressed. The app writes both from a count of what the export prints, which the kit doesn't yet let a host make ([FRUS-Explorer#2273](https://github.com/joshbotts/FRUS-Explorer/issues/2273)).
+- **Two of the app's own pages fall short of WCAG AA,** here as in the app, until a pin move brings their fixes. A collection's preview draws *Untitled section* too faintly, at 3.5 to 1 ([FRUS-Explorer#2274](https://github.com/joshbotts/FRUS-Explorer/issues/2274)). The classification under a document's source note is small, a screen reader may skip its label, and it doesn't wrap, so 373 documents scroll sideways in a window 320 pixels wide ([FRUS-Explorer#2275](https://github.com/joshbotts/FRUS-Explorer/issues/2275)).
 - **On an Import server,** a curator's corrections wait for its next export.
-- **Import mode's first comparison with its TEI folder** parses again every volume indexed before index version 75: about 4 to 5 minutes for the full corpus ([FRUS-Explorer#1909](https://github.com/joshbotts/FRUS-Explorer/issues/1909)).
 - **A Standalone server seeded from an export** keeps a volume it holds no file for at the version it was indexed at, until that volume is downloaded again.
-- **An Import server on `edge`** serves an export from FRUS Explorer 1.1 (1865), which indexes at version 78, and refuses an earlier build's: 1.0 (1861) indexes at 75, and TestFlight's 1.1 (1864) at 77. An install that serves an export from 1.0 (1861) stays on `:1.0-1861` ([`docs/INSTALL.md`](docs/INSTALL.md#upgrading)).
+- **An Import server on `edge` or `:1.1-1865`** serves an export from FRUS Explorer 1.1 (1865), which indexes at version 78, and refuses an earlier build's: 1.0 (1861) indexes at 75, and TestFlight's 1.1 (1864) at 77. An install that serves an export from 1.0 (1861) stays on `:1.0-1861` ([`docs/INSTALL.md`](docs/INSTALL.md#upgrading)).
 - **The JSON export is format 8,** FRUS Explorer 1.1's, which 1.0 (1861) refuses: research goes back to the app at 1.1 or later. A collection's 1.1 settings and saved templates come and go with the file, and the web's editor sets each of them since S33a to S33f.
-- **The `:1.0-1776` tag** names a build from 23 October, before the research layer. Follow `:1.0-1861` or `edge` instead.
+- **The `:1.0-1776` tag** names a build from 23 October, before the research layer. Follow `:1.1-1865` or `edge` instead.
 - **Later phases:**
   - an analytics figure as PDF;
-  - the upgrade drill (phase 5);
   - AWS (phase 6).
 
 ## Next
