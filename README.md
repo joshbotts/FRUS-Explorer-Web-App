@@ -14,7 +14,7 @@ Phases 0 to 4 are done:
 | 3. The library and the archives | 23 November |
 | 4. Semantic and language | 26 November, check 9 passing at full scale |
 
-Phase 5, the app's 1.1 and hardening, was planned on 8 December ([`docs/PLAN.md`](docs/PLAN.md), Phase 5). Eleven of its rows were done when it paused on 9 December, so that the app's own sessions could finish 1.1. It resumed on 13 December with the pin's move to the app's 1.1 release. Every feature row is done, and so are remote backup and the accessibility audit. The load test and the sign-off, with the upgrade drill, are left.
+Phase 5, the app's 1.1 and hardening, was planned on 8 December ([`docs/PLAN.md`](docs/PLAN.md), Phase 5). Eleven of its rows were done when it paused on 9 December, so that the app's own sessions could finish 1.1. It resumed on 13 December with the pin's move to the app's 1.1 release. Every feature row is done, and so is the hardening: remote backup, the accessibility audit, and a load test of twenty readers, which holds check 12 on the owner's Mac. The sign-off, with the upgrade drill, is left.
 
 **The image** is `ghcr.io/joshbotts/frus-explorer-light:edge`, for amd64 and arm64, and the first release, `1.0-1861.1`, came on 22 November. The image holds every semantic vector and the search model.
 
@@ -90,7 +90,7 @@ SPEC gives the detail of each.
 - **The `:1.0-1776` tag** names a build from 23 October, before the research layer. Follow `:1.0-1861` or `edge` instead.
 - **Later phases:**
   - an analytics figure as PDF;
-  - a load test and the upgrade drill (phase 5);
+  - the upgrade drill (phase 5);
   - AWS (phase 6).
 
 ## Next
@@ -99,7 +99,8 @@ SPEC gives the detail of each.
    - the pin is at the app's tag `1.1-release`, FRUS Explorer 1.1 (1865), since S37a, at index version 78 since S32a; the JSON export is at format 8 since S32b;
    - 1.1's Collections since S33a to S33g; working corpora, the map's own sets and Series Maps; the Word Cloud's names lenses are the web's since S34f, and 1.1's page links and its Zotero sends that stop and finish since S35a and S35b;
    - remote backup since S36a, and the accessibility audit with check 11 since S36c;
-   - a 20-user load test with check 12 (S36b), then the upgrade drill and the sign-off (S37b).
+   - a 20-user load test since S36b, with check 12 held on the owner's Mac, in a container held to 4 CPUs and 8 GB; a 4-vCPU Linux host has not been measured;
+   - the upgrade drill and the sign-off (S37b) to come.
 2. **Check 8 and check 7 on the full corpus again,** at index 78: the app's fixes to [FRUS-Explorer#1974](https://github.com/joshbotts/FRUS-Explorer/issues/1974) to [#1977](https://github.com/joshbotts/FRUS-Explorer/issues/1977), which the web took at S32a's pin move, ask for it ([`docs/COORDINATION.md`](docs/COORDINATION.md) §5).
 
 ## Development plan
@@ -119,7 +120,7 @@ Within a phase, work comes in sessions of one pull request each:
 | 2. Research layer | Notes, highlights, tags, projects, saved searches, collections and their exports; Citation Lookup; the Mac's JSON export both ways; backups; proxy sign-in, path serving, PostgreSQL and releases | Check 6 and a lossless JSON import | Signed off 29 October |
 | 3. Library and archives | Standalone mode and corrections; Source Explorer, NARA and Zotero; the cross-reference graph and analytics; PDF; local accounts | Checks 2, 7 and 8 on the full corpus | Signed off 23 November |
 | 4. Semantic and language | Search by meaning and Search Within These Results; Related's semantic axis; the map and Browse's clusters; the web's tagger, live word clouds, Distinctive and Collocates; Archives Visits | Check 9 | Signed off 26 November |
-| 5. The app's 1.1 and hardening | The app's 1.1: the Collections overhaul, working corpora combined and divided, the map's own sets, Series Maps and page links at index 78; the names lenses; remote backup, the upgrade path, an accessibility audit and a 20-user load test | Checks 11 and 12 | Since 8 December; the load test and the sign-off to come |
+| 5. The app's 1.1 and hardening | The app's 1.1: the Collections overhaul, working corpora combined and divided, the map's own sets, Series Maps and page links at index 78; the names lenses; remote backup, the upgrade path, an accessibility audit and a 20-user load test | Checks 11 and 12 | Since 8 December; the sign-off to come |
 | 6. Managed variant, optional | One ECS task on Fargate behind a signing-in load balancer, the index from an S3 snapshot, user data replicated to S3 | SPEC's managed-variant checks | Later |
 
 ## Goals
