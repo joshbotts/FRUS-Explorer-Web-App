@@ -4,7 +4,94 @@ One entry per session, newest first. Phase 5's rows have their entries' places r
 
 ## Session 37b: phase 5's sign-off
 
-Not started: `PLAN.md`'s row S37b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+16 December 2026 · branch `claude/kind-engelbart-3e5916` · [#225](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/225) · upstream `a07411b7`, S37a's, unchanged
+
+Phase 5's row S37b, the phase's last, alone: the release's checks on the owner's export from 1.1, the upgrade drill on the owner's two installs, checks 2, 7 and 8 again at index version 78, the owner's look, the sign-off and the release. No upstream pull request, no pin move and no migration. The worktree was cut from `main` at `00c4b27`, S36c's #224's merge, whose build `image.yml` had published as `edge` and `sha-00c4b27` (`sha256:046aa0f4…386a9`), FRUS Explorer 1.1 (1865) at index version 78. Every check and both installs ran that build.
+
+**The owner's word, first.** The owner was asked everything in one round, and said yes to each: to move the Standalone install and then read its index and ask its API, to move the Import install, and to have the Mac's half of checks 3 and 4 built and run on their Mac (`tools/mac-golden`).
+
+**The owner's files.** The export is `frus-index-1.1-1865.sqlite`, made by 1.1 (1865) without the writing on 13 December: 2,893,230,080 bytes, SHA-256 `c0fc837c9cc880127aaa9357143a416cbd5bb492f3cb1a1afc99f2a569c57d8c`, index version 78, FTS generation 4, 553 volumes and 321,749 documents. Beside it were an export made with the owner's writing, by 1.1 (1865) on 16 December, for check 5, and a JSON export at format 8 of the same day, for check 6. Each was read in place or from a clone, and nothing made from the last two is left.
+- **The TEI.** The export records each volume's file by its git blob SHA-1. All 553 are HistoryAtState/frus at `216cdb76`, taken with `git archive` into a folder of the session's own.
+
+**Checks 3 to 6,** on an Import install of the session's own, which served the export 41 seconds after its copy began:
+
+| Check | Result |
+| --- | --- |
+| 3. Search | **Passes.** 482 queries on both sides: 482 identical, none reordered, 43 refused by both alike. Nine have ties past the fiftieth, where the order is open, and 394 have other last bits in a score, which is information |
+| 4. Document HTML | **Passes.** 1,105 documents byte for byte: the middle document of each of the 553 volumes, and the longest of each volume where that is another, 552 |
+| 5. Import | **Passes,** both halves. The export without the writing is served as it is. The one with it is refused under `FRUS_USER_DATA=off`, in the guide's words, and nothing is installed. With user data on, every note, summary and tag it holds is moved into the user's store, private, and the index is installed without them. `scripts/check-stripped-export` found none of the writing in the owner's own export without it, or in the index the server installed from the one with it |
+| 6. Highlights and the JSON export | **Passes.** Every highlight in the file is on its document's text as index 78 has it, in Swift and in Chromium, and none goes to review. They cover the four colours, the form of before 3 July, and passages that cross a paragraph break. The import and the export both keep the file whole, the first file at format 8 the web has read from the app itself |
+| A section's own text | **Passes.** 25,115 sections and 4,896 rows, none differing, in 5 minutes 27 seconds |
+
+- **How fast it has become.** Check 3's Mac half took 1 minute 31 seconds, where it took 31 minutes on the export from build 50, and its server half 63 seconds, where it took 37 minutes; its slowest request took 1.9 seconds. The exact-word filter's fix (S13b, FRUS-Explorer#1785) came between.
+
+**The upgrade drill.** It followed INSTALL's Upgrading as a reader would, after a backup of each install, with `.env` and the Compose files kept under dated names. Every account's records were then compared with those of the backup, row by row and by id, in every table of the store.
+
+| | The Standalone install | The Import install |
+| --- | --- | --- |
+| Before | `sha-cde2b70`, index 75 | `1.0-1861.1`, index 75 |
+| After | `sha-00c4b27`, index 78 | `sha-00c4b27`, index 78 |
+| The store | Migrated from 9 to 11, copied first | Migrated from 8 to 11, copied first |
+| Out of service | The first 2 seconds, opening the index | Until the new export: `/readyz` said `index_version_mismatch`, naming 75 and 78 |
+| The index | 553 volumes indexed again in 11 minutes 23 seconds, none failed | The export served 51 seconds after its copy began |
+| The records | Every one there, unchanged | Every one there, unchanged |
+
+- **While the Standalone indexed,** a script asked for `/readyz`, a search and a document's page every two seconds or so, 285 times each. After the first two seconds each was answered. `/readyz` stayed at 200 and named the volumes still to go. A search took 0.05 seconds at the median and 1.7 at the slowest, and a page 0.12 and 0.8. Six searches counted the same before and after.
+- **Its index** grew from 2.7 GB to 3.6, of which 0.7 is room the replaced rows left, which **Compact the Index** gives back. Its files are the export's, all 553 by blob SHA-1, so check 2 compared like with like.
+- **The Import install's comparison** with its own TEI folder, at `e971439b`, took 3.7 seconds. It named `frus1917-72PubDip`, whose file the Office of the Historian corrected on 4 December, and found none of its 61 documents changed: the correction is in the markup alone. Once check 8 had ended, the owner took the correction on the Standalone install too, by Keeping Current ▸ Update: the file was fetched, its volume indexed again and served within three seconds of the press.
+
+**Checks 2, 7 and 8, at index version 78,** over the Standalone install once it had indexed every volume again:
+- **Check 2 passes.** The install's index was held to the owner's export, the two made from the same 553 files. As in S25b, the owner's two corrections in the app (a document of frus1943's, and two entries for one person joined in frus1945Berlinv02) were applied to a copy of the install's index first: 38 digests and 5 checks are then identical, and before it six differed, each of them those corrections'. Each volume's documents are now in one order on both sides, where S25b found 361 volumes with another (#1978). What else differs is information, as in S25b: the export comes from a library upgraded in place, so it keeps 161 revisions of documents the corpus has since dropped and 172 older revisions, and it carries the views and the stamp the export adds.
+- **Check 7 passes,** through the install's reading API: 16,596 lookups, every answer the kit's, in 6 minutes. Each of its 1,659 documents is now found first by its own citation in every style. The eight S25b's run missed were asked for again by name, in three styles each, and all 24 come first (#1977).
+- **Check 8 passes,** through the same API, over the files the install indexed: 264,736 source notes of 553 volumes, every record the export generator's, none differing, in 2 hours 27 minutes. S25b's run had needed three rules for the app's own differences, 335 records for #1974 and 4,832 for #1976 among them. The rules are gone since S32a, and so are the differences.
+
+**The look.** With the Standalone install moved, the owner was given a list of what to try there, with times: the Collections editor with a page and its PDF, working corpora combined, the map's own sets, a series' Timeline and Cross-References, the People, Places and Organizations lenses, page links, and a Zotero send, with the choices this phase had made for them beside what each belongs to, and then S36c's VoiceOver list. They asked for three things, and found nothing broken:
+- **The scope menus were too long.** Series Maps' listed its 107 subseries and 553 volumes, each a line, before the reader's own tags, collections, working corpora and saved searches, some 900 lines in all. The owner asked whether the subseries could be nested, or come after. A browser's menu has one level of headings, so the order changed, in every screen that has the menu: the reader's own sets first, then their volume scopes, the presidencies, the subseries, the subjects and, last, the volumes. It holds in Corpus, Person, Cross-Reference and Archival Analytics, Series Maps, the Word Cloud and About the Series. The app's menus nest, so they need no such order.
+- **A search field in those menus,** to type as well as scroll, was their next wish. It needs a control of the web's own on seven screens, and the owner chose to have it after the release. [`docs/prep/scope-search.md`](prep/scope-search.md) has what it would take.
+- **Links in *Documents Cited, Not Included*** to history.state.gov are an idea for the app, filed on their word as FRUS-Explorer#2277 (Follow-ups, below).
+
+They passed over the VoiceOver list and the Zotero send. So what a screen reader says of the screens has not been heard, which SPEC and the README now say, and the list stays in Session 36c's entry for whenever it is wanted; and Zotero has still been tried only against a stand-in.
+
+**The owner's sign-off.** "i've completed my check, skipping the voiceover rows. everything looks good." Asked then, in this row's session, whether they sign off phase 5, the owner answered "Yes, I sign off", at about 14:48Z on 16 December. They had been told that checks 2 to 7 pass on their files, that both installs had moved with every record kept, and that two runs were still going, check 8, at 163,840 of its 264,736 source notes with none differing, and the browser suite over the look's changes. Both have passed since. Asked in the same round, they chose:
+- **Buttons that share their words** are named for what they act on, S36c's recommendation: *Add Key…*, *Replace Key…*, *Remove Key*, *Save* and *Cancel* for their service, in Settings ▸ Keys and in Administration's Keys pane, as "Add Key… for Zotero", and a collection setting's count for its setting, as "1 sets its own: Footnotes". What they show is the same, and each name starts with it, so that a voice that says the words still presses the button (WCAG 2.5.3).
+- **A row of History** is still deleted with no question, as in the app.
+
+**The release,** `1.1-1865.1`, is the owner's to publish, by the steps under *The first release* in PLAN's owner checkpoints, from the build `main` makes of this row's merge, so that it carries the look's changes and the corrected notes. The owner chose to publish it that day, and to have this session then point both installs at `:1.1-1865`, so that each follows the releases for 1.1 (1865).
+
+**What the drill corrected in the guide.** INSTALL was followed as a reader would follow it, and was wrong or silent in these places:
+- **Its opening** still described phase 1. It now says what the server does, and names Standalone mode, accounts and the sign-in proxy.
+- **Upgrading** did not say that a Standalone server's second Compose file is fetched again too.
+- **`indexing_library`** is the step of a compaction or a reset. While the server only indexes, the step stays `ready` and search answers.
+- **The sizes:** the image is about 915 MB, a download of about 570, and the full index 2.9 GB. SPEC put a full Standalone install at about 12.6 GB, from an estimate; it uses about 6.5.
+- **The comparison with the TEI folder** takes about four seconds for all 553 volumes. The guide said only "seconds", and the README still listed minutes as a gap (FRUS-Explorer#1909), which an export from 1.0 (1823) on closes.
+- **Which tag to follow:** `:1.1-1865` takes over from `:1.0-1861`, and an install that follows a release moves from one app build to the next by its `.env`.
+- **A window 320 pixels wide** has one exception until the app's fix is in the pin (FRUS-Explorer#2275).
+
+**The release's notes** told every server on an older index to export again, after upgrading. `scripts/release` now says that of an Import server alone, and in the order that keeps its search longest: export again first, then upgrade, then copy the export in. A Standalone server needs no export, the notes say, since it indexes its volumes again from their files. Its selftest holds both.
+
+**The cold review.** A reader that had not seen the work read the whole change before it was pushed. It found no fault in the code, and these in the guide, on the screens and in the records, each put right:
+- **The order of an upgrade.** INSTALL's Releases told every reader to export again, and the release's notes put it after the upgrade (above).
+- **A Standalone server seeded from an export** has no file to index a volume from again, so an upgrade leaves the volume at its version. The README said so, and the guide now does. The guide also said that a download only brings such a volume's file, where the server indexes the volume from it.
+- **An older Compose file** hands a new server none of the settings added since. The guide had named one of the two, and not `FRUS_BACKUP_REMOTE`, without which no backup is sent, whatever `.env` says.
+- **The question before *Reset the Index…*** gave a Standalone server's indexing hours for the whole corpus. It says now that it takes about as long as the first did.
+- **SPEC's rule for what a button is called** claimed more than the app does: it holds for the buttons this row named, and a row's own button is described by its row. SPEC also says now which of its parts still give the sizes of before they were measured.
+- **COORDINATION and the prep notes** still called FRUS-Explorer#1972 open, closed on 12 December as not needed, and COORDINATION FRUS-Explorer#1989, fixed before S32a's pin.
+
+**Runs.** No Swift file changed, so `main`'s suites at `00c4b27` stand. Of the browser app, the typecheck, the lint, the 1,166 tests in 114 files and the build pass; the new tests fail against the old order and the old names; and every line that the parity tests hold is still there, and the parity suite passes over this tree, 509 tests in 101 suites (`scripts/swift test --filter FRUSParityTests`). `scripts/compose-smoke --e2e` passes every step, 251 browser tests at the root and 143 under the path, none failing. It ran before the review's two lines under `web/`, a sentence and a comment, and the others ran after. `scripts/release selftest` passes its 16 cases, and a dry run of the release at `00c4b27` names `1.1-1865.1` and writes nothing.
+
+**Records** (the phase's last row's, PLAN's rule 4):
+- **SPEC:** checks 2, 7 and 8 at full scale, the 1.1 release's run under Against a real export, the index's and the install's sizes, the time to first search, the exception at 320 pixels, and the delivery plan's phase 5.
+- **PLAN:** where the plan stands, S37b's paragraph, two risks, and the owner checkpoints' settings, upgrade drill, full export and sign-off.
+- **README:** the status, the image and its tags, the parity line, Known gaps, Next and the phases.
+- **INSTALL:** what the drill and the review corrected, above.
+- **COORDINATION §5:** the full corpus's runs, What phase 5's sign-off leaves upstream, and the two issues that have closed.
+
+**Follow-ups:**
+- **Upstream:** [FRUS-Explorer#2274](https://github.com/joshbotts/FRUS-Explorer/issues/2274) and [#2275](https://github.com/joshbotts/FRUS-Explorer/issues/2275), filed on the owner's word of 16 December from S36c's audit, each with the web's steps for the pin move that brings its fix. Check 11 passes with both named as known: neither is on its journey's path. [#2277](https://github.com/joshbotts/FRUS-Explorer/issues/2277), the owner's idea from the look, links the documents in *Documents Cited, Not Included* to history.state.gov, and asks nothing of the web but the pin move. [#2273](https://github.com/joshbotts/FRUS-Explorer/issues/2273) and [#2197](https://github.com/joshbotts/FRUS-Explorer/issues/2197) are still open. [#2219](https://github.com/joshbotts/FRUS-Explorer/issues/2219), the app's own, reaches the web's PDF under *Run on*, as COORDINATION §5 says.
+- **For the web:** S36c's table of open findings, each with where it belongs; the collection preview's reveal past its first 20 documents (L36); and check 12 on a Linux host of 4 vCPUs, which no one has measured.
+- **The owner's:** the copies of `.env` and the Compose files each install's folder keeps from before the drill, dated 16 December, to keep or remove.
+
+**Next:** the search field in the scope menus ([`docs/prep/scope-search.md`](prep/scope-search.md)), once `1.1-1865.1` is out. Then phase 6's planning, in a session of its own, and the pin's next move, with the web's steps that #2274 and #2275 end with.
 
 ## Session 37a: the pin move to `1.1-release`
 
