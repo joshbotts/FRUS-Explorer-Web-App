@@ -801,7 +801,7 @@ describe('an answer that comes once the reader has gone on', () => {
       renderAt(`/collections/${berlinId}`);
       const settings = await sheet();
       await userEvent.click(settings.getByRole('button', { name: 'Step 1, Documents' }));
-      await userEvent.click(settings.getByRole('button', { name: '1 sets its own' }));
+      await userEvent.click(settings.getByRole('button', { name: '1 sets its own: Footnotes' }));
       await userEvent.click(settings.getByRole('button', { name: 'd1 Off' }));
       await userEvent.click(settings.getByRole('button', { name: 'Clear' }));
       await waitFor(() => expect(clears.waiting).toHaveLength(1));
@@ -809,7 +809,7 @@ describe('an answer that comes once the reader has gone on', () => {
       const gone = stays ? settings.getByRole('textbox', { name: 'Collection name' }) : settings.getByRole('button', { name: 'Choose None' });
       gone.focus();
       clears.waiting[0]!(detail({ presets: presets() }));
-      await waitFor(() => expect(settings.queryByRole('button', { name: '1 sets its own' })).toBeNull());
+      await waitFor(() => expect(settings.queryByRole('button', { name: /^1 sets its own/ })).toBeNull());
       await framesPass();
       expect(document.activeElement).toBe(stays ? gone : settings.getByRole('switch', { name: 'Footnotes' }));
       cleanup();

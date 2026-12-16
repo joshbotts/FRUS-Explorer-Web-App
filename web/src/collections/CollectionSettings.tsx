@@ -1049,8 +1049,9 @@ function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: (
  * keyboard goes back to the setting's control when a Clear leaves no row that sets one.
  *
  * The button is described by the app's hint, which the app gives only the row the iPhone and the iPad push
- * (`.pushed`); the Mac's in-place button has none. The web gives it its in-place button too, since "2 set their own"
- * alone does not say which setting's rows it lists, and the hint names it.
+ * (`.pushed`); the Mac's in-place button has none. The web gives it its in-place button too, and names the button for
+ * its setting after the words it shows, since "2 set their own" alone does not say which setting's rows it lists, and
+ * stands under another setting as well (S37b).
  */
 function OwnCount({
   detail,
@@ -1080,6 +1081,7 @@ function OwnCount({
             className="own-count"
             aria-expanded={open}
             aria-controls={open ? listId : undefined}
+            aria-label={words.ownCountA11y(own.count, name)}
             aria-describedby={hintId}
             onClick={onToggle}
           >

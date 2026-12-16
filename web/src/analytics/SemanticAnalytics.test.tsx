@@ -1045,6 +1045,33 @@ describe('the reader’s own sets (S34b)', () => {
     await waitFor(() => expect(router.state.location.search).toEqual({ administration: 'nixon' }));
   });
 
+  it('lists the reader’s sets first and the volumes last, since a browser’s menu lays every list out (S37b)', async () => {
+    drawing();
+    serve({
+      '/api/v1/me': me,
+      '/api/v1/semantic/map/sets': sets,
+      '/api/v1/me/volume-scopes': { total: 1, items: [{ id: search, name: 'Asia', volumeIds: ['frus1961-63v06'] }] },
+      '/api/v1/analytics/archives/context': {
+        subseries: [
+          { name: '1894', volumes: [{ id: 'frus1894Nicaragua', title: 'Affairs in Nicaragua' }] },
+          { name: '1961-63', volumes: [{ id: 'frus1961-63v06', title: 'Kennedy-Khrushchev Exchanges' }] },
+        ],
+        topics: [{ label: 'Arms Control', items: [{ subcategory: 'Nuclear Testing', label: 'Nuclear Testing (1 of 2 indexed)', indexed: 1, total: 2 }] }],
+        seriesVolumeIds: ['frus1894Nicaragua', 'frus1961-63v06'],
+      },
+    });
+    renderAt('/analytics/semantic');
+    const scope = (await screen.findByRole('combobox', { name: 'Analysis scope' })) as HTMLSelectElement;
+    await waitFor(() =>
+      expect([...scope.querySelectorAll('optgroup')].map((group) => group.label)).toEqual([
+        'Your Research: Tag', 'Your Research: Collection', 'Your Research: Working Corpus', 'Your Research: Saved Search', 'My Volume Scopes', 'Administration',
+        'By Subseries', 'By Subject — Arms Control', 'By Volume — 1894', 'By Volume — 1961-63',
+      ]),
+    );
+    expect(scope.options[0]?.value).toBe('whole');
+    expect(scope.value).toBe('whole');
+  });
+
   it('reads a set whose record has gone as gone, under the name its address carried', async () => {
     drawing();
     serve({

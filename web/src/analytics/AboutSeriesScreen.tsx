@@ -301,8 +301,9 @@ function ChartCard({
   );
 }
 
-/** The scope bar (`SeriesScopeBar`): Whole series; By Subseries, grouped by the decade a subseries begins in; My Volume
- *  Scopes, each resolved against the series; By Subject; and the button back to the whole series once narrowed. */
+/** The scope bar (`SeriesScopeBar`): Whole series; My Volume Scopes, each resolved against the series, before the lists a
+ *  browser's menu lays out, as in the analytics menus (`scopeGroups`, S37b); By Subseries, grouped by the decade a
+ *  subseries begins in; By Subject; and the button back to the whole series once narrowed. */
 function ScopeBar({
   context,
   scope,
@@ -360,15 +361,6 @@ function ScopeBar({
         {value.startsWith('volumes:') && !custom.some((each) => `volumes:${each.ids.join(',')}` === value) && (
           <option value={value}>{name}</option>
         )}
-        {context.decades.map((decade) => (
-          <optgroup key={decade.label} label={words.bySubseriesIn(decade.label)}>
-            {decade.subseries.map((name) => (
-              <option key={name} value={`subseries:${name}`}>
-                {name}
-              </option>
-            ))}
-          </optgroup>
-        ))}
         {custom.length > 0 && (
           <optgroup label={words.customScopes}>
             {custom.map((each) =>
@@ -384,6 +376,15 @@ function ScopeBar({
             )}
           </optgroup>
         )}
+        {context.decades.map((decade) => (
+          <optgroup key={decade.label} label={words.bySubseriesIn(decade.label)}>
+            {decade.subseries.map((name) => (
+              <option key={name} value={`subseries:${name}`}>
+                {name}
+              </option>
+            ))}
+          </optgroup>
+        ))}
         {context.topics.map((topic) => (
           <optgroup key={topic.label} label={words.subjectGroup(topic.label)}>
             {topic.items.map((item) => (

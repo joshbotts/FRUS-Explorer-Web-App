@@ -13,12 +13,13 @@ Phases 0 to 4 are done:
 | 2. The research layer | 29 October |
 | 3. The library and the archives | 23 November |
 | 4. Semantic and language | 26 November, check 9 passing at full scale |
+| 5. The app's 1.1 and hardening | 16 December |
 
-Phase 5, the app's 1.1 and hardening, was planned on 8 December ([`docs/PLAN.md`](docs/PLAN.md), Phase 5). Eleven of its rows were done when it paused on 9 December, so that the app's own sessions could finish 1.1. It resumed on 13 December with the pin's move to the app's 1.1 release. Every feature row is done, and so is the hardening: remote backup, the accessibility audit, and a load test of twenty readers, which holds check 12 on the owner's Mac. The sign-off, with the upgrade drill, is left.
+Phase 5 brought the web edition to the app's 1.1, and hardened it: remote backup, an accessibility audit, a load test of twenty readers, and an upgrade of both of the owner's installs to index version 78 with every record kept.
 
-**The image** is `ghcr.io/joshbotts/frus-explorer-light:edge`, for amd64 and arm64, and the first release, `1.0-1861.1`, came on 22 November. The image holds every semantic vector and the search model.
+**The image** is `ghcr.io/joshbotts/frus-explorer-light:edge`, for amd64 and arm64. The first release, `1.0-1861.1`, came on 22 November, for FRUS Explorer 1.0. The one for 1.1, `1.1-1865.1`, comes from the build that ends phase 5. The image holds every semantic vector and the search model.
 
-**The server compiles the Mac app's own Swift code** from a pinned submodule: the app's tag `1.1-release`, `a07411b7`, since 13 December, FRUS Explorer 1.1 (1865) at index version 78, on the App Store since the same day. So `edge` serves the exports of 1.1 (1865), and the release `:1.0-1861` those of FRUS Explorer 1.0 (1861), the App Store's build before it.
+**The server compiles the Mac app's own Swift code** from a pinned submodule: the app's tag `1.1-release`, `a07411b7`, since 13 December, FRUS Explorer 1.1 (1865) at index version 78, on the App Store since the same day. So `edge` and `:1.1-1865` serve the exports of 1.1 (1865), and `:1.0-1861` those of FRUS Explorer 1.0 (1861), the App Store's build before it.
 
 **Where to read more:**
 - [`docs/INSTALL.md`](docs/INSTALL.md), the install guide;
@@ -66,7 +67,7 @@ Every feature below runs on the app's own code, held to the app by parity tests.
   - Administration: status, jobs, users, backups, keys, the library and the semantic data;
   - PDF through the optional Gotenberg profile;
   - releases cut by hand.
-- **Parity, checked in CI** on three fixture volumes: the same index rows, search results, document HTML, citation lookups and Source Explorer records as the Mac, and the same embeddings and nearest neighbours. Phase 3's and phase 4's sign-offs also checked them on the full corpus ([`docs/SPEC.md`](docs/SPEC.md#verification), checks 2, 7, 8 and 9).
+- **Parity, checked in CI** on three fixture volumes: the same index rows, search results, document HTML, citation lookups and Source Explorer records as the Mac, and the same embeddings and nearest neighbours. The sign-offs of phases 3, 4 and 5 also checked them on the full corpus, the last at index version 78 ([`docs/SPEC.md`](docs/SPEC.md#verification), checks 2 to 9).
 
 ## Known gaps
 
@@ -82,26 +83,24 @@ SPEC gives the detail of each.
 - **NARA and Zotero have been tested only against stand-ins.**
 - **A collection's preview** shows its first 20 documents until Render All, and starts at its top each time it is built again. The app's preview also raises that cap to a document chosen past it, brings the document into view, and keeps your place when it is built again (L36).
 - **The Collections editor is FRUS Explorer 1.1's** since phase 5's S33a to S33g: step 1's templates, your own among them, step 2's blocks, a document's and a section's settings, Selected passages, the page, Same Settings for Others…, Export… from the Collections list, and links in the preview that lead where the app's do. The export sheet's sentence is still 1.0's, from the collection's defaults, and the sheet doesn't say what the server lacks for an export, a summary at Summary only, until Export is pressed. The app writes both from a count of what the export prints, which the kit doesn't yet let a host make ([FRUS-Explorer#2273](https://github.com/joshbotts/FRUS-Explorer/issues/2273)).
+- **A collection printed *Run on*** can leave a heading or a short text alone on a page, in its PDF as in its web page printed from Chrome. Chromium, which prints both, moves a short document whole to the next page, where the app's own PDF begins it under the heading ([FRUS-Explorer#2219](https://github.com/joshbotts/FRUS-Explorer/issues/2219) has the printed web page's).
+- **Two of the app's own pages fall short of WCAG AA,** here as in the app, until a pin move brings their fixes. A collection's preview draws *Untitled section* too faintly, at 3.5 to 1 ([FRUS-Explorer#2274](https://github.com/joshbotts/FRUS-Explorer/issues/2274)). The classification under a document's source note is small, a screen reader may skip its label, and it doesn't wrap, so 373 documents scroll sideways in a window 320 pixels wide ([FRUS-Explorer#2275](https://github.com/joshbotts/FRUS-Explorer/issues/2275)).
+- **No one has gone through the app with a screen reader yet.** The accessibility audit read what each screen gives one. [`docs/DEVLOG.md`](docs/DEVLOG.md)'s Session 36c has a list of eleven things to listen for.
+- **The performance targets were held on the owner's Mac,** by twenty readers at once on a container of 4 CPUs and 8 GB. No Linux host of 4 vCPUs has been measured.
 - **On an Import server,** a curator's corrections wait for its next export.
-- **Import mode's first comparison with its TEI folder** parses again every volume indexed before index version 75: about 4 to 5 minutes for the full corpus ([FRUS-Explorer#1909](https://github.com/joshbotts/FRUS-Explorer/issues/1909)).
 - **A Standalone server seeded from an export** keeps a volume it holds no file for at the version it was indexed at, until that volume is downloaded again.
-- **An Import server on `edge`** serves an export from FRUS Explorer 1.1 (1865), which indexes at version 78, and refuses an earlier build's: 1.0 (1861) indexes at 75, and TestFlight's 1.1 (1864) at 77. An install that serves an export from 1.0 (1861) stays on `:1.0-1861` ([`docs/INSTALL.md`](docs/INSTALL.md#upgrading)).
+- **An Import server on `edge` or `:1.1-1865`** serves an export from FRUS Explorer 1.1 (1865), which indexes at version 78, and refuses an earlier build's: 1.0 (1861) indexes at 75, and TestFlight's 1.1 (1864) at 77. An install that serves an export from 1.0 (1861) stays on `:1.0-1861` ([`docs/INSTALL.md`](docs/INSTALL.md#upgrading)).
 - **The JSON export is format 8,** FRUS Explorer 1.1's, which 1.0 (1861) refuses: research goes back to the app at 1.1 or later. A collection's 1.1 settings and saved templates come and go with the file, and the web's editor sets each of them since S33a to S33f.
-- **The `:1.0-1776` tag** names a build from 23 October, before the research layer. Follow `:1.0-1861` or `edge` instead.
+- **The `:1.0-1776` tag** names a build from 23 October, before the research layer. Follow `:1.1-1865` or `edge` instead.
 - **Later phases:**
   - an analytics figure as PDF;
-  - the upgrade drill (phase 5);
   - AWS (phase 6).
 
 ## Next
 
-1. **Phase 5, the app's 1.1 and hardening** ([`docs/PLAN.md`](docs/PLAN.md), Phase 5):
-   - the pin is at the app's tag `1.1-release`, FRUS Explorer 1.1 (1865), since S37a, at index version 78 since S32a; the JSON export is at format 8 since S32b;
-   - 1.1's Collections since S33a to S33g; working corpora, the map's own sets and Series Maps; the Word Cloud's names lenses are the web's since S34f, and 1.1's page links and its Zotero sends that stop and finish since S35a and S35b;
-   - remote backup since S36a, and the accessibility audit with check 11 since S36c;
-   - a 20-user load test since S36b, with check 12 held on the owner's Mac, in a container held to 4 CPUs and 8 GB; a 4-vCPU Linux host has not been measured;
-   - the upgrade drill and the sign-off (S37b) to come.
-2. **Check 8 and check 7 on the full corpus again,** at index 78: the app's fixes to [FRUS-Explorer#1974](https://github.com/joshbotts/FRUS-Explorer/issues/1974) to [#1977](https://github.com/joshbotts/FRUS-Explorer/issues/1977), which the web took at S32a's pin move, ask for it ([`docs/COORDINATION.md`](docs/COORDINATION.md) §5).
+1. **A search field in the scope menus** of the analytics, the Word Cloud and About the Series, after the release `1.1-1865.1`: the owner's wish from phase 5's look ([`docs/prep/scope-search.md`](docs/prep/scope-search.md)).
+2. **Phase 6, a managed deployment,** is optional, and is planned in a session of its own.
+3. **The pin's next move** takes the app's fixes to the issues named under Known gaps, each with the web's own steps ([`docs/COORDINATION.md`](docs/COORDINATION.md) §5).
 
 ## Development plan
 
@@ -120,7 +119,7 @@ Within a phase, work comes in sessions of one pull request each:
 | 2. Research layer | Notes, highlights, tags, projects, saved searches, collections and their exports; Citation Lookup; the Mac's JSON export both ways; backups; proxy sign-in, path serving, PostgreSQL and releases | Check 6 and a lossless JSON import | Signed off 29 October |
 | 3. Library and archives | Standalone mode and corrections; Source Explorer, NARA and Zotero; the cross-reference graph and analytics; PDF; local accounts | Checks 2, 7 and 8 on the full corpus | Signed off 23 November |
 | 4. Semantic and language | Search by meaning and Search Within These Results; Related's semantic axis; the map and Browse's clusters; the web's tagger, live word clouds, Distinctive and Collocates; Archives Visits | Check 9 | Signed off 26 November |
-| 5. The app's 1.1 and hardening | The app's 1.1: the Collections overhaul, working corpora combined and divided, the map's own sets, Series Maps and page links at index 78; the names lenses; remote backup, the upgrade path, an accessibility audit and a 20-user load test | Checks 11 and 12 | Since 8 December; the sign-off to come |
+| 5. The app's 1.1 and hardening | The app's 1.1: the Collections overhaul, working corpora combined and divided, the map's own sets, Series Maps and page links at index 78; the names lenses; remote backup, the upgrade path, an accessibility audit and a 20-user load test | Checks 11 and 12 | Signed off 16 December |
 | 6. Managed variant, optional | One ECS task on Fargate behind a signing-in load balancer, the index from an S3 snapshot, user data replicated to S3 | SPEC's managed-variant checks | Later |
 
 ## Goals

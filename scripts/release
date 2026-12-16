@@ -263,7 +263,7 @@ cmd_cut() {
   case $change in
     "the first release") index_line="This is the first release. The server serves an index of version $want_index only, and refuses any other." ;;
     unchanged*) index_line="The index version is unchanged since $last, so an index already imported is served as it is." ;;
-    *) index_line="**The index version changed** from ${last_index:-unknown} at $last. The server refuses an index of the old version: after upgrading, export again from FRUS Explorer $version (build $build) and copy the export in." ;;
+    *) index_line="**The index version changed** from ${last_index:-unknown} at $last. An Import server refuses an index of the old version: export again from FRUS Explorer $version (build $build) first, then upgrade and copy the export in. A Standalone server needs no export: at its first start it indexes its volumes again from their files, while search answers." ;;
   esac
   {
     echo "This release of FRUS Explorer Light serves research exports from **FRUS Explorer $version (build $build)**, at **index version $want_index**. $index_line"
@@ -487,7 +487,9 @@ ${next1:+- #$next1 Title $next1}"
   git -C "$tmp/repo" tag "$base.4" "$p0"
   expect="release:        $base.5
 index version:  $index, changed from $old_index at
-**The index version changed** from $old_index"
+**The index version changed** from $old_index
+first, then upgrade and copy the export in
+A Standalone server needs no export: at its first start it indexes its volumes again from their files"
   run "a new index version" 0 --commit "$head" --dry-run
 
   reset

@@ -348,7 +348,7 @@ describe('Administration', () => {
     });
     renderAt('/admin/keys');
     const nara = await screen.findByRole('region', { name: 'NARA Catalog' });
-    await userEvent.click(within(nara).getByRole('button', { name: 'Add Key…' }));
+    await userEvent.click(within(nara).getByRole('button', { name: 'Add Key… for NARA Catalog' }));
     await userEvent.type(within(nara).getByLabelText('NARA Catalog key'), 'P9NiFoyLeZu2bZNvvuQPDWsd{Enter}');
     expect(await within(nara).findByText('Key stored', { exact: true })).toBeTruthy();
     expect(sent(fetch, 'PUT', '/api/v1/admin/secrets/nara')).toHaveLength(1);

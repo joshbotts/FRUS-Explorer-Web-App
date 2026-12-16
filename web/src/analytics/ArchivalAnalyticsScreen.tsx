@@ -44,7 +44,7 @@ import { useHeadingReady } from '../shell/headingFocus';
 import { saveFile } from '../shell/saveFile';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { ViewButtons } from '../shell/ViewButtons';
-import { addressScope, type ChartSpec, figureSpec, scopeFields, scopeGroups, scopeValue, stored, store } from './analyticsRules';
+import { addressScope, type ChartSpec, figureSpec, scopeFields, scopeGroups, scopeValue, shortListPlace, stored, store } from './analyticsRules';
 import {
   type ArchivalSearch,
   blockFrames,
@@ -195,7 +195,7 @@ function useArchivalScopes(context: ArchivalContext) {
     // (FRUS-Explorer#2187).
     const groups = scopeGroups(asContext, resolved, 'series');
     if (context.administrations.length > 0) {
-      groups.push({
+      groups.splice(shortListPlace(groups), 0, {
         label: words.administration,
         options: context.administrations.map((profile) => ({
           value: `administration:${profile.id}`,

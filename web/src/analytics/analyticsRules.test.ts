@@ -20,6 +20,7 @@ import {
   scopeGroups,
   scopeValue,
   seriesColor,
+  shortListPlace,
   stackedPeriodSpec,
   validateChronologySearch,
   validateCorpusSearch,
@@ -121,23 +122,31 @@ describe('the scope menu', () => {
     { id: 'A', name: 'Asia', volumeIds: ['frus1964-68v01'], cataloguedCount: 1 } as VolumeScope,
   ];
 
-  it('offers the whole corpus, the subseries, each subseries’s volumes, the user’s scopes and the topics', () => {
+  it('offers the whole corpus, the user’s scopes, the subseries, the topics and, last, each subseries’s volumes (S37b)', () => {
     const groups = scopeGroups(context, scopes);
     expect(groups.map((group) => group.label)).toEqual([
       '',
+      'My Volume Scopes',
       'By Subseries',
+      'By Subject — Arms Control',
       'By Volume — 1894',
       'By Volume — 1961-63',
-      'My Volume Scopes',
-      'By Subject — Arms Control',
     ]);
     // The user's scopes by name, one with indexed members chosen by them, one with none disabled.
-    const custom = groups[4]?.options ?? [];
+    const custom = groups[1]?.options ?? [];
     expect(custom.map((option) => option.label)).toEqual(['Asia — none indexed yet', 'Berlin (1 of 2 indexed)']);
     expect(custom[0]?.disabled).toBe(true);
     expect(custom[1]?.scope).toEqual({ kind: 'volumes', volumeIds: ['frus1961-63v06'], label: 'Berlin' });
     // A topic none of whose volumes is indexed is disabled, as the app's menu disables it.
-    expect(groups[5]?.options.map((option) => option.disabled ?? false)).toEqual([false, true]);
+    expect(groups[3]?.options.map((option) => option.disabled ?? false)).toEqual([false, true]);
+  });
+
+  it('has a place for a host’s short list after the user’s scopes and before the long lists (S37b)', () => {
+    for (const [each, first] of [[scopes, ['', 'My Volume Scopes', 'Administration', 'By Subseries']], [undefined, ['', 'Administration', 'By Subseries']]] as const) {
+      const groups = scopeGroups(context, each ? [...each] : undefined, 'series');
+      groups.splice(shortListPlace(groups), 0, { label: 'Administration', options: [] });
+      expect(groups.map((group) => group.label).slice(0, first.length)).toEqual(first);
+    }
   });
 
   it('leaves out My Volume Scopes without scopes, and finds a scope again by its value', () => {

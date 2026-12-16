@@ -158,8 +158,9 @@ describe('the Word Cloud', () => {
     expect(scope.value).toBe('corpus');
     await waitFor(() =>
       expect(Array.from(scope.querySelectorAll('optgroup')).map((group) => group.label)).toEqual([
-        'Subseries', 'Volume: 1961-63', 'Volume: 1969-76', 'Collection', 'Tag', 'Saved Search', 'Working Corpus', 'My Volume Scopes', 'By Subject: Economics',
-        'Date Range',
+        // The reader's own lists first, the volumes last (S37b).
+        'Collection', 'Tag', 'Saved Search', 'Working Corpus', 'My Volume Scopes', 'Date Range', 'Subseries', 'By Subject: Economics', 'Volume: 1961-63',
+        'Volume: 1969-76',
       ]),
     );
     const id = '5E17F000-0000-4000-8000-0000000000A1';
