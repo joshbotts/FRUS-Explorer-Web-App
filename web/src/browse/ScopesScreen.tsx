@@ -12,8 +12,11 @@ import { volumesQuery } from '../api/endpoints';
 import { createScope, deleteScope, editScope, volumeScopeQuery, volumeScopesQuery, type VolumeScope } from '../api/searchSets';
 import type { Volume } from '../api/types';
 import { copy } from '../copy';
+import { announce, useMatchesSaid } from '../shell/announce';
+import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { useNotePage } from '../shell/notePage';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { BrowseAxes } from './BrowseAxes';
 import { Breadcrumb } from './Breadcrumb';
@@ -33,6 +36,7 @@ export function scopeCaption(scope: VolumeScope): string {
 export function ScopesScreen() {
   const client = useQueryClient();
   const navigate = useNavigate();
+  const notePage = useNotePage();
   const scopes = useQuery(volumeScopesQuery);
   useDocumentTitle(copy.scopes.title);
   useHeadingReady(!scopes.isPending);
@@ -41,9 +45,10 @@ export function ScopesScreen() {
 
   async function create() {
     setFailure(null);
+    const onPage = notePage();
     try {
       const scope = await createScope(client);
-      void navigate({ to: '/browse/scopes/$scopeId/edit', params: { scopeId: scope.id } });
+      if (onPage()) void navigate({ to: '/browse/scopes/$scopeId/edit', params: { scopeId: scope.id } });
     } catch (error) {
       setFailure(errorMessage(error));
     }
@@ -221,10 +226,11 @@ export function ScopeEditorScreen() {
   function remove(volumeId: string, index: number) {
     setVolumes(shownMembers.filter((id) => id !== volumeId));
     // Focus to the row that takes its place, or Add Volumes… past the last, once the list has gone without it.
-    requestAnimationFrame(() => {
+    handBack(() => {
       const rows = document.querySelectorAll<HTMLButtonElement>('.scope-members button.remove');
-      (rows[Math.min(index, rows.length - 1)] ?? addButton.current)?.focus();
+      return rows[Math.min(index, rows.length - 1)] ?? addButton.current;
     });
+    announce(copy.said.removed(catalogue.get(volumeId)?.displayTitle ?? volumeId));
   }
 
   if (gone) {
@@ -371,6 +377,7 @@ function VolumePicker({
   const [selection, setSelection] = useState(() => new Set(chosen));
   const [text, setText] = useState('');
   const shown = volumes.filter((volume) => matchesFilter(volume, text));
+  useMatchesSaid(text, shown.length);
   function close() {
     body.current?.closest('dialog')?.close();
   }
@@ -443,6 +450,7 @@ function DeleteScopeDialog({ scope, onClose }: { scope: VolumeScope; onClose: (d
       await deleteScope(client, scope.id);
       deleted.current = true;
       closeAtOnce(close);
+      announce(copy.said.deleted(scopeName(scope)));
     } catch (error) {
       setFailure(error instanceof ApiError ? error.message : String(error));
     }

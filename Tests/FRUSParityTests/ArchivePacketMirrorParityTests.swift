@@ -122,9 +122,10 @@ import Testing
             (Self.sheet, #"CGColor(gray: 0, alpha: 1),"#, Self.packet, #"pre { margin: 0; color: #000;"#),
             (Self.sheet, #"let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName(title: title))"#,
              Self.packet, #"let fileName = TripPacketPDFRenderer.fileName(title: title)"#),
-            // The editor's Export packet, disabled for a plan with no documents.
+            // The editor's Export packet, off for a plan with no documents: held off here, so that the keyboard reaches its
+            // reason (PLAN's S36c).
             (Self.editor, #"private var exportIsUnavailable: Bool { (plan.documents ?? []).isEmpty }"#,
-             Self.editorScreen, #"disabled={plan.documents.length === 0} onClick={() => open({ kind: 'packet' })}>"#),
+             Self.editorScreen, #"off={plan.documents.length === 0} onClick={() => open({ kind: 'packet' })}>"#),
         ])
     }
 
@@ -185,7 +186,7 @@ import Testing
             (Self.record, #"private static let planSeedFetchCeiling = 20_000"#, Self.packet, #"static let planSeedFetchCeiling = 20_000"#),
             (Self.record, #"names: [record.name] + record.aliases, limit: Self.planSeedFetchCeiling) else { return }"#,
              Self.packet, #"names: [record.name] + record.aliases, limit: planSeedFetchCeiling))"#),
-            (Self.record, #"guard !result.documents.isEmpty else { return }"#, Self.recordScreen, #"if (seeds.documents.length === 0) return;"#),
+            (Self.record, #"guard !result.documents.isEmpty else { return }"#, Self.recordScreen, #"if (seeds.documents.length === 0) { announce(copy.said.noDocuments); return;"#),
             (Self.record, #"if result.totalCount > result.documents.count {"#, Self.recordScreen, #"seeds.totalCount > seeds.documents.length"#),
             (Self.record, #"includeSource: true, includeExternalRefs: false, basis: basis, suggestedName: record.name)"#,
              Self.recordScreen, #"suggestedName: seeds.name,"#),

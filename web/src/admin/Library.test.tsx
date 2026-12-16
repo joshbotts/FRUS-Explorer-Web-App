@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AdminJob } from '../api/admin';
 import type { AdminLibrary, LibraryVolume } from '../api/library';
 import type { Me } from '../api/types';
+import { said } from '../test/access';
 import { me } from '../test/notes';
 import { ready, renderAt, stubServer } from '../test/renderRoute';
 
@@ -216,7 +217,20 @@ describe('Administration ▸ Library', () => {
     volumes = volumes.map((each) => ({ ...each, status: 'indexed', indexed: true, index: undefined, error: undefined }));
     await waitFor(() => expect(screen.getByText('No volume waits to be indexed.')).toBeTruthy(), { timeout: 5_000 });
     expect(screen.getByRole('button', { name: 'Index All Waiting' }).getAttribute('aria-disabled')).toBe('true');
+    // Said once, when the work is done: not each volume's own step (S36c).
+    await waitFor(() => expect(said()).toBe('3 indexed.'));
   }, 20_000);
+
+  it('says each volume that fails while the page is open, and the counts once nothing waits or runs (S36c)', async () => {
+    let volumes = [volume({ volumeId: 'frus1894Nicaragua', status: 'downloading' }), volume({ volumeId: 'frus1961-63v06', status: 'queued' })];
+    stubServer({ '/readyz': ready, '/api/v1/me': alice, '/api/v1/admin/library': () => library(volumes) });
+    renderAt('/admin/library');
+    await screen.findByRole('table', { name: 'The catalogue’s volumes, with what this server holds of each' });
+    volumes = [{ ...volumes[0]!, status: 'failed', error: 'api.github.com answered 500.' }, { ...volumes[1]!, status: 'downloading' }];
+    await waitFor(() => expect(said()).toBe('frus1894Nicaragua: Failed.'), { timeout: 5_000 });
+    volumes = [volumes[0]!, { ...volumes[1]!, status: 'downloaded', downloaded: true }];
+    await waitFor(() => expect(said()).toBe('1 downloaded, 1 failed.'), { timeout: 5_000 });
+  }, 15_000);
 
   it('says why an Import server and an offline one download nothing, offering neither Download nor Remove', async () => {
     const volumes = [volume({ volumeId: 'frus1894Nicaragua', status: 'downloaded', downloaded: true, bytes: 1_273_810 })];

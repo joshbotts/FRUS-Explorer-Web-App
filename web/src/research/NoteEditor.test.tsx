@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NoteRun, ProjectList, UserTag } from '../api/types';
 import { noteQuery } from '../api/userData';
 import { resetPreferences } from '../settings/preferences';
+import { said } from '../test/access';
 import { berlin, documentPaths, me, note, renderWithClient, revisit, sent, summary } from '../test/notes';
 import { ProblemAnswer, stubServer } from '../test/renderRoute';
 import { NoteEditor } from './NoteEditor';
@@ -305,6 +306,8 @@ describe('the note editor', () => {
     expect(rows.map((row) => row.querySelector('p')?.textContent)).toEqual(['First summary.', 'Second summary.']);
     await userEvent.click(within(rows[1]!).getByRole('button', { name: 'Insert into note' }));
     expect((within(dialog).getByRole('textbox', { name: 'Research note body' }) as HTMLTextAreaElement).value).toBe('My note\n\nSecond summary.');
+    // Where it went, which the button pressed doesn't say.
+    await waitFor(() => expect(said()).toBe('The summary is at the end of the note.'));
     await userEvent.click(within(rows[0]!).getByRole('button', { name: 'Insert into note' }));
     await userEvent.click(within(rows[1]!).getByRole('button', { name: 'Remove from note' }));
     expect(within(rows[1]!).getByRole('button', { name: 'Insert into note' })).toBeTruthy();
@@ -623,7 +626,7 @@ describe('the note editor', () => {
     const dialog = await screen.findByRole<HTMLDialogElement>('dialog', { name: 'Edit Note' });
     await userEvent.type(await within(dialog).findByRole('textbox', { name: 'Research note body' }), ' More.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    act(() => dialog.close());
+    await act(async () => dialog.close());
     expect(dialog.open).toBe(true);
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
@@ -639,7 +642,7 @@ describe('the note editor', () => {
     let dialog = await screen.findByRole<HTMLDialogElement>('dialog', { name: 'Edit Note' });
     await userEvent.type(await within(dialog).findByRole('textbox', { name: 'Research note body' }), ' More.');
     // As Chrome closes a dialog on a second close request between two of the reader's other inputs.
-    act(() => dialog.close());
+    await act(async () => dialog.close());
     expect(dialog.open).toBe(true);
     expect(await screen.findByRole('alertdialog', { name: 'Discard Changes?' })).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
@@ -647,7 +650,7 @@ describe('the note editor', () => {
     onClose = editNote();
     dialog = await screen.findByRole<HTMLDialogElement>('dialog', { name: 'Edit Note' });
     await within(dialog).findByRole('textbox', { name: 'Research note body' });
-    act(() => dialog.close());
+    await act(async () => dialog.close());
     expect(onClose).toHaveBeenCalledWith('discarded');
   });
 
@@ -687,7 +690,10 @@ describe('the note editor', () => {
       ),
     ).toBeTruthy();
     expect((within(dialog).getByRole('textbox', { name: 'Research note body' }) as HTMLTextAreaElement).value).toBe('Text');
-    expect(within(dialog).getByRole('switch', { name: 'Formatting' })).toHaveProperty('disabled', true);
+    const formatting = within(dialog).getByRole('switch', { name: 'Formatting' });
+    expect(formatting.getAttribute('aria-disabled')).toBe('true');
+    await userEvent.click(formatting);
+    expect(formatting).toHaveProperty('checked', false);
     // The preference stays as it was.
     expect(window.localStorage.getItem('frus.notes.editor.richText')).toBeNull();
     cleanup();
@@ -706,6 +712,22 @@ describe('the note editor', () => {
     dialog = await screen.findByRole('dialog', { name: 'Edit Note' });
     expect(await within(dialog).findByText('The formatting editor could not be loaded, so this note is open as plain text.')).toBeTruthy();
     expect(within(dialog).getByRole('textbox', { name: 'Research note body' })).toBeTruthy();
+  });
+
+  it('keeps the focus on the Formatting switch when the press that turned it on finds that the editor cannot be loaded (S36c)', async () => {
+    plainMode();
+    fake.fail = true;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    server({ [notePath]: note({ id: noteId, bodyText: 'Text' }) });
+    editNote();
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Note' });
+    const formatting = await within(dialog).findByRole('switch', { name: 'Formatting' });
+    formatting.focus();
+    await userEvent.keyboard(' ');
+    expect(await within(dialog).findByText('The formatting editor could not be loaded, so this note is open as plain text.')).toBeTruthy();
+    expect(formatting.getAttribute('aria-disabled')).toBe('true');
+    expect(formatting).toHaveProperty('checked', false);
+    expect(document.activeElement).toBe(formatting);
   });
 
   it('says a note’s formatting is kept until its text is changed when the editor cannot be loaded for a note that has some', async () => {

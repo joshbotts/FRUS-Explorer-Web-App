@@ -15,6 +15,8 @@ import {
   type WorkingCorpus,
 } from '../api/searchSets';
 import { copy } from '../copy';
+import { announce } from '../shell/announce';
+import { HeldButton } from '../shell/HeldButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { filterFields, type SearchState } from './searchState';
 
@@ -70,6 +72,7 @@ export function SaveCorpusDialog({
     try {
       await saveCorpus(client, trimmed, state, reviewed, engine, within);
       closeAtOnce(close);
+      announce(copy.said.saved(trimmed));
     } catch (error) {
       setBusy(false);
       setFailure(errorMessage(error));
@@ -140,9 +143,9 @@ export function SaveCorpusDialog({
           <button type="button" onClick={close}>
             {copy.corpora.cancel}
           </button>
-          <button type="button" disabled={!canSave} onClick={() => void save()}>
+          <HeldButton type="button" off={!canSave} onClick={() => void save()}>
             {copy.corpora.saveButton}
-          </button>
+          </HeldButton>
         </div>
       </div>
     </Modal>
@@ -170,7 +173,16 @@ export function CorpusBanner({ state, onLeave }: { state: SearchState; onLeave: 
  * reaches of it and where it came from, applied by a click, or refused with a warning when the server
  * holds none of it, as an empty gate would read as no matches; the applied one checked, and Clear.
  */
-export function CorpusFilter({ state, update }: { state: SearchState; update: (changes: Partial<SearchState>) => void }) {
+export function CorpusFilter({
+  state,
+  update,
+  onCleared,
+}: {
+  state: SearchState;
+  update: (changes: Partial<SearchState>) => void;
+  /** Called when Clear has left the corpus, and so removed itself. */
+  onCleared: () => void;
+}) {
   const corpora = useQuery(workingCorporaQuery);
   const [warning, setWarning] = useState<string | null>(null);
   const items = [...(corpora.data?.items ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'en-US'));
@@ -223,7 +235,14 @@ export function CorpusFilter({ state, update }: { state: SearchState; update: (c
         })}
       </ul>
       {state.workingCorpusId !== undefined && (
-        <button type="button" className="destructive" onClick={() => update({ workingCorpusId: undefined })}>
+        <button
+          type="button"
+          className="destructive"
+          onClick={() => {
+            update({ workingCorpusId: undefined });
+            onCleared();
+          }}
+        >
           {copy.corpora.clear}
         </button>
       )}

@@ -9,7 +9,10 @@ import { deleteHighlight } from '../api/userData';
 import { copy } from '../copy';
 import { closeAtOnce, Modal } from '../shell/Modal';
 
-/** Asks, then removes `highlight`; `onClose` says whether it was removed. Cancel has focus first. */
+/**
+ * Asks, then removes `highlight`; `onClose` is told whether it was removed, and says so where its screen has no line of its
+ * own that does. Cancel has focus first.
+ */
 export function RemoveHighlight({ highlight, onClose }: { highlight: Highlight; onClose: (removed: boolean) => void }) {
   const client = useQueryClient();
   const headingId = useId();

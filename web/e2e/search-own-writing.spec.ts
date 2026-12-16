@@ -6,7 +6,7 @@
 // API, and leaves the store with none, since the suite runs twice on one store.
 import { axeCheck } from './axe';
 import { treatiesResults } from './expected';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 import { removeNotesAndSummaries, send } from './notes';
 
@@ -74,7 +74,7 @@ test('searches the researcher’s notes, summaries and tags, as Search in and My
     await page.keyboard.press('Enter');
     const berlin = page.getByRole('checkbox', { name: 'Berlin: 1 documents in your current results' });
     await expect(berlin).toBeVisible();
-    await expect(page.getByText('Counts are documents in your current results carrying that tag.')).toBeVisible();
+    await expect(textIn(page, 'Counts are documents in your current results carrying that tag.')).toBeVisible();
     await axeCheck(page);
     await tabTo(page, berlin);
     await page.keyboard.press('Space');

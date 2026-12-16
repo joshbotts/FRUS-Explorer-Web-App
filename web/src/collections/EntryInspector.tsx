@@ -32,8 +32,10 @@ import type { HighlightColor } from '../api/types';
 import { createNote, projectsQuery } from '../api/userData';
 import { copy } from '../copy';
 import { SummaryReadingText } from '../research/SummaryReadingText';
+import { announce } from '../shell/announce';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
+import { handBack, restoreFocus } from '../shell/focus';
 import { ChosenCheckbox, ChosenSelect } from './chosen';
 import { bodyDepthChoices, isBlank } from './collectionRules';
 import { SavedText } from './CollectionSettings';
@@ -110,6 +112,7 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
     try {
       await addExcerpts(client, detail.id, { highlightIds: [highlightId] });
       setInserted((held) => new Set(held).add(highlightId));
+      announce(copy.collectionInspector.inserted);
     } catch (error) {
       inserting.current.delete(highlightId);
       setFailure(errorMessage(error));
@@ -317,6 +320,7 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
                         type="button"
                         className={inserted.has(highlight.id) ? 'inserted' : undefined}
                         aria-disabled={inserted.has(highlight.id) || undefined}
+                        aria-label={`${inserted.has(highlight.id) ? words.inserted : words.insertExcerpt}: ${highlight.opening ?? highlight.text.slice(0, 40)}`}
                         onClick={() => !inserted.has(highlight.id) && void insert(highlight.id)}
                       >
                         {inserted.has(highlight.id) ? words.inserted : words.insertExcerpt}
@@ -446,9 +450,10 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
               void client.invalidateQueries({ queryKey: collectionQuery(detail.id).queryKey });
             }
           }}
-          onClose={() => {
+          onClose={(created) => {
             setCreatingNote(false);
-            requestAnimationFrame(() => newNoteButton.current?.focus());
+            handBack(() => newNoteButton.current);
+            if (created) announce(copy.said.noteListed);
           }}
         />
       )}
@@ -536,17 +541,18 @@ function HeadnoteCard({
   function open(blank: boolean) {
     setDraft(blank ? '' : (headnote?.reading.text ?? ''));
     setEditing(blank ? 'blank' : 'edit');
-    requestAnimationFrame(() => field.current?.focus());
+    handBack(() => field.current);
   }
 
   /**
    * Leaves editing, drawn at once, so that the button that opened it, which takes the editor's place, takes its focus;
-   * Edit where Write Your Own is no longer offered, as after the reader's own text is saved.
+   * Edit where Write Your Own is no longer offered, as after the reader's own text is saved. A reader who has gone on while
+   * it was saved keeps their place.
    */
   function leave(writeOffered = editSavesAsAnEdit) {
     const opener = editing;
     closeAtOnce(() => setEditing(null));
-    (opener === 'blank' && writeOffered ? (writeButton.current ?? editButton.current) : editButton.current)?.focus();
+    restoreFocus(() => (opener === 'blank' && writeOffered ? (writeButton.current ?? editButton.current) : editButton.current));
   }
 
   async function save() {
@@ -657,7 +663,8 @@ function NewNoteSheet({
   volumeId: string;
   documentId: string;
   onCreated: (noteId: string) => Promise<void>;
-  onClose: () => void;
+  /** Closed, and whether with a note made. */
+  onClose: (created?: boolean) => void;
 }) {
   const client = useQueryClient();
   const headingId = useId();
@@ -684,7 +691,7 @@ function NewNoteSheet({
         selectedSummaryIds: [],
       });
       await onCreated(note.id);
-      closeAtOnce(onClose);
+      closeAtOnce(() => onClose(true));
     } catch (error) {
       setFailure(errorMessage(error));
       setBusy(false);
@@ -692,7 +699,7 @@ function NewNoteSheet({
   }
 
   return (
-    <Modal className="new-note" labelledBy={headingId} initial={field} onCancel={onClose} onClose={() => {}}>
+    <Modal className="new-note" labelledBy={headingId} initial={field} onCancel={() => onClose()} onClose={() => {}}>
       <h2 id={headingId} tabIndex={-1}>
         {words.newNoteTitle}
       </h2>
@@ -706,7 +713,7 @@ function NewNoteSheet({
         </p>
       )}
       <div className="dialog-actions">
-        <button type="button" onClick={onClose}>
+        <button type="button" onClick={() => onClose()}>
           {words.newNoteCancel}
         </button>
         <button type="button" className="primary" aria-disabled={trimmed === '' || busy} onClick={() => void save()}>

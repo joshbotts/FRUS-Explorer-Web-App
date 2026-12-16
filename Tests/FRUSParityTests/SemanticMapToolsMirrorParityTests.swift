@@ -74,7 +74,7 @@ import Testing
              Self.map, #"onLasso?.(stroke.points.map(([x, y]) => gridPoint(latest.current, view, x, y)));"#),
             // A scope drops the lasso, as it drops the selection; the toggle drops it too.
             (Self.view, #"selection = nil lassoResult = nil renderer?.setScopeFlags(scope?.flags ?? [])"#,
-             Self.screen, #"setCards((current) => ({ region: current.region })); setLasso(undefined);"#),
+             Self.screen, #"setCards((current) => ({ region: current.region })); setShowFailure(undefined); setLasso(undefined);"#),
             (Self.view, #".onChange(of: isLassoing) { _, _ in model.clearLasso()"#,
              Self.screen, #"setLassoing((on) => !on); setLasso(undefined);"#),
             // Its card: the count or that nothing in scope is there, the regions, the model's chip, the cap, the coverage
@@ -181,7 +181,7 @@ import Testing
             // then the nearest, then Open Document.
             (Self.view, #"if model.slice == nil { Text(String( localized: "semanticMap.axis.whatItAdds","#,
              Self.cards, #"{!poles.sliced && <p className="semantic-card-note">{words.axis.whatItAdds}</p>}"#),
-            (Self.view, #".disabled(model.poles.negative == nil)"#, Self.cards, #"<button type="button" disabled={!poles.canSetTo} onClick={poles.onTo}>"#),
+            (Self.view, #".disabled(model.poles.negative == nil)"#, Self.cards, #"<HeldButton type="button" off={!poles.canSetTo} onClick={poles.onTo}>"#),
             (Self.view, #".disabled(model.poles.negative == nil)"#, Self.screen, #"canSetTo: poles.negative !== undefined,"#),
             (Self.view, #"model.setPole(volumeID: selection.volumeID, isPositive: false,"#, Self.screen, #"onFrom: () => void setPole(point.volumeId, false),"#),
             (Self.view, #"model.setPole(volumeID: selection.volumeID, isPositive: true,"#, Self.screen, #"onTo: () => void setPole(point.volumeId, true),"#),
@@ -189,7 +189,7 @@ import Testing
              Self.cards, #"{onShow && <Nearest key={`${point.volumeId}/${point.documentId}`} point={point} onShow={onShow} />} {point.served ? ("#),
             // The axis's card: the slice's two ends with the way back, or the one pole set, and the notice.
             (Self.view, #"Text(verbatim: "\(slice.negativeLabel) → \(slice.positiveLabel)")"#, Self.cards, #"<p className="semantic-card-ids">{words.axis.poles(slice.from, slice.to)}</p>"#),
-            (Self.view, #"} else if let pole = model.poles.negative ?? model.poles.positive {"#, Self.screen, #"pole={sliced || laying || (named && !addressRefusal) ? undefined : (poles.negative ?? poles.positive)}"#),
+            (Self.view, #"} else if let pole = model.poles.negative ?? model.poles.positive {"#, Self.screen, #"const pole = sliced || laying || (named && !addressRefusal) ? undefined : (poles.negative ?? poles.positive);"#),
             // The slice's scale: each tick's year at its row on the left edge while in view, the poles at the ends, the gutter.
             (Self.view, #"SemanticMapLabelLayout.project( SIMD2<Float>(-extent, y), camera: model.camera, size: proxy.size)"#,
              Self.map, #"const y = viewPoint(camera, size, [-gridExtent, tick.y])[1];"#),

@@ -11,6 +11,7 @@ import { errorMessage } from '../api/client';
 import { offersPdf, pdfServiceQuery } from '../api/pdf';
 import { editVisit, packetFile, packetQuery, type VisitDeliverables, type VisitPacket, type VisitPlan } from '../api/visits';
 import { copy } from '../copy';
+import { HeldButton } from '../shell/HeldButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { saveFile } from '../shell/saveFile';
 import { showsSeededCaption, topicIsUncommitted } from './visitRules';
@@ -259,14 +260,14 @@ export function PacketSheet({ plan, onClose }: { plan: VisitPlan; onClose: () =>
       )}
       <div className="dialog-actions">
         {ready && (
-          <button type="button" disabled={saving} onClick={() => void save('text', data)}>
+          <HeldButton type="button" off={saving} onClick={() => void save('text', data)}>
             {words.packetSaveText}
-          </button>
+          </HeldButton>
         )}
         {ready && offersPdf(pdfService.data) && (
-          <button type="button" disabled={saving} onClick={() => void save('pdf', data)}>
+          <HeldButton type="button" off={saving} onClick={() => void save('pdf', data)}>
             {words.packetSavePDF}
-          </button>
+          </HeldButton>
         )}
         <button ref={done} type="button" onClick={() => void finish()}>
           {words.done}

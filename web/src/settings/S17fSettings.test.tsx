@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SessionLog } from '../api/research';
 import type { ProjectList } from '../api/types';
+import { said } from '../test/access';
 import { preferences } from '../test/research';
 import { exportContents, me, sent } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
@@ -78,6 +79,29 @@ describe('Settings ▸ Projects', () => {
     await waitFor(() =>
       expect(fetch.mock.calls.some(([url, init]) => String(url).endsWith('/preferences') && JSON.stringify(sent(init).body) === JSON.stringify({ projectOrder: [grain, berlin] }))).toBe(true),
     );
+    await waitFor(() => expect(said()).toBe('Moved to 1 of 2.'));
+  });
+
+  it('leaves a reader who has gone on from a project where they are when its move is answered (S36c)', async () => {
+    const waiting: (() => void)[] = [];
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/me': me,
+      '/api/v1/me/projects': projects,
+      '/api/v1/me/preferences': preferences,
+      'PATCH /api/v1/me/preferences': (_: URL, init?: RequestInit) =>
+        new Promise((resolve) => waiting.push(() => resolve({ ...preferences, ...sent(init).body }))),
+    });
+    const user = userEvent.setup();
+    renderAt('/settings/projects');
+    await user.click(await screen.findByRole('button', { name: 'Move to Top: Grain' }));
+    await waitFor(() => expect(waiting).toHaveLength(1));
+    const add = screen.getByRole('button', { name: 'New Project…' });
+    add.focus();
+    waiting[0]!();
+    await waitFor(() => expect(said()).toBe('Moved to 1 of 2.'));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(document.activeElement).toBe(add);
   });
 
   it('makes a project with New Project…, and deletes one after asking, as the app’s editor does', async () => {
@@ -97,6 +121,7 @@ describe('Settings ▸ Projects', () => {
     await user.type(editor.getByRole('textbox', { name: 'Project name' }), 'Suez');
     await user.click(editor.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(fetch.mock.calls.some(([url, init]) => String(url).endsWith('/me/projects') && init?.method === 'POST' && sent(init).body.name === 'Suez')).toBe(true));
+    await waitFor(() => expect(said()).toBe('Added Suez.'));
 
     await user.click(await screen.findByRole('button', { name: /^Berlin/ }));
     const edit = within(await screen.findByRole('dialog', { name: 'Edit Project' }));
@@ -106,6 +131,31 @@ describe('Settings ▸ Projects', () => {
     expect(ask.getByText('Activity records are kept but unlinked from this project.')).toBeTruthy();
     await user.click(ask.getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(fetch.mock.calls.some(([url, init]) => String(url).endsWith(`/projects/${berlin}`) && init?.method === 'DELETE')).toBe(true));
+    await waitFor(() => expect(said()).toBe('Deleted Berlin.'));
+  });
+
+  it('merges a project into the one chosen, and says so (S36c)', async () => {
+    let merged = false;
+    const fetch = stubServer({
+      '/readyz': ready,
+      '/api/v1/me': me,
+      '/api/v1/me/projects': () => (merged ? { ...projects, total: 1, items: projects.items.slice(1) } : projects),
+      '/api/v1/me/preferences': preferences,
+      [`POST /api/v1/me/projects/${berlin}/merge`]: () => {
+        merged = true;
+        return projects.items[1];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt('/settings/projects');
+    await user.click(await screen.findByRole('button', { name: /^Berlin/ }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Edit Project' })).getByRole('button', { name: 'Merge into Another Project…' }));
+    const merge = within(await screen.findByRole('dialog', { name: 'Merge Project' }));
+    await user.click(merge.getByRole('radio', { name: 'Grain' }));
+    await user.click(merge.getByRole('button', { name: 'Merge' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fetch.mock.calls.some(([url]) => String(url).endsWith(`/projects/${berlin}/merge`))).toBe(true);
+    await waitFor(() => expect(said()).toBe('Merged Berlin into Grain.'));
   });
 });
 
@@ -137,6 +187,10 @@ describe('Settings ▸ Research Sessions', () => {
     stubServer({ '/readyz': ready, '/api/v1/me': me, '/api/v1/me/preferences': preferences, '/api/v1/me/history/sessions': log });
     renderAt('/settings/sessions/log');
     expect(await screen.findByRole('heading', { level: 1, name: 'Session Log' })).toBeTruthy();
+    // The way back is to another page than this one, and isn't given as the current page (S36c).
+    const back = screen.getAllByRole('link', { name: 'Research Sessions' }).find((link) => link.closest('.back'))!;
+    expect(back.getAttribute('href')).toBe('/settings/sessions');
+    expect(back.getAttribute('aria-current')).toBeNull();
     expect(await screen.findByText('October 23, 2026')).toBeTruthy();
     expect(screen.getByText(/Ongoing · 2 events/)).toBeTruthy();
     expect(activityText(log.sessions[0]!.activities[1]!)).toBe('“wheat” — 1 result');
@@ -145,6 +199,30 @@ describe('Settings ▸ Research Sessions', () => {
     expect(summaryText({ sessionCount: 0, isSessionCountExact: true, eventCount: 0 })).toBe('Nothing recorded yet');
     expect(summaryText({ sessionCount: 1000, isSessionCountExact: false, eventCount: 1, lastSessionStart: '2026-10-23T10:00:00.000Z' }, new Date('2026-10-23T12:00:00.000Z')))
       .toMatch(/^at least 1000 sessions · 1 event · last today /);
+  });
+});
+
+describe('the Session Log’s Show More (S36c)', () => {
+  it('says how much more it shows, and gives the focus to the first session the last of it brings', async () => {
+    const session = (n: number) => ({ ...log.sessions[0]!, id: `S${n}`, startedAt: `2026-10-2${n}T12:00:00.000Z`, isOngoing: false, activities: [] });
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/me': me,
+      '/api/v1/me/preferences': preferences,
+      '/api/v1/me/history/sessions': (url: URL) => {
+        const pages = Number(url.searchParams.get('limit')) / 1000;
+        return { ...log, sessions: [4, 3, 2].slice(0, pages).map(session), loadedActivities: pages * 1000, totalActivities: 3000, hasMore: pages < 3 };
+      },
+    });
+    const user = userEvent.setup();
+    renderAt('/settings/sessions/log');
+    (await screen.findByRole('button', { name: 'Show More' })).focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(said()).toBe('Showing the most recent 2000 of 3000 recorded activities.'), { timeout: 2_000 });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Show More' }));
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Show More' })).toBeNull());
+    await waitFor(() => expect(document.activeElement?.textContent).toContain('October 22, 2026'));
   });
 });
 

@@ -1,7 +1,7 @@
 // Saved searches, working corpora and volume scopes (PLAN's S17e), under /api/v1/me: what a search is
 // saved as, captured as, or runs inside. Each list is the user's, read as the server sorts it, and asked
 // again after a change to it, and after an import, which can bring any of the three (`researchImported`).
-import { queryOptions, type QueryClient } from '@tanstack/react-query';
+import { queryOptions, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { getJSON } from './client';
 import { formEncode } from './form';
 import type { Coverage } from './types';
@@ -182,9 +182,10 @@ export const workingCorporaQuery = queryOptions({
   retry: false,
 });
 
+/** One of the user's working corpora, by its id in any letter case, as its page reads it. */
 export function workingCorpusQuery(id: string) {
   return queryOptions({
-    queryKey: ['workingCorpus', id],
+    queryKey: ['workingCorpus', id.toUpperCase()],
     queryFn: ({ signal }) => getJSON<WorkingCorpusDetail>(`/api/v1/me/working-corpora/${segment(id)}`, undefined, signal),
     staleTime: 60_000,
     retry: false,
@@ -279,14 +280,34 @@ export async function saveDerivedCorpus(client: QueryClient, request: CorpusDeri
 export async function renameCorpus(client: QueryClient, id: string, name: string): Promise<WorkingCorpus> {
   const corpus = (await change<WorkingCorpus>(client, 'PATCH', `/api/v1/me/working-corpora/${segment(id)}`, { name }))!;
   void client.invalidateQueries({ queryKey: ['workingCorpora'] });
-  void client.invalidateQueries({ queryKey: ['workingCorpus', id] });
+  void client.invalidateQueries({ queryKey: workingCorpusQuery(id).queryKey });
   return corpus;
 }
 
 export async function deleteCorpus(client: QueryClient, id: string): Promise<void> {
   await change(client, 'DELETE', `/api/v1/me/working-corpora/${segment(id)}`);
   void client.invalidateQueries({ queryKey: ['workingCorpora'] });
-  client.removeQueries({ queryKey: ['workingCorpus', id] });
+  forget(client, workingCorpusQuery(id).queryKey);
+}
+
+/**
+ * Takes a deleted record's answer out of the cache: at once or, where the record's own screen still shows it, as that screen
+ * goes. Taken from under the screen, the answer would be asked for again as the screen is drawn on its way out, and the
+ * server says there is none (PLAN's S36c).
+ */
+function forget(client: QueryClient, queryKey: QueryKey) {
+  const cache = client.getQueryCache();
+  for (const query of cache.findAll({ queryKey })) {
+    if (query.getObserversCount() === 0) {
+      cache.remove(query);
+      continue;
+    }
+    const stop = cache.subscribe((event) => {
+      if (event.query !== query || (event.type !== 'removed' && query.getObserversCount() > 0)) return;
+      stop();
+      if (event.type !== 'removed') cache.remove(query);
+    });
+  }
 }
 
 export const volumeScopesQuery = queryOptions({
@@ -326,6 +347,6 @@ export async function editScope(client: QueryClient, id: string, fields: { name?
 
 export async function deleteScope(client: QueryClient, id: string): Promise<void> {
   await change(client, 'DELETE', `/api/v1/me/volume-scopes/${segment(id)}`);
-  client.removeQueries({ queryKey: volumeScopeQuery(id).queryKey });
+  forget(client, volumeScopeQuery(id).queryKey);
   void client.invalidateQueries({ queryKey: ['volumeScopes'] });
 }

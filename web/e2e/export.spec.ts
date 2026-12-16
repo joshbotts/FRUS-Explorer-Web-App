@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import type { Download, Page } from '@playwright/test';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 import { getJSON, removeNotesAndSummaries, send } from './notes';
 
@@ -169,7 +169,7 @@ test('counts what an export carries as the app’s Contents does, and saves the 
 
   // The app's switch: every summary, which its footer counts.
   await page.getByRole('checkbox', { name: 'Include AI-Generated Summaries' }).check();
-  const footer = await page.getByText(/^Adds all [\d,]+ generated summaries to the JSON export\./).textContent();
+  const footer = await textIn(page, /^Adds all [\d,]+ generated summaries to the JSON export\./).textContent();
   const summaries = Number(/^Adds all ([\d,]+)/.exec(footer ?? '')![1]!.replaceAll(',', ''));
   expect(summaries).toBeGreaterThanOrEqual((file.summaries as unknown[]).length);
   await axeCheck(page);

@@ -24,6 +24,8 @@ import {
 import { ApiError, errorMessage } from '../api/client';
 import { meQuery, researchImported } from '../api/userData';
 import { copy } from '../copy';
+import { useAnswerSaid } from '../shell/announce';
+import { restoreFocus } from '../shell/focus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { AdminFrame, useAdmin } from './AdminPanes';
 
@@ -445,7 +447,7 @@ function holdingLines(holdings: ResearchHoldings): string[] {
 /**
  * "Erase the research of bob?": what they hold, counted as the dialog opens, then Erase and Cancel, which
  * wait for the erasure sent; when what they hold changed meanwhile, the server erases nothing, and the
- * dialog counts again, says so, and asks once more, its Erase focused. The admin's own research erased
+ * dialog counts again, says so, and asks once more, the focus where it was. The admin's own research erased
  * leaves nothing of it in what the app holds of theirs.
  */
 function EraseDialog({ user, onDone, onCancel }: { user: AdminUser; onDone: (message: string) => void; onCancel: () => void }) {
@@ -462,6 +464,8 @@ function EraseDialog({ user, onDone, onCancel }: { user: AdminUser; onDone: (mes
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [changed, setChanged] = useState(false);
+  /** How often it has been counted again, for what it then holds to be said each time. */
+  const [recounts, setRecounts] = useState(0);
   const cancel = useRef<HTMLButtonElement>(null);
   const eraser = useRef<HTMLButtonElement>(null);
   const headingId = useId();
@@ -484,9 +488,11 @@ function EraseDialog({ user, onDone, onCancel }: { user: AdminUser; onDone: (mes
         await counted.refetch();
         closeAtOnce(() => {
           setChanged(true);
+          setRecounts((times) => times + 1);
           setBusy(false);
         });
-        eraser.current?.focus();
+        // With nothing left to erase, there is no Erase. A reader who has gone on to Cancel meanwhile stays there.
+        restoreFocus(() => eraser.current ?? cancel.current);
       } else {
         setFailure(errorMessage(error));
         setBusy(false);
@@ -495,6 +501,16 @@ function EraseDialog({ user, onDone, onCancel }: { user: AdminUser; onDone: (mes
   }
 
   const holds = counted.data;
+  // The question, which the dialog opens without: the count comes after it, and Erase with it.
+  useAnswerSaid(
+    String(recounts),
+    !holds || counted.isFetching
+      ? undefined
+      : holds.total === 0
+        ? words.eraseNothing(user.id)
+        : `${words.eraseHolds(user.id)} ${holdingLines(holds).join(', ')}. ${words.eraseMessage}`,
+    { fromTheFirst: true },
+  );
   return (
     <Modal className="confirm admin-dialog" role="alertdialog" labelledBy={headingId} describedBy={messageId} initial={cancel} onCancel={() => !busy && onCancel()} onClose={onCancel}>
       <h2 id={headingId} tabIndex={-1}>

@@ -8,7 +8,7 @@
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { treatiesResults } from './expected';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { backTabTo, tabTo } from './keyboard';
 import { getJSON, send } from './notes';
 
@@ -226,8 +226,8 @@ test('draws a working corpusâ€™s word cloud from its screen, and another corpusâ
     // Counted live from the corpus's documents whose volume is indexed, all of them here, within the request at this size.
     await expect(page).toHaveURL(/cloud\?scope=workingcorpus(%3A|:)[0-9A-Fa-f-]{36}$/);
     await expect(page.getByRole('heading', { level: 2, name: kennedy })).toBeVisible();
-    await expect(page.getByText(/^\d+ terms? from 2 documents$/)).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText('2 of 2 documents indexed on this server', { exact: true })).toBeVisible();
+    await expect(textIn(page, /^\d+ terms? from 2 documents$/)).toBeVisible({ timeout: 20_000 });
+    await expect(textIn(page, '2 of 2 documents indexed on this server', { exact: true })).toBeVisible();
     const scope = page.getByRole('combobox', { name: 'Scope' });
     await expect(scope.locator('option:checked')).toHaveText(`${kennedy} (2 of 2 indexed)`);
     await expect(scope.locator('optgroup[label="Working Corpus"] option', { hasText: canal })).toHaveText(`${canal} (3 of 3 indexed)`);
@@ -237,8 +237,8 @@ test('draws a working corpusâ€™s word cloud from its screen, and another corpusâ
     await tabTo(page, scope, 60);
     await scope.selectOption({ label: `${canal} (3 of 3 indexed)` });
     await expect(page.getByRole('heading', { level: 2, name: canal })).toBeVisible();
-    await expect(page.getByText(/^\d+ terms? from 3 documents$/)).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText('3 of 3 documents indexed on this server', { exact: true })).toBeVisible();
+    await expect(textIn(page, /^\d+ terms? from 3 documents$/)).toBeVisible({ timeout: 20_000 });
+    await expect(textIn(page, '3 of 3 documents indexed on this server', { exact: true })).toBeVisible();
     await axeCheck(page);
   } finally {
     await removeMade(page);

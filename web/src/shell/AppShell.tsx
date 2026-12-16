@@ -14,6 +14,7 @@ import { corpusQueryKeys, readinessQuery } from '../api/endpoints';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
 import { type Appearance, useAppearance, useResolvedScheme } from '../settings/preferences';
+import { caretBeforeFocus } from './focus';
 import { requestHeadingFocus } from './headingFocus';
 import { MenuButton } from './MenuButton';
 import { ProjectPicker, WorkingOn } from './ProjectPicker';
@@ -78,14 +79,16 @@ export function AppShell() {
 
   // A new screen takes focus at its heading, so a screen reader announces where it arrived. The
   // router says when the new screen has rendered; a new search on the same screen keeps its focus,
-  // and a page just loaded starts at its top, where Skip to content is the first stop.
+  // unless the link that opened it went with the last one's results, and a page just loaded starts
+  // at its top, where Skip to content is the first stop.
   useEffect(
     () =>
       router.subscribe('onRendered', (event) => {
-        if (event.pathChanged && event.fromLocation) requestHeadingFocus();
+        if ((event.pathChanged || event.toLocation.state.opensAnew) && event.fromLocation) requestHeadingFocus();
       }),
     [router],
   );
+  useEffect(caretBeforeFocus, []);
 
   /**
    * Opens a tool from the header's Analytics menu. The menu hands the focus back to its button as it closes, and a new
@@ -186,8 +189,9 @@ export function AppShell() {
             {copy.app.signOutFailed}
           </p>
         )}
+        {/* The header's last row, so that it lies in a landmark, beside the project it speaks of (S36c). */}
+        {entered && <WorkingOn />}
       </header>
-      {entered && <WorkingOn />}
       <ReadinessBanner />
       <main id="main" tabIndex={-1}>
         {signingIn ? <SignInScreen /> : entered ? <Outlet /> : null}
@@ -196,6 +200,8 @@ export function AppShell() {
         <p>{copy.app.footer}</p>
         {(signedIn || signingIn) && <p>{copy.app.operatorReads}</p>}
       </footer>
+      {/* What `announce` says (PLAN's S36c), here from the first. */}
+      <div className="visually-hidden announcer" aria-live="polite" aria-atomic="true" />
     </SchemeContext.Provider>
   );
 }
@@ -227,10 +233,14 @@ function ReadinessBanner() {
     wasDetail.current = detail;
   }, [ready, detail, queryClient]);
 
-  if (!readiness.data || readiness.data.ready) return null;
+  // In the page from the first, so that what it comes to say is heard.
   return (
-    <p className="banner" role="status">
-      {copy.readiness.notReady} {readiness.data.detail}
-    </p>
+    <div aria-live="polite">
+      {readiness.data && !readiness.data.ready && (
+        <p className="banner">
+          {copy.readiness.notReady} {readiness.data.detail}
+        </p>
+      )}
+    </div>
   );
 }

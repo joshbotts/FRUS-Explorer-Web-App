@@ -8,7 +8,7 @@
 // follows a few entries on.
 import { axeCheck } from './axe';
 import { v06Title } from './expected';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 
 const volume = 'frus1961-63v06';
@@ -31,7 +31,7 @@ test('opens a volume’s index from its contents and follows a “See” referen
   const contents = page.locator('.section-tree');
   await expect(contents.getByRole('link', { name: 'List of Sources', exact: true })).toHaveAttribute('href', new RegExp(`/browse/${volume}/sources$`));
   for (const list of ['List of Names', 'List of Kennedy Administration Volumes']) {
-    await expect(contents.getByText(list, { exact: true })).toBeVisible();
+    await expect(textIn(contents, list, { exact: true })).toBeVisible();
     await expect(contents.getByRole('link', { name: list, exact: true })).toHaveCount(0);
   }
   await axeCheck(page);

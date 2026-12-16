@@ -18,7 +18,7 @@
 // two fifths of the frame but for a count's line, which is never cut, and the card under the graph, over none of it.
 import type { Locator, Page } from '@playwright/test';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 
 /** The Timeline's frame, once it has drawn the counts its answer names, other than `before`'s. */
@@ -54,7 +54,7 @@ test('shows the Timeline by keyboard, opens a decade’s busiest day and steps f
   await expect(show.getByRole('radio', { name: 'Timeline' })).toBeChecked();
   await expect(page).toHaveURL(/[?&]show=chronology(&|$)/);
   await expect(page.getByRole('heading', { level: 2, name: 'A timeline of the entire series' })).toBeVisible();
-  await expect(page.getByText('Every document on the day the editors dated it. 11,166 dated only to a span are counted, not drawn.')).toBeVisible();
+  await expect(textIn(page, 'Every document on the day the editors dated it. 11,166 dated only to a span are counted, not drawn.')).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'A model’s reading of the series' })).toHaveCount(0);
 
   // A strip a decade, each named for a screen reader, and the caption the kit writes under them.
@@ -80,7 +80,7 @@ test('shows the Timeline by keyboard, opens a decade’s busiest day and steps f
   await page.keyboard.press('Enter');
   const card = page.getByRole('region', { name: busiest });
   await expect(card.getByRole('heading', { level: 2, name: busiest })).toBeVisible();
-  await expect(card.getByText(/^[\d,]+ documents dated to this day$/)).toBeVisible();
+  await expect(textIn(card, /^[\d,]+ documents dated to this day$/)).toBeVisible();
   await expect(card.getByRole('link', { name: 'Open in Chronology' })).toHaveAttribute('href', /\/chronology\?from=196\d-\d\d-\d\d&to=196\d-\d\d-\d\d$/);
   await expect(page.getByRole('status').filter({ hasText: busiest })).toHaveCount(1);
   await axeCheck(page);
@@ -112,7 +112,7 @@ test('opens the nearest day a click finds, and draws the Timeline under a presid
   const card = page.locator('.series-day-card');
   const name = card.getByRole('heading', { level: 2 });
   await expect(name).toHaveText(/^[A-Z][a-z]+ \d{1,2}, 197\d$/);
-  await expect(card.getByText(/ dated to this day$/)).toBeVisible();
+  await expect(textIn(card, / dated to this day$/)).toBeVisible();
   await expect(card.getByRole('link', { name: 'Open in Chronology' })).toBeVisible();
   const clicked = (await name.textContent()) ?? '';
   await card.getByRole('button', { name: 'Next day with documents' }).click();

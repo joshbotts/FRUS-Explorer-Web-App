@@ -201,13 +201,14 @@ describe('Series Maps', () => {
     render(<SeriesMapsHeader kind={undefined} />, { wrapper: ({ children }) => <QueryWrapper>{children}</QueryWrapper> });
     expect(screen.getByText(/Experimental: a model’s reading, not an editorial fact/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Hide this explanation' }));
-    const restore = screen.getByRole('button', { name: 'Experimental. Show what this map measures' });
-    expect(restore.textContent).toContain('Experimental — a model’s reading of the language');
+    // Named by its words, what it does the description that follows them.
+    const restore = screen.getByRole('button', { name: 'Experimental — a model’s reading of the language' });
+    expect(restore.getAttribute('title')).toBe('Experimental. Show what this map measures');
     expect(document.activeElement).toBe(restore);
     expect(localStorage.getItem(showsAboutKey)).toBe('false');
     cleanup();
     render(<SeriesMapsHeader kind={undefined} />, { wrapper: ({ children }) => <QueryWrapper>{children}</QueryWrapper> });
-    fireEvent.click(screen.getByRole('button', { name: 'Experimental. Show what this map measures' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Experimental — a model’s reading of the language' }));
     expect(screen.getByRole('heading', { level: 2, name: 'A model’s reading of the series' })).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide this explanation' }));
     expect(localStorage.getItem(showsAboutKey)).toBe('true');

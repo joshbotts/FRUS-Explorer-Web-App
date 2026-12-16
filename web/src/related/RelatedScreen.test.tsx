@@ -5,6 +5,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RelatedDocuments, SemanticVerdict } from '../api/related';
+import { hearing, heldOff } from '../test/access';
 import { me, sent } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 
@@ -130,6 +131,29 @@ describe('Related Documents', () => {
     expect((screen.getByRole('radio', { name: 'This volume' }) as HTMLInputElement).checked).toBe(true);
   });
 
+  it('says the list is ranked again for the scope chosen, and nothing as another document’s list opens over it (S36c)', async () => {
+    const other = '/api/v1/volumes/frus1961-63v06/documents/d2';
+    stubServer({
+      '/readyz': ready,
+      [anchor]: document,
+      [path]: (url: URL) => answer({ scope: (url.searchParams.get('scope') ?? 'all') as RelatedDocuments['scope'] }),
+      [other]: { ...document, document: { ...document.document, documentId: 'd2', displayTitle: 'Memorandum' } },
+      [`${other}/related`]: answer({ documentId: 'd2', rows: [] }),
+    });
+    const user = userEvent.setup();
+    const heard = hearing();
+    const { router } = renderAt('/related/frus1961-63v06/d1');
+    await screen.findByRole('link', { name: 'Memorandum From the President' });
+    await user.click(screen.getByRole('radio', { name: 'This volume' }));
+    await waitFor(() => expect(heard).toEqual(['The list is updated.']), { timeout: 2_000 });
+    await router.navigate({ to: '/related/$volumeId/$documentId', params: { volumeId: 'frus1961-63v06', documentId: 'd2' } });
+    expect(await screen.findByRole('link', { name: 'Back to Memorandum' })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Memorandum From the President' })).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    // The scope's button is on the new screen too and keeps the focus, so its heading is said; its list came with it.
+    expect(heard).toEqual(['The list is updated.', 'Related Documents']);
+  });
+
   it('re-ranks once a slider settles, keeps the tuning for the next list, and Reset forgets it', async () => {
     const fetch = stubServer({
       '/readyz': ready,
@@ -141,7 +165,7 @@ describe('Related Documents', () => {
     });
     renderAt('/related/frus1961-63v06/d1');
     await screen.findByRole('link', { name: 'Memorandum From the President' });
-    expect((screen.getByRole('button', { name: 'Reset to app defaults' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(heldOff(screen.getByRole('button', { name: 'Reset to app defaults' }))).toBe(true);
     // Every axis ranks since S26d; the two experimental ones say what they are, as their weights stand.
     const meaning = screen.getByRole('slider', { name: 'Semantically similar (experimental)' }) as HTMLInputElement;
     expect(meaning.disabled).toBe(false);
@@ -247,7 +271,7 @@ describe('Related Documents', () => {
     renderAt('/related/frus1961-63v06/d1');
     await screen.findByRole('link', { name: 'Memorandum From the President' });
     expect(fetch.mock.calls.some(([url]) => String(url).includes('weights=sharedPersons%3A0.2'))).toBe(true);
-    expect((screen.getByRole('button', { name: 'Reset to app defaults' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(heldOff(screen.getByRole('button', { name: 'Reset to app defaults' }))).toBe(false);
   });
 
   it('says what an empty list means for its scope, and that the index is being prepared', async () => {

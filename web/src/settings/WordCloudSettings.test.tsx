@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CloudSample } from '../api/cloud';
 import type { Preferences } from '../api/research';
+import { heldOff } from '../test/access';
 import { me } from '../test/notes';
 import { ready, renderAt, stubServer } from '../test/renderRoute';
 import { preferences } from '../test/research';
@@ -90,6 +91,31 @@ describe('Settings ▸ Word Cloud', () => {
     expect((length as HTMLInputElement).value).toBe('5');
   });
 
+  it('takes a number however it is written, and refuses one out of its range each time in an alert of its own (S36c)', async () => {
+    const { held } = keeping();
+    const user = userEvent.setup();
+    renderAt('/settings/word-cloud');
+    const length = (await screen.findByRole('spinbutton', { name: 'Minimum word length' })) as HTMLInputElement;
+    const leaveAt = async (typed: string) => {
+      await user.clear(length);
+      if (typed) await user.type(length, typed);
+      await user.tab();
+    };
+    await leaveAt('05');
+    await waitFor(() => expect(held().wordCloud.minLength).toBe(5));
+    expect(length.value).toBe('5');
+    expect(screen.queryByRole('alert'), '05 is 5').toBeNull();
+    await leaveAt('9');
+    const first = await screen.findByRole('alert');
+    expect(first.textContent).toBe('Minimum word length can be 2 to 8.');
+    expect(length.value).toBe('5');
+    // The same words, set again in the same element, are not read again.
+    await leaveAt('');
+    expect(screen.getByRole('alert').textContent).toBe('Minimum word length can be 2 to 8.');
+    expect(screen.getByRole('alert')).not.toBe(first);
+    expect(held().wordCloud.minLength).toBe(5);
+  });
+
   it('shows a change at once, asks the sample again only once the server has kept it, and an older answer undoes nothing', async () => {
     let held = preferences;
     const answers: (() => void)[] = [];
@@ -131,7 +157,7 @@ describe('Settings ▸ Word Cloud', () => {
     const user = userEvent.setup();
     renderAt('/settings/word-cloud');
     const field = await screen.findByRole('textbox', { name: 'Add a word…' });
-    expect((screen.getByRole('button', { name: 'Add hidden word' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(heldOff(screen.getByRole('button', { name: 'Add hidden word' }))).toBe(true);
     await user.type(field, 'Telegram{Enter}');
     await waitFor(() => expect(held().wordCloud.globalStopwords).toEqual(['telegram']));
     expect(await screen.findByRole('button', { name: 'Remove telegram' })).toBeTruthy();

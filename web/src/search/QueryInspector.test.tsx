@@ -2,6 +2,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { InspectedTerm, QueryInspection, SearchInspection, SearchItem, SearchOperand, SearchResultList } from '../api/types';
+import { said } from '../test/access';
 import { coverage, ProblemAnswer, ready, renderAt, sortChoices, stubServer } from '../test/renderRoute';
 
 afterEach(() => {
@@ -156,6 +157,7 @@ describe('the Query Inspector', () => {
     expect(within(strip).queryByRole('button', { name: 'Count each term in scope…' })).toBeNull();
     expect(document.activeElement).toBe(within(strip).getByRole('button', { name: 'Hide term detail' }));
     expect(inspectRequests(fetch).filter((url) => url.searchParams.get('scopedCounts') === 'true')).toHaveLength(1);
+    await waitFor(() => expect(said()).toBe('The counts are in the term detail.'), { timeout: 2_000 });
   });
 
   it('drops the counts when the text changes, and offers them again for the same text', async () => {

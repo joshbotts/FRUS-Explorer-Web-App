@@ -29,10 +29,13 @@ import {
   updateEntry,
   whenAnswered,
   type CollectionDetail,
+  type CollectionEdit,
   type CollectionEntry,
   type EntryHolding,
 } from '../api/collections';
 import { copy } from '../copy';
+import { announce } from '../shell/announce';
+import { handBack, noteFocus, restoreFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { MenuButton } from '../shell/MenuButton';
@@ -51,6 +54,7 @@ import {
   earlierCaption,
   earlierTitle,
   entriesFromBeforeLink,
+  rowName,
   moveDown,
   moveRequest,
   moveUp,
@@ -169,9 +173,21 @@ function Editor({ detail }: { detail: CollectionDetail }) {
     }
   }
 
-  async function added(made: Promise<{ entryIds: string[] }>) {
+  const adds = useRef(0);
+
+  /**
+   * A row added, which takes the focus once it is drawn, the last of them where several are asked for, or is said to a
+   * reader who has gone on while it was made, to a dialog perhaps, which is all that is read while it is open.
+   */
+  async function added(made: Promise<CollectionEdit>) {
+    const mine = ++adds.current;
+    const unmoved = noteFocus();
     const answer = await run(() => made);
-    if (answer?.entryIds[0]) setFocusEntry(answer.entryIds[0]);
+    const id = answer?.entryIds[0];
+    if (!id) return;
+    const entry = answer.collection.entries.find((each) => each.id === id);
+    if (mine === adds.current && unmoved()) setFocusEntry(id);
+    else if (entry) announce(copy.said.added(rowName(entry)));
   }
 
   function openDialog(which: 'settings' | 'documents' | 'highlights' | 'export') {
@@ -181,7 +197,7 @@ function Editor({ detail }: { detail: CollectionDetail }) {
 
   function closeDialog() {
     setDialog(null);
-    requestAnimationFrame(() => opener.current?.focus());
+    handBack(() => opener.current);
   }
 
   /** Says `text` in the live region, again when it is what it last said. */
@@ -200,9 +216,9 @@ function Editor({ detail }: { detail: CollectionDetail }) {
     return () => setSameSettings(entry.id);
   }
 
-  /** The row's menu button, focused. */
-  function focusRowMenu(entryId: string) {
-    list.current?.querySelector<HTMLElement>(`li[data-id="${CSS.escape(entryId)}"] .row-menu > button`)?.focus();
+  /** The row's menu button. */
+  function rowMenu(entryId: string) {
+    return list.current?.querySelector<HTMLElement>(`li[data-id="${CSS.escape(entryId)}"] .row-menu > button`);
   }
 
   /**
@@ -220,22 +236,27 @@ function Editor({ detail }: { detail: CollectionDetail }) {
         const outline = direction === 'up' ? moveUp(latestRows, at, latest.entries.length) : moveDown(latestRows, latest.entries, at);
         return outline ? moveRequest(latest.entries, outline) : null;
       });
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          if (document.activeElement === document.body) focusRowMenu(entryId);
-        }),
-      );
+      restoreFocus(() => rowMenu(entryId));
+      if (answer) {
+        const moved = contentsRows(answer, held);
+        say(copy.said.movedTo(moved.findIndex((row) => row.entry.id === entryId) + 1, moved.length));
+      }
       return answer;
     });
   }
 
-  /** After a row goes, focus goes to the next row's menu, else the one before, else the Add menu; never the removed row's. */
+  /**
+   * After a row goes, focus goes to the next row's menu, else the one before, else the Add menu; never the removed row's.
+   * A reader still on the removed row goes on from it at once, and one who has gone on from it stays where they are.
+   */
   function focusAfter(removedIds: readonly string[], pos: number) {
-    requestAnimationFrame(() => {
+    const on = document.activeElement?.closest<HTMLElement>('li[data-id]')?.dataset.id;
+    const give = on !== undefined && removedIds.includes(on) ? handBack : restoreFocus;
+    give(() => {
       const menus = [...(list.current?.querySelectorAll<HTMLElement>('li[data-id] .row-menu > button') ?? [])].filter(
         (button) => !removedIds.includes(button.closest('li')?.dataset.id ?? ''),
       );
-      (menus[pos] ?? menus[pos - 1] ?? addMenu.current?.querySelector('button'))?.focus();
+      return menus[pos] ?? menus[pos - 1] ?? addMenu.current?.querySelector('button');
     });
   }
 
@@ -248,9 +269,25 @@ function Editor({ detail }: { detail: CollectionDetail }) {
   /** Deletes a row, with the headnote draft it owns; refused, the row stays, and its menu takes focus back. */
   async function remove(entryId: string) {
     const pos = menuPosition(entryId);
+    const entry = entries.find((each) => each.id === entryId);
     const answer = await run(() => deleteEntry(client, detail.id, entryId));
-    if (answer) focusAfter([entryId], pos);
-    else requestAnimationFrame(() => focusRowMenu(entryId));
+    if (answer) {
+      focusAfter([entryId], pos);
+      if (entry) say(copy.said.removed(rowName(entry)));
+    } else restoreFocus(() => rowMenu(entryId));
+  }
+
+  /** Sort by Date: the order the documents are in now, which no row says. */
+  async function sort(scope: 'wholeCollection' | 'withinSections') {
+    const answer = await run(() => sortByDate(client, detail.id, scope));
+    if (answer) say(scope === 'wholeCollection' ? copy.said.inDateOrder : copy.said.sectionsInDateOrder);
+  }
+
+  /** Indent or Outdent: the level the heading is at now. */
+  async function setLevel(entryId: string, indent: boolean) {
+    const answer = await run(() => indentSection(client, detail.id, entryId, indent));
+    const heading = answer?.entries.find((entry) => entry.id === entryId);
+    if (heading) say(copy.said.atLevel(heading.depth));
   }
 
   /**
@@ -354,14 +391,14 @@ function Editor({ detail }: { detail: CollectionDetail }) {
               label: copy.collectionEditor.sortWhole,
               hint: copy.collectionEditor.sortWholeHelp,
               disabled: entries.length === 0,
-              onSelect: () => void run(() => sortByDate(client, detail.id, 'wholeCollection')),
+              onSelect: () => void sort('wholeCollection'),
             },
             {
               kind: 'item',
               label: copy.collectionEditor.sortSections,
               hint: copy.collectionEditor.sortSectionsHelp,
               disabled: entries.length === 0,
-              onSelect: () => void run(() => sortByDate(client, detail.id, 'withinSections')),
+              onSelect: () => void sort('withinSections'),
             },
           ]}
         />
@@ -431,8 +468,8 @@ function Editor({ detail }: { detail: CollectionDetail }) {
                                 return next;
                               })
                             }
-                            onIndent={() => void run(() => indentSection(client, detail.id, entry.id, true))}
-                            onOutdent={() => void run(() => indentSection(client, detail.id, entry.id, false))}
+                            onIndent={() => void setLevel(entry.id, true)}
+                            onOutdent={() => void setLevel(entry.id, false)}
                             onDefaults={() => setInspecting(entry.id)}
                             onDeleteSection={() => setDeletingSection(entry)}
                             autoFocus={focusEntry === entry.id}
@@ -495,7 +532,15 @@ function Editor({ detail }: { detail: CollectionDetail }) {
           }}
         />
       )}
-      {dialog === 'highlights' && <AddHighlights detail={detail} onClose={closeDialog} />}
+      {dialog === 'highlights' && (
+        <AddHighlights
+          detail={detail}
+          onClose={(count) => {
+            closeDialog();
+            if (count) say(copy.said.passagesAdded(count));
+          }}
+        />
+      )}
       {inspecting && (
         <EntryInspector
           detail={detail}
@@ -503,9 +548,7 @@ function Editor({ detail }: { detail: CollectionDetail }) {
           onClose={() => {
             const id = inspecting;
             setInspecting(null);
-            requestAnimationFrame(() =>
-              list.current?.querySelector<HTMLElement>(`li[data-id="${CSS.escape(id)}"] button.configure`)?.focus(),
-            );
+            handBack(() => list.current?.querySelector<HTMLElement>(`li[data-id="${CSS.escape(id)}"] button.configure`));
           }}
         />
       )}
@@ -516,7 +559,7 @@ function Editor({ detail }: { detail: CollectionDetail }) {
           onClose={() => {
             const id = sameSettings;
             setSameSettings(null);
-            requestAnimationFrame(() => focusRowMenu(id));
+            handBack(() => rowMenu(id));
           }}
         />
       )}
@@ -526,12 +569,14 @@ function Editor({ detail }: { detail: CollectionDetail }) {
           onClose={async (confirmed) => {
             setRemovingEarlier(false);
             if (!confirmed) {
-              requestAnimationFrame(() => removeEarlier.current?.focus());
+              handBack(() => removeEarlier.current);
               return;
             }
+            const earlier = entriesFromBeforeLink(detail).length;
             const answer = await run(() => removeEntriesFromBeforeLink(client, detail.id));
             // The group goes with them, and focus to Contents; refused, it stays, with its button.
-            requestAnimationFrame(() => (answer ? contentsHeading : removeEarlier).current?.focus());
+            restoreFocus(() => (answer ? contentsHeading : removeEarlier).current);
+            if (answer) say(copy.said.entriesRemoved(earlier));
           }}
         />
       )}
@@ -542,7 +587,7 @@ function Editor({ detail }: { detail: CollectionDetail }) {
             const heading = deletingSection;
             setDeletingSection(null);
             if (!confirmed) {
-              requestAnimationFrame(() => focusRowMenu(heading.id));
+              handBack(() => rowMenu(heading.id));
               return;
             }
             const at = rows.findIndex((row) => row.entry.id === heading.id);
@@ -550,8 +595,10 @@ function Editor({ detail }: { detail: CollectionDetail }) {
             const removed = entries.slice(start, heading.sectionEnd ?? start + 1).map((entry) => entry.id);
             const answer = await run(() => deleteSection(client, detail.id, heading.id));
             // Refused, the heading stays, and its menu takes focus back.
-            if (answer) focusAfter(removed, at);
-            else requestAnimationFrame(() => focusRowMenu(heading.id));
+            if (answer) {
+              focusAfter(removed, at);
+              say(copy.said.entriesRemoved(removed.length));
+            } else restoreFocus(() => rowMenu(heading.id));
           }}
         />
       )}
@@ -562,7 +609,7 @@ function Editor({ detail }: { detail: CollectionDetail }) {
             const { entryId } = deleting;
             setDeleting(null);
             // Kept, the row's menu takes focus back.
-            if (!confirmed) requestAnimationFrame(() => focusRowMenu(entryId));
+            if (!confirmed) handBack(() => rowMenu(entryId));
             else await remove(entryId);
           }}
         />
@@ -572,7 +619,7 @@ function Editor({ detail }: { detail: CollectionDetail }) {
           request={planning}
           onClose={() => {
             setPlanning(null);
-            requestAnimationFrame(() => addMenu.current?.querySelector<HTMLElement>('button')?.focus());
+            handBack(() => addMenu.current?.querySelector<HTMLElement>('button'));
           }}
         />
       )}
@@ -581,7 +628,7 @@ function Editor({ detail }: { detail: CollectionDetail }) {
           message={addToVisitError}
           onClose={() => {
             setAddToVisitError(null);
-            requestAnimationFrame(() => addMenu.current?.querySelector<HTMLElement>('button')?.focus());
+            handBack(() => addMenu.current?.querySelector<HTMLElement>('button'));
           }}
         />
       )}

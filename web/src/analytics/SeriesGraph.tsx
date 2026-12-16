@@ -46,6 +46,9 @@ import {
   strongTag,
 } from '../api/seriesMaps';
 import { copy } from '../copy';
+import { announce } from '../shell/announce';
+import { noteFocus } from '../shell/focus';
+import { StepButtons } from '../shell/ViewButtons';
 import { Empty } from './CorpusAnalyticsScreen';
 import { DataTable } from './PersonAnalyticsScreen';
 import type { DrawnView, MapFocus } from './SemanticMap';
@@ -207,17 +210,24 @@ export function SeriesCrossReferences({
   const cardHeading = useRef<HTMLHeadingElement>(null);
   const [card, setCard] = useState<SeriesGraphCard | undefined>(undefined);
   const [failure, setFailure] = useState<string | undefined>(undefined);
-  const wantsCardFocus = useRef(false);
-  // Only the latest pick or row lands: a late answer is let go.
+  const wantsCardFocus = useRef<(() => boolean) | null>(null);
+  // Only the latest pick or row lands, and only while the map is shown: a late answer is let go.
   const serial = useRef(0);
+  useEffect(
+    () => () => {
+      serial.current += 1;
+    },
+    [],
+  );
 
+  // A card opened from a row of the last one's, which goes with it, has the focus; for a reader who has gone on while it
+  // was read, it opens out of hearing, and is said.
   useEffect(() => {
-    if (!card) {
-      wantsCardFocus.current = false;
-    } else if (wantsCardFocus.current) {
-      wantsCardFocus.current = false;
-      cardHeading.current?.focus();
-    }
+    const unmoved = wantsCardFocus.current;
+    wantsCardFocus.current = null;
+    if (!card || !unmoved) return;
+    if (unmoved()) cardHeading.current?.focus();
+    else announce(copy.said.cardOpen(card.headline));
   }, [card]);
 
   /** The document nearest a click, under the scope drawn: its card, or none, which clears the card (`selectGraphDocument`). */
@@ -236,12 +246,15 @@ export function SeriesCrossReferences({
   /** A row's card, in or out of the scope (`selectGraphRow`): from the list box, or a row of a card's lists. */
   async function select(row: number, fromCard: boolean) {
     const mine = ++serial.current;
+    const unmoved = noteFocus();
     try {
       const found = await client.fetchQuery(seriesGraphCardQuery(row));
       if (mine !== serial.current) return;
       setFailure(undefined);
-      wantsCardFocus.current = fromCard;
+      wantsCardFocus.current = fromCard ? unmoved : null;
       setCard(found);
+      // From the list box, which keeps the focus, it opens out of hearing too.
+      if (!fromCard) announce(copy.said.cardOpen(found.headline));
     } catch (error) {
       if (mine === serial.current) setFailure(errorMessage(error));
     }
@@ -260,7 +273,7 @@ export function SeriesCrossReferences({
     return true;
   }
 
-  if (graph.error) return <Empty title={series.unavailable} detail={errorMessage(graph.error)} />;
+  if (graph.error) return <Empty failed title={series.unavailable} detail={errorMessage(graph.error)} />;
   if (!answer) {
     return (
       <p className="analytics-loading" role="status">
@@ -279,13 +292,13 @@ export function SeriesCrossReferences({
         {!drawable ? (
           <p className="semantic-map-unavailable">{webGL2 ? series.graph.failed : series.graph.noWebGL2}</p>
         ) : points.error || links.error ? (
-          <Empty title={series.unavailable} detail={errorMessage(points.error ?? links.error)} />
+          <Empty failed title={series.unavailable} detail={errorMessage(points.error ?? links.error)} />
         ) : !points.data || !links.data || !lens ? (
           <p className="analytics-loading" role="status">
             {series.pending}
           </p>
         ) : !whole ? (
-          <Empty title={series.unavailable} detail={series.graph.unreadable} />
+          <Empty failed title={series.unavailable} detail={series.graph.unreadable} />
         ) : (
           <SeriesGraph
             points={points.data}
@@ -777,6 +790,12 @@ export function SeriesGraph({
           >
             {words.zoomFit}
           </button>
+          <StepButtons
+            onStep={(step) => {
+              setCamera((previous) => steppedCamera(previous, step, size.current, gridExtent));
+              onMove();
+            }}
+          />
         </div>
         <p className="semantic-map-status" role="status">
           {status}

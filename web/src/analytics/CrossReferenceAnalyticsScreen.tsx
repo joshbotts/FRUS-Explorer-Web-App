@@ -23,6 +23,7 @@ import {
 import { volumeScopesQuery } from '../api/searchSets';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { useAnswerSaid } from '../shell/announce';
 import { useScheme } from '../shell/AppShell';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton } from '../shell/MenuButton';
@@ -57,6 +58,7 @@ export function CrossReferenceAnalyticsScreen() {
   });
   const ask: CrossReferenceAsk = { from: search.from, to: search.to, scope, outDegree: search.outDegree === 'on' };
   const references = useQuery(crossReferenceAnalyticsQuery(ask));
+  useAnswerSaid(JSON.stringify(ask), references.isPlaceholderData || !references.data ? undefined : copy.said.chartsUpdated);
   useDocumentTitle(words.title);
   useHeadingReady(!context.isPending);
   const [failure, setFailure] = useState<string | undefined>(undefined);
@@ -93,9 +95,9 @@ export function CrossReferenceAnalyticsScreen() {
         {words.title}
       </h1>
       {unavailable ? (
-        <Empty title={words.unavailableTitle} detail={words.unavailableDetail} />
+        <Empty failed title={words.unavailableTitle} detail={words.unavailableDetail} />
       ) : context.error ? (
-        <Empty title={corpus.errorTitle} detail={errorMessage(context.error)} />
+        <Empty failed title={corpus.errorTitle} detail={errorMessage(context.error)} />
       ) : (
         <>
           {context.data && <Filters search={search} scope={scope} answer={answer} context={context.data} scopes={scopes.data?.items} onChange={change} />}
@@ -105,7 +107,7 @@ export function CrossReferenceAnalyticsScreen() {
             </div>
           )}
           {references.error ? (
-            <Empty title={corpus.errorTitle} detail={errorMessage(references.error)} />
+            <Empty failed title={corpus.errorTitle} detail={errorMessage(references.error)} />
           ) : !answer ? (
             <p className="analytics-loading" role="status">
               {corpus.loading}
@@ -254,7 +256,7 @@ function Sections({
         </div>
         <p className="analytics-caption">{answer.ranking.subtitle}</p>
         {answer.ranking.empty ? (
-          <Empty title={answer.emptyTitle} detail={answer.ranking.empty} />
+          <Empty level={3} title={answer.emptyTitle} detail={answer.ranking.empty} />
         ) : (
           <div className="analytics-pane">
             <div className="analytics-figure">
@@ -305,7 +307,7 @@ function Sections({
           </label>
         </div>
         {answer.distribution.empty ? (
-          <Empty title={answer.emptyTitle} detail={answer.distribution.empty} />
+          <Empty level={3} title={answer.emptyTitle} detail={answer.distribution.empty} />
         ) : (
           <div className="analytics-pane">
             <div className="analytics-figure">
@@ -330,7 +332,7 @@ function Sections({
         </div>
         <p className="analytics-caption">{answer.matrix.subtitle}</p>
         {answer.matrix.empty ? (
-          <Empty title={answer.emptyTitle} detail={answer.matrix.empty} />
+          <Empty level={3} title={answer.emptyTitle} detail={answer.matrix.empty} />
         ) : (
           <div className="analytics-pane">
             <div className="analytics-figure">
@@ -383,7 +385,7 @@ function Sections({
         </div>
         <p className="analytics-caption">{answer.landmarks.subtitle}</p>
         {answer.landmarks.empty ? (
-          <Empty title={answer.emptyTitle} detail={answer.landmarks.empty} />
+          <Empty level={3} title={answer.emptyTitle} detail={answer.landmarks.empty} />
         ) : (
           <div className="analytics-pane">
             <ol className="cross-reference-landmarks">

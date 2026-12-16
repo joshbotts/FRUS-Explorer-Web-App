@@ -70,6 +70,7 @@ export const volumesQuery = queryOptions({
   queryKey: ['volumes'],
   queryFn: ({ signal }) => getJSON<VolumeList>('/api/v1/volumes', formEncode({ limit: 1000 }), signal),
   staleTime: Infinity,
+  retry: retryServerFaults,
 });
 
 /** One volume with its sections; they change with the index, so readiness refetches them. */

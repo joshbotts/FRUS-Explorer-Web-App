@@ -13,7 +13,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { d1Text } from './expected';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { documentPath, dragOver, drawn, removeAll } from './highlights';
 import { abbreviatedDate, notes, noteWithRuns, removeNotesAndSummaries, run, settle } from './notes';
 
@@ -157,7 +157,7 @@ test('writes a formatted note from the bar’s Note, edits it in the rail, and f
   await expect(item).toHaveCount(1);
   const search = page.getByRole('searchbox', { name: 'Search notes…' });
   await search.fill('Khrushchev');
-  await expect(page.getByText('No notes match the selected filters.')).toBeVisible();
+  await expect(textIn(page, 'No notes match the selected filters.')).toBeVisible();
   await expect(page.getByRole('status')).toHaveText('Showing 0 of 1 note');
   await axeCheck(page);
   await search.fill('  second LINE ');
@@ -172,7 +172,7 @@ test('writes a formatted note from the bar’s Note, edits it in the rail, and f
   await axeCheck(page);
   await question.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(question).toHaveCount(0);
-  await expect(page.getByText('No notes yet. Notes you write from a document appear here.')).toBeVisible();
+  await expect(textIn(page, 'No notes yet. Notes you write from a document appear here.')).toBeVisible();
   await axeCheck(page);
   expect(await notes(page)).toEqual([]);
 });
@@ -346,7 +346,7 @@ test('puts a new note’s text in focus once the editor’s code has come, howev
   await dragOver(page, phrase);
   await page.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'Note' }).click();
   const editor = page.getByRole('dialog', { name: 'New Research Note' });
-  await expect(editor.getByText('Loading the editor…')).toBeVisible();
+  await expect(textIn(editor, 'Loading the editor…')).toBeVisible();
   await expect(editor.getByRole('heading', { name: 'New Research Note' })).toBeFocused();
   await expect(editor.getByRole('textbox', { name: 'Research note body' })).toBeFocused();
   await editor.getByRole('button', { name: 'Discard' }).click();
@@ -370,7 +370,10 @@ test('pastes HTML from elsewhere with its bold, italic, underline, links and lin
     const data = new DataTransfer();
     data.setData('text/html', pasted);
     data.setData('text/plain', 'Red bold link\nKey point');
-    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true });
+    // Firefox gives an event made here a clipboard of its own, an empty one.
+    if (!event.clipboardData?.types.length) Object.defineProperty(event, 'clipboardData', { value: data });
+    element.dispatchEvent(event);
   }, html);
   await expect(body.locator('p')).toHaveText(['Red bold link', 'Key point']);
   await expect(body.locator('strong')).toHaveText(['bold', 'Key']);

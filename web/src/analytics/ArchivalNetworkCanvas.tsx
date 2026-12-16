@@ -8,9 +8,10 @@
 // page lays over it is the keyboard's way through it, and the table below it its numbers. A click on a partner, or on
 // a wedge, is the page's to act on; a drag pans and the wheel zooms, between half and four times, as the app's pinch does.
 import cytoscape, { type Core, type ElementDefinition, type StylesheetJson } from 'cytoscape';
-import { useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import type { NetworkAnswer } from '../api/archivalAnalytics';
 import { custodianColors, nodeOpacity, sectorOpacity, sectorPath, spokeStyle } from './archivalRules';
+import { type MoveView, moveView } from './networkView';
 
 export interface ArchivalNetworkCanvasProps {
   answer: NetworkAnswer;
@@ -21,6 +22,8 @@ export interface ArchivalNetworkCanvasProps {
   group?: string;
   /** Changed to put the view back where it was laid out. */
   resetToken: number;
+  /** Where the canvas leaves what moves its view, for the page's buttons. */
+  viewRef: RefObject<MoveView | null>;
   onNode: (id: string) => void;
   onSector: (category: string) => void;
 }
@@ -83,7 +86,7 @@ function wedgeAt(answer: NetworkAnswer, point: { x: number; y: number }): string
   })?.category;
 }
 
-export function ArchivalNetworkCanvas({ answer, shown, active, group, resetToken, onNode, onSector }: ArchivalNetworkCanvasProps) {
+export function ArchivalNetworkCanvas({ answer, shown, active, group, resetToken, viewRef, onNode, onSector }: ArchivalNetworkCanvasProps) {
   const container = useRef<HTMLDivElement>(null);
   const cy = useRef<Core | null>(null);
   const handlers = useRef({ onNode, onSector, answer });
@@ -121,14 +124,16 @@ export function ArchivalNetworkCanvas({ answer, shown, active, group, resetToken
       setView({ zoom: instance.zoom(), x: pan.x, y: pan.y });
     });
     cy.current = instance;
+    viewRef.current = (move) => moveView(instance, move);
     const theme = new MutationObserver(() => instance.style(stylesheet()));
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     return () => {
       theme.disconnect();
       instance.destroy();
       cy.current = null;
+      viewRef.current = null;
     };
-  }, []);
+  }, [viewRef]);
 
   // The focus and canvas size the view was last put back for.
   const laidOut = useRef<string | undefined>(undefined);
@@ -233,17 +238,18 @@ export function ArchivalNetworkCanvas({ answer, shown, active, group, resetToken
             {answer.sectors.map((sector) => {
               const caption = layout.captions[sector.category];
               if (!caption) return null;
+              // In the page's colours for text, where the app's is the custodian's own, faded (S36c): those are too faint to
+              // read, and the sector it names and its nodes are drawn in the custodian's.
               return (
-                <text key={sector.category} className="archival-network-caption" x={caption.rect.x + caption.rect.width / 2}
-                      y={caption.rect.y + caption.rect.height / 2} fill={custodianColors[sector.category]}
-                      fillOpacity={group === sector.category ? 0.95 : 0.55}>
+                <text key={sector.category} className={group === sector.category ? 'archival-network-caption chosen' : 'archival-network-caption'}
+                      x={caption.rect.x + caption.rect.width / 2} y={caption.rect.y + caption.rect.height / 2}>
                   {caption.text}
                 </text>
               );
             })}
             {layout.hullCaption && (
               <text className="archival-network-caption" x={layout.hullCaption.rect.x + layout.hullCaption.rect.width / 2}
-                    y={layout.hullCaption.rect.y + layout.hullCaption.rect.height / 2} fill={custodianColors.stateDepartment}>
+                    y={layout.hullCaption.rect.y + layout.hullCaption.rect.height / 2}>
                 {layout.hullCaption.text}
               </text>
             )}

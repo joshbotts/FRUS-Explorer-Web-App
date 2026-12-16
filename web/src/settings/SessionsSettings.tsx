@@ -10,7 +10,10 @@ import { errorMessage } from '../api/client';
 import { deleteTrail, type SessionActivity, type SessionLog, sessionLogIncrement, sessionLogLimit, sessionLogQuery, updatePreferences } from '../api/research';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { useAnswerSaid } from '../shell/announce';
+import { useKeptFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
+import { HeldButton } from '../shell/HeldButton';
 import { Modal } from '../shell/Modal';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { SettingsPanes } from './SettingsPanes';
@@ -126,16 +129,16 @@ export function SessionsSettingsScreen() {
         </section>
         <section aria-labelledby={manageId}>
           <h2 id={manageId}>{copy.sessions.manage}</h2>
-          <button
+          <HeldButton
             ref={deleteButton}
             type="button"
             className="destructive"
             aria-haspopup="dialog"
-            disabled={summary.eventCount === 0 || busy}
+            off={summary.eventCount === 0 || busy}
             onClick={() => setConfirming(true)}
           >
             {copy.sessions.deleteAll}
-          </button>
+          </HeldButton>
           <p className="note">{copy.sessions.manageFooter}</p>
         </section>
         {failure && (
@@ -195,9 +198,9 @@ function DeleteTrailConfirmation({
         <button ref={cancel} type="button" onClick={onCancel}>
           {copy.sessions.deleteCancel}
         </button>
-        <button type="button" className="destructive" disabled={busy} onClick={onDelete}>
+        <HeldButton type="button" className="destructive" off={busy} onClick={onDelete}>
           {copy.sessions.deleteConfirm}
-        </button>
+        </HeldButton>
       </div>
     </Modal>
   );
@@ -232,6 +235,19 @@ export function SessionLogScreen() {
   useDocumentTitle(copy.sessions.log);
   useHeadingReady(!me.isPending && (!keepsUserData || !log.isPending));
   const data = log.data;
+  // Show More keeps the focus while there is more to show, and the new count is said; the last goes, and the focus goes on
+  // to the first session it brought, or to the last, whose activities it completed.
+  useAnswerSaid(
+    String(limit),
+    !data || log.isPlaceholderData ? undefined : data.hasMore ? copy.sessions.showingRecent(data.loadedActivities, data.totalActivities) : '',
+  );
+  const area = useRef<HTMLDivElement>(null);
+  const summaries = () => [...(area.current?.querySelectorAll<HTMLElement>('.session-log > li > details > summary') ?? [])];
+  useKeptFocus(
+    area,
+    (element) => (element.matches('button.show-more') ? summaries().length : undefined),
+    (shown) => (shown === undefined ? null : (summaries()[shown] ?? summaries().at(-1))),
+  );
 
   let body;
   if (me.data && !keepsUserData) {
@@ -276,7 +292,7 @@ export function SessionLogScreen() {
         </ul>
         {data.hasMore && (
           <>
-            <button type="button" onClick={() => setLimit((current) => current + sessionLogIncrement)}>
+            <button type="button" className="show-more" onClick={() => setLimit((current) => current + sessionLogIncrement)}>
               {copy.sessions.showMore}
             </button>
             <p className="note">{copy.sessions.showingRecent(data.loadedActivities, data.totalActivities)}</p>
@@ -288,11 +304,14 @@ export function SessionLogScreen() {
   }
 
   return (
-    <div className="settings">
+    <div ref={area} className="settings">
       <SettingsPanes />
       <section className="settings-pane">
         <p className="back">
-          <Link to="/settings/sessions">{copy.sessions.title}</Link>
+          {/* Marked the current page only on its own path, which this is below (S36c). */}
+          <Link to="/settings/sessions" activeOptions={{ exact: true }}>
+            {copy.sessions.title}
+          </Link>
         </p>
         <h1 tabIndex={-1} data-loading={me.isPending ? 'true' : undefined}>
           {copy.sessions.log}

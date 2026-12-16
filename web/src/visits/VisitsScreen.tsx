@@ -11,9 +11,12 @@ import { createVisit, deleteVisit, duplicateVisit, editVisit, visitsQuery, type 
 import { shortDate } from '../browse/CorporaScreen';
 import { copy } from '../copy';
 import { ResearchNav } from '../research/ResearchNav';
+import { announce } from '../shell/announce';
+import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton } from '../shell/MenuButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { useNotePage } from '../shell/notePage';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 
 /** A row's line (`summaryLine`): the kit's count once derived, its documents' until then, and the day it changed. */
@@ -27,6 +30,7 @@ export function visitRowLine(plan: VisitPlanItem): string {
 export function VisitsScreen() {
   const client = useQueryClient();
   const navigate = useNavigate();
+  const notePage = useNotePage();
   const visits = useQuery(visitsQuery);
   useDocumentTitle(copy.visits.title);
   useHeadingReady(!visits.isPending);
@@ -42,25 +46,25 @@ export function VisitsScreen() {
    * place, else the one before it, else New Archives Visit.
    */
   function backTo(id: string, index: number, deleted: boolean) {
-    requestAnimationFrame(() => {
+    handBack(() => {
       const menus = [...(list.current?.querySelectorAll<HTMLElement>('li[data-plan]') ?? [])].map((row) => ({
         id: row.dataset.plan,
         button: row.querySelector<HTMLElement>('.visit-row-menu > button'),
       }));
       if (!deleted) {
-        (menus.find((menu) => menu.id === id)?.button ?? newButton.current)?.focus();
-        return;
+        return menus.find((menu) => menu.id === id)?.button ?? newButton.current;
       }
       const rest = menus.filter((menu) => menu.id !== id);
-      (rest[index]?.button ?? rest[index - 1]?.button ?? newButton.current)?.focus();
+      return rest[index]?.button ?? rest[index - 1]?.button ?? newButton.current;
     });
   }
 
   async function create() {
     setFailure(null);
+    const onPage = notePage();
     try {
       const plan = await createVisit(client);
-      void navigate({ to: '/visits/$planId', params: { planId: plan.id } });
+      if (onPage()) void navigate({ to: '/visits/$planId', params: { planId: plan.id } });
     } catch (error) {
       setFailure(errorMessage(error));
     }
@@ -68,9 +72,10 @@ export function VisitsScreen() {
 
   async function duplicate(plan: VisitPlanItem) {
     setFailure(null);
+    const onPage = notePage();
     try {
       const copied = await duplicateVisit(client, plan.id);
-      void navigate({ to: '/visits/$planId', params: { planId: copied.id } });
+      if (onPage()) void navigate({ to: '/visits/$planId', params: { planId: copied.id } });
     } catch (error) {
       setFailure(errorMessage(error));
     }
@@ -146,9 +151,10 @@ export function VisitsScreen() {
         <DeleteVisitDialog
           plan={deleting}
           onClose={(deleted) => {
-            const { id } = deleting;
+            const { id, displayName } = deleting;
             setDeleting(null);
             backTo(id, items?.findIndex((plan) => plan.id === id) ?? 0, deleted);
+            if (deleted) announce(copy.said.deleted(displayName));
           }}
         />
       )}

@@ -17,7 +17,7 @@
 // reader's settings took out of a family's list, and what a count says of itself.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type RefObject, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   type CloudAnswer,
   cloudContextQuery,
@@ -41,6 +41,8 @@ import { meQuery, tagsQuery } from '../api/userData';
 import { copy } from '../copy';
 import { Empty, Segmented } from '../analytics/CorpusAnalyticsScreen';
 import { useSyncedPreferences } from '../settings/syncedPreferences';
+import { useAnswerSaid } from '../shell/announce';
+import { useKeptFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
@@ -65,6 +67,8 @@ import {
 
 const route = getRouteApi('/cloud');
 const words = copy.wordCloud;
+/** The milliseconds after which a count no longer brings the keyboard back to the row it was asked from. */
+const longCount = 10_000;
 
 export function CloudScreen() {
   const search = route.useSearch();
@@ -129,6 +133,8 @@ export function CloudScreen() {
   const [announcement, setAnnouncement] = useState('');
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const title = useRef<HTMLHeadingElement>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const scopeHeading = useRef<HTMLHeadingElement>(null);
   const listHeading = useId();
   useDocumentTitle(words.title);
   useHeadingReady(!context.isPending);
@@ -148,6 +154,18 @@ export function CloudScreen() {
     };
   }, [distinctive, answer, session, leaving]);
 
+  // What the cloud asked for came to, said once it is drawn: that it is being counted, and its count once it has been, or
+  // why there is none. By the scope and the lens of the address, whose defaults the screen takes as it opens, and by each
+  // time the diplomatic words were hidden or shown here.
+  const [boilerplateSet, setBoilerplateSet] = useState(0);
+  const counting = !asked && answer?.state === 'counting';
+  const outcome =
+    !answer || asked ? undefined
+      : answer.state !== 'terms' ? answer.message?.title
+        : !ranked ? answer.countLine
+          : distinctive?.state === 'ranked' ? distinctive.countLine : distinctive?.message?.title;
+  useAnswerSaid(JSON.stringify([search.scope, search.lens, measure, boilerplateSet, counting]), outcome);
+
   function change(fields: { scope?: string; lens?: string }) {
     setFailure(undefined);
     void navigate({ search: (previous) => ({ ...previous, ...fields }) });
@@ -164,6 +182,39 @@ export function CloudScreen() {
     (document.getElementById(listHeading) ?? title.current)?.focus();
   }
 
+  // A word hidden in a list of the reader's has a large scope's cloud counted again, as a job, and the list goes until it is
+  // done: the scope's heading has the focus meanwhile, and then the row in the place the word had, unless the reader has gone
+  // on, or the count was a long one, which a screen reader's user may be reading on through (PLAN's S36c).
+  const awaited = useRef<{ row: number; since: number } | null>(null);
+  const rowButtons = () => page.current?.querySelectorAll<HTMLElement>('.cloud-list tbody .link-button') ?? [];
+  useKeptFocus(
+    page,
+    (element) => {
+      const row = element.closest('.cloud-list tbody tr');
+      return row ? [...row.parentElement!.children].indexOf(row) : null;
+    },
+    (row) => {
+      if (row !== null) {
+        const rows = rowButtons();
+        if (rows.length > 0) return rows[Math.min(row, rows.length - 1)];
+        awaited.current = { row, since: performance.now() };
+      }
+      return scopeHeading.current ?? title.current;
+    },
+  );
+  useEffect(() => {
+    const was = awaited.current;
+    if (!was) return;
+    const heading = scopeHeading.current;
+    if (heading && document.activeElement === heading && performance.now() - was.since < longCount) {
+      const rows = rowButtons();
+      if (rows.length === 0) return;
+      // The keyboard's reader is brought to the row; for the pointer's, who may have scrolled on, the page stays.
+      rows[Math.min(was.row, rows.length - 1)]!.focus({ preventScroll: !heading.matches(':focus-visible') });
+    }
+    awaited.current = null;
+  });
+
   async function hideInList(term: string, inLens: boolean) {
     setFailure(undefined);
     setLeaving({ answer, words: [...leavingWords, term.toLowerCase()] });
@@ -177,12 +228,12 @@ export function CloudScreen() {
   }
 
   return (
-    <div className="analytics-page word-cloud">
+    <div ref={page} className="analytics-page word-cloud">
       <h1 ref={title} tabIndex={-1} data-loading={context.isPending ? 'true' : undefined}>
         {words.title}
       </h1>
       {context.error ? (
-        <Empty title={words.errorTitle} detail={errorMessage(context.error)} />
+        <Empty failed title={words.errorTitle} detail={errorMessage(context.error)} />
       ) : !context.data ? (
         <p className="analytics-loading" role="status">
           {words.loading}
@@ -228,7 +279,10 @@ export function CloudScreen() {
                   checked={pending.excludeBoilerplate ?? preferences.wordCloud.excludeBoilerplate}
                   onChange={(event) => {
                     setFailure(undefined);
-                    void updateWordCloud(client, { excludeBoilerplate: event.target.checked }).catch((error: unknown) => setFailure(errorMessage(error)));
+                    updateWordCloud(client, { excludeBoilerplate: event.target.checked }).then(
+                      () => setBoilerplateSet((times) => times + 1),
+                      (error: unknown) => setFailure(errorMessage(error)),
+                    );
                   }}
                 />{' '}
                 {words.boilerplate}
@@ -257,14 +311,14 @@ export function CloudScreen() {
             </p>
           )}
           {cloud.error ? (
-            <Empty title={words.errorTitle} detail={errorMessage(cloud.error)} />
+            <Empty failed title={words.errorTitle} detail={errorMessage(cloud.error)} />
           ) : !answer ? (
             <p className="analytics-loading" role="status">
               {words.loading}
             </p>
           ) : (
             <section className="analytics-result" aria-labelledby="cloud-scope-title" aria-busy={asked || undefined}>
-              <Header answer={answer} shownCount={ranking ? ranking.scores.length : shown.length} distinctive={distinctive} />
+              <Header answer={answer} heading={scopeHeading} shownCount={ranking ? ranking.scores.length : shown.length} distinctive={distinctive} />
               {answer.lens.colorsBySentiment && (
                 <p className="cloud-legend">
                   <span data-color="positive">{words.positive}</span> <span data-color="negative">{words.negative}</span>
@@ -281,7 +335,7 @@ export function CloudScreen() {
                   }}
                 />
               ) : answer.state !== 'terms' ? (
-                <Empty title={answer.message?.title ?? words.errorTitle} detail={answer.message?.detail ?? ''} />
+                <Empty level={3} title={answer.message?.title ?? words.errorTitle} detail={answer.message?.detail ?? ''} />
               ) : measure === 'keyness' ? (
                 // The state first, then the ranking or why there is none, as the app's main area draws them; while the
                 // ranking comes, the cloud last drawn is set aside.
@@ -290,7 +344,7 @@ export function CloudScreen() {
                     {words.loading}
                   </p>
                 ) : !ranking ? (
-                  <Empty title={distinctive.message?.title ?? words.keynessTitle} detail={distinctive.message?.detail ?? ''} />
+                  <Empty level={3} title={distinctive.message?.title ?? words.keynessTitle} detail={distinctive.message?.detail ?? ''} />
                 ) : (
                   <>
                     <Canvas answer={answer} terms={ranking.layout} keyness />
@@ -473,7 +527,7 @@ function Counting({ answer, job, jobError, onAgain }: { answer: CloudAnswer; job
   );
   if (jobError || current?.state === 'failed') {
     return (
-      <div className="analytics-empty">
+      <div className="analytics-empty" role="alert">
         <h2>{words.errorTitle}</h2>
         <p>{jobError ? errorMessage(jobError) : (current?.error ?? '')}</p>
         {again}
@@ -482,7 +536,7 @@ function Counting({ answer, job, jobError, onAgain }: { answer: CloudAnswer; job
   }
   if (current?.state === 'cancelled') {
     return (
-      <div className="analytics-empty">
+      <div className="analytics-empty" role="alert">
         <h2>{answer.message?.title ?? words.loading}</h2>
         <p>{words.jobCancelled}</p>
         {again}
@@ -551,12 +605,24 @@ function DateRangeFields({ range, onApply }: { range: { from: string; to: string
  * settings took out or cannot show. Under Distinctive the count line counts the words ranked, as the app's counts what is
  * shown, with the line a ranking of printed forms says.
  */
-function Header({ answer, shownCount, distinctive }: { answer: CloudAnswer; shownCount: number; distinctive?: CloudAnswer['distinctive'] }) {
+function Header({
+  answer,
+  heading,
+  shownCount,
+  distinctive,
+}: {
+  answer: CloudAnswer;
+  heading: RefObject<HTMLHeadingElement | null>;
+  shownCount: number;
+  distinctive?: CloudAnswer['distinctive'];
+}) {
   const listed = distinctive?.state === 'ranked' ? distinctive.scores.length : answer.terms.length;
   const line = distinctive?.state === 'ranked' ? distinctive.countLine : answer.countLine;
   return (
     <div className="cloud-header">
-      <h2 id="cloud-scope-title">{answer.scope.title.replace(/\s+/g, ' ')}</h2>
+      <h2 ref={heading} id="cloud-scope-title" tabIndex={-1}>
+        {answer.scope.title.replace(/\s+/g, ' ')}
+      </h2>
       {answer.state === 'terms' && (
         <p className="analytics-caption">
           {shownCount === listed

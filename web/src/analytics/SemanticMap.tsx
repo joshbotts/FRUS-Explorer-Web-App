@@ -29,6 +29,7 @@ import {
   semanticMapLabelsQuery,
 } from '../api/semanticMap';
 import { copy } from '../copy';
+import { StepButtons } from '../shell/ViewButtons';
 import { SemanticMapRenderer } from './semanticMapRenderer';
 import {
   carried,
@@ -67,6 +68,8 @@ const statusDelay = 300;
 const labelDelay = 120;
 /** How far a press may move, in CSS pixels, and still be a click rather than a drag. */
 const clickSlop = 4;
+/** How near its first corner a click closes the lasso, in CSS pixels: a target of WCAG's 24 across. */
+const cornerReach = 12;
 
 /** A camera the page brings the map to, by a reveal or a focus: each new serial moves it once. */
 export interface MapFocus {
@@ -189,6 +192,9 @@ export function SemanticMap({
   const [lassoPath, setLassoPath] = useState<(readonly [number, number])[]>([]);
   // The stroke under way, with the layout it began on: one the layout or the setting has changed under is let go.
   const drawing = useRef<{ layout: string; points: (readonly [number, number])[] } | null>(null);
+  // The corners clicked so far with Lasso on, for a pointer that cannot drag (S36c), on the grid, so that the map can be
+  // moved between them.
+  const [corners, setCorners] = useState<(readonly [number, number])[]>([]);
 
   // A new layout, the map's or a slice's, is fitted whole, and its names are asked for again, as the app frames the map
   // or the slice it has laid out (`frameAll(extent:)`); a lasso half drawn on the last one is let go.
@@ -198,12 +204,14 @@ export function SemanticMap({
     setCamera(fitCamera(gridExtent));
     setSettled(undefined);
     setLassoPath([]);
+    setCorners([]);
   }
   // Lasso off drops a stroke under way.
   const [lassoSeen, setLassoSeen] = useState(lassoing);
   if (lassoing !== lassoSeen) {
     setLassoSeen(lassoing);
     setLassoPath([]);
+    setCorners([]);
   }
 
   // The view drawn now, once the drawing buffer has the frame's size: never at the canvas's first 300 by 150. A marker is
@@ -548,8 +556,28 @@ export function SemanticMap({
     // begun on another layout, or before Lasso was turned off, is let go.
     if (event.type !== 'pointerup' || press.current?.moved !== true || stroke.points.length < 3) return;
     if (!lassoing || stroke.layout !== layoutKey) return;
+    setCorners([]);
     const view = size.current;
     onLasso?.(stroke.points.map(([x, y]) => gridPoint(latest.current, view, x, y)));
+  }
+
+  /** With Lasso on, a click sets a corner of the shape, and one on its first corner, once it has three, closes it. */
+  function placeCorner(at: { x: number; y: number }) {
+    const view = size.current;
+    const near = (corner: readonly [number, number] | undefined, reach: number) => {
+      if (!corner) return false;
+      const [x, y] = viewPoint(latest.current, view, corner);
+      return Math.hypot(at.x - x, at.y - y) <= reach;
+    };
+    const closes = near(corners[0], cornerReach);
+    if (corners.length >= 3 && closes) {
+      setCorners([]);
+      onLasso?.(corners.map(([x, y]) => [x, y]));
+      return;
+    }
+    // One on the first corner before there are three would close nothing, and one on the last sets no corner twice.
+    if (closes || near(corners.at(-1), clickSlop)) return;
+    setCorners([...corners, gridPoint(latest.current, view, at.x, at.y)]);
   }
 
   // A press that did not move: a click on a drawn name opens its region, and anywhere else picks the point nearest it.
@@ -558,6 +586,11 @@ export function SemanticMap({
     press.current = null;
     if (!started || started.moved || event.button !== 0) return;
     const at = within(event);
+    if (lassoing) {
+      // The second click of a double click is the first again: one that closed the shape starts no other.
+      if (event.detail < 2) placeCorner(at);
+      return;
+    }
     const label = labelAt(drawnLabels, at.x, at.y);
     if (label) {
       setActive(label.id);
@@ -569,12 +602,14 @@ export function SemanticMap({
   }
 
   function onDoubleClick(event: MouseEvent<HTMLDivElement>) {
+    if (lassoing) return;
     const at = within(event);
     const view = size.current;
     setCamera((previous) => zoomed(previous, doubleClickZoom, gridExtent, gridPoint(previous, view, at.x, at.y)));
     onMove?.();
   }
 
+  const cornersAt = viewSize.width > 0 ? corners.map((corner) => viewPoint(camera, viewSize, corner)) : [];
   const markerAt = marker && viewSize.width > 0 ? viewPoint(camera, viewSize, marker) : undefined;
   const centreAt = ringedCentre && viewSize.width > 0 ? viewPoint(camera, viewSize, ringedCentre) : undefined;
 
@@ -597,6 +632,12 @@ export function SemanticMap({
           >
             {words.zoomFit}
           </button>
+          <StepButtons
+            onStep={(step) => {
+              setCamera((previous) => steppedCamera(previous, step, size.current, gridExtent));
+              onMove?.();
+            }}
+          />
         </div>
         <p className="semantic-map-status" role="status">
           {status}
@@ -643,9 +684,18 @@ export function SemanticMap({
             <polygon points={lassoPath.map(([x, y]) => `${x},${y}`).join(' ')} />
           </svg>
         )}
+        {cornersAt.length > 0 && (
+          <svg className="semantic-map-lasso" aria-hidden="true" data-corners={cornersAt.length} width={viewSize.width} height={viewSize.height}>
+            <polyline points={cornersAt.map(([x, y]) => `${x},${y}`).join(' ')} />
+            {cornersAt.map(([x, y], index) => (
+              <circle key={index} cx={x} cy={y} r={index === 0 ? cornerReach : clickSlop} />
+            ))}
+          </svg>
+        )}
         <div
           ref={keysRef}
-          role="listbox"
+          // A list box holds an option: a scope with no region on the map leaves its keys alone.
+          role={regions.length > 0 ? 'listbox' : 'group'}
           tabIndex={0}
           className="semantic-map-keys"
           aria-label={words.map}
@@ -671,6 +721,7 @@ export function SemanticMap({
           ))}
         </div>
       </div>
+      {lassoing && <p className="semantic-map-help">{words.lassoCorners}</p>}
       <p id={helpId} className="semantic-map-help">
         {words.mapHelp}
       </p>

@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectHome } from '../api/research';
 import { collection, neighbours } from '../sources/sourcesFixtures';
+import { heldOff } from '../test/access';
 import { sent } from '../test/notes';
 import { ready, renderAt, stubServer } from '../test/renderRoute';
 
@@ -117,7 +118,7 @@ describe('Project Home’s Plan a Visit', () => {
     stubServer({ ...answers, [`/api/v1/me/projects/${project}/visit`]: { planId: null, engagedDocuments: 0 } });
     renderAt(`/projects/${project}`);
     const button = (await screen.findByRole('button', { name: 'Plan a Visit' })) as HTMLButtonElement;
-    await waitFor(() => expect(button.disabled).toBe(true));
+    await waitFor(() => expect(heldOff(button)).toBe(true));
   });
 
   it('makes or opens the project’s plan and opens it in its editor', async () => {
@@ -143,7 +144,7 @@ describe('Project Home’s Plan a Visit', () => {
     });
     const { router } = renderAt(`/projects/${project}`);
     const button = (await screen.findByRole('button', { name: 'Plan a Visit' })) as HTMLButtonElement;
-    await waitFor(() => expect(button.disabled).toBe(false));
+    await waitFor(() => expect(heldOff(button)).toBe(false));
     await userEvent.click(button);
     await waitFor(() => expect(router.state.location.pathname).toBe(`/visits/${planId}`));
     expect(stub.mock.calls.some(([url, init]) => String(url).endsWith(`/projects/${project}/visit`) && init?.method === 'POST')).toBe(true);

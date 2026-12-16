@@ -3,7 +3,7 @@
 // documents, d1 and d2 of November 1960 in frus1961-63v06, both negotiating, and d1 of January 1894
 // in frus1894Nicaragua, of the canal; and four rows of frus1969-76v01, which neither word finds.
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 
 test('the Query Inspector follows the text as it is typed, counts each term in scope, and names the term a search found nothing for', async ({
   page,
@@ -36,9 +36,9 @@ test('the Query Inspector follows the text as it is typed, counts each term in s
   await box.press('Enter');
   await expect(page.getByRole('heading', { name: 'No Results' })).toBeVisible();
   await expect(
-    page.getByText('“formosa” matches no document in your current scope. Each of the other terms you searched for matches documents on its own.'),
+    textIn(page, '“formosa” matches no document in your current scope. Each of the other terms you searched for matches documents on its own.'),
   ).toBeVisible();
-  await expect(page.getByText('No results here means none in what this server has indexed: the 3 volumes.')).toBeVisible();
+  await expect(textIn(page, 'No results here means none in what this server has indexed: the 3 volumes.')).toBeVisible();
   await expect(strip.getByRole('button', { name: 'Hide term detail' })).toHaveAttribute('aria-expanded', 'true');
   await expect(strip.getByRole('listitem')).toHaveCount(2);
   await axeCheck(page);

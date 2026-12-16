@@ -8,6 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../api/types';
 import { copy } from '../copy';
+import { heldOff } from '../test/access';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 
 afterEach(() => {
@@ -87,6 +88,29 @@ describe('signing in with an account', () => {
     expect(document.activeElement).toBe(password);
     expect(screen.getByRole('heading', { level: 1, name: copy.signIn.title })).toBeTruthy();
     expect(asked(fetch).filter((path) => path.startsWith('/api/v1/me'))).toEqual([]);
+  });
+
+  it('keeps the focus on its button while the server answers, held off, and then gives it to the password', async () => {
+    let answer: () => void = () => undefined;
+    const fetch = stubServer({
+      '/readyz': ready,
+      '/api/v1/auth/session': signedOut,
+      'POST /api/v1/auth/sign-in': () => new Promise((resolve) => (answer = () => resolve(new ProblemAnswer(403, 'SIGN_IN_FAILED', 'The name or the password is not right.')))),
+    });
+    renderAt('/browse', { askSession: true });
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText(copy.signIn.name), 'alice');
+    await user.type(screen.getByLabelText(copy.signIn.password), 'a wrong guess');
+    await user.tab();
+    await user.keyboard('{Enter}');
+    const button = await screen.findByRole('button', { name: copy.signIn.signingIn });
+    expect(heldOff(button)).toBe(true);
+    expect(document.activeElement).toBe(button);
+    await user.keyboard('{Enter}');
+    answer();
+    await screen.findByRole('alert');
+    expect(document.activeElement).toBe(screen.getByLabelText(copy.signIn.password));
+    expect(posted(fetch, '/api/v1/auth/sign-in')).toHaveLength(1);
   });
 
   it('signs out, back to the sign-in page, and forgets the user', async () => {

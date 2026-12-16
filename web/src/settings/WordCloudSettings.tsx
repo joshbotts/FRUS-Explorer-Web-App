@@ -31,7 +31,9 @@ import {
   storedDensity,
   storedFontDesign,
 } from '../cloud/cloudRules';
+import { announce, useAnswerSaid } from '../shell/announce';
 import { useHeadingReady } from '../shell/headingFocus';
+import { HeldButton } from '../shell/HeldButton';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { SettingsPanes } from './SettingsPanes';
 import { useSyncedPreferences } from './syncedPreferences';
@@ -123,6 +125,8 @@ function Criteria({ criteria, token, design, appearance }: { criteria: Criteria;
   const client = useQueryClient();
   const [scope, setScope] = useState<string>('');
   const [failure, setFailure] = useState<string | undefined>(undefined);
+  /** How many numbers have been refused: the same words are read again only in an alert of their own. */
+  const [refusals, setRefusals] = useState(0);
   const sample = useQuery(cloudSampleQuery(scope || undefined, token));
   const ids = { sample: useId(), filtering: useId(), filteringFooter: useId(), thresholds: useId(), thresholdsFooter: useId(), hidden: useId(), hiddenFooter: useId() };
 
@@ -131,8 +135,15 @@ function Criteria({ criteria, token, design, appearance }: { criteria: Criteria;
     void updateWordCloud(client, changed).catch((error: unknown) => setFailure(errorMessage(error)));
   }
 
+  function refuse(why: string) {
+    setFailure(why);
+    setRefusals((times) => times + 1);
+  }
+
   const kept = sample.data?.kept ?? [];
   const shown = kept.slice(0, 12);
+  // What a threshold or a filter changed does to the sample, which the Effect line says away from the control.
+  useAnswerSaid(`${token} ${scope}`, sample.isPlaceholderData ? undefined : sample.data?.summary);
   return (
     <>
       <section aria-labelledby={ids.sample}>
@@ -170,8 +181,8 @@ function Criteria({ criteria, token, design, appearance }: { criteria: Criteria;
       </section>
       <section aria-labelledby={ids.thresholds}>
         <h2 id={ids.thresholds}>{words.thresholds}</h2>
-        <Threshold label={words.minLength} value={criteria.minLength} min={2} max={8} describedBy={ids.thresholdsFooter} onChange={(value) => set({ minLength: value })} />
-        <Threshold label={words.minCount} value={criteria.minCount} min={1} max={20} describedBy={ids.thresholdsFooter} onChange={(value) => set({ minCount: value })} />
+        <Threshold label={words.minLength} value={criteria.minLength} min={2} max={8} describedBy={ids.thresholdsFooter} onChange={(value) => set({ minLength: value })} onRefused={refuse} />
+        <Threshold label={words.minCount} value={criteria.minCount} min={1} max={20} describedBy={ids.thresholdsFooter} onChange={(value) => set({ minCount: value })} onRefused={refuse} />
         <p className="cloud-effect">
           <span>{words.effect}</span> <span data-empty={sample.data && kept.length === 0 ? 'true' : undefined}>{sample.data?.summary ?? words.measuring}</span>
         </p>
@@ -191,7 +202,7 @@ function Criteria({ criteria, token, design, appearance }: { criteria: Criteria;
         onShow={(word) => showWord(client, word, scope || undefined)}
       />
       {failure && (
-        <p className="error" role="alert">
+        <p key={refusals} className="error" role="alert">
           {failure}
         </p>
       )}
@@ -201,15 +212,16 @@ function Criteria({ criteria, token, design, appearance }: { criteria: Criteria;
 
 /**
  * A threshold, the app's stepper as a number field in its range: a whole number in range is kept as it is typed, as a
- * stepper's step is, and the field shows the kept value again when it is left.
+ * stepper's step is, and the field shows the kept value again when it is left, saying why where it did not keep what was typed.
  */
-function Threshold({ label, value, min, max, describedBy, onChange }: {
+function Threshold({ label, value, min, max, describedBy, onChange, onRefused }: {
   label: string;
   value: number;
   min: number;
   max: number;
   describedBy: string;
   onChange: (value: number) => void;
+  onRefused: (why: string) => void;
 }) {
   const [draft, setDraft] = useState(String(value));
   const [shown, setShown] = useState(value);
@@ -233,7 +245,10 @@ function Threshold({ label, value, min, max, describedBy, onChange }: {
           const typed = Number(event.target.value);
           if (Number.isInteger(typed) && typed >= min && typed <= max && typed !== value) onChange(typed);
         }}
-        onBlur={() => setDraft(String(value))}
+        onBlur={() => {
+          if (draft.trim() === '' || Number(draft) !== value) onRefused(words.outOfRange(label, min, max));
+          setDraft(String(value));
+        }}
       />
     </label>
   );
@@ -267,7 +282,10 @@ function HiddenWords({
     if (word.trim() === '') return;
     onFailure(undefined);
     onHide(word).then(
-      () => setWord(''),
+      () => {
+        setWord('');
+        announce(scope ? copy.wordCloud.hiddenInLens(word.trim()) : copy.wordCloud.hiddenEverywhere(word.trim()));
+      },
       (error: unknown) => onFailure(errorMessage(error)),
     );
   }
@@ -306,9 +324,9 @@ function HiddenWords({
           value={word}
           onChange={(event) => setWord(event.target.value)}
         />
-        <button type="submit" disabled={word.trim() === ''} aria-label={words.addA11y}>
+        <HeldButton type="submit" off={word.trim() === ''} aria-label={words.addA11y}>
           {words.add}
-        </button>
+        </HeldButton>
       </form>
       {list.length === 0 ? (
         <p className="note">{words.empty}</p>
@@ -323,7 +341,10 @@ function HiddenWords({
                 onClick={() => {
                   onFailure(undefined);
                   onShow(each).then(
-                    () => document.getElementById(fieldId)?.focus(),
+                    () => {
+                      document.getElementById(fieldId)?.focus();
+                      announce(copy.said.removed(each));
+                    },
                     (error: unknown) => onFailure(errorMessage(error)),
                   );
                 }}

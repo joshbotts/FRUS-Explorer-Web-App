@@ -12,6 +12,8 @@ import { useListOrder } from '../settings/syncedPreferences';
 import { applyOrder } from './listOrder';
 import { copy } from '../copy';
 import { Badge } from '../shell/Badge';
+import { HeldButton } from '../shell/HeldButton';
+import { closeAtOnce, Modal } from '../shell/Modal';
 
 export function TagPicker({
   volumeId,
@@ -30,7 +32,6 @@ export function TagPicker({
   const client = useQueryClient();
   // Read again as the sheet opens: a tag made in another tab since the list was read is listed too.
   const all = useQuery({ ...tagsQuery, staleTime: 0 });
-  const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const headingId = useId();
   const [selected, setSelected] = useState(() => new Set(applied.map((tag) => tag.id)));
@@ -47,12 +48,6 @@ export function TagPicker({
   const closing = useRef(false);
   /** A tag just made, whose switch takes focus once it is drawn. */
   const focusTag = useRef<string | null>(null);
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
-    field.current?.focus();
-  }, []);
 
   // A tag just made takes focus, as the app moves VoiceOver to it, once its switch is drawn.
   useEffect(() => {
@@ -108,7 +103,7 @@ export function TagPicker({
         documentId,
         shown.filter((tag) => selected.has(tag.id)).map((tag) => tag.id),
       );
-      dialog.current?.close();
+      closeAtOnce(onClose);
     } catch (error) {
       closing.current = false;
       setBusy(false);
@@ -130,27 +125,13 @@ export function TagPicker({
         // One that cannot be deleted stays in Settings ▸ Tags, where it can be.
       }
     }
-    dialog.current?.close();
+    closeAtOnce(onClose);
   }
 
   const title = documentNumber ? copy.tagPicker.titleDoc(documentNumber) : copy.tagPicker.titleId(documentId);
   return (
-    <dialog
-      ref={dialog}
-      className="card tag-picker"
-      aria-labelledby={headingId}
-      aria-busy={busy}
-      onClose={onClose}
-      // Escape is Cancel: the sheet closes once the tags made in it are deleted.
-      onCancel={(event) => {
-        event.preventDefault();
-        void cancel();
-      }}
-      // Escape belongs to the dialog, not to the rail around it.
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') event.stopPropagation();
-      }}
-    >
+    // Escape is Cancel: the sheet closes once the tags made in it are deleted.
+    <Modal className="tag-picker" labelledBy={headingId} busy={busy} initial={field} onCancel={() => void cancel()} onClose={onClose}>
       <h2 id={headingId}>{title}</h2>
       <h3>{copy.tagPicker.newTag}</h3>
       <form
@@ -168,9 +149,9 @@ export function TagPicker({
           aria-label={copy.tagPicker.newTagField}
           onChange={(event) => setName(event.target.value)}
         />
-        <button type="submit" disabled={name.trim() === '' || busy}>
+        <HeldButton type="submit" off={name.trim() === '' || busy}>
           {copy.tagPicker.add}
-        </button>
+        </HeldButton>
       </form>
       <h3>{copy.tagPicker.yourTags}</h3>
       {all.isError && !all.data ? (
@@ -217,11 +198,11 @@ export function TagPicker({
         <button type="button" onClick={() => void cancel()}>
           {copy.tagPicker.cancel}
         </button>
-        <button type="button" disabled={busy || !all.data} onClick={() => void done()}>
+        <HeldButton type="button" off={busy || !all.data} onClick={() => void done()}>
           {copy.tagPicker.done}
-        </button>
+        </HeldButton>
       </div>
-    </dialog>
+    </Modal>
   );
 }
 

@@ -11,8 +11,8 @@
 import { readFile } from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
-import { backTabTo, tabTo } from './keyboard';
+import { expect, test, textIn } from './fixtures';
+import { backTabTo, said, tabTo } from './keyboard';
 
 const standalone = !!process.env.FRUS_E2E_GRAPH;
 
@@ -53,7 +53,7 @@ test('compares a person by keyboard, changes the values and the decades, and rea
       ['Rank', 'Person', 'Chart label', 'Person id', 'Mentions in dated documents'],
       ['1', 'Khrushchev, Nikita Sergeyevich', 'Khrushchev, Nikita Sergeyevich', '1', '2'],
     ]);
-    await expect(page.getByText('Add up to 5 people — from the ranking above or the search field — to compare how often each is tagged over time.')).toBeVisible();
+    await expect(textIn(page, 'Add up to 5 people — from the ranking above or the search field — to compare how often each is tagged over time.')).toBeVisible();
     await expect(page.getByRole('img', { name: 'Most-Mentioned People. The table beside the chart lists its numbers.' }).locator('svg')).toBeVisible();
     await axeCheck(page);
 
@@ -90,6 +90,16 @@ test('compares a person by keyboard, changes the values and the decades, and rea
     expect((await rows(trajectories))[1]).toEqual(['Khrushchev, Nikita Sergeyevich', '1', '1960', '2', '2', '2', '100']);
     await axeCheck(page);
 
+    // The years, by keyboard: the charts are read again for them, and said to be, since the focus stays in the field (S36c).
+    const start = page.getByRole('spinbutton', { name: 'Start year' });
+    await backTabTo(page, start, 60);
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('1950');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/from=1950/);
+    await expect(said(page)).toHaveText('The charts are updated.');
+    await expect(start).toBeFocused();
+
     // The ranking's CSV, its method block the kit's.
     const exportMenu = page.getByRole('button', { name: 'Export' }).first();
     await tabTo(page, exportMenu);
@@ -109,8 +119,8 @@ test('compares a person by keyboard, changes the values and the decades, and rea
     await openFromMenu(page, 'Cross-Reference Analytics', 2);
     await expect(page).toHaveURL(/analytics\/cross-references$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Cross-Reference Analytics' })).toBeFocused();
-    await expect(page.getByText(/^The most-referenced, degree, and PageRank charts count same-volume references/)).toBeVisible();
-    await expect(page.getByRole('heading', { level: 2, name: 'No Data' })).toHaveCount(4);
+    await expect(textIn(page, /^The most-referenced, degree, and PageRank charts count same-volume references/)).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: 'No Data' })).toHaveCount(4);
     await axeCheck(page);
   } finally {
     await forget(page);
@@ -136,6 +146,7 @@ test('turns on the out-degree overlay and walks the co-mention network by keyboa
   await expect(page).toHaveURL(/outDegree=on/);
   await expect.poll(async () => (await rows(distribution))[0]).toEqual(['References received', 'Documents (inbound)', 'Documents (outbound)']);
   await expect(outDegree).toBeFocused();
+  await expect(said(page)).toHaveText('The charts are updated.');
   await axeCheck(page);
 
   // The co-mention network around the ranking's first person, its partners walked by keyboard.
@@ -151,11 +162,11 @@ test('turns on the out-degree overlay and walks the co-mention network by keyboa
   await expect(network).toHaveAttribute('aria-activedescendant', (await second.getAttribute('id')) ?? '');
   await page.keyboard.press('Enter');
   await expect(second).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('.person-dock').getByText(/^[\d,]+ shared documents? with /)).toBeVisible();
+  await expect(textIn(page.locator('.person-dock'), /^[\d,]+ shared documents? with /)).toBeVisible();
   await expect(page.getByRole('table', { name: 'Co-mentioned people' })).toBeVisible();
   await axeCheck(page);
   await page.keyboard.press('Escape');
-  await expect(page.getByText('Select a person to see their shared documents and connections.')).toBeVisible();
+  await expect(textIn(page, 'Select a person to see their shared documents and connections.')).toBeVisible();
 
   // Explore connections re-centres the network on the partner shown, its list box taking the focus, and Back returns.
   await page.keyboard.press('Enter');

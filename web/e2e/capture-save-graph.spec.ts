@@ -6,7 +6,7 @@
 // synthetic export, are `capture-save.spec.ts`'s.
 import { axeCheck } from './axe';
 import { chooseFrom, keptKeys, literal, outcome, posted, question, removeSaved, type Saved } from './captureSave';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { getJSON } from './notes';
 
 const standalone = !!process.env.FRUS_E2E_GRAPH;
@@ -27,7 +27,7 @@ test('saves a graph at three hops, its pages left out, and says what a visit of 
   await removeSaved(page);
   try {
     await expect(page.getByRole('heading', { level: 1, name: 'Cross-References' })).toBeVisible();
-    await expect(page.getByText('Drawing the graph…')).toHaveCount(0);
+    await expect(textIn(page, 'Drawing the graph…')).toHaveCount(0);
     const number = graph.nodes.find((node) => node.kind === 'central')?.documentNumber;
     const label = `frus1961-63v06, ${number ? `Doc. ${number}` : 'd79'}`;
     // The documents the graph draws, and its pages, which no document stands for.

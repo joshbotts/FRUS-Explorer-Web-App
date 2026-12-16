@@ -2,6 +2,8 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SearchFacetSection, SearchItem, SearchResultList } from '../api/types';
+import { heldOff, said } from '../test/access';
+import { framesPass, gate } from '../test/held';
 import { coverage, ProblemAnswer, ready, renderAt, sortChoices, stubServer } from '../test/renderRoute';
 
 afterEach(() => {
@@ -124,7 +126,7 @@ describe('the facet panel', () => {
     const fetch = server();
     const { router } = renderAt('/search?keywords=negotiating+OR+canal');
     const toggle = await screen.findByRole('button', { name: 'Facets' });
-    await waitFor(() => expect(toggle.hasAttribute('disabled')).toBe(false));
+    await waitFor(() => expect(heldOff(toggle)).toBe(false));
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     await userEvent.click(toggle);
     await waitFor(() => expect(searchOf(router)).toMatchObject({ panel: 'facets' }));
@@ -139,6 +141,23 @@ describe('the facet panel', () => {
       '▸ Subjects',
     ]);
     expect(facetRequests(fetch)).toEqual([]);
+  });
+
+  it('keeps the focus on its toggle once it closes over a search that finds nothing, where there is nothing to open it for (S36c)', async () => {
+    server({ '/api/v1/search': results(0) });
+    const { router } = renderAt('/search?keywords=zanzibar&panel=facets');
+    expect(await screen.findByRole('complementary', { name: 'Result-set facets' })).toBeTruthy();
+    const toggle = screen.getByRole('button', { name: 'Facets' });
+    expect(heldOff(toggle)).toBe(false);
+    toggle.focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(searchOf(router)).not.toHaveProperty('panel', 'facets'));
+    expect(screen.queryByRole('complementary', { name: 'Result-set facets' })).toBeNull();
+    expect(heldOff(toggle)).toBe(true);
+    expect(document.activeElement).toBe(toggle);
+    // Held off, it opens nothing.
+    await userEvent.keyboard('{Enter}');
+    expect(screen.queryByRole('complementary', { name: 'Result-set facets' })).toBeNull();
   });
 
   it('stages years to include and exclude, and applies them as the server resolves them', async () => {
@@ -172,6 +191,81 @@ describe('the facet panel', () => {
     await waitFor(() => expect(screen.getByText(/narrowed from 3/)).toBeTruthy());
     // A new search clears the staged rows; the section is computed again.
     await waitFor(() => expect(within(panel).queryByText('1 included · 1 excluded')).toBeNull());
+  });
+
+  it('gives the focus back to the section as Apply is answered, unless the reader has gone on before (S36c)', async () => {
+    const selection = { section: 'years', keys: ['1894'], change: { yearKeys: ['1894'] }, coverage };
+    let applying = gate();
+    server({ '/api/v1/search/facets/selection': () => applying.opened.then(() => selection) });
+    const apply = async (goOn?: () => HTMLElement) => {
+      const { router } = renderAt('/search?keywords=negotiating+OR+canal&panel=facets');
+      const panel = within(await screen.findByRole('complementary', { name: 'Result-set facets' }));
+      await userEvent.click(panel.getByRole('button', { name: 'Years' }));
+      await userEvent.click(await panel.findByRole('button', { name: '1894 1, Not selected' }));
+      await userEvent.click(panel.getByRole('button', { name: 'Apply' }));
+      const place = goOn?.() ?? panel.getByRole('button', { name: 'Years' });
+      applying.open();
+      await waitFor(() => expect(searchOf(router)).toMatchObject({ yearKeys: ['1894'] }));
+      await framesPass();
+      expect(document.activeElement).toBe(place);
+    };
+    await apply();
+    cleanup();
+    applying = gate();
+    await apply(() => {
+      const words = screen.getByRole('searchbox', { name: 'Search the documents' });
+      words.focus();
+      return words;
+    });
+    cleanup();
+    applying = gate();
+    // The strip's Clear goes with the rows chosen, so the section's button stands in for it.
+    await apply(() => {
+      const panel = within(screen.getByRole('complementary', { name: 'Result-set facets' }));
+      panel.getByRole('button', { name: 'Clear' }).focus();
+      return panel.getByRole('button', { name: 'Years' });
+    });
+  });
+
+  it('narrows the search Apply was pressed on, its panel closed or not, and neither another nor a page opened since (S36c)', async () => {
+    const selection = { section: 'years', keys: ['1894'], change: { yearKeys: ['1894'] }, coverage };
+    /** Goes on, after Apply, by `goOn`, has the answer come, and gives where the reader is then. */
+    const after = async (goOn: (router: ReturnType<typeof renderAt>['router']) => Promise<void>) => {
+      const applying = gate();
+      server({ '/api/v1/search/facets/selection': () => applying.opened.then(() => selection) });
+      const { router } = renderAt('/search?keywords=negotiating+OR+canal&panel=facets');
+      const panel = within(await screen.findByRole('complementary', { name: 'Result-set facets' }));
+      await userEvent.click(panel.getByRole('button', { name: 'Years' }));
+      await userEvent.click(await panel.findByRole('button', { name: '1894 1, Not selected' }));
+      await userEvent.click(panel.getByRole('button', { name: 'Apply' }));
+      await goOn(router);
+      applying.open();
+      await framesPass();
+      const there = { path: router.state.location.pathname, search: searchOf(router) };
+      cleanup();
+      return there;
+    };
+    const closed = await after(async (router) => {
+      await userEvent.click(screen.getByRole('button', { name: 'Facets' }));
+      await waitFor(() => expect(searchOf(router).panel).toBeUndefined());
+    });
+    expect(closed).toMatchObject({ path: '/search', search: { keywords: 'negotiating OR canal', yearKeys: ['1894'] } });
+    expect(closed.search.panel).toBeUndefined();
+
+    const another = await after(async (router) => {
+      const words = screen.getByRole('searchbox', { name: 'Search the documents' });
+      await userEvent.clear(words);
+      await userEvent.type(words, 'suez{Enter}');
+      await waitFor(() => expect(searchOf(router).keywords).toBe('suez'));
+    });
+    expect(another).toMatchObject({ path: '/search', search: { keywords: 'suez' } });
+    expect(another.search.yearKeys).toBeUndefined();
+
+    const page = await after(async (router) => {
+      await userEvent.click(screen.getByRole('link', { name: 'Browse' }));
+      await waitFor(() => expect(router.state.location.pathname).toBe('/browse'));
+    });
+    expect(page.path).toBe('/browse');
   });
 
   it('narrows to a person on a click, as the server says the row narrows, and the token clears it', async () => {
@@ -238,6 +332,30 @@ describe('the facet panel', () => {
 
     await userEvent.click(within(panel).getByRole('button', { name: 'Volumes' }));
     expect((await within(panel).findByRole('alert')).textContent).toContain('This breakdown could not be computed.');
+  });
+
+  it('turns a section’s pages with the focus kept on Next page, held off at the last, and says which rows it shows (S36c)', async () => {
+    const page = (pageIndex: number) =>
+      section({
+        ...people,
+        rows: people.rows,
+        page: { matchingCount: 30, totalCount: 30, pageIndex, pageCount: 2, firstRowNumber: pageIndex * 25 + 1 },
+        words: { range: pageIndex === 0 ? 'Showing 1–25 of 30' : 'Showing 26–30 of 30' },
+        display: { sort: 'count', pageSize: 'top25', page: pageIndex, filter: '' },
+        sortChoices: [{ value: 'count', title: 'Most documents' }],
+      });
+    server({ '/api/v1/search/facets': (url: URL) => page(Number(url.searchParams.get('facetPage') ?? 0)) });
+    const user = userEvent.setup();
+    renderAt('/search?keywords=negotiating+OR+canal&panel=facets');
+    const panel = await screen.findByRole('complementary', { name: 'Result-set facets' });
+    await user.click(within(panel).getByRole('button', { name: 'People' }));
+    const next = await within(panel).findByRole('button', { name: 'Next page' });
+    next.focus();
+    await user.keyboard('{Enter}');
+    expect(await within(panel).findByText('Showing 26–30 of 30')).toBeTruthy();
+    await waitFor(() => expect(heldOff(within(panel).getByRole('button', { name: 'Next page' }))).toBe(true));
+    expect(document.activeElement).toBe(within(panel).getByRole('button', { name: 'Next page' }));
+    await waitFor(() => expect(said()).toBe('Showing 26–30 of 30'), { timeout: 2_000 });
   });
 
   it('counts a section again when its rows have changed since they were counted', async () => {

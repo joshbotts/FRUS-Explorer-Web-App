@@ -6,8 +6,8 @@
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { treatiesResults } from './expected';
-import { expect, test } from './fixtures';
-import { tabTo } from './keyboard';
+import { expect, test, textIn } from './fixtures';
+import { said, tabTo } from './keyboard';
 import { getJSON, removeNotesAndSummaries, send } from './notes';
 
 const nicaraguaNotes = 'api/v1/me/volumes/frus1894Nicaragua/documents/d1/notes';
@@ -63,8 +63,8 @@ test('saves a search, recalls it, and says what it has gained since, by keyboard
     await expect(open).toBeFocused();
     await page.keyboard.press('Enter');
     const item = list.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^treaties talks/ }) });
-    await expect(item.getByText('+1 since last run')).toBeVisible();
-    await expect(item.getByText('NEW', { exact: true })).toBeVisible();
+    await expect(textIn(item, '+1 since last run')).toBeVisible();
+    await expect(textIn(item, 'NEW', { exact: true })).toBeVisible();
     await axeCheck(page);
 
     // Rename, as given, and Delete, from the row.
@@ -116,7 +116,7 @@ test('saves the rows a search shows as a working corpus, opens it in Browse, and
     await tabTo(page, corpus);
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { level: 1, name: 'Treaty talks' })).toBeVisible();
-    await expect(page.getByText('2 of 2 documents indexed on this server')).toBeVisible();
+    await expect(textIn(page, '2 of 2 documents indexed on this server')).toBeVisible();
     const documents = page.getByRole('region', { name: 'Kennedy-Khrushchev Exchanges' }).getByRole('link');
     await expect(documents).toHaveText(treatiesResults);
     await axeCheck(page);
@@ -139,6 +139,8 @@ test('saves the rows a search shows as a working corpus, opens it in Browse, and
     await tabTo(page, leave);
     await page.keyboard.press('Enter');
     await expect(page).not.toHaveURL(/workingCorpusId=/);
+    // The banner goes with its button, so the box has the focus (S36c).
+    await expect(page.getByRole('searchbox', { name: 'Search the documents' })).toBeFocused();
     await expect(titles).toHaveCount(3);
   } finally {
     await removeNamed(page, 'api/v1/me/working-corpora', 'Treaty talks');
@@ -219,13 +221,13 @@ test('hides results reviewed in Checklist Mode, marked or opened, and brings a p
   await tabTo(page, strip.getByRole('button', { name: 'Mark Page Reviewed' }), 60, 'Shift+Tab');
   await page.keyboard.press('Enter');
   await expect(strip).toContainText('2 reviewed hidden');
-  await expect(page.getByText('All Results Reviewed')).toBeVisible();
-  await expect(strip.getByRole('status')).toHaveText('1 result marked reviewed');
+  await expect(textIn(page, 'All Results Reviewed')).toBeVisible();
+  await expect(said(page)).toHaveText('1 result marked reviewed');
   await axeCheck(page);
   await page.keyboard.press('Shift+Tab');
   await expect(strip.getByRole('button', { name: 'Undo' })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(strip.getByRole('status')).toHaveText('1 result is back in the list');
+  await expect(said(page)).toHaveText('1 result is back in the list');
   await expect(titles).toHaveText([treatiesResults[1]!]);
 
   // A document opened while the mode is on leaves the list too, once the reader is back.
@@ -233,7 +235,7 @@ test('hides results reviewed in Checklist Mode, marked or opened, and brings a p
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(treatiesResults[1]!);
   await page.goBack();
-  await expect(page.getByText('All Results Reviewed')).toBeVisible();
+  await expect(textIn(page, 'All Results Reviewed')).toBeVisible();
   await expect(strip).toContainText('2 reviewed hidden');
 
   // Off, every result again.

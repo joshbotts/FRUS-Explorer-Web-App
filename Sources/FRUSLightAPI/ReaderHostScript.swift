@@ -50,7 +50,10 @@ import FRUSCoreKit
 /// activated takes focus again when a card for it closes (`{source: 'frus-app', kind:
 /// 'restoreFocus'}`), and a note or an index's entry is landed on when a link names it (`{source:
 /// 'frus-app', kind: 'reveal', id}`, the id of the note's entry or of the index entry's item), after
-/// which it takes focus, so the next Tab continues from it.
+/// which it takes focus, so the next Tab continues from it. In Firefox with caret browsing on (F7), which is
+/// how text is selected by keyboard there, the caret goes into what takes the focus, and from inside a note
+/// Tab starts again at the page's first link: the host puts it just before the note, as the app puts it
+/// before a new screen's heading (`caretBeforeFocus`, web/src/shell/focus.ts; PLAN's S36c).
 enum ReaderHostScript {
     /// The kit's footnote landing, its key the parameter `key` of the function around it.
     static let footnoteLanding = FootnoteLanding.script(keyExpression: "key")
@@ -207,6 +210,10 @@ enum ReaderHostScript {
                 if (target && landing[1](data.id.slice(prefix.length))) {
                   if (!target.hasAttribute('tabindex')) { target.setAttribute('tabindex', '-1'); }
                   target.focus({ preventScroll: true });
+                  var caret = window.getSelection();
+                  if (caret && caret.isCollapsed && caret.anchorNode === target && caret.anchorOffset === 0) {
+                    caret.collapse(target.parentNode, Array.prototype.indexOf.call(target.parentNode.childNodes, target));
+                  }
                 }
                 return true;
               });

@@ -21,6 +21,7 @@ import type { NoteRun } from '../api/types';
 import { copy } from '../copy';
 import { runsText } from '../editor/runs';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
+import { handBack } from '../shell/focus';
 import { ChosenSelect } from './chosen';
 import { bodyDepthChoices, entryChips, passagesSignature, type EntryChip } from './collectionRules';
 import { useSaver } from './useSaver';
@@ -228,10 +229,11 @@ export function HeadingRow({
   const level = Math.min(Math.max(entry.depth, 1), 3);
   // Rename, the menu's, puts focus in the title once the menu has gone.
   function rename() {
-    requestAnimationFrame(() => field.current?.focus());
+    handBack(() => field.current);
   }
   return (
-    <div className={`entry heading-entry level-${level}`}>
+    // Its level, which the indent draws, is in its name: what comes after it, to the next section as high, is in it.
+    <div className={`entry heading-entry level-${level}`} role="group" aria-label={copy.collectionEditor.sectionLabel(title, level)}>
       <div className="heading-line">
         <button
           type="button"
@@ -408,7 +410,7 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
                     onDiscard={() => {
                       saver.flush();
                       setEditing(false);
-                      requestAnimationFrame(() => editButton.current?.focus());
+                      handBack(() => editButton.current);
                     }}
                     onUnreadable={() => setPlain(text)}
                   />
@@ -422,7 +424,7 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
               saver.flush();
               setEditing(false);
               setPlain(null);
-              requestAnimationFrame(() => editButton.current?.focus());
+              handBack(() => editButton.current);
             }}
           >
             {copy.collectionEditor.proseDone}

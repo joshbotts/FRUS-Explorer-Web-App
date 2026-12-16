@@ -150,9 +150,9 @@ export default function RichTextEditor({
         <LinkDialog
           editor={editor}
           onClose={() => {
-            setLinking(false);
-            // Once the dialog has gone: while it is open, the text behind it is inert.
-            requestAnimationFrame(() => focusKeepingSelection(editor));
+            // The dialog gone at once: while it is open, the text behind it is inert.
+            flushSync(() => setLinking(false));
+            focusKeepingSelection(editor);
           }}
         />
       )}

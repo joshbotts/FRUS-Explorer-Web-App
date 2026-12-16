@@ -9,6 +9,8 @@ import type { CitationStyleName } from '../api/types';
 import { copy } from '../copy';
 import { useCitationStyleSetting } from '../settings/syncedPreferences';
 import { CiteZoteroSend } from './ZoteroSend';
+import { useAnswerSaid } from '../shell/announce';
+import { HeldButton } from '../shell/HeldButton';
 
 /** The formatter's Markdown emphasis, `_…_` or `*…*`, as <em>; everything else stays text. */
 export function citationNodes(citation: string): ReactNode[] {
@@ -38,6 +40,8 @@ export function CitePanel({
 }) {
   // The user's synced style (S17f), or this browser's on a server that keeps no user data.
   const [style, setStyle] = useCitationStyleSetting();
+  /** The style last chosen here, which the user's own, read after the panel has opened, is not. */
+  const [chosen, setChosen] = useState<CitationStyleName | null>(null);
   const citation = useQuery(citationQuery(volumeId, documentId, style));
   const heading = useRef<HTMLHeadingElement>(null);
   // What Copy said, and the text to copy by hand, belong to the citation they were for.
@@ -46,7 +50,11 @@ export function CitePanel({
   const current = outcome?.key === key ? outcome : null;
   const fallbackField = useRef<HTMLTextAreaElement>(null);
 
-  useEffect(() => fallbackField.current?.select(), [current?.fallback]);
+  // Selected, and with the keyboard, which ⌘C or Ctrl+C copies from.
+  useEffect(() => {
+    fallbackField.current?.focus();
+    fallbackField.current?.select();
+  }, [current?.fallback]);
   // Opening the rail takes focus to it: below 900 px it covers the text. Only on opening.
   const [focusOnOpen] = useState(autoFocus);
   useEffect(() => {
@@ -68,6 +76,8 @@ export function CitePanel({
   const data = citation.data;
   // While another style loads, the last one stays on screen, but only its own style is copied.
   const loadingStyle = citation.isPlaceholderData;
+  // The citation changes apart from the style chosen, which keeps the focus.
+  useAnswerSaid(chosen ?? '', loadingStyle || chosen !== style ? undefined : data?.plainText);
   return (
     <aside
       id="cite-panel"
@@ -99,7 +109,10 @@ export function CitePanel({
                 name="citation-style"
                 value={option.style}
                 checked={option.style === style}
-                onChange={() => setStyle(option.style as CitationStyleName)}
+                onChange={() => {
+                  setChosen(option.style as CitationStyleName);
+                  setStyle(option.style as CitationStyleName);
+                }}
               />{' '}
               {option.shortName}
             </label>
@@ -119,9 +132,9 @@ export function CitePanel({
           {/* A side-loaded volume's, which the server cannot confirm is published, as the app's Cite says (S21e). */}
           {data.provenanceNote && <p className="note">{data.provenanceNote}</p>}
           <div className="actions">
-            <button type="button" disabled={loadingStyle} onClick={() => void copyText(data.plainText)}>
+            <HeldButton type="button" off={loadingStyle} onClick={() => void copyText(data.plainText)}>
               {copy.cite.copyCitation}
-            </button>
+            </HeldButton>
             {data.canonicalURL && (
               <button type="button" onClick={() => void copyText(data.canonicalURL ?? '')}>
                 {copy.cite.copyLink}

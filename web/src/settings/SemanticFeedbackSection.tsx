@@ -10,6 +10,7 @@ import { servedPath } from '../api/base';
 import { errorMessage } from '../api/client';
 import { clearSemanticFeedback, semanticFeedbackFilePath, semanticFeedbackQuery } from '../api/semanticFeedback';
 import { copy } from '../copy';
+import { handBack } from '../shell/focus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 
 const words = copy.semanticFeedback;
@@ -83,13 +84,9 @@ export function SemanticFeedbackSection() {
         <ClearQuestion
           onClose={(cleared) => {
             setAsking(false);
-            if (cleared) {
-              setSaid(words.cleared);
-              // Nothing is left to download or clear, so the focus goes back to the section's heading.
-              heading.current?.focus();
-            } else {
-              clearButton.current?.focus();
-            }
+            if (cleared) setSaid(words.cleared);
+            // Once deleted, nothing is left to download or clear, so the focus goes back to the section's heading.
+            handBack(() => (cleared ? heading : clearButton).current);
           }}
           clear={() => clearSemanticFeedback(client)}
         />

@@ -25,6 +25,7 @@ import {
 } from '../api/nara';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { useAnswerSaid } from '../shell/announce';
 import { Modal } from '../shell/Modal';
 
 const words = copy.lookUp;
@@ -98,6 +99,10 @@ export function LookUpDialog({
   }
 
   const candidates = sheet.data?.candidates ?? [];
+  // What the passage gave comes in above the field that has the focus.
+  useAnswerSaid('passage', candidates.length > 0 ? `${words.detectedHeader}: ${candidates.map((each) => each.label).join('; ')}.` : undefined, {
+    fromTheFirst: true,
+  });
   return (
     <Modal className="lookup-sheet" labelledBy={`${id}-title`} onCancel={onClose} onClose={onClose}>
       <h2 id={`${id}-title`} tabIndex={-1}>

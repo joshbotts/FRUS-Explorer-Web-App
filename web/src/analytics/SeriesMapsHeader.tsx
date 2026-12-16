@@ -39,8 +39,10 @@ export function SeriesMapsHeader({ kind }: { kind: SeriesMapKind | undefined }) 
 
   if (kind === undefined) {
     if (!showsAbout) {
+      // Named by the words it shows, so that a voice that says them presses it (WCAG's 2.5.3); the app's spoken label
+      // describes it.
       return (
-        <button ref={restoreRef} type="button" className="series-maps-header series-maps-collapsed" aria-label={words.header.language.restore}
+        <button ref={restoreRef} type="button" className="series-maps-header series-maps-collapsed" title={words.header.language.restore}
                 onClick={() => choose(true)}>
           <span aria-hidden="true">⚠︎</span> {words.header.language.collapsed}
         </button>

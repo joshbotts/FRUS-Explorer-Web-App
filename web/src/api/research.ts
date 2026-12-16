@@ -381,7 +381,8 @@ export async function refreshLeads(client: QueryClient, projectId: string): Prom
 /** Suggested Next's ×. */
 export async function dismissLead(client: QueryClient, projectId: string, leadId: string): Promise<void> {
   await change(client, 'POST', `/api/v1/me/projects/${segment(projectId)}/leads/${segment(leadId)}/dismiss`);
-  void client.invalidateQueries({ queryKey: ['projectHome', projectId] });
+  // Waited for: the lead's row, and the button just pressed, go with the list as it is read again.
+  await client.invalidateQueries({ queryKey: ['projectHome', projectId] });
 }
 
 /** A document the reader opened, which the trail records while Log Research Sessions is on. */

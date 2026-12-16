@@ -9,7 +9,7 @@
 // summary. What a frame costs under this browser's renderer is printed: under CI's Chromium, its software one.
 import type { Locator, Page } from '@playwright/test';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { backTabTo, tabTo } from './keyboard';
 
 /** The share of an image's pixels that are not the map's ground, read in the page from the screenshot's PNG. */
@@ -90,8 +90,8 @@ test('opens the map from the Analytics menu, zooms and pans it by keyboard, fits
   const firstFrame = Date.now() - opened;
   await expect(keys).toHaveAccessibleDescription(/Shift with an arrow key moves across the map, \+ and − zoom in and out, and 0 fits the whole map/);
   await expect(page.getByRole('status').filter({ hasText: 'The whole map.' })).toBeVisible();
-  await expect(page.getByText('Between regions', { exact: true })).toBeVisible();
-  await expect(page.getByText('Color separates neighboring regions rather than naming them; the names are on the map.')).toBeVisible();
+  await expect(textIn(page, 'Between regions', { exact: true })).toBeVisible();
+  await expect(textIn(page, 'Color separates neighboring regions rather than naming them; the names are on the map.')).toBeVisible();
   await expect(map).toHaveAttribute('data-names', 'laid-out');
   await axeCheck(page);
 
@@ -125,9 +125,9 @@ test('opens the map from the Analytics menu, zooms and pans it by keyboard, fits
   expect((await canvas.screenshot()).equals(whole), 'Fit the Map draws the first frame again').toBe(true);
   await axeCheck(page);
 
-  // The Mac's buttons, by keyboard: they stand just before the map.
+  // The Mac's buttons, by keyboard: they stand before the map, the web's four steps between them and it (S36c).
   const zoomIn = page.getByRole('button', { name: 'Zoom In', exact: true });
-  expect(await backTabTo(page, zoomIn)).toBe(3);
+  expect(await backTabTo(page, zoomIn)).toBe(7);
   await page.keyboard.press('Enter');
   await expect(map).toHaveAttribute('data-view', '1.400 0 0');
   await page.keyboard.press('Tab');
@@ -137,8 +137,22 @@ test('opens the map from the Analytics menu, zooms and pans it by keyboard, fits
   await expect(map).toHaveAttribute('data-view', '0.714 0 0');
   await expect(page.getByRole('status').filter({ hasText: 'Zoomed out 1.4 times.' })).toBeVisible();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Fit the Map', exact: true })).toBeFocused();
+  const fit = page.getByRole('button', { name: 'Fit the Map', exact: true });
+  await expect(fit).toBeFocused();
   await page.keyboard.press('Enter');
+  await expect(map).toHaveAttribute('data-view', '1.000 0 0');
+  // The four steps move it with no drag (WCAG's 2.5.7), by a key as by a press of the pointer.
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Move Left', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(map).toHaveAttribute('data-view', /^1\.000 -[1-9]\d* 0$/);
+  await page.getByRole('button', { name: 'Move Right', exact: true }).click();
+  await page.getByRole('button', { name: 'Move Up', exact: true }).click();
+  await expect(map).toHaveAttribute('data-view', /^1\.000 -?0 [1-9]\d*$/);
+  await page.getByRole('button', { name: 'Move Down', exact: true }).click();
+  await page.getByRole('button', { name: 'Move Down', exact: true }).click();
+  await expect(map).toHaveAttribute('data-view', /^1\.000 -?0 -[1-9]\d*$/);
+  await fit.click();
   await expect(map).toHaveAttribute('data-view', '1.000 0 0');
 
   // By pointer: a drag moves the map with it, and the wheel zooms about the pointer.
@@ -156,7 +170,8 @@ test('opens the map from the Analytics menu, zooms and pans it by keyboard, fits
 
   // The regions' table: the 140 regions, largest first, with the app's summary over it.
   await expect(
-    page.getByText(
+    textIn(
+      page,
       'Semantic map: 140 regions covering 226,557 documents. 88,059 more sit between regions and are not listed. Position shows similarity, not time; distances between far-apart regions are not meaningful.',
     ),
   ).toBeVisible();

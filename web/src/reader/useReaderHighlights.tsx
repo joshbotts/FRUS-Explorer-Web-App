@@ -20,10 +20,13 @@ import { ApiError, errorMessage } from '../api/client';
 import type { Highlight, HighlightColor } from '../api/types';
 import type { LookUpSelection } from '../api/nara';
 import { createHighlight, documentHighlightsQuery } from '../api/userData';
+import { copy } from '../copy';
 import { hasOffsets, readerHighlight, tappedHighlight } from './highlightRules';
 import type { ReaderMessage, SelectionRect } from './readerMessages';
 import { RemoveHighlight } from './RemoveHighlight';
 import { SelectionBar } from './SelectionBar';
+import { announce } from '../shell/announce';
+import { handBack, restoreFocus } from '../shell/focus';
 
 /** How long a cleared selection keeps its bar and offsets, as the Mac's bar waits out a false clear. */
 const clearDelay = 200;
@@ -125,6 +128,19 @@ export function useReaderHighlights({
     setBarShown(false);
   }
 
+  /** The bar goes, and the focus, where the bar has it, goes back to the text. */
+  function leaveBar() {
+    const focused = document.activeElement?.closest('.selection-bar');
+    setBarShown(false);
+    if (focused) handBack(() => frame.current, { preventScroll: true });
+  }
+
+  /** The selection has moved on the screen, so the bar goes, until the frame gives its rectangle again. */
+  function moved() {
+    setSelected((held) => held && { start: held.start, end: held.end, text: held.text, blockText: held.blockText });
+    leaveBar();
+  }
+
   // A new page starts with no selection; its highlights are drawn once it has loaded.
   const [shownURL, setShownURL] = useState(frameURL);
   if (shownURL !== frameURL) {
@@ -158,7 +174,7 @@ export function useReaderHighlights({
   async function make(color: HighlightColor, over: Selected | null = selected) {
     if (!enabled || !over || !hasOffsets(over.start, over.end) || !version || making.current) return;
     making.current = true;
-    setBarShown(false);
+    leaveBar();
     try {
       const made = await createHighlight(client, volumeId, documentId, {
         startOffset: over.start,
@@ -168,6 +184,8 @@ export function useReaderHighlights({
       });
       onHighlightMade?.(made);
       setSelected(null);
+      // Its colour is drawn in the frame's text, where nothing reads it.
+      announce(copy.said.highlighted(copy.highlights.colors[color]));
       // The web's own, as the app's iPhone and iPad reader clears it: the new colour is not hidden
       // under the selection's, and a caret stays where the selection ended.
       post({ kind: 'collapseSelection' });
@@ -179,8 +197,11 @@ export function useReaderHighlights({
       if (error instanceof ApiError && error.code === 'DOCUMENT_CHANGED') forget();
     } finally {
       making.current = false;
-      // Back to the text either way, from the bar a colour was chosen in.
-      frame.current?.focus({ preventScroll: true });
+      // To the text either way. Where the text has it, it is given again: a link there that kept it would keep the arrow keys from
+      // the caret the selection has left (caret browsing). Where nothing has it, as after a press on a colour in Safari, it is
+      // given once. A reader who has gone on in the app stays where they are.
+      if (document.activeElement === frame.current) frame.current?.focus({ preventScroll: true });
+      else restoreFocus(() => frame.current, { preventScroll: true });
     }
   }
 
@@ -203,9 +224,7 @@ export function useReaderHighlights({
         }
         return;
       case 'selectionScrolled':
-        // The selection has moved on the screen: its rectangle is the frame's to give again.
-        setBarShown(false);
-        setSelected((held) => held && { start: held.start, end: held.end, text: held.text, blockText: held.blockText });
+        moved();
         return;
       case 'selectionEscape':
         setBarShown(false);
@@ -252,10 +271,7 @@ export function useReaderHighlights({
     if (target === frame.current || (target instanceof Element && target.closest('.selection-bar'))) return;
     setBarShown(false);
   });
-  const onMoved = useEffectEvent(() => {
-    setBarShown(false);
-    setSelected((held) => held && { start: held.start, end: held.end, text: held.text, blockText: held.blockText });
-  });
+  const onMoved = useEffectEvent(moved);
   useEffect(() => {
     window.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onElsewhere, true);
@@ -270,6 +286,16 @@ export function useReaderHighlights({
       window.removeEventListener('resize', onMoved);
     };
   }, []);
+
+  // The bar takes no focus, so that a selection can go on: one who does not see it is told once how to go to it, unless its
+  // own key has brought it.
+  const told = useRef(false);
+  const barOffered = barEnabled && barShown && selected?.rect !== undefined;
+  useEffect(() => {
+    if (!barOffered || told.current) return;
+    told.current = true;
+    if (focusRequest === 0) announce(copy.said.selectionBar);
+  }, [barOffered, focusRequest]);
 
   const elements: ReactNode = (
     <>
@@ -316,10 +342,11 @@ export function useReaderHighlights({
       {removing && (
         <RemoveHighlight
           highlight={removing}
-          onClose={() => {
+          onClose={(removed) => {
             setRemoving(null);
             // Once the question has gone: while a modal dialog is open, the frame is inert.
-            requestAnimationFrame(() => frame.current?.focus({ preventScroll: true }));
+            handBack(() => frame.current, { preventScroll: true });
+            if (removed) announce(copy.said.highlightRemoved);
           }}
         />
       )}

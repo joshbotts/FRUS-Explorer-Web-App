@@ -9,19 +9,14 @@
 // keys are placeholders the spec stores and clears through the API, as Settings ▸ Keys would.
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
-import { tabTo } from './keyboard';
+import { expect, test, textIn } from './fixtures';
+import { caretBrowsing, tabTo } from './keyboard';
 import { send } from './notes';
 
 const lookingUp = !!process.env.FRUS_E2E_LOOK_UP;
 
-// Caret browsing, in a worker of its own. Chromium keeps only the last --blink-settings, so the switch repeats the
-// hover and pointer settings Playwright's headless launch passes.
-test.use({
-  launchOptions: {
-    args: ['--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4,caretBrowsingEnabled=true'],
-  },
-});
+// Caret browsing, in a worker of its own.
+test.use({ launchOptions: caretBrowsing });
 
 /** Stores, or with no value clears, the user's placeholder keys. */
 async function keys(page: Page, value?: { nara: string; zotero: string }) {
@@ -40,7 +35,7 @@ test('looks a passage up and sends a citation to Zotero, by keyboard', async ({ 
   try {
     const frame = page.frameLocator('iframe.reader-frame');
     const footnotes = frame.locator('.footnotes-section');
-    await expect(footnotes.getByText(/Presidential Correspondence: Lot 66 D 204/)).toBeAttached();
+    await expect(textIn(footnotes, /Presidential Correspondence: Lot 66 D 204/)).toBeAttached();
     const selection = () => frame.locator('body').evaluate(() => getSelection()?.toString() ?? '');
 
     // Into the source note in the list of footnotes by Tab, to Khrushchev's name, then a caret and three words.
@@ -75,7 +70,7 @@ test('looks a passage up and sends a citation to Zotero, by keyboard', async ({ 
     await tabTo(page, search);
     await page.keyboard.press('Enter');
     const results = sheet.getByRole('region', { name: 'NARA Catalog Results' });
-    await expect(results.getByText('Presidential Correspondence (stand-in)')).toBeVisible();
+    await expect(textIn(results, 'Presidential Correspondence (stand-in)')).toBeVisible();
     await expect(results.getByRole('status')).toHaveText('1 record found.');
     await expect(results.getByRole('link', { name: 'View in NARA Catalog' })).toHaveAttribute('href', 'https://catalog.archives.gov/id/596518');
     await axeCheck(page);

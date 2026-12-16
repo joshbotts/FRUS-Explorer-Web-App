@@ -10,6 +10,7 @@ import { personCorrectionsQuery, type PersonCorrections, undoPersonCorrection } 
 import { shortDate } from '../browse/CorporaScreen';
 import { copy } from '../copy';
 import { Modal } from '../shell/Modal';
+import { restoreFocus } from '../shell/focus';
 import { outcomeLine } from './PersonSheet';
 import { correctionTitle } from './peopleRules';
 
@@ -56,7 +57,7 @@ export function CorrectionsSheet({
     await client.invalidateQueries({ queryKey: ['people'] });
     setBusy(false);
     // The row has gone: the sheet's heading takes the focus, as the list it held is read again.
-    requestAnimationFrame(() => heading.current?.focus());
+    restoreFocus(() => heading.current);
   }
 
   return (

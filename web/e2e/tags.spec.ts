@@ -4,7 +4,7 @@
 // starts with no tags, and which the test leaves with none.
 import { axeCheck } from './axe';
 import { d1Text } from './expected';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { backTabTo, tabTo } from './keyboard';
 
 const d1Header = '1. Telegram From the Embassy in the Soviet Union';
@@ -84,7 +84,7 @@ test('tags a document in the Research rail and deletes the tag in Settings ▸ T
   await expect(confirm).toHaveCount(0);
   await expect(editor).toHaveCount(0);
   await expect(heading).toBeFocused();
-  await expect(page.getByText(/^No tags yet\. Tags are the labels you apply/)).toBeVisible();
+  await expect(textIn(page, /^No tags yet\. Tags are the labels you apply/)).toBeVisible();
   await axeCheck(page);
 
   // The document carries it no more.

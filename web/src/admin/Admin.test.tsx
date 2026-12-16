@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AdminJob, AdminStatus, AdminUser, ResearchHoldings } from '../api/admin';
 import type { Me } from '../api/types';
+import { hearing, said } from '../test/access';
+import { framesPass, gate } from '../test/held';
 import { me } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 
@@ -122,6 +124,22 @@ describe('Administration', () => {
     expect(sent(fetch, 'POST', '/api/v1/admin/jobs/J2/cancel')).toHaveLength(1);
   });
 
+  it('says each job that ends while the page is open, the keyboard kept in its row (S36c)', async () => {
+    let jobs: AdminJob[] = [
+      job({ id: 'J3', state: 'queued', subject: 'third.sqlite' }),
+      job({ id: 'J2', state: 'running', subject: 'second.sqlite', progress: 'Copying second.sqlite', fraction: 0.5 }),
+      job({ id: 'J1', state: 'succeeded', subject: 'first.sqlite' }),
+    ];
+    stubServer({ '/readyz': ready, '/api/v1/me': alice, '/api/v1/admin/jobs': () => ({ jobs }) });
+    renderAt('/admin/jobs');
+    const table = await screen.findByRole('table', { name: 'The jobs the server holds, newest first' });
+    within(table).getByRole('button', { name: 'Cancel Index import: second.sqlite' }).focus();
+    jobs = [jobs[0]!, { ...jobs[1]!, state: 'succeeded', cancellable: false, progress: undefined, fraction: undefined }, jobs[2]!];
+    await waitFor(() => expect(said()).toBe('Index import: second.sqlite: Finished.'), { timeout: 5_000 });
+    // Its Cancel has gone with it, so the row has the focus.
+    expect(document.activeElement).toBe(within(table).getByRole('rowheader', { name: 'Index import: second.sqlite' }));
+  }, 10_000);
+
   it('manages the accounts under local accounts, and says why a change was refused', async () => {
     let users: AdminUser[] = [user({ id: 'alice', role: 'admin', lastSignInAt: '2026-11-10T20:00:00.000Z' }), user({ id: 'bob' })];
     const fetch = stubServer({
@@ -205,8 +223,8 @@ describe('Administration', () => {
       '/api/v1/admin/users/bob/research': () => counted(notes),
       'POST /api/v1/admin/users/bob/research/erase': () => {
         tries += 1;
-        if (tries === 1) {
-          notes = 4;
+        if (tries < 3) {
+          notes += 1;
           return new ProblemAnswer(409, 'RESEARCH_CHANGED', 'changed');
         }
         return counted(notes);
@@ -215,6 +233,7 @@ describe('Administration', () => {
     renderAt('/admin/users');
     await userEvent.click(await screen.findByRole('button', { name: 'Erase Research of bob' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Erase the research of bob?' });
+    const heard = hearing();
     expect(await within(dialog).findByText('3 Research Notes')).toBeTruthy();
     expect(within(dialog).getByText('2 Tags')).toBeTruthy();
     expect(within(dialog).getByText('1 Stored Keys')).toBeTruthy();
@@ -223,10 +242,43 @@ describe('Administration', () => {
     expect(await within(dialog).findByText('4 Research Notes')).toBeTruthy();
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Erase' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Erase' }));
-    expect(await screen.findByText('Erased 7 records of bob’s research.')).toBeTruthy();
+    expect(await within(dialog).findByText('5 Research Notes')).toBeTruthy();
+    // Each count is said as it comes, the second change as the first (S36c).
+    await waitFor(() => expect(heard.filter((each) => each.includes('5 Research Notes'))).toHaveLength(1), { timeout: 2_000 });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Erase' }));
+    expect(await screen.findByText('Erased 8 records of bob’s research.')).toBeTruthy();
     const bodies = sent(fetch, 'POST', '/api/v1/admin/users/bob/research/erase').map(([, init]) => JSON.parse(String(init?.body)) as unknown);
-    expect(bodies).toEqual([{ expected: { notes: 3, tags: 2, secrets: 1 } }, { expected: { notes: 4, tags: 2, secrets: 1 } }]);
+    expect(bodies).toEqual([3, 4, 5].map((notes) => ({ expected: { notes, tags: 2, secrets: 1 } })));
     expect(screen.getByRole('button', { name: 'Erase Research of bob' })).toBe(document.activeElement);
+  });
+
+  it('leaves the focus on Cancel for an admin who has gone on to it before it counts again, where Return erases nothing (S36c)', async () => {
+    const counted = (notes: number): ResearchHoldings => ({ userId: 'bob', holdings: [{ type: 'ResearchNote', table: 'notes', count: notes }], total: notes });
+    const erasure = gate();
+    let notes = 3;
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/me': alice,
+      '/api/v1/admin/users': { auth: 'local', users: [user({ id: 'alice', role: 'admin' }), user({ id: 'bob' })] },
+      '/api/v1/admin/users/bob/research': () => counted(notes),
+      'POST /api/v1/admin/users/bob/research/erase': async () => {
+        await erasure.opened;
+        notes = 4;
+        return new ProblemAnswer(409, 'RESEARCH_CHANGED', 'changed');
+      },
+    });
+    renderAt('/admin/users');
+    await userEvent.click(await screen.findByRole('button', { name: 'Erase Research of bob' }));
+    const dialog = within(await screen.findByRole('alertdialog', { name: 'Erase the research of bob?' }));
+    expect(await dialog.findByText('3 Research Notes')).toBeTruthy();
+    await userEvent.click(dialog.getByRole('button', { name: 'Erase' }));
+    await userEvent.tab({ shift: true });
+    const cancel = dialog.getByRole('button', { name: 'Cancel' });
+    expect(document.activeElement).toBe(cancel);
+    erasure.open();
+    expect(await dialog.findByText('4 Research Notes')).toBeTruthy();
+    await framesPass();
+    expect(document.activeElement).toBe(cancel);
   });
 
   it('lists the backups with a link to the newest', async () => {

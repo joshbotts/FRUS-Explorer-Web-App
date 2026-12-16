@@ -6,7 +6,7 @@
 // bundled generation and the image's 553 shards, each held to the bundled manifest, none refused. It changes
 // nothing a later spec reads. It runs at the root and again under the path.
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 import { getJSON } from './notes';
 
@@ -36,12 +36,12 @@ test('reads Search Model by keyboard: the model in the image and its encoder, lo
 
   const model = page.getByRole('region', { name: 'Search Model' });
   await expect(model.getByRole('heading', { level: 2, name: 'Search Model' })).toBeVisible();
-  await expect(model.getByText('In the image and verified — 310 MB on this server.', { exact: true })).toBeVisible();
-  await expect(model.getByText('/usr/share/frus-light/model/embeddinggemma-2-Q8_0.gguf', { exact: true })).toBeVisible();
-  await expect(model.getByText('309,855,456 bytes, the length the app publishes', { exact: true })).toBeVisible();
-  await expect(model.getByText('2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135', { exact: true })).toBeVisible();
-  await expect(model.getByText('llama.cpp’s llama-server, commit a0e6dc7', { exact: true })).toBeVisible();
-  await expect(model.getByText(/^On, and loaded since .+, holding \d+ MB\. It stops at .+ unless another search comes, 3 minutes after the last/)).toBeVisible();
+  await expect(textIn(model, 'In the image and verified — 310 MB on this server.', { exact: true })).toBeVisible();
+  await expect(textIn(model, '/usr/share/frus-light/model/embeddinggemma-2-Q8_0.gguf', { exact: true })).toBeVisible();
+  await expect(textIn(model, '309,855,456 bytes, the length the app publishes', { exact: true })).toBeVisible();
+  await expect(textIn(model, '2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135', { exact: true })).toBeVisible();
+  await expect(textIn(model, 'llama.cpp’s llama-server, commit a0e6dc7', { exact: true })).toBeVisible();
+  await expect(textIn(model, /^On, and loaded since .+, holding \d+ MB\. It stops at .+ unless another search comes, 3 minutes after the last/)).toBeVisible();
   // Nothing to download or remove: the model is the image's.
   await expect(model.getByRole('button')).toHaveCount(0);
   await axeCheck(page);
@@ -60,12 +60,12 @@ test('reads Vectors by keyboard: the bundled generation and the 553 shards in th
   // The server checks every shard before it answers, so the section comes with its whole count.
   const vectors = page.getByRole('region', { name: 'Semantic Vectors' });
   await expect(vectors.getByRole('heading', { level: 2, name: 'Semantic Vectors' })).toBeVisible();
-  await expect(vectors.getByText('89481b1869da1880c599a6923df9a90bef19fc402c3db5a370ead2809b7e6101', { exact: true })).toBeVisible();
-  await expect(vectors.getByText('embeddinggemma-2-Q8_0, its 768 dimensions cut to 512', { exact: true })).toBeVisible();
-  await expect(vectors.getByText('314,616 in 553 volumes', { exact: true })).toBeVisible();
-  await expect(vectors.getByText('553 of 553 — 162.4 MB of 162.4 MB on this server.', { exact: true })).toBeVisible();
+  await expect(textIn(vectors, '89481b1869da1880c599a6923df9a90bef19fc402c3db5a370ead2809b7e6101', { exact: true })).toBeVisible();
+  await expect(textIn(vectors, 'embeddinggemma-2-Q8_0, its 768 dimensions cut to 512', { exact: true })).toBeVisible();
+  await expect(textIn(vectors, '314,616 in 553 volumes', { exact: true })).toBeVisible();
+  await expect(textIn(vectors, '553 of 553 — 162.4 MB of 162.4 MB on this server.', { exact: true })).toBeVisible();
   await expect(
-    vectors.getByText('Nothing has gone wrong. The server checked all 553 files in its image against the bundled manifest.', { exact: true }),
+    textIn(vectors, 'Nothing has gone wrong. The server checked all 553 files in its image against the bundled manifest.', { exact: true }),
   ).toBeVisible();
   // Nothing refused, nothing missing, and nothing to download or remove: every shard is the image's.
   await expect(vectors.getByRole('table')).toHaveCount(0);

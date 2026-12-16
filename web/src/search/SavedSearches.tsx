@@ -16,6 +16,9 @@ import {
   type SavedSearch,
 } from '../api/searchSets';
 import { copy } from '../copy';
+import { announce } from '../shell/announce';
+import { focusIsLost } from '../shell/focus';
+import { HeldButton } from '../shell/HeldButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import type { SearchState } from './searchState';
 
@@ -48,6 +51,7 @@ export function SaveSearchDialog({ state, onClose }: { state: SearchState; onClo
     try {
       await saveSearch(client, saved, state);
       closeAtOnce(close);
+      announce(copy.said.saved(saved));
     } catch (error) {
       setBusy(false);
       setFailure(errorMessage(error));
@@ -91,9 +95,9 @@ export function SaveSearchDialog({ state, onClose }: { state: SearchState; onClo
           <button type="button" onClick={close}>
             {copy.savedSearches.cancel}
           </button>
-          <button type="button" disabled={savedName(name) === undefined || busy} onClick={() => void save()}>
+          <HeldButton type="button" off={savedName(name) === undefined || busy} onClick={() => void save()}>
             {copy.savedSearches.saveButton}
-          </button>
+          </HeldButton>
         </div>
       </div>
     </Modal>
@@ -152,22 +156,24 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
 
   /**
    * Where the focus goes once a row has changed, and only once: back on a row's Rename when its form has
-   * gone, or on the heading when a deleted row has left the list.
+   * gone, or on the heading when a deleted row has left the list. Each waits by itself, since the answer to one may come
+   * between another's press and its own. A reader who has gone on meanwhile keeps their place.
    */
-  const refocus = useRef<{ id: string; deleted: boolean } | null>(null);
+  const renamed = useRef<string | null>(null);
+  const deleted = useRef(new Set<string>());
   useEffect(() => {
-    const target = refocus.current;
-    if (target === null) return;
-    const row = body.current?.querySelector<HTMLElement>(`[data-rename="${CSS.escape(target.id)}"]`);
     // A deleted row stays until the list is read again.
-    if (target.deleted && row) return;
-    refocus.current = null;
-    (target.deleted ? body.current?.querySelector<HTMLElement>('h2') : row)?.focus();
+    const left = [...deleted.current].filter((id) => !items?.some((item) => item.id === id));
+    for (const id of left) deleted.current.delete(id);
+    const row = renamed.current === null ? null : body.current?.querySelector<HTMLElement>(`[data-rename="${CSS.escape(renamed.current)}"]`);
+    renamed.current = null;
+    if (focusIsLost()) (row ?? (left.length > 0 ? body.current?.querySelector<HTMLElement>('h2') : null))?.focus();
   }, [renaming, items]);
 
+  /** A row's form goes, unless another row's has been opened since: an answer closes the one it was asked from. */
   function stopRenaming(id: string) {
-    refocus.current = { id, deleted: false };
-    setRenaming(null);
+    renamed.current = id;
+    setRenaming((open) => (open?.id === id ? null : open));
   }
 
   async function rename(id: string, name: string) {
@@ -180,13 +186,14 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
     }
   }
 
-  async function remove(id: string) {
+  async function remove({ id, name }: SavedSearch) {
     setFailure(null);
     try {
-      refocus.current = { id, deleted: true };
+      deleted.current.add(id);
       await deleteSavedSearch(client, id);
+      announce(copy.said.deleted(name));
     } catch (error) {
-      refocus.current = null;
+      deleted.current.delete(id);
       setFailure(errorMessage(error));
     }
   }
@@ -271,7 +278,7 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
                       type="button"
                       className="destructive"
                       aria-label={`${copy.savedSearches.delete} ${item.name}`}
-                      onClick={() => void remove(item.id)}
+                      onClick={() => void remove(item)}
                     >
                       {copy.savedSearches.delete}
                     </button>

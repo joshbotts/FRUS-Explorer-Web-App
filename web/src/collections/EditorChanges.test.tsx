@@ -6,13 +6,16 @@
 // sent again; the picker's add made once however fast it is pressed, and
 // an add or a New Collection answered after its Cancel leaving a picker or sheet opened since alone; a
 // collection opened by its id in lower case; a note block the formatting editor cannot show edited
-// plain; and a note block's delete asked of the text typed, before the server has it (#1941).
+// plain; a note block's delete asked of the text typed, before the server has it (#1941); and a reader
+// who has gone on before an answer comes left where they are (S36c).
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CollectionDetail, CollectionEntry } from '../api/collections';
 import type { NoteRun } from '../api/types';
+import { said } from '../test/access';
+import { framesPass } from '../test/held';
 import { renderWithClient, sent } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 import { CollectionPicker, heldPause } from './CollectionPicker';
@@ -117,6 +120,9 @@ function held() {
   return { answer: () => new Promise((resolve) => waiting.push(resolve)), waiting };
 }
 
+/** What the editor's own live region, which it had before the shell's, says. */
+const editorSays = () => document.querySelector('main p.visually-hidden[role="status"]')?.textContent;
+
 describe('the collection editor', () => {
   it('sends focus back to what opened a sheet when the sheet closes', async () => {
     server({ [path]: detail({ entries: [documentEntry('E1', 'd1')] }) });
@@ -147,6 +153,81 @@ describe('the collection editor', () => {
     const bodies = () => fetch.mock.calls.filter(([url]) => String(url).endsWith('/move')).map(([, init]) => sent(init).body);
     await waitFor(() => expect(bodies()).toEqual([{ entryId: 'E1', before: 'E3' }, { entryId: 'E1', before: null }]));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions: d1' })));
+    await waitFor(() => expect(editorSays()).toBe('Moved to 3 of 3.'));
+  });
+
+  it('says what Sort by Date put in order, and the level an indent gave a section (S36c)', async () => {
+    const heading = (depth: number) => entry({ id: 'H1', kind: 'heading', text: 'Europe', depth, canIndent: depth < 2, canOutdent: depth > 1 });
+    const holding = (depth = 1) => detail({ entries: [documentEntry('E1', 'd1'), heading(depth), documentEntry('E2', 'd2')] });
+    const orders = [holding(), holding()];
+    server({ [path]: holding(), [`POST ${path}/sort`]: () => orders.shift(), [`POST ${path}/entries/H1/indent`]: holding(2) });
+    renderAt(`/collections/${berlinId}`);
+    const sort = await screen.findByRole('button', { name: 'Sort by Date' });
+    await userEvent.click(sort);
+    await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Across the Whole Collection' }));
+    await waitFor(() => expect(editorSays()).toBe('The documents are in date order.'));
+    await userEvent.click(sort);
+    await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Within Each Section' }));
+    await waitFor(() => expect(editorSays()).toBe('The documents are in date order within each section.'));
+    await userEvent.click(screen.getByRole('button', { name: 'Actions: Europe' }));
+    await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Indent' }));
+    await waitFor(() => expect(editorSays()).toBe('The section is at level 2.'));
+  });
+
+  it('leaves a reader who has gone on from a row where they are when its delete is answered (S36c)', async () => {
+    const deletes = held();
+    server({ [path]: detail({ entries: [documentEntry('E1', 'd1'), documentEntry('E2', 'd2')] }), [`DELETE ${path}/entries/E1`]: deletes.answer });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Actions: d1' }));
+    await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Remove document' }));
+    await waitFor(() => expect(deletes.waiting).toHaveLength(1));
+    const settings = screen.getByRole('button', { name: 'Collection settings' });
+    settings.focus();
+    deletes.waiting[0]!(detail({ entries: [documentEntry('E2', 'd2')] }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Actions: d1' })).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(document.activeElement).toBe(settings);
+  });
+
+  it('leaves a reader who has gone on where they are when a section’s delete is answered, or that of the entries from before the link (S36c)', async () => {
+    const answers = held();
+    const left = [documentEntry('E3', 'd3')];
+    const section = [entry({ id: 'H1', kind: 'heading', text: 'Europe', depth: 1, sectionEnd: 2 }), documentEntry('E2', 'd2')];
+    const before = [entry({ ...documentEntry('E1', 'd1'), leftOut: true })];
+    for (const { entries, linked, request, press, question, says } of [
+      {
+        entries: [...section, ...left],
+        linked: {},
+        request: `POST ${path}/entries/H1/delete-section`,
+        press: async () => {
+          await userEvent.click(await screen.findByRole('button', { name: 'Actions: Europe' }));
+          await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Delete Section' }));
+        },
+        question: 'Delete Section',
+        says: 'Removed 2 entries.',
+      },
+      {
+        entries: [...before, ...left],
+        linked: { savedSearchId: 'A0000000-0000-4000-8000-00000000000A', takesHandAddedEntries: false },
+        request: `POST ${path}/entries-from-before-link/remove`,
+        press: async () => userEvent.click(await screen.findByRole('button', { name: 'Remove These Entries' })),
+        question: 'Remove These Entries',
+        says: 'Removed 1 entry.',
+      },
+    ]) {
+      server({ [path]: detail({ ...linked, entries }), [request]: answers.answer });
+      renderAt(`/collections/${berlinId}`);
+      await press();
+      await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: question }));
+      await waitFor(() => expect(answers.waiting).toHaveLength(1));
+      const settings = screen.getByRole('button', { name: 'Collection settings' });
+      settings.focus();
+      answers.waiting.pop()!(detail({ ...linked, entries: left }));
+      await waitFor(() => expect(editorSays()).toBe(says));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(document.activeElement, question).toBe(settings);
+      cleanup();
+    }
   });
 
   it('shows a switch as it was turned before the server answers, and a second press turns it back', async () => {
@@ -262,6 +343,47 @@ describe('the collection editor', () => {
     expect(shortcuts.getByRole('button', { name: 'Undo' })).toBeTruthy();
     expect(shortcuts.getByRole('status').textContent).toBe('Removed Bibliography and Chronology.');
     expect(undone()).toHaveLength(2);
+  });
+
+  it('hands the keyboard to step 2’s row when a save’s answer takes the one tap away, and to its Undo once a tap pressed before is answered (S36c)', async () => {
+    const saves = held();
+    const taps = held();
+    const worded = (ownWord?: string) => ({ wording: [{ label: 'contents', appWord: 'Contents', ownWord }] });
+    const offering = (ownWord?: string) => detail({ ...worded(ownWord), apparatusOffer: { template: 'fullTextAsPrinted', label: 'Add Bibliography' } });
+    // What another tab has made of it since the sheet opened: the block is there, so nothing is left to offer.
+    const whole = (ownWord?: string) => detail({ ...worded(ownWord), apparatusBlocks: ['bibliography'], apparatusSummary: 'Contents by citation · Bibliography' });
+    server({ [path]: offering(), [`PATCH ${path}`]: saves.answer, [`POST ${path}/apparatus`]: taps.answer });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
+    const settings = within(screen.getByRole('dialog', { name: 'Collection settings' }));
+    await userEvent.click(settings.getByRole('button', { name: 'Wording' }));
+    const field = settings.getByRole('textbox', { name: 'Contents, printed as' });
+    const row = settings.getByRole('button', { name: 'Step 2, Apparatus' });
+    const offer = () => settings.queryByRole('button', { name: /Add Bibliography/ });
+
+    // A word typed is saved as its field is left, and the answer comes with the keyboard on the tap.
+    await userEvent.type(field, 'A');
+    offer()!.focus();
+    await waitFor(() => expect(saves.waiting).toHaveLength(1));
+    saves.waiting[0]!(whole('A'));
+    await waitFor(() => expect(offer()).toBeNull());
+    expect(document.activeElement).toBe(row);
+
+    // The same once the tap is pressed, which waits its turn behind the word, saved here after the field's own pause.
+    await userEvent.type(field, 'B');
+    await waitFor(() => expect(saves.waiting).toHaveLength(2), { timeout: 3_000 });
+    saves.waiting[1]!(offering('AB'));
+    await waitFor(() => expect(offer()).toBeTruthy());
+    await userEvent.type(field, 'C');
+    await userEvent.click(offer()!);
+    await waitFor(() => expect(saves.waiting).toHaveLength(3));
+    saves.waiting[2]!(whole('ABC'));
+    await waitFor(() => expect(offer()).toBeNull());
+    expect(document.activeElement).toBe(row);
+    await waitFor(() => expect(taps.waiting).toHaveLength(1));
+    const none = { removed: [], added: [] };
+    taps.waiting[0]!({ collection: whole('ABC'), sentence: 'Nothing changed: this collection already had this apparatus.', undo: none });
+    await waitFor(() => expect(document.activeElement).toBe(settings.getByRole('button', { name: 'Undo' })));
   });
 
   it('keeps a title the server refused, and sends it again when the field is left', async () => {
@@ -483,5 +605,326 @@ describe('the Add to Collection picker', () => {
     await new Promise((resolve) => setTimeout(resolve, heldPause + 100));
     expect(picker.isConnected).toBe(true);
     expect(document.activeElement).toBe(cancel);
+  });
+});
+
+/**
+ * An answer gives the focus on from what it takes away, and from nothing else (S36c): each change here is asked for, the
+ * reader goes on to the collection's name or to Done while it is answered, and the answer leaves them there.
+ */
+describe('an answer that comes once the reader has gone on', () => {
+  const sheet = async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
+    return within(screen.getByRole('dialog', { name: 'Collection settings' }));
+  };
+  const before = {
+    defaultBodyDepth: 'full',
+    footnoteStyle: 'all',
+    includeFootnotes: true,
+    includeSourceNote: false,
+    includeNotes: true,
+    applyHighlights: false,
+    defaultIncludeHeadnote: false,
+  };
+  const presets = (active?: string) =>
+    ['fullTextAsPrinted', 'fullTextWithAnnotations', 'citationsWithNotes', 'citationsWithSourceNotes', 'fullTextWithEverything'].map((id) => ({
+      id,
+      active: id === active,
+    })) as CollectionDetail['presets'];
+
+  it('leaves the focus in the name being typed as the one tap is answered, and as its Undo is', async () => {
+    const taps = held();
+    const undos = held();
+    const offering = detail({ apparatusOffer: { template: 'fullTextAsPrinted', label: 'Add Bibliography' } });
+    server({ [path]: offering, [`POST ${path}/apparatus`]: taps.answer, [`POST ${path}/apparatus/undo`]: undos.answer });
+    renderAt(`/collections/${berlinId}`);
+    const settings = await sheet();
+    const name = settings.getByRole('textbox', { name: 'Collection name' });
+    await userEvent.click(settings.getByRole('button', { name: /Add Bibliography/ }));
+    await waitFor(() => expect(taps.waiting).toHaveLength(1));
+    await userEvent.click(name);
+    taps.waiting[0]!({ collection: detail({ apparatusBlocks: ['bibliography'] }), sentence: 'Added Bibliography.', undo: { removed: [], added: ['bibliography'] } });
+    const undo = await settings.findByRole('button', { name: 'Undo' });
+    await framesPass();
+    expect(document.activeElement).toBe(name);
+    await userEvent.click(undo);
+    await waitFor(() => expect(undos.waiting).toHaveLength(1));
+    await userEvent.click(name);
+    undos.waiting[0]!(offering);
+    expect(await settings.findByRole('button', { name: /Add Bibliography/ })).toBeTruthy();
+    await framesPass();
+    expect(document.activeElement).toBe(name);
+  });
+
+  it('leaves the focus on step 2’s row, gone to by the reader, as the one tap pressed before is answered', async () => {
+    const taps = held();
+    const offering = detail({ apparatusOffer: { template: 'fullTextAsPrinted', label: 'Add Bibliography' } });
+    server({ [path]: offering, [`POST ${path}/apparatus`]: taps.answer });
+    renderAt(`/collections/${berlinId}`);
+    const settings = await sheet();
+    await userEvent.click(settings.getByRole('button', { name: /Add Bibliography/ }));
+    await waitFor(() => expect(taps.waiting).toHaveLength(1));
+    const row = settings.getByRole('button', { name: 'Step 2, Apparatus' });
+    row.focus();
+    taps.waiting[0]!({ collection: detail({ apparatusBlocks: ['bibliography'] }), sentence: 'Added Bibliography.', undo: { removed: [], added: ['bibliography'] } });
+    expect(await settings.findByRole('button', { name: 'Undo' })).toBeTruthy();
+    await framesPass();
+    expect(document.activeElement).toBe(row);
+  });
+
+  it('leaves the focus where the reader is as a template’s Undo is answered', async () => {
+    const undos = held();
+    const sentence = 'Changed Opening from The citation leads to The volume’s heading leads.';
+    server({
+      [path]: detail({ presets: presets() }),
+      [`POST ${path}/preset`]: { collection: detail({ presets: presets('fullTextWithAnnotations') }), sentence, before },
+      [`POST ${path}/preset/undo`]: undos.answer,
+    });
+    renderAt(`/collections/${berlinId}`);
+    const settings = await sheet();
+    await userEvent.click(settings.getByRole('button', { name: 'Step 1, Documents' }));
+    await userEvent.click(settings.getByRole('button', { name: 'Full text with your annotations' }));
+    await userEvent.click(await settings.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(undos.waiting).toHaveLength(1));
+    const name = settings.getByRole('textbox', { name: 'Collection name' });
+    await userEvent.click(name);
+    undos.waiting[0]!(detail({ presets: presets() }));
+    await waitFor(() => expect(settings.queryByText(sentence)).toBeNull());
+    await framesPass();
+    expect(document.activeElement).toBe(name);
+  });
+
+  it('leaves the focus where the reader is as a saved template is renamed, deleted and brought back', async () => {
+    const templateId = 'T0000000-0000-4000-8000-000000000001';
+    const documents = { opening: 'citation', bodyDepth: 'full', footnotes: true, sourceNote: false, notes: true, highlights: false, headnotes: false };
+    const listing = (name?: string) =>
+      detail({ presets: presets(), savedTemplates: name ? [{ id: templateId, name, line: 'Full text · footnotes', active: false }] : [] });
+    let current = listing('Briefing');
+    const answers = held();
+    const later = (then: () => unknown) => () => answers.answer().then(then);
+    server({
+      [path]: () => current,
+      [`POST /api/v1/me/collection-templates/${templateId}/rename`]: later(() => {
+        current = listing('Brief');
+        return { id: templateId, name: 'Brief', line: 'Full text · footnotes', documents };
+      }),
+      [`DELETE /api/v1/me/collection-templates/${templateId}`]: later(() => {
+        current = listing();
+        return { sentence: 'Deleted Brief.', restore: { name: 'Brief', documents, createdAt: '2026-10-24T00:00:00.000Z' } };
+      }),
+      [`POST /api/v1/me/collection-templates/${templateId}/restore`]: later(() => {
+        current = listing('Brief');
+        return { id: templateId, name: 'Brief', line: 'Full text · footnotes', documents };
+      }),
+    });
+    renderAt(`/collections/${berlinId}`);
+    const settings = await sheet();
+    await userEvent.click(settings.getByRole('button', { name: 'Step 1, Documents' }));
+    const mine = within(settings.getByRole('region', { name: 'Your Templates' }));
+    const name = settings.getByRole('textbox', { name: 'Collection name' });
+    /** Goes on to the name, has the change answered, and says whether the focus is still there once `drawn`. */
+    const goneOn = async (request: number, drawn: () => void) => {
+      await waitFor(() => expect(answers.waiting).toHaveLength(request));
+      await userEvent.click(name);
+      answers.waiting[request - 1]!(undefined);
+      await waitFor(drawn);
+      await framesPass();
+      expect(document.activeElement).toBe(name);
+    };
+
+    await userEvent.click(mine.getByRole('button', { name: 'Actions: Briefing' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Rename…' }));
+    const field = mine.getByRole('textbox', { name: 'New name for Briefing' });
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Brief');
+    await userEvent.click(mine.getByRole('button', { name: 'Rename' }));
+    await goneOn(1, () => expect(mine.getByRole('button', { name: 'Brief' })).toBeTruthy());
+
+    await userEvent.click(mine.getByRole('button', { name: 'Actions: Brief' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete Template' }));
+    await goneOn(2, () => expect(mine.queryByRole('button', { name: 'Brief' })).toBeNull());
+
+    await userEvent.click(mine.getByRole('button', { name: 'Undo' }));
+    await goneOn(3, () => expect(mine.getByRole('button', { name: 'Brief' })).toBeTruthy());
+  });
+
+  it('leaves a form opened since for another template, and the name being typed in it, as a rename is answered', async () => {
+    const line = 'Full text · footnotes';
+    const [one, other] = ['T0000000-0000-4000-8000-000000000001', 'T0000000-0000-4000-8000-000000000002'];
+    const listing = (first: string) =>
+      detail({
+        presets: presets(),
+        savedTemplates: [
+          { id: one, name: first, line, active: false },
+          { id: other, name: 'Reader', line, active: false },
+        ],
+      });
+    let current = listing('Briefing');
+    const renames = held();
+    server({
+      [path]: () => current,
+      [`POST /api/v1/me/collection-templates/${one}/rename`]: () =>
+        renames.answer().then(() => {
+          current = listing('Brief');
+          return { id: one, name: 'Brief', line };
+        }),
+    });
+    renderAt(`/collections/${berlinId}`);
+    const settings = await sheet();
+    await userEvent.click(settings.getByRole('button', { name: 'Step 1, Documents' }));
+    const mine = within(settings.getByRole('region', { name: 'Your Templates' }));
+    /** Opens a template's form, whose field takes the focus. */
+    const renaming = async (name: string) => {
+      await userEvent.click(mine.getByRole('button', { name: `Actions: ${name}` }));
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Rename…' }));
+      const field = mine.getByRole('textbox', { name: `New name for ${name}` }) as HTMLInputElement;
+      expect(document.activeElement).toBe(field);
+      return field;
+    };
+    await userEvent.type(await renaming('Briefing'), '{Backspace>3/}{Enter}');
+    await waitFor(() => expect(renames.waiting).toHaveLength(1));
+    const field = await renaming('Reader');
+    await userEvent.type(field, ' two');
+    renames.waiting[0]!(undefined);
+    await waitFor(() => expect(mine.getByRole('button', { name: 'Brief' })).toBeTruthy());
+    await framesPass();
+    expect(field.isConnected).toBe(true);
+    expect(field.value).toBe('Reader two');
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('leaves the focus where the reader is as the last row that sets its own is cleared, and on the setting where that goes too', async () => {
+    const footnotes = { setting: 'footnotes' as const, count: '1 sets its own', rows: [{ entryId: 'E1', name: 'd1', value: 'Off' }] };
+    for (const stays of [true, false]) {
+      const clears = held();
+      server({ [path]: detail({ presets: presets(), ownSettings: [footnotes] }), [`POST ${path}/own-settings/clear`]: clears.answer });
+      renderAt(`/collections/${berlinId}`);
+      const settings = await sheet();
+      await userEvent.click(settings.getByRole('button', { name: 'Step 1, Documents' }));
+      await userEvent.click(settings.getByRole('button', { name: '1 sets its own' }));
+      await userEvent.click(settings.getByRole('button', { name: 'd1 Off' }));
+      await userEvent.click(settings.getByRole('button', { name: 'Clear' }));
+      await waitFor(() => expect(clears.waiting).toHaveLength(1));
+      // The list's own buttons go with its last row.
+      const gone = stays ? settings.getByRole('textbox', { name: 'Collection name' }) : settings.getByRole('button', { name: 'Choose None' });
+      gone.focus();
+      clears.waiting[0]!(detail({ presets: presets() }));
+      await waitFor(() => expect(settings.queryByRole('button', { name: '1 sets its own' })).toBeNull());
+      await framesPass();
+      expect(document.activeElement).toBe(stays ? gone : settings.getByRole('switch', { name: 'Footnotes' }));
+      cleanup();
+    }
+  });
+
+  it('leaves the focus where the reader is as a saved search is unlinked', async () => {
+    const patches = held();
+    server({
+      [path]: detail({ savedSearchId: 'S1', savedSearchName: 'Berlin wall', takesHandAddedEntries: false }),
+      '/api/v1/me/saved-searches': { total: 1, items: [{ id: 'S1', name: 'Berlin wall', queryText: 'wall', search: {}, notRecalled: [] }] },
+      [`PATCH ${path}`]: patches.answer,
+    });
+    renderAt(`/collections/${berlinId}`);
+    const settings = await sheet();
+    const smart = within(settings.getByRole('region', { name: 'Smart Collection' }));
+    await userEvent.click(smart.getByRole('button', { name: 'Unlink' }));
+    await waitFor(() => expect(patches.waiting).toHaveLength(1));
+    const done = settings.getByRole('button', { name: 'Done' });
+    done.focus();
+    patches.waiting[0]!(detail());
+    expect(await smart.findByRole('button', { name: 'Link to Saved Search…' })).toBeTruthy();
+    await framesPass();
+    expect(document.activeElement).toBe(done);
+  });
+
+  it('leaves the focus where the reader is as Undo takes the same settings back', async () => {
+    const undos = held();
+    const rows = [documentEntry('E1', 'd1'), documentEntry('E2', 'd2')];
+    const sentence = '1 document now has the same settings as d1.';
+    server({
+      [path]: detail({ entries: rows, documentCount: 2 }),
+      [`${path}/entries/E1/same-settings`]: {
+        entryId: 'E1',
+        sourceName: 'd1',
+        settings: [{ setting: 'bodyDepth', label: 'Body depth', value: 'Index / outline' }],
+        targets: [{ entryId: 'E2', name: 'd2', volumeId: 'frus1961-63v06', documentId: 'd2' }],
+      },
+      [`POST ${path}/entries/E1/same-settings`]: {
+        collection: detail({ entries: rows, documentCount: 2 }),
+        sentence,
+        undo: { before: [{ entryId: 'E2', choices: {} }] },
+      },
+      [`POST ${path}/same-settings/undo`]: undos.answer,
+    });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Actions: d1' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Same Settings for Others…' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Same Settings for Others' }));
+    await userEvent.click(await dialog.findByRole('button', { name: 'd2 frus1961-63v06 · d2' }));
+    await userEvent.click(dialog.getByRole('button', { name: /^Give/ }));
+    await userEvent.click(await dialog.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(undos.waiting).toHaveLength(1));
+    const done = dialog.getByRole('button', { name: 'Done' });
+    done.focus();
+    undos.waiting[0]!(detail({ entries: rows, documentCount: 2 }));
+    await waitFor(() => expect(dialog.queryByText(sentence)).toBeNull());
+    await framesPass();
+    expect(document.activeElement).toBe(done);
+  });
+
+  it('leaves the focus where the reader is as a row is added, and says what was', async () => {
+    const adds = held();
+    server({ [path]: detail(), [`POST ${path}/blocks`]: adds.answer });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: /Add documents, a section heading/ }));
+    await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Add Section Heading' }));
+    await waitFor(() => expect(adds.waiting).toHaveLength(1));
+    const settings = screen.getByRole('button', { name: 'Collection settings' });
+    settings.focus();
+    adds.waiting[0]!({ collection: detail({ entries: [entry({ id: 'E9', kind: 'heading', text: '', depth: 1, sectionEnd: 1 })] }), entryIds: ['E9'] });
+    expect(await screen.findByRole('textbox', { name: 'Section heading' })).toBeTruthy();
+    await waitFor(() => expect(said()).toBe('Added Section heading.'));
+    await framesPass();
+    expect(document.activeElement).toBe(settings);
+  });
+
+  it('gives the focus to the last of the rows asked for, and says the one before it', async () => {
+    const adds = held();
+    server({ [path]: detail(), [`POST ${path}/blocks`]: adds.answer });
+    renderAt(`/collections/${berlinId}`);
+    const add = await screen.findByRole('button', { name: /Add documents, a section heading/ });
+    for (const name of ['Add Section Heading', 'Bibliography']) {
+      await userEvent.click(add);
+      await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name }));
+    }
+    // They go one at a time.
+    await waitFor(() => expect(adds.waiting).toHaveLength(1));
+    const heading = entry({ id: 'E9', kind: 'heading', text: '', depth: 1, sectionEnd: 1 });
+    adds.waiting[0]!({ collection: detail({ entries: [heading] }), entryIds: ['E9'] });
+    await waitFor(() => expect(said()).toBe('Added Section heading.'));
+    await waitFor(() => expect(adds.waiting).toHaveLength(2));
+    await framesPass();
+    expect(document.activeElement).toBe(add);
+    adds.waiting[1]!({
+      collection: detail({ entries: [heading, entry({ id: 'E10', kind: 'generated', generatedBlockType: 'bibliography', sortOrder: 1 })] }),
+      entryIds: ['E10'],
+    });
+    const actions = await screen.findByRole('button', { name: 'Actions: Bibliography' });
+    await framesPass();
+    expect(document.activeElement).toBe(actions);
+  });
+
+  it('says what was added in the dialog opened since, which is all that is read while it is open', async () => {
+    const adds = held();
+    server({ [path]: detail(), [`POST ${path}/blocks`]: adds.answer });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: /Add documents, a section heading/ }));
+    await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Add Section Heading' }));
+    await waitFor(() => expect(adds.waiting).toHaveLength(1));
+    await sheet();
+    const dialog = screen.getByRole('dialog', { name: 'Collection settings' });
+    adds.waiting[0]!({ collection: detail({ entries: [entry({ id: 'E9', kind: 'heading', text: '', depth: 1, sectionEnd: 1 })] }), entryIds: ['E9'] });
+    await waitFor(() => expect(dialog.querySelector('.announcer')?.textContent).toBe('Added Section heading.'));
+    await framesPass();
+    expect(dialog.contains(document.activeElement)).toBe(true);
   });
 });

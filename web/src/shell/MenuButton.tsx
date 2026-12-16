@@ -5,8 +5,10 @@
 // a press elsewhere, closes it. An item the app disables is aria-disabled, so it is read and passed
 // over, and a group is named, as the app's submenu is. A menu the app disables as a whole, as Chronology's This Range
 // while a range loads (PLAN's S34c), is aria-disabled too, keeps its place for the keyboard, and opens nothing; one
-// disabled while it is open closes, the keyboard back on its button.
-import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+// disabled while it is open closes, the keyboard back on its button. A menu opens from its button's edge, and is moved in
+// where the window, its dialog or the scrolling box around it has no room for it there, as on a narrow screen or at large
+// text (S36c).
+import { type ReactNode, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 
 export type MenuEntry =
   | { kind: 'item'; label: string; onSelect: () => void; disabled?: boolean; hint?: string; destructive?: boolean }
@@ -14,6 +16,14 @@ export type MenuEntry =
   | { kind: 'group'; label: string; items: { label: string; onSelect: () => void; disabled?: boolean; hint?: string }[] };
 
 type Item = { label: string; onSelect: () => void; disabled?: boolean; hint?: string; destructive?: boolean };
+
+/** The box around `element` that scrolls by itself, within its dialog if it is in one; nothing where the page does. */
+function scrollingBox(element: Element): Element | undefined {
+  for (let around = element.parentElement; around && around !== document.body && around.tagName !== 'DIALOG'; around = around.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(around).overflowY)) return around;
+  }
+  return undefined;
+}
 
 export function MenuButton({
   label,
@@ -48,6 +58,25 @@ export function MenuButton({
   const flat: Item[] = entries.flatMap((entry) =>
     entry.kind === 'item' ? [entry] : entry.kind === 'group' ? entry.items : [],
   );
+
+  // Past the window's edge, or that of the scrolling box or the dialog it is in, a menu would be cut off, or the page scroll
+  // sideways to it (WCAG 1.4.10). Past the foot of a scrolling box, as a table's last row in a narrow window, it opens
+  // upward where the box has the room.
+  useLayoutEffect(() => {
+    const drawn = menu.current;
+    if (!open || !drawn || !button.current) return;
+    const box = drawn.getBoundingClientRect();
+    const scrolls = scrollingBox(drawn)?.getBoundingClientRect();
+    const within = scrolls ?? drawn.closest('dialog')?.getBoundingClientRect() ?? { left: 0, right: document.documentElement.clientWidth };
+    const room = 8;
+    const past = Math.max(0, box.right - (within.right - room));
+    const before = Math.max(0, within.left + room - (box.left - past));
+    if (past > 0 || before > 0) drawn.style.translate = `${before - past}px 0`;
+    if (scrolls && box.bottom > scrolls.bottom && button.current.getBoundingClientRect().top - box.height >= scrolls.top + room) {
+      drawn.style.top = 'auto';
+      drawn.style.bottom = 'calc(100% + 4px)';
+    }
+  }, [open]);
 
   // Only the opening places focus; the keys move it after.
   const place = useEffectEvent((where: 'first' | 'last') => items.current[where === 'first' ? 0 : flat.length - 1]?.focus());

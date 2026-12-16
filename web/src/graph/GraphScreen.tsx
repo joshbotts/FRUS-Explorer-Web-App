@@ -35,9 +35,14 @@ import {
 import { meQuery } from '../api/userData';
 import { useCaptureSave } from '../browse/CaptureSave';
 import { copy } from '../copy';
+import type { MoveView } from '../analytics/networkView';
+import { announce, useAnswerSaid } from '../shell/announce';
+import { handBack, noteFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton } from '../shell/MenuButton';
 import { plainTitle, useDocumentTitle } from '../shell/useDocumentTitle';
+import { useReducedMotion } from '../shell/useMediaQuery';
+import { ViewButtons, type ViewMove } from '../shell/ViewButtons';
 import { PlanPicker, type PlanPickerRequest } from '../visits/PlanPicker';
 import {
   contextForNode,
@@ -49,6 +54,7 @@ import {
   keyboardOrder,
   labelledNodes,
   networkLayout,
+  otherLines,
   primaryEdge,
   terminatesWalk,
   undownloadedBanner,
@@ -103,15 +109,6 @@ function useCanvasSize(frame: RefObject<HTMLDivElement | null>) {
   return size;
 }
 
-/** Whether the reader's system asks for less motion. */
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-}
-
 type Selection = { node: string } | { edge: string } | undefined;
 
 export function GraphScreen() {
@@ -145,23 +142,32 @@ export function GraphScreen() {
   if (graph.data && graph.data !== lastGood && !graph.isPlaceholderData) setLastGood(graph.data);
   const data = graph.data ?? (lastGood?.centralKey === key ? lastGood : undefined);
   const title = anchor.data ? plainTitle(anchor.data.document.displayTitle ?? documentId) : documentId;
+  useAnswerSaid(JSON.stringify([key, search.degree, search.layout, search.from, search.to]), graph.data && !graph.isPlaceholderData ? copy.said.graphUpdated : undefined);
   useDocumentTitle(copy.graph.title);
   useHeadingReady(!graph.isPending);
 
   const [selection, setSelection] = useState<Selection>(undefined);
   const [active, setActive] = useState<string | undefined>(undefined);
+  // An expansion whose graph has still to come: which documents it reveals, whether they are a volume's, and whether the
+  // reader has gone on to another node since. Then the first that it revealed.
+  const [pending, setPending] = useState<{ reveals: (node: GraphNode) => boolean; ofVolume?: boolean; passed?: boolean } | undefined>(undefined);
+  const [revealed, setRevealed] = useState<string | undefined>(undefined);
   const [resetToken, setResetToken] = useState(0);
+  const view = useRef<MoveView | null>(null);
+  const reducedMotion = useReducedMotion();
   // The Archives Visit… picker over the graph's documents, once the server has said what a visit of them lists, and
   // whether it is being read (`addToArchivesVisit()`).
   const [visit, setVisit] = useState<PlanPickerRequest | null>(null);
   const [preparingVisit, setPreparingVisit] = useState(false);
   // A new document starts with nothing selected and the keyboard on its own node, and with no picker of the last one's
-  // documents; its saves' question and line start afresh too (`useCaptureSave`).
+  // documents, nor an expansion of its graph to come; its saves' question and line start afresh too (`useCaptureSave`).
   const [shownKey, setShownKey] = useState(key);
   if (shownKey !== key) {
     setShownKey(key);
     setSelection(undefined);
     setActive(undefined);
+    setPending(undefined);
+    setRevealed(undefined);
     setVisit(null);
     setPreparingVisit(false);
   }
@@ -189,33 +195,58 @@ export function GraphScreen() {
       : drawn.edges.some((edge) => edge.id === selectedEdge);
     return shown ? focusKeys(drawn.edges, selectedNode, selectedEdge) : undefined;
   }, [drawn, selectedNode, selectedEdge]);
-  // After an expansion, the keyboard goes to the first document it reveals, once the graph that draws it has come.
-  const [pending, setPending] = useState<((node: GraphNode) => boolean) | undefined>(undefined);
-  const revealed = pending ? order.find(pending) : undefined;
-  if (pending && revealed) {
+  /** The date cluster that holds a document, so that the timeline does not draw it. */
+  const holderOf = (id: string) => data?.timeline?.dateClusters.find((cluster) => cluster.members?.includes(id));
+  // After an expansion, the keyboard goes to the first document it reveals, once the graph that draws it has come, unless
+  // the reader has gone on to another meanwhile that it still draws. A volume's documents may all be in date clusters: the
+  // list shows them then, and the keyboard goes to the cluster that holds the first.
+  const listed = data ? [...data.referenceList.inbound, ...data.referenceList.outbound, ...data.referenceList.extended] : [];
+  const first =
+    pending && (order.find(pending.reveals) ?? (pending.ofVolume ? listed.flatMap((id) => byId.get(id) ?? []).find(pending.reveals) : undefined));
+  if (pending && first) {
     setPending(undefined);
-    setActive(revealed.id);
+    setRevealed(first.id);
+    if (!pending.passed || !order.some((node) => node.id === active)) setActive(holderOf(first.id)?.id ?? first.id);
   }
   const activeNode = active && order.some((node) => node.id === active) ? active : order[0]?.id;
-  // A cluster expanded from its row hands the focus to the first row it reveals, since its own row is gone.
-  const rowFocus = useRef(false);
+  // A cluster expanded from its row hands the focus to the first row it reveals, since its own row is gone. A reader who has
+  // gone on while the graph came is told that it has.
+  const rowFocus = useRef<(() => boolean) | null>(null);
   useEffect(() => {
-    if (!rowFocus.current || pending || !active) return;
-    const row = document.querySelector<HTMLElement>(`.graph-row[data-node="${CSS.escape(active)}"]`);
+    const unmoved = rowFocus.current;
+    if (!unmoved || pending || !revealed) return;
+    const row = document.querySelector<HTMLElement>(`.graph-row[data-node="${CSS.escape(revealed)}"]`);
     if (row) {
-      row.focus();
-      rowFocus.current = false;
+      rowFocus.current = null;
+      if (unmoved()) row.focus();
+      else announce(copy.said.graphUpdated);
     }
-  }, [pending, active, data]);
+  }, [pending, revealed, data]);
 
   function retune(change: (previous: GraphSearch) => GraphSearch) {
     void navigate({ search: change, replace: true });
   }
 
-  /** What a click or Enter on a node does: a cluster expands, any other node shows its details, or hides them. */
+  /** Another layout or degree: the reader has gone on from a row they expanded, and its graph is said once, as theirs. */
+  function redraw(change: (previous: GraphSearch) => GraphSearch) {
+    rowFocus.current = null;
+    retune(change);
+  }
+
+  /** The reader's own move to a node, which an expansion's graph still to come leaves them at. */
+  const moveTo = useCallback((id: string) => {
+    setActive(id);
+    setPending((held) => held && { ...held, passed: true });
+  }, []);
+
+  /**
+   * What a click or Enter on a node does: a cluster expands, any other node shows its details, or hides them. `unmoved` is
+   * noted by a cluster's row, which hands its focus on.
+   */
   const activate = useCallback(
-    (node: GraphNode) => {
+    (node: GraphNode, unmoved?: () => boolean) => {
       if (node.kind === 'dateCluster') {
+        rowFocus.current = unmoved ?? null;
         void navigate({
           search: (previous: GraphSearch) => ({
             ...previous,
@@ -224,10 +255,11 @@ export function GraphScreen() {
           replace: true,
         });
         const members = new Set(node.members ?? []);
-        setPending(() => (each: GraphNode) => members.has(each.id));
+        setPending({ reveals: (each) => members.has(each.id) });
         return;
       }
       if (isCluster(node)) {
+        rowFocus.current = unmoved ?? null;
         void navigate({
           search: (previous: GraphSearch) => ({
             ...previous,
@@ -236,7 +268,7 @@ export function GraphScreen() {
           replace: true,
         });
         const direction = node.kind === 'clusterInbound' ? 'inbound' : 'outbound';
-        setPending(() => (each: GraphNode) => each.kind === direction && each.volumeId === node.volumeId);
+        setPending({ reveals: (each) => each.kind === direction && each.volumeId === node.volumeId, ofVolume: true });
         return;
       }
       setSelection((current) => (current && 'node' in current && current.node === node.id ? undefined : { node: node.id }));
@@ -248,10 +280,10 @@ export function GraphScreen() {
     (id: string) => {
       const node = byId.get(id);
       if (!node) return;
-      setActive(id);
+      moveTo(id);
       activate(node);
     },
-    [byId, activate],
+    [byId, activate, moveTo],
   );
   const onCanvasEdge = useCallback(
     (id: string) => {
@@ -268,13 +300,13 @@ export function GraphScreen() {
     const selected = selectedNode === node.id;
     setSelection(selected ? undefined : { node: node.id });
     if (selected || !data?.timeline || data.timeline.visible.includes(node.id)) return;
-    const holder = data.timeline.dateClusters.find((cluster) => cluster.members?.includes(node.id));
+    const holder = holderOf(node.id);
     if (holder)
       retune((previous) => ({
         ...previous,
         dates: [...(previous.dates ?? []), holder.id],
       }));
-    setActive(node.id);
+    moveTo(node.id);
   }
 
   // The graph's two saves (`saveActions`), where the server keeps user data: offered once the graph the address asks for
@@ -359,7 +391,7 @@ export function GraphScreen() {
           chosen={search.layout}
           degree={search.degree ?? 1}
           onLayout={(layout) =>
-            retune((previous) => ({
+            redraw((previous) => ({
               ...previous,
               layout,
               dates: undefined,
@@ -368,7 +400,7 @@ export function GraphScreen() {
             }))
           }
           onDegree={(degree) =>
-            retune((previous) => ({
+            redraw((previous) => ({
               ...previous,
               degree,
               expand: undefined,
@@ -378,6 +410,7 @@ export function GraphScreen() {
             }))
           }
           onReset={() => setResetToken((token) => token + 1)}
+          onMove={(move) => view.current?.(move)}
           saves={keepsUserData ? saves : undefined}
         />
       )}
@@ -389,7 +422,7 @@ export function GraphScreen() {
           onAdded={(plan) => saving.say(copy.graph.visitAdded(visit.documents.length, plan))}
           onClose={() => {
             setVisit(null);
-            requestAnimationFrame(() => document.querySelector<HTMLElement>(`.${opener.current} > button`)?.focus());
+            handBack(() => document.querySelector<HTMLElement>(`.${opener.current} > button`));
           }}
         />
       )}
@@ -419,7 +452,8 @@ export function GraphScreen() {
                     activeNode={activeNode}
                     focus={focus}
                     resetToken={resetToken}
-                    reducedMotion={prefersReducedMotion()}
+                    viewRef={view}
+                    reducedMotion={reducedMotion}
                     onNode={onCanvasNode}
                     onEdge={onCanvasEdge}
                   />
@@ -429,8 +463,8 @@ export function GraphScreen() {
                   graph={data}
                   active={activeNode}
                   selected={selectedNode}
-                  onActive={setActive}
-                  onActivate={activate}
+                  onActive={moveTo}
+                  onActivate={(node) => activate(node)}
                   onClear={() => setSelection(undefined)}
                 />
               </>
@@ -442,6 +476,7 @@ export function GraphScreen() {
           <aside className="graph-panel" aria-label={copy.graph.title}>
             <Details
               graph={data}
+              nodes={byId}
               selection={selection}
               node={selectedNode ? byId.get(selectedNode) : undefined}
               drawnEdges={drawn.edges}
@@ -452,17 +487,19 @@ export function GraphScreen() {
                 setSelection(undefined);
                 (row ?? document.querySelector<HTMLElement>('.graph-keys'))?.focus();
               }}
-              onActivate={activate}
+              onActivate={(node) => activate(node)}
+              onLine={(id) => {
+                setSelection({ edge: id });
+                // The line's own details take the place of the document's, the button pressed among them.
+                handBack(() => document.querySelector<HTMLElement>('.graph-edge-title'));
+              }}
             />
             <ReferenceList
               graph={data}
               byId={byId}
               selected={selectedNode}
               onSelect={selectFromList}
-              onExpand={(node) => {
-                rowFocus.current = true;
-                activate(node);
-              }}
+              onExpand={(node) => activate(node, noteFocus())}
               saves={keepsUserData ? saves : undefined}
             />
           </aside>
@@ -527,6 +564,7 @@ function Toolbar({
   onLayout,
   onDegree,
   onReset,
+  onMove,
   chosen,
   saves,
 }: {
@@ -536,6 +574,7 @@ function Toolbar({
   onLayout: (layout: GraphLayout) => void;
   onDegree: (degree: 1 | 2 | 3) => void;
   onReset: () => void;
+  onMove: (move: ViewMove) => void;
   /** The layout the address asks for, shown at once while its graph is built. */
   chosen?: GraphLayout;
   /** The graph's saves, where the server keeps user data. */
@@ -569,9 +608,12 @@ function Toolbar({
         ))}
       </fieldset>
       {graph.widened && <p className="note graph-widened">{copy.graph.widened}</p>}
-      <button type="button" className="graph-reset" title={copy.graph.resetViewHelp} onClick={onReset}>
-        {copy.graph.resetView}
-      </button>
+      <div className="graph-view">
+        <ViewButtons onMove={onMove} />
+        <button type="button" title={copy.graph.resetViewHelp} onClick={onReset}>
+          {copy.graph.resetView}
+        </button>
+      </div>
       {saves && <SaveAsMenu saves={saves} where="graph-save" hint={copy.graph.saveAsHelp} />}
     </div>
   );
@@ -773,38 +815,54 @@ function EdgeContext({ context, direction }: { context: string; direction: strin
  */
 function Details({
   graph,
+  nodes,
   selection,
   node,
   drawnEdges,
   search,
   onClose,
   onActivate,
+  onLine,
 }: {
   graph: DocumentGraph;
+  /** Every node drawn, its groups among them, by its id. */
+  nodes: ReadonlyMap<string, GraphNode>;
   selection: Selection;
   node?: GraphNode;
   drawnEdges: GraphEdge[];
   search: GraphSearch;
   onClose: () => void;
   onActivate: (node: GraphNode) => void;
+  /** Selects a line, as a press of it on the canvas does. */
+  onLine: (id: string) => void;
 }) {
   const heading = useId();
+  const linesHeading = useId();
   const close = (
     <button type="button" className="graph-close" aria-label={copy.graph.close} title={copy.graph.closeHelp} onClick={onClose}>
       <span aria-hidden="true">×</span>
     </button>
   );
   const edge = selection && 'edge' in selection ? drawnEdges.find((each) => each.id === selection.edge) : undefined;
+  /** A line's two ends, the one that cites first. */
+  const ends = (line: GraphEdge) => {
+    const name = (id: string) => {
+      // A group, or a page without a head, is named as a screen reader hears it on the canvas.
+      const end = nodes.get(id);
+      return end?.header ?? end?.name ?? end?.label ?? id;
+    };
+    return (
+      <>
+        {name(line.source)} <span aria-hidden="true">→</span> <span className="visually-hidden">to</span> {name(line.target)}
+      </>
+    );
+  };
   if (edge && edge.contexts.length > 0) {
-    const name = (id: string) => graph.nodes.find((each) => each.id === id)?.header ?? id;
     return (
       <section className="graph-details" aria-labelledby={heading}>
         <div className="graph-detail-head">
-          <h2 id={heading} className="graph-edge-title">
-            {name(edge.source)}
-            <span aria-hidden="true"> → </span>
-            <span className="visually-hidden"> to </span>
-            {name(edge.target)}
+          <h2 id={heading} className="graph-edge-title" tabIndex={-1}>
+            {ends(edge)}
           </h2>
           {close}
         </div>
@@ -817,6 +875,7 @@ function Details({
     return <p className="note graph-placeholder">{copy.graph.detailPlaceholder}</p>;
   }
   const context = contextForNode(node, drawnEdges, graph.centralKey);
+  const lines = otherLines(node, drawnEdges, graph.centralKey);
   return (
     <section className="graph-details" aria-labelledby={heading}>
       <div className="graph-detail-head">
@@ -835,6 +894,20 @@ function Details({
         </div>
       )}
       {context && <EdgeContext context={context} direction={directionLabel(node.kind)} />}
+      {lines.length > 0 && (
+        <div className="graph-lines">
+          <h3 id={linesHeading}>{copy.graph.otherLines}</h3>
+          <ul aria-labelledby={linesHeading}>
+            {lines.map((line) => (
+              <li key={line.id}>
+                <button type="button" className="link-button" onClick={() => onLine(line.id)}>
+                  {ends(line)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {!node.isDownloaded && node.kind !== 'central' && node.kind !== 'dateCluster' && (
         <p className="graph-not-served">{copy.graph.notServed}</p>
       )}
@@ -873,6 +946,11 @@ function Details({
       ) : null}
     </section>
   );
+}
+
+/** The name of the way to a row's document: by its number and its title, since many documents share a title (S36c). */
+function openName(node: GraphNode): string {
+  return `${copy.graph.open}: ${node.rowNumber ? `${node.rowNumber}. ` : ''}${node.rowTitle}`;
 }
 
 /**
@@ -967,13 +1045,13 @@ function ReferenceList({
                         documentId: node.documentId,
                       }}
                       className="graph-open"
-                      aria-label={copy.graph.open}
+                      aria-label={openName(node)}
                       title={copy.graph.open}
                     >
                       <span aria-hidden="true">↗</span>
                     </Link>
                   ) : (
-                    <button type="button" className="graph-open" aria-label={copy.graph.open} disabled>
+                    <button type="button" className="graph-open" aria-label={openName(node)} disabled>
                       <span aria-hidden="true">↗</span>
                     </button>
                   )}

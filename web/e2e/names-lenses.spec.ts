@@ -7,7 +7,7 @@
 // cloud settings.
 import type { Locator, Page } from '@playwright/test';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 import { send } from './notes';
 
@@ -84,7 +84,7 @@ async function showsTheNames(page: Page, scope: string, id: string, chip: string
   await expect.poll(() => terms(page), { timeout: 60_000 }).toEqual(names);
   await expect(page.locator('.cloud-chip')).toHaveText(chip);
   await expect(page.getByRole('img', { name: /^Word cloud of [\d,]+ of [\d,]+ terms/ }).locator('text').first()).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: 'Lens Unavailable on This Server' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Lens Unavailable on This Server' })).toHaveCount(0);
   await axeCheck(page);
   return names;
 }
@@ -123,7 +123,7 @@ test('draws a subseries’ People, Places and Organizations by pointer, each cou
     await expect(page.getByRole('table', { name: 'Terms by count' })).toBeVisible();
     const bar = page.getByRole('group', { name: 'Show' });
     for (const [id, label] of [['people', 'People'], ['places', 'Places'], ['organizations', 'Organizations']]) {
-      await bar.getByText(label, { exact: true }).click();
+      await textIn(bar, label, { exact: true }).click();
       await expect(lens(page, label)).toBeChecked();
       await showsTheNames(page, scope, id, label);
     }

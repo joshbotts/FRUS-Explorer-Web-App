@@ -8,7 +8,7 @@
 // Catalog link, Related Collections and Cited Over Time, with the chart's table, and an outline row's Collection
 // link and Archival Neighbors are followed by keyboard, axe at each step.
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 
 const standalone = !!process.env.FRUS_E2E_SOURCES;
@@ -43,10 +43,10 @@ test('follows a lot file’s note to its collection’s record and their neighbo
   await expect(page.getByRole('heading', { level: 1, name: 'Source Explorer' })).toBeFocused();
   // The note's sections, in the app's order: its lot, the bundled series, the catalogue's line, the neighbours.
   const provenance = page.getByRole('region', { name: 'Provenance' });
-  await expect(provenance.getByText('State Dept. Lot File')).toBeVisible();
+  await expect(textIn(provenance, 'State Dept. Lot File')).toBeVisible();
   await expect(page.getByRole('region', { name: 'NARA Catalog Record', exact: true })).toBeVisible();
   // With no key, the user's or the instance's, the app's prompt (PLAN's S22e): the look-up spec searches with one.
-  await expect(page.getByRole('region', { name: 'NARA Catalog', exact: true }).getByText('NARA Catalog API Key Required')).toBeVisible();
+  await expect(textIn(page.getByRole('region', { name: 'NARA Catalog', exact: true }), 'NARA Catalog API Key Required')).toBeVisible();
   const neighbours = page.getByRole('region', { name: 'Archival Neighbors', exact: true });
   await expect(neighbours.getByRole('listitem').first()).toBeVisible();
   await axeCheck(page);
@@ -58,9 +58,9 @@ test('follows a lot file’s note to its collection’s record and their neighbo
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/archival-collection\?id=/);
   await expect(page.getByRole('heading', { level: 1, name: 'Collection', exact: true })).toBeFocused();
-  await expect(page.getByRole('region', { name: 'Archival Collection', exact: true }).getByText(name, { exact: true })).toBeVisible();
+  await expect(textIn(page.getByRole('region', { name: 'Archival Collection', exact: true }), name, { exact: true })).toBeVisible();
   await expect(
-    page.getByRole('region', { name: 'In Your Library', exact: true }).getByText(/of your indexed volumes cite this collection\.$/),
+    textIn(page.getByRole('region', { name: 'In Your Library', exact: true }), /of your indexed volumes cite this collection\.$/),
   ).toBeVisible();
   await expect(page.getByRole('region', { name: /^Cited Across the Series/ }).getByRole('link').first()).toBeVisible();
   // The sections S22d's follow-up adds, in the app's order: the catalogue's link, the collections cited alongside,
@@ -70,8 +70,8 @@ test('follows a lot file’s note to its collection’s record and their neighbo
   await expect(related.getByRole('link').first()).toBeVisible();
   const timeline = page.getByRole('region', { name: 'Cited Over Time', exact: true });
   await expect(timeline.getByRole('img', { name: `${name} — cited over time` })).toBeVisible();
-  await expect(timeline.getByText(/^Citing volumes by coverage era/)).toBeVisible();
-  const table = timeline.getByText('View as table', { exact: true });
+  await expect(textIn(timeline, /^Citing volumes by coverage era/)).toBeVisible();
+  const table = textIn(timeline, 'View as table', { exact: true });
   await tabTo(page, table, 120);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('table', { name: `${name} — cited over time` }).getByRole('columnheader', { name: 'Coverage era' })).toBeVisible();
@@ -144,10 +144,10 @@ test('opens a volume’s Sources outline from Browse and closes and opens its br
   await tabTo(page, kennedy, 60);
   await page.keyboard.press('Enter');
   await expect(kennedy).toHaveAttribute('aria-expanded', 'false');
-  await expect(collections.getByText('National Security Files', { exact: true })).toBeHidden();
+  await expect(textIn(collections, 'National Security Files', { exact: true })).toBeHidden();
   await page.keyboard.press('Space');
   await expect(kennedy).toHaveAttribute('aria-expanded', 'true');
-  await expect(collections.getByText('National Security Files', { exact: true })).toBeVisible();
+  await expect(textIn(collections, 'National Security Files', { exact: true })).toBeVisible();
   // Collapse All closes every branch; Expand All opens them.
   await tabTo(page, collections.getByRole('button', { name: 'Collapse All' }), 60, 'Shift+Tab');
   await page.keyboard.press('Enter');
@@ -164,7 +164,7 @@ test('follows a Sources row’s Collection link and its Archival Neighbors by ke
   await expect(page.getByRole('heading', { level: 1, name: 'List of Sources' })).toBeVisible();
   const collections = page.getByRole('region', { name: 'Archival Collections', exact: true });
   // The row of lot 66 D 204, the lot d3 cites: its own line and what is drawn beneath it, not the rows below.
-  const lot = collections.locator('.vs-entry', { has: page.getByText('Presidential Correspondence: Lot 66 D 204', { exact: true }) });
+  const lot = collections.locator('.vs-entry', { has: textIn(page, 'Presidential Correspondence: Lot 66 D 204', { exact: true }) });
   const neighbours = lot.getByRole('link', { name: /^Archival Neighbors, [\d,]+ indexed documents?$/ });
   const record = lot.getByRole('link', { name: /^Collection · cited in \d+ volumes$/ });
   await expect(neighbours).toBeVisible();
@@ -176,7 +176,7 @@ test('follows a Sources row’s Collection link and its Archival Neighbors by ke
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/archival-collection\?id=lot%3A66D204/);
   await expect(page.getByRole('heading', { level: 1, name: 'Collection', exact: true })).toBeFocused();
-  await expect(page.getByRole('region', { name: 'Archival Collection', exact: true }).getByText('Presidential Correspondence: Lot 66 D 204', { exact: true })).toBeVisible();
+  await expect(textIn(page.getByRole('region', { name: 'Archival Collection', exact: true }), 'Presidential Correspondence: Lot 66 D 204', { exact: true })).toBeVisible();
   await axeCheck(page);
   // The record's way back returns to the outline.
   await tabTo(page, page.getByRole('button', { name: /Back$/ }), 20, 'Shift+Tab');

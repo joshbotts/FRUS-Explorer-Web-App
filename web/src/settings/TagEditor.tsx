@@ -8,6 +8,7 @@ import { errorMessage } from '../api/client';
 import type { UserTag } from '../api/types';
 import { deleteTag, mergeTag, renameTag } from '../api/userData';
 import { copy } from '../copy';
+import { HeldButton } from '../shell/HeldButton';
 import { Modal } from '../shell/Modal';
 
 export function TagEditor({
@@ -119,12 +120,12 @@ export function TagEditor({
             <>
               <h3>{copy.tagEditor.manage}</h3>
               <div className="manage">
-                <button type="button" disabled={peerTagCount < 2 || busy} onClick={() => close({ gone: false, merge: true })}>
+                <HeldButton type="button" off={peerTagCount < 2 || busy} onClick={() => close({ gone: false, merge: true })}>
                   {copy.tagEditor.merge}
-                </button>
-                <button ref={deleteButton} type="button" className="destructive" disabled={busy} onClick={() => setConfirming(true)}>
+                </HeldButton>
+                <HeldButton ref={deleteButton} type="button" className="destructive" off={busy} onClick={() => setConfirming(true)}>
                   {copy.tagEditor.delete}
-                </button>
+                </HeldButton>
               </div>
               <p className="note">{peerTagCount < 2 ? copy.tagEditor.manageFooterOnly : copy.tagEditor.manageFooter}</p>
             </>
@@ -138,9 +139,9 @@ export function TagEditor({
             <button type="button" onClick={() => close()}>
               {copy.tagEditor.cancel}
             </button>
-            <button type="button" disabled={name.trim() === '' || busy} onClick={() => void save()}>
+            <HeldButton type="button" off={name.trim() === '' || busy} onClick={() => void save()}>
               {copy.tagEditor.save}
-            </button>
+            </HeldButton>
           </div>
         </div>
       </Modal>
@@ -182,9 +183,9 @@ function DeleteConfirmation({ busy, onDelete, onCancel }: { busy: boolean; onDel
         <button ref={cancel} type="button" onClick={onCancel}>
           {copy.tagEditor.deleteCancel}
         </button>
-        <button type="button" className="destructive" disabled={busy} onClick={onDelete}>
+        <HeldButton type="button" className="destructive" off={busy} onClick={onDelete}>
           {copy.tagEditor.deleteConfirm}
-        </button>
+        </HeldButton>
       </div>
     </Modal>
   );
@@ -199,15 +200,15 @@ export function MergeTagDialog({
   source: UserTag;
   /** The tags it can be merged into, in the list's order. */
   others: UserTag[];
-  /** Called once it has closed, with whether the tag was merged, and so is gone. */
-  onClose: (merged: boolean) => void;
+  /** Called once it has closed, with the tag this one was merged into, if it was, and so is gone. */
+  onClose: (into?: UserTag) => void;
 }) {
   const client = useQueryClient();
   const headingId = useId();
   const [target, setTarget] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const merged = useRef(false);
+  const into = useRef<UserTag | undefined>(undefined);
   const body = useRef<HTMLDivElement>(null);
 
   function close() {
@@ -220,7 +221,7 @@ export function MergeTagDialog({
     setFailure(null);
     try {
       await mergeTag(client, source.id, target);
-      merged.current = true;
+      into.current = others.find((tag) => tag.id === target);
       close();
     } catch (error) {
       setBusy(false);
@@ -229,7 +230,7 @@ export function MergeTagDialog({
   }
 
   return (
-    <Modal className="merge-tag" labelledBy={headingId} onCancel={close} onClose={() => onClose(merged.current)}>
+    <Modal className="merge-tag" labelledBy={headingId} onCancel={close} onClose={() => onClose(into.current)}>
       <div ref={body}>
         <h2 id={headingId} tabIndex={-1}>
           {copy.mergeTag.title}
@@ -253,9 +254,9 @@ export function MergeTagDialog({
           <button type="button" onClick={close}>
             {copy.mergeTag.cancel}
           </button>
-          <button type="button" disabled={!target || busy} onClick={() => void merge()}>
+          <HeldButton type="button" off={!target || busy} onClick={() => void merge()}>
             {copy.mergeTag.confirm}
-          </button>
+          </HeldButton>
         </div>
       </div>
     </Modal>

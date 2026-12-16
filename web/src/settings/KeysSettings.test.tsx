@@ -2,6 +2,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SecretList, SecretName } from '../api/secrets';
+import { heldOff } from '../test/access';
 import { me } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 
@@ -129,7 +130,7 @@ describe('Settings ▸ Keys', () => {
     expect(field.type).toBe('password');
     expect(field.getAttribute('autocomplete')).toBe('new-password');
     expect(field.getAttribute('placeholder')).toBe('Paste your key');
-    expect(within(nara).getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
+    expect(heldOff(within(nara).getByRole('button', { name: 'Save' }))).toBe(true);
     await user.type(field, `  ${key}  `);
     expect(field.getAttribute('value') ?? '').not.toContain(key);
     await user.click(within(nara).getByRole('button', { name: 'Save' }));
@@ -138,7 +139,7 @@ describe('Settings ▸ Keys', () => {
     await waitFor(() => expect(puts(fetch)).toHaveLength(1));
     expect(field.value).toBe('');
     expect(document.body.innerHTML).not.toContain(key);
-    expect(within(nara).getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
+    expect(heldOff(within(nara).getByRole('button', { name: 'Save' }))).toBe(true);
     held.resolve(null);
 
     expect(await within(nara).findByText('Key stored')).toBeTruthy();

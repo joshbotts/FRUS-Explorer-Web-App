@@ -10,7 +10,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 
 async function forget(page: Page): Promise<void> {
@@ -56,7 +56,7 @@ test('charts a term, changes its axis and unit by keyboard, reads the table and 
       ['Term', 'Year', 'Matching documents', 'Indexed documents in period', 'Share of indexed documents (%)', 'Plotted value'],
       ['treaties', '1960', '2', '2', '100', '2'],
     ]);
-    await expect(page.getByText('2 documents matched', { exact: true })).toBeVisible();
+    await expect(textIn(page, '2 documents matched', { exact: true })).toBeVisible();
     // Search's count of the documents the link opens.
     await expect(page.getByRole('link', { name: /View 2 documents/ })).toBeVisible();
     await expect(page.getByRole('img', { name: '"treaties" — by Year. The table beside the chart lists its numbers.' }).locator('svg')).toBeVisible();
@@ -82,7 +82,7 @@ test('charts a term, changes its axis and unit by keyboard, reads the table and 
     expect(byVolume[1]?.[2]).toBe('2');
     // A breakdown's row opens its documents in Search.
     await expect(page.locator('.analytics-table').getByRole('link', { name: byVolume[1]?.[1] ?? '' })).toBeVisible();
-    await expect(page.getByText('The year range applies to the time views; the breakdowns show the whole span.')).toBeVisible();
+    await expect(textIn(page, 'The year range applies to the time views; the breakdowns show the whole span.')).toBeVisible();
     await axeCheck(page);
 
     // Back to By Year, and the unit, by keyboard: Measure's arrow keys move from Documents to Occurrences.
@@ -96,7 +96,7 @@ test('charts a term, changes its axis and unit by keyboard, reads the table and 
     await expect(page).toHaveURL(/measure=occurrences/);
     await expect.poll(async () => (await table(page))[0]?.[2]).toBe('Occurrences (index stems)');
     expect((await table(page))[1]).toEqual(['treaties', '1960', '2', '2', '100', '2']);
-    await expect(page.getByText('2 occurrences', { exact: true })).toBeVisible();
+    await expect(textIn(page, '2 occurrences', { exact: true })).toBeVisible();
     // Values are a share of documents alone, so they yield under Occurrences.
     await expect(page.getByRole('radio', { name: '% of documents', exact: true })).toBeDisabled();
     await axeCheck(page);
@@ -160,7 +160,7 @@ test('shows a range in Chronology, filters its list by the legend by keyboard, a
     await tabTo(page, page.getByRole('button', { name: 'Show', exact: true }));
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/from=1960-11-01&to=1960-11-30/);
-    await expect(page.getByText('2 documents', { exact: true })).toBeVisible();
+    await expect(textIn(page, '2 documents', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { level: 2, name: /^November 9, 1960/ })).toBeVisible();
     await expect(page.getByRole('heading', { level: 2, name: /^November 10, 1960/ })).toBeVisible();
     await expect(page.getByRole('link', { name: '1. Telegram From the Embassy in the Soviet Union' })).toBeVisible();
@@ -179,7 +179,7 @@ test('shows a range in Chronology, filters its list by the legend by keyboard, a
     await tabTo(page, page.getByRole('button', { name: 'Show', exact: true }));
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/from=1890-01-01&to=1965-12-31/);
-    await expect(page.getByText('3 documents', { exact: true })).toBeVisible();
+    await expect(textIn(page, '3 documents', { exact: true })).toBeVisible();
     await expect(page.locator('.chronology-section h2')).toHaveText([/^1894/, /^1960/]);
     const entries = page.getByRole('list', { name: 'Volumes' }).getByRole('button');
     await expect(entries).toHaveCount(2);
@@ -191,7 +191,7 @@ test('shows a range in Chronology, filters its list by the legend by keyboard, a
     await expect(page).toHaveURL(/series=frus1961-63v06/);
     await expect(entries.first()).toHaveAttribute('aria-pressed', 'true');
     await expect(entries.nth(1)).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByText(/^Showing .* only$/)).toBeVisible();
+    await expect(textIn(page, /^Showing .* only$/)).toBeVisible();
     await expect(page.locator('.chronology-section h2')).toHaveText([/^1960/]);
     await axeCheck(page);
     await page.getByRole('button', { name: 'Show all', exact: true }).click();

@@ -5,7 +5,7 @@
 // subjects; the test removes the project and the trail, and sets back the preferences.
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { backTabTo, tabTo } from './keyboard';
 import { getJSON, send } from './notes';
 
@@ -48,7 +48,7 @@ test('chooses focus subjects in the editor by keyboard, and finds them on Projec
 
     await page.goto(`projects/${project.id}`);
     const section = page.getByRole('region', { name: 'Focus subjects' });
-    await expect(section.getByText('Choose subjects to focus discovery on the volumes they define.')).toBeVisible();
+    await expect(textIn(section, 'Choose subjects to focus discovery on the volumes they define.')).toBeVisible();
     await axeCheck(page);
     const add = section.getByRole('button', { name: 'Add' });
     await tabTo(page, add);

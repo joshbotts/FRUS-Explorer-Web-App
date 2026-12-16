@@ -40,6 +40,8 @@ import { NotesSection } from './NotesSection';
 import { noteCount, summaryPreview } from './notesRules';
 import { shownSummaries, SummarySection } from './SummarySection';
 import { TagPicker } from './TagPicker';
+import { announce } from '../shell/announce';
+import { handBack, restoreFocus } from '../shell/focus';
 
 export function ResearchRail({
   volumeId,
@@ -368,7 +370,7 @@ function CollectionsSection({
           document={{ volumeId, documentId }}
           onClose={() => {
             setPicking(false);
-            requestAnimationFrame(() => addButton.current?.focus());
+            handBack(() => addButton.current);
           }}
         />
       )}
@@ -399,7 +401,8 @@ function TagsSection({
     try {
       await removeDocumentTag(client, volumeId, documentId, tag.id);
       // The chip is gone; focus goes to Add Tag, which stays.
-      addButton.current?.focus();
+      restoreFocus(() => addButton.current);
+      announce(copy.said.tagRemoved(tag.name));
     } catch (problem) {
       setFailure(errorMessage(problem));
     }
@@ -440,7 +443,7 @@ function TagsSection({
           applied={tags}
           onClose={() => {
             setPicking(false);
-            addButton.current?.focus();
+            handBack(() => addButton.current);
           }}
         />
       )}
@@ -488,14 +491,14 @@ function HighlightsSection({
   /**
    * After a removal, focus goes to the next row's Remove…, else the one before it, else the section.
    * The removed row's own is passed over: the rows are the reader's, drawn again only once its list is
-   * read again, which a frame can come before.
+   * read again.
    */
   function focusAfterRemoving(removedId: string, index: number) {
-    requestAnimationFrame(() => {
+    handBack(() => {
       const buttons = [...(list.current?.querySelectorAll<HTMLButtonElement>('button.remove-highlight') ?? [])].filter(
         (button) => button.dataset.id !== removedId,
       );
-      (buttons[index] ?? buttons[index - 1] ?? toggle.current)?.focus();
+      return buttons[index] ?? buttons[index - 1] ?? toggle.current;
     });
   }
 
@@ -523,6 +526,7 @@ function HighlightsSection({
           ))}
         </ul>
       )}
+      <p className="note">{copy.highlights.keys}</p>
       {failure && (
         <p className="error" role="alert">
           {failure}
@@ -535,10 +539,12 @@ function HighlightsSection({
             const { highlight, index } = removing;
             setRemoving(null);
             // Once the question has gone: while a modal dialog is open, all else is inert.
-            if (removed) focusAfterRemoving(highlight.id, index);
-            else
-              requestAnimationFrame(() =>
-                list.current?.querySelector<HTMLButtonElement>(`button.remove-highlight[data-id="${CSS.escape(highlight.id)}"]`)?.focus(),
+            if (removed) {
+              focusAfterRemoving(highlight.id, index);
+              announce(copy.said.highlightRemoved);
+            } else
+              handBack(() =>
+                list.current?.querySelector<HTMLButtonElement>(`button.remove-highlight[data-id="${CSS.escape(highlight.id)}"]`),
               );
           }}
         />

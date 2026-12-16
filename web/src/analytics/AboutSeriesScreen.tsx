@@ -29,6 +29,7 @@ import { ApiError, errorMessage } from '../api/client';
 import { volumeScopesQuery } from '../api/searchSets';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { useAnswerSaid } from '../shell/announce';
 import { useScheme } from '../shell/AppShell';
 import { useHeadingReady } from '../shell/headingFocus';
 import { saveFile } from '../shell/saveFile';
@@ -78,7 +79,7 @@ export function AboutSeriesScreen() {
         {words.title}
       </h1>
       {context.error ? (
-        <Empty title={corpus.errorTitle} detail={errorMessage(context.error)} />
+        <Empty failed title={corpus.errorTitle} detail={errorMessage(context.error)} />
       ) : !context.data || !page ? (
         <p className="analytics-loading" role="status">
           {corpus.loading}
@@ -134,6 +135,13 @@ function Dashboard({
   };
   const series = useQuery(seriesQuery<SeriesAnswer>(dashboard, ask));
   const answer = series.data;
+  // An administration picked is said by its own name, under its menu.
+  useAnswerSaid(
+    JSON.stringify({ ...ask, administration: undefined }),
+    series.isPlaceholderData || !answer
+      ? undefined
+      : (answer.empty?.title ?? (answer as Partial<AdministrationsAnswer>).narrowedEmpty?.title ?? copy.said.chartsUpdated),
+  );
   const [failure, setFailure] = useState<string | undefined>(undefined);
   // The page opens on the most documented administration and keeps it as the years change (`onAppear`).
   const opened = useRef(false);
@@ -166,7 +174,7 @@ function Dashboard({
     }
   }
 
-  if (series.error) return <Empty title={corpus.errorTitle} detail={errorMessage(series.error)} />;
+  if (series.error) return <Empty failed level={3} title={corpus.errorTitle} detail={errorMessage(series.error)} />;
   if (!answer) {
     return (
       <p className="analytics-loading" role="status">
@@ -206,9 +214,9 @@ function Dashboard({
       )}
       {answer.empty ? (
         // The scope or years drew nothing: the empty state under the controls, which the reader changes from here.
-        <Empty title={answer.empty.title} detail={answer.empty.lines.join(' ')} />
+        <Empty level={3} title={answer.empty.title} detail={answer.empty.lines.join(' ')} />
       ) : administrations?.narrowedEmpty ? (
-        <Empty title={administrations.narrowedEmpty.title} detail={administrations.narrowedEmpty.lines.join(' ')} />
+        <Empty level={3} title={administrations.narrowedEmpty.title} detail={administrations.narrowedEmpty.lines.join(' ')} />
       ) : (
         <>
           {administrations && (
@@ -345,7 +353,8 @@ function ScopeBar({
   return (
     <div className="analytics-field about-scope">
       <label htmlFor={fieldId}>{label}</label>
-      <select ref={menu} id={fieldId} aria-label={words.scopeA11y} value={value} onChange={(event) => choose(event.target.value)}>
+      {/* Named by its label, the words a reader sees (WCAG 2.5.3), with the app's spoken label as its help (S36c). */}
+      <select ref={menu} id={fieldId} title={words.scopeA11y} value={value} onChange={(event) => choose(event.target.value)}>
         <option value="whole">{words.wholeSeries}</option>
         {/* Volumes from a shared address, or a scope not listed yet: named as itself, never as the whole series. */}
         {value.startsWith('volumes:') && !custom.some((each) => `volumes:${each.ids.join(',')}` === value) && (
@@ -438,7 +447,14 @@ function CategoryFilter({ answer, hidden, onHidden }: { answer: SourcingAnswer; 
           ))}
         </fieldset>
         {filter.showAll && (
-          <button type="button" onClick={() => onHidden([])}>
+          <button
+            type="button"
+            onClick={(event) => {
+              // The button goes once nothing is hidden: the keyboard stays in the menu, at the first category.
+              event.currentTarget.parentElement?.querySelector<HTMLElement>('fieldset input:not(:disabled)')?.focus();
+              onHidden([]);
+            }}
+          >
             {filter.showAll}
           </button>
         )}
@@ -509,6 +525,7 @@ function AdministrationDetail({
   onPick: (id: string) => void;
 }) {
   const pickerId = useId();
+  useAnswerSaid(selected, selected === detail.focus ? copy.said.chartsUpdated : undefined);
   return (
     <section className="analytics-result about-administration" aria-label={detail.title}>
       <h3>{detail.title}</h3>

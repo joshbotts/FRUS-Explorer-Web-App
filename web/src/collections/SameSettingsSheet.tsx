@@ -11,6 +11,7 @@ import { useId, useRef, useState } from 'react';
 import { ApiError, errorMessage } from '../api/client';
 import { type CollectionDetail, giveSameSettings, sameSettingsQuery, type SameSettingsUndo, undoSameSettings } from '../api/collections';
 import { copy } from '../copy';
+import { noteFocus } from '../shell/focus';
 import { Modal } from '../shell/Modal';
 
 const words = copy.collectionSameSettings;
@@ -80,11 +81,12 @@ export function SameSettingsSheet({ detail, entryId, onClose }: { detail: Collec
   async function undo() {
     if (!lastCopy) return;
     const held = lastCopy;
+    const unmoved = noteFocus();
     await run(async () => {
       await undoSameSettings(client, detail.id, held.undo);
       setLastCopy(null);
-      // The line and its Undo go, so the keyboard goes back to the button that gave the settings.
-      give.current?.focus();
+      // The line and its Undo go, so the keyboard goes back to the button that gave the settings, unless the reader has gone on.
+      if (unmoved()) give.current?.focus();
     });
   }
 

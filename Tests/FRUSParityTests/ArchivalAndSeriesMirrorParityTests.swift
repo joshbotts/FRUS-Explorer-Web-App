@@ -666,8 +666,9 @@ import Testing
              Self.canvas, #"strokeWidth={0.5} strokeDasharray="4 4""#),
             (Self.network, #"context.stroke(Path(roundedRect: rect, cornerRadius: 18), with: .color(ArchivalRepositoryCategory.stateDepartment.color.opacity(0.5)), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))"#,
              Self.canvas, #"rx={18} fill="none" stroke={custodianColors.stateDepartment} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="5 4""#),
+            // The web's is in the page's colours for text (S36c), as the custodians' own at these opacities are too faint to read.
             (Self.network, #".foregroundStyle(category.color.opacity(selectedSector == category ? 0.95 : 0.55))"#,
-             Self.canvas, #"fillOpacity={group === sector.category ? 0.95 : 0.55}"#),
+             Self.canvas, #"className={group === sector.category ? 'archival-network-caption chosen' : 'archival-network-caption'}"#),
             (Self.network, #"context.stroke(path, with: .color(category.color.opacity(0.45)), style: StrokeStyle(lineWidth: 1))"#,
              Self.canvas, #"strokeOpacity={0.45} strokeWidth={1}"#),
             (Self.network, #"let radius = ArchivalNetworkBuilder.focusRadius"#,

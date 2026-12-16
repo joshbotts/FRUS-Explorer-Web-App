@@ -12,7 +12,7 @@
 // the app's alert's title, the web's own place for it.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import {
   collectionGone,
@@ -29,8 +29,11 @@ import {
 import { projectsQuery } from '../api/userData';
 import { shortDate } from '../browse/CorporaScreen';
 import { copy } from '../copy';
+import { announce, useAnswerSaid } from '../shell/announce';
+import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { useNotePage } from '../shell/notePage';
 import { useActiveProjectId } from '../shell/ProjectPicker';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { CollectionExportSheet } from './CollectionExportSheet';
@@ -46,6 +49,7 @@ export function collectionCaption(collection: CollectionListItem): string {
 export function CollectionsScreen() {
   const client = useQueryClient();
   const navigate = useNavigate();
+  const notePage = useNotePage();
   const collections = useQuery(collectionsQuery);
   const projects = useQuery(projectsQuery);
   const active = useActiveProjectId(projects.data) ?? null;
@@ -60,6 +64,7 @@ export function CollectionsScreen() {
   const [failure, setFailure] = useState<string | null>(null);
   // 'import' while a file is imported, or the id of the smart collection being snapshotted.
   const [busy, setBusy] = useState<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const newButton = useRef<HTMLButtonElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -67,6 +72,20 @@ export function CollectionsScreen() {
   const shown = all ? visibleCollections(all, active, showAll) : undefined;
   const project = projects.data?.items.find((item) => item.id === active);
   const projectName = project && project.name !== '' ? project.name : copy.collections.untitledProject;
+  // The banner's line for Show All and for the way back, which the button under it keeps the focus through where there is one.
+  const hidden = all ? hiddenCollectionCount(all, active) : 0;
+  const scopeLine = showAll
+    ? copy.collections.showingAll(projectName)
+    : hidden > 0
+      ? copy.collections.filteredWithHidden(projectName, hidden)
+      : copy.collections.filteredNoHidden(projectName);
+  useAnswerSaid(String(showAll), all && scopeLine);
+
+  /** Scopes the list to the project. With no collection outside it, there is no Show All to have the focus, and the heading has it. */
+  function scopeToProject() {
+    setShowAll(false);
+    if (hidden === 0) handBack(() => heading.current);
+  }
 
   /**
    * Export… from a row (`CollectionListExportSheet`, L35): the collection read for the sheet, as the app's reads its
@@ -87,20 +106,22 @@ export function CollectionsScreen() {
   async function duplicate(collection: CollectionListItem) {
     setFailure(null);
     try {
-      await duplicateCollection(client, collection.id);
+      const made = await duplicateCollection(client, collection.id);
+      announce(copy.said.duplicated(made.name || copy.collectionEditor.untitled));
     } catch (error) {
       setFailure(errorMessage(error));
     }
   }
 
-  /** `importCollection(from:)`: the file chosen made a collection, whose editor then opens. */
+  /** `importCollection(from:)`: the file chosen made a collection, whose editor then opens, if the reader is still here. */
   async function importFile(file: File) {
     if (busy) return;
     setBusy('import');
     setFailure(null);
+    const onPage = notePage();
     try {
       const made = await importCollectionFile(client, file);
-      void navigate({ to: '/collections/$collectionId', params: { collectionId: made.id } });
+      if (onPage()) void navigate({ to: '/collections/$collectionId', params: { collectionId: made.id } });
     } catch (error) {
       setFailure(`${copy.collections.importFailedTitle}: ${errorMessage(error)}`);
     } finally {
@@ -108,14 +129,15 @@ export function CollectionsScreen() {
     }
   }
 
-  /** `snapshotSmartCollection(_:)`: the smart collection's results made a collection, whose editor then opens. */
+  /** `snapshotSmartCollection(_:)`: the smart collection's results made a collection, whose editor opens in the same way. */
   async function snapshot(collection: CollectionListItem) {
     if (busy) return;
     setBusy(collection.id);
     setFailure(null);
+    const onPage = notePage();
     try {
       const made = await snapshotCollection(client, collection.id);
-      void navigate({ to: '/collections/$collectionId', params: { collectionId: made.id } });
+      if (onPage()) void navigate({ to: '/collections/$collectionId', params: { collectionId: made.id } });
     } catch (error) {
       setFailure(`${copy.collections.snapshotFailedTitle}: ${errorMessage(error)}`);
     } finally {
@@ -126,7 +148,9 @@ export function CollectionsScreen() {
   return (
     <section className="screen collections">
       <div className="screen-header">
-        <h1 tabIndex={-1}>{copy.collections.title}</h1>
+        <h1 ref={heading} tabIndex={-1}>
+          {copy.collections.title}
+        </h1>
         <button ref={newButton} type="button" onClick={() => setCreating(true)}>
           {copy.collections.new}
         </button>
@@ -155,19 +179,15 @@ export function CollectionsScreen() {
         <div className="scope-banner">
           {showAll ? (
             <>
-              <p>{copy.collections.showingAll(projectName)}</p>
-              <button type="button" onClick={() => setShowAll(false)}>
+              <p>{scopeLine}</p>
+              <button type="button" onClick={scopeToProject}>
                 {copy.collections.scopeToProject(projectName)}
               </button>
             </>
           ) : (
             <>
-              <p>
-                {hiddenCollectionCount(all, active) > 0
-                  ? copy.collections.filteredWithHidden(projectName, hiddenCollectionCount(all, active))
-                  : copy.collections.filteredNoHidden(projectName)}
-              </p>
-              {hiddenCollectionCount(all, active) > 0 && (
+              <p>{scopeLine}</p>
+              {hidden > 0 && (
                 <button type="button" onClick={() => setShowAll(true)}>
                   {copy.collections.showAll}
                 </button>
@@ -252,7 +272,7 @@ export function CollectionsScreen() {
           onClose={(made) => {
             setCreating(false);
             if (made) void navigate({ to: '/collections/$collectionId', params: { collectionId: made } });
-            else requestAnimationFrame(() => newButton.current?.focus());
+            else handBack(() => newButton.current);
           }}
           onCreate={async (name) => (await createCollection(client, name)).id}
         />
@@ -264,9 +284,9 @@ export function CollectionsScreen() {
             const id = exporting;
             setExporting(null);
             // Back to the row's Export…, wherever the row now sits, else to New Collection.
-            requestAnimationFrame(() => {
+            handBack(() => {
               const buttons = [...(list.current?.querySelectorAll<HTMLButtonElement>('button[data-export]') ?? [])];
-              (buttons.find((button) => button.dataset.export === id) ?? newButton.current)?.focus();
+              return buttons.find((button) => button.dataset.export === id) ?? newButton.current;
             });
           }}
         />
@@ -278,9 +298,9 @@ export function CollectionsScreen() {
             const { id } = renaming;
             setRenaming(null);
             // Back to the row's Rename, wherever the row now sits, else to New Collection.
-            requestAnimationFrame(() => {
+            handBack(() => {
               const buttons = [...(list.current?.querySelectorAll<HTMLButtonElement>('button[data-rename]') ?? [])];
-              (buttons.find((button) => button.dataset.rename === id) ?? newButton.current)?.focus();
+              return buttons.find((button) => button.dataset.rename === id) ?? newButton.current;
             });
           }}
           onRename={(name) => renameCollection(client, renaming.id, name)}
@@ -292,17 +312,15 @@ export function CollectionsScreen() {
           onClose={(deleted) => {
             const { collection: gone, index } = deleting;
             setDeleting(null);
-            requestAnimationFrame(() => {
+            handBack(() => {
               const buttons = [...(list.current?.querySelectorAll<HTMLButtonElement>('button.destructive') ?? [])];
-              if (!deleted) {
-                buttons.find((button) => button.dataset.id === gone.id)?.focus();
-                return;
-              }
+              if (!deleted) return buttons.find((button) => button.dataset.id === gone.id);
               // To the next row's Delete…, else the one before, else New Collection; never the removed row's own,
               // which stays until the list is read again.
               const rest = buttons.filter((button) => button.dataset.id !== gone.id);
-              (rest[index] ?? rest[index - 1] ?? newButton.current)?.focus();
+              return rest[index] ?? rest[index - 1] ?? newButton.current;
             });
+            if (deleted) announce(copy.said.deleted(gone.name || copy.collectionEditor.untitled));
           }}
           onDelete={() => deleteCollection(client, deleting.collection.id)}
         />
@@ -318,9 +336,13 @@ export function CollectionsScreen() {
 function ListExport({ collectionId, onClose }: { collectionId: string; onClose: () => void }) {
   const detail = useQuery(collectionQuery(collectionId));
   const gone = collectionGone(detail.error);
+  const close = useEffectEvent(onClose);
   useEffect(() => {
-    if (gone) onClose();
-  }, [gone, onClose]);
+    if (!gone) return;
+    // In a task of its own: the close hands the focus back, which commits at once, as an effect may not.
+    const closing = setTimeout(() => close());
+    return () => clearTimeout(closing);
+  }, [gone]);
   return detail.data && !gone ? <CollectionExportSheet detail={detail.data} onClose={onClose} /> : null;
 }
 

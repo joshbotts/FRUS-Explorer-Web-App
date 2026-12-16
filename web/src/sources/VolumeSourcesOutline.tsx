@@ -15,6 +15,7 @@ import { errorMessage } from '../api/client';
 import { type OutlineNeighbours, type OutlineRow, volumeSourcesQuery } from '../api/sources';
 import { copy } from '../copy';
 import { Modal } from '../shell/Modal';
+import { handBack } from '../shell/focus';
 import { neighboursLabel } from './sourcesRules';
 
 const words = copy.volumeSources;
@@ -167,7 +168,7 @@ export function Outline({ volumeId, rows }: { volumeId: string; rows: OutlineRow
             const { opener } = crossVolume;
             setCrossVolume(null);
             // Back to the row's Cited in N volumes, once the page is no longer inert.
-            requestAnimationFrame(() => opener.focus());
+            handBack(() => opener);
           }}
         />
       )}

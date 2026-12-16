@@ -7,7 +7,7 @@
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { treatiesResults } from './expected';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 import { getJSON, send } from './notes';
 
@@ -35,7 +35,7 @@ test('a question of the whole series lists the hits this server does not serve a
   const beyond = page.getByRole('region', { name: /^In volumes this server does not serve \(\d+\)$/ });
   await expect(beyond).toBeVisible();
   await expect(beyond.getByRole('link').first()).toHaveText(/^Document \S+ in .+/);
-  await expect(beyond.getByText('Volume not on this server — its documents are shown without titles.').first()).toBeVisible();
+  await expect(textIn(beyond, 'Volume not on this server — its documents are shown without titles.').first()).toBeVisible();
   await expect(page.getByRole('button', { name: /Download/ })).toHaveCount(0);
   // The keyword surfaces wait for Keywords.
   await expect(page.locator('.query-inspector')).toHaveCount(0);
@@ -91,7 +91,8 @@ test('asks a question by keyboard inside a corpus, opens a hit, and saves the cl
     const name = sheet.getByRole('textbox', { name: 'Name' });
     await expect(name).toBeFocused();
     await expect(
-      sheet.getByText(
+      textIn(
+        sheet,
         'These documents are the closest matches a Meaning search found, not every document on your subject. Counts you take inside this corpus cover only these documents.',
       ),
     ).toBeVisible();

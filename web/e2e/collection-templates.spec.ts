@@ -4,15 +4,16 @@
 // keyboard: Save as Template…, its name field and Save Template, then the refusal under Save as Template…; a saved card's
 // menu, Rename… and Delete Template, whose Undo saves it again under its id; and a row's Export…, the sheet opening again
 // on the format exported, after a reload too. By pointer: the saved card chosen in another collection, the line it writes
-// and its Undo; and a document's Same Settings for Others…, Choose All and Give, the kit's line and its Undo. Each test
+// and its Undo; and a document's Same Settings for Others…, Choose All and Give, the kit's line and its Undo; and, since
+// PLAN's S36c, both by keyboard too. Each test
 // deletes the collections and templates it made and the exports it recorded; the format this browser remembers is the
 // test's own, since each test has a browser context of its own.
 import { readFile } from 'node:fs/promises';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { d2Header } from './expected';
-import { expect, test } from './fixtures';
-import { backTabTo, tabTo } from './keyboard';
+import { expect, test, textIn } from './fixtures';
+import { backTabTo, focusProblems, tabTo } from './keyboard';
 import { getJSON, send } from './notes';
 import { firstFormat, offersPdf } from './pdf';
 
@@ -260,7 +261,7 @@ test('gives a document’s settings to the others chosen with Same Settings for 
     'Follow the collection: Off',
     'Follow the collection: Off',
   ]);
-  await expect(sheet.getByText('Titles, date lines, selected notes and highlights, and headnote text are never changed.', { exact: false })).toBeVisible();
+  await expect(textIn(sheet, 'Titles, date lines, selected notes and highlights, and headnote text are never changed.', { exact: false })).toBeVisible();
 
   // Whom to: the collection's other documents, each chosen with a press, and Give, offered once one is. Each is named
   // as its row in a setting's list is: d3, which the synthetic export's index holds no heading of, by its volume and number.
@@ -298,6 +299,69 @@ test('gives a document’s settings to the others chosen with Same Settings for 
   expect(undone.find((entry) => entry.id === d2!.id)?.bodyDepthOverride ?? null).toBeNull();
   // Done closes it, and gives the keyboard back to the row's menu.
   await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(actions).toBeFocused();
+});
+
+// What the two tests above leave to the pointer (S36c).
+test('chooses a saved template and undoes it, and gives a document’s settings to the others, by keyboard alone', async ({ page }) => {
+  test.setTimeout(60_000);
+  const name = `Vienna outline ${Date.now().toString(36)}`;
+  await page.goto('collections');
+  const first = await made(page, 'Berlin briefing');
+  const second = await made(page, 'Vienna letters', 3);
+  await send(page, 'POST', 'api/v1/me/collection-templates', { name, collection: first });
+  await send(page, 'POST', `api/v1/me/collections/${second}/preset`, { preset: 'citationsWithNotes' });
+  const [d1] = (await collection(page, second)).entries;
+  await send(page, 'PATCH', `api/v1/me/collections/${second}/entries/${d1!.id}`, { bodyDepthOverride: 'full' });
+
+  /** Tab to `control`, which is drawn with the focus and not covered, and its key. */
+  const press = async (control: Locator, key = 'Enter') => {
+    await tabTo(page, control, 80);
+    expect(await focusProblems(page), `the focus on ${control.toString()}`).toEqual([]);
+    await page.keyboard.press(key);
+  };
+  await page.goto(`collections/${second}`);
+  const open = page.getByRole('button', { name: 'Collection settings', exact: true });
+  await press(open);
+  const settings = page.getByRole('dialog', { name: 'Collection settings' });
+  await expect(settings.getByRole('button', { name: 'Done' })).toBeFocused();
+  await press(settings.getByRole('button', { name: 'Step 1, Documents' }));
+  const saved = settings.getByRole('region', { name: 'Your Templates' });
+  const card = saved.getByRole('button', { name, exact: true });
+  await expect(card).toHaveAttribute('aria-pressed', 'false');
+  await press(card);
+  await expect(card).toHaveAttribute('aria-pressed', 'true');
+  await expect(card).toBeFocused();
+  await press(saved.getByRole('button', { name: 'Undo' }));
+  await expect(card).toHaveAttribute('aria-pressed', 'false');
+  await expect(card).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(settings).toHaveCount(0);
+  await expect(open).toBeFocused();
+
+  // From the document's menu, by its first letter: the others chosen one at a time or all at once, then Give, and Undo.
+  const actions = page.getByRole('list', { name: 'Contents' }).getByRole('button', { name: `Actions: ${d1Header}`, exact: true });
+  await press(actions);
+  await page.keyboard.press('s');
+  await expect(page.getByRole('menuitem', { name: 'Same Settings for Others…' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  const sheet = page.getByRole('dialog', { name: 'Same Settings for Others' });
+  await expect(sheet.getByRole('button', { name: 'Done' })).toBeFocused();
+  const targets = sheet.getByRole('list', { name: 'Give them to' }).getByRole('button');
+  await press(targets.first(), 'Space');
+  await expect(targets.first()).toHaveAttribute('aria-pressed', 'true');
+  await press(sheet.getByRole('button', { name: 'Choose All' }));
+  await expect(targets.last()).toHaveAttribute('aria-pressed', 'true');
+  await expect(sheet.getByRole('button', { name: 'Choose None' })).toBeFocused();
+  const give = sheet.getByRole('button', { name: 'Give 2 Documents These Settings' });
+  await press(give);
+  await expect(sheet.getByRole('status')).toHaveText(`2 documents now have the same settings as ${d1Header}.`);
+  await expect(give).toBeFocused();
+  await press(sheet.getByRole('button', { name: 'Undo' }));
+  await expect(sheet.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+  await expect(give).toBeFocused();
+  await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
   await expect(actions).toBeFocused();
 });

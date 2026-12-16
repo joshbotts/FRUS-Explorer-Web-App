@@ -44,6 +44,8 @@ import { runsText, withSummary } from '../editor/runs';
 import { useNoteEditorRichText } from '../settings/preferences';
 import { useListOrder } from '../settings/syncedPreferences';
 import { applyOrder } from './listOrder';
+import { announce } from '../shell/announce';
+import { handBack } from '../shell/focus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
 import { DeleteNote } from './DeleteNote';
@@ -235,10 +237,10 @@ export function NoteEditor({
   /** The reader keeps the note: the question goes, and focus goes back where it was asked from, else to the heading. */
   function keep() {
     setQuestion(null);
-    requestAnimationFrame(() => {
+    handBack(() => {
       const dialog = dialogElement();
       const back = askedFrom.current;
-      (back && back !== dialog && back.isConnected && dialog?.contains(back) ? back : dialog?.querySelector<HTMLElement>('h2'))?.focus();
+      return back && back !== dialog && back.isConnected && dialog?.contains(back) ? back : dialog?.querySelector<HTMLElement>('h2');
     });
   }
 
@@ -492,13 +494,18 @@ export function NoteEditor({
                   type="checkbox"
                   role="switch"
                   checked={formatted}
-                  disabled={fallback !== null}
-                  onChange={(event) => setRichText(event.target.checked ? 'true' : 'false')}
+                  // Held off, not disabled: a press that turned it on may be how the editor was found to fail, and the focus
+                  // stays (S36c).
+                  aria-disabled={fallback !== null || undefined}
+                  onChange={(event) => {
+                    if (fallback === null) setRichText(event.target.checked ? 'true' : 'false');
+                  }}
                 />{' '}
                 {copy.noteEditor.formatting}
               </label>
             </div>
-            {notice && <p className="note">{notice}</p>}
+            {/* Said as it comes, while the reader is in the field below: that its formatting would be lost, or cannot show. */}
+            <div aria-live="polite">{notice && <p className="note">{notice}</p>}</div>
             {formatted ? (
               <EditorBoundary onFailure={() => setFallback('failed')}>
                 <Suspense fallback={<p role="status">{copy.noteEditor.editorLoading}</p>}>
@@ -603,7 +610,10 @@ export function NoteEditor({
                     key={summary.id}
                     summary={summary}
                     inserted={draft.selectedSummaryIds.some((id) => upper(id) === upper(summary.id))}
-                    onInsert={() => insert(summary)}
+                    onInsert={() => {
+                      insert(summary);
+                      announce(copy.said.summaryInserted);
+                    }}
                     onRemove={() =>
                       setDraft({ ...draft, selectedSummaryIds: draft.selectedSummaryIds.filter((id) => upper(id) !== upper(summary.id)) })
                     }

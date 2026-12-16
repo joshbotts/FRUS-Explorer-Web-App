@@ -7,6 +7,8 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ArchivalCollection } from '../api/sources';
+import { said } from '../test/access';
+import { me } from '../test/notes';
 import { ready, renderAt, stubServer } from '../test/renderRoute';
 import { collection, dividedCollection } from './sourcesFixtures';
 import { claimantCaption, neighboursLabel, overlapMeterWidth, overlapPercent, relatedCaption } from './sourcesRules';
@@ -196,6 +198,24 @@ describe('a collection’s record, every section', () => {
     expect(within(pointers).getByText(/^Counted from editors’ footnotes naming material FRUS did not print\./)).toBeTruthy();
     await user.click(within(pointers).getByRole('button', { name: `Show all ${answer.volumes.length} volumes` }));
     expect(within(pointers).getAllByRole('listitem')).toHaveLength(answer.volumes.length);
+  });
+
+  it('says what its add to an Archives Visit is doing, and that there is nothing to add where there is not (S36c)', async () => {
+    let answer: (given: unknown) => void = () => {};
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/me': me,
+      [path]: collection,
+      '/api/v1/me/archival-collection/documents': () => new Promise((resolve) => (answer = resolve)),
+    });
+    renderAt(`/archival-collection?id=${encodeURIComponent(collection.id)}`);
+    const add = await screen.findByRole('button', { name: `Add the ${collection.documentCount} citing documents to an Archives Visit…` });
+    await userEvent.click(add);
+    await waitFor(() => expect(said()).toBe('Reading the documents…'));
+    answer({ name: collection.name, documents: [], totalCount: 0 });
+    await waitFor(() => expect(said()).toBe('There are no documents to add.'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(add);
   });
 
   it('shows no catalogue link, division or pointers where the server gives none', async () => {

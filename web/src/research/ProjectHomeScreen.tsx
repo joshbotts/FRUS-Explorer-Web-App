@@ -17,8 +17,12 @@ import { dismissLead, findingLeads, projectHomeQuery, type ProjectHome, refreshL
 import { meQuery, tagsQuery } from '../api/userData';
 import { planVisit, projectVisitQuery } from '../api/visits';
 import { copy } from '../copy';
+import { announce } from '../shell/announce';
+import { restoreFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
+import { HeldButton } from '../shell/HeldButton';
 import { Modal } from '../shell/Modal';
+import { useNotePage } from '../shell/notePage';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { FocusSubjects } from './FocusSubjects';
 import { ProjectReach } from './ProjectReach';
@@ -128,6 +132,7 @@ function Workspace({ home, onFailure }: { home: ProjectHome; onFailure: () => vo
 function PlanVisit({ projectId }: { projectId: string }) {
   const client = useQueryClient();
   const navigate = useNavigate();
+  const notePage = useNotePage();
   const visit = useQuery(projectVisitQuery(projectId));
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -135,9 +140,10 @@ function PlanVisit({ projectId }: { projectId: string }) {
   async function plan() {
     setBusy(true);
     setFailure(null);
+    const onPage = notePage();
     try {
       const answer = await planVisit(client, projectId);
-      void navigate({ to: '/visits/$planId', params: { planId: answer.plan.id } });
+      if (onPage()) void navigate({ to: '/visits/$planId', params: { planId: answer.plan.id } });
     } catch (error) {
       setFailure(errorMessage(error));
       setBusy(false);
@@ -145,9 +151,9 @@ function PlanVisit({ projectId }: { projectId: string }) {
   }
   return (
     <div className="project-visit">
-      <button type="button" disabled={!offered || busy} onClick={() => void plan()}>
+      <HeldButton type="button" off={!offered || busy} onClick={() => void plan()}>
         {copy.projectHome.planVisit}
-      </button>
+      </HeldButton>
       {failure && (
         <p className="error" role="alert">
           {failure}
@@ -259,16 +265,28 @@ function FocusTagsEditor({ projectId, chosen, onClose }: { projectId: string; ch
   const [ids, setIds] = useState(chosen);
   const [failure, setFailure] = useState<string | null>(null);
   const body = useRef<HTMLDivElement>(null);
+  /** The tags the server last took. */
+  const held = useRef(chosen);
+  /** The switches pressed and not yet saved: one after another, since each is saved as the whole list. */
+  const saving = useRef({ last: Promise.resolve(), count: 0 });
 
-  async function toggle(id: string) {
-    const next = ids.includes(id) ? ids.filter((held) => held !== id) : [...ids, id];
-    setIds(next);
+  function toggle(id: string, on: boolean) {
+    setIds((shown) => (on ? [...shown, id] : shown.filter((each) => each !== id)));
     setFailure(null);
-    try {
-      await updateProject(client, projectId, { defaultUserTagIds: next });
-    } catch (error) {
-      setFailure(errorMessage(error));
-    }
+    const { current } = saving;
+    current.count += 1;
+    current.last = current.last.then(async () => {
+      const next = [...held.current.filter((each) => each !== id), ...(on ? [id] : [])];
+      try {
+        await updateProject(client, projectId, { defaultUserTagIds: next });
+        held.current = next;
+      } catch (error) {
+        setFailure(errorMessage(error));
+      }
+      current.count -= 1;
+      // The switches stand as the server has them, not as they were pressed, once it has answered for every one.
+      if (current.count === 0) setIds(held.current);
+    });
   }
 
   const close = () => body.current?.closest('dialog')?.close();
@@ -290,7 +308,7 @@ function FocusTagsEditor({ projectId, chosen, onClose }: { projectId: string; ch
               {items.map((tag) => (
                 <li key={tag.id}>
                   <label>
-                    <input type="checkbox" checked={ids.includes(tag.id)} onChange={() => void toggle(tag.id)} /> {tag.name}
+                    <input type="checkbox" checked={ids.includes(tag.id)} onChange={(event) => toggle(tag.id, event.target.checked)} /> {tag.name}
                   </label>
                 </li>
               ))}
@@ -334,15 +352,18 @@ function Leads({ home, onFailure }: { home: ProjectHome; onFailure: () => void }
     }
   }
 
-  async function dismiss(leadId: string, index: number, list: HTMLElement | null) {
+  async function dismiss(lead: ProjectHome['leads'][number], index: number, list: HTMLElement | null) {
     setFailure(null);
     try {
-      await dismissLead(client, home.project.id, leadId);
+      await dismissLead(client, home.project.id, lead.id);
       // The focus goes on to the next lead's ×, or the last, or the section's heading for none.
-      const buttons = [...(list?.querySelectorAll<HTMLButtonElement>('button.dismiss') ?? [])].filter(
-        (button) => button.dataset.lead !== leadId,
-      );
-      (buttons[index] ?? buttons[index - 1] ?? heading.current)?.focus();
+      restoreFocus(() => {
+        const buttons = [...(list?.querySelectorAll<HTMLButtonElement>('button.dismiss') ?? [])].filter(
+          (button) => button.dataset.lead !== lead.id,
+        );
+        return buttons[index] ?? buttons[index - 1] ?? heading.current;
+      });
+      announce(copy.said.dismissed(lead.title));
     } catch (error) {
       setFailure(errorMessage(error));
       onFailure();
@@ -374,7 +395,7 @@ function Leads({ home, onFailure }: { home: ProjectHome; onFailure: () => void }
                 data-lead={lead.id}
                 aria-label={copy.projectHome.dismissNamed(lead.title)}
                 title={copy.projectHome.dismiss}
-                onClick={(event) => void dismiss(lead.id, index, event.currentTarget.closest('ul'))}
+                onClick={(event) => void dismiss(lead, index, event.currentTarget.closest('ul'))}
               >
                 <span aria-hidden="true">×</span>
               </button>

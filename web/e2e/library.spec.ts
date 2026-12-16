@@ -7,7 +7,7 @@
 // frus1969-76ve09p1 is in both servers' folders and in neither's index: the synthetic export that seeds the
 // Standalone server's indexes frus1961-63v06 and frus1894Nicaragua.
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 
 const standalone = !!process.env.FRUS_E2E_LIBRARY;
@@ -17,7 +17,7 @@ test('an Import server’s Library lists its TEI folder and the index, and downl
   test.skip(standalone, 'the Standalone server downloads, in the test below');
   await page.goto('admin/library');
   await expect(page.getByRole('heading', { level: 1, name: 'Library', exact: true })).toBeVisible();
-  await expect(page.getByText('This server serves an index exported from the Mac', { exact: false })).toBeVisible();
+  await expect(textIn(page, 'This server serves an index exported from the Mac', { exact: false })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Download All' })).toHaveCount(0);
   await axeCheck(page);
   const find = page.getByRole('searchbox', { name: 'Find a volume' });
@@ -26,7 +26,7 @@ test('an Import server’s Library lists its TEI folder and the index, and downl
   const table = page.getByRole('table', { name: caption });
   await expect(table.getByRole('rowheader')).toHaveCount(1);
   const row = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /^frus1969-76ve09p1/ }) });
-  await expect(row.getByText('In the TEI folder', { exact: true })).toBeVisible();
+  await expect(textIn(row, 'In the TEI folder', { exact: true })).toBeVisible();
   await expect(row.getByRole('button')).toHaveCount(0);
   await axeCheck(page);
 });
@@ -37,7 +37,7 @@ test('a Standalone server’s Library removes a volume after a question and down
   test.setTimeout(90_000);
   await page.goto('admin/library');
   await expect(page.getByRole('heading', { level: 1, name: 'Library', exact: true })).toBeVisible();
-  await expect(page.getByText('Volumes and their figure images come from the mirror', { exact: false })).toBeVisible();
+  await expect(textIn(page, 'Volumes and their figure images come from the mirror', { exact: false })).toBeVisible();
   await axeCheck(page);
   const find = page.getByRole('searchbox', { name: 'Find a volume' });
   await tabTo(page, find, 60);
@@ -46,7 +46,7 @@ test('a Standalone server’s Library removes a volume after a question and down
   // A filter's inner locator is read within the row: `page`'s, not the table's.
   const header = page.getByRole('rowheader', { name: /^frus1969-76ve09p1/ });
   const row = table.getByRole('row').filter({ has: header });
-  await expect(row.getByText('Downloaded', { exact: true })).toBeVisible();
+  await expect(textIn(row, 'Downloaded', { exact: true })).toBeVisible();
 
   const remove = row.getByRole('button', { name: 'Remove frus1969-76ve09p1', exact: true });
   await tabTo(page, remove, 20);
@@ -58,7 +58,7 @@ test('a Standalone server’s Library removes a volume after a question and down
   await expect(question.getByRole('button', { name: 'Remove', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(question).toHaveCount(0);
-  await expect(row.getByText('Not downloaded', { exact: true })).toBeVisible();
+  await expect(textIn(row, 'Not downloaded', { exact: true })).toBeVisible();
   await expect(header).toBeFocused();
   await expect(page.getByRole('status').filter({ hasText: 'Removed frus1969-76ve09p1.' })).toHaveCount(1);
 
@@ -67,7 +67,7 @@ test('a Standalone server’s Library removes a volume after a question and down
   await page.keyboard.press('Enter');
   await expect(page.getByRole('status').filter({ hasText: 'The download of frus1969-76ve09p1 is queued as a job: Jobs follows it.' })).toHaveCount(1);
   // The Library is read again every two seconds while the download waits or runs, and the indexing after it.
-  await expect(row.getByText('Indexed', { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(textIn(row, 'Indexed', { exact: true })).toBeVisible({ timeout: 60_000 });
   await axeCheck(page);
   // The index is served while the indexing job writes it (PLAN's S21e), so /readyz answers 200 throughout, and the
   // page meets no 503, which the fixture's check of the console would name.

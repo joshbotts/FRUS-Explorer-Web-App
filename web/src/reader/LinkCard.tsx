@@ -2,20 +2,13 @@
 // list of names, a term from its list of abbreviations, or an unresolved reference with the bundled
 // index's account of it. The app shows each as a sheet, so each is a modal dialog here: it holds
 // focus until Done or Escape closes it, and the reader then hands focus back to the link.
-import { type ReactNode, useEffect, useId, useRef } from 'react';
+import { type ReactNode, useId } from 'react';
 import type { ReaderLinkTarget } from '../api/types';
 import { copy } from '../copy';
+import { Modal } from '../shell/Modal';
 
 export function LinkCard({ target, onClose }: { target: ReaderLinkTarget; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
-    heading.current?.focus();
-  }, []);
 
   let title: string;
   let body: ReactNode;
@@ -60,16 +53,16 @@ export function LinkCard({ target, onClose }: { target: ReaderLinkTarget; onClos
   }
 
   return (
-    <dialog ref={dialog} className="card" aria-labelledby={headingId} onClose={onClose}>
-      <h2 id={headingId} ref={heading} tabIndex={-1}>
+    <Modal labelledBy={headingId} onCancel={onClose} onClose={onClose}>
+      <h2 id={headingId} tabIndex={-1}>
         {title}
       </h2>
       {body}
       <div className="actions">
-        <button type="button" onClick={() => dialog.current?.close()}>
+        <button type="button" onClick={onClose}>
           {copy.card.done}
         </button>
       </div>
-    </dialog>
+    </Modal>
   );
 }

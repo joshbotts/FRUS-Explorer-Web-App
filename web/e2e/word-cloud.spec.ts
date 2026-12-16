@@ -13,7 +13,7 @@
 // sets back the reader's word cloud settings and this browser's measure. distinctive-collocates.spec.ts ranks both.
 import type { Locator, Page } from '@playwright/test';
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { backTabTo, tabTo } from './keyboard';
 import { send } from './notes';
 
@@ -89,9 +89,9 @@ async function showsTheCount(page: Page, scope: string, id: string): Promise<voi
     // A state with no words says so under a title of its own, which an empty name would find in any heading.
     const title = cloud.message?.title ?? '';
     expect(title).not.toBe('');
-    await expect(page.getByRole('heading', { level: 2, name: title, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: title, exact: true })).toBeVisible();
   }
-  await expect(page.getByRole('heading', { level: 2, name: 'Lens Unavailable on This Server' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Lens Unavailable on This Server' })).toHaveCount(0);
 }
 
 test('changes the lens by keyboard and reads the list, then the scope, and sizes words by Distinctive', async ({ page }) => {
@@ -110,7 +110,7 @@ test('changes the lens by keyboard and reads the list, then the scope, and sizes
     await expect(page).toHaveURL(/cloud$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Word Cloud' })).toBeFocused();
     await expect(page.getByRole('heading', { level: 2, name: 'All Indexed Volumes' })).toBeVisible();
-    await expect(page.getByText('50 terms', { exact: true })).toBeVisible();
+    await expect(textIn(page, '50 terms', { exact: true })).toBeVisible();
     expect((await terms(page)).slice(0, 5)).toEqual(['united', 'say', 'president', 'soviet', 'take']);
     await expect(page.locator('.cloud-chip')).toHaveText('All terms');
     await expect(page.getByRole('img', { name: /^Word cloud of \d+ of 50 terms/ }).locator('text').first()).toBeVisible();
@@ -156,8 +156,8 @@ test('changes the lens by keyboard and reads the list, then the scope, and sizes
     const frequency = page.getByRole('radio', { name: 'Frequency', exact: true });
     await tabTo(page, frequency);
     await arrowTo(page, 'ArrowRight', page.getByRole('radio', { name: 'Distinctive', exact: true }));
-    await expect(page.getByRole('heading', { level: 2, name: 'No Distinctiveness Ranking' })).toBeVisible();
-    await expect(page.getByText(/^No word occurs at least 3 times in this scope\. A word appearing once or twice can top a keyness ranking/)).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: 'No Distinctiveness Ranking' })).toBeVisible();
+    await expect(textIn(page, /^No word occurs at least 3 times in this scope\. A word appearing once or twice can top a keyness ranking/)).toBeVisible();
     await expect(page.getByRole('table', { name: 'Terms by count' })).toHaveCount(0);
     await axeCheck(page);
     await arrowTo(page, 'ArrowLeft', frequency);
@@ -187,14 +187,14 @@ test('hides a word in this lens from its menu, and shows it again from Settings 
     // The word leaves the cloud, and the keyboard goes to the word in its place.
     await expect(page.getByRole('button', { name: 'policy', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'interest', exact: true })).toBeFocused();
-    await expect(page.getByText('Your settings took one word out of this list of 50.')).toBeVisible();
+    await expect(textIn(page, 'Your settings took one word out of this list of 50.')).toBeVisible();
     await expect.poll(async () => (await terms(page))[0]).toBe('interest');
     await axeCheck(page);
 
     // Settings ▸ Word Cloud: the lens's list holds it, and Remove shows it again.
     await page.goto('settings/word-cloud');
     await expect(page.getByRole('heading', { level: 1, name: 'Word Cloud' })).toBeVisible();
-    await expect(page.getByText(/^Keeps \d+ of 23 terms in this sample$/)).toBeVisible();
+    await expect(textIn(page, /^Keeps \d+ of 23 terms in this sample$/)).toBeVisible();
     const appliesTo = page.getByRole('combobox', { name: 'Applies to' });
     await tabTo(page, appliesTo);
     await appliesTo.selectOption('concepts');
@@ -204,7 +204,7 @@ test('hides a word in this lens from its menu, and shows it again from Settings 
     await tabTo(page, remove);
     await page.keyboard.press('Enter');
     await expect(remove).toHaveCount(0);
-    await expect(page.getByText('No custom words yet.')).toBeVisible();
+    await expect(textIn(page, 'No custom words yet.')).toBeVisible();
     await page.goto(address);
     await expect.poll(async () => (await terms(page))[0]).toBe('policy');
   } finally {
@@ -225,8 +225,8 @@ test('opens its document’s own cloud from the reader’s rail, and changes the
     // "The ambassador was negotiating treaties with the minister.": the diplomatic layer leaves the ambassador and the
     // minister out, as it does at the app's own settings.
     await expect.poll(async () => terms(page)).toEqual(['negotiate', 'treaty']);
-    await expect(page.getByText('2 terms from 1 document', { exact: true })).toBeVisible();
-    await expect(page.getByText(/This cloud was counted from its scope’s 1 document by this server’s own tagger, FRUSLanguage /)).toBeVisible();
+    await expect(textIn(page, '2 terms from 1 document', { exact: true })).toBeVisible();
+    await expect(textIn(page, /This cloud was counted from its scope’s 1 document by this server’s own tagger, FRUSLanguage /)).toBeVisible();
     await expect(page.getByRole('link', { name: 'Back to the document' })).toBeVisible();
     await axeCheck(page);
 
@@ -248,7 +248,7 @@ test('opens its document’s own cloud from the reader’s rail, and changes the
     await page.keyboard.press('Space');
     await expect(boilerplate).not.toBeChecked();
     await expect.poll(async () => terms(page)).toEqual(['ambassador', 'minister', 'treaty']);
-    await expect(page.getByText(/This cloud was counted from its scope’s 1 document by this server’s own tagger, .* under your settings\./)).toBeVisible();
+    await expect(textIn(page, /This cloud was counted from its scope’s 1 document by this server’s own tagger, .* under your settings\./)).toBeVisible();
     await axeCheck(page);
 
     // Under these settings the corpus is counted, as a job the page follows until it ends.
@@ -257,7 +257,7 @@ test('opens its document’s own cloud from the reader’s rail, and changes the
     await scope.selectOption('corpus');
     await expect(page.getByRole('heading', { level: 2, name: 'All Indexed Volumes' })).toBeVisible();
     // The synthetic export the smoke test imports holds seven documents: the fixtures' three and the own-text volume's four.
-    await expect(page.getByText(/^\d+ terms? from 7 documents$/)).toBeVisible({ timeout: 20_000 });
+    await expect(textIn(page, /^\d+ terms? from 7 documents$/)).toBeVisible({ timeout: 20_000 });
     await expect.poll(async () => terms(page)).toContain('ambassador');
     await axeCheck(page);
   } finally {
@@ -274,7 +274,7 @@ test('Chronology opens its range’s cloud, and Search’s Collocates say why th
     await tabTo(page, link, 60);
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/cloud\?scope=daterange(%3A|:)1960-11-\d\d\.\.1960-11-\d\d/);
-    await expect(page.getByText(/^\d+ terms? from 2 documents$/)).toBeVisible();
+    await expect(textIn(page, /^\d+ terms? from 2 documents$/)).toBeVisible();
     await expect(page.getByLabel('Range start')).toHaveValue(/^1960-11-\d\d$/);
     await expect(page.getByRole('link', { name: 'View in Chronology' })).toBeVisible();
     await axeCheck(page);
@@ -289,7 +289,7 @@ test('Chronology opens its range’s cloud, and Search’s Collocates say why th
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/reading=collocates/);
     await expect(page.getByRole('heading', { name: 'No Collocates' })).toBeVisible();
-    await expect(page.getByText(/^No word appears at least 3 times near your matches\./)).toBeVisible();
+    await expect(textIn(page, /^No word appears at least 3 times near your matches\./)).toBeVisible();
     await expect(page.getByRole('group', { name: 'Within' })).toBeVisible();
     await axeCheck(page);
   } finally {

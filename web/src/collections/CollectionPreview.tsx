@@ -14,9 +14,17 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { collectionQuery, previewDocumentCap, previewURL, smartResultsQuery, whenAnswered, type CollectionDetail } from '../api/collections';
 import { copy } from '../copy';
+import { announce } from '../shell/announce';
+import { handBack } from '../shell/focus';
 import { previewSettleMilliseconds, showsCapBar } from './exportRules';
 
 const words = copy.collectionPreview;
+
+/** Whether the keyboard is in something typed in. */
+function typing(): boolean {
+  const at = document.activeElement;
+  return at instanceof HTMLTextAreaElement || (at instanceof HTMLInputElement && at.type === 'text') || (at instanceof HTMLElement && at.isContentEditable);
+}
 
 export function CollectionPreview({ detail, renderAll, onRenderAll }: { detail: CollectionDetail; renderAll: boolean; onRenderAll: () => void }) {
   const client = useQueryClient();
@@ -37,24 +45,40 @@ export function CollectionPreview({ detail, renderAll, onRenderAll }: { detail: 
 
   useEffect(() => {
     const wait = first.current || atOnce.current ? 0 : previewSettleMilliseconds;
-    let stopped = false;
+    const leaving = new AbortController();
+    const build = () => {
+      if (!frame.current) return;
+      asked.current = true;
+      setBuilding(true);
+      // In the frame's own place in the history, so that Back leaves the editor, not the page.
+      const address = previewURL(detail.id, renderAll);
+      if (frame.current.contentWindow) frame.current.contentWindow.location.replace(address);
+      else frame.current.src = address;
+    };
     const timer = setTimeout(() => {
       first.current = false;
       atOnce.current = false;
       void whenAnswered(detail.id).then(() => {
         // An answer unlike what was shown is drawn first, and this effect runs again for it.
         const held = client.getQueryData(collectionQuery(detail.id).queryKey);
-        if (stopped || !frame.current || (held !== undefined && JSON.stringify(held) !== fingerprint)) return;
-        asked.current = true;
-        setBuilding(true);
-        // In the frame's own place in the history, so that Back leaves the editor, not the page.
-        const address = previewURL(detail.id, renderAll);
-        if (frame.current.contentWindow) frame.current.contentWindow.location.replace(address);
-        else frame.current.src = address;
+        if (leaving.signal.aborted || (held !== undefined && JSON.stringify(held) !== fingerprint)) return;
+        // A reader whose keyboard is in the page keeps it, and their place in it, until they leave it (PLAN's S36c).
+        const reading = () => asked.current && document.activeElement === frame.current;
+        if (!reading()) {
+          build();
+          return;
+        }
+        const left = () => {
+          if (reading()) return;
+          leaving.abort();
+          build();
+        };
+        document.addEventListener('focusin', left, { signal: leaving.signal });
+        window.addEventListener('focus', left, { signal: leaving.signal });
       });
     }, wait);
     return () => {
-      stopped = true;
+      leaving.abort();
       clearTimeout(timer);
     };
   }, [fingerprint, renderAll, detail.id, client]);
@@ -80,7 +104,7 @@ export function CollectionPreview({ detail, renderAll, onRenderAll }: { detail: 
               atOnce.current = true;
               onRenderAll();
               // The bar goes with its button: focus goes to the preview, which says what it now shows.
-              requestAnimationFrame(() => region.current?.focus());
+              handBack(() => region.current);
               setSaid(words.renderingAll(documentCount));
             }}
           >
@@ -97,6 +121,8 @@ export function CollectionPreview({ detail, renderAll, onRenderAll }: { detail: 
           onLoad={() => {
             // The frame's first, empty document loads too; only a page asked for counts.
             if (!asked.current) return;
+            // Built again: said, but not over what is being typed, nor over a sheet the preview stands behind.
+            if (shown && building && !typing() && !document.querySelector('dialog[open]')) announce(copy.said.previewUpdated);
             setShown(true);
             setBuilding(false);
           }}

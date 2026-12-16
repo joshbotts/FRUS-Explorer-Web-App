@@ -24,6 +24,7 @@ import type {
 import { preferencesQuery } from '../api/research';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { useAnswerSaid } from '../shell/announce';
 import { useSyncedPreferences } from '../settings/syncedPreferences';
 import { pageCount, type Reading, readings, type SearchState } from './searchState';
 
@@ -92,6 +93,12 @@ export function TimelineReading({
   const modeLabel = useId();
   // The Mac's caption follows its rule for a keyword search: the results kept reached their ceiling.
   const partial = data !== undefined && (data.retainedCount >= data.retainedLimit || (total ?? 0) >= data.retainedLimit);
+  // Keyed, as each reading here is, by what it is of: the facets opened or another order asks nothing of it.
+  useAnswerSaid(
+    JSON.stringify(timelineQuery(state, false, reviewed).queryKey),
+    !data || timeline.isPlaceholderData ? undefined : data.years.length === 0 ? copy.timeline.emptyTitle : timelineLabel(data),
+    { fromTheFirst: true },
+  );
   return (
     <div className="timeline" aria-busy={timeline.isFetching}>
       {/* The modes stay while the list's documents load, so the one chosen keeps its focus. */}
@@ -174,6 +181,13 @@ export function columnPath(x: number, y: number, width: number, height: number):
   ].join(' ');
 }
 
+/** What the chart shows, as its name says it and as it is said once it has come: its first and last years and its counts. */
+function timelineLabel({ years }: SearchTimeline): string {
+  const counted = years.filter((year) => Number.isFinite(Number(year.year)));
+  const total = counted.reduce((sum, year) => sum + year.count, 0);
+  return copy.timeline.chartLabel(years[0]?.year ?? '', years[years.length - 1]?.year ?? '', total, counted.length);
+}
+
 const plotHeight = 180;
 const axisBand = 28;
 const topPad = 10;
@@ -204,8 +218,6 @@ function TimelineChart({ timeline }: { timeline: SearchTimeline }) {
   const xTicks: number[] = [];
   for (let tick = Math.ceil(start / xStep) * xStep; tick <= end; tick += xStep) xTicks.push(tick);
   const x = (year: number) => axisWidth + (year - start) * band;
-  const total = years.reduce((sum, year) => sum + year.count, 0);
-  const label = copy.timeline.chartLabel(timeline.years[0]?.year ?? '', timeline.years[timeline.years.length - 1]?.year ?? '', total, years.length);
   const hoveredYear = years.find((year) => year.year === hovered);
   return (
     <figure className="timeline-chart">
@@ -215,7 +227,7 @@ function TimelineChart({ timeline }: { timeline: SearchTimeline }) {
       <div ref={plot} className="chart-plot">
         <svg
           role="img"
-          aria-label={label}
+          aria-label={timelineLabel(timeline)}
           width={width}
           height={topPad + plotHeight + axisBand}
           onPointerLeave={() => setHovered(null)}
@@ -339,6 +351,8 @@ export function ConcordanceReading({
     const lines = scroller.current;
     if (lines && lines.scrollWidth > lines.clientWidth) lines.scrollLeft = (lines.scrollWidth - lines.clientWidth) / 2;
   }, [data]);
+  const count = data && copy.concordance.count(data.items.length, data.documentsOnPage, pageCount(total, data.limit) <= 1);
+  useAnswerSaid(JSON.stringify(concordanceQuery(state, reviewed).queryKey), concordance.isPlaceholderData ? undefined : count, { fromTheFirst: true });
   if (concordance.isError && !concordance.isFetching) {
     return (
       <p className="error" role="alert">
@@ -348,7 +362,6 @@ export function ConcordanceReading({
   }
   if (!data) return <p role="status">{copy.concordance.loading}</p>;
   const positions = data.orders[order] ?? data.items.map((_, index) => index);
-  const singlePage = pageCount(total, data.limit) <= 1;
   return (
     <div className="concordance" aria-busy={concordance.isFetching}>
       <div className="concordance-header">
@@ -365,7 +378,7 @@ export function ConcordanceReading({
             </button>
           ))}
         </div>
-        <p className="caption">{copy.concordance.count(data.items.length, data.documentsOnPage, singlePage)}</p>
+        <p className="caption">{count}</p>
       </div>
       {data.items.length === 0 ? (
         <div className="empty-reading">
@@ -500,6 +513,11 @@ export function CollocatesReading({
   const data = collocates.data;
   // While another window's ranking comes, the Mac's panel shows its loading line under the controls.
   const loading = !data || collocates.isPlaceholderData;
+  useAnswerSaid(
+    JSON.stringify(collocatesQuery(state, size, '', reviewed).queryKey),
+    loading ? undefined : data.state === 'unavailable' ? data.message?.title : data.caveat,
+    { fromTheFirst: true },
+  );
   const withinId = useId();
   const rankById = useId();
   return (
@@ -591,7 +609,7 @@ function CollocatesRow({ neighbour, rank, order }: { neighbour: CollocatesNeighb
         {rank}
       </span>
       <span className="collocates-word">
-        <Link to="/search" search={{ keywords: neighbour.term }} title={copy.collocates.searchHint} aria-describedby={captionId}>
+        <Link to="/search" search={{ keywords: neighbour.term }} state={{ opensAnew: true }} title={copy.collocates.searchHint} aria-describedby={captionId}>
           {neighbour.term}
         </Link>
         <span id={captionId} className="caption">

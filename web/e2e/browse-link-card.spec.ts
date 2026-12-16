@@ -4,7 +4,7 @@
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { d1Text, d2Header, d2Text, khrushchev, v06Compilation, v06Title } from './expected';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 
 test('browses to a volume, opens a document, follows a link in it and opens a person card, by keyboard alone', async ({ page }) => {
@@ -34,7 +34,7 @@ test('browses to a volume, opens a document, follows a link in it and opens a pe
   await expect(page).toHaveURL(/\/browse\/frus1961-63v06$/);
   await expect(heading).toHaveText(v06Title);
   await expect(heading).toBeFocused();
-  await expect(page.getByText('2 of 120 documents indexed on this server').first()).toBeVisible();
+  await expect(textIn(page, '2 of 120 documents indexed on this server').first()).toBeVisible();
   await axeCheck(page);
   await tabTo(page, page.getByRole('link', { name: v06Compilation }));
   await page.keyboard.press('Enter');
@@ -113,7 +113,8 @@ test('a page link goes forward to the document on its page, and one nothing open
   await expect(page).toHaveURL(/\/browse\/frus1961-63v06$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(v06Title);
   await expect(
-    page.getByText(
+    textIn(
+      page,
       'You followed a link to page 313 of this volume. No document or section that the app can open is printed on that page, so the volume’s contents are shown instead.',
     ),
   ).toBeVisible();

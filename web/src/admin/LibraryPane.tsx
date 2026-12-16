@@ -9,7 +9,7 @@
 // under FRUS_OFFLINE downloads nothing, which the pane says. Read again every two seconds while a download or
 // an indexing job waits or runs.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import {
   type AdminLibrary,
@@ -25,6 +25,8 @@ import {
   waitsForIndex,
 } from '../api/library';
 import { copy } from '../copy';
+import { useChangeSaid } from '../shell/announce';
+import { useKeptFocus } from '../shell/focus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { AdminFrame, ReadFailure, useAdmin } from './AdminPanes';
 import { AfterAnUpdate, KeepingCurrent } from './UpdatesSection';
@@ -61,6 +63,29 @@ export function LibraryScreen() {
   return <AdminFrame title={words.title}>{body}</AdminFrame>;
 }
 
+/** How many volumes stand in each state, in words. */
+function countLines(library: AdminLibrary): string[] {
+  return statuses
+    .filter((status) => (library.counts[status] ?? 0) > 0)
+    .map((status) =>
+      words.count(
+        library.counts[status] ?? 0,
+        library.mode === 'import' && (status === 'downloaded' || status === 'notDownloaded') ? words.importStatuses[status] : words.statuses[status],
+      ),
+    );
+}
+
+/** What a reading of the library has to say: each volume that has failed since the last, and once nothing waits or runs, the counts. */
+function libraryNews(now: AdminLibrary, before: AdminLibrary): string | undefined {
+  const working = (library: AdminLibrary) => library.indexing.active || library.volumes.some(isDownloading);
+  const states = new Map(before.volumes.map((volume) => [volume.volumeId, volume.status]));
+  const failed = now.volumes
+    .filter((volume) => volume.status === 'failed' && states.get(volume.volumeId) !== 'failed')
+    .map((volume) => `${volume.volumeId}: ${words.statuses.failed}.`);
+  const done = working(before) && !working(now) ? [`${countLines(now).join(', ')}.`] : [];
+  return [...failed, ...done].join(' ');
+}
+
 function Library({ library }: { library: AdminLibrary }) {
   const client = useQueryClient();
   const [said, setSaid] = useState('');
@@ -70,19 +95,19 @@ function Library({ library }: { library: AdminLibrary }) {
   const [filter, setFilter] = useState('');
   const [shown, setShown] = useState<LibraryStatus | 'all'>('all');
   const area = useRef<HTMLDivElement>(null);
-  // The element in a row that had focus last: a reading of the Library can take its button away, as when a
-  // job takes the volume, and focus then goes to the row rather than to the page.
-  const lastFocused = useRef<{ element: HTMLElement; row: string } | null>(null);
   const filterId = useId();
   const shownId = useId();
 
-  useEffect(() => {
-    const last = lastFocused.current;
-    if (!last || last.element.isConnected) return;
-    const active = document.activeElement;
-    if (active && active !== document.body && active.isConnected) return;
-    area.current?.querySelector<HTMLElement>(`th[data-volume="${CSS.escape(last.row)}"]`)?.focus();
-  }, [library]);
+  // A reading of the Library can take a row's button away, as when a job takes the volume, and so does a press of it: the
+  // focus then goes to the row, or to the heading where a filter hides the row too.
+  useKeptFocus(
+    area,
+    (element) => element.closest<HTMLElement>('tr[data-volume]')?.dataset.volume,
+    (row) =>
+      row === undefined
+        ? null
+        : (area.current?.querySelector<HTMLElement>(`th[data-volume="${CSS.escape(row)}"]`) ?? document.querySelector<HTMLElement>('main h1')),
+  );
 
   const volumes = useMemo(() => {
     const wanted = filter.trim().toLowerCase();
@@ -110,28 +135,11 @@ function Library({ library }: { library: AdminLibrary }) {
       setFailure(errorMessage(error));
     } finally {
       setBusy(null);
-      // A volume a download or an indexing holds has no Download or Index: focus goes to its row, while it
-      // was on the button or nowhere, and the button has gone.
-      if ('volumeIds' in request) {
-        window.requestAnimationFrame(() => {
-          const active = document.activeElement;
-          const button = area.current?.querySelector<HTMLButtonElement>(`button[data-${what}="${CSS.escape(key)}"]`);
-          if (!button && (!active || active === document.body || !active.isConnected || area.current?.contains(active))) {
-            (area.current?.querySelector<HTMLElement>(`th[data-volume="${CSS.escape(key)}"]`) ?? document.querySelector<HTMLElement>('main h1'))?.focus();
-          }
-        });
-      }
     }
   }
 
-  const counts = statuses
-    .filter((status) => (library.counts[status] ?? 0) > 0)
-    .map((status) =>
-      words.count(
-        library.counts[status] ?? 0,
-        library.mode === 'import' && (status === 'downloaded' || status === 'notDownloaded') ? words.importStatuses[status] : words.statuses[status],
-      ),
-    );
+  const counts = countLines(library);
+  useChangeSaid(library, libraryNews);
   // What Download All asks for: every volume whose file is not here and that no download waits for, as the
   // server takes it, a failed one and an indexed one with no file among them.
   const missing = library.volumes.filter((volume) => !volume.downloaded && !isDownloading(volume)).length;
@@ -221,11 +229,6 @@ function Library({ library }: { library: AdminLibrary }) {
         role="region"
         aria-label={words.caption}
         tabIndex={0}
-        onFocus={(event) => {
-          const target = event.target as HTMLElement;
-          const row = target.closest('tr[data-volume]')?.getAttribute('data-volume');
-          lastFocused.current = row ? { element: target, row } : null;
-        }}
       >
         <table>
           <caption>{words.caption}</caption>
@@ -434,12 +437,14 @@ function Sideload({ onSaid }: { onSaid: (said: string) => void }) {
       return;
     }
     setBusy(true);
+    onSaid(words.sideloading(file.name));
     try {
       const answer = await sideloadVolume(client, file);
       onSaid(words.sideloaded(answer.volumeId));
       setFile(null);
       if (input.current) input.current.value = '';
     } catch (error) {
+      onSaid('');
       setFailure(errorMessage(error));
     } finally {
       setBusy(false);

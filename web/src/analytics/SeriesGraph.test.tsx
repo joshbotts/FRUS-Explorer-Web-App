@@ -8,10 +8,12 @@
 // for once; the most cited's CSV; and a browser without
 // WebGL2 given the table and a sentence, with nothing fetched to draw. jsdom has no WebGL, so the renderer stands in,
 // keeping what it was given; the frame's size and the lines' are the stubbed observer's.
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SemanticMapReadingContext, SemanticMapRegions, SemanticMapScope } from '../api/semanticMap';
 import type { SeriesGraphAnswer, SeriesGraphCard, SeriesGraphLabels } from '../api/seriesMaps';
+import { hearing, said } from '../test/access';
+import { framesPass, gate } from '../test/held';
 import { ready, renderAt, stubServer } from '../test/renderRoute';
 import { labelTail, nameLabel } from './seriesGraphRules';
 
@@ -402,6 +404,62 @@ describe('Series Maps’ Cross-References', () => {
     fireEvent.click(within(second).getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByRole('region', { name: 'frus1969-76v12, Document 45' })).toBeNull();
     expect(document.activeElement).toBe(keys);
+  });
+
+  it('leaves the keyboard where the reader is, gone on before a row’s card comes, and says that it has (S36c)', async () => {
+    drawing();
+    const coming = gate();
+    serve({ '/api/v1/semantic/series/graph/card': (url: URL) => (url.searchParams.get('row') === '3' ? coming.opened.then(() => unserved) : card) });
+    renderAt('/analytics/semantic?show=crossReferences');
+    await graphFrame();
+    const keys = screen.getByRole('listbox', { name: 'Cross-reference graph' });
+    keys.focus();
+    fireEvent.keyDown(keys, { key: 'Enter' });
+    const shown = await screen.findByRole('region', { name: 'Foreign Relations, 1961–1963, Volume VI, Document 1' });
+    const row = within(within(shown).getByRole('list', { name: 'Cites 1 document' })).getByRole('button');
+    row.focus();
+    fireEvent.click(row);
+    keys.focus();
+    coming.open();
+    expect(await screen.findByRole('region', { name: 'frus1969-76v12, Document 45' })).toBeTruthy();
+    await waitFor(() => expect(said()).toBe('frus1969-76v12, Document 45. Its card is open after the map.'));
+    expect(document.activeElement).toBe(keys);
+  });
+
+  it('gives the next card’s heading the keyboard from another row of the card that goes, and says no card to a reader who has left the graph (S36c)', async () => {
+    drawing();
+    for (const left of [false, true]) {
+      const coming = gate();
+      serve({ '/api/v1/semantic/series/graph/card': (url: URL) => (url.searchParams.get('row') === '3' ? coming.opened.then(() => unserved) : card) });
+      const { router } = renderAt('/analytics/semantic?show=crossReferences');
+      await graphFrame();
+      const keys = screen.getByRole('listbox', { name: 'Cross-reference graph' });
+      keys.focus();
+      fireEvent.keyDown(keys, { key: 'Enter' });
+      const shown = within(await screen.findByRole('region', { name: 'Foreign Relations, 1961–1963, Volume VI, Document 1' }));
+      await waitFor(() => expect(said()).toMatch(/^Foreign Relations, 1961–1963, Volume VI, Document 1\./));
+      const heard = hearing();
+      if (left) {
+        // From the list box, whose card is said once it has come.
+        fireEvent.keyDown(keys, { key: 'ArrowDown' });
+        fireEvent.keyDown(keys, { key: 'Enter' });
+        await act(() => router.navigate({ to: '/search' }));
+        expect(screen.queryByRole('listbox', { name: 'Cross-reference graph' })).toBeNull();
+      } else {
+        const row = within(shown.getByRole('list', { name: 'Cites 1 document' })).getByRole('button');
+        row.focus();
+        fireEvent.click(row);
+        within(shown.getByRole('list', { name: 'Cited by 2 documents' })).getAllByRole('button')[1]!.focus();
+      }
+      coming.open();
+      if (!left) {
+        const next = await screen.findByRole('region', { name: 'frus1969-76v12, Document 45' });
+        await waitFor(() => expect(document.activeElement).toBe(within(next).getByRole('heading', { level: 2 })));
+      }
+      await framesPass();
+      expect(heard.filter((line) => line.includes('Its card is open'))).toEqual([]);
+      cleanup();
+    }
   });
 
   it('opens the card of the document under a click, within the view’s tolerance, and a click on empty ground clears it', async () => {

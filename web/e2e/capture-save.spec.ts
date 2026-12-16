@@ -9,7 +9,7 @@
 // on one store. The graph at three hops over the fixture index is `capture-save-graph.spec.ts`'s.
 import { axeCheck } from './axe';
 import { chooseFrom, keptKeys, literal, outcome, posted, question, removeSaved, type Saved, savedCorpora } from './captureSave';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { backTabTo, tabTo } from './keyboard';
 
 test('saves a Chronology range as a working corpus from This Range, by keyboard', async ({ page }) => {
@@ -56,7 +56,7 @@ test('saves a Chronology range as a working corpus from This Range, by keyboard'
     // Over both volumes with the legend's filter on, the question says the filter does not narrow the save, and Escape
     // saves nothing.
     await page.goto('chronology?from=1890-01-01&to=1965-12-31&series=frus1961-63v06');
-    await expect(page.getByText(/^Showing .* only$/)).toBeVisible();
+    await expect(textIn(page, /^Showing .* only$/)).toBeVisible();
     await chooseFrom(page, page.getByRole('button', { name: 'This Range' }), 'Save as Working Corpus…', true);
     await expect(question(page).locator('.statement p')).toHaveText([
       /^Chronology, Jan 1, 1890\s–\sDec 31, 1965: every document whose dates overlap the range\.$/,
@@ -82,7 +82,7 @@ test('saves a graph’s documents as a working corpus and as a new Archives Visi
   await removeSaved(page);
   try {
     await expect(page.getByRole('heading', { level: 1, name: 'Cross-References' })).toBeVisible();
-    await expect(page.getByText('Drawing the graph…')).toHaveCount(0);
+    await expect(textIn(page, 'Drawing the graph…')).toHaveCount(0);
     // The central document as both saves name it, by its printed number where it has one.
     const number = graph.nodes.find((node) => node.kind === 'central')?.documentNumber;
     const label = `frus1961-63v06, ${number ? `Doc. ${number}` : 'd2'}`;

@@ -6,7 +6,7 @@
 // changed in the app's, and the review sheet finds the passage two characters on, moves the highlight there by
 // keyboard, which the server's search confirms, and marks the document reviewed, the banner gone after it.
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 
 const phase = process.env.FRUS_E2E_UPDATE_REVIEW;
@@ -77,7 +77,7 @@ test('after the update: Changed by an update, the banner, and the highlight move
   await tabTo(page, category, 60);
   await page.keyboard.press('Enter');
   const list = page.getByRole('region', { name: 'Changed by an update' });
-  await expect(list.getByText('Text changed in an update — highlight positions may have moved')).toBeVisible();
+  await expect(textIn(list, 'Text changed in an update — highlight positions may have moved')).toBeVisible();
   await axeCheck(page);
   const title = list.getByRole('link', { name: /Gresham/ });
   await tabTo(page, title, 20);
@@ -95,8 +95,8 @@ test('after the update: Changed by an update, the banner, and the highlight move
   // The sheet: the highlight stale, its passage found once, two characters on, with what surrounds it.
   const sheet = page.getByRole('dialog', { name: /Gresham/ });
   await expect(sheet.getByRole('heading', { level: 3, name: 'What Changed' })).toBeVisible();
-  await expect(sheet.getByText('Made against an earlier version of the text — its position may have moved.')).toBeVisible();
-  await expect(sheet.getByText('Found once, at a new position in the corrected text.')).toBeVisible();
+  await expect(textIn(sheet, 'Made against an earlier version of the text — its position may have moved.')).toBeVisible();
+  await expect(textIn(sheet, 'Found once, at a new position in the corrected text.')).toBeVisible();
   await expect(sheet.locator('strong', { hasText: passage })).toBeVisible();
   await axeCheck(page);
 
@@ -104,8 +104,8 @@ test('after the update: Changed by an update, the banner, and the highlight move
   const move = sheet.getByRole('button', { name: `Move Here: ${passage.slice(0, 60)}…` });
   await tabTo(page, move, 20);
   await page.keyboard.press('Enter');
-  await expect(sheet.getByText('The highlight is moved to the corrected text.')).toBeVisible();
-  await expect(sheet.getByText('Matches the current text.')).toBeVisible();
+  await expect(textIn(sheet, 'The highlight is moved to the corrected text.')).toBeVisible();
+  await expect(textIn(sheet, 'Matches the current text.')).toBeVisible();
   const after = (await highlights(page)).items;
   expect(after).toHaveLength(1);
   expect(after[0].startOffset).toBe(before[0].startOffset + 2);
@@ -117,7 +117,7 @@ test('after the update: Changed by an update, the banner, and the highlight move
   const mark = sheet.getByRole('button', { name: 'Mark Reviewed' });
   await tabTo(page, mark, 20);
   await page.keyboard.press('Enter');
-  await expect(sheet.getByText('The document is marked reviewed.')).toBeVisible();
+  await expect(textIn(sheet, 'The document is marked reviewed.')).toBeVisible();
   await expect(mark).toHaveCount(0);
   await axeCheck(page);
   await page.keyboard.press('Escape');

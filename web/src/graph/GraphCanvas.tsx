@@ -8,7 +8,8 @@
 // click on empty canvas does nothing, as in the app (its decision D8); a drag pans and the wheel zooms,
 // between a quarter and four times, as the app's pinch does.
 import cytoscape, { type Core, type ElementDefinition, type StylesheetJson } from 'cytoscape';
-import { useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useRef } from 'react';
+import { type MoveView, moveView } from '../analytics/networkView';
 import type { GraphEdge, GraphNode, GraphPoint, GraphTimeline } from '../api/graph';
 import { copy } from '../copy';
 import { nodeRadius, terminatesWalk } from './graphRules';
@@ -30,6 +31,8 @@ export interface GraphCanvasProps {
   focus?: Set<string>;
   /** Changed to put the view back where it was laid out. */
   resetToken: number;
+  /** Where the canvas leaves what moves its view, for the page's buttons. */
+  viewRef: RefObject<MoveView | null>;
   /** Whether to move the view to a node at once rather than gliding there. */
   reducedMotion: boolean;
   onNode: (id: string) => void;
@@ -225,7 +228,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
   const container = useRef<HTMLDivElement>(null);
   const cy = useRef<Core | null>(null);
   const handlers = useRef({ onNode: props.onNode, onEdge: props.onEdge });
-  const { onNode, onEdge } = props;
+  const { onNode, onEdge, viewRef } = props;
   useEffect(() => {
     handlers.current = { onNode, onEdge };
   }, [onNode, onEdge]);
@@ -253,14 +256,16 @@ export function GraphCanvas(props: GraphCanvasProps) {
     instance.on('tap', 'node.graph-node', (event) => handlers.current.onNode(event.target.id()));
     instance.on('tap', 'edge.graph-edge', (event) => handlers.current.onEdge(event.target.data('key')));
     cy.current = instance;
+    viewRef.current = (move) => moveView(instance, move);
     const theme = new MutationObserver(() => instance.style(stylesheet()));
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     return () => {
       theme.disconnect();
       instance.destroy();
       cy.current = null;
+      viewRef.current = null;
     };
-  }, []);
+  }, [viewRef]);
 
   // The graph drawn afresh whenever what is drawn or where changes, at the places it was laid out at.
   const { nodes, edges, positions, timeline, labelled } = props;

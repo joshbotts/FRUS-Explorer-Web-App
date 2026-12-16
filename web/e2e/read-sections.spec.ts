@@ -9,7 +9,7 @@
 // its TEI and its pages turn no pages, as the app's reader turns none in a volume it has not indexed;
 // FRUSParityTests turn the pages of a volume the index holds through the API.
 import { axeCheck } from './axe';
-import { expect, test } from './fixtures';
+import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
 
 const volume = 'frus1969-76ve09p1';
@@ -39,7 +39,7 @@ test('a table of contents’ links open its lists and a chapter in the reader, a
   await expect(contents).toHaveAttribute('href', new RegExp(`/doc/${volume}/toc$`));
   const tree = page.locator('.section-tree');
   await expect(tree.getByRole('link', { name: 'Sources', exact: true })).toHaveAttribute('href', new RegExp(`/browse/${volume}/sources$`));
-  await expect(tree.getByText('Persons', { exact: true })).toBeVisible();
+  await expect(textIn(tree, 'Persons', { exact: true })).toBeVisible();
   await expect(tree.getByRole('link', { name: 'Persons', exact: true })).toHaveCount(0);
   await tabTo(page, contents, 120);
   await page.keyboard.press('Enter');

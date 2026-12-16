@@ -2,6 +2,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ImportStatus, ImportTypeCount, ResearchImportReport, ResearchType } from '../api/types';
+import { heldOff } from '../test/access';
 import { exportContents, me } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 import { reportOrder } from './ImportSection';
@@ -87,7 +88,7 @@ describe('Settings ▸ Data’s import', () => {
     renderAt('/settings/data');
     const section = await screen.findByRole('region', { name: 'Import a JSON Export' });
     const button = within(section).getByRole('button', { name: 'Import' });
-    expect(button.hasAttribute('disabled')).toBe(true);
+    expect(heldOff(button)).toBe(true);
     const chosen = file();
     await user.upload(within(section).getByLabelText('Export file'), chosen);
     await user.click(button);
@@ -103,7 +104,10 @@ describe('Settings ▸ Data’s import', () => {
     await within(section).findByText('Imported frus-research-export.json', undefined, { timeout: 3_000 });
 
     expect(within(section).getByText('A version-6 export, written on October 25, 2026.')).toBeTruthy();
-    const table = within(section).getByRole('table', { name: 'What the export held, and what became of it' });
+    // Five columns are wider than a narrow window: the region scrolls, by its own arrow keys too, and the page does not (S36c).
+    const region = within(section).getByRole('region', { name: 'What the export held, and what became of it' });
+    expect(region.tabIndex).toBe(0);
+    const table = within(region).getByRole('table', { name: 'What the export held, and what became of it' });
     const rows = within(table)
       .getAllByRole('row')
       .map((row) => [...row.querySelectorAll('th, td')].map((cell) => cell.textContent));
@@ -144,7 +148,7 @@ describe('Settings ▸ Data’s import', () => {
     ]);
     // What it brought is read again: what an export carries, the count of notes among it.
     await waitFor(() => expect(contentsRead).toBeGreaterThan(1));
-    expect(button.hasAttribute('disabled')).toBe(false);
+    expect(heldOff(button)).toBe(false);
   });
 
   it('says which notes an older export left plain, and which summaries it left as AI summaries, beside the formatting kept', async () => {
@@ -195,7 +199,7 @@ describe('Settings ▸ Data’s import', () => {
     expect((await within(section).findByRole('alert')).textContent).toBe(
       'frus-research-export.json could not be imported. Nothing of it was kept. This export is format version 9, and this server reads versions 1 to 8. Update the server, then import it again.',
     );
-    expect(within(section).getByRole('button', { name: 'Import' }).hasAttribute('disabled')).toBe(false);
+    expect(heldOff(within(section).getByRole('button', { name: 'Import' }))).toBe(false);
     expect(within(section).queryByRole('table')).toBeNull();
   });
 
@@ -240,7 +244,7 @@ describe('Settings ▸ Data’s import', () => {
       `The import of frus-research-export.json can no longer be followed, as after the server restarts, so whether it finished is not known here. Importing the file again changes nothing it brought. You have no import with the id ${importId}.`,
     );
     expect(within(section).getByRole('status').textContent).toBe('');
-    expect(within(section).getByRole('button', { name: 'Import' }).hasAttribute('disabled')).toBe(false);
+    expect(heldOff(within(section).getByRole('button', { name: 'Import' }))).toBe(false);
     const after = asked;
     await new Promise((done) => setTimeout(done, 1_200));
     expect(asked).toBe(after);

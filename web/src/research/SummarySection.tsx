@@ -13,6 +13,8 @@ import { errorMessage } from '../api/client';
 import type { Summary } from '../api/types';
 import { createSummary, deleteSummary, updateSummary } from '../api/userData';
 import { copy } from '../copy';
+import { announce } from '../shell/announce';
+import { handBack } from '../shell/focus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { SummaryReadingText } from './SummaryReadingText';
 
@@ -56,7 +58,13 @@ export function SummarySection({
 
   function returnFocus() {
     const target = opener.current;
-    requestAnimationFrame(() => (target?.isConnected ? target : (writeButton.current ?? toggle.current))?.focus());
+    handBack(() => (target?.isConnected ? target : (writeButton.current ?? toggle.current)));
+  }
+
+  /** An older one or a newer: which it is said, since its text changes away from the button. */
+  function show(next: number, count: number) {
+    onIndex(next);
+    announce(copy.summary.positionLabel(next + 1, count));
   }
 
   if (error) {
@@ -85,7 +93,7 @@ export function SummarySection({
                   aria-label={copy.summary.older}
                   title={copy.summary.olderHelp}
                   aria-disabled={position >= summaries.length - 1}
-                  onClick={() => position < summaries.length - 1 && onIndex(position + 1)}
+                  onClick={() => position < summaries.length - 1 && show(position + 1, summaries.length)}
                 >
                   <span aria-hidden="true">‹</span>
                 </button>
@@ -96,7 +104,7 @@ export function SummarySection({
                   aria-label={copy.summary.newer}
                   title={copy.summary.newerHelp}
                   aria-disabled={position <= 0}
-                  onClick={() => position > 0 && onIndex(position - 1)}
+                  onClick={() => position > 0 && show(position - 1, summaries.length)}
                 >
                   <span aria-hidden="true">›</span>
                 </button>

@@ -8,6 +8,8 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CollectionDetail, CollectionEntry, CollectionListItem, EntryInspector } from '../api/collections';
+import { said } from '../test/access';
+import { framesPass, gate } from '../test/held';
 import { sent } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 
@@ -458,6 +460,43 @@ describe('the inspector’s headnote card and New Note…', () => {
     expect(sent(fetch.mock.calls.find(([, init]) => init?.method === 'PUT')?.[1]).body).toEqual({ text: 'My own reading.', startedBlank: true });
   });
 
+  it('leaves the focus where the reader is as a headnote is saved (S36c)', async () => {
+    const saving = gate();
+    let text = 'Khrushchev answers.';
+    server({
+      [`${base}/${berlinId}`]: detail({ entries: [{ ...telegram, includeHeadnote: true }], authorLine: 'Ana Ruiz' }),
+      [`${base}/${berlinId}/entries/E1/inspector`]: () =>
+        inspector({
+          headnote: {
+            summaryId: 'D1',
+            text,
+            reading: plain(text),
+            authorship: 'userWritten',
+            isDraft: true,
+            writer: { kind: 'person', name: 'Ana Ruiz', exportLine: 'Headnote by Ana Ruiz' },
+          },
+          headnoteEditAuthorship: 'userWritten',
+        }),
+      [`PUT ${base}/${berlinId}/entries/E1/headnote`]: async (_url: URL, init?: RequestInit) => {
+        await saving.opened;
+        text = (sent(init).body as { text: string }).text;
+        return detail({ entries: [{ ...telegram, includeHeadnote: true, headnoteSummaryId: 'D1' }], authorLine: 'Ana Ruiz' });
+      },
+    });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Configure: 1. Telegram From the Embassy in the Soviet Union' }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Berlin' }));
+    await userEvent.click(await sheet.findByRole('button', { name: 'Edit' }));
+    await userEvent.type(sheet.getByRole('textbox', { name: 'Headnote text' }), ' Kennedy waits.');
+    await userEvent.click(sheet.getByRole('button', { name: 'Save' }));
+    const done = sheet.getByRole('button', { name: 'Done' });
+    done.focus();
+    saving.open();
+    await waitFor(() => expect(sheet.queryByRole('textbox', { name: 'Headnote text' })).toBeNull());
+    await framesPass();
+    expect(document.activeElement).toBe(done);
+  });
+
   it('says there is no headnote yet, and hides the card while the headnote is off', async () => {
     server({ [`${base}/${berlinId}`]: detail({ entries: [{ ...telegram, includeHeadnote: true }] }), [`${base}/${berlinId}/entries/E1/inspector`]: inspector() });
     renderAt(`/collections/${berlinId}`);
@@ -506,5 +545,6 @@ describe('the inspector’s headnote card and New Note…', () => {
     await waitFor(() =>
       expect(sent(fetch.mock.calls.find(([, init]) => init?.method === 'PATCH')?.[1]).body).toEqual({ note: { id: 'N2', included: true } }),
     );
+    await waitFor(() => expect(said()).toBe('The new note is in the list.'));
   });
 });
