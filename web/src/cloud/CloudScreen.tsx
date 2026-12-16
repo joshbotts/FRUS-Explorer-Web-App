@@ -1,8 +1,9 @@
-// The Word Cloud (PLAN's S24i, S29e), at /cloud: the app's `WordCloudView` in Frequency mode. Its scope bar is the app's
-// (`WordCloudScopeBar`): All Indexed Volumes, each subseries, each volume under its subseries, the reader's collections, tags,
-// saved searches, working corpora (S34a) and volume scopes, By Subject and Date Range, with a document's own scope from the
-// reader's rail; a working corpus's cloud says under its count how much of it the server has indexed, as the app's does; its
-// lens bar the app's nine lenses, the entity lenses saying, in the server's words, why its tagger draws none of them.
+// The Word Cloud (PLAN's S24i, S29e), at /cloud: the app's `WordCloudView` in Frequency mode. Its scope bar has the
+// choices of the app's (`WordCloudScopeBar`), the reader's own first since S37b: All Indexed Volumes; their collections, tags,
+// saved searches, working corpora (S34a) and volume scopes; Date Range; each subseries; By Subject; and each volume under its
+// subseries, with a document's own scope from the reader's rail; a working corpus's cloud says under its count how much of it
+// the server has indexed, as the app's does; its lens bar the app's nine lenses, the names lenses drawn since S34f, when the
+// server's tagger learned names.
 // Since S29e the server counts every scope live from the served index's text, under the reader's own settings, and
 // reads the corpus, a subseries and a volume from the language family's clouds (S29d) while the settings are the
 // family's; a count that outlasts a request runs as a job, which the page follows until it ends, its bar and line saying

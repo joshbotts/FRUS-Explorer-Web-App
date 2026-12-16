@@ -4186,7 +4186,7 @@ export const copy = {
       resetStandalone:
         'Empties the index and indexes every volume of the library into it again, one after another, in a job that Jobs follows. Search answers over what is indexed meanwhile, and nobody’s research changes.',
       resetMessageStandalone:
-        'The server empties its index and indexes every volume in its library again. Search finds less until the indexing ends, which takes hours for the whole corpus. Nobody’s notes, highlights or other research change.',
+        'The server empties its index and indexes every volume in its library again. Search finds less until the indexing ends, which takes about as long as the library’s first indexing did. Nobody’s notes, highlights or other research change.',
       upkeep: 'Index upkeep',
       upkeepLead:
         'Compacting gives the disk back the room that removed and re-indexed volumes left in the index; search waits while it runs. Checking runs SQLite’s quick check and both full-text indexes’ own, while search answers. Each is a job that Jobs follows.',

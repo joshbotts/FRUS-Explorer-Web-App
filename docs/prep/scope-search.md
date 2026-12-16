@@ -4,7 +4,7 @@ The owner's wish of 16 December 2026, from phase 5's sign-off (S37b): the scope 
 
 ## What is there
 
-Each menu is one `<select>`, with about 900 lines over the whole series: 107 subseries, 553 volumes under 107 headings, about 100 subjects under 11, 32 presidencies, and the reader's own.
+Each menu is one `<select>`, with about 900 lines over the whole series: 107 subseries, 553 volumes under 107 headings, 93 subjects under 11, 32 presidencies, and the reader's own.
 
 | Screen | Where its lists are made | Where it is drawn |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ This is a recommendation. Nothing here is decided but the timing.
 
 ## What changes with it
 
-- **Browser tests that choose a scope:** `SemanticAnalytics.test.tsx`, `SeriesGraph.test.tsx`, `CloudScreen.test.tsx` and `ScopeMenus.test.tsx`; and in `web/e2e`, `semantic-map-sets`, `semantic-map-reading`, `series-maps`, `corpus-derivation` and `word-cloud`, which use `selectOption`. One helper in `web/e2e` could choose a scope for all five.
+- **Browser tests that choose a scope:** `SemanticAnalytics.test.tsx`, `SeriesGraph.test.tsx`, `CloudScreen.test.tsx` and `ScopeMenus.test.tsx`; and in `web/e2e`, `semantic-map-sets`, `series-maps`, `corpus-derivation` and `word-cloud`, which use `selectOption`, and `semantic-map-reading`, which reads the menu's value. One helper in `web/e2e` could choose a scope, and read it, for all five.
 - **Two lines the parity tests hold:** the Word Cloud's `<optgroup>` and `<option>` for working corpora (`WordCloudMirrorParityTests.swift`, about :351 and :355). So the Swift suite runs too.
 - **The documents:** SPEC's bullets on the seven screens, and INSTALL's on Analytics.
 
