@@ -380,7 +380,7 @@ enum HistoryRoutes {
     static func visitTitle(volumeId: String, documentId: String, provider: ServedIndexProvider, reader: ReaderService,
                            resources: ServerResources) async -> String? {
         if let served = try? await provider.servedIfReady(),
-           let entry = try? await served.pipeline.document(forDocumentId: documentId, inVolume: volumeId) {
+           let entry = try? await served.reading.document(forDocumentId: documentId, inVolume: volumeId) {
             guard !entry.header.isEmpty || entry.isEditorialNote else { return nil }
             return displayTitle(header: entry.header, documentNumber: entry.documentNumber, isEditorialNote: entry.isEditorialNote,
                                 documentId: entry.documentId)

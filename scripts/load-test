@@ -1,0 +1,381 @@
+#!/usr/bin/env bash
+# FRUS Explorer Light: check 12's load test (docs/SPEC.md, Check 12 at full scale; PLAN's S36b).
+# Makes an install of its own from an export and a folder of TEI volumes, its server held to four CPUs and 8 GB, with an
+# account for each of twenty readers, and has frus-parity load-test run the readers: searching, reading and writing at once
+# for fifteen minutes, with a person's pauses, each target held and answers checked. It prints each run's report and what
+# the server used, and takes the install down with its volumes; images it builds stay, for another run to begin from. Exit
+# status: 0 when every gate run is held, and no run, those beside the gate among them, could not be made, had the server
+# stop, or had a process of its killed for want of memory.
+#
+#   scripts/load-test --index <export> --tei <folder> [options]
+#     --index <export>      a research export FRUS Explorer wrote, which is copied and never written to
+#     --tei <folder>        the folder of its volumes' TEI, copied too, so that no host's file sharing is measured
+#     --runs <n>            how many gate runs, each with a seed of its own, from 1; 3 by default
+#     --first-seed <n>      the first run's seed, 1 by default
+#     --minutes <n>         how long each run is measured, once the warm-up is over; 15 by default
+#     --warm-up <seconds>   how long the readers run before that; 120 by default
+#     --rest <n>            minutes between runs; 5 by default
+#     --readers <n>         20 by default
+#     --extras              then the runs beside the gate, reported and held to no target: the readers with no pauses, some of
+#                           them searching by meaning, and live word clouds of the corpus counted beside them
+#     --only <run>          that run alone, no gate: stress, meaning or clouds
+#     --cpus <set>          the server's CPUs, 0-3 by default
+#     --memory <bytes>      its memory, with no swap beyond it; 8000000000 by default
+#     --load-cpus <set>     the load generator's CPUs; by default every other CPU Docker has, so that it takes none of the
+#                           server's. With no other it shares them, and the script says so
+#     --out <folder>        where the reports go; a new folder in .build/load-test by default
+#     --keep                leaves the install for another run of the same export and TEI, which then copies nothing again
+#   FRUS_IMAGE=<image> FRUS_PARITY_IMAGE=<image>
+#                           test images already built, the second of the Dockerfile's parity stage, whose frus-parity makes the
+#                           load; without both, the script builds them, as scripts/compose-smoke does
+#   FRUS_HOST_PORT          the server's port on this machine, 18090 by default, which the script alone uses
+#   COMPOSE_PROJECT_NAME    frus-load-test by default. The project is removed at the end with its volumes, so one this script
+#                           did not make is refused, and so is a second run while one of the same project is going
+#
+# It needs Docker with cgroup v2, python3, about 10 GB of disk for the full corpus beside the images' 8, and a machine doing
+# nothing else: what else runs is measured with it. The readers run in the server's own network, at the address people open,
+# so no proxy or network is measured either.
+# An account's password is random, made for this install alone, and neither printed nor kept.
+set -euo pipefail
+
+usage() { sed -n 's/^#   scripts\/load-test /usage: scripts\/load-test /p' "$0" >&2; exit 2; }
+
+index="" tei="" runs=3 seed=1 minutes=15 warm_up=120 rest=5 readers=20 extras="" only="" cpus=0-3 memory=8000000000 load_cpus="" out="" keep=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --extras) extras=1; shift; continue ;;
+    --keep) keep=1; shift; continue ;;
+    --index|--tei|--runs|--first-seed|--minutes|--warm-up|--rest|--readers|--only|--cpus|--memory|--load-cpus|--out) [ $# -ge 2 ] || usage ;;
+    *) usage ;;
+  esac
+  case "$1" in
+    --index) index=$2 ;; --tei) tei=$2 ;; --runs) runs=$2 ;; --first-seed) seed=$2 ;; --minutes) minutes=$2 ;;
+    --warm-up) warm_up=$2 ;; --rest) rest=$2 ;;
+    --readers) readers=$2 ;; --only) only=$2 ;; --cpus) cpus=$2 ;; --memory) memory=$2 ;; --load-cpus) load_cpus=$2 ;; --out) out=$2 ;;
+  esac
+  shift 2
+done
+[ -n "$index" ] && [ -n "$tei" ] || usage
+case "$only" in ""|stress|meaning|clouds) ;; *) usage ;; esac
+
+fail() { echo "FAIL: $*" >&2; exit 1; }
+whole() {  # $1: an option; $2: its value; $3: the least it may be
+  [[ "$2" =~ ^[0-9]{1,15}$ ]] && [ "$2" -ge "$3" ] || fail "$1 must be a whole number from $3, not $2"
+}
+number() { [[ "$2" =~ ^[0-9]+(\.[0-9]+)?$ ]] || fail "$1 must be a number, not $2"; }
+cpu_set() { [[ "$2" =~ ^[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*$ ]] || fail "$1 must be a set of CPUs, as 0-3, not $2"; }
+whole --runs "$runs" 1
+whole --first-seed "$seed" 0
+whole --readers "$readers" 1
+whole --memory "$memory" 1
+number --minutes "$minutes"
+number --warm-up "$warm_up"
+number --rest "$rest"
+cpu_set --cpus "$cpus"
+[ -z "$load_cpus" ] || cpu_set --load-cpus "$load_cpus"
+[ -f "$index" ] || fail "$index is no file"
+[ -d "$tei" ] || fail "$tei is no folder"
+index=$(CDPATH='' cd -- "$(dirname -- "$index")" && pwd)/$(basename -- "$index")
+tei=$(CDPATH='' cd -- "$tei" && pwd)
+case "$out" in ""|/*) ;; *) out="$PWD/$out" ;; esac
+
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+if ! command -v docker >/dev/null 2>&1 && [ -x "$HOME/.docker/bin/docker" ]; then
+  PATH="$HOME/.docker/bin:$PATH"
+fi
+
+# Every setting of compose.yaml's is given here or left at its default, whatever the caller's are: no .env file is read.
+unset TZ FRUS_AUTH_HEADER FRUS_TRUSTED_PROXIES FRUS_ADMIN_USERS FRUS_BACKUP_HOUR FRUS_NARA_API_KEY
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-frus-load-test}"
+export COMPOSE_PROFILES="" FRUS_HOST_PORT="${FRUS_HOST_PORT:-18090}"
+export FRUS_PUBLIC_URL=http://localhost:8080 FRUS_AUTH=local FRUS_USER_DATA=on FRUS_ENCODER=on FRUS_BACKUP_REMOTE=""
+export FRUS_LOAD_CPUS="$cpus" FRUS_LOAD_MEMORY="$memory"
+base="http://127.0.0.1:$FRUS_HOST_PORT"
+tei_volume="${COMPOSE_PROJECT_NAME}_tei" backups_volume="${COMPOSE_PROJECT_NAME}_backups"
+load="$COMPOSE_PROJECT_NAME-load"
+
+# One run of a project at a time: a second would take the first's install for its own, and remove it. One left behind by a
+# run that was killed names a process that is no more.
+going="${TMPDIR:-/tmp}/$COMPOSE_PROJECT_NAME.load-test"
+if ! (set -C; echo $$ > "$going") 2>/dev/null; then
+  ! kill -0 "$(cat "$going" 2>/dev/null)" 2>/dev/null || fail "$COMPOSE_PROJECT_NAME has a load test going, process $(cat "$going")"
+  echo $$ > "$going"
+fi
+work=$(mktemp -d)
+trap 'rm -rf "$work" "$going"' EXIT
+
+# What the install is made from: the export's digest, and one of the TEI files' names and sizes.
+cat > "$work/digests.py" <<'PY'
+import hashlib, os, sys
+export = hashlib.sha256()
+with open(sys.argv[1], "rb") as file:
+    for chunk in iter(lambda: file.read(1 << 22), b""): export.update(chunk)
+names = sorted(name for name in os.listdir(sys.argv[2]) if name.endswith(".xml"))
+listing = "".join(f"{name} {os.path.getsize(os.path.join(sys.argv[2], name))}\n" for name in names)
+print(export.hexdigest(), hashlib.sha256(listing.encode()).hexdigest(), len(names))
+PY
+read -r index_digest tei_digest volumes <<< "$(python3 "$work/digests.py" "$index" "$tei")"
+[ "$volumes" -gt 0 ] || fail "$tei holds no .xml file"
+
+# The volume of the TEI is made first, and its label says that the project is this script's, and what it was made from.
+label=frus-light.load-test
+made=$(docker volume inspect --format "{{ index .Labels \"$label\" }}" "$tei_volume" 2>/dev/null || true)
+if [ -z "$made" ]; then
+  found=$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME"
+    docker volume ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME"
+    docker volume ls -q --filter "name=^${COMPOSE_PROJECT_NAME}_")
+  [ -z "$found" ] || fail "$COMPOSE_PROJECT_NAME is an install this script did not make, and would remove: give another name in COMPOSE_PROJECT_NAME"
+elif [ "$made" != "$index_digest $tei_digest" ]; then
+  fail "$COMPOSE_PROJECT_NAME was made from another export or other TEI: take it down, with docker compose -p $COMPOSE_PROJECT_NAME down --volumes, or give another name in COMPOSE_PROJECT_NAME"
+fi
+
+if [ -z "${FRUS_IMAGE:-}" ] || [ -z "${FRUS_PARITY_IMAGE:-}" ]; then
+  export FRUS_IMAGE=frus-light:load-test FRUS_PARITY_IMAGE=frus-light:load-test-parity
+  echo "== building $FRUS_IMAGE and $FRUS_PARITY_IMAGE"
+  build_args=()
+  while IFS= read -r arg; do build_args+=(--build-arg "$arg"); done < <(scripts/release build-args)
+  docker build -q -f docker/Dockerfile "${build_args[@]}" -t "$FRUS_IMAGE" .
+  docker build -q -f docker/Dockerfile "${build_args[@]}" --target parity -t "$FRUS_PARITY_IMAGE" .
+fi
+
+out="${out:-$root/.build/load-test/$(date +%Y-%m-%d-%H%M%S)}"
+mkdir -p "$out"
+out=$(CDPATH='' cd -- "$out" && pwd)
+export FRUS_BACKUP_DIR=backups FRUS_TEI_DIR=tei
+cat > "$work/load.yaml" <<'YAML'
+services:
+  frus:
+    cpuset: "${FRUS_LOAD_CPUS}"
+    mem_limit: ${FRUS_LOAD_MEMORY}
+    memswap_limit: ${FRUS_LOAD_MEMORY}
+volumes:     # compose.yaml's FRUS_TEI_DIR and FRUS_BACKUP_DIR: volumes of this project's, not folders of the host's
+  tei: {}
+  backups: {}
+YAML
+compose() { docker compose --env-file /dev/null -f "$root/compose.yaml" -f "$work/load.yaml" "$@"; }
+
+container=""
+cleanup() {
+  docker rm -f "$load" >/dev/null 2>&1 || true
+  if [ -n "$keep" ]; then
+    [ -z "$container" ] || docker exec "$container" touch /tmp/load-test-over >/dev/null 2>&1 || true
+    echo "== kept: $COMPOSE_PROJECT_NAME, on $base; take it down with: docker compose -p $COMPOSE_PROJECT_NAME down --volumes"
+  else
+    compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+    docker volume rm "$tei_volume" "$backups_volume" >/dev/null 2>&1 || true
+  fi
+  rm -rf "$work" "$going"
+}
+trap cleanup EXIT
+
+# The CPUs Docker has, and those that are not the server's.
+docker_cpus=$(docker info --format '{{.NCPU}}')
+if [ -z "$load_cpus" ]; then
+  load_cpus=$(python3 - "$cpus" "$docker_cpus" <<'PY'
+import sys
+held = set()
+for part in sys.argv[1].split(","):
+    first, _, last = part.partition("-")
+    held.update(range(int(first), int(last or first) + 1))
+print(",".join(str(cpu) for cpu in range(int(sys.argv[2])) if cpu not in held))
+PY
+)
+fi
+if [ -z "$load_cpus" ]; then
+  echo "== Docker has no CPU beside the server's: the load generator shares them, which costs the server what it uses"
+  load_cpus="$cpus"
+fi
+
+tei_held() {  # the digest of the names and sizes of the files in the project's volume
+  docker run --rm --network none --entrypoint sh -v "$tei_volume:/to:ro" "$FRUS_IMAGE" \
+    -c 'cd /to && stat -c "%n %s" -- *.xml 2>/dev/null | LC_ALL=C sort | sha256sum | cut -d" " -f1'
+}
+# Labelled as Compose labels its own too, so that it takes each volume for the project's and down removes it; one already
+# there is left as it is.
+for volume in tei backups; do
+  docker volume create --label "$label=$index_digest $tei_digest" --label "com.docker.compose.project=$COMPOSE_PROJECT_NAME" \
+    --label "com.docker.compose.volume=$volume" "${COMPOSE_PROJECT_NAME}_$volume" >/dev/null
+done
+# The server's user, UID 10001, writes its backups' copies there.
+docker run --rm -u 0 --network none --entrypoint chown -v "$backups_volume:/to" "$FRUS_IMAGE" 10001:10001 /to \
+  || fail "the backups' volume could not be given to the server's user"
+if [ "$(tei_held)" != "$tei_digest" ]; then
+  echo "== copying the TEI of $volumes volumes into a volume of the project's"
+  docker run --rm -u 0 --network none --entrypoint sh -v "$tei:/from:ro" -v "$tei_volume:/to" "$FRUS_IMAGE" -c 'cp /from/*.xml /to/' \
+    || fail "the TEI could not be copied"
+  [ "$(tei_held)" = "$tei_digest" ] || fail "the TEI was not copied whole"
+fi
+
+wait_for_200() {  # $1: an address; $2: seconds
+  local last="" body code step
+  for _ in $(seq 1 "$2"); do
+    body=$(curl -s --max-time 10 -w '\n%{http_code}' "$1" 2>/dev/null || true)
+    code=${body##*$'\n'}
+    step=$(printf '%s' "${body%$'\n'*}" | sed -nE 's/.*"step":"([a-z_]+)".*/\1/p')
+    if [ -n "$step" ] && [ "$step" != "$last" ]; then echo "   $code $step"; last=$step; fi
+    [ "$code" = 200 ] && return 0
+    sleep 1
+  done
+  return 1
+}
+
+echo "== $COMPOSE_PROJECT_NAME: $FRUS_IMAGE on CPUs $cpus with $memory bytes"
+compose up -d frus > "$work/compose.log" 2>&1 || fail "the server was not started: $(tail -5 "$work/compose.log")"
+wait_for_200 "$base/healthz" 60 || fail "/healthz did not answer 200: $(compose logs --no-color frus 2>&1 | tail -5)"
+if ! compose exec -T frus test -f /data/index/frus.db; then
+  echo "== importing $(basename -- "$index")"
+  compose cp "$index" frus:/data/import/ > "$work/compose.log" 2>&1 \
+    || fail "the export could not be copied into the drop zone: $(tail -5 "$work/compose.log")"
+fi
+wait_for_200 "$base/readyz" 1800 || fail "/readyz did not answer 200: $(compose logs --no-color frus 2>&1 | tail -5)"
+container=$(compose ps -q frus)
+
+echo "== $readers readers' accounts, and an admin's to see the server's jobs"
+: > "$work/accounts"
+chmod 0600 "$work/accounts"
+account() {  # $1: a name; $2: a role; $3: the file it goes in
+  local password
+  password=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+  # An account of an earlier run on this install is given another password.
+  printf '%s\n' "$password" | compose exec -T frus frus-light user add "$1" --role "$2" >/dev/null 2>&1 \
+    || printf '%s\n' "$password" | compose exec -T frus frus-light user set-password "$1" >/dev/null || fail "$1's account could not be made"
+  printf '%s %s\n' "$1" "$password" >> "$3"
+}
+for place in $(seq 1 "$readers"); do account "$(printf 'reader%02d' "$place")" reader "$work/accounts"; done
+account loadadmin admin "$work/admin"
+
+echo "== waiting for the server's jobs to end, the comparison with the TEI folder among them"
+python3 - "$base" "$work/admin" <<'PY' || fail "the server's jobs did not end"
+import json, sys, time, urllib.request
+base, (name, password) = sys.argv[1], open(sys.argv[2]).read().split()
+def ask(path, body=None, cookie=None):
+    # The address people open, which the server holds each request to; its port on this machine is another.
+    headers = {"Host": "localhost:8080", "Origin": "http://localhost:8080", "Content-Type": "application/json"}
+    if cookie: headers["Cookie"] = cookie
+    request = urllib.request.Request(base + path, headers=headers, data=json.dumps(body).encode() if body else None)
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return response.headers, json.load(response)
+headers, _ = ask("/api/v1/auth/sign-in", {"name": name, "password": password})
+cookie = headers["Set-Cookie"].split(";")[0]
+began, quiet, said = time.time(), 0, None
+while time.time() - began < 3600:
+    _, answer = ask("/api/v1/admin/jobs", cookie=cookie)
+    going = [job for job in answer["jobs"] if job["state"] in ("queued", "running")]
+    compared = any(job["kind"] == "teiComparison" for job in answer["jobs"])
+    line = "; ".join(f"{job['kind']} {job['state']}" for job in going)
+    if line and line != said: print(f"   {line}", flush=True)
+    said = line or said
+    quiet = 0 if going else quiet + 1
+    # A job may be put in line a moment after another ends: five looks with none, and the comparison made or a minute gone.
+    if quiet >= 5 and (compared or time.time() - began > 60):
+        for job in answer["jobs"]: print(f"   {job['kind']} {job['state']}: {job.get('progress') or ''}")
+        sys.exit(0)
+    time.sleep(1)
+sys.exit(1)
+PY
+
+# What another container read of these files, as the copy did or an earlier server of this install's, the machine may still
+# have in memory, counted against no hold: it is let go of, so that all the server keeps of them is counted in its own.
+docker exec "$container" sh -c 'for file in /data/index/frus.db /data/volumes/*.xml; do dd if="$file" iflag=nocache count=0 status=none; done' \
+  || fail "the files' pages in memory could not be let go of"
+
+# What the server sees of its hold.
+seen=$(docker exec "$container" sh -c 'echo "$(nproc) CPUs ($(cat /sys/fs/cgroup/cpuset.cpus.effective)), $(cat /sys/fs/cgroup/memory.max) bytes of memory, $(cat /sys/fs/cgroup/memory.swap.max) of swap, CPU quota $(cat /sys/fs/cgroup/cpu.max)"')
+{
+  echo "$(basename -- "$index"), sha256 $index_digest, and the TEI of $volumes volumes"
+  echo "$FRUS_IMAGE ($(docker image inspect --format '{{.Id}}' "$FRUS_IMAGE"))"
+  echo "the server's container: $seen; the load generator on CPUs $load_cpus of Docker's $docker_cpus"
+  echo "this machine: $(uname -srm)$(sysctl -n machdep.cpu.brand_string 2>/dev/null | sed 's/^/, /')$(sed -n 's/^model name[^:]*: /, /p' /proc/cpuinfo 2>/dev/null | head -1)"
+  [ "$(uname -sm)" != "Darwin arm64" ] || echo "an Apple-silicon Mac's cores are faster than a typical four-vCPU server's, and Docker's CPUs are not pinned to its faster ones"
+} | tee "$out/host.txt"
+
+# The container's own count, every two seconds until it is told to end: the time, the memory its processes hold of their own,
+# the file pages it keeps, the CPU time it has used, its throttled periods, its kills for want of memory, the machine's load,
+# and how long some thread of its has waited for a CPU, for the disk and for memory, in microseconds (pressure stall
+# information, which a kernel may be built without).
+sample() {
+  docker exec "$container" rm -f /tmp/load-test-over
+  docker exec "$container" sh -c '
+    told() { sed -n "s/^$1 //p" "/sys/fs/cgroup/$2"; }
+    waited() { sed -n "s/^some .*total=//p" "/sys/fs/cgroup/$1.pressure" 2>/dev/null; }
+    while [ ! -e /tmp/load-test-over ]; do
+      echo "at=$(date +%s.%N) own=$(told anon memory.stat) pages=$(told file memory.stat) used=$(told usage_usec cpu.stat) throttled=$(told nr_throttled cpu.stat) killed=$(told oom_kill memory.events) load=$(cut -d" " -f1 /proc/loadavg) cpu=$(waited cpu) disk=$(waited io) memory=$(waited memory)"
+      sleep 2
+    done' > "$1" &
+  sampler=$!
+}
+cat > "$work/use.py" <<'PY'
+import json, sys
+samples, run, held = sys.argv[1], sys.argv[2], int(sys.argv[3])
+rows = []
+for line in open(samples):
+    row = {name: float(value) for name, _, value in (part.partition("=") for part in line.split()) if value}
+    if {"at", "own", "pages", "used", "throttled", "killed"} <= row.keys(): rows.append(row)
+try:
+    outcome = json.load(open(run))
+except OSError:
+    sys.exit("the run wrote no record, so what the server used while it was measured is not told")
+settings = outcome["report"]["settings"]
+begins = outcome["record"]["began"] + settings["warmUp"]
+within = [row for row in rows if begins <= row["at"] <= begins + settings["duration"]]
+if len(within) < 2: sys.exit("the server's own use was not sampled while it was measured")
+first, last = within[0], within[-1]
+span = last["at"] - first["at"]
+used = [(b["used"] - a["used"]) / 1e6 / (b["at"] - a["at"]) for a, b in zip(within, within[1:]) if b["at"] > a["at"]]
+waits = [f"for {name} {(last[key] - first[key]) / 1e4 / span:.1f}%" for key, name in (("cpu", "a CPU"), ("disk", "the disk"), ("memory", "memory")) if key in first and key in last]
+print(f"the server's CPUs while it was measured: {(last['used'] - first['used']) / 1e6 / span:.2f} in use on average, {max(used):.2f} at most over two seconds; "
+      + ("some thread of its waited " + ", ".join(waits) + " of the time" if waits else "this kernel does not tell how long it waited for one"))
+killed = rows[-1]["killed"] - rows[0]["killed"]
+print(f"its memory over the whole run: {max(row['own'] for row in rows) / 1e9:.2f} GB of its processes' own at the peak, of {held / 1e9:.1f}, "
+      f"and {max(row['pages'] for row in rows) / 1e9:.2f} GB of file pages at most; {int(killed)} processes killed for want of memory")
+print(f"periods throttled: {int(rows[-1]['throttled'] - rows[0]['throttled'])}, which a hold to a set of CPUs never does")
+sys.exit(1 if killed else 0)
+PY
+
+missed=""
+run() {  # $1: the run's name; $2: its seed; the rest: frus-parity's options
+  local name=$1 seed=$2 state=0 busy started used
+  shift 2
+  echo
+  echo "== $name, seed $seed, $(date '+%Y-%m-%d %H:%M')"
+  busy=$(uptime | sed 's/.*averages*: *//')
+  started=$(docker inspect --format '{{.State.StartedAt}}' "$container")
+  sample "$work/samples"
+  docker run --rm --init --name "$load" --user "$(id -u):$(id -g)" --network "container:$container" --cpuset-cpus "$load_cpus" \
+    -v "$root:/repo:ro" -v "$work/accounts:/accounts:ro" -v "$out:/out" "$FRUS_PARITY_IMAGE" \
+    frus-parity load-test --api http://localhost:8080/ --accounts /accounts --readers "$readers" --minutes "$minutes" --warm-up "$warm_up" \
+    --seed "$seed" --answers /out/answers.json --out "/out/$name.json" --repo /repo "$@" 2>&1 | tee "$out/$name.txt" || state=$?
+  docker exec "$container" touch /tmp/load-test-over 2>/dev/null || true
+  wait "$sampler" || true
+  cp "$work/samples" "$out/$name.samples.txt"
+  used=$(python3 "$work/use.py" "$work/samples" "$out/$name.json" "$memory" 2>&1) || state=1
+  if [ "$(docker inspect --format '{{.State.StartedAt}}' "$container")" != "$started" ]; then
+    used="$used"$'\n'"THE SERVER STOPPED during the run, and was started again"
+    state=1
+  fi
+  printf '%s\n' "$used" "this machine's load average: $busy before, $(uptime | sed 's/.*averages*: *//') after" | tee -a "$out/$name.txt"
+  [ "$state" = 0 ] || missed="$missed $name"
+}
+rest() { echo "   resting $rest min"; sleep "$(python3 -c "print($rest * 60)")"; }
+
+stress() { run stress "$1" --no-pauses --report; }
+meaning() { run meaning "$1" --meaning --report; }
+clouds() { run clouds "$1" --live-cloud --report; }
+
+if [ -n "$only" ]; then
+  "$only" "$seed"
+else
+  for number in $(seq 1 "$runs"); do
+    [ "$number" = 1 ] || rest
+    run "gate-$number" "$((seed + number - 1))"
+  done
+  if [ -n "$extras" ]; then
+    next=$((seed + runs))
+    for extra in stress meaning clouds; do rest; "$extra" "$next"; next=$((next + 1)); done
+  fi
+fi
+
+echo
+echo "== the reports, and each request, are in $out"
+[ -z "$missed" ] || fail "not held:$missed"

@@ -11,6 +11,7 @@
 //   frus-parity check-golden [--repo <root>]
 //   frus-parity own-text --api <url> <export> [--volumes <id,id>]
 //   frus-parity time-search <db> [--all] [--ids <id,...>] [--retained] [--out <results.json>] [--queries <jsonl>] [--resources <dir>] [--repo <root>]
+//   frus-parity load-test --api <url> --accounts <file> [--public-url <url>] [--readers <n>] [--minutes <n>] [--warm-up <s>] [--seed <n>] [--no-pauses] [--meaning] [--live-cloud] [--report] [--answers <json>] [--queries <jsonl>] [--out <json>] [--repo <root>]
 //   frus-parity highlight-samples --out <samples.json> [--repo <root>]
 //   frus-parity rich-text-fixtures [--repo <root>]
 //   frus-parity import-fixture [--repo <root>]
@@ -50,6 +51,7 @@ let usage = """
            frus-parity check-golden [--repo <root>]
            frus-parity own-text --api <url> <export> [--volumes <id,id>]
            frus-parity time-search <db> [--all] [--ids <id,...>] [--retained] [--out <results.json>] [--queries <jsonl>] [--resources <dir>] [--repo <root>]
+           frus-parity load-test --api <url> --accounts <file> [--public-url <url>] [--readers <n>] [--minutes <n>] [--warm-up <s>] [--seed <n>] [--no-pauses] [--meaning] [--live-cloud] [--report] [--answers <json>] [--queries <jsonl>] [--out <json>] [--repo <root>]
            frus-parity highlight-samples --out <samples.json> [--repo <root>]
            frus-parity rich-text-fixtures [--repo <root>]
            frus-parity import-fixture [--repo <root>]
@@ -388,6 +390,103 @@ func timeSearch(_ arguments: Arguments) async throws {
                                                           database: database, to: URL(fileURLWithPath: out))
         print("wrote \(out): \(written.count) queries' counts, first 50 results and tie tails, score bits included")
     }
+}
+
+/// What an idle server answered each query, kept so that a later run over the same index asks them of no server again.
+struct IdleAnswers: Codable {
+    let index: LoadTest.Server.Index?
+    /// The query list's digest.
+    let queries: String
+    let answers: [LoadTest.IdleAnswer]
+}
+
+/// Check 12's load (PLAN's S36b): twenty readers at once, or as many as `--readers` says, signed in with the accounts
+/// `--accounts` lists, a name and a password a line, who search, read and write for fifteen minutes, or `--minutes`, after a
+/// warm-up of two, with a person's pauses or none. The server must be idle when it starts: each query is first asked of it
+/// alone, for the answer that a search of it under the load is held to, unless `--answers` names a file that has them for the
+/// same index and list, where they are kept. `--meaning` has half the turns search by meaning too, and `--live-cloud` has the
+/// server count live word clouds of the corpus meanwhile. The check fails where a target is missed, a request fails or an
+/// answer is wrong; with `--report` the run is held to nothing, and fails only where it cannot be made. Build with -c release
+/// to measure, and measure a server of a release build.
+func loadTest(_ arguments: Arguments) async throws {
+    /// A line written at once: `print` holds its lines back while its output is no terminal, and a run is followed by them.
+    @Sendable func say(_ line: String) { FileHandle.standardOutput.write(Data((line + "\n").utf8)) }
+    guard arguments.positional.isEmpty, let raw = arguments.options["--api"], let api = URL(string: raw) else {
+        throw UsageError("load-test needs --api and no other argument")
+    }
+    guard let accountsPath = arguments.options["--accounts"] else { throw UsageError("load-test needs --accounts, a file of names and passwords") }
+    func number(_ option: String) throws -> Double? {
+        guard let raw = arguments.options[option] else { return nil }
+        guard let value = Double(raw), value >= 0, value.isFinite else { throw UsageError("\(option) must be a number, not \(raw)") }
+        return value
+    }
+    var settings = LoadTest.Settings()
+    if let raw = arguments.options["--readers"] {
+        guard let readers = Int(raw), readers > 0 else { throw UsageError("--readers must be a whole number from 1, not \(raw)") }
+        settings.readers = readers
+    }
+    if let raw = arguments.options["--seed"] {
+        guard let seed = UInt64(raw) else { throw UsageError("--seed must be a whole number from 0, not \(raw)") }
+        settings.seed = seed
+    }
+    if let minutes = try number("--minutes") {
+        guard minutes > 0 else { throw UsageError("--minutes must be more than 0") }
+        settings.duration = minutes * 60
+    }
+    if let seconds = try number("--warm-up") { settings.warmUp = seconds }
+    if arguments.flags.contains("--no-pauses") { settings.pause = .none }
+    if arguments.flags.contains("--meaning") { settings.mix.meaning = 0.5 }
+    settings.countsClouds = arguments.flags.contains("--live-cloud")
+
+    let queriesPath = try arguments.options["--queries"] ?? repository(arguments).queries.path
+    let queries = try QueryList.load(URL(fileURLWithPath: queriesPath))
+    let digest = ParityFormat.Digest.sha256(try Data(contentsOf: URL(fileURLWithPath: queriesPath)))
+    let accounts = LoadTest.Account.read(try String(contentsOfFile: accountsPath, encoding: .utf8))
+    guard let first = accounts.first else { throw UsageError("\(accountsPath) lists no account") }
+    #if DEBUG
+    say("a debug build: its timings are not measurements; build with -c release")
+    #endif
+
+    // What the idle server answers: kept, or asked now.
+    let (status, body) = try await httpGet(api)("/api/v1/status")
+    guard status == 200, let index = try JSONDecoder().decode(LoadTest.Server.self, from: body).index else {
+        fail("\(raw) serves no index: its status answered \(status)")
+    }
+    var idle: [LoadTest.IdleAnswer] = []
+    let answersFile = arguments.options["--answers"].map { URL(fileURLWithPath: $0) }
+    if let answersFile, let data = try? Data(contentsOf: answersFile) {
+        let kept = try JSONDecoder().decode(IdleAnswers.self, from: data)
+        guard kept.index == index, kept.queries == digest else {
+            fail("\(answersFile.path) holds the answers of another index or another list of queries: name another file, or remove it")
+        }
+        idle = kept.answers
+        say("\(idle.count) queries answered by the idle server before, from \(answersFile.lastPathComponent)")
+    } else {
+        say("asking each of \(queries.count) queries of the idle server, one after another")
+        idle = try await LoadTest.idleAnswers(queries, account: first, api: api, publicURL: arguments.options["--public-url"]) { asked in
+            if asked % 100 == 0 { say("\(asked) of \(queries.count)") }
+        }
+        if let answersFile { try GoldenJSON.write(IdleAnswers(index: index, queries: digest, answers: idle), to: answersFile) }
+    }
+    say(LoadTest.idleSummary(idle))
+
+    let outcome: LoadTest.Outcome
+    do {
+        outcome = try await LoadTest.run(settings, accounts: accounts, queries: queries, idle: idle, api: api,
+                                         publicURL: arguments.options["--public-url"]) { say($0) }
+    } catch let refusal as LoadTest.Refusal {
+        fail(refusal.description)
+    }
+    say(outcome.report.text)
+    if let out = arguments.options["--out"] {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        try encoder.encode(outcome).write(to: URL(fileURLWithPath: out))
+        say("wrote \(out): the report, and each of \(outcome.record.samples.count) requests")
+    }
+    guard !arguments.flags.contains("--report") else { return }
+    guard outcome.report.passes else { fail("check 12's load is not held") }
+    say("check 12's load is held: each target, no failed request and every answer right")
 }
 
 /// GET against a server's base URL, for LiveAPI: a path with its query string, answered with the
@@ -1025,6 +1124,10 @@ do {
     case "time-search":
         try await timeSearch(Arguments(arguments.dropFirst(), flags: ["--all", "--retained"],
                                        options: ["--ids", "--out", "--queries", "--resources", "--repo"]))
+    case "load-test":
+        try await loadTest(Arguments(arguments.dropFirst(), flags: ["--no-pauses", "--meaning", "--live-cloud", "--report"],
+                                     options: ["--api", "--accounts", "--public-url", "--readers", "--minutes", "--warm-up", "--seed",
+                                               "--answers", "--queries", "--out", "--repo"]))
     default:
         throw UsageError(arguments.first.map { "unknown command \($0)" } ?? "no command")
     }

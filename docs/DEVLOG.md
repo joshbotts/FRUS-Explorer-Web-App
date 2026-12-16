@@ -962,7 +962,108 @@ The row has no upstream pull request, no pin move and no migration. Every column
 
 ## Session 36b: the load test and check 12
 
-Not started: `PLAN.md`'s row S36b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+15 December 2026 · branch `claude/nervous-hodgkin-ee8459` · [#223](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/223) · upstream `a07411b7`, S37a's, unchanged
+
+Phase 5's row S36b, the Hardening track's third: check 12 at full scale, beside S36c. Twenty readers search, read and write at once over the full corpus at index version 78, on a server held to four CPUs and 8 GB, and every target is held in each of three runs, with no failed request in 59,705. By the 95th percentile, keyword search takes 0.60, 0.54 and 0.57 s against 1.5; a warm page 15, 15 and 12 ms as a document is opened, and 26 in its frame each time, against 300; and a facet section 0.56, 0.54 and 0.56 s against 3. The row adds the harness, `frus-parity load-test`, the script that makes an install and runs it, `scripts/load-test`, and one fix: what opening a document reads of the index no longer waits for other readers' searches. It has no upstream pull request, no pin move and no migration, and changes nothing in `Package.swift`, the lockfile, the image or `compose.yaml`. The worktree was cut from `main` at `b56d41e`, #221's merge.
+
+**How check 12 was read,** decided before the runs it is held by:
+- **Each target is its 95th percentile** under the twenty, by nearest rank, over fifteen minutes after two of warm-up, with the median, the 99th percentile and the slowest beside it.
+- **The gate is twenty readers who pause** between one thing and the next, as TPC-W's emulated browsers think: a draw from a negative exponential distribution with a mean of 7 seconds, 70 at most. Twenty requests in flight at all times is the stress run, reported and not held.
+- **Keyword search is every page of results** with its count: a search's first, its next, and its first again after a note or a tag, which the browser asks for. The kit's refusals are quicker, and are reported apart.
+- **A warm page is held twice.** The browser asks for a document's page as the document is opened and at once again for its frame. The second follows the first and seldom waits, and there are seven of it to one of the first, so the two together would hide the first.
+- **Warm is what the server says.** Only the server knows whether it held the volume's parse, so its answer says so (`Server-Timing`). A page that waited for a parse, its own or one already under way, is cold: counted, and its times given apart.
+- **A failure is** a 5xx, a 4xx the harness did not mean to cause, a dropped connection, or no answer in 60 seconds, in the warm-up too. One drop it cannot tell: a connection kept from an earlier request that closes before any of an answer has come, since the client asks again on another, as a browser does. A test says so.
+- **A run must be made whole:** every reader goes on until the time is up, and answers were checked and writes read back, or it is not held however good its times.
+
+**The harness** (`Tests/FRUSParity/LoadTest.swift`, `LoadTestReader.swift`, new, behind `frus-parity load-test`):
+- **A reader is a browser signed in with an account of its own,** with its own connections and session, and asks what the browser app asks:
+  - The search screen asks for what its filters offer as it opens, the reader's tags, working corpora and volume scopes, which the browser keeps for a minute.
+  - A search is typed a word a second, with the Query Inspector asking of the box's text after each word, and is then recorded in the reader's history. Where it found nothing, the reader asks what that screen asks: which of its terms found nothing, and the nearest by meaning.
+  - Where it found something, its next page 3 times in 10, and a section of the facet panel 5 in 10, each of the six in turn.
+  - One of its results is opened: the document's page, its details, what an update changed of it, and the reader's highlights, summaries, notes, tags and collections for it, all at once; then the page again in its frame, with its four scripts; then the visit in their history.
+  - On it, 5 times in 10, a highlight, a note, a tag or a collection's entry in turn, each read back; after a note or a tag the search again, as the browser asks for it; and 5 in 10 the document after it.
+- **The queries are check 3's 482,** dealt to the readers in turn, every one once before any is dealt again. The kit refuses 43, as the server must each time.
+- **The order, the choices and the pauses come from a seed,** each from a generator of its own for each reader and purpose, so that a slow answer moves when a thing is asked and never what. All are drawn afresh for each reader's first turn of the time measured, so that it asks the same of every server however the warm-up went.
+- **Answers are checked beside the times:** each search's count and the documents of its first page, and each facet section's count, against what the same server gave each query with no one else asking, in a pass before the first run; that each run was recorded in the history; that a document's details name it, that its page names the version of its text, and that the page in its frame is the page first read; and each write, read back as it was written.
+- **The record holds every request,** and the report is worked out from it: the targets, what is told beside them, each kind of request, the queries no search measured was of, and the slowest searches by name. A failed request, a wrong answer, a lost write or a missed target makes it exit 1; `--report` holds nothing.
+- **A run lasts as long as it is told** (`--minutes`, `--warm-up`), so the managed variant's switch test can have the twenty readers going while a snapshot is published (SPEC, Managed-host variant).
+
+**The script** (`scripts/load-test`, new) makes an install from an export and a folder of TEI, in a Compose project of its own, and takes it down with its volumes:
+- The server runs on four CPUs (`cpuset`) with 8,000,000,000 bytes and no swap beyond them, and the readers on every other CPU Docker has, in the server's own network, so that neither a proxy nor the host's port forwarding is measured.
+- The export and the TEI are copied into the project's volumes, so that no host's file sharing is measured either. The import's jobs, its comparison with the TEI folder among them, have ended before anything is measured. What another container read of the two files is let go of from memory first, so that all the server keeps of them is counted in its own hold.
+- The accounts' passwords are random, for that install alone, and neither printed nor kept.
+- While a run goes on it samples the server's container every two seconds, and says beside the report what the server used: its CPUs, how long its threads waited for one, for the disk and for memory, its own memory and its file pages, and any process killed for want of memory. A kill, or a server that stopped and was started again, fails the run.
+- The volume of the TEI carries a label with the export's digest and the TEI files'. A project without it is refused as one the script did not make, and one made from another export or other TEI is refused as another's. `--keep` leaves the install for another run. Two runs of one project do not go at once: a second would take the first's install for its own.
+
+**The fix: what opening a document reads no longer waits for a search** (`ServedIndex.reading`):
+- **What was found.** The served index has one pipeline, an actor over one SQLite connection, and every search, count, facet section and series runs on it one at a time. A document's page reads one row there, its classification, after its volume's parse; its details, what an update changed and its visit's title read there too. So a page whose volume was held took 4 ms at the median, and as long as another reader's search when it met one.
+- **Why it was fixed though the target was held.** Before it, the first load of a warm page had its 95th percentile at 173 ms, with 4 of 114 over 300 ms; six would have missed the target. For 4.1% of that run a page that arrived would have waited more than 300 ms for the searches in flight, so a run would miss about one time in three, and three in a row would be held about as often. The rule, to fix it where that share was over 2%, was written down before the run that measured it.
+- **What changed.** A second read-only pipeline over the same file, opened with the stack in both modes, serves what opening a document reads: its page's classification, its details with its volume's reading order, what an update changed of it, and its visit's title; and a volume's documents as the API lists them, which read the same. The searches keep theirs, with the user store attached. The provider holds it weakly beside the other, so a compaction or a reset waits for a read on it as for a search.
+- **Before and after,** the same twenty with the same seed: the first load of a warm page, 173 ms at the 95th percentile and 785 at the slowest, then 15 and 145; its details where the volume was held, 317 ms and 1.65 s, then 61 and 180 ms. The searches' own figures did not move: 0.60 s before and after. The harness had a little added between the two (the second review, below), which asks for more, not less.
+
+**The server says whether it held a page's volume:** `GET …/html` answers with `Server-Timing`, `volume;desc="held"`, or `volume;desc="parsed";dur=293` with how long the page waited for the parse, in milliseconds. A page that joins a parse already under way says `parsed`. A browser's developer tools show it with the request.
+
+**What the runs measured:** SPEC's *Check 12 at full scale* has the table, the mix, the host and the hold. They ran over `frus-index-1.1-1865.sqlite` (SHA-256 `c0fc837c9cc880127aaa9357143a416cbd5bb492f3cb1a1afc99f2a569c57d8c`), 2,893,230,080 bytes, with the 744 TEI files of HistoryAtState/frus at `e971439b`, 3.1 GB, on an image built from this row's code. Beside the table:
+- **The slow searches are slow by themselves.** The queries that match most take a second and more with no one else asking, `q113` (312,135 matches) 1.69 s. Under the twenty the slowest of each run were 1.96, 2.08 and 2.33 s.
+- **The 45 exact-word queries** took 0.38 to 0.42 s at the median and 0.93 to 0.98 at the 95th percentile, against 0.39 and 1.07 one at a time at S13c.
+- **Cold pages** are 85 in 100 of those opened, since the server keeps four volumes' parses and a run's readers opened documents in some 225: 0.28 to 0.29 s at the median, 0.51 to 0.54 at the 95th percentile, 0.73 at the slowest.
+- **The server used** 0.44 CPUs on average, 1.7 at most over two seconds, and 0.59 GB of its own memory at the peak, with nothing killed.
+
+**Fifty readers,** which the owner asked for on 15 December, once the gate's three runs were done: one run of the gate's kind, with a seed of its own, held to nothing. Every target was held all the same:
+- By the 95th percentile, keyword search took 1.01 s (the slowest 3.69), a warm page 17 ms as a document is opened and 29 in its frame, and a facet section 0.97 s. The twenty's were 0.54 to 0.60 s, 12 to 15 and 26 ms, and 0.54 to 0.56 s.
+- None of its 49,513 requests failed, each of the 12,136 answers checked was right, and the 824 writes were read back.
+- The server used 1.15 CPUs on average, 2.45 at most over two seconds, and 0.65 GB of its own memory at the peak.
+- What slows is searching, which waits for other readers' searches (below). A page does not, since the fix.
+
+**Beside the gate,** each held to nothing:
+- **Search by meaning.** Half the twenty's searches were asked by meaning too: 0.13 s at the median, 0.31 at the 95th percentile and 1.30 at the slowest. Keyword search took 0.57 s and a facet section 0.73. The encoder, a second process in the hold, took the server's own memory to 0.74 GB.
+- **Live word clouds.** One more client had the server count the corpus's names lenses: People took 9 minutes 38 seconds, and Places was still being counted at the end. The twenty's searches took 0.61 s and facet sections 0.62, and the server used 1.38 CPUs on average.
+- **No pauses,** the stress run: a request of each reader in flight at all times, for five minutes. A search took 1.92 s at the median and 4.57 at the 95th percentile, over its target; a warm page 74 and 146 ms; a facet section 2.80 s. None of its 30,938 requests failed, 85 a second. The searches' connection was busy 98% of the time, with 2.41 of the four CPUs in use.
+- **4 GB in place of 8,** the first run again with its seed: a search 0.60 s, a warm page 15 and 27 ms, a facet section 0.61 s, 0.56 GB of the server's own memory and 3.5 of file pages at most, no failure and no wait for memory. SPEC's Sizing had 4 GB as an estimate for serving the full corpus, and has it as measured now.
+
+**What two earlier entries expected check 12's load to need,** and what was found of each. Neither is done here, since no target asks for it:
+- **S8b's pool of stacks over the one file.** The searches take turns on one connection still. Under the twenty it was busy 14% of the time, and a replay of the runs' requests by arithmetic puts a search's 95th percentile at 0.42 to 0.44 s with a second connection, in place of 0.54 to 0.60. Under fifty it was busy 36% of the time, and there the wait is more than half of the 1.01 s: by themselves the same searches take 0.45 at the 95th percentile. A second connection would give nearly all of it back, and a third and a fourth no more. The arithmetic says nothing of what two searches at once cost each other, and for the one connection it comes out short of what was measured, by a tenth under the twenty and a fifth under fifty. A pool was drafted before the first baseline and left out when that held every target. The draft is kept with the session's notes.
+- **S8a's parsing off Swift's cooperative pool.** The pool has a thread for each CPU the server sees, four here, and a volume's parse holds one for some 0.3 s, as a search does for its length. Where four went at once, every other request waited until one ended: at four moments in the first run and one in each of the others, for 0.42 s at most, which held 53 of the three runs' 29,616 quick requests, those that read the user's rows or a file alone, for over 0.1 s. Under fifty, 23 of 24,588 took so long. S29f's way would move them: an executor of the server's own, which a task prefers and the kit's actors then run on (`CollocationExecutor`).
+
+**The tests:**
+- **`LoadTestTests`** (FRUSParityTests, new, 18 tests) keeps the harness working in CI over the fixtures, in seconds: four readers against a server in the process, with every kind of request seen; what a target covers and leaves out; that a failure, a wrong answer, a write lost or changed, a run cut short and a query not measured are each found and named, through a server that alters and cuts answers, and one that drops a connection or never answers; that a run lasts as long as it is told, and asks what the seed deals; and the order, the pauses and the percentiles by themselves. The full corpus never runs there.
+- **`ReadingConnectionTests`** (FRUSLightServerTests, new, 2 tests): with the searches' connection held, a document's page, details, change and visit are answered and a search waits; and a job that holds the index to itself waits for a read on the new connection. Each fails with its half of the fix taken out.
+- **`ServedAPITests.thePageSaysWhetherItsVolumeWasHeld`,** new: a first page, a page after it, one that joins a running parse, and a 304.
+- **`LibraryIndexingRouteTests.searchAnswersWhileAJobWritesTheIndex`,** extended: a document's details, over the new connection, follow what a job has committed to a live index.
+
+**The suites and the image,** on the owner's Mac under the heavy lock, on the code as it is committed:
+- `scripts/swift --postgres test`: 6,545 tests in 21 targets, with the three named skips. FRUSLightServerTests is 551 and FRUSParityTests 509. One of them was added after the whole run, when the harness's tests were gone over for CI's slower runner and run again: a request never answered has a test and a limit of its own, where it had shared ten seconds with requests that parse a volume, and a count of what is asked once a minute looks at the first minute alone.
+- `scripts/load-test` over the fixtures, from making its install to taking it down: the gate and the three runs beside it, and each thing the script should refuse, refused.
+- `scripts/compose-smoke --e2e` on this row's own images: every step, in 17 minutes, with the browser suite's 136 tests at the root and 136 under the path, 17 skipped in each as gated, and no retry.
+
+**Two cold reviews** by fresh subagents, which read and ran nothing of the repository's. Every finding was checked in the code before anything was changed.
+- **The first, of the harness and the script, while a first baseline ran, had eleven, all taken.** That run's figures are not among the gate's:
+  - Its readers asked less than the browser does: not the Query Inspector's account after each word, nor the two things a search that finds nothing asks.
+  - A next page and a search asked again were left out of the target as quicker, which they are not.
+  - One percentile over both loads of a page hid the first.
+  - Some queries were asked in the warm-up alone, and the report could not say which.
+  - The script took any project's name, a real install's too, and removed it at its end; it passed where a count of runs was no number; and it could name an export it had not measured.
+  - No test would have seen a harness that saw no failures; and the script said every answer was checked where a few were not.
+- **The second, of all of it with the fix, had nine, and found nothing wrong in the figures, the percentiles or the fix:**
+  - A run in which no reader wrote would have passed, and a tag or a collection whose answer named no id was dropped unsaid.
+  - The report told the length a run was given and not the length it ran.
+  - The search screen's own lists, and the inspector's account beside a search asked again, were not asked.
+  - The comment on the new connection called each of its reads short, where one is a scan of the documents' dates, some 15 ms over the full corpus.
+  - The script's smaller faults: two runs of one project, the backups' folder of a kept install, the caller's settings, and the words on its exit status.
+
+**For S36c's shared records:**
+- **README,** in Status's bullet for phase 5 and in *Next*, where each still has the load test to come: it is done, and check 12 is held with twenty readers at once, on a Mac. A 4-vCPU Linux host has not been measured.
+- **COORDINATION,** where it gives the 45 exact-word queries' times one at a time: under twenty readers they took 0.38 to 0.42 s at the median and 0.93 to 0.98 at the 95th percentile, every count and first page the idle server's. Nothing here changes what the app's sessions are asked for.
+
+**For S37b,** the sign-off: check 12 has nothing left to run. The full corpus's install and its images are gone; `scripts/load-test` makes another from the same export in about a minute.
+
+**Follow-ups,** none of them needed for check 12, and nothing owed upstream:
+- **A second connection for searches,** for a server meant to carry more than some fifty readers at once: the draft is kept, and the load test would measure it.
+- **Parses off Swift's cooperative pool,** so that four at once no longer hold up the rest.
+- **A document's details read its date by a scan** of every document's, some 15 ms over the full corpus (`datesByDocumentKey`), where the kit also has a read by the key (`documentDates(for:)`, hundredths of a millisecond) with the same answer. It is a line of the web's own, in `Catalog.swift`.
+- **A Linux host of 4 vCPUs** has not been measured. The script is the same there.
+
+**Next:** S36c, the accessibility audit and check 11, the Hardening track's last row, which writes the track's shared records; then S37b, the sign-off.
 
 ## Phase 5 paused
 
