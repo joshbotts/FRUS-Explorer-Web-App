@@ -62,8 +62,9 @@ import Testing
             // A search asked again has its words in the box already, and its account asked again with it.
             let words = queries.reduce(0) { $0 + LoadReader.typed($1.query).count + (LoadReader.inspectPath($1, text: $1.query) == nil ? 0 : 1) }
             #expect(samples.count { $0.operation == .inspect } == words + samples.count { $0.operation == .searchAgain })
-            // The search screen's three lists, which the browser keeps for a minute, and the preferences the app opened with.
-            #expect(samples.count { $0.operation == .lists } == 12)
+            // The search screen's three lists, which the browser keeps for a minute: asked for by each reader once in the first,
+            // however slow the server is.
+            #expect(samples.count { $0.operation == .lists && $0.at < 60 } == 12)
             #expect(samples.filter { $0.operation == .explain || $0.operation == .fallback }.map(\.query) == [queries[10].id, queries[10].id])
             #expect(!samples.contains { $0.operation == .facet && $0.query == queries[10].id })
             // Four readers with a write of each kind to begin with: each kind was made, and read back.
@@ -129,7 +130,6 @@ import Testing
             settings.warmUp = 0
             settings.pause = .none
             settings.turns = 1
-            settings.timeout = 10
             settings.mix = Self.everything
             settings.mix.nextDocument = 0
             let query = try #require(try Self.queries(finding: 1).first)
@@ -146,7 +146,6 @@ import Testing
                 case (.get, "notes"): return .answer(500, Data())
                 case (.get, "summaries"): return .answer(404, Data(#"{"code":"NOT_THERE"}"#.utf8))
                 case (.get, "tags") where request.uri.path.contains("/documents/"): return .cut
-                case (.get, "collections"): return .silence(given.timeout + 2)
                 case (.get, "search"): return try edited { $0["items"] = ($0["items"] as? [Any]).map { Array($0.reversed()) } }
                 case (.get, "facets"): return try edited { $0["matchCount"] = 1 + ($0["matchCount"] as? Int ?? 0) }
                 case (.post, "searches"): return try edited { $0["outcome"] = "skipped" }
@@ -166,7 +165,7 @@ import Testing
                 try await LoadTest.run(given, accounts: accounts, queries: [query], idle: idle, api: faulty, publicURL: Self.publicURL)
             }
             let report = outcome.report
-            for failure in ["/notes: 500", "/summaries: 404 NOT_THERE", "/collections: no answer in 10 s"] {
+            for failure in ["/notes: 500", "/summaries: 404 NOT_THERE"] {
                 #expect(report.failures.contains { $0.contains(failure) }, "\(failure): \(report.failures)")
             }
             #expect(report.failures.contains { $0.contains("/tags: ") }, "a connection dropped within an answer: \(report.failures)")
@@ -271,7 +270,7 @@ import Testing
         let server = try DroppingServer()
         defer { server.stop() }
         let recorder = LoadRecorder()
-        let browser = try LoadBrowser(reader: 0, api: server.url, publicURL: nil, timeout: 10, recorder: recorder)
+        let browser = try LoadBrowser(reader: 0, api: server.url, publicURL: nil, timeout: 60, recorder: recorder)
         defer { browser.close() }
         server.plan([.drop])
         let dropped = await browser.send(.notes, "/first")
@@ -282,6 +281,19 @@ import Testing
         #expect(resent.failure == nil && resent.status == 200, "\(resent)")
         #expect(server.asked == ["/first", "/second", "/third", "/third"], "asked again by the client")
         #expect(recorder.taken.samples.map { $0.failure == nil } == [false, true, true])
+    }
+
+    /// A request that has had no answer when its time is up fails, and is said to have waited so long.
+    @Test func aRequestNotAnsweredInTimeFails() async throws {
+        let server = try DroppingServer()
+        defer { server.stop() }
+        let recorder = LoadRecorder()
+        let browser = try LoadBrowser(reader: 0, api: server.url, publicURL: nil, timeout: 1, recorder: recorder)
+        defer { browser.close() }
+        server.plan([.silence])
+        let silent = await browser.send(.notes, "/first")
+        #expect(silent.status == 0 && silent.failure?.contains("/first: no answer in 1 s") == true, "\(silent)")
+        #expect(recorder.taken.samples.count == 1 && recorder.taken.samples.allSatisfy { $0.seconds > 0.9 }, "\(recorder.taken.samples)")
     }
 
     // MARK: What the Query Inspector asks
@@ -569,8 +581,6 @@ private struct FaultyServer {
         case unnamed(Int, Data)
         /// Less of an answer than its length says, and then the connection closed.
         case cut
-        /// No answer for so many seconds, and then the connection closed.
-        case silence(Double)
     }
 
     private struct Cut: Error {}
@@ -612,9 +622,6 @@ private struct FaultyServer {
                     try await writer.write(ByteBuffer(bytes: body.prefix(1)))
                     throw Cut()
                 })
-            case .silence(let seconds):
-                try await Task.sleep(for: .seconds(seconds))
-                throw Cut()
             }
         }
         let made = Mutex<T?>(nil)
@@ -628,9 +635,9 @@ private struct FaultyServer {
 }
 
 /// A server on a plain socket that answers each request it reads as it is next told: with an empty object, on a connection
-/// it keeps, or by closing the connection without a byte.
+/// it keeps; by closing the connection without a byte; or not at all, until the client gives up and closes it.
 private final class DroppingServer: @unchecked Sendable {
-    enum Step { case answer, drop }
+    enum Step { case answer, drop, silence }
 
     let url: URL
     private let listener: Int32
@@ -663,6 +670,7 @@ private final class DroppingServer: @unchecked Sendable {
                         state.asked.append(path)
                         return state.steps.isEmpty ? .drop : state.steps.removeFirst()
                     }
+                    if step == .silence { continue }
                     guard step == .answer else { break }
                     let answer = Array("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}".utf8)
                     _ = write(connection, answer, answer.count)
