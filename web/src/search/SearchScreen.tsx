@@ -30,6 +30,7 @@ import type { ConcordanceOrder, DocumentType, SearchResultList, SortOrder, UserT
 import { recordRun, type SavedSearch } from '../api/searchSets';
 import { meQuery, searchTagsQuery, tagsQuery } from '../api/userData';
 import { copy } from '../copy';
+import { announce } from '../shell/announce';
 import { Badge } from '../shell/Badge';
 import { anchorFor, type ChecklistAnchor, checklistStore, hiddenKeys, isSameSearch, reviewedKey, useChecklist } from './checklist';
 import { ChecklistStrip } from './ChecklistStrip';
@@ -58,12 +59,13 @@ import {
   type SearchState,
 } from './searchState';
 import { rowChipLimit, tagChips, tagFilterLabel } from './tagRules';
+import { HeldButton } from '../shell/HeldButton';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { applyOrder } from '../research/listOrder';
 import { useListOrder, useLoggingEnabled } from '../settings/syncedPreferences';
 import { dropAnchor, holdAnchor, recordListRun, recordSearchRun, releaseAnchor } from './searchHistory';
 import { heldList, holdList, keepMembers, withinField, withinKey } from './heldLists';
-import { HeldListRow, LayerEmpty, MeaningFallback } from './SearchWithin';
+import { HeldListRow, LayerEmpty, MeaningFallback, NothingFoundSaid } from './SearchWithin';
 import { Snippet } from './Snippet';
 
 const route = getRouteApi('/search');
@@ -426,13 +428,13 @@ export function SearchScreen() {
 
   // What Undo brought back, said once the page it changed has loaded: how many fewer results are hidden,
   // where the count before it was known, else the rows of the mark no opening hides.
-  const [announcement, setAnnouncement] = useState('');
   const [undone, setUndone] = useState<{ before?: number; rows: number } | null>(null);
-  if (undone !== null && shown && !results.isFetching) {
-    const restored = undone.before !== undefined ? Math.max(0, undone.before - (shown.hidden ?? 0)) : undone.rows;
-    setAnnouncement(copy.checklist.undone(restored));
-    setUndone(null);
-  }
+  const undoneSaid = useRef(undone);
+  useEffect(() => {
+    if (undone === null || undone === undoneSaid.current || !shown || results.isFetching) return;
+    undoneSaid.current = undone;
+    announce(copy.checklist.undone(undone.before !== undefined ? Math.max(0, undone.before - (shown.hidden ?? 0)) : undone.rows));
+  }, [undone, shown, results.isFetching]);
 
   // A mark that leaves the page past the last shown, as on the last page, goes back to the first, as the
   // Mac's checklist resets its page (`clampCurrentPage`).
@@ -488,16 +490,16 @@ export function SearchScreen() {
         aids={
           keepsUserData && (
             <>
-              <button
+              <HeldButton
                 type="button"
                 // A search within a held list is not saved, as the app's is not: Save as Working Corpus keeps its results.
                 title={held ? copy.searchLayer.saveSearchUnavailable : copy.savedSearches.saveHelp}
-                disabled={(state.keywords ?? '').trim() === '' || held !== undefined}
+                off={(state.keywords ?? '').trim() === '' || held !== undefined}
                 onClick={(event) => open('saveSearch', event.currentTarget)}
               >
                 <span aria-hidden="true">☆ </span>
                 {copy.savedSearches.save}
-              </button>
+              </HeldButton>
               <button type="button" title={copy.savedSearches.openHelp} onClick={(event) => open('savedSearches', event.currentTarget)}>
                 <span aria-hidden="true">★ </span>
                 {copy.savedSearches.open}
@@ -536,15 +538,16 @@ export function SearchScreen() {
             checklist={
               checklist.on
                 ? {
-                    announcement,
                     canMark,
                     canUndo: settled && [...checklist.marks.lastBulkBatch].some((key) => !checklist.readSinceEnabled.has(key)),
                     markOne: (key) => {
-                      if (canMark) checklistStore.mark(key);
+                      if (!canMark) return;
+                      checklistStore.mark(key);
+                      announce(copy.checklist.marked(1));
                     },
                     markPage: (keys) => {
                       if (!canMark) return;
-                      setAnnouncement(copy.checklist.marked(checklistStore.markPage(keys)));
+                      announce(copy.checklist.marked(checklistStore.markPage(keys)));
                     },
                     undo: () => {
                       const before = shown?.hidden;
@@ -560,10 +563,10 @@ export function SearchScreen() {
                 {/* Search Within These Results, titled by what it will do, as the app's command is: words found in a
                     Meaning list, or a keyword list or a browse ranked by a question, which needs the Meaning engine. */}
                 {!held && shown && shown.total - (shown.hidden ?? 0) > 0 && (engine === 'meaning' || offersMeaning) && (
-                  <button
+                  <HeldButton
                     type="button"
                     // Not while a search runs, whose rows are not yet the ones on screen.
-                    disabled={results.isFetching}
+                    off={results.isFetching}
                     title={
                       engine === 'keywords' && shown.total >= retainedLimit
                         ? copy.searchLayer.help.rankWholeMatch(retainedLimit)
@@ -572,27 +575,25 @@ export function SearchScreen() {
                     onClick={() => holdTheList(engine === 'meaning' ? 'wordsInMatches' : 'rankByMeaning')}
                   >
                     {copy.searchLayer.start[engine === 'meaning' ? 'wordsInMatches' : 'rankByMeaning']}
-                  </button>
+                  </HeldButton>
                 )}
                 {keepsUserData && (
-                  <button
+                  <HeldButton
                     type="button"
                     title={copy.corpora.saveHelp}
-                    disabled={!shown || shown.items.length === 0}
+                    off={!shown || shown.items.length === 0}
                     onClick={(event) => open('saveCorpus', event.currentTarget)}
                   >
                     {copy.corpora.save}
-                  </button>
+                  </HeldButton>
                 )}
                 <button
                   type="button"
+                  className="toggle"
                   aria-pressed={checklist.on}
                   title={checklist.on ? copy.checklist.offHelp : copy.checklist.onHelp}
                   aria-label={copy.checklist.toggleName}
-                  onClick={() => {
-                    setAnnouncement('');
-                    checklistStore.setOn(!checklist.on, checklistState);
-                  }}
+                  onClick={() => checklistStore.setOn(!checklist.on, checklistState)}
                 >
                   <span aria-hidden="true">☑ </span>
                   {copy.checklist.toggle}
@@ -1083,7 +1084,6 @@ function FilterToken({ field, value, onClear }: { field: string; value: string; 
 
 /** What the results need of Checklist Mode while it is on. */
 interface ChecklistControls {
-  announcement: string;
   /** Whether a mark can be made of the rows on screen: they are the search the checklist is anchored to. */
   canMark: boolean;
   canUndo: boolean;
@@ -1211,7 +1211,6 @@ function Results({
           // Both act on a page: the timeline has none.
           pageRowCount={list && !failed && isPaged(reading) && checklist.canMark ? list.items.length : 0}
           canUndo={isPaged(reading) && checklist.canUndo}
-          announcement={checklist.announcement}
           onMarkPage={() => checklist.markPage((list?.items ?? []).map((item) => reviewedKey(item.volumeId, item.documentId)))}
           onUndo={checklist.undo}
           loggingNotice={checklist.loggingNotice}
@@ -1260,6 +1259,7 @@ function Results({
               <>
                 <ZeroResult state={state} />
                 {offersFallback && <MeaningFallback state={state} />}
+                <NothingFoundSaid state={state} byMeaning={offersFallback} />
               </>
             ) : (
               <p>{copy.search.none}</p>
@@ -1310,19 +1310,19 @@ function Results({
                   <RowTags tagIds={item.userTagIds} tags={userTags} />
                   {checklist && (
                     // Hides the result without opening it, as the Mac's row menu offers while the mode is on.
-                    <button
+                    <HeldButton
                       type="button"
                       className="mark-reviewed"
                       aria-label={`${copy.checklist.markReviewed}: ${item.displayTitle}`}
                       // Not while another search's rows are on screen: the mark would be kept under the next.
-                      disabled={!checklist.canMark}
+                      off={!checklist.canMark}
                       onClick={() => {
                         focusAfterMark.current = index;
                         checklist.markOne(reviewedKey(item.volumeId, item.documentId));
                       }}
                     >
                       {copy.checklist.markReviewed}
-                    </button>
+                    </HeldButton>
                   )}
                 </li>
               ))}
@@ -1396,13 +1396,13 @@ function Pager({ state, list, shownTotal }: { state: SearchState; list: SearchRe
     void navigate({ search: (previous: SearchState) => ({ ...previous, offset: offset > 0 ? offset : undefined }) });
   return (
     <nav className="pager" aria-label={copy.search.pages}>
-      <button type="button" disabled={page <= 1} onClick={() => go(Math.min(list.offset - limit, (pages - 1) * limit))}>
+      <HeldButton type="button" off={page <= 1} onClick={() => go(Math.min(list.offset - limit, (pages - 1) * limit))}>
         {copy.search.previous}
-      </button>
+      </HeldButton>
       <span aria-current="page">{page <= pages ? copy.search.page(page, pages) : copy.search.pageCount(pages)}</span>
-      <button type="button" disabled={page >= pages} onClick={() => go(list.offset + limit)}>
+      <HeldButton type="button" off={page >= pages} onClick={() => go(list.offset + limit)}>
         {copy.search.next}
-      </button>
+      </HeldButton>
       <label>
         {copy.search.pageSize}{' '}
         <select

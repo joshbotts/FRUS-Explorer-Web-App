@@ -4,10 +4,11 @@
 // and each edge thicker and darker for more documents mentioning both, a spoke to the focus in the accent colour. The
 // canvas is hidden from screen readers, as the app's is: the list box the page lays over it is the keyboard's way through
 // it, and the table beside it its numbers. A click on a partner is the page's to act on; a drag pans and the wheel zooms,
-// between a quarter and four times, as the app's pinch does.
+// between a quarter and four times, as the app's pinch does, and so do the page's buttons (`viewRef`).
 import cytoscape, { type Core, type ElementDefinition, type StylesheetJson } from 'cytoscape';
-import { useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import type { NetworkAnswer } from '../api/personAnalytics';
+import { type MoveView, moveView } from './networkView';
 import { edgeStyle, networkLayout, nodeRadius } from './personReferenceRules';
 
 export interface NetworkCanvasProps {
@@ -17,6 +18,8 @@ export interface NetworkCanvasProps {
   active?: number;
   /** Changed to put the view back where it was laid out. */
   resetToken: number;
+  /** Where the canvas leaves what moves its view, for the page's buttons. */
+  viewRef: RefObject<MoveView | null>;
   reducedMotion: boolean;
   onPartner: (rollupId: number) => void;
 }
@@ -72,7 +75,7 @@ function stylesheet(): StylesheetJson {
 /** The id of the stylesheet Cytoscape would otherwise add to the page. */
 const cytoscapeStylesheetId = '__________cytoscape_stylesheet';
 
-export function NetworkCanvas({ answer, shown, active, resetToken, reducedMotion, onPartner }: NetworkCanvasProps) {
+export function NetworkCanvas({ answer, shown, active, resetToken, viewRef, reducedMotion, onPartner }: NetworkCanvasProps) {
   const container = useRef<HTMLDivElement>(null);
   const cy = useRef<Core | null>(null);
   const handler = useRef(onPartner);
@@ -103,6 +106,7 @@ export function NetworkCanvas({ answer, shown, active, resetToken, reducedMotion
     });
     instance.on('tap', 'node.partner', (event) => handler.current(Number(event.target.data('rollupId'))));
     cy.current = instance;
+    viewRef.current = (move) => moveView(instance, move);
     const theme = new MutationObserver(() => instance.style(stylesheet()));
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     // The canvas's size, which the layout is computed for, as the app's `onCanvasSizeChanged` reruns it.
@@ -117,8 +121,9 @@ export function NetworkCanvas({ answer, shown, active, resetToken, reducedMotion
       theme.disconnect();
       instance.destroy();
       cy.current = null;
+      viewRef.current = null;
     };
-  }, []);
+  }, [viewRef]);
 
   // The network drawn afresh at its settled places whenever it or the canvas's size changes.
   useEffect(() => {

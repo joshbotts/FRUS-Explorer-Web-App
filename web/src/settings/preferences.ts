@@ -5,6 +5,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { ReadingWidth, TextSize } from '../api/endpoints';
 import type { CitationStyleName } from '../api/types';
+import { useMediaQuery } from '../shell/useMediaQuery';
 
 export type Appearance = 'system' | 'light' | 'dark';
 
@@ -76,17 +77,17 @@ export const useNotesSectionOpen = () => usePreference<'open' | 'closed'>('frus.
 export const useNoteEditorRichText = () => usePreference<'true' | 'false'>('frus.notes.editor.richText', ['true', 'false'], 'true');
 
 const darkQuery = '(prefers-color-scheme: dark)';
+const forcedQuery = '(forced-colors: active)';
 
-function subscribe(onChange: () => void): () => void {
-  const list = window.matchMedia?.(darkQuery);
-  list?.addEventListener('change', onChange);
-  return () => list?.removeEventListener('change', onChange);
-}
-
-/** The scheme the app and the reader's page show: the viewer's choice, or the system's. */
+/**
+ * The scheme the app and the reader's page show: the viewer's choice, or the system's. Where the system forces its own
+ * colours, as Windows' contrast themes do, it is the system's whatever was chosen: the browser paints the page's ground and
+ * leaves a chart's text as it is drawn, which is then drawn for that ground (PLAN's S36c).
+ */
 export function useResolvedScheme(appearance: Appearance): 'light' | 'dark' {
-  const systemDark = useSyncExternalStore(subscribe, () => window.matchMedia?.(darkQuery).matches ?? false, () => false);
-  const scheme = appearance === 'system' ? (systemDark ? 'dark' : 'light') : appearance;
+  const systemDark = useMediaQuery(darkQuery);
+  const forced = useMediaQuery(forcedQuery);
+  const scheme = appearance === 'system' || forced ? (systemDark ? 'dark' : 'light') : appearance;
   useEffect(() => {
     document.documentElement.dataset.theme = scheme;
   }, [scheme]);

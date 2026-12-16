@@ -2,6 +2,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VisitPlan, VisitPlanItem, VisitTarget } from '../api/visits';
+import { hearing, said } from '../test/access';
 import { ready, renderAt, stubServer } from '../test/renderRoute';
 import { sent } from '../test/notes';
 import { visitRowLine } from './VisitsScreen';
@@ -119,6 +120,26 @@ describe('the Archives Visits list', () => {
   });
 });
 
+describe('an Archives Visit deleted from the list', () => {
+  it('is said, the focus on the menu of the row that took its place (S36c)', async () => {
+    let items = [item({ id: planId, displayName: 'Berlin' }), item({ id: 'X', displayName: 'Cuba' })];
+    server({
+      '/api/v1/me/visits': () => ({ total: items.length, items }),
+      [`DELETE /api/v1/me/visits/${planId}`]: () => {
+        items = items.slice(1);
+        return null;
+      },
+    });
+    renderAt('/visits');
+    await userEvent.click(await screen.findByRole('button', { name: 'Actions for Berlin' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog', { name: 'Delete this Archives Visit?' })).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Berlin' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions for Cuba' })));
+    await waitFor(() => expect(said()).toBe('Deleted Berlin.'));
+  });
+});
+
 describe('an Archives Visit’s editor', () => {
   it('draws the sections in the server’s order with their links, each target’s lines, and the stored targets', async () => {
     server({ [`/api/v1/me/visits/${planId}`]: plan() });
@@ -134,6 +155,10 @@ describe('an Archives Visit’s editor', () => {
     expect(screen.getAllByText('drawn from 1 document')).toHaveLength(2);
     expect(screen.getByText('An orphan')).toBeTruthy();
     expect(screen.getByText(/^Stored target — no longer derives/)).toBeTruthy();
+    // The way back is to another page than this one, and isn't given as the current page (S36c).
+    const back = within(screen.getByRole('navigation', { name: 'Archives Visits' })).getByRole('link', { name: 'Archives Visits' });
+    expect(back.getAttribute('href')).toBe('/visits');
+    expect(back.getAttribute('aria-current')).toBeNull();
     // A target's seedings open under its label, the citation's series title in italics.
     const label = screen.getByRole('button', { name: 'Files, Lot 66 D 204, RG 59, Department of State' });
     expect(label.getAttribute('aria-expanded')).toBe('false');
@@ -174,10 +199,30 @@ describe('an Archives Visit’s editor', () => {
     renderAt(`/visits/${planId}`);
     await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Claim' }), 'Pointed at');
     expect(screen.getByText('No targets match the current filters.')).toBeTruthy();
+    // Both buttons that clear them go with the filters, the bar's and the empty list's, so the first filter takes the focus (S36c).
+    const repository = screen.getByRole('combobox', { name: 'Repository' });
     await userEvent.click(screen.getAllByRole('button', { name: 'Clear Filters' })[0]!);
     expect(screen.getByRole('heading', { level: 2, name: 'Confirm before you travel' })).toBeTruthy();
+    expect(document.activeElement).toBe(repository);
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Claim' }), 'Pointed at');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Clear Filters' })[1]!);
+    expect(document.activeElement).toBe(repository);
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Repository' }), 'Confirm before you travel');
     expect(screen.queryByRole('heading', { level: 2, name: 'National Archives at College Park' })).toBeNull();
+  });
+
+  it('says how many targets its filters leave, and nothing once they are cleared (S36c)', async () => {
+    server({ [`/api/v1/me/visits/${planId}`]: plan() });
+    const heard = hearing();
+    renderAt(`/visits/${planId}`);
+    const claim = async () => userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Claim' }), 'Pointed at');
+    await claim();
+    await waitFor(() => expect(heard).toEqual(['No matches found.']), { timeout: 2_000 });
+    await userEvent.click(screen.getAllByRole('button', { name: 'Clear Filters' })[0]!);
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(heard).toEqual(['No matches found.']);
+    await claim();
+    await waitFor(() => expect(heard).toEqual(['No matches found.', 'No matches found.']), { timeout: 2_000 });
   });
 
   it('asks before Re-seed from Project replaces a topic, and writes the question on its yes', async () => {
@@ -196,6 +241,14 @@ describe('an Archives Visit’s editor', () => {
     await waitFor(() =>
       expect(stub.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => sent(init).body)).toEqual([{ inquiryText: 'Why Vienna?' }]),
     );
+  });
+
+  it('says a plan is seeded again where its topic stands, which no line of the page says (S36c)', async () => {
+    server({ [`/api/v1/me/visits/${planId}`]: plan(), [`POST /api/v1/me/visits/${planId}/reseed`]: { topic: 'unchanged', added: 1, plan: plan() } });
+    renderAt(`/visits/${planId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'More' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Re-seed from Project' }));
+    await waitFor(() => expect(said()).toBe('The plan is seeded from the project again.'));
   });
 
   it('offers no Re-seed from Project once the plan’s project is gone', async () => {
@@ -223,6 +276,46 @@ describe('an Archives Visit’s editor', () => {
     expect(screen.getByText('On this server: 12 of 393 indexed documents carry such references.')).toBeTruthy();
   });
 
+  it('keeps the keyboard’s place as documents go, and says each that went (S36c)', async () => {
+    const left = [plan({ documents: plan().documents.slice(1) }), plan({ documents: [] })];
+    server({ [`/api/v1/me/visits/${planId}`]: plan(), [`DELETE /api/v1/me/visits/${planId}/documents`]: () => left.shift() });
+    renderAt(`/visits/${planId}`);
+    await userEvent.click(await screen.findByRole('radio', { name: 'Documents' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove 1. Telegram From the Embassy in the Soviet Union' }));
+    const next = screen.getByRole('button', { name: 'Remove frus1961-63v06/d10' });
+    await waitFor(() => expect(document.activeElement).toBe(next));
+    await waitFor(() => expect(said()).toBe('Removed 1. Telegram From the Embassy in the Soviet Union.'));
+    // The last one leaves no list, so its tab takes the focus.
+    await userEvent.click(next);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Documents' })));
+  });
+
+  it('gives the focus to the stored target that took the place of one removed, not to the first (S36c)', async () => {
+    const stored = ['A', 'B', 'C'].map((label) => ({ key: `decimal|${label}`, label, kind: 'orphan' as const, note: `Of ${label}`, excludedWhenOwn: false }));
+    server({
+      [`/api/v1/me/visits/${planId}`]: plan({ storedTargets: stored }),
+      [`DELETE /api/v1/me/visits/${planId}/targets`]: plan({ storedTargets: [stored[0]!, stored[2]!] }),
+    });
+    renderAt(`/visits/${planId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Actions for B' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Remove Stored State' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove Stored State' }));
+    await waitFor(() => expect(screen.queryByText('Of B')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions for C' })));
+  });
+
+  it('gives the focus to the filters once the last stored target is removed, and says it went (S36c)', async () => {
+    server({ [`/api/v1/me/visits/${planId}`]: plan(), [`DELETE /api/v1/me/visits/${planId}/targets`]: plan({ storedTargets: [] }) });
+    renderAt(`/visits/${planId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Actions for 737.00/1-161' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Remove Stored State' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove Stored State' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(screen.queryByText('An orphan')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Repository' }));
+    await waitFor(() => expect(said()).toBe('Removed 737.00/1-161.'));
+  });
+
   it('adds a tier in the tiers’ sheet and moves one by a step', async () => {
     const two = plan({
       tiers: [
@@ -233,7 +326,7 @@ describe('an Archives Visit’s editor', () => {
     const stub = server({
       [`/api/v1/me/visits/${planId}`]: plan(),
       [`POST /api/v1/me/visits/${planId}/tiers`]: two,
-      [`POST /api/v1/me/visits/${planId}/tiers/T2/move`]: two,
+      [`POST /api/v1/me/visits/${planId}/tiers/T2/move`]: plan({ tiers: [{ ...two.tiers[1]!, order: 0 }, { ...two.tiers[0]!, order: 1 }] }),
     });
     renderAt(`/visits/${planId}`);
     await userEvent.click(await screen.findByRole('button', { name: 'More' }));
@@ -247,5 +340,8 @@ describe('an Archives Visit’s editor', () => {
     await waitFor(() =>
       expect(stub.mock.calls.filter(([url]) => String(url).endsWith('/move')).map(([, init]) => sent(init).body)).toEqual([{ by: -1 }]),
     );
+    // Said by the sheet, where the focus stays on the tier's menu.
+    await waitFor(() => expect(said()).toBe('Moved to 1 of 2.'));
+    expect(document.activeElement).toBe(within(sheet).getByRole('button', { name: 'Actions for Priority 2' }));
   });
 });

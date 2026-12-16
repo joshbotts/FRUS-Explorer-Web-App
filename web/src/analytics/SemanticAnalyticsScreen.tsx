@@ -87,6 +87,7 @@ import {
 } from '../api/seriesMaps';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { useAnswerSaid } from '../shell/announce';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton } from '../shell/MenuButton';
 import { saveFile } from '../shell/saveFile';
@@ -215,6 +216,8 @@ interface OwedFrame {
 /** What the page shows beside the map: a region's card, a point's, and the notice for a document with no place. */
 interface Cards {
   region?: number;
+  /** Which of the reader's openings its card is, each of which is said: none once the card is another scope's, or only stays. */
+  opened?: number;
   point?: SemanticMapPoint;
   notOnMap?: string;
 }
@@ -328,6 +331,8 @@ export function SemanticAnalyticsScreen() {
   const graphLinks = useQuery({ ...seriesGraphLinksQuery, enabled: drawable && graphShown });
 
   const [cards, setCards] = useState<Cards>({});
+  /** Why the last point asked of the map, by a press or from a card, could not be shown: until the next, or another scope. */
+  const [showFailure, setShowFailure] = useState<string | undefined>(undefined);
   const [lasso, setLasso] = useState<Lassoed | undefined>(undefined);
   const [lassoing, setLassoing] = useState(false);
   // A lasso's answer on its way, or why it did not come.
@@ -353,6 +358,7 @@ export function SemanticAnalyticsScreen() {
   if (cardsScope !== chosen) {
     setCardsScope(chosen);
     setCards((current) => ({ region: current.region }));
+    setShowFailure(undefined);
     setLasso(undefined);
     setGathering(undefined);
     // A frame owed to the scope left goes with it, and a set reached by the address alone, by Back or Forward, is owed
@@ -361,6 +367,14 @@ export function SemanticAnalyticsScreen() {
     if (chosen.startsWith(setValue) && owed?.scope !== chosen) setOwed({ scope: chosen, layout: layoutKey });
     setGraphOwed(chosen.startsWith(setValue) ? chosen : undefined);
     setGraphFocus(undefined);
+  }
+  // Another map shown in this one's place, or this one again, with the region's card the reader left open; and why a point
+  // could not be shown answers a press made before.
+  const [shownSeen, setShownSeen] = useState(shownKind);
+  if (shownSeen !== shownKind) {
+    setShownSeen(shownKind);
+    setShowFailure(undefined);
+    setCards((current) => ({ ...current, opened: undefined }));
   }
   const point = cards.point;
 
@@ -389,6 +403,7 @@ export function SemanticAnalyticsScreen() {
   const graphMeasuredRef = useRef<MeasuredLines | null>(null);
   const [exportFailure, setExportFailure] = useState<string | undefined>(undefined);
   const lassoSerial = useRef(0);
+  const openings = useRef(0);
   const [focus, setFocus] = useState<MapFocus | undefined>(undefined);
   const focusSerial = useRef(0);
   const pointHeading = useRef<HTMLHeadingElement>(null);
@@ -513,7 +528,8 @@ export function SemanticAnalyticsScreen() {
         setCards((current) => ({ ...current, notOnMap: volumeTitle }));
       }
     } else if (data.focus?.focused) {
-      setCards({ region: data.focus.region });
+      openings.current += 1;
+      setCards({ region: data.focus.region, opened: openings.current });
       bring(data.focus.camera);
     }
   });
@@ -544,6 +560,7 @@ export function SemanticAnalyticsScreen() {
 
   async function pick(grid: [number, number], tolerance: number) {
     const serial = ++askSerial.current;
+    setShowFailure(undefined);
     const asked = chosen;
     const askedLayout = layoutKey;
     try {
@@ -557,12 +574,14 @@ export function SemanticAnalyticsScreen() {
       // finds nothing clears the point's card, as a tap on empty map does, and leaves a region's.
       setCards((current) => (found ? { region: current.region, point: found } : { region: current.region }));
     } catch (error) {
-      console.warn(`Semantic map: ${errorMessage(error)}`);
+      if (serial !== askSerial.current || asked !== latestScope.current || askedLayout !== latestLayout.current) return;
+      setShowFailure(errorMessage(error));
     }
   }
 
   async function show(key: string) {
     const serial = ++askSerial.current;
+    setShowFailure(undefined);
     const asked = chosen;
     const askedLayout = layoutKey;
     try {
@@ -579,7 +598,8 @@ export function SemanticAnalyticsScreen() {
         setCards((current) => ({ region: current.region, notOnMap: reveal.volumeTitle }));
       }
     } catch (error) {
-      console.warn(`Semantic map: ${errorMessage(error)}`);
+      if (serial !== askSerial.current || asked !== latestScope.current || askedLayout !== latestLayout.current) return;
+      setShowFailure(errorMessage(error));
     }
   }
 
@@ -628,12 +648,15 @@ export function SemanticAnalyticsScreen() {
     setGathering({ serial });
     try {
       const found = await semanticMapLasso(path, scope, askedPoles);
-      if (serial !== lassoSerial.current || asked !== latestScope.current || askedLayout !== latestLayout.current) return;
+      if (serial !== lassoSerial.current) return;
+      // Under another scope or on another layout by now, it is gathered for nothing, and no longer said to be.
       setGathering(undefined);
+      if (asked !== latestScope.current || askedLayout !== latestLayout.current) return;
       setLasso(found.capture ? { serial, path, poles: askedPoles, capture: found.capture } : undefined);
     } catch (error) {
       if (serial !== lassoSerial.current) return;
-      setGathering({ serial, failure: errorMessage(error) });
+      const wanted = asked === latestScope.current && askedLayout === latestLayout.current;
+      setGathering(wanted ? { serial, failure: errorMessage(error) } : undefined);
     }
   }
 
@@ -766,10 +789,18 @@ export function SemanticAnalyticsScreen() {
   // The scope chosen has its own answers, its facts and its ghost, neither the last scope's nor on their way. Until then
   // no rings are drawn, so that one scope's rings never sit on another's ghost, and no figure is made of the map.
   const scopeAnswered = !facts.isPending && !facts.isPlaceholderData && !flags.isPlaceholderData && !flags.isLoading;
+  // The whole series has no line of its own.
+  useAnswerSaid(chosen, settingUp || facts.isPlaceholderData || !facts.data ? undefined : (facts.data.summary ?? ''));
   // A small scope's markers, the answer's for the scope chosen.
   const markers = scopeAnswered ? facts.data?.markers : undefined;
   const marker = point && drawnPoints ? (pointAt(drawnPoints, point.row) ?? [point.x, point.y]) : undefined;
   const axisShown = named !== undefined || poles.negative !== undefined || notice !== undefined;
+  // The one pole set, until there is a slice: what the second costs is said as it is set, and what a lasso caught as it comes,
+  // each once, and not as the reader comes back to its card from another map.
+  const pole = sliced || laying || (named && !addressRefusal) ? undefined : (poles.negative ?? poles.positive);
+  useAnswerSaid(pole ?? '', mapShown ? (pole ? words.axis.needsSecondPole : '') : undefined);
+  const caught = lasso && (lasso.capture.total === 0 ? words.lasso.emptyInScope : copy.said.cardOpen(words.lasso.documents(lasso.capture.total)));
+  useAnswerSaid(String(lasso?.serial ?? ''), mapShown ? (caught ?? '') : undefined);
   // What the axis's card says while a slice is drawn, laid out or refused.
   const axisNotice = notice ?? (sliceFailure ? errorMessage(sliceFailure) : undefined);
 
@@ -779,7 +810,7 @@ export function SemanticAnalyticsScreen() {
         {words.title}
       </h1>
       {regions.error ? (
-        <Empty title={words.unavailableTitle} detail={errorMessage(regions.error)} />
+        <Empty failed title={words.unavailableTitle} detail={errorMessage(regions.error)} />
       ) : !answer ? (
         <p className="analytics-loading" role="status">
           {words.loading}
@@ -900,15 +931,15 @@ export function SemanticAnalyticsScreen() {
               <p className={facts.data.documentCount === 0 ? 'semantic-scope-summary is-empty' : 'semantic-scope-summary'}>{facts.data.summary}</p>
             )
           )}
-          {facts.error && (
+          {(facts.error || (mapShown && showFailure !== undefined)) && (
             <div className="analytics-alert" role="alert">
-              {errorMessage(facts.error)}
+              {facts.error ? errorMessage(facts.error) : showFailure}
             </div>
           )}
           {shownKind === 'chronology' ? (
             // The Timeline is coloured by the map's lens, which the map's reading names: without it, why.
             reading.error ? (
-              <Empty title={series.unavailable} detail={errorMessage(reading.error)} />
+              <Empty failed title={series.unavailable} detail={errorMessage(reading.error)} />
             ) : (
               <>
                 <SeriesTimeline scope={scope} timeline={timeline} colours={timelineColours} />
@@ -918,7 +949,7 @@ export function SemanticAnalyticsScreen() {
           ) : graphShown ? (
             // The graph's points are coloured by the map's lens, which the map's reading names: without it, why.
             reading.error || slots.error ? (
-              <Empty title={series.unavailable} detail={errorMessage(reading.error ?? slots.error)} />
+              <Empty failed title={series.unavailable} detail={errorMessage(reading.error ?? slots.error)} />
             ) : (
               <SeriesCrossReferences
                 graph={graph}
@@ -941,15 +972,17 @@ export function SemanticAnalyticsScreen() {
             <div className="semantic-layout">
               <div className="semantic-map-column">
                 {!drawable ? (
-                  <p className="semantic-map-unavailable">{webGL2 ? words.failed : words.noWebGL2}</p>
+                  <p className="semantic-map-unavailable" role="alert">
+                    {webGL2 ? words.failed : words.noWebGL2}
+                  </p>
                 ) : points.error || slots.error || reading.error ? (
-                  <Empty title={words.unavailableTitle} detail={errorMessage(points.error ?? slots.error ?? reading.error)} />
+                  <Empty failed title={words.unavailableTitle} detail={errorMessage(points.error ?? slots.error ?? reading.error)} />
                 ) : !drawnPoints || !drawn || !drawnLens ? (
                   <p className="analytics-loading" role="status">
                     {words.loading}
                   </p>
                 ) : !whole ? (
-                  <Empty title={words.unavailableTitle} detail={words.unreadable} />
+                  <Empty failed title={words.unavailableTitle} detail={words.unreadable} />
                 ) : (
                   <SemanticMap
                     points={drawnPoints}
@@ -975,7 +1008,8 @@ export function SemanticAnalyticsScreen() {
                     onMove={() => setOwed(undefined)}
                     onRegion={(id) => {
                       returnTo.current = undefined;
-                      setCards({ region: id });
+                      openings.current += 1;
+                      setCards({ region: id, opened: openings.current });
                     }}
                     keysRef={keysRef}
                     onPick={(grid, tolerance) => void pick(grid, tolerance)}
@@ -993,7 +1027,7 @@ export function SemanticAnalyticsScreen() {
                       <AxisCard
                         slice={sliced?.poles}
                         scale={sliced?.answer.scale}
-                        pole={sliced || laying || (named && !addressRefusal) ? undefined : (poles.negative ?? poles.positive)}
+                        pole={pole}
                         notice={axisNotice}
                         laying={laying}
                         onClear={clearSlice}
@@ -1025,12 +1059,14 @@ export function SemanticAnalyticsScreen() {
                           onTo: () => void setPole(point.volumeId, true),
                         }}
                         onShow={(key) => void show(key)}
+                        lens={lensLine(drawnLens, drawn?.slots[point.row])}
                       />
                     )}
                     {cards.region !== undefined && (
                       <RegionCard
                         key={`${cards.region}|${chosen}`}
                         region={cards.region}
+                        opened={cards.opened}
                         layout={layout}
                         scope={scope}
                         scoped={scope !== undefined}
@@ -1062,6 +1098,16 @@ export function SemanticAnalyticsScreen() {
       )}
     </div>
   );
+}
+
+/**
+ * What a point's colour says under the lens, in the key's words: not the regions', which the card names, nor whether this
+ * server has the volume, which the card's way to the document says.
+ */
+function lensLine(lens: SemanticMapLens | undefined, slot: number | undefined): string | undefined {
+  if (!lens?.namesEveryColour || lens.id === 'availability' || slot === undefined) return undefined;
+  const value = lens.legend[slot];
+  return value && words.point.lens(lens.name, value);
 }
 
 /**

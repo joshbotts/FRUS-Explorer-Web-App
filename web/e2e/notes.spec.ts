@@ -370,7 +370,10 @@ test('pastes HTML from elsewhere with its bold, italic, underline, links and lin
     const data = new DataTransfer();
     data.setData('text/html', pasted);
     data.setData('text/plain', 'Red bold link\nKey point');
-    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true });
+    // Firefox gives an event made here a clipboard of its own, an empty one.
+    if (!event.clipboardData?.types.length) Object.defineProperty(event, 'clipboardData', { value: data });
+    element.dispatchEvent(event);
   }, html);
   await expect(body.locator('p')).toHaveText(['Red bold link', 'Key point']);
   await expect(body.locator('strong')).toHaveText(['bold', 'Key']);

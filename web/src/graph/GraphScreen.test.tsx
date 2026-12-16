@@ -5,6 +5,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DocumentGraph } from '../api/graph';
+import { said } from '../test/access';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 
 vi.mock('./GraphCanvas', () => ({
@@ -188,10 +189,10 @@ describe('the cross-reference graph', () => {
     expect(row.textContent).toContain('Jan 3, 1961');
     expect(row.textContent).toContain('×2');
     expect(row.textContent).toContain('See Document 1.');
-    expect(within(row.closest('li')!).getByRole('link', { name: 'Open document' }).getAttribute('href')).toBe('/doc/frus1961-63v06/d2');
+    expect(within(row.closest('li')!).getByRole('link', { name: 'Open document: Memorandum of Conversation' }).getAttribute('href')).toBe('/doc/frus1961-63v06/d2');
     // A page, which opens nothing, has its Open set aside.
     const page = screen.getByRole('button', { name: 'Degree 2: 1955–57, vol. XXIV, p. 12' });
-    expect((within(page.closest('li')!).getByRole('button', { name: 'Open document' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(page.closest('li')!).getByRole('button', { name: 'Open document: 1955–57, vol. XXIV, p. 12' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('Select a document in the graph or the list below to see its details.')).toBeTruthy();
   });
 
@@ -243,6 +244,49 @@ describe('the cross-reference graph', () => {
     expect(within(unit).getByRole('link', { name: 'View Collection' }).getAttribute('href')).toBe('/archival-collection?id=c9');
   });
 
+  it('lists the other lines at a document, whose notes only a press on the canvas showed, and opens one by keyboard', async () => {
+    const graph = answer();
+    const edges = graph.edges.map((edge) =>
+      edge.target === 'unit/frus1961-63v06/d2/c9' ? { ...edge, contexts: ['In Department of State, Lot 59 D 95.'] } : edge,
+    );
+    stubServer({ '/readyz': ready, [anchor]: document, [path]: answer({ edges }) });
+    const user = userEvent.setup();
+    renderAt('/graph/frus1961-63v06/d1');
+    const nodes = await screen.findByRole('listbox', { name: 'Cross-reference graph' });
+    nodes.focus();
+    await user.keyboard('{ArrowDown}{Enter}');
+    const details = await screen.findByRole('region', { name: '2. Memorandum of Conversation' });
+    // The line to the central document is the one its details show; its source note's is listed.
+    const lines = within(within(details).getByRole('list', { name: 'Other lines with notes' })).getAllByRole('button');
+    expect(lines.map((line) => line.textContent)).toEqual(['2. Memorandum of Conversation → to Lot 59 D 95']);
+    lines[0]!.focus();
+    await user.keyboard('{Enter}');
+    const line = await screen.findByRole('region', { name: '2. Memorandum of Conversation to Lot 59 D 95' });
+    expect(within(line).getByText('In Department of State, Lot 59 D 95.')).toBeTruthy();
+    expect(window.document.activeElement).toBe(within(line).getByRole('heading', { level: 2 }));
+    // Closed, the keyboard is back among the graph's documents.
+    await user.click(within(line).getByRole('button', { name: 'Close details' }));
+    expect(window.document.activeElement).toBe(nodes);
+  });
+
+  it('names a group at a line’s end as the canvas reads it, not by its id (S36c)', async () => {
+    const group = 'cluster/inbound/frus1952-54v02p1';
+    const graph = answer();
+    const edges = [
+      ...graph.edges,
+      { id: `frus1961-63v06/d2->${group}`, source: 'frus1961-63v06/d2', target: group, referenceType: 'footnote' as const, contexts: ['See the volume on national security affairs.'], referenceCount: 1, degree: 1 },
+    ];
+    stubServer({ '/readyz': ready, [anchor]: document, [path]: answer({ edges }) });
+    const user = userEvent.setup();
+    renderAt('/graph/frus1961-63v06/d1');
+    const nodes = await screen.findByRole('listbox', { name: 'Cross-reference graph' });
+    nodes.focus();
+    await user.keyboard('{ArrowDown}{Enter}');
+    const details = await screen.findByRole('region', { name: '2. Memorandum of Conversation' });
+    const lines = within(within(details).getByRole('list', { name: 'Other lines with notes' })).getAllByRole('button');
+    expect(lines.map((line) => line.textContent)).toEqual(['2. Memorandum of Conversation → to 31 inbound documents from volume frus1952-54v02p1']);
+  });
+
   it('expands a cluster on Enter, with the cluster in the address', async () => {
     const fetch = stubServer({ '/readyz': ready, [anchor]: document, [path]: answer() });
     const user = userEvent.setup();
@@ -269,6 +313,7 @@ describe('the cross-reference graph', () => {
     await waitFor(() => expect(router.state.location.search).toEqual({ degree: '3' }));
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).includes('degree=3'))).toBe(true));
     expect(screen.queryByText('Few direct references — showing 2 hops')).toBeNull();
+    await waitFor(() => expect(said()).toBe('The graph is updated.'), { timeout: 2_000 });
     cleanup();
     stubServer({ '/readyz': ready, [anchor]: document, [path]: new ProblemAnswer(503, 'INDEX_NOT_READY', 'No index is served yet.') });
     renderAt('/graph/frus1961-63v06/d1');
@@ -281,6 +326,8 @@ describe('the cross-reference graph', () => {
     stubServer({ '/readyz': ready, [anchor]: document, [path]: answer() });
     renderAt('/graph/frus1961-63v06/d1');
     const row = await screen.findByRole('button', { name: 'Inbound: Memorandum of Conversation' });
+    // Its way to the document says which, out of its row too (S36c).
+    expect(screen.getByRole('link', { name: 'Open document: Memorandum of Conversation' }).getAttribute('href')).toBe('/doc/frus1961-63v06/d2');
     fireEvent.click(row);
     expect(row.getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByTestId('canvas').getAttribute('data-selected')).toBe('frus1961-63v06/d2');

@@ -4,10 +4,12 @@
 // the reader's work (FRUS-Explorer#1941), Move Down, Collection settings' step 1, citations and page (S33e), and the
 // inspector's inclusions; and the picker's add of a document and of an excerpt. From S33f a row's Export…, step 1's Your
 // Templates, and a document's Same Settings for Others….
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CollectionDetail, CollectionEntry, CollectionListItem, EntryInspector, SavedTemplate } from '../api/collections';
+import { said } from '../test/access';
 import { sent } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 import { collectionCaption } from './CollectionsScreen';
@@ -206,6 +208,7 @@ describe('the Collections tab', () => {
     await userEvent.click(within(question).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true));
     await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Delete… Cuba'));
+    await waitFor(() => expect(said()).toBe('Deleted Berlin.'));
   });
 
   /** The server's rename as a stub: the name trimmed, one left empty keeping the old, and the renamed first. */
@@ -387,6 +390,35 @@ describe('the Collections tab', () => {
     await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Export collection' })).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(open));
+  });
+
+  it('closes a row’s export sheet when its collection was deleted in another window, the keyboard back on the list (S36c)', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let held = true;
+    server({
+      '/api/v1/me/collections': { total: 1, items: [listed({ id: cubaId, name: 'Cuba' })] },
+      [`/api/v1/me/collections/${cubaId}`]: () =>
+        held ? detail({ id: cubaId, name: 'Cuba', listName: 'Cuba' }) : new ProblemAnswer(404, 'COLLECTION_NOT_FOUND', 'You have no collection with the id.'),
+      '/api/v1/pdf': { available: false },
+    });
+    renderAt('/collections');
+    const open = await screen.findByRole('button', { name: 'Export… Cuba' });
+    await userEvent.click(open);
+    await screen.findByRole('dialog', { name: 'Export collection' });
+    // Back from the other window a minute later, the page reads what it shows again.
+    held = false;
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60_000 });
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Export collection' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(open));
+    focusManager.setFocused(undefined);
+    vi.useRealTimers();
+    // React says so where a commit is asked for in the middle of one.
+    expect(errors.mock.calls.filter(([message]) => String(message).includes('flushSync'))).toEqual([]);
+    errors.mockRestore();
   });
 });
 
@@ -1307,8 +1339,8 @@ describe('a collection’s editor', () => {
     await userEvent.click(within(sheet).getByRole('checkbox', { name: 'Include the note “The first note”' }));
     await waitFor(() => expect(fetch.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true));
     expect(sent(fetch.mock.calls.find(([, init]) => init?.method === 'PATCH')?.[1]).body).toEqual({ note: { id: 'N1', included: false } });
-    await userEvent.click(within(sheet).getByRole('button', { name: 'Insert as Excerpt' }));
-    expect(await within(sheet).findByText('Inserted')).toBeTruthy();
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Insert as Excerpt: Allow me' }));
+    expect((await within(sheet).findByText('Inserted')).getAttribute('aria-label')).toBe('Inserted: Allow me');
     expect(sent(fetch.mock.calls.find(([url]) => String(url).endsWith('/excerpts'))?.[1]).body).toEqual({ highlightIds: ['H1'] });
     await userEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Configure: 1. Telegram From the Embassy in the Soviet Union'));

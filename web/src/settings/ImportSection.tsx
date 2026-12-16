@@ -10,6 +10,7 @@ import { errorMessage } from '../api/client';
 import type { ImportTypeCount, ResearchImportReport, ResearchType } from '../api/types';
 import { importStatusQuery, researchImported, startImport } from '../api/userData';
 import { copy } from '../copy';
+import { HeldButton } from '../shell/HeldButton';
 
 /**
  * The export sheet's Contents, in its order, with the parts it counts in one row beside it: tags and
@@ -102,9 +103,9 @@ export function ImportSection() {
           disabled={running}
           onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)}
         />
-        <button type="button" disabled={!file || running} onClick={() => void start()}>
+        <HeldButton type="button" off={!file || running} onClick={() => void start()}>
           {words.importAction}
-        </button>
+        </HeldButton>
       </div>
       <p role="status">{line}</p>
       {failure && (
@@ -138,29 +139,32 @@ function Report({ report }: { report: ResearchImportReport }) {
   return (
     <div className="import-report">
       <p>{words.importWritten(report.formatVersion, day(report.exportedAt))}</p>
-      <table>
-        <caption>{words.reportCaption}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{words.reportType}</th>
-            <th scope="col">{words.reportInFile}</th>
-            <th scope="col">{words.reportAdded}</th>
-            <th scope="col">{words.reportReplaced}</th>
-            <th scope="col">{words.reportKept}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {carried.map((count) => (
-            <tr key={count.type}>
-              <th scope="row">{words.types[count.type]}</th>
-              <td>{number(count.inFile)}</td>
-              <td>{number(count.added)}</td>
-              <td>{number(count.replaced)}</td>
-              <td>{number(count.kept)}</td>
+      {/* A region the keyboard can scroll, where the table is wider than the window. */}
+      <div className="import-table" role="region" aria-label={words.reportCaption} tabIndex={0}>
+        <table>
+          <caption>{words.reportCaption}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{words.reportType}</th>
+              <th scope="col">{words.reportInFile}</th>
+              <th scope="col">{words.reportAdded}</th>
+              <th scope="col">{words.reportReplaced}</th>
+              <th scope="col">{words.reportKept}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {carried.map((count) => (
+              <tr key={count.type}>
+                <th scope="row">{words.types[count.type]}</th>
+                <td>{number(count.inFile)}</td>
+                <td>{number(count.added)}</td>
+                <td>{number(count.replaced)}</td>
+                <td>{number(count.kept)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <ul className="import-notes">
         <li>{words.reportKeptNote}</li>
         {missing.length > 0 && <li>{words.notCarried(report.formatVersion, list.format(missing))}</li>}

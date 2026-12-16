@@ -15,6 +15,7 @@ import { flushSync } from 'react-dom';
 import { errorMessage } from '../api/client';
 import { type FocusSubject, focusSubjectsQuery, type ProjectHome, updateProject } from '../api/research';
 import { copy } from '../copy';
+import { useMatchesSaid } from '../shell/announce';
 import { Modal } from '../shell/Modal';
 import { chosenSubjects, filteredSubjects, sameSubjects, showsSuggestions, subjectKind, subjectReach, toggledSubjects } from './focusSubjectRules';
 
@@ -202,6 +203,7 @@ function FocusSubjectsEditor({
 
   const close = () => body.current?.closest('dialog')?.close();
   const all = vocabulary.data?.items ?? [];
+  useMatchesSaid(search, vocabulary.data && filteredSubjects(all, search).length);
   // A subject just chosen is no suggestion, before the server answers with the list that leaves it out.
   const suggested = suggestions.filter((subject) => !refs.includes(subject.ref));
   let sections;

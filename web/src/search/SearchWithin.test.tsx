@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MeaningSearchResult, ServerStatus } from '../api/meaning';
 import type { HeldListSummary, LayeredSearchResult, MeaningFallback } from '../api/searchWithin';
 import type { SearchItem, SearchResultList } from '../api/types';
+import { heldOff, said } from '../test/access';
 import { sent } from '../test/notes';
 import { coverage, ProblemAnswer, ready, renderAt, sortChoices, stubServer } from '../test/renderRoute';
 import { checklistStore } from './checklist';
@@ -298,7 +299,7 @@ describe('search within these results', () => {
     expect(bodies[0]).toEqual({ search: 'keywords=treaties' });
     await userEvent.click(screen.getByRole('button', { name: 'Rank These Results by a Question' }));
     const box = await screen.findByRole('searchbox', { name: 'Search the documents' });
-    expect((screen.getByRole('button', { name: 'Save this search' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(heldOff(screen.getByRole('button', { name: 'Save this search' }))).toBe(true);
     await userEvent.type(box, 'the Soviet note on Berlin{Enter}');
     await screen.findByText('2 results · 1 ranked · 1 not ranked', { exact: false });
     await waitFor(() => expect(bodies).toHaveLength(2));
@@ -467,6 +468,16 @@ describe('search within these results', () => {
     expect(within(section).getByRole('link', { name: 'Document d7 in Foreign Relations, 1955–1957, Volume I' })).toBeTruthy();
     expect(within(section).getByText('Semantic match · 38%')).toBeTruthy();
     expect(query(calls(fetch, 'GET', '/api/v1/search/fallback')[0]![0]).get('dateRangeEarliest')).toBe('1962-01-01');
+    // They come under a count already said, so they are said too (S36c).
+    await waitFor(() => expect(said()).toBe('Semantic matches (experimental): 2 matches found.'), { timeout: 2000 });
+  });
+
+  it('says why there are no semantic matches for a search too long for the model, as the page does (S36c)', async () => {
+    const tooLong = 'This search is too long for the model. Try a shorter phrasing.';
+    server({ '/api/v1/search': list([]), '/api/v1/search/fallback': new ProblemAnswer(400, 'QUERY_TOO_LONG', 'too long') });
+    renderAt('/search?keywords=zeppelin');
+    expect(await within(await screen.findByRole('region', { name: 'Semantic matches (experimental)' })).findByText(tooLong)).toBeTruthy();
+    await waitFor(() => expect(said()).toBe(tooLong), { timeout: 2000 });
   });
 
   it('offers no fallback where the server does not search by meaning', async () => {

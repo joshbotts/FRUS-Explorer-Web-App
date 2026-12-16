@@ -8,15 +8,10 @@ import { axeCheck } from './axe';
 import { d1Text } from './expected';
 import { expect, test } from './fixtures';
 import { documentPath, drawn, flatText, listed, removeAll } from './highlights';
-import { backTabTo, tabTo } from './keyboard';
+import { backTabTo, caretBrowsing, said, tabTo } from './keyboard';
 
-// Caret browsing, in a worker of its own. Chromium keeps only the last --blink-settings, so the
-// switch repeats the hover and pointer settings Playwright's headless launch passes.
-test.use({
-  launchOptions: {
-    args: ['--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4,caretBrowsingEnabled=true'],
-  },
-});
+// Caret browsing, in a worker of its own.
+test.use({ launchOptions: caretBrowsing });
 
 test.afterEach(async ({ page }) => {
   await removeAll(page);
@@ -36,10 +31,14 @@ test('highlights by keyboard alone, recolours, reloads and removes', async ({ pa
   for (let word = 0; word < 3; word++) await page.keyboard.press('Control+Shift+ArrowRight');
   await expect.poll(selection).not.toBe('');
   const first = await selection();
+  // The bar takes no focus, so a screen reader is told once how to go to it; and a highlight, drawn in the frame's text,
+  // is said as it is made (S36c).
+  await expect(said(page)).toHaveText('Press Alt+F10 to go to the bar over the selection.');
 
   // Ctrl+Shift+H: yellow at once, as the app's ⇧⌘H.
   await page.keyboard.press('Control+Shift+H');
   await expect.poll(() => drawn(page)).toEqual({ 'frus-yellow': 1 });
+  await expect(said(page)).toHaveText('Highlighted in yellow.');
   const [yellow] = await listed(page);
   expect(yellow.selectedText).toBe(first);
   expect(await flatText(page, yellow.startOffset, yellow.endOffset)).toBe(first);
@@ -61,6 +60,7 @@ test('highlights by keyboard alone, recolours, reloads and removes', async ({ pa
   await expect(bar.getByRole('button', { name: 'Highlight Blue' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect.poll(() => drawn(page)).toEqual({ 'frus-yellow': 1, 'frus-blue': 1 });
+  await expect(said(page)).toHaveText('Highlighted in blue.');
   await expect(bar).toBeHidden();
 
   // The Research rail's Highlights section, from the toolbar: the blue one recoloured to Pink.
@@ -92,7 +92,7 @@ test('highlights by keyboard alone, recolours, reloads and removes', async ({ pa
 
   // Remove… asks, Cancel first; Remove removes, and focus goes on to the next row's Remove….
   const removes = rail.getByRole('button', { name: 'Remove…' });
-  await tabTo(page, removes.first());
+  await tabTo(page, removes.first(), 60);
   await page.keyboard.press('Enter');
   const question = page.getByRole('alertdialog', { name: 'Remove Highlight' });
   await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
@@ -107,6 +107,7 @@ test('highlights by keyboard alone, recolours, reloads and removes', async ({ pa
   await expect(question.getByRole('button', { name: 'Remove', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(rows).toHaveCount(1);
+  await expect(said(page)).toHaveText('The highlight was removed.');
   await expect(removes.first()).toBeFocused();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');

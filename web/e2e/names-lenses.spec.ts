@@ -84,7 +84,7 @@ async function showsTheNames(page: Page, scope: string, id: string, chip: string
   await expect.poll(() => terms(page), { timeout: 60_000 }).toEqual(names);
   await expect(page.locator('.cloud-chip')).toHaveText(chip);
   await expect(page.getByRole('img', { name: /^Word cloud of [\d,]+ of [\d,]+ terms/ }).locator('text').first()).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: 'Lens Unavailable on This Server' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Lens Unavailable on This Server' })).toHaveCount(0);
   await axeCheck(page);
   return names;
 }

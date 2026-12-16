@@ -11,6 +11,7 @@ import { addSeeds, createVisitWith, visitsQuery, type SeedRequest } from '../api
 import { addedPause } from '../collections/CollectionPicker';
 import { useStillOpen } from '../collections/CollectionsScreen';
 import { copy } from '../copy';
+import { useMatchesSaid } from '../shell/announce';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { pickerBanner, planMatches } from './visitRules';
 
@@ -51,6 +52,7 @@ export function PlanPicker({
   const choosing = useRef(false);
   const items = plans.data?.items ?? [];
   const shown = items.filter((plan) => planMatches(plan, search));
+  useMatchesSaid(search, plans.data && shown.length);
   const seeds: SeedRequest = {
     documents: request.documents,
     includeSource: request.includeSource,

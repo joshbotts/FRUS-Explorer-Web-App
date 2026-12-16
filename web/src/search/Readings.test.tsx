@@ -2,6 +2,8 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ConcordanceLine, SearchCollocates, SearchConcordance, SearchItem, SearchResultList, SearchTimeline } from '../api/types';
+import { copy } from '../copy';
+import { hearing } from '../test/access';
 import { coverage, ProblemAnswer, ready, renderAt, sortChoices, stubServer } from '../test/renderRoute';
 import { niceStep } from './Readings';
 
@@ -187,6 +189,31 @@ describe('the readings', () => {
     await user.click(within(picker).getByRole('button', { name: 'List' }));
     expect(router.state.location.search).not.toHaveProperty('reading');
     expect(await screen.findByRole('list', { name: 'Results' })).toBeTruthy();
+  });
+
+  it.each([
+    ['Timeline', 'Documents per year, 1894 to 1960: 3 in 2 years'],
+    ['Concordance', copy.concordance.count(2, 2, true)],
+    ['Collocates', collocates().caveat!],
+  ])('say what they came to as they open, and not again as the facets open beside them (S36c): %s', async (reading, line) => {
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/volumes': volumes,
+      '/api/v1/search': threeResults,
+      '/api/v1/search/timeline': timeline(),
+      '/api/v1/search/concordance': concordance(),
+      '/api/v1/search/collocates': collocates(),
+      '/api/v1/search/facets': new ProblemAnswer(503, 'NOT_READY', 'No facets.'),
+    });
+    const user = userEvent.setup();
+    const heard = hearing();
+    const { router } = renderAt('/search?keywords=negotiating');
+    await user.click(within(await screen.findByRole('group', { name: 'Reading' })).getByRole('button', { name: reading }));
+    await waitFor(() => expect(heard.filter((each) => each === line)).toHaveLength(1), { timeout: 2_000 });
+    await user.click(screen.getByRole('button', { name: 'Facets' }));
+    expect(router.state.location.search).toMatchObject({ panel: 'facets' });
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(heard.filter((each) => each === line)).toHaveLength(1);
   });
 
   it('wait for a match, and give way to the account of a search that found nothing', async () => {

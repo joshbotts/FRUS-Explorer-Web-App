@@ -34,12 +34,15 @@ import { ApiError, errorMessage } from '../api/client';
 import { meQuery } from '../api/userData';
 import { useCaptureSave } from '../browse/CaptureSave';
 import { copy } from '../copy';
+import { useAnswerSaid } from '../shell/announce';
 import { useScheme } from '../shell/AppShell';
+import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton } from '../shell/MenuButton';
 import { saveFile } from '../shell/saveFile';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { type ChronologySearch, chronologySpec, figureSpec, seriesColor, store, storageKeys, stored } from './analyticsRules';
+import { Empty } from './CorpusAnalyticsScreen';
 
 const route = getRouteApi('/chronology');
 const words = copy.chronology;
@@ -154,6 +157,11 @@ export function ChronologyScreen() {
     });
   }
 
+  useAnswerSaid(
+    JSON.stringify([ask?.from, ask?.to, ask?.series]),
+    !answer || loaded.isPlaceholderData ? undefined : answer.state === 'noDocuments' ? words.emptyTitle : (answer.filter?.banner ?? answer.summary),
+  );
+
   const unavailable = context.error instanceof ApiError && context.error.code === 'INDEX_NOT_READY';
   const hasChart = answer !== undefined && answer.buckets.length > 0;
   return (
@@ -162,9 +170,9 @@ export function ChronologyScreen() {
         {words.title}
       </h1>
       {unavailable ? (
-        <Empty title={words.unavailableTitle} detail={words.unavailableDetail} />
+        <Empty failed title={words.unavailableTitle} detail={words.unavailableDetail} />
       ) : context.error ? (
-        <Empty title={words.errorTitle} detail={errorMessage(context.error)} />
+        <Empty failed title={words.errorTitle} detail={errorMessage(context.error)} />
       ) : (
         <>
           <form className="chronology-range" onSubmit={show}>
@@ -270,7 +278,7 @@ export function ChronologyScreen() {
           {!ask ? (
             <Empty title={words.promptTitle} detail={words.promptDetail} />
           ) : loaded.error ? (
-            <Empty title={words.errorTitle} detail={errorMessage(loaded.error)} />
+            <Empty failed title={words.errorTitle} detail={errorMessage(loaded.error)} />
           ) : !answer ? (
             <p className="analytics-loading" role="status">
               {words.loading}
@@ -292,15 +300,6 @@ export function ChronologyScreen() {
           )}
         </>
       )}
-    </div>
-  );
-}
-
-function Empty({ title, detail }: { title: string; detail: string }) {
-  return (
-    <div className="analytics-empty">
-      <h2>{title}</h2>
-      <p>{detail}</p>
     </div>
   );
 }
@@ -385,7 +384,15 @@ function Loaded({
             {answer.filter && (
               <p className="chronology-filter">
                 <span>{answer.filter.banner}</span>{' '}
-                <button type="button" className="link" onClick={() => onFilter(answer.filter?.key ?? '')}>
+                <button
+                  type="button"
+                  className="link"
+                  onClick={(event) => {
+                    // The button goes with the filter: the keyboard goes back to the legend's, which was pressed for it.
+                    event.currentTarget.closest('.analytics-figure')?.querySelector<HTMLElement>('.chronology-legend button[aria-pressed="true"]')?.focus();
+                    onFilter(answer.filter?.key ?? '');
+                  }}
+                >
                   {words.showAll}
                 </button>
               </p>
@@ -445,7 +452,16 @@ function Loaded({
                 ))}
               </ul>
               {group.showAll && !expanded.has(group.key) && (
-                <button type="button" className="link" onClick={() => onExpand(group.key)}>
+                <button
+                  type="button"
+                  className="link"
+                  onClick={(event) => {
+                    const rows = event.currentTarget.previousElementSibling;
+                    onExpand(group.key);
+                    // The button goes: the keyboard goes on to the first of the documents it has shown.
+                    handBack(() => rows?.children[denseThreshold]?.querySelector('a'));
+                  }}
+                >
                   {group.showAll}
                 </button>
               )}

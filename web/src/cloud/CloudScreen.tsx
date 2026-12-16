@@ -41,6 +41,7 @@ import { meQuery, tagsQuery } from '../api/userData';
 import { copy } from '../copy';
 import { Empty, Segmented } from '../analytics/CorpusAnalyticsScreen';
 import { useSyncedPreferences } from '../settings/syncedPreferences';
+import { useAnswerSaid } from '../shell/announce';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
@@ -148,6 +149,18 @@ export function CloudScreen() {
     };
   }, [distinctive, answer, session, leaving]);
 
+  // What the cloud asked for came to, said once it is drawn: that it is being counted, and its count once it has been, or
+  // why there is none. By the scope and the lens of the address, whose defaults the screen takes as it opens, and by each
+  // time the diplomatic words were hidden or shown here.
+  const [boilerplateSet, setBoilerplateSet] = useState(0);
+  const counting = !asked && answer?.state === 'counting';
+  const outcome =
+    !answer || asked ? undefined
+      : answer.state !== 'terms' ? answer.message?.title
+        : !ranked ? answer.countLine
+          : distinctive?.state === 'ranked' ? distinctive.countLine : distinctive?.message?.title;
+  useAnswerSaid(JSON.stringify([search.scope, search.lens, measure, boilerplateSet, counting]), outcome);
+
   function change(fields: { scope?: string; lens?: string }) {
     setFailure(undefined);
     void navigate({ search: (previous) => ({ ...previous, ...fields }) });
@@ -182,7 +195,7 @@ export function CloudScreen() {
         {words.title}
       </h1>
       {context.error ? (
-        <Empty title={words.errorTitle} detail={errorMessage(context.error)} />
+        <Empty failed title={words.errorTitle} detail={errorMessage(context.error)} />
       ) : !context.data ? (
         <p className="analytics-loading" role="status">
           {words.loading}
@@ -228,7 +241,10 @@ export function CloudScreen() {
                   checked={pending.excludeBoilerplate ?? preferences.wordCloud.excludeBoilerplate}
                   onChange={(event) => {
                     setFailure(undefined);
-                    void updateWordCloud(client, { excludeBoilerplate: event.target.checked }).catch((error: unknown) => setFailure(errorMessage(error)));
+                    updateWordCloud(client, { excludeBoilerplate: event.target.checked }).then(
+                      () => setBoilerplateSet((times) => times + 1),
+                      (error: unknown) => setFailure(errorMessage(error)),
+                    );
                   }}
                 />{' '}
                 {words.boilerplate}
@@ -257,7 +273,7 @@ export function CloudScreen() {
             </p>
           )}
           {cloud.error ? (
-            <Empty title={words.errorTitle} detail={errorMessage(cloud.error)} />
+            <Empty failed title={words.errorTitle} detail={errorMessage(cloud.error)} />
           ) : !answer ? (
             <p className="analytics-loading" role="status">
               {words.loading}
@@ -281,7 +297,7 @@ export function CloudScreen() {
                   }}
                 />
               ) : answer.state !== 'terms' ? (
-                <Empty title={answer.message?.title ?? words.errorTitle} detail={answer.message?.detail ?? ''} />
+                <Empty level={3} title={answer.message?.title ?? words.errorTitle} detail={answer.message?.detail ?? ''} />
               ) : measure === 'keyness' ? (
                 // The state first, then the ranking or why there is none, as the app's main area draws them; while the
                 // ranking comes, the cloud last drawn is set aside.
@@ -290,7 +306,7 @@ export function CloudScreen() {
                     {words.loading}
                   </p>
                 ) : !ranking ? (
-                  <Empty title={distinctive.message?.title ?? words.keynessTitle} detail={distinctive.message?.detail ?? ''} />
+                  <Empty level={3} title={distinctive.message?.title ?? words.keynessTitle} detail={distinctive.message?.detail ?? ''} />
                 ) : (
                   <>
                     <Canvas answer={answer} terms={ranking.layout} keyness />
@@ -473,7 +489,7 @@ function Counting({ answer, job, jobError, onAgain }: { answer: CloudAnswer; job
   );
   if (jobError || current?.state === 'failed') {
     return (
-      <div className="analytics-empty">
+      <div className="analytics-empty" role="alert">
         <h2>{words.errorTitle}</h2>
         <p>{jobError ? errorMessage(jobError) : (current?.error ?? '')}</p>
         {again}
@@ -482,7 +498,7 @@ function Counting({ answer, job, jobError, onAgain }: { answer: CloudAnswer; job
   }
   if (current?.state === 'cancelled') {
     return (
-      <div className="analytics-empty">
+      <div className="analytics-empty" role="alert">
         <h2>{answer.message?.title ?? words.loading}</h2>
         <p>{words.jobCancelled}</p>
         {again}

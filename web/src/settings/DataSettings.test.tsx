@@ -2,6 +2,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NoteList } from '../api/types';
+import { heldOff } from '../test/access';
 import { exportContents, me, noteSummary } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 
@@ -153,13 +154,13 @@ describe('Settings ▸ Data', () => {
     const action = await screen.findByRole('button', { name: 'Export as JSON' });
     await user.click(action);
     await waitFor(() => expect(release).not.toBeNull());
-    expect(action.hasAttribute('disabled')).toBe(true);
+    expect(heldOff(action)).toBe(true);
     expect(screen.getAllByRole('status').map((status) => status.textContent)).toContain('Preparing export…');
     release!(new ProblemAnswer(500, 'EXPORT_FAILED', 'The export could not be written: the row of notes holds a project_ids that is not a UUID.'));
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Couldn’t prepare the export: The export could not be written: the row of notes holds a project_ids that is not a UUID.',
     );
-    expect(action.hasAttribute('disabled')).toBe(false);
+    expect(heldOff(action)).toBe(false);
     expect(saved).toHaveLength(0);
   });
 

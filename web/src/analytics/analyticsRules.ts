@@ -327,6 +327,38 @@ export function config(dark: boolean): ChartSpec {
   };
 }
 
+/**
+ * A chart told how wide its column is (PLAN's S36c), from which its key and the names beside its bars take their room, so
+ * that a narrow screen cuts no word off at the chart's edge. `VegaChart` tells it again as its column changes.
+ */
+export function inColumn(chart: ChartSpec, width: number): ChartSpec {
+  return { ...chart, params: [{ name: 'columnWidth', value: width }] };
+}
+
+/** How many columns a key is set in: `most`, or as few as let its longest name be drawn whole. */
+export function keyColumns(names: string[], most: number): ChartSpec {
+  const entry = Math.max(0, ...names.map((name) => name.length)) * 6 + 30;
+  return { expr: `clamp(floor((columnWidth - 60) / ${entry}), 1, ${most})` };
+}
+
+/** How much of a name beside a bar is drawn, in pixels: `most`, or less than half of a narrow column, to leave the bars room. */
+export function nameLimit(most: number): ChartSpec {
+  return { expr: `min(${most}, columnWidth * 0.45)` };
+}
+
+/**
+ * The scale and the axis of bars with their numbers beside them, on which the longest ends where its number still has the
+ * room to be drawn whole: Vega makes room for what is past the bars only as it first lays a chart out, before the names have
+ * taken theirs. The axis's own last number, where it comes near the end, ends at its line rather than half beyond it.
+ */
+export function numberedAxis(values: number[]): ChartSpec {
+  const most = Math.max(1, ...values);
+  const room = most.toLocaleString('en-US').length * 7 + 6;
+  // In a figure for export the chart is one part of several, and as wide as the column: the whole has no width of its own.
+  const plot = '(width > 0 ? width : columnWidth)';
+  return { scale: { domainMax: { expr: `${most} * ${plot} / max(${plot} - ${room}, ${plot} / 2)` } }, axis: { labelFlush: room / 2 } };
+}
+
 /** The colour scale of a chart's series, in the legend's order. */
 function colorScale(series: { key: string }[]) {
   return { domain: series.map((s) => s.key), range: series.map((s, index) => seriesColor(s.key, index)) };
@@ -461,7 +493,10 @@ export function timeSpec(answer: CorpusAnswer, options: { fitLine: boolean; dark
   };
 }
 
-/** By Subseries' and By Volume's horizontal bars, each with its count beside it (`subseriesChartSection`). */
+/**
+ * By Subseries' and By Volume's horizontal bars, each with its count beside it (`subseriesChartSection`). The axis's title
+ * stands clear of names as long as they come: Vega puts it 200 pixels out at most, unless it is told more.
+ */
 export function breakdownSpec(answer: CorpusAnswer, options: { dark: boolean }): ChartSpec {
   const values = answer.bars.map((bar, index) => ({ label: bar.label, count: bar.count, index }));
   const ink = options.dark ? '#64a8ff' : '#007AFF';
@@ -474,8 +509,8 @@ export function breakdownSpec(answer: CorpusAnswer, options: { dark: boolean }):
     config: config(options.dark),
     data: { values },
     encoding: {
-      y: { field: 'label', type: 'nominal', sort: null, title: answer.periodLabel, axis: { labelLimit: 280 } },
-      x: { field: 'count', type: 'quantitative', title: answer.valueAxisLabel },
+      y: { field: 'label', type: 'nominal', sort: null, title: answer.periodLabel, axis: { labelLimit: nameLimit(280), maxExtent: 300 } },
+      x: { field: 'count', type: 'quantitative', title: answer.valueAxisLabel, ...numberedAxis(values.map((bar) => bar.count)) },
     },
     layer: [
       { mark: { type: 'bar', color: ink, opacity: 0.65, cursor: 'pointer', tooltip: true } },
@@ -626,6 +661,7 @@ export function figureSpec(chart: ChartSpec, plate: AnalyticsPlate, legend: { ti
   });
   return {
     $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
+    params: inColumn({}, width).params,
     title: { text: title, subtitle: facts, anchor: 'start', fontSize: 15, subtitleFontSize: 11, offset: 12 },
     background: '#ffffff',
     padding: 24,

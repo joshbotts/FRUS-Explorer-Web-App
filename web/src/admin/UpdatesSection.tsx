@@ -8,6 +8,8 @@ import { errorMessage } from '../api/client';
 import { downloadVolumes } from '../api/library';
 import { adminUpdatesQuery, checkForCorrections, type Corrections } from '../api/reviews';
 import { copy } from '../copy';
+import { useChangeSaid } from '../shell/announce';
+import { restoreFocus } from '../shell/focus';
 
 const words = copy.admin.library;
 
@@ -49,7 +51,7 @@ export function KeepingCurrent() {
       // Those asked for leave the list, which a check later finds up to date, and focus goes on to the check, where
       // the row's Update was.
       setFound((current) => current && { ...current, volumes: current.volumes.filter((volume) => !volumeIds.includes(volume.volumeId)) });
-      requestAnimationFrame(() => checkButton.current?.focus());
+      restoreFocus(() => checkButton.current);
     } catch (error) {
       setFailure(errorMessage(error));
     } finally {
@@ -121,6 +123,14 @@ export function AfterAnUpdate({ busy }: { busy: boolean }) {
   const updates = useQuery({ ...adminUpdatesQuery, ...(busy ? { refetchInterval: 2_000 } : {}) });
   const headingId = useId();
   const data = updates.data;
+  const check = data?.teiCheck;
+  const checkLine = check?.running
+    ? words.teiCheckRunning(check.done, check.total, check.volume, check.waiting, check.recheck)
+    : check?.checked !== undefined
+      ? words.teiCheckDone(check.checked, check.changed?.length ?? 0)
+      : '';
+  // Its start and its end are said, and not each volume it comes to, which the line shows.
+  useChangeSaid(check, (now, before) => (now.running !== before.running ? (now.running ? checkLine : (now.problem ?? checkLine)) : undefined));
   return (
     <section aria-labelledby={headingId} className="library-updates">
       <h2 id={headingId}>{words.afterUpdate}</h2>
@@ -167,13 +177,7 @@ export function AfterAnUpdate({ busy }: { busy: boolean }) {
         <>
           <h3>{words.teiCheck}</h3>
           <p className="note">{words.teiCheckLead}</p>
-          <p role="status">
-            {data.teiCheck.running
-              ? words.teiCheckRunning(data.teiCheck.done, data.teiCheck.total, data.teiCheck.volume, data.teiCheck.waiting, data.teiCheck.recheck)
-              : data.teiCheck.checked !== undefined
-                ? words.teiCheckDone(data.teiCheck.checked, data.teiCheck.changed?.length ?? 0)
-                : ''}
-          </p>
+          <p>{checkLine}</p>
           {data.teiCheck.problem && <p className="error">{data.teiCheck.problem}</p>}
           {(data.teiCheck.unchecked ?? []).length > 0 && (
             <ul>

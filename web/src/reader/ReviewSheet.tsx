@@ -25,6 +25,7 @@ import { documentTagsQuery } from '../api/userData';
 import { copy } from '../copy';
 import { NoteEditor } from '../research/NoteEditor';
 import { TagPicker } from '../research/TagPicker';
+import { handBack, restoreFocus } from '../shell/focus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { RemoveHighlight } from './RemoveHighlight';
 
@@ -83,15 +84,12 @@ export function ReviewSheet({
   // Edit Tags… waits for the document's tags; one that cannot read them says so, and Escape closes the sheet again.
   const tagsFailed = opening?.kind === 'tags' && tags.isError;
 
-  /** A note editor or the tag picker closed: the review read again, then focus back to what opened it. */
+  /** A note editor or the tag picker closed: focus back to what opened it, which goes if the review, read again, has lost it. */
   function closed(selector: string) {
-    closeAtOnce(() => setOpening(null));
-    void reviewChanged(client, volumeId, documentId).finally(() => {
-      requestAnimationFrame(() => {
-        const opener = document.querySelector<HTMLElement>(selector);
-        (opener ?? document.getElementById(headingId))?.focus();
-      });
-    });
+    const opener = () => document.querySelector<HTMLElement>(selector) ?? document.getElementById(headingId);
+    setOpening(null);
+    handBack(opener);
+    void reviewChanged(client, volumeId, documentId).finally(() => restoreFocus(opener));
   }
 
   return (
@@ -197,15 +195,11 @@ function Sections({
     try {
       await work();
       setSaid(done);
-      requestAnimationFrame(() => {
-        const active = document.activeElement;
-        if (active && active !== document.body && active.isConnected) return;
-        const target =
-          key === 'review'
-            ? document.getElementById(changeId)
-            : document.querySelector<HTMLElement>(`button[data-remove="${CSS.escape(key)}"]`);
-        target?.focus();
-      });
+      restoreFocus(() =>
+        key === 'review'
+          ? document.getElementById(changeId)
+          : document.querySelector<HTMLElement>(`button[data-remove="${CSS.escape(key)}"]`),
+      );
     } catch (error) {
       setFailure(error instanceof ApiError ? error.message : errorMessage(error));
     } finally {
@@ -259,6 +253,7 @@ function Sections({
           <ul className="review-rows">
             {highlights.map((row) => (
               <li key={row.id} className={`review-highlight hl-${row.colorTag as HighlightColor}`}>
+                <span className="visually-hidden">{copy.researchPage.highlightColor(copy.highlights.colors[row.colorTag as HighlightColor])}</span>
                 {row.context ? (
                   // The found words in their surroundings, in place of the bare passage.
                   <p className="review-context">
@@ -368,10 +363,12 @@ function Sections({
             // Back to the row's Remove…, or, once the review read again has taken the row away, to the section's
             // heading, or the change's when the section has gone with its last row.
             const refocus = () =>
-              requestAnimationFrame(() => {
-                const button = document.querySelector<HTMLElement>(`button[data-remove="${CSS.escape(id)}"]`);
-                (button ?? document.getElementById(highlightsId) ?? document.getElementById(changeId))?.focus();
-              });
+              restoreFocus(
+                () =>
+                  document.querySelector<HTMLElement>(`button[data-remove="${CSS.escape(id)}"]`) ??
+                  document.getElementById(highlightsId) ??
+                  document.getElementById(changeId),
+              );
             if (!removed) {
               refocus();
               return;

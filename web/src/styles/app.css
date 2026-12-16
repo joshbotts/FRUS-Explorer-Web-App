@@ -39,7 +39,8 @@
   --tone-red: #b3261e;
   --tone-red-tint: #fbe9e7;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  font-size: 16px;
+  /* The browser's own text size, 16 pixels unless the reader has set another: every size below is in rem. */
+  font-size: 100%;
   line-height: 1.5;
 }
 
@@ -105,6 +106,13 @@ input,
 textarea {
   font: inherit;
   color: inherit;
+}
+
+/* A menu is as wide as its longest choice, a volume's whole title among them, unless it is kept to its place. */
+select,
+input,
+textarea {
+  max-width: 100%;
 }
 
 button,
@@ -179,6 +187,14 @@ textarea {
   font-weight: 600;
   color: var(--text);
   text-decoration: none;
+}
+
+/* On as many lines as a narrow window or large text needs; not on the sign-in page, where it is hidden. */
+.app-header nav:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 0.25rem;
 }
 
 .app-header nav a {
@@ -986,7 +1002,8 @@ button.facet-row:hover {
 
 .kwic {
   display: grid;
-  grid-template-columns: minmax(60ch, 1fr) max-content minmax(60ch, 1fr);
+  /* Each context whole, however wide its letters are set or its words run past the sixty characters asked for (S36c). */
+  grid-template-columns: minmax(max-content, 1fr) max-content minmax(max-content, 1fr);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1139,6 +1156,16 @@ button.facet-row:hover {
     overflow-y: auto;
     border-radius: 12px 12px 0 0;
     box-shadow: 0 -4px 24px rgb(0 0 0 / 25%);
+  }
+
+  /* What the focus reaches in the page comes up into the part the sheet leaves, with room below the last of it to
+     (WCAG 2.4.11). */
+  html:has(.reader.with-rail) {
+    scroll-padding-bottom: 70vh;
+  }
+
+  body:has(.reader.with-rail) {
+    padding-bottom: 70vh;
   }
 }
 
@@ -2410,8 +2437,22 @@ dialog.cross-volume {
   margin: 0;
 }
 
-.graph-reset {
+.graph-view {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
   margin-left: auto;
+}
+
+/* A figure's view moved without a drag: nearer, further, and a step each way (shell/ViewButtons.tsx). */
+.view-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.view-step {
+  min-width: 2.25rem;
 }
 
 .graph-status {
@@ -2492,6 +2533,15 @@ dialog.cross-volume {
   gap: 0.25rem;
 }
 
+/* A key's colours and a bar's length say what they say by their ground alone, which forced colours would paint as the page. */
+.swatch,
+.kind-dot,
+.cloud-bar,
+.chronology-section .density,
+.chronology-section .density > span {
+  forced-color-adjust: none;
+}
+
 .swatch,
 .kind-dot {
   display: inline-block;
@@ -2547,6 +2597,21 @@ dialog.cross-volume {
 
 .graph-edge-title {
   color: var(--text-secondary);
+}
+
+.graph-lines h3 {
+  margin: 0.5rem 0 0.25rem;
+  font-size: 0.875rem;
+}
+
+.graph-lines ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.graph-lines .link-button {
+  text-align: left;
 }
 
 .graph-close {
@@ -2625,8 +2690,10 @@ dialog.cross-volume {
   border-bottom: 1px solid var(--border);
 }
 
+/* A bar of its own, since the tint is faint beside the page. */
 .graph-list li.selected {
   background: var(--tone-blue-tint);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 /* The graph's saves under the reference list (PLAN's S34c), as the app's save bar sits under its list. */
@@ -2847,6 +2914,14 @@ dialog.cross-volume {
   cursor: pointer;
 }
 
+/* A table may scroll both ways (WCAG 1.4.10), in its own box and not with the page: where the window is no wider than the
+   table may be. In a wider one nothing cuts off the last words' menus. */
+@media (max-width: 40rem) {
+  .cloud-list {
+    overflow-x: auto;
+  }
+}
+
 .cloud-list table {
   border-collapse: collapse;
   width: 100%;
@@ -2961,6 +3036,11 @@ dialog.cross-volume {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+/* A line of its own, so that a longer reading never wraps beside the buttons and moves the map they move. */
+.semantic-map-controls .semantic-map-status {
+  flex: 1 0 100%;
 }
 
 .semantic-map-status,
@@ -3235,7 +3315,8 @@ dialog.cross-volume {
 .semantic-card-documents {
   max-height: 20rem;
   margin: 0.25rem 0 0.5rem;
-  padding-left: 1.25rem;
+  /* Room inside the box for a button's focus ring, as the pickers' boxes have (the file's end). */
+  padding: 6px 6px 6px 1.25rem;
   overflow-y: auto;
   font-size: 0.875rem;
 }
@@ -3273,12 +3354,20 @@ dialog.cross-volume {
   pointer-events: none;
 }
 
-.semantic-map-lasso polygon {
+.semantic-map-lasso polygon,
+.semantic-map-lasso polyline {
   fill: rgba(255, 255, 255, 0.1);
   stroke: #fff;
   stroke-width: 1.5;
   stroke-linejoin: round;
   stroke-linecap: round;
+}
+
+/* The corners clicked so far; the first, which closes the shape, as large as it is to click. */
+.semantic-map-lasso circle {
+  fill: rgba(255, 255, 255, 0.25);
+  stroke: #fff;
+  stroke-width: 1.5;
 }
 
 .semantic-slice-tick,
@@ -3897,6 +3986,11 @@ dialog.cross-volume {
 .archival-network-caption {
   font-size: 9px;
   font-weight: 600;
+  fill: var(--text-secondary);
+}
+
+.archival-network-caption.chosen {
+  fill: var(--text);
 }
 
 .archival-network-label {
@@ -3922,8 +4016,10 @@ dialog.cross-volume {
   margin-top: 0.75rem;
 }
 
+/* A heavier edge as well as another colour: the swatch in it keeps the ground it is seen on. */
 .archival-sectors button[aria-pressed='true'] {
   border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .archival-picker {
@@ -4267,6 +4363,7 @@ dialog.cross-volume {
 
 .person-network-tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin: 0.5rem 0;
 }
@@ -4485,19 +4582,25 @@ dialog.cross-volume {
 
 .analytics-field {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.375rem;
+  max-width: 100%;
 }
 
-.analytics-field select {
-  max-width: 22rem;
+.analytics-field select,
+.analytics-filters select {
+  max-width: min(22rem, 100%);
 }
 
 .analytics-years,
 .analytics-options .segmented {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.375rem;
+  min-width: 0;
+  max-width: 100%;
   margin: 0;
   padding: 0.25rem 0.5rem;
   border: 1px solid var(--border);
@@ -4559,8 +4662,7 @@ dialog.cross-volume {
   color: var(--text-secondary);
 }
 
-.analytics-empty h2,
-.analytics-empty h3 {
+.analytics-empty :is(h2, h3, h4) {
   color: var(--text);
 }
 
@@ -4633,9 +4735,8 @@ dialog.cross-volume {
 }
 
 .analytics-legend .name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--text-secondary);
 }
 
@@ -4991,6 +5092,10 @@ button.destructive {
   gap: 0.5rem 0.75rem;
 }
 
+.import-table {
+  overflow-x: auto;
+}
+
 .import-report table {
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
@@ -5073,6 +5178,10 @@ button.settings-row {
   position: fixed;
   z-index: 20;
   display: flex;
+  /* In a narrow window, or a large text, in as many rows as keep its last button in the window. */
+  flex-wrap: wrap;
+  width: max-content;
+  max-width: calc(100vw - 2.5rem);
   gap: 2px;
   padding: 4px 10px;
   border-radius: 11px;
@@ -5181,7 +5290,8 @@ button.highlight-color[aria-pressed='true'] {
 @media (forced-colors: active) {
   /* The dots are the colours they name. */
   .selection-color::before,
-  button.highlight-color::before {
+  button.highlight-color::before,
+  .color-dot {
     forced-color-adjust: none;
   }
 }
@@ -5219,9 +5329,13 @@ button.highlight-color[aria-pressed='true'] {
   overflow-wrap: anywhere;
 }
 
-/* A table scrolls within its pane, never the page. */
+/* A table scrolls within its pane, never the page, so that a menu in it keeps the width of its words. */
 .admin-table {
   overflow-x: auto;
+}
+
+.admin-table select {
+  max-width: none;
 }
 
 .admin-table table {
@@ -5749,11 +5863,9 @@ button.all-notes-row {
 
 .all-notes-detail {
   grid-column: 1;
-  overflow: hidden;
+  overflow-wrap: anywhere;
   color: var(--text-secondary);
   font-size: 0.875rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .all-notes-date {
@@ -6617,10 +6729,13 @@ html:has(.corpus-selection) {
   gap: 0.75rem;
 }
 
+/* The header's last row, from edge to edge and on the page's ground. */
 .working-on {
-  margin: 0;
+  flex: 1 0 100%;
+  margin: -0.25rem -1rem -0.75rem;
   padding: 0.25rem 1rem;
-  border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--border);
+  background: var(--bg);
   color: var(--text-secondary);
   font-size: 0.875rem;
 }
@@ -7219,7 +7334,8 @@ button.primary {
 
 .collection-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* The name and the caption keep room for their words as the text grows, and the buttons wrap beside them (S36c). */
+  grid-template-columns: minmax(14rem, 1fr) auto;
   gap: 0 1rem;
   padding: 0.5rem 0;
   border-bottom: 1px solid var(--border);
@@ -7232,6 +7348,8 @@ button.primary {
 
 .collection-row .row-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 0.5rem;
   grid-column: 2;
   grid-row: 1 / span 2;
@@ -7245,7 +7363,7 @@ button.primary {
   }
 
   .collection-row .row-actions {
-    flex-wrap: wrap;
+    justify-content: flex-start;
     grid-column: 1;
     grid-row: auto;
     margin-top: 0.375rem;
@@ -7271,7 +7389,8 @@ button.primary {
   left: 0;
   display: flex;
   flex-direction: column;
-  min-width: 16rem;
+  min-width: min(16rem, 100vw - 1rem);
+  max-width: calc(100vw - 1rem);
   padding: 0.25rem;
   border: 1px solid var(--control-border);
   border-radius: 8px;
@@ -7867,12 +7986,14 @@ button.apparatus-offer {
 
 .pick-search {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin-bottom: 0.5rem;
 }
 
 .pick-search input {
-  flex: 1 1 auto;
+  flex: 1 1 12rem;
+  min-width: 0;
 }
 
 .pick-row {
@@ -8666,4 +8787,82 @@ button.neighbours-add-visit {
 
 .project-visit {
   margin: 0.75rem 0;
+}
+
+/* ─── The keyboard's focus in what scrolls ────────────────────────────────────── */
+
+/* A box that scrolls cuts off what is drawn past its edge, and so a row's focus ring, which stands 5 pixels out of it
+   (PLAN's S36c): room for it inside the box. */
+.picker-list,
+.picker-rows,
+.saved-search-list,
+.tag-options,
+.tab-panel,
+.series-day-documents,
+.series-graph-hops,
+.archival-units-list,
+.archival-candidates,
+.about-volumes,
+.annotations-matrix-scroll,
+.kwic-scroll {
+  padding: 6px;
+}
+
+/* Text for a screen reader alone is positioned, so a box that scrolls has to be as well: where it isn't, the text stands
+   past the box's edge and the page scrolls to it, sideways in a window of 320 pixels (PLAN's S36c). */
+.picker-list,
+.picker-rows,
+.saved-search-list,
+.tag-options,
+.tab-panel,
+.note-body,
+.packet-text,
+.semantic-card-documents,
+.series-timeline-frame,
+.series-day-documents,
+.series-graph-hops,
+.archival-units-list,
+.archival-candidates,
+.about-volumes,
+.annotations-matrix-scroll,
+.cross-reference-matrix,
+.analytics-table,
+.admin-table,
+.import-table,
+.cloud-list,
+.kwic-scroll {
+  position: relative;
+}
+
+/* ─── Forced colours (PLAN's S36c) ───────────────────────────────────────── */
+
+/* What is chosen, where its ground, its edge's colour or a shadow shows it, all of which forced colours take away: the
+   palette's own colours for a selection show it there. A checkbox, a radio button and a link in bold show it themselves.
+   The colours are set here rather than forced, since the browser puts the page's ground behind the words it forces, over
+   the selection's; so every part of the button takes them too, whatever colour it has elsewhere. */
+@media (forced-colors: active) {
+  :root button[aria-pressed='true'],
+  .lookup-modes input:checked + span,
+  .pane-picker input:checked + span {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    outline-color: CanvasText;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  /* Its focus is drawn inside it. */
+  .lookup-modes input:checked + span,
+  .pane-picker input:checked + span {
+    outline-color: HighlightText;
+  }
+
+  button[aria-pressed='true'] span {
+    color: inherit !important;
+  }
+
+  .own-list li button[aria-pressed='true']::before {
+    border-color: currentcolor;
+    background: radial-gradient(circle, currentcolor 45%, transparent 50%);
+  }
 }

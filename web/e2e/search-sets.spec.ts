@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { treatiesResults } from './expected';
 import { expect, test } from './fixtures';
-import { tabTo } from './keyboard';
+import { said, tabTo } from './keyboard';
 import { getJSON, removeNotesAndSummaries, send } from './notes';
 
 const nicaraguaNotes = 'api/v1/me/volumes/frus1894Nicaragua/documents/d1/notes';
@@ -220,12 +220,12 @@ test('hides results reviewed in Checklist Mode, marked or opened, and brings a p
   await page.keyboard.press('Enter');
   await expect(strip).toContainText('2 reviewed hidden');
   await expect(page.getByText('All Results Reviewed')).toBeVisible();
-  await expect(strip.getByRole('status')).toHaveText('1 result marked reviewed');
+  await expect(said(page)).toHaveText('1 result marked reviewed');
   await axeCheck(page);
   await page.keyboard.press('Shift+Tab');
   await expect(strip.getByRole('button', { name: 'Undo' })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(strip.getByRole('status')).toHaveText('1 result is back in the list');
+  await expect(said(page)).toHaveText('1 result is back in the list');
   await expect(titles).toHaveText([treatiesResults[1]!]);
 
   // A document opened while the mode is on leaves the list too, once the reader is back.

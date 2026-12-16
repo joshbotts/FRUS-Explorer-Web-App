@@ -5,7 +5,7 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import embed, { type EmbedOptions, type Result, type VisualizationSpec } from 'vega-embed';
 import type { AnalyticsPlate } from '../api/analytics';
-import type { ChartSpec } from './analyticsRules';
+import { type ChartSpec, inColumn } from './analyticsRules';
 import { figureFile, pngText, withPngText, withSvgMetadata } from './figureFile';
 
 const options: EmbedOptions = {
@@ -38,13 +38,35 @@ export function VegaChart({
     if (!element) return;
     let result: Result | undefined;
     let ended = false;
-    embed(element, spec as VisualizationSpec, options)
+    // A chart as wide as its column is laid out again as the column's width changes, its key and its names told of it (S36c).
+    // Vega follows the column too, but its width is the plot's own once the names beside it have taken their room, and to be
+    // given the width it holds already changes nothing: so it is given another first, or a column that came to be just as
+    // wide as the last one's plot would be drawn past its edge. A chart of a fixed width, as the heat matrix, keeps it.
+    let width = element.clientWidth;
+    const fit = () => {
+      if (!result || spec.width !== 'container' || element.clientWidth === width || element.clientWidth === 0) return;
+      width = element.clientWidth;
+      void result.view.signal('columnWidth', width).width(width + 1).width(width).runAsync();
+    };
+    // In a frame of its own: a chart laid out again while the browser is telling of sizes changes the one it tells of, which it
+    // then calls an error of the page's ("ResizeObserver loop completed…").
+    let waiting = 0;
+    const column =
+      typeof ResizeObserver === 'undefined'
+        ? undefined
+        : new ResizeObserver(() => {
+            cancelAnimationFrame(waiting);
+            waiting = requestAnimationFrame(fit);
+          });
+    column?.observe(element);
+    embed(element, inColumn(spec, width) as VisualizationSpec, options)
       .then((made) => {
         if (ended) {
           made.finalize();
           return;
         }
         result = made;
+        fit();
         made.view.addEventListener('click', (_event, item) => {
           const datum = (item as { datum?: ChartDatum } | null | undefined)?.datum;
           if (datum) choose(datum);
@@ -55,6 +77,8 @@ export function VegaChart({
       });
     return () => {
       ended = true;
+      cancelAnimationFrame(waiting);
+      column?.disconnect();
       result?.finalize();
     };
   }, [spec]);

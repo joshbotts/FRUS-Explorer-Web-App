@@ -16,6 +16,7 @@ import { removeSecret, type SecretName, secretsQuery, setSecret } from '../api/s
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
 import { useHeadingReady } from '../shell/headingFocus';
+import { HeldButton } from '../shell/HeldButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { SettingsPanes } from './SettingsPanes';
@@ -204,16 +205,11 @@ export function KeySection({
     }
   }
 
-  const inline =
-    feedback === null ? null : feedback.kind === 'failed' ? (
-      <p className="error" role="alert">
-        {feedback.message}
-      </p>
-    ) : (
-      <p className="key-feedback" role="status">
-        {feedback.kind === 'saved' ? copy.keys.saved : copy.keys.removed}
-      </p>
-    );
+  const failed = feedback?.kind === 'failed' && (
+    <p className="error" role="alert">
+      {feedback.message}
+    </p>
+  );
 
   return (
     <section ref={area} className="key-service" aria-labelledby={headingId}>
@@ -260,14 +256,14 @@ export function KeySection({
             onChange={(event) => setHasText(event.target.value.trim() !== '')}
           />
           <div className="actions">
-            <button type="submit" disabled={busy || !hasText}>
+            <HeldButton type="submit" off={busy || !hasText}>
               {copy.keys.save}
-            </button>
+            </HeldButton>
             <button type="button" aria-disabled={busy} onClick={close}>
               {copy.keys.cancel}
             </button>
           </div>
-          {inline}
+          {failed}
         </form>
       ) : (
         <div className="actions">
@@ -287,9 +283,13 @@ export function KeySection({
               {copy.keys.remove}
             </button>
           )}
-          {inline}
+          {failed}
         </div>
       )}
+      {/* Always in the section, so that the line is said when it comes. */}
+      <p className="key-feedback" role="status">
+        {feedback?.kind === 'saved' ? copy.keys.saved : feedback?.kind === 'removed' ? copy.keys.removed : ''}
+      </p>
       {confirming && (
         <RemoveConfirmation
           message={owner === 'instance' ? copy.admin.keys.removeMessage : copy.keys.removeMessage}

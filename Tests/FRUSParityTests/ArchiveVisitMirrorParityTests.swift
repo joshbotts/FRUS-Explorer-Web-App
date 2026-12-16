@@ -131,7 +131,7 @@ import Testing
             (Self.model, #"guard let id = projectIds.first else { return nil } return projects.first { $0.id == id }"#,
              Self.server, #"let project = plan.projectIds.first.flatMap { id in projects.first { $0.id == id } }"#),
             (Self.editor, #"toast = String(localized: "archiveVisit.duplicate.toast", defaultValue: "Duplicated as “\(copy.displayName)”")"#,
-             Self.screen, #"setStatus(copy.visits.duplicated(copied.displayName));"#),
+             Self.screen, #"tell(copy.visits.duplicated(copied.displayName));"#),
             (Self.editor, #"plan.replaceInquiryTopic(with: pending.question)"#,
              Self.screen, #"onReplace={() => editVisit(client, plan.id, { inquiryText: dialog.question })}"#),
             (Self.editor, #"let name = ArchiveVisitPlanWrites.name(fromDraft: nameDraft) if name == nil { nameDraft = plan.name }"#,

@@ -125,9 +125,9 @@ test('opens the map from the Analytics menu, zooms and pans it by keyboard, fits
   expect((await canvas.screenshot()).equals(whole), 'Fit the Map draws the first frame again').toBe(true);
   await axeCheck(page);
 
-  // The Mac's buttons, by keyboard: they stand just before the map.
+  // The Mac's buttons, by keyboard: they stand before the map, the web's four steps between them and it (S36c).
   const zoomIn = page.getByRole('button', { name: 'Zoom In', exact: true });
-  expect(await backTabTo(page, zoomIn)).toBe(3);
+  expect(await backTabTo(page, zoomIn)).toBe(7);
   await page.keyboard.press('Enter');
   await expect(map).toHaveAttribute('data-view', '1.400 0 0');
   await page.keyboard.press('Tab');
@@ -137,8 +137,22 @@ test('opens the map from the Analytics menu, zooms and pans it by keyboard, fits
   await expect(map).toHaveAttribute('data-view', '0.714 0 0');
   await expect(page.getByRole('status').filter({ hasText: 'Zoomed out 1.4 times.' })).toBeVisible();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Fit the Map', exact: true })).toBeFocused();
+  const fit = page.getByRole('button', { name: 'Fit the Map', exact: true });
+  await expect(fit).toBeFocused();
   await page.keyboard.press('Enter');
+  await expect(map).toHaveAttribute('data-view', '1.000 0 0');
+  // The four steps move it with no drag (WCAG's 2.5.7), by a key as by a press of the pointer.
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Move Left', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(map).toHaveAttribute('data-view', /^1\.000 -[1-9]\d* 0$/);
+  await page.getByRole('button', { name: 'Move Right', exact: true }).click();
+  await page.getByRole('button', { name: 'Move Up', exact: true }).click();
+  await expect(map).toHaveAttribute('data-view', /^1\.000 -?0 [1-9]\d*$/);
+  await page.getByRole('button', { name: 'Move Down', exact: true }).click();
+  await page.getByRole('button', { name: 'Move Down', exact: true }).click();
+  await expect(map).toHaveAttribute('data-view', /^1\.000 -?0 -[1-9]\d*$/);
+  await fit.click();
   await expect(map).toHaveAttribute('data-view', '1.000 0 0');
 
   // By pointer: a drag moves the map with it, and the wheel zooms about the pointer.

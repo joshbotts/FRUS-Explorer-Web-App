@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ArchivalNeighbours, SourceExplorer } from '../api/sources';
 import type { NARASearch, NARAStatus } from '../api/nara';
+import { hearing, said } from '../test/access';
 import { me } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 import { collection, neighbours, sources } from './sourcesFixtures';
@@ -176,7 +177,14 @@ describe('Source Explorer', () => {
     // The caveat first, then the first five, each a candidate's chip and the app's link.
     expect(within(catalog).getByText('Matched by keyword within record group 59.')).toBeTruthy();
     expect(within(catalog).getAllByText('Records Relating to Lot 66D204')).toHaveLength(5);
-    expect(within(catalog).getAllByRole('link', { name: 'View in NARA Catalog' })).toHaveLength(5);
+    const views = within(catalog).getAllByRole('link', { name: 'View in NARA Catalog' });
+    expect(views).toHaveLength(5);
+    // Five links of one name, each told apart by the record it opens (S36c).
+    for (const view of views) {
+      const about = window.document.getElementById(view.getAttribute('aria-describedby') ?? '');
+      expect(about?.textContent).toContain('Records Relating to Lot 66D204');
+      expect(about?.closest('.se-record')).toBe(view.closest('.se-record'));
+    }
     expect(within(catalog).getAllByText('1961–1963')).toHaveLength(5);
     expect(within(catalog).getAllByText('Possible').length).toBeGreaterThan(0);
     // What a screen reader hears when the search has answered, in the region that was there while it searched.
@@ -330,6 +338,23 @@ describe('Archival Neighbors', () => {
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).includes('scope=volume'))).toBe(true));
     expect(await screen.findByRole('heading', { level: 2, name: 'No Archival Neighbors' })).toBeTruthy();
     expect(screen.getByText(/^No documents in this scope cite this archival source/)).toBeTruthy();
+    await waitFor(() => expect(said()).toBe('No Archival Neighbors'), { timeout: 2_000 });
+  });
+
+  it('says that the list is another once the reader chooses a scope, and not for the one it opens on, which is the server’s (S36c)', async () => {
+    stubServer({
+      '/readyz': ready,
+      // A Sources row asks for no scope, and the server answers with its own: this volume's.
+      [path]: (url: URL) => ({ ...neighbours, scope: (url.searchParams.get('scope') ?? 'volume') as ArchivalNeighbours['scope'] }),
+    });
+    const user = userEvent.setup();
+    const heard = hearing();
+    renderAt('/archival-neighbors?volumeId=frus1961-63v06&lotFile=66D204');
+    await waitFor(() => expect((screen.getByRole('radio', { name: 'This volume' }) as HTMLInputElement).checked).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(heard).toEqual([]);
+    await user.click(screen.getByRole('radio', { name: 'All volumes' }));
+    await waitFor(() => expect(heard).toEqual(['The list is updated.']), { timeout: 2_000 });
   });
 
   it('opens the default scope for a scope these neighbours are not offered, so the picker comes back', async () => {

@@ -27,6 +27,7 @@ import { checklistStore, reviewedKey } from '../search/checklist';
 import { useReadingWidth, useTextSize } from '../settings/preferences';
 import { lastPanelVisible, rememberPanelVisible, useDocumentMode, useSyncedPreferences } from '../settings/syncedPreferences';
 import { useScheme } from '../shell/AppShell';
+import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { plainTitle, useDocumentTitle } from '../shell/useDocumentTitle';
 import { LinkCard } from './LinkCard';
@@ -335,7 +336,8 @@ export function ReaderScreen() {
   /** A card closed: focus goes back into the frame, and the page refocuses the link it came from. */
   function closeCard() {
     setCard(null);
-    frame.current?.focus();
+    // Once the card has gone: while it is open, the frame is inert, and takes no focus for the page to give its link.
+    handBack(() => frame.current, { preventScroll: true });
     frame.current?.contentWindow?.postMessage({ source: 'frus-app', kind: 'restoreFocus' }, '*');
   }
 
@@ -358,8 +360,9 @@ export function ReaderScreen() {
     highlights.hideBar();
     setFocusRail(next !== undefined);
     const search = (previous: ReaderSearch): ReaderSearch => ({ ...previous, rail: next });
+    // Where the rail covers the text, its toggle takes the focus once the text is no longer set aside.
     void navigate({ search, replace: true }).then(() => {
-      if (!next) toggle.current?.focus();
+      if (!next) handBack(() => toggle.current);
     });
   }
 
@@ -535,7 +538,7 @@ export function ReaderScreen() {
           onClose={() => {
             setComposing(false);
             // Back to the text, once the dialog has gone: while it is open, the frame is inert.
-            requestAnimationFrame(() => frame.current?.focus({ preventScroll: true }));
+            handBack(() => frame.current, { preventScroll: true });
           }}
         />
       )}
@@ -545,7 +548,7 @@ export function ReaderScreen() {
           excerpt={excerpting}
           onClose={() => {
             setExcerpting(null);
-            requestAnimationFrame(() => frame.current?.focus({ preventScroll: true }));
+            handBack(() => frame.current, { preventScroll: true });
           }}
         />
       )}
@@ -556,7 +559,7 @@ export function ReaderScreen() {
           selection={lookingUp}
           onClose={() => {
             setLookingUp(null);
-            requestAnimationFrame(() => frame.current?.focus({ preventScroll: true }));
+            handBack(() => frame.current, { preventScroll: true });
           }}
         />
       )}
@@ -569,10 +572,7 @@ export function ReaderScreen() {
           onClose={() => {
             setReviewing(false);
             // Back to Review…, or, once the banner has gone with the change reviewed, to the text.
-            requestAnimationFrame(() => {
-              const button = reviewButton.current?.querySelector<HTMLElement>('button');
-              (button ?? frame.current)?.focus({ preventScroll: true });
-            });
+            handBack(() => reviewButton.current?.querySelector<HTMLElement>('button') ?? frame.current, { preventScroll: true });
           }}
         />
       )}

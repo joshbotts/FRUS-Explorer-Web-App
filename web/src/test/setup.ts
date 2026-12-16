@@ -1,13 +1,26 @@
-// jsdom leaves <dialog>'s showModal and close out, so unit tests get the part of them the app uses:
-// open toggles, and close dispatches the close event the browser fires.
+// jsdom leaves <dialog>'s showModal and close out, so unit tests get the part of them the app uses, as a browser does it
+// (PLAN's S36c): open toggles; close gives the focus back to what had it as the dialog opened, and the close event comes
+// after what called it has finished, by when the page may have been drawn again; and while a dialog is open over the page
+// nothing outside it takes the focus, the page being inert, so that a focus handed back too soon is lost here too.
 if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
+  const modal = new WeakSet<Element>();
+  const openers = new WeakMap<Element, Element | null>();
+  const focus = HTMLElement.prototype.focus;
+  HTMLElement.prototype.focus = function focusUnlessInert(this: HTMLElement, options?: FocusOptions) {
+    const over = [...document.querySelectorAll('dialog[open]')].filter((dialog) => modal.has(dialog)).at(-1);
+    if (!over || over.contains(this)) focus.call(this, options);
+  };
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    openers.set(this, document.activeElement);
     this.setAttribute('open', '');
+    modal.add(this);
   };
   HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
     if (!this.hasAttribute('open')) return;
     this.removeAttribute('open');
-    this.dispatchEvent(new Event('close'));
+    const opener = openers.get(this);
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    queueMicrotask(() => this.dispatchEvent(new Event('close')));
   };
 }
 

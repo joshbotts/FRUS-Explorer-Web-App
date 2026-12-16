@@ -40,7 +40,9 @@ import {
 } from '../api/related';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { useAnswerSaid } from '../shell/announce';
 import { useHeadingReady } from '../shell/headingFocus';
+import { HeldButton } from '../shell/HeldButton';
 import { MenuButton } from '../shell/MenuButton';
 import { plainTitle, useDocumentTitle } from '../shell/useDocumentTitle';
 import {
@@ -85,6 +87,11 @@ export function RelatedScreen() {
   if (related.data && related.data !== lastGood && !related.isPlaceholderData) setLastGood(related.data);
   const shape = related.data ?? lastGood;
   const title = anchor.data ? plainTitle(anchor.data.document.displayTitle ?? documentId) : documentId;
+  useAnswerSaid(
+    `${scope} ${weights}`,
+    !related.data || related.isPlaceholderData ? undefined : isEmptyList(related.data) ? copy.related.empty : copy.said.listUpdated,
+    { of: `${volumeId}/${documentId}` },
+  );
   useDocumentTitle(copy.related.title);
   useHeadingReady(!related.isPending);
 
@@ -239,9 +246,9 @@ function Tuning({
             />
           ))}
         </ul>
-        <button type="button" className="reset" disabled={!canReset} onClick={reset}>
+        <HeldButton type="button" className="reset" off={!canReset} onClick={reset}>
           {copy.related.reset}
-        </button>
+        </HeldButton>
       </details>
     </div>
   );

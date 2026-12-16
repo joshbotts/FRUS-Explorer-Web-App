@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import type { NetworkAnswer } from '../api/personAnalytics';
+import type { CrossReferenceAnswer } from '../api/crossReferenceAnalytics';
+import type { NetworkAnswer, PersonAnswer } from '../api/personAnalytics';
+import { cutOff, drawnAxes, drawnKey, drawnNumbers, overlap } from '../test/figure';
 import { chartPalette } from './analyticsRules';
 import {
   edgeStyle,
   heatOpacity,
+  matrixSpec,
   networkLayout,
   nodeRadius,
   personColor,
+  referenceRankingSpec,
   runPhysics,
+  trajectorySpec,
   validateCrossReferenceSearch,
   validatePeopleSearch,
 } from './personReferenceRules';
@@ -35,6 +40,58 @@ describe('the addresses', () => {
     expect(validateCrossReferenceSearch({ outDegree: 'on', volumes: ['frus1961-63v06', ''], to: '1963' })).toEqual(
       expect.objectContaining({ outDegree: 'on', volumes: ['frus1961-63v06'], to: 1963 }),
     );
+  });
+});
+
+describe('the figures’ axes', () => {
+  it('write each title clear of the names beside it, however long they are', async () => {
+    const long = 'Memorandum From the President’s Special Assistant for National Security Affairs to President Kennedy';
+    const answer = {
+      ranking: { rows: [{ document: { volumeId: 'v', documentId: 'd1' }, axisLabel: long, inDegree: 3 }] },
+      matrix: { volumes: [{ id: 'v', tag: '1961–63 v6', topic: long, code: 'v6' }], rows: [[{ count: 1 }]], maxCount: 1 },
+    } as unknown as CrossReferenceAnswer;
+    const specs = [
+      referenceRankingSpec(answer, { document: 'Named', inDegree: 'Citations', description: '' }, false),
+      matrixSpec(answer, { citing: 'Named', cited: 'Cited', references: 'References', description: '' }, false),
+    ];
+    for (const spec of specs) {
+      const axis = (await drawnAxes(spec, 900)).find((each) => each.title?.text === 'Named')!;
+      expect(axis.names[0]!.right - axis.names[0]!.left).toBeGreaterThan(200);
+      expect(overlap(axis.title!, axis.names[0]!)).toBe(false);
+    }
+  });
+});
+
+describe('a ranking’s numbers', () => {
+  it('are written whole, its counts and its axis’s own, however wide the column is', async () => {
+    const rows = [1_640, 598, 1].map((inDegree, index) => ({
+      document: { volumeId: 'v', documentId: `d${index}` },
+      axisLabel: `${index}. Memorandum From the President’s Special Assistant to President Kennedy`,
+      inDegree,
+    }));
+    const spec = referenceRankingSpec({ ranking: { rows } } as unknown as CrossReferenceAnswer, { document: 'Document', inDegree: 'Citations', description: '' }, false);
+    for (let width = 160; width <= 900; width += 20) expect(await cutOff(spec, width), `${width} wide`).toEqual([]);
+  });
+});
+
+describe('the comparison on a narrow screen', () => {
+  it('keeps its key under the plot, which keeps most of the column, and counts in whole mentions', async () => {
+    const people = ['Khrushchev, Nikita Sergeyevich', 'Kennedy, John F.', 'Thompson, Llewellyn E., Jr.'].map((name, index) => ({ rollupId: index + 1, name }));
+    const points = people.flatMap(({ rollupId, name }) => [1961, 1962].map((period) => ({ rollupId, name, period, value: rollupId })));
+    const answer = {
+      years: { start: 1961, end: 1963 },
+      comparison: { people, points, isNormalized: false, xAxisLabel: 'Year', valueAxisLabel: 'Mentions' },
+    } as unknown as PersonAnswer;
+    const spec = trajectorySpec(answer, { person: 'Person', description: '' }, false);
+    const { plot } = await drawnNumbers(spec, 288);
+    expect(plot).toBeGreaterThan(288 * 0.6);
+    const axes = await drawnAxes(spec, 288);
+    const years = axes.find((axis) => axis.title?.text === 'Year')!;
+    const key = await drawnKey(spec, 288);
+    expect(key.map((name) => name.text)).toEqual(people.map((person) => person.name));
+    for (const name of key) expect(name.top, name.text).toBeGreaterThan(years.title!.bottom);
+    const mentions = axes.find((axis) => axis.title?.text === 'Mentions')!;
+    expect(mentions.names.map((name) => name.text)).toEqual(['0', '1', '2', '3']);
   });
 });
 

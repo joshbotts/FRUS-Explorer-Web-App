@@ -11,6 +11,8 @@ import { createVisit, deleteVisit, duplicateVisit, editVisit, visitsQuery, type 
 import { shortDate } from '../browse/CorporaScreen';
 import { copy } from '../copy';
 import { ResearchNav } from '../research/ResearchNav';
+import { announce } from '../shell/announce';
+import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton } from '../shell/MenuButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
@@ -42,17 +44,16 @@ export function VisitsScreen() {
    * place, else the one before it, else New Archives Visit.
    */
   function backTo(id: string, index: number, deleted: boolean) {
-    requestAnimationFrame(() => {
+    handBack(() => {
       const menus = [...(list.current?.querySelectorAll<HTMLElement>('li[data-plan]') ?? [])].map((row) => ({
         id: row.dataset.plan,
         button: row.querySelector<HTMLElement>('.visit-row-menu > button'),
       }));
       if (!deleted) {
-        (menus.find((menu) => menu.id === id)?.button ?? newButton.current)?.focus();
-        return;
+        return menus.find((menu) => menu.id === id)?.button ?? newButton.current;
       }
       const rest = menus.filter((menu) => menu.id !== id);
-      (rest[index]?.button ?? rest[index - 1]?.button ?? newButton.current)?.focus();
+      return rest[index]?.button ?? rest[index - 1]?.button ?? newButton.current;
     });
   }
 
@@ -146,9 +147,10 @@ export function VisitsScreen() {
         <DeleteVisitDialog
           plan={deleting}
           onClose={(deleted) => {
-            const { id } = deleting;
+            const { id, displayName } = deleting;
             setDeleting(null);
             backTo(id, items?.findIndex((plan) => plan.id === id) ?? 0, deleted);
+            if (deleted) announce(copy.said.deleted(displayName));
           }}
         />
       )}

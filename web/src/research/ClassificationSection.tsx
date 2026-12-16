@@ -13,6 +13,7 @@ import { errorMessage } from '../api/client';
 import { classificationQuery, type DocumentClassification, reclassify, restoreClassification } from '../api/people';
 import { copy } from '../copy';
 import { Modal } from '../shell/Modal';
+import { handBack, restoreFocus } from '../shell/focus';
 
 /**
  * What the section says the document is: the correction kept, a restore waiting, else the index's; so what the index
@@ -97,7 +98,7 @@ export function ClassificationSection({
       setFailure(errorMessage(error));
     }
     setBusy(false);
-    requestAnimationFrame(() => button.current?.focus());
+    restoreFocus(() => button.current);
   }
 
   return (
@@ -125,7 +126,7 @@ export function ClassificationSection({
           onClose={(confirmed) => {
             setAsking(false);
             if (confirmed) void apply();
-            else requestAnimationFrame(() => button.current?.focus());
+            else handBack(() => button.current);
           }}
         />
       )}

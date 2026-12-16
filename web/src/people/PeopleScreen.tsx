@@ -15,6 +15,8 @@ import { meQuery } from '../api/userData';
 import { BrowseAxes } from '../browse/BrowseAxes';
 import { volumesLine } from '../browse/annotationRules';
 import { copy } from '../copy';
+import { useMatchesSaid } from '../shell/announce';
+import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { CorrectionsSheet } from './CorrectionsSheet';
@@ -42,6 +44,7 @@ export function PeopleScreen() {
   // The list follows the field a moment behind, so that typing stays quick over a full corpus's people.
   const shownQuery = useDeferredValue(query).trim();
   const sections = list ? displaySections(list, shownQuery) : [];
+  useMatchesSaid(shownQuery, list && sections.reduce((count, section) => count + section.people.length, 0));
 
   const reach = tagging.data?.reach;
   const caption = reach && reach.total > 0 && (
@@ -147,10 +150,10 @@ export function PeopleScreen() {
             if (said) {
               // A correction rebuilt the list, and the row may be gone: the heading has the focus, the line says what happened.
               setStatus(said);
-              requestAnimationFrame(() => heading.current?.focus());
+              handBack(() => heading.current);
             } else {
               const back = opener.current;
-              requestAnimationFrame(() => (back?.isConnected ? back : heading.current)?.focus());
+              handBack(() => (back?.isConnected ? back : heading.current));
             }
           }}
         />
@@ -161,7 +164,7 @@ export function PeopleScreen() {
           onClose={(said) => {
             setShowCorrections(false);
             if (said) setStatus(said);
-            requestAnimationFrame(() => correctionsButton.current?.focus());
+            handBack(() => correctionsButton.current);
           }}
         />
       )}

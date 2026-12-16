@@ -2,6 +2,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SearchItem, SearchResultList } from '../api/types';
+import { heldOff } from '../test/access';
 import { coverage, ready, renderAt, sortChoices, stubServer } from '../test/renderRoute';
 
 afterEach(() => {
@@ -115,6 +116,40 @@ describe('SearchScreen', () => {
     expect(signal?.aborted).toBe(false);
     await router.navigate({ to: '/search', search: { keywords: 'treaty' } });
     await waitFor(() => expect(signal?.aborted).toBe(true));
+  });
+
+  it('turns to the last page with Next, held off there with the focus still on it, and back with Previous the same (S36c)', async () => {
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/volumes': { total: 0, limit: 1000, offset: 0, items: [], coverage },
+      '/api/v1/search/inspect': { inspection: undefined },
+      '/api/v1/search': (url: URL): SearchResultList => ({
+        total: 25,
+        countBasis: 'exact',
+        limit: 20,
+        offset: Number(url.searchParams.get('offset')),
+        retainedLimit: 7500,
+        sort: 'relevance',
+        sortChoices,
+        coverage,
+        items: [item({ documentId: 'd1', displayTitle: 'Telegram' })],
+      }),
+    });
+    const user = userEvent.setup();
+    renderAt('/search?keywords=treaty');
+    const pages = within(await screen.findByRole('navigation', { name: 'Pages' }));
+    for (const [name, page] of [['Next', 'Page 2 of 2'], ['Previous', 'Page 1 of 2']] as const) {
+      const turn = pages.getByRole('button', { name });
+      expect(heldOff(turn)).toBe(false);
+      turn.focus();
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(pages.getByText(page)).toBeTruthy());
+      await waitFor(() => expect(heldOff(turn)).toBe(true));
+      expect(document.activeElement).toBe(turn);
+      // Pressed again, it does nothing.
+      await user.keyboard('{Enter}');
+      expect(pages.getByText(page)).toBeTruthy();
+    }
   });
 
   it('offers the three orders by the kit’s labels, and reads the results from the first page in the order pressed', async () => {

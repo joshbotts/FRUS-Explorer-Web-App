@@ -5,6 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DocumentCitation } from '../api/types';
 import { resetPreferences } from '../settings/preferences';
 import { citationNodes, CitePanel } from './CitePanel';
+import { heldOff, hearing, said } from '../test/access';
+import { me, sent } from '../test/notes';
+import { stubServer } from '../test/renderRoute';
+import { preferences } from '../test/research';
 
 const styles = [
   { style: 'historyAtState', name: 'History at State (Recommended)', shortName: 'history.state.gov' },
@@ -120,16 +124,42 @@ describe('CitePanel', () => {
       }),
     );
     renderPanel();
+    const region = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'announcer' }));
     const chicago = await screen.findByRole('radio', { name: 'Chicago' });
     await userEvent.click(chicago);
     // The history.state.gov citation stays on screen, but Copy Citation waits for Chicago's.
     expect(document.activeElement).toBe(chicago);
-    expect(screen.getByRole('button', { name: 'Copy Citation' }).hasAttribute('disabled')).toBe(true);
+    expect(heldOff(screen.getByRole('button', { name: 'Copy Citation' }))).toBe(true);
     expect(document.querySelector('.citation')?.getAttribute('data-style')).toBe('historyAtState');
     release();
     await waitFor(() => expect(document.querySelector('.citation')?.getAttribute('data-style')).toBe('chicago'));
     expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Chicago' }));
-    expect(screen.getByRole('button', { name: 'Copy Citation' }).hasAttribute('disabled')).toBe(false);
+    expect(heldOff(screen.getByRole('button', { name: 'Copy Citation' }))).toBe(false);
+    // The citation it makes is said, the focus staying on the style (S36c).
+    await waitFor(() => expect(said()).toBe(citation('chicago').plainText));
+    region.remove();
+  });
+
+  it('says the citation of a style chosen here, and nothing when the reader’s own style is read after it opens (S36c)', async () => {
+    let answer: (given: unknown) => void = () => {};
+    stubServer({
+      '/api/v1/me': me,
+      '/api/v1/me/preferences': () => new Promise((resolve) => (answer = resolve)),
+      'PATCH /api/v1/me/preferences': (_: URL, init?: RequestInit) => ({ ...preferences, ...sent(init).body }),
+      '/api/v1/volumes/frus1961-63v06/documents/d1/citation': (url: URL) => citation(url.searchParams.get('style') as DocumentCitation['style']),
+    });
+    renderPanel();
+    const region = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'announcer' }));
+    const heard = hearing();
+    const shown = () => document.querySelector('.citation')?.getAttribute('data-style');
+    await waitFor(() => expect(shown()).toBe('historyAtState'));
+    answer({ ...preferences, citationStyle: 'turabian' });
+    await waitFor(() => expect(shown()).toBe('turabian'));
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(heard).toEqual([]);
+    await userEvent.click(screen.getByRole('radio', { name: 'Chicago' }));
+    await waitFor(() => expect(heard).toEqual([citation('chicago').plainText]), { timeout: 2_000 });
+    region.remove();
   });
 
   it('takes focus to its heading when it opens, and closes', async () => {
@@ -146,6 +176,9 @@ describe('CitePanel', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Copy Citation' }));
     const field = await screen.findByRole('textbox', { name: 'Text to copy' });
     expect((field as HTMLTextAreaElement).value).toBe('Foreign Relations of the United States, historyAtState, Document 1.');
+    // The keyboard is in it, all of it selected, so that ⌘C or Ctrl+C copies it (S36c).
+    expect(document.activeElement).toBe(field);
+    expect([(field as HTMLTextAreaElement).selectionStart, (field as HTMLTextAreaElement).selectionEnd]).toEqual([0, (field as HTMLTextAreaElement).value.length]);
     await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/did not allow copying/));
   });
 });

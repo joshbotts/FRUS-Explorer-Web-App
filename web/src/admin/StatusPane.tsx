@@ -10,6 +10,7 @@ import { useId, useRef, useState } from 'react';
 import { type AdminStatus, checkIndex, compactIndex, indexQuery, resetIndex, statusQuery } from '../api/admin';
 import { errorMessage } from '../api/client';
 import { copy } from '../copy';
+import { useChangeSaid } from '../shell/announce';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { AdminFrame, ReadFailure, useAdmin } from './AdminPanes';
 
@@ -37,6 +38,7 @@ export function StatusScreen() {
 function StatusBody({ status }: { status: AdminStatus }) {
   const index = status.index;
   const backups = status.backups;
+  useChangeSaid(status.jobs, (now, before) => (before.running && !now.running && now.queued === 0 ? words.jobsNone : undefined));
   return (
     <>
       <section aria-labelledby="status-server">

@@ -14,6 +14,7 @@ import type { FollowedPage } from './api/types';
 // ─── The shell ──────────────────────────────────────────────────────────────
 import { AppShell } from './shell/AppShell';
 import { NotFound } from './shell/NotFound';
+import { ScreenFailed } from './shell/ScreenFailed';
 // ─── Browse and search ──────────────────────────────────────────────────────
 import {
   type AnnotationSearch,
@@ -662,7 +663,7 @@ export const routeTree = rootRoute.addChildren([
 ]);
 
 export function makeRouter(basepath: string = basePath) {
-  return createRouter({ routeTree, basepath, parseSearch, stringifySearch, scrollRestoration: true });
+  return createRouter({ routeTree, basepath, parseSearch, stringifySearch, scrollRestoration: true, defaultErrorComponent: ScreenFailed });
 }
 
 export const router = makeRouter();

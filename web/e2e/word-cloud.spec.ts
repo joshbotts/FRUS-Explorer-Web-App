@@ -89,9 +89,9 @@ async function showsTheCount(page: Page, scope: string, id: string): Promise<voi
     // A state with no words says so under a title of its own, which an empty name would find in any heading.
     const title = cloud.message?.title ?? '';
     expect(title).not.toBe('');
-    await expect(page.getByRole('heading', { level: 2, name: title, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: title, exact: true })).toBeVisible();
   }
-  await expect(page.getByRole('heading', { level: 2, name: 'Lens Unavailable on This Server' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Lens Unavailable on This Server' })).toHaveCount(0);
 }
 
 test('changes the lens by keyboard and reads the list, then the scope, and sizes words by Distinctive', async ({ page }) => {
@@ -156,7 +156,7 @@ test('changes the lens by keyboard and reads the list, then the scope, and sizes
     const frequency = page.getByRole('radio', { name: 'Frequency', exact: true });
     await tabTo(page, frequency);
     await arrowTo(page, 'ArrowRight', page.getByRole('radio', { name: 'Distinctive', exact: true }));
-    await expect(page.getByRole('heading', { level: 2, name: 'No Distinctiveness Ranking' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: 'No Distinctiveness Ranking' })).toBeVisible();
     await expect(page.getByText(/^No word occurs at least 3 times in this scope\. A word appearing once or twice can top a keyness ranking/)).toBeVisible();
     await expect(page.getByRole('table', { name: 'Terms by count' })).toHaveCount(0);
     await axeCheck(page);

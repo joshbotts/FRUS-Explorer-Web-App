@@ -88,7 +88,7 @@ async function sizeByDistinctive(page: Page, scope: string): Promise<{ caveat?: 
   // A word's numbers are read with it: its keyness, its multiple and its counts, the app's reading.
   const first = page.getByRole('table', { name: 'Terms by distinctiveness' }).getByRole('button', { name: words[0], exact: true });
   await expect(first).toHaveAccessibleDescription(/^keyness [\d,.]+; [\d,.]+× more often here; [\d,]+ here · /);
-  await expect(page.getByRole('heading', { level: 2, name: 'No Distinctiveness Ranking' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'No Distinctiveness Ranking' })).toHaveCount(0);
   await axeCheck(page);
   // Kept in this browser, as the app's measure is.
   expect(await page.evaluate(() => localStorage.getItem('frus.wordcloud.measure'))).toBe('keyness');

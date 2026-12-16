@@ -34,7 +34,10 @@ import {
   type VisitTier,
 } from '../api/visits';
 import { copy } from '../copy';
+import { announce, useAnswerSaid } from '../shell/announce';
+import { handBack, restoreFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
+import { HeldButton } from '../shell/HeldButton';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
@@ -61,7 +64,7 @@ const seedingRowLimit = 8;
 
 type Dialog =
   | { kind: 'note'; key: string; label: string; note: string }
-  | { kind: 'removeStored'; key: string }
+  | { kind: 'removeStored'; key: string; label: string }
   | { kind: 'delete' }
   | { kind: 'tiers' }
   | { kind: 'topic'; question: string; current: string }
@@ -82,7 +85,7 @@ export function VisitEditorScreen() {
   const [status, setStatus] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [showInfo, setShowInfo] = useState(false);
-  const returnFocus = useRef<HTMLElement | null>(null);
+  const returnFocus = useRef<{ button: HTMLElement; place: number } | null>(null);
   /** The target whose control a write was chosen from, whose row the answer may move or a filter may hide. */
   const restore = useRef<{ key: string; control: 'tier' | 'menu' } | null>(null);
   const tabsName = useId();
@@ -105,6 +108,12 @@ export function VisitEditorScreen() {
   const fresh = plan ? freshFilters(filters, plan) : filters;
   if (fresh !== filters) setFilters(fresh);
 
+  /** Says `text` in the line under the toolbar, again when it is what it last said. */
+  function tell(text: string) {
+    setStatus(null);
+    requestAnimationFrame(() => setStatus(text));
+  }
+
   /** Runs one of the editor's writes, saying why when it fails. */
   async function run(write: () => Promise<unknown>) {
     setFailure(null);
@@ -122,8 +131,12 @@ export function VisitEditorScreen() {
     return run(() => writeTarget(client, planId, key, write));
   }
 
+  /** The stored targets' menus, in their order. */
+  const storedMenus = () => [...document.querySelectorAll<HTMLElement>('.visit-stored .visit-target-menu > button')];
+
   function open(next: Dialog) {
-    returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const button = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    returnFocus.current = button && { button, place: storedMenus().indexOf(button) };
     setDialog(next);
   }
 
@@ -131,7 +144,19 @@ export function VisitEditorScreen() {
     setDialog(null);
     const back = returnFocus.current;
     returnFocus.current = null;
-    if (back?.isConnected) back.focus();
+    // A stored target removed has taken its row's menu with it: the next one's takes the focus, or the one before it, else
+    // the filters.
+    handBack(() => {
+      if (back?.button.isConnected) return back.button;
+      const menus = storedMenus();
+      const place = back?.place ?? -1;
+      return (
+        menus[place] ??
+        menus[place - 1] ??
+        document.querySelector<HTMLElement>('.visit-filters select') ??
+        document.querySelector<HTMLElement>('main h1')
+      );
+    });
   }
 
   if (gone) {
@@ -141,7 +166,7 @@ export function VisitEditorScreen() {
         <p className="error" role="alert">
           {copy.visits.gone}
         </p>
-        <Link to="/visits">{copy.visits.backToList}</Link>
+        <BackToList />
       </section>
     );
   }
@@ -159,7 +184,7 @@ export function VisitEditorScreen() {
   return (
     <section className="screen research visit-editor">
       <nav className="breadcrumb" aria-label={copy.visits.title}>
-        <Link to="/visits">{copy.visits.backToList}</Link>
+        <BackToList />
       </nav>
       <h1 tabIndex={-1}>{copy.visits.editorTitle}</h1>
       {query.isError ? (
@@ -173,9 +198,9 @@ export function VisitEditorScreen() {
           <NameField plan={plan} onRename={(name) => run(() => editVisit(client, plan.id, { name }))} />
           <div className="visit-toolbar">
             {/* Every Export packet control reads one rule: a plan with no documents has nothing to export. */}
-            <button type="button" title={copy.visits.exportPacketHelp} disabled={plan.documents.length === 0} onClick={() => open({ kind: 'packet' })}>
+            <HeldButton type="button" title={copy.visits.exportPacketHelp} off={plan.documents.length === 0} onClick={() => open({ kind: 'packet' })}>
               {copy.visits.exportPacket}
-            </button>
+            </HeldButton>
             <button
               type="button"
               aria-expanded={showInfo}
@@ -195,7 +220,7 @@ export function VisitEditorScreen() {
                   onSelect: () =>
                     void run(async () => {
                       const copied = await duplicateVisit(client, plan.id);
-                      setStatus(copy.visits.duplicated(copied.displayName));
+                      tell(copy.visits.duplicated(copied.displayName));
                     }),
                 },
                 ...(plan.project
@@ -206,10 +231,10 @@ export function VisitEditorScreen() {
                         onSelect: () =>
                           void run(async () => {
                             const answer = await reseedVisit(client, plan.id);
-                            if (answer.topic === 'filled') setStatus(copy.visits.topicFilled);
-                            if (answer.topic === 'needsConfirmation') {
+                            if (answer.topic === 'filled') tell(copy.visits.topicFilled);
+                            else if (answer.topic === 'needsConfirmation') {
                               open({ kind: 'topic', question: answer.question ?? '', current: answer.current ?? '' });
-                            }
+                            } else announce(copy.said.reseeded);
                           }),
                       },
                     ]
@@ -245,13 +270,19 @@ export function VisitEditorScreen() {
               tierEntries={tierEntries}
               onTarget={writeTo}
               onNote={(key, label, note) => open({ kind: 'note', key, label, note })}
-              onRemoveStored={(key) => open({ kind: 'removeStored', key })}
+              onRemoveStored={(key) => open({ kind: 'removeStored', key, label: plan.storedTargets.find((target) => target.key === key)?.label ?? '' })}
             />
           ) : (
             <DocumentsTab
               plan={plan}
               onSwitch={(key, write) => run(() => writeSeed(client, plan.id, key, write))}
-              onRemove={(key) => run(() => removeSeed(client, plan.id, key))}
+              onRemove={(key) =>
+                run(async () => {
+                  const removed = plan.documents.find((seed) => seed.key === key);
+                  await removeSeed(client, plan.id, key);
+                  if (removed) announce(copy.said.removed(removed.header ?? removed.key));
+                })
+              }
             />
           )}
           {dialog?.kind === 'note' && (
@@ -269,7 +300,13 @@ export function VisitEditorScreen() {
               message={copy.visits.removeStoredMessage}
               confirm={copy.visits.removeStored}
               onConfirm={() => removeStoredTarget(client, plan.id, dialog.key)}
-              onClose={closeDialog}
+              onClose={() => {
+                closeDialog();
+                // Its name is the one it had as it was asked about: the plan is drawn without it by now.
+                const { key, label } = dialog;
+                const left = client.getQueryData(visitQuery(plan.id).queryKey)?.storedTargets ?? [];
+                if (!left.some((target) => target.key === key)) announce(copy.said.removed(label));
+              }}
             />
           )}
           {dialog?.kind === 'delete' && (
@@ -295,6 +332,15 @@ export function VisitEditorScreen() {
         </>
       )}
     </section>
+  );
+}
+
+/** The way back to the list. Marked the current page only on its own path, which a plan's is below (PLAN's S36c). */
+function BackToList() {
+  return (
+    <Link to="/visits" activeOptions={{ exact: true }}>
+      {copy.visits.backToList}
+    </Link>
   );
 }
 
@@ -393,6 +439,10 @@ function TargetsList({
   onRemoveStored: (key: string) => void;
 }) {
   const storedId = useId();
+  useAnswerSaid(
+    JSON.stringify(filters),
+    hasActiveFilters(filters) ? copy.said.matches(sections.reduce((sum, section) => sum + section.targets.length, 0)) : '',
+  );
   return (
     <>
       <div className="visit-summary">
@@ -407,7 +457,7 @@ function TargetsList({
       ) : sections.length === 0 ? (
         <div className="visit-no-matches">
           <p className="note">{copy.visits.noMatches}</p>
-          <button type="button" onClick={() => onFilters(noFilters)}>
+          <button type="button" onClick={() => clearFilters(onFilters)}>
             {copy.visits.clearFilters}
           </button>
         </div>
@@ -498,6 +548,12 @@ function NoSeeds() {
   );
 }
 
+/** Every filter back to its first choice, and the focus to the first of them, since the button goes with what it clears. */
+function clearFilters(onFilters: (filters: TargetFilters) => void) {
+  onFilters(noFilters);
+  handBack(() => document.querySelector<HTMLElement>('.visit-filters select'));
+}
+
 /** The four filters: repository, tier, claim, and Included only. */
 function Filters({ plan, filters, onFilters }: { plan: VisitPlan; filters: TargetFilters; onFilters: (filters: TargetFilters) => void }) {
   const tierValue = filters.tier.kind === 'tier' ? `tier:${filters.tier.id}` : filters.tier.kind;
@@ -547,11 +603,11 @@ function Filters({ plan, filters, onFilters }: { plan: VisitPlan; filters: Targe
           <option value="pointedAt">{copy.visits.pointedAt}</option>
         </select>
       </label>
-      <button type="button" aria-pressed={filters.includedOnly} onClick={() => onFilters({ ...filters, includedOnly: !filters.includedOnly })}>
+      <button type="button" className="toggle" aria-pressed={filters.includedOnly} onClick={() => onFilters({ ...filters, includedOnly: !filters.includedOnly })}>
         {copy.visits.includedOnly}
       </button>
       {hasActiveFilters(filters) && (
-        <button type="button" onClick={() => onFilters(noFilters)}>
+        <button type="button" onClick={() => clearFilters(onFilters)}>
           {copy.visits.clearFilters}
         </button>
       )}
@@ -748,12 +804,21 @@ function DocumentsTab({
   onSwitch: (key: string, write: { includeSource: boolean } | { includeExternalRefs: boolean }) => Promise<void>;
   onRemove: (key: string) => Promise<void>;
 }) {
+  /** Removes a document, the focus going to the next one's Remove, else the one before's, else the tab, since its own goes. */
+  async function remove(key: string, index: number) {
+    await onRemove(key);
+    restoreFocus(() => {
+      const left = [...document.querySelectorAll<HTMLButtonElement>('.visit-documents button.remove')].filter((button) => button.dataset.seed !== key);
+      return left[index] ?? left[index - 1] ?? document.querySelector<HTMLElement>('.visit-tabs input:checked');
+    });
+  }
+
   if (plan.documents.length === 0) return <NoSeeds />;
   return (
     <>
       <ul className="visit-documents" aria-label={copy.visits.tabDocuments}>
-        {plan.documents.map((seed) => (
-          <SeedRow key={seed.key} seed={seed} onSwitch={onSwitch} onRemove={onRemove} />
+        {plan.documents.map((seed, index) => (
+          <SeedRow key={seed.key} seed={seed} onSwitch={onSwitch} onRemove={() => void remove(seed.key, index)} />
         ))}
       </ul>
       <p className="note">{copy.visits.documentsFooter}</p>
@@ -772,7 +837,7 @@ function SeedRow({
 }: {
   seed: VisitSeed;
   onSwitch: (key: string, write: { includeSource: boolean } | { includeExternalRefs: boolean }) => Promise<void>;
-  onRemove: (key: string) => Promise<void>;
+  onRemove: () => void;
 }) {
   const title = seed.header ?? seed.key;
   return (
@@ -806,7 +871,7 @@ function SeedRow({
             {copy.visits.open}
           </Link>
         )}
-        <button type="button" aria-label={copy.visits.removeSeed(title)} onClick={() => void onRemove(seed.key)}>
+        <button type="button" className="remove" data-seed={seed.key} aria-label={copy.visits.removeSeed(title)} onClick={onRemove}>
           {copy.visits.remove}
         </button>
       </div>
@@ -1011,11 +1076,17 @@ function TiersDialog({ plan, onClose }: { plan: VisitPlan; onClose: () => void }
     moved.current = null;
     tierMenu(id)?.focus();
   }, [tiers]);
+  /** A tier one place up or down, and where it is now. */
+  async function move(id: string, by: -1 | 1) {
+    const order = (await moveTier(client, plan.id, id, by)).tiers;
+    announce(copy.said.movedTo(order.findIndex((tier) => tier.id === id) + 1, order.length));
+  }
+
   /** Back to the tier's menu once a dialog over the sheet closes, else to the tier after it, else to Add. */
   function backTo(id: string, index: number) {
-    requestAnimationFrame(() => {
+    handBack(() => {
       const after = tiers.filter((tier) => tier.id !== id)[index] ?? tiers.filter((tier) => tier.id !== id)[index - 1];
-      (tierMenu(id) ?? (after ? tierMenu(after.id) : null) ?? add.current)?.focus();
+      return tierMenu(id) ?? (after ? tierMenu(after.id) : null) ?? add.current;
     });
   }
   async function run(write: () => Promise<unknown>) {
@@ -1047,7 +1118,7 @@ function TiersDialog({ plan, onClose }: { plan: VisitPlan; onClose: () => void }
                   disabled: index === 0,
                   onSelect: () => {
                     moved.current = tier.id;
-                    void run(() => moveTier(client, plan.id, tier.id, -1));
+                    void run(() => move(tier.id, -1));
                   },
                 },
                 {
@@ -1056,7 +1127,7 @@ function TiersDialog({ plan, onClose }: { plan: VisitPlan; onClose: () => void }
                   disabled: index === tiers.length - 1,
                   onSelect: () => {
                     moved.current = tier.id;
-                    void run(() => moveTier(client, plan.id, tier.id, 1));
+                    void run(() => move(tier.id, 1));
                   },
                 },
                 { kind: 'separator' },
@@ -1066,7 +1137,16 @@ function TiersDialog({ plan, onClose }: { plan: VisitPlan; onClose: () => void }
           </li>
         ))}
       </ol>
-      <button ref={add} type="button" onClick={() => void run(() => addTier(client, plan.id))}>
+      <button
+        ref={add}
+        type="button"
+        onClick={() =>
+          void run(async () => {
+            const added = (await addTier(client, plan.id)).tiers.find((tier) => !tiers.some((each) => each.id === tier.id));
+            if (added) announce(copy.said.added(added.displayName));
+          })
+        }
+      >
         {copy.visits.addTier}
       </button>
       <p className="note">{copy.visits.tiersFooter}</p>

@@ -196,7 +196,7 @@ export function SeriesTimeline({ scope, timeline, colours }: {
     }
   }
 
-  if (timeline.error) return <Empty title={words.unavailable} detail={errorMessage(timeline.error)} />;
+  if (timeline.error) return <Empty failed title={words.unavailable} detail={errorMessage(timeline.error)} />;
   if (!answer || !days || !colours) {
     return (
       <p className="analytics-loading" role="status">

@@ -24,7 +24,9 @@ import {
   type WorkingCorpusDetail,
 } from '../api/searchSets';
 import { copy } from '../copy';
+import { announce } from '../shell/announce';
 import { useHeadingReady } from '../shell/headingFocus';
+import { HeldButton } from '../shell/HeldButton';
 import type { MenuEntry } from '../shell/MenuButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
@@ -381,6 +383,7 @@ function RenameCorpusDialog({ corpus, onClose }: { corpus: WorkingCorpus; onClos
     try {
       await renameCorpus(client, corpus.id, name);
       closeAtOnce(close);
+      announce(copy.said.renamed(name.trim()));
     } catch (error) {
       setBusy(false);
       setFailure(errorMessage(error));
@@ -416,9 +419,9 @@ function RenameCorpusDialog({ corpus, onClose }: { corpus: WorkingCorpus; onClos
           <button type="button" onClick={close}>
             {copy.corpora.cancel}
           </button>
-          <button type="button" disabled={name.trim() === '' || busy} onClick={() => void save()}>
+          <HeldButton type="button" off={name.trim() === '' || busy} onClick={() => void save()}>
             {copy.corpora.saveButton}
-          </button>
+          </HeldButton>
         </div>
       </div>
     </Modal>
@@ -440,6 +443,7 @@ function DeleteCorpusDialog({ corpus, onClose }: { corpus: WorkingCorpus; onClos
       await deleteCorpus(client, corpus.id);
       deleted.current = true;
       closeAtOnce(close);
+      announce(copy.said.deleted(corpusName(corpus)));
     } catch (error) {
       setFailure(errorMessage(error));
     }

@@ -14,7 +14,10 @@ import type { Project } from '../api/types';
 import { meQuery, projectsQuery, tagsQuery } from '../api/userData';
 import { copy } from '../copy';
 import { applyOrder, type MoveStep, moving } from '../research/listOrder';
+import { announce } from '../shell/announce';
+import { restoreFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
+import { HeldButton } from '../shell/HeldButton';
 import { Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
@@ -67,10 +70,11 @@ export function ProjectsSettingsScreen() {
     void run(async () => {
       await updatePreferences(client, { projectOrder: next });
       // The focus stays with the project's row, on the command it can still take.
-      requestAnimationFrame(() => {
+      restoreFocus(() => {
         const moved = row?.parentElement?.querySelector<HTMLElement>(`li[data-id="${project.id}"]`);
-        (moved?.querySelector<HTMLButtonElement>(`button[data-step="${step}"]`) ?? moved?.querySelector<HTMLButtonElement>('button.settings-row'))?.focus();
+        return moved?.querySelector<HTMLButtonElement>(`button[data-step="${step}"]`) ?? moved?.querySelector<HTMLButtonElement>('button.settings-row');
       });
+      announce(copy.said.movedTo(next.indexOf(project.id) + 1, next.length));
     });
   }
 
@@ -241,6 +245,7 @@ export function ProjectsSettingsScreen() {
           onClose={(gone) => {
             setEditing(null);
             returnFocus(gone);
+            if (gone && editing !== 'new') announce(copy.said.deleted(editing.name));
           }}
         />
       )}
@@ -248,9 +253,10 @@ export function ProjectsSettingsScreen() {
         <MergeProjectDialog
           source={merging}
           others={ordered.filter((project) => project.id !== merging.id)}
-          onClose={(merged) => {
+          onClose={(into) => {
             setMerging(null);
-            returnFocus(merged);
+            returnFocus(into !== undefined);
+            if (into) announce(copy.said.merged(merging.name, into.name));
           }}
         />
       )}
@@ -281,11 +287,11 @@ function ProjectEditor({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const deleteButton = useRef<HTMLButtonElement>(null);
-  const outcome = useRef<{ gone: boolean; merge: boolean }>({ gone: false, merge: false });
+  const outcome = useRef<{ gone: boolean; merge: boolean; made?: string }>({ gone: false, merge: false });
   const body = useRef<HTMLDivElement>(null);
   const afterConfirmation = useRef<'return' | 'close' | null>(null);
 
-  function close(result: { gone: boolean; merge: boolean } = { gone: false, merge: false }) {
+  function close(result: { gone: boolean; merge: boolean; made?: string } = { gone: false, merge: false }) {
     outcome.current = result;
     body.current?.closest('dialog')?.close();
   }
@@ -307,7 +313,7 @@ function ProjectEditor({
     try {
       if (project) await updateProject(client, project.id, { name, researchQuestion: question });
       else await createProject(client, name, question);
-      close();
+      close({ gone: false, merge: false, made: project ? undefined : name.trim() });
     } catch (error) {
       setBusy(false);
       setFailure(errorMessage(error));
@@ -336,7 +342,15 @@ function ProjectEditor({
         labelledBy={headingId}
         initial={field}
         onCancel={() => close()}
-        onClose={() => (outcome.current.merge && project ? onMerge(project) : onClose(outcome.current.gone))}
+        onClose={() => {
+          if (outcome.current.merge && project) {
+            onMerge(project);
+            return;
+          }
+          onClose(outcome.current.gone);
+          // A new project is a row in the list, whose New Project… has the focus back.
+          if (outcome.current.made) announce(copy.said.added(outcome.current.made));
+        }}
       >
         <div ref={body}>
           <h2 id={headingId} tabIndex={-1}>
@@ -369,12 +383,12 @@ function ProjectEditor({
             <>
               <h3>{copy.projects.manage}</h3>
               <div className="manage">
-                <button type="button" disabled={peerProjectCount < 2 || busy} onClick={() => close({ gone: false, merge: true })}>
+                <HeldButton type="button" off={peerProjectCount < 2 || busy} onClick={() => close({ gone: false, merge: true })}>
                   {copy.projects.merge}
-                </button>
-                <button ref={deleteButton} type="button" className="destructive" disabled={busy} onClick={() => setConfirming(true)}>
+                </HeldButton>
+                <HeldButton ref={deleteButton} type="button" className="destructive" off={busy} onClick={() => setConfirming(true)}>
                   {copy.projects.delete}
-                </button>
+                </HeldButton>
               </div>
               <p className="note">{peerProjectCount < 2 ? copy.projects.manageFooterOnly : copy.projects.manageFooter}</p>
             </>
@@ -388,9 +402,9 @@ function ProjectEditor({
             <button type="button" onClick={() => close()}>
               {copy.projects.cancel}
             </button>
-            <button type="button" disabled={name.trim() === '' || busy} onClick={() => void save()}>
+            <HeldButton type="button" off={name.trim() === '' || busy} onClick={() => void save()}>
               {copy.projects.save}
-            </button>
+            </HeldButton>
           </div>
         </div>
       </Modal>
@@ -431,22 +445,25 @@ function DeleteProjectConfirmation({ busy, onDelete, onCancel }: { busy: boolean
         <button ref={cancel} type="button" onClick={onCancel}>
           {copy.projects.deleteCancel}
         </button>
-        <button type="button" className="destructive" disabled={busy} onClick={onDelete}>
+        <HeldButton type="button" className="destructive" off={busy} onClick={onDelete}>
           {copy.projects.deleteConfirm}
-        </button>
+        </HeldButton>
       </div>
     </Modal>
   );
 }
 
-/** Merge Project (`MergeProjectSheet`): the project chosen takes everything filed under this one. */
-function MergeProjectDialog({ source, others, onClose }: { source: Project; others: Project[]; onClose: (merged: boolean) => void }) {
+/**
+ * Merge Project (`MergeProjectSheet`): the project chosen takes everything filed under this one. `onClose` is given it, if
+ * they were merged, once the dialog has closed.
+ */
+function MergeProjectDialog({ source, others, onClose }: { source: Project; others: Project[]; onClose: (into?: Project) => void }) {
   const client = useQueryClient();
   const headingId = useId();
   const [target, setTarget] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const merged = useRef(false);
+  const into = useRef<Project | undefined>(undefined);
   const body = useRef<HTMLDivElement>(null);
   const close = () => body.current?.closest('dialog')?.close();
 
@@ -456,7 +473,7 @@ function MergeProjectDialog({ source, others, onClose }: { source: Project; othe
     setFailure(null);
     try {
       await mergeProject(client, source.id, target);
-      merged.current = true;
+      into.current = others.find((project) => project.id === target);
       close();
     } catch (error) {
       setBusy(false);
@@ -465,7 +482,7 @@ function MergeProjectDialog({ source, others, onClose }: { source: Project; othe
   }
 
   return (
-    <Modal className="merge-project" labelledBy={headingId} onCancel={close} onClose={() => onClose(merged.current)}>
+    <Modal className="merge-project" labelledBy={headingId} onCancel={close} onClose={() => onClose(into.current)}>
       <div ref={body}>
         <h2 id={headingId} tabIndex={-1}>
           {copy.projects.mergeTitle}
@@ -489,9 +506,9 @@ function MergeProjectDialog({ source, others, onClose }: { source: Project; othe
           <button type="button" onClick={close}>
             {copy.projects.mergeCancel}
           </button>
-          <button type="button" disabled={!target || busy} onClick={() => void merge()}>
+          <HeldButton type="button" off={!target || busy} onClick={() => void merge()}>
             {copy.projects.mergeConfirm}
-          </button>
+          </HeldButton>
         </div>
       </div>
     </Modal>

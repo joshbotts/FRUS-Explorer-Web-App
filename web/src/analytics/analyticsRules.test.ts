@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { AnalyticsContext, AnalyticsPlate, ChronologyAnswer, CorpusAnswer } from '../api/analytics';
 import { corpusParams } from '../api/analytics';
 import type { VolumeScope } from '../api/searchSets';
+import { cutOff, drawnAxes, overlap } from '../test/figure';
 import {
   addressScope,
   axisSections,
@@ -206,6 +207,22 @@ describe('the charts', () => {
     };
     expect(spec.data.values).toEqual([{ label: '1961-63', count: 4, index: 0 }, { label: '1894', count: 1, index: 1 }]);
     expect(spec.height).toBe(240);
+  });
+
+  it('write a breakdown’s axis title clear of its names, however long they are', async () => {
+    const label = 'Foreign Relations of the United States, 1961–1963, Volume VI, Kennedy-Khrushchev Exchanges';
+    const spec = breakdownSpec(answer({ axis: 'byVolume', periodLabel: 'Volume', bars: [{ label, count: 2, volumeIds: ['frus1961-63v06'] }] }), { dark: false });
+    const volumes = (await drawnAxes(spec, 900)).find((axis) => axis.title?.text === 'Volume')!;
+    expect(volumes.names.map((name) => name.text)).toEqual([label]);
+    // The name is as long as the axis lets one be, past the 200 pixels at which Vega would put the title.
+    expect(volumes.names[0]!.right - volumes.names[0]!.left).toBeGreaterThan(200);
+    expect(overlap(volumes.title!, volumes.names[0]!)).toBe(false);
+  });
+
+  it('write a breakdown’s counts and its axis’s numbers whole, however wide the column is', async () => {
+    const bars = [1_640, 598, 1].map((count, index) => ({ label: `Foreign Relations of the United States, 1961–1963, Volume ${index + 1}`, count, volumeIds: [] }));
+    const spec = breakdownSpec(answer({ axis: 'byVolume', periodLabel: 'Volume', bars }), { dark: false });
+    for (let width = 160; width <= 900; width += 20) expect(await cutOff(spec, width), `${width} wide`).toEqual([]);
   });
 
   it('draw Chronology’s buckets stacked by volume over the range rounded out', () => {

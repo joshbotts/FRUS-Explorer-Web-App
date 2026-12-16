@@ -13,8 +13,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CitationLines, DiscoveryTags, TagDocuments } from '../api/addDocuments';
 import type { CollectionDetail, CollectionEntry } from '../api/collections';
 import type { Volume } from '../api/types';
+import { hearing } from '../test/access';
 import { renderWithClient, sent } from '../test/notes';
-import { ProblemAnswer, stubServer } from '../test/renderRoute';
+import { coverage, ProblemAnswer, sortChoices, stubServer } from '../test/renderRoute';
 import { AddDocuments } from './AddDocuments';
 
 afterEach(() => {
@@ -185,6 +186,25 @@ describe("Add Documents' tabs", () => {
   });
 });
 
+describe("Add Documents' Search", () => {
+  it('says how many each search finds once its own answer is in, and never the last one’s while it waits (S36c)', async () => {
+    let answer: (given: unknown) => void = () => {};
+    const found = (total: number) => ({ total, countBasis: 'exact', limit: 20, offset: 0, retainedLimit: 7500, sort: 'relevance', sortChoices, coverage, items: [] });
+    server({ '/api/v1/search': (url: URL) => (url.searchParams.get('keywords') === 'berlin' ? found(3) : new Promise((resolve) => (answer = resolve))) });
+    renderWithClient(<AddDocuments detail={detail()} onClose={() => {}} />);
+    const heard = hearing();
+    const field = within(sheet()).getByRole('searchbox');
+    await userEvent.type(field, 'berlin{Enter}');
+    await waitFor(() => expect(heard).toEqual(['3 matches found.']), { timeout: 2_000 });
+    await userEvent.clear(field);
+    await userEvent.type(field, 'cuba{Enter}');
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(heard).toEqual(['3 matches found.']);
+    answer(found(1));
+    await waitFor(() => expect(heard).toEqual(['3 matches found.', '1 match found.']), { timeout: 2_000 });
+  });
+});
+
 /** A catalogue volume the server has not indexed, with its manifest title and the title its citation gives. */
 function catalogued(volumeId: string, title: string, displayTitle: string): Volume {
   return {
@@ -206,6 +226,23 @@ function catalogued(volumeId: string, title: string, displayTitle: string): Volu
 }
 
 describe("Add Documents' Browse", () => {
+  it('says how many volumes the filter leaves, and nothing as it is emptied (S36c)', async () => {
+    const volumes = [catalogued('frus1894', 'Foreign Relations, 1894', 'Foreign Relations, 1894'), catalogued('frus1895', 'Foreign Relations, 1895', 'Foreign Relations, 1895')];
+    server({
+      '/api/v1/volumes': { total: 2, limit: 1000, offset: 0, items: volumes, coverage: { indexedVolumes: 0, indexedDocuments: 0, manifestVolumes: 2 } },
+    });
+    renderWithClient(<AddDocuments detail={detail()} onClose={() => {}} />);
+    await userEvent.click(within(sheet()).getByRole('button', { name: 'Browse' }));
+    await within(sheet()).findByRole('list', { name: 'Browse' });
+    const heard = hearing();
+    const filter = within(sheet()).getByRole('searchbox', { name: 'Filter volumes by title or ID' });
+    await userEvent.type(filter, '1895');
+    await waitFor(() => expect(heard).toEqual(['1 match found.']), { timeout: 2_000 });
+    await userEvent.clear(filter);
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(heard).toEqual(['1 match found.']);
+  });
+
   it("names each volume by the title its citation gives, as the app's sheet lists it, and filters by it", async () => {
     const papers = 'Papers Relating to the Foreign Relations of the United States, 1894';
     const hawaii = `${papers}, Appendix II, Affairs in Hawaii`;

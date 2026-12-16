@@ -53,6 +53,15 @@ const naming = !!process.env.FRUS_E2E_NAMES;
 const visits = /visits\.spec\.ts$/;
 const planning = !!process.env.FRUS_E2E_VISITS;
 
+// Firefox or WebKit in place of Chromium (PLAN's S36c), both in the Playwright image, for a run by hand: CI runs Chromium
+// alone, which SPEC's check 11 names. Only Chromium grants the clipboard by name. Playwright's Firefox has no WebGL, so the
+// map's specs are left out of its run, and the map's part of the others fails there. Its WebKit has no caret browsing and no
+// forced colours, as Safari has none, and a canvas stays black in its pictures until it is drawn a second time.
+const other = process.env.FRUS_E2E_BROWSER || 'chromium';
+if (!['chromium', 'firefox', 'webkit'].includes(other)) throw new Error(`FRUS_E2E_BROWSER is ${other}: say chromium, firefox or webkit.`);
+const viewport = { width: 1280, height: 900 };
+const drawnByWebGL = other === 'firefox' ? [/semantic-map[a-z-]*\.spec\.ts$/] : [];
+
 export default defineConfig({
   testDir: './e2e',
   ...(signingIn
@@ -79,7 +88,7 @@ export default defineConfig({
                         ? { testMatch: names }
                         : planning
                           ? { testMatch: visits }
-                          : { testIgnore: [signIn, accounts, updateReview] }),
+                          : { testIgnore: [signIn, accounts, updateReview, ...drawnByWebGL] }),
   timeout: 30_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
@@ -99,13 +108,13 @@ export default defineConfig({
     colorScheme: 'light',
   },
   projects: [
-    {
-      name: 'chromium',
-      use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 1280, height: 900 },
-        permissions: ['clipboard-read', 'clipboard-write'],
-      },
-    },
+    other === 'firefox'
+      ? { name: 'firefox', use: { ...devices['Desktop Firefox'], viewport } }
+      : other === 'webkit'
+        ? { name: 'webkit', use: { ...devices['Desktop Safari'], viewport } }
+        : {
+            name: 'chromium',
+            use: { ...devices['Desktop Chrome'], viewport, permissions: ['clipboard-read', 'clipboard-write'] },
+          },
   ],
 });

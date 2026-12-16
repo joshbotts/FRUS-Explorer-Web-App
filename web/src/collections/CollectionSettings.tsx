@@ -47,6 +47,7 @@ import { runsText } from '../editor/runs';
 import { MenuButton } from '../shell/MenuButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
+import { handBack } from '../shell/focus';
 import { ChosenCheckbox, ChosenSelect } from './chosen';
 import { bodyDepthChoices } from './collectionRules';
 import { useSaver } from './useSaver';
@@ -1602,7 +1603,7 @@ function SmartCollectionRows({ detail }: { detail: CollectionDetail }) {
           onLink={(id) => void link(id)}
           onCancel={() => {
             setPicking(false);
-            requestAnimationFrame(() => linkButton.current?.focus());
+            handBack(() => linkButton.current);
           }}
         />
       )}

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CloudAnswer, CloudContext } from '../api/cloud';
 import type { Preferences } from '../api/research';
 import type { Me } from '../api/types';
+import { hearing, said } from '../test/access';
 import { me } from '../test/notes';
 import { ready, renderAt, stubServer } from '../test/renderRoute';
 import { preferences } from '../test/research';
@@ -215,6 +216,8 @@ describe('the Word Cloud', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Foreign Relations, 1961–1963, Volume VI' })).toBeTruthy();
     const asked = fetch.mock.calls.map(([url]) => new URL(url, 'http://localhost')).filter((url) => url.pathname === '/api/v1/cloud');
     expect(asked.map((url) => url.search)).toEqual(['?scope=corpus&lens=allTerms', '?scope=corpus&lens=sentiment', '?scope=vol%3Afrus1961-63v06&lens=sentiment']);
+    // The cloud chosen is told without the focus moving from the menu it was chosen in (S36c).
+    await waitFor(() => expect(said()).toBe('5 terms'));
   });
 
   it('sizes the cloud by Distinctive, the server’s ranking with its caveat and each word’s keyness, and keeps the measure in this browser', async () => {
@@ -332,7 +335,8 @@ describe('the Word Cloud', () => {
     expect(await screen.findByText('Counted the words of 200 of 400 documents (50% counted)')).toBeTruthy();
     expect((screen.getByRole('progressbar', { name: 'Counting this scope’s words' }) as HTMLProgressElement).value).toBe(0.5);
     expect(await screen.findByRole('button', { name: 'government-allTerms' }, { timeout: 4000 })).toBeTruthy();
-    expect(screen.getByText('5 terms from 400 documents')).toBeTruthy();
+    expect(screen.getByText('5 terms from 400 documents', { selector: '.analytics-caption' })).toBeTruthy();
+    await waitFor(() => expect(said(), 'the count, once it is done').toBe('5 terms from 400 documents'));
     expect(screen.getByText('Counted from 400 documents.')).toBeTruthy();
     expect(fetch.mock.calls.filter(([url]) => new URL(url, 'http://localhost').pathname === '/api/v1/cloud')).toHaveLength(2);
   });
@@ -370,7 +374,7 @@ describe('the Word Cloud', () => {
     });
     const user = userEvent.setup();
     const { router } = renderAt('/cloud?scope=daterange%3A1962-10-01..1962-10-31&lens=people');
-    expect(await screen.findByRole('heading', { level: 2, name: 'Lens Unavailable on This Server' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 3, name: 'Lens Unavailable on This Server' })).toBeTruthy();
     expect(screen.getByText('This server’s tagger does not recognize names.')).toBeTruthy();
     const scope = screen.getByRole('combobox', { name: 'Scope' }) as HTMLSelectElement;
     expect(scope.value).toBe('daterange');
@@ -455,6 +459,26 @@ describe('the Word Cloud', () => {
     await act(async () => answers[0]!());
     await waitFor(() => expect(clouds()).toBe(2));
     expect(box.checked).toBe(false);
+  });
+
+  it('says what the cloud came to once the diplomatic words are shown, and nothing as a lens’s address opens (S36c)', async () => {
+    let held: Preferences = preferences;
+    server({
+      '/api/v1/me/preferences': () => held,
+      'PATCH /api/v1/me/preferences': (_url: URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { wordCloud: Partial<Preferences['wordCloud']> };
+        held = { ...held, wordCloud: { ...held.wordCloud, ...body.wordCloud } };
+        return held;
+      },
+      '/api/v1/cloud': (url: URL) => ({ ...cloud(url), countLine: held.wordCloud.excludeBoilerplate ? '5 terms' : '9 terms' }),
+    });
+    const heard = hearing();
+    renderAt('/cloud?lens=topics');
+    expect(await screen.findByRole('button', { name: 'More for government-topics' })).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(heard).toEqual([]);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Hide common diplomatic words' }));
+    await waitFor(() => expect(heard).toEqual(['9 terms']), { timeout: 2_000 });
   });
 
   it('draws the state a lens gives before asking whether it can be ranked by distinctiveness', async () => {

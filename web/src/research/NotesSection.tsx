@@ -10,6 +10,7 @@ import type { NoteSummary } from '../api/types';
 import { copy } from '../copy';
 import { NoteEditor } from './NoteEditor';
 import { railText, timeSince } from './notesRules';
+import { handBack } from '../shell/focus';
 import { useNow } from '../shell/useNow';
 
 /** What the editor is open on: a note, a new one, or a new one for the pending highlight. */
@@ -47,13 +48,13 @@ export function NotesSection({
     // Once the dialog has gone: while it is open, all else is inert.
     // A new note's editor hands focus to Add Note, opened from it or from Add Note to Highlight, which
     // is gone once chosen and stays after Add Note: Enter again never links a note by surprise.
-    requestAnimationFrame(() => {
+    handBack(() => {
       const root = list.current;
       const target =
         from?.noteId !== undefined
           ? root?.querySelector<HTMLButtonElement>(`button.note-row[data-id="${CSS.escape(from.noteId)}"]`)
           : root?.querySelector<HTMLButtonElement>('button.add-note:not(.add-to-highlight)');
-      (target ?? toggle.current)?.focus();
+      return target ?? toggle.current;
     });
   }
 

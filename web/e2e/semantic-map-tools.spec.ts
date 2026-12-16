@@ -117,6 +117,40 @@ test('sets the axis’s two poles from points’ cards and resets them, by keybo
   await axeCheck(page);
 });
 
+// WCAG's 2.5.7: what a drag gathers, a pointer that cannot drag gathers too (S36c).
+test('gathers what a shape holds from its corners pressed one at a time, with no drag', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto('analytics/semantic?document=frus1961-63v06%2Fd1');
+  const map = await drawn(page, '33.333 -19710 -219');
+  await page.getByRole('button', { name: 'Lasso' }).click();
+  await expect(page.getByText('To gather without dragging, click each corner of a shape in turn, then its first corner again.')).toBeVisible();
+  const { width, height } = (await map.boundingBox())!;
+  // By its place on the map, which the list of scopes, as it comes, moves down the page.
+  const click = (x: number, y: number) => map.click({ position: { x: width / 2 + x, y: height / 2 + y } });
+  const caught = page.waitForResponse((response) => response.url().includes('/api/v1/semantic/map/lasso') && response.request().method() === 'POST');
+  const corners = [[-60, -60], [60, -60], [60, 60], [-60, 60]] as const;
+  for (const [index, [x, y]] of corners.entries()) {
+    await click(x, y);
+    await expect(map.locator('svg.semantic-map-lasso')).toHaveAttribute('data-corners', String(index + 1));
+    // The first again, before there are three to close, sets no other.
+    if (index === 1) {
+      await click(-57, -62);
+      await expect(map.locator('svg.semantic-map-lasso')).toHaveAttribute('data-corners', '2');
+    }
+  }
+  await axeCheck(page);
+  // The first corner again, near enough, closes the shape, and the second press of a double click there begins no other.
+  let asked = 0;
+  page.on('request', (request) => (asked += request.url().includes('/api/v1/semantic/map/lasso') ? 1 : 0));
+  await map.dblclick({ position: { x: width / 2 - 57, y: height / 2 - 62 } });
+  const total = ((await (await caught).json()) as { capture?: { total: number } }).capture?.total ?? 0;
+  expect(total).toBeGreaterThan(0);
+  expect(asked).toBe(1);
+  await expect(map.locator('svg.semantic-map-lasso')).toHaveCount(0);
+  const card = page.getByRole('region', { name: 'Lasso', exact: true });
+  await expect(card.getByRole('heading', { level: 2 })).toHaveText(total === 1 ? '1 document' : `${total.toLocaleString('en-US')} documents`);
+});
+
 test('draws a lasso by pointer around a document, saves what it caught, and exports the regions and the figure', async ({ page }) => {
   test.setTimeout(150_000);
   await page.goto('analytics/semantic?document=frus1961-63v06%2Fd1');

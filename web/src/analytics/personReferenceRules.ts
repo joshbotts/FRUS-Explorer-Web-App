@@ -6,7 +6,7 @@
 // (`heatColor(for:)`). The series, their words and tables are the kit's, computed on the server.
 import type { CrossReferenceAnswer } from '../api/crossReferenceAnalytics';
 import type { NetworkAnswer, PersonAnswer } from '../api/personAnalytics';
-import { type ChartSpec, chartPalette, config } from './analyticsRules';
+import { type ChartSpec, chartPalette, config, keyColumns, nameLimit, numberedAxis } from './analyticsRules';
 
 // ─── The addresses ──────────────────────────────────────────────────────────
 
@@ -142,8 +142,8 @@ function rankingBars(
     config: config(dark),
     data: { values: rows },
     encoding: {
-      y: { field: 'label', type: 'nominal', sort: null, title: titles.y, axis: { labelLimit: 260 } },
-      x: { field: 'count', type: 'quantitative', title: titles.x },
+      y: { field: 'label', type: 'nominal', sort: null, title: titles.y, axis: { labelLimit: nameLimit(260), maxExtent: 300 } },
+      x: { field: 'count', type: 'quantitative', title: titles.x, ...numberedAxis(rows.map((row) => row.count)) },
     },
     layer: [
       {
@@ -185,6 +185,9 @@ export function trajectorySpec(answer: PersonAnswer, labels: { person: string; d
   const comparison = answer.comparison;
   const percent = comparison.isNormalized;
   const values = comparison.points.map((point) => ({ ...point, plotted: percent ? point.value * 100 : point.value }));
+  const names = comparison.people.map((person) => person.name);
+  // Under the plot, as the app's is, which beside it would leave a narrow column little of one.
+  const legend = { orient: 'bottom', direction: 'horizontal', columns: keyColumns(names, 3) };
   return {
     $schema: schema,
     description: labels.description,
@@ -206,18 +209,16 @@ export function trajectorySpec(answer: PersonAnswer, labels: { person: string; d
         field: 'plotted',
         type: 'quantitative',
         title: comparison.valueAxisLabel,
-        axis: percent ? { labelExpr: "datum.label + '%'" } : { format: ',d' },
+        axis: percent ? { labelExpr: "datum.label + '%'" } : { format: ',d', tickMinStep: 1 },
       },
       color: {
         field: 'name',
         type: 'nominal',
         title: labels.person,
-        scale: {
-          domain: comparison.people.map((person) => person.name),
-          range: comparison.people.map((person) => personColor(comparison.people, person.rollupId)),
-        },
+        legend,
+        scale: { domain: names, range: comparison.people.map((person) => personColor(comparison.people, person.rollupId)) },
       },
-      shape: { field: 'name', type: 'nominal', title: labels.person, scale: { domain: comparison.people.map((person) => person.name) } },
+      shape: { field: 'name', type: 'nominal', title: labels.person, legend, scale: { domain: names } },
       detail: { field: 'rollupId', type: 'nominal' },
     },
   };
@@ -351,7 +352,7 @@ export function matrixSpec(answer: CrossReferenceAnswer, labels: { citing: strin
     data: { values },
     encoding: {
       x: { field: 'target', type: 'ordinal', sort: matrix.volumes.map((v) => v.code), title: labels.cited, axis: { orient: 'top', labelAngle: -45, labelLimit: 120 } },
-      y: { field: 'source', type: 'ordinal', sort: matrix.volumes.map(rowLabel), title: labels.citing, axis: { labelLimit: 260 } },
+      y: { field: 'source', type: 'ordinal', sort: matrix.volumes.map(rowLabel), title: labels.citing, axis: { labelLimit: 260, maxExtent: 300 } },
     },
     layer: [
       {

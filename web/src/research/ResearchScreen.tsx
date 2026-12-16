@@ -16,6 +16,7 @@ import { type ResearchDocument, type ResearchDocumentList, researchDocumentsQuer
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
 import { ReviewSheet } from '../reader/ReviewSheet';
+import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { useNow } from '../shell/useNow';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
@@ -304,10 +305,9 @@ function DocumentList({
         const key = `${reviewing.volumeId}/${reviewing.documentId}`;
         setReviewing(null);
         // Back to its row's Review Changes…, or, once the review has taken the row away, to the list's heading.
-        requestAnimationFrame(() => {
-          const button = document.querySelector<HTMLElement>(`button[data-review="${CSS.escape(key)}"]`);
-          (button ?? document.getElementById(heading))?.focus();
-        });
+        handBack(
+          () => document.querySelector<HTMLElement>(`button[data-review="${CSS.escape(key)}"]`) ?? document.getElementById(heading),
+        );
       }}
     />
   );

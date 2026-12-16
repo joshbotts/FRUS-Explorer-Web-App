@@ -117,6 +117,9 @@ function held() {
   return { answer: () => new Promise((resolve) => waiting.push(resolve)), waiting };
 }
 
+/** What the editor's own live region, which it had before the shell's, says. */
+const editorSays = () => document.querySelector('main p.visually-hidden[role="status"]')?.textContent;
+
 describe('the collection editor', () => {
   it('sends focus back to what opened a sheet when the sheet closes', async () => {
     server({ [path]: detail({ entries: [documentEntry('E1', 'd1')] }) });
@@ -147,6 +150,81 @@ describe('the collection editor', () => {
     const bodies = () => fetch.mock.calls.filter(([url]) => String(url).endsWith('/move')).map(([, init]) => sent(init).body);
     await waitFor(() => expect(bodies()).toEqual([{ entryId: 'E1', before: 'E3' }, { entryId: 'E1', before: null }]));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions: d1' })));
+    await waitFor(() => expect(editorSays()).toBe('Moved to 3 of 3.'));
+  });
+
+  it('says what Sort by Date put in order, and the level an indent gave a section (S36c)', async () => {
+    const heading = (depth: number) => entry({ id: 'H1', kind: 'heading', text: 'Europe', depth, canIndent: depth < 2, canOutdent: depth > 1 });
+    const holding = (depth = 1) => detail({ entries: [documentEntry('E1', 'd1'), heading(depth), documentEntry('E2', 'd2')] });
+    const orders = [holding(), holding()];
+    server({ [path]: holding(), [`POST ${path}/sort`]: () => orders.shift(), [`POST ${path}/entries/H1/indent`]: holding(2) });
+    renderAt(`/collections/${berlinId}`);
+    const sort = await screen.findByRole('button', { name: 'Sort by Date' });
+    await userEvent.click(sort);
+    await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Across the Whole Collection' }));
+    await waitFor(() => expect(editorSays()).toBe('The documents are in date order.'));
+    await userEvent.click(sort);
+    await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Within Each Section' }));
+    await waitFor(() => expect(editorSays()).toBe('The documents are in date order within each section.'));
+    await userEvent.click(screen.getByRole('button', { name: 'Actions: Europe' }));
+    await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Indent' }));
+    await waitFor(() => expect(editorSays()).toBe('The section is at level 2.'));
+  });
+
+  it('leaves a reader who has gone on from a row where they are when its delete is answered (S36c)', async () => {
+    const deletes = held();
+    server({ [path]: detail({ entries: [documentEntry('E1', 'd1'), documentEntry('E2', 'd2')] }), [`DELETE ${path}/entries/E1`]: deletes.answer });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Actions: d1' }));
+    await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Remove document' }));
+    await waitFor(() => expect(deletes.waiting).toHaveLength(1));
+    const settings = screen.getByRole('button', { name: 'Collection settings' });
+    settings.focus();
+    deletes.waiting[0]!(detail({ entries: [documentEntry('E2', 'd2')] }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Actions: d1' })).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(document.activeElement).toBe(settings);
+  });
+
+  it('leaves a reader who has gone on where they are when a section’s delete is answered, or that of the entries from before the link (S36c)', async () => {
+    const answers = held();
+    const left = [documentEntry('E3', 'd3')];
+    const section = [entry({ id: 'H1', kind: 'heading', text: 'Europe', depth: 1, sectionEnd: 2 }), documentEntry('E2', 'd2')];
+    const before = [entry({ ...documentEntry('E1', 'd1'), leftOut: true })];
+    for (const { entries, linked, request, press, question, says } of [
+      {
+        entries: [...section, ...left],
+        linked: {},
+        request: `POST ${path}/entries/H1/delete-section`,
+        press: async () => {
+          await userEvent.click(await screen.findByRole('button', { name: 'Actions: Europe' }));
+          await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Delete Section' }));
+        },
+        question: 'Delete Section',
+        says: 'Removed 2 entries.',
+      },
+      {
+        entries: [...before, ...left],
+        linked: { savedSearchId: 'A0000000-0000-4000-8000-00000000000A', takesHandAddedEntries: false },
+        request: `POST ${path}/entries-from-before-link/remove`,
+        press: async () => userEvent.click(await screen.findByRole('button', { name: 'Remove These Entries' })),
+        question: 'Remove These Entries',
+        says: 'Removed 1 entry.',
+      },
+    ]) {
+      server({ [path]: detail({ ...linked, entries }), [request]: answers.answer });
+      renderAt(`/collections/${berlinId}`);
+      await press();
+      await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: question }));
+      await waitFor(() => expect(answers.waiting).toHaveLength(1));
+      const settings = screen.getByRole('button', { name: 'Collection settings' });
+      settings.focus();
+      answers.waiting.pop()!(detail({ ...linked, entries: left }));
+      await waitFor(() => expect(editorSays()).toBe(says));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(document.activeElement, question).toBe(settings);
+      cleanup();
+    }
   });
 
   it('shows a switch as it was turned before the server answers, and a second press turns it back', async () => {

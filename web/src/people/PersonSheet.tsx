@@ -22,7 +22,9 @@ import {
   separatePerson,
 } from '../api/people';
 import { copy } from '../copy';
+import { useMatchesSaid } from '../shell/announce';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { handBack } from '../shell/focus';
 import { ProvenanceChip } from '../sources/Chips';
 import { mergeQuestion, pickerRows, roleEraLine, subjectChipValue } from './peopleRules';
 import { SubjectVolumesSheet } from './SubjectVolumesSheet';
@@ -165,10 +167,8 @@ export function PersonSheet({
           onClose={() => {
             setPivot(null);
             // Back to the chip, or to the sheet's heading where the sheet was read again meanwhile and the chip is gone.
-            requestAnimationFrame(() => {
-              const back = chip.current;
-              (back?.isConnected ? back : body.current?.querySelector<HTMLElement>('h2'))?.focus();
-            });
+            const back = chip.current;
+            handBack(() => (back?.isConnected ? back : body.current?.querySelector<HTMLElement>('h2')));
           }}
         />
       )}
@@ -179,7 +179,7 @@ export function PersonSheet({
           onClose={(picked) => {
             setPicking(false);
             if (picked) setConfirming(picked);
-            else requestAnimationFrame(() => mergeButton.current?.focus());
+            else handBack(() => mergeButton.current);
           }}
         />
       )}
@@ -191,7 +191,7 @@ export function PersonSheet({
             const target = confirming;
             setConfirming(null);
             if (confirmed) void merge(target);
-            else requestAnimationFrame(() => mergeButton.current?.focus());
+            else handBack(() => mergeButton.current);
           }}
         />
       )}
@@ -412,6 +412,7 @@ function MergePicker({ list, excluding, onClose }: { list: PeopleList; excluding
   // rest found by searching, the web's own, where the app's list draws every row it scrolls to.
   const matches = pickerRows(list, excluding, query.trim());
   const rows = matches.slice(0, pickerShown);
+  useMatchesSaid(query.trim(), matches.length);
 
   function close() {
     body.current?.closest('dialog')?.close();

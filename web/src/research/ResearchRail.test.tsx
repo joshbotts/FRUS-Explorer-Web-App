@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DocumentDetail, DocumentHighlights, DocumentTags, Highlight, Me, UserTag } from '../api/types';
 import { resetPreferences } from '../settings/preferences';
+import { heldOff, said } from '../test/access';
 import { coverage, ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 
 const d1: DocumentDetail = {
@@ -110,7 +111,9 @@ describe('the Research rail', () => {
     await userEvent.click(remove);
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove Berlin' })).toBeNull());
     expect(screen.getByRole('button', { name: 'Remove Revisit' })).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add Tag' }));
+    // Given once the chip has gone, which may be a frame before.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add Tag' })));
+    await waitFor(() => expect(said()).toBe('Removed the tag Berlin.'));
     const call = fetch.mock.calls.find(([, init]) => init?.method === 'DELETE');
     expect(sent(call?.[1]).token).toBe('token-1');
   });
@@ -134,7 +137,7 @@ describe('the Research rail', () => {
     const picker = await screen.findByRole('dialog', { name: 'Tags — Doc 1' });
     const field = within(picker).getByRole('textbox', { name: 'New tag name' });
     expect(document.activeElement).toBe(field);
-    expect(within(picker).getByRole('button', { name: 'Add' })).toHaveProperty('disabled', true);
+    expect(heldOff(within(picker).getByRole('button', { name: 'Add' }))).toBe(true);
     await within(picker).findByRole('checkbox', { name: 'Berlin' });
     expect(within(picker).getByRole('checkbox', { name: 'Berlin' })).toHaveProperty('checked', true);
     expect(within(picker).getByRole('checkbox', { name: 'Revisit' })).toHaveProperty('checked', false);
@@ -196,10 +199,10 @@ describe('the Research rail', () => {
     const picker = await screen.findByRole('dialog');
     // The document's own tag is listed, switched on, before the list arrives; Done waits for it.
     expect(within(picker).getByRole('checkbox', { name: 'Berlin' })).toHaveProperty('checked', true);
-    expect(within(picker).getByRole('button', { name: 'Done' })).toHaveProperty('disabled', true);
+    expect(heldOff(within(picker).getByRole('button', { name: 'Done' }))).toBe(true);
     release({ total: 2, items: [berlin, revisit] });
     await within(picker).findByRole('checkbox', { name: 'Revisit' });
-    await waitFor(() => expect(within(picker).getByRole('button', { name: 'Done' })).toHaveProperty('disabled', false));
+    await waitFor(() => expect(heldOff(within(picker).getByRole('button', { name: 'Done' }))).toBe(false));
     await userEvent.click(within(picker).getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(sent(fetch.mock.calls.find(([, init]) => init?.method === 'PUT')?.[1]).body).toEqual({ tagIds: [berlin.id] });
@@ -312,6 +315,9 @@ describe('the Research rail’s Highlights', () => {
     const rail = await screen.findByRole('complementary', { name: 'Research' });
     await waitFor(() => expect(within(rail).getByRole('button', { name: 'Highlights' }).hasAttribute('aria-label')).toBe(false));
     expect(within(rail).getByRole('button', { name: 'Highlights' }).querySelector('.badge')).toBeNull();
+    // Open with none, it says how one is made, the keys too, which nothing else on the page shows (S36c).
+    await userEvent.click(within(rail).getByRole('button', { name: 'Highlights' }));
+    expect(await within(rail).findByText(/press Alt\+F10 to go to the colors/)).toBeTruthy();
   });
 
   it('says why the highlights could not be read', async () => {

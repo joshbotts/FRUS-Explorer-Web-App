@@ -12,7 +12,7 @@ import { copy } from '../copy';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { documentKey } from './collectionRules';
 
-export function AddHighlights({ detail, onClose }: { detail: CollectionDetail; onClose: () => void }) {
+export function AddHighlights({ detail, onClose }: { detail: CollectionDetail; onClose: (added?: number) => void }) {
   const client = useQueryClient();
   const headingId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
@@ -54,7 +54,7 @@ export function AddHighlights({ detail, onClose }: { detail: CollectionDetail; o
     setFailure(null);
     try {
       await addExcerpts(client, detail.id, { highlightIds: ids });
-      closeAtOnce(onClose);
+      closeAtOnce(() => onClose(ids.length));
     } catch (error) {
       setFailure(errorMessage(error));
       setBusy(false);
@@ -62,7 +62,7 @@ export function AddHighlights({ detail, onClose }: { detail: CollectionDetail; o
   }
 
   return (
-    <Modal className="add-highlights" labelledBy={headingId} initial={cancel} onCancel={onClose} onClose={() => {}}>
+    <Modal className="add-highlights" labelledBy={headingId} initial={cancel} onCancel={() => onClose()} onClose={() => {}}>
       <h2 id={headingId} tabIndex={-1}>
         {words.title}
       </h2>
@@ -114,7 +114,7 @@ export function AddHighlights({ detail, onClose }: { detail: CollectionDetail; o
         </p>
       )}
       <div className="dialog-actions">
-        <button ref={cancel} type="button" onClick={onClose}>
+        <button ref={cancel} type="button" onClick={() => onClose()}>
           {words.cancel}
         </button>
         <button type="button" className="primary" aria-disabled={selected.size === 0 || busy} onClick={() => void insert()}>

@@ -27,13 +27,17 @@ import {
 import { volumeScopesQuery } from '../api/searchSets';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { useAnswerSaid } from '../shell/announce';
 import { useScheme } from '../shell/AppShell';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton } from '../shell/MenuButton';
 import { saveFile } from '../shell/saveFile';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
+import { useReducedMotion } from '../shell/useMediaQuery';
+import { ViewButtons } from '../shell/ViewButtons';
 import { addressScope, figureSpec, scopeFields, scopeGroups, scopeValue, store, stored } from './analyticsRules';
 import { Empty, ScopeOptions, Segmented, YearRange } from './CorpusAnalyticsScreen';
+import type { MoveView } from './networkView';
 import {
   maxComparisonPeople,
   type PeopleSearch,
@@ -69,6 +73,7 @@ export function PersonAnalyticsScreen() {
   const ask: PersonAsk = { from: search.from, to: search.to, scope, people: search.people ?? [], decade: search.decade === 'on', values };
   const people = useQuery(personAnalyticsQuery(ask));
   const network = search.mode === 'network';
+  useAnswerSaid(JSON.stringify([ask.from, ask.to, ask.scope]), network || people.isPlaceholderData || !people.data ? undefined : copy.said.chartsUpdated);
   useDocumentTitle(words.title);
   useHeadingReady(!context.isPending);
   // People the index no longer holds, as after a correction renumbers the rollup, leave the address in place of it.
@@ -98,9 +103,9 @@ export function PersonAnalyticsScreen() {
         {words.title}
       </h1>
       {unavailable ? (
-        <Empty title={words.unavailableTitle} detail={words.unavailableDetail} />
+        <Empty failed title={words.unavailableTitle} detail={words.unavailableDetail} />
       ) : context.error ? (
-        <Empty title={corpus.errorTitle} detail={errorMessage(context.error)} />
+        <Empty failed title={corpus.errorTitle} detail={errorMessage(context.error)} />
       ) : (
         <>
           <div className="analytics-options" id={modeId}>
@@ -122,7 +127,7 @@ export function PersonAnalyticsScreen() {
                      showYears={!network} onChange={change} />
           )}
           {people.error ? (
-            <Empty title={corpus.errorTitle} detail={errorMessage(people.error)} />
+            <Empty failed title={corpus.errorTitle} detail={errorMessage(people.error)} />
           ) : !people.data ? (
             <p className="analytics-loading" role="status">
               {corpus.loading}
@@ -273,7 +278,7 @@ function Trends({ ask, answer, busy, onChange }: { ask: PersonAsk; answer: Perso
         </div>
         <p className="analytics-caption">{answer.ranking.subtitle}</p>
         {answer.ranking.empty ? (
-          <Empty title={answer.ranking.empty.title} detail={answer.ranking.empty.detail} />
+          <Empty level={3} title={answer.ranking.empty.title} detail={answer.ranking.empty.detail} />
         ) : (
           <div className="analytics-pane">
             <div className="analytics-figure">
@@ -297,7 +302,7 @@ function Trends({ ask, answer, busy, onChange }: { ask: PersonAsk; answer: Perso
                 return (
                   <button
                     type="button"
-                    className="link"
+                    className="toggle"
                     aria-pressed={on}
                     disabled={!on && ask.people.length >= maxComparisonPeople}
                     title={words.compare(ranked.name)}
@@ -382,7 +387,7 @@ function Trends({ ask, answer, busy, onChange }: { ask: PersonAsk; answer: Perso
         {selected.length === 0 ? (
           <p className="analytics-caption">{answer.comparison.prompt}</p>
         ) : answer.comparison.empty ? (
-          <Empty title={answer.comparison.empty.title} detail={answer.comparison.empty.detail} />
+          <Empty level={3} title={answer.comparison.empty.title} detail={answer.comparison.empty.detail} />
         ) : (
           <div className="analytics-pane">
             <div className="analytics-figure">
@@ -399,7 +404,7 @@ function Trends({ ask, answer, busy, onChange }: { ask: PersonAsk; answer: Perso
             <h3>{answer.relationship.heading}</h3>
             <p className="analytics-caption">{answer.relationship.subtitle}</p>
             {answer.relationship.empty ? (
-              <Empty title={answer.relationship.empty.title} detail={answer.relationship.empty.detail} />
+              <Empty level={4} title={answer.relationship.empty.title} detail={answer.relationship.empty.detail} />
             ) : (
               <div className="analytics-pane">
                 <div className="analytics-figure">
@@ -592,7 +597,7 @@ function NetworkMode({
       ) : focus === undefined ? (
         <Empty title={words.noFocusTitle} detail={words.noFocusDetail} />
       ) : network.error ? (
-        <Empty title={words.graphError} detail={errorMessage(network.error)} />
+        <Empty failed title={words.graphError} detail={errorMessage(network.error)} />
       ) : !graph ? (
         <p className="analytics-loading" role="status">
           {words.loadingNetwork}
@@ -639,6 +644,7 @@ function Network({
   const [shown, setShown] = useState<number | undefined>(undefined);
   const [active, setActive] = useState<number | undefined>(undefined);
   const [resetToken, setResetToken] = useState(0);
+  const view = useRef<MoveView | null>(null);
   const [lastFocus, setLastFocus] = useState(answer.focus.rollupId);
   // A new focus is a new graph, whose selection starts empty (`load`).
   if (lastFocus !== answer.focus.rollupId) {
@@ -646,7 +652,7 @@ function Network({
     setShown(undefined);
     setActive(undefined);
   }
-  const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  const reducedMotion = useReducedMotion();
   const partner = partners.find((node) => node.rollupId === shown);
   /** A click or Enter on a partner shows it, or hides it when it is the one shown (`toggleSelection`). */
   const toggle = (rollupId: number) => setShown((current) => (current === rollupId ? undefined : rollupId));
@@ -658,6 +664,7 @@ function Network({
             {words.back}
           </button>
         )}
+        <ViewButtons onMove={(move) => view.current?.(move)} />
         <button type="button" onClick={() => setResetToken((token) => token + 1)}>
           {words.resetView}
         </button>
@@ -665,7 +672,7 @@ function Network({
       <div className="analytics-pane">
         <div className="person-network-frame">
           <Suspense fallback={<div className="network-cy" aria-hidden="true" />}>
-            <NetworkCanvas answer={answer} shown={shown} active={active} resetToken={resetToken} reducedMotion={reducedMotion} onPartner={toggle} />
+            <NetworkCanvas answer={answer} shown={shown} active={active} resetToken={resetToken} viewRef={view} reducedMotion={reducedMotion} onPartner={toggle} />
           </Suspense>
           <PartnerList
             focus={answer.focus}

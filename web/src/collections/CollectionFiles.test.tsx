@@ -8,6 +8,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CollectionDetail, CollectionEntry, CollectionListItem, EntryInspector } from '../api/collections';
+import { said } from '../test/access';
 import { sent } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 
@@ -506,5 +507,6 @@ describe('the inspector’s headnote card and New Note…', () => {
     await waitFor(() =>
       expect(sent(fetch.mock.calls.find(([, init]) => init?.method === 'PATCH')?.[1]).body).toEqual({ note: { id: 'N2', included: true } }),
     );
+    await waitFor(() => expect(said()).toBe('The new note is in the list.'));
   });
 });

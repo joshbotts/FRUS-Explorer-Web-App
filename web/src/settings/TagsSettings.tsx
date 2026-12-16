@@ -11,7 +11,10 @@ import type { UserTag } from '../api/types';
 import { updatePreferences } from '../api/research';
 import { createTag, meQuery, tagsQuery } from '../api/userData';
 import { copy } from '../copy';
+import { announce } from '../shell/announce';
+import { restoreFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
+import { HeldButton } from '../shell/HeldButton';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { applyOrder, type MoveStep, moving } from '../research/listOrder';
 import { SettingsPanes } from './SettingsPanes';
@@ -43,13 +46,14 @@ export function TagsSettingsScreen() {
     const list = button.closest('ul');
     setFailure(null);
     void updatePreferences(client, { tagOrder: next })
-      .then(() =>
+      .then(() => {
         // The focus stays with the tag's row, on the command it can still take.
-        requestAnimationFrame(() => {
+        restoreFocus(() => {
           const row = list?.querySelector<HTMLElement>(`li[data-id="${tag.id}"]`);
-          (row?.querySelector<HTMLButtonElement>(`button[data-step="${step}"]`) ?? row?.querySelector<HTMLButtonElement>('button.settings-row'))?.focus();
-        }),
-      )
+          return row?.querySelector<HTMLButtonElement>(`button[data-step="${step}"]`) ?? row?.querySelector<HTMLButtonElement>('button.settings-row');
+        });
+        announce(copy.said.movedTo(next.indexOf(tag.id) + 1, next.length));
+      })
       .catch((error: unknown) => setFailure(errorMessage(error)));
   }
 
@@ -137,9 +141,9 @@ export function TagsSettingsScreen() {
             ))}
           </ul>
         )}
-        <button type="button" className="settings-new" aria-haspopup="dialog" disabled={creating} onClick={(event) => void newTag(event)}>
+        <HeldButton type="button" className="settings-new" aria-haspopup="dialog" off={creating} onClick={(event) => void newTag(event)}>
           {copy.settings.newTag}
-        </button>
+        </HeldButton>
         {failure && (
           <p className="error" role="alert">
             {failure}
@@ -173,6 +177,7 @@ export function TagsSettingsScreen() {
           onClose={(gone) => {
             setEditing(null);
             returnFocus(gone);
+            if (gone) announce(copy.said.deleted(editing.tag.name));
           }}
         />
       )}
@@ -180,9 +185,10 @@ export function TagsSettingsScreen() {
         <MergeTagDialog
           source={merging}
           others={items.filter((tag) => tag.id !== merging.id)}
-          onClose={(merged) => {
+          onClose={(into) => {
             setMerging(null);
-            returnFocus(merged);
+            returnFocus(into !== undefined);
+            if (into) announce(copy.said.merged(merging.name, into.name));
           }}
         />
       )}

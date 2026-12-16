@@ -10,18 +10,13 @@
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { expect, test } from './fixtures';
-import { tabTo } from './keyboard';
+import { caretBrowsing, tabTo } from './keyboard';
 import { send } from './notes';
 
 const lookingUp = !!process.env.FRUS_E2E_LOOK_UP;
 
-// Caret browsing, in a worker of its own. Chromium keeps only the last --blink-settings, so the switch repeats the
-// hover and pointer settings Playwright's headless launch passes.
-test.use({
-  launchOptions: {
-    args: ['--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4,caretBrowsingEnabled=true'],
-  },
-});
+// Caret browsing, in a worker of its own.
+test.use({ launchOptions: caretBrowsing });
 
 /** Stores, or with no value clears, the user's placeholder keys. */
 async function keys(page: Page, value?: { nara: string; zotero: string }) {

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SavedSearch, VolumeScope, WorkingCorpus } from '../api/searchSets';
 import type { SearchItem, SearchResultList } from '../api/types';
+import { heldOff, said } from '../test/access';
 import { coverage, ProblemAnswer, ready, renderAt, sortChoices, stubServer } from '../test/renderRoute';
 import { sent } from '../test/notes';
 import { checklistStore } from './checklist';
@@ -86,19 +87,20 @@ describe('saved searches in Search', () => {
     expect(within(dialog).getByText('Query').closest('p')?.textContent).toBe('Query  treaties ');
     await userEvent.clear(name);
     await userEvent.type(name, '   ');
-    expect((within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(heldOff(within(dialog).getByRole('button', { name: 'Save' }))).toBe(true);
     await userEvent.type(name, 'Treaty talks ');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const [, init] = calls(fetch, 'POST', '/api/v1/me/saved-searches')[0]!;
     expect(sent(init).body).toEqual({ name: 'Treaty talks', search: 'keywords=+treaties+&volumeIds=frus1961-63v06' });
     expect(document.activeElement).toBe(save);
+    await waitFor(() => expect(said()).toBe('Saved Treaty talks.'));
   });
 
   it('turns Save this search off for a search with no words, as the Mac’s button is', async () => {
     server();
     renderAt('/search?keywords=%20');
-    expect(((await screen.findByRole('button', { name: 'Save this search' })) as HTMLButtonElement).disabled).toBe(true);
+    expect(heldOff((await screen.findByRole('button', { name: 'Save this search' })))).toBe(true);
   });
 
   it('lists the saved searches, says what each run has gained, and recalls one inside the corpus applied, stamping its run', async () => {
@@ -190,7 +192,7 @@ describe('working corpora and volume scopes in Search', () => {
     });
     renderAt('/search?keywords=treaties&yearKeys=1960');
     const open = await screen.findByRole('button', { name: 'Save as Working Corpus…' });
-    await waitFor(() => expect((open as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(heldOff(open)).toBe(false));
     await userEvent.click(open);
     const dialog = await screen.findByRole('dialog', { name: 'Save Working Corpus' });
     await within(dialog).findByText('7,500');
@@ -202,7 +204,7 @@ describe('working corpora and volume scopes in Search', () => {
     ]);
     expect(within(dialog).getByText(/highest-scoring of 9,000 matching documents/)).toBeTruthy();
     const save = within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
+    expect(heldOff(save)).toBe(true);
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Talks');
     expect(within(dialog).getByText('You already have a corpus with this name. Both will be kept.')).toBeTruthy();
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), ' 1960 ');
@@ -213,6 +215,8 @@ describe('working corpora and volume scopes in Search', () => {
       search: 'keywords=treaties&yearKeys=1960',
       reviewed: [],
     });
+    expect(document.activeElement).toBe(open);
+    await waitFor(() => expect(said()).toBe('Saved Talks 1960.'));
   });
 
   it('applies a corpus as the search’s gate, names it over the results, leaves it, and refuses one this server holds none of', async () => {
@@ -300,7 +304,7 @@ describe('Checklist Mode', () => {
     await userEvent.click(toggle);
     const strip = screen.getByRole('group', { name: 'Checklist Mode' });
     expect(strip.textContent).toContain('Nothing hidden');
-    expect((within(strip).getByRole('button', { name: 'Undo' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(heldOff(within(strip).getByRole('button', { name: 'Undo' }))).toBe(true);
 
     await userEvent.click(screen.getByRole('button', { name: 'Mark Reviewed: Telegram' }));
     await waitFor(() => expect(strip.textContent).toContain('1 reviewed hidden'));
@@ -310,11 +314,11 @@ describe('Checklist Mode', () => {
 
     await userEvent.click(within(strip).getByRole('button', { name: 'Mark Page Reviewed' }));
     await waitFor(() => expect(strip.textContent).toContain('3 reviewed hidden'));
-    expect(within(strip).getByRole('status').textContent).toBe('2 results marked reviewed');
+    await waitFor(() => expect(said()).toBe('2 results marked reviewed'));
     expect(await screen.findByText('All Results Reviewed')).toBeTruthy();
     expect(screen.getByText('You’ve reviewed every result. Turn off Checklist Mode to see them again.')).toBeTruthy();
     await userEvent.click(within(strip).getByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(within(strip).getByRole('status').textContent).toBe('2 results are back in the list'));
+    await waitFor(() => expect(said()).toBe('2 results are back in the list'));
     expect(strip.textContent).toContain('1 reviewed hidden');
     expect(await screen.findByRole('link', { name: 'Memorandum' })).toBeTruthy();
 
@@ -332,12 +336,12 @@ describe('Checklist Mode', () => {
     const { router } = renderAt('/search?keywords=treaties');
     await userEvent.click(await screen.findByRole('button', { name: 'Checklist Mode' }));
     const mark = await screen.findByRole('button', { name: 'Mark Reviewed: Telegram' });
-    expect((mark as HTMLButtonElement).disabled).toBe(false);
+    expect(heldOff(mark)).toBe(false);
     await router.navigate({ to: '/search', search: { keywords: 'canal' } });
     // The last search's rows stay on screen, and nothing can be marked of them.
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Mark Reviewed: Telegram' }) as HTMLButtonElement).disabled).toBe(true));
+    await waitFor(() => expect(heldOff(screen.getByRole('button', { name: 'Mark Reviewed: Telegram' }))).toBe(true));
     const strip = screen.getByRole('group', { name: 'Checklist Mode' });
-    expect((within(strip).getByRole('button', { name: 'Mark Page Reviewed' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(heldOff(within(strip).getByRole('button', { name: 'Mark Page Reviewed' }))).toBe(true);
     await userEvent.click(screen.getByRole('button', { name: 'Mark Reviewed: Telegram' }));
     expect(checklistStore.get().marks.keys.size).toBe(0);
   });
@@ -352,9 +356,9 @@ describe('Checklist Mode', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Checklist Mode' }));
     const strip = screen.getByRole('group', { name: 'Checklist Mode' });
     await userEvent.click(within(strip).getByRole('button', { name: 'Mark Page Reviewed' }));
-    expect(within(strip).getByRole('status').textContent).toBe('2 results marked reviewed');
+    await waitFor(() => expect(said()).toBe('2 results marked reviewed'));
     await userEvent.click(within(strip).getByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(within(strip).getByRole('status').textContent).toBe('2 results are back in the list'));
+    await waitFor(() => expect(said()).toBe('2 results are back in the list'));
     expect(await screen.findByRole('link', { name: 'Telegram' })).toBeTruthy();
   });
 

@@ -22,6 +22,8 @@ import { meQuery } from '../api/userData';
 import { recordSeeds } from '../api/visits';
 import { copy } from '../copy';
 import { columnPath, niceStep, useWidth } from '../search/Readings';
+import { announce } from '../shell/announce';
+import { handBack } from '../shell/focus';
 import { requestHeadingFocus, useHeadingReady } from '../shell/headingFocus';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { PlanPicker, type PlanPickerRequest } from '../visits/PlanPicker';
@@ -328,9 +330,13 @@ function AddCitingToVisit({ collection }: { collection: ArchivalCollection }) {
     if (fetching) return;
     setFetching(true);
     setFailure(null);
+    announce(copy.said.readingDocuments);
     try {
       const seeds = await recordSeeds(collection.id);
-      if (seeds.documents.length === 0) return;
+      if (seeds.documents.length === 0) {
+        announce(copy.said.noDocuments);
+        return;
+      }
       setRequest({
         documents: seeds.documents,
         includeSource: true,
@@ -362,7 +368,7 @@ function AddCitingToVisit({ collection }: { collection: ArchivalCollection }) {
           request={request}
           onClose={() => {
             setRequest(null);
-            requestAnimationFrame(() => button.current?.focus());
+            handBack(() => button.current);
           }}
         />
       )}

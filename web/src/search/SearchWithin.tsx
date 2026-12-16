@@ -8,10 +8,14 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useId } from 'react';
 import { ApiError } from '../api/client';
+import { inspectQuery } from '../api/endpoints';
 import { fallbackQuery, type FallbackHit, type HeldListSummary, type LayerSummary } from '../api/searchWithin';
 import { copy } from '../copy';
+import { useAnswerSaid } from '../shell/announce';
 import { Badge } from '../shell/Badge';
+import { HeldButton } from '../shell/HeldButton';
 import { plainTitle } from '../shell/useDocumentTitle';
+import { inspectorFields } from './QueryInspector';
 import type { SearchState } from './searchState';
 
 /**
@@ -46,10 +50,10 @@ export function HeldListRow({
         {summary?.leftOutDescription && <p className="caption">{summary.leftOutDescription}</p>}
       </div>
       {swap && (
-        <button type="button" aria-label={copy.searchLayer.swapLabel} title={swap.help} disabled={!canSwap} onClick={onSwap}>
+        <HeldButton type="button" aria-label={copy.searchLayer.swapLabel} title={swap.help} off={!canSwap} onClick={onSwap}>
           <span aria-hidden="true">⇄ </span>
           {copy.searchLayer.swap}
-        </button>
+        </HeldButton>
       )}
       <button type="button" className="held-leave" aria-label={copy.searchLayer.leave} title={copy.searchLayer.leaveHelp} onClick={onLeave}>
         <span aria-hidden="true">✕</span>
@@ -106,7 +110,7 @@ export function MeaningFallback({ state }: { state: SearchState }) {
       </h3>
       {fallback.isError ? (
         <p className="note" role="status">
-          {fallback.error instanceof ApiError && fallback.error.code === 'QUERY_TOO_LONG' ? copy.meaningFallback.tooLong : copy.meaningFallback.failed}
+          {fallbackFailure(fallback.error)}
         </p>
       ) : !fallback.data ? (
         <p className="note" role="status">
@@ -126,6 +130,27 @@ export function MeaningFallback({ state }: { state: SearchState }) {
       )}
     </section>
   );
+}
+
+/** Why the nearest by meaning could not be had. */
+function fallbackFailure(error: unknown): string {
+  return error instanceof ApiError && error.code === 'QUERY_TOO_LONG' ? copy.meaningFallback.tooLong : copy.meaningFallback.failed;
+}
+
+/**
+ * Says what a search that found nothing came to, once both answers under its count are in: which terms found nothing, and
+ * what was found by meaning, where that was asked (S36c). It draws nothing.
+ */
+export function NothingFoundSaid({ state, byMeaning }: { state: SearchState; byMeaning: boolean }) {
+  const fields = inspectorFields(state, state.keywords ?? '');
+  const blame = useQuery(inspectQuery(fields, { emptyConjuncts: true }));
+  const nearest = useQuery(fallbackQuery(state, byMeaning));
+  const found =
+    nearest.data &&
+    (nearest.data.hits.length === 0 ? nearest.data.emptyStatement : `${copy.meaningFallback.title}: ${copy.said.matches(nearest.data.hits.length)}`);
+  const said = [blame.data?.zeroResult?.explanation, nearest.isError ? fallbackFailure(nearest.error) : found].filter(Boolean).join(' ');
+  useAnswerSaid(JSON.stringify(fields), blame.isFetching || nearest.isFetching || said === '' ? undefined : said, { fromTheFirst: true });
+  return null;
 }
 
 function FallbackRow({ hit }: { hit: FallbackHit }) {

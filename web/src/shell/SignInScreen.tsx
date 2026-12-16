@@ -9,6 +9,7 @@ import { type FormEvent, useRef, useState } from 'react';
 import { signedIn, signIn } from '../api/auth';
 import { errorMessage } from '../api/client';
 import { copy } from '../copy';
+import { HeldButton } from './HeldButton';
 import { useDocumentTitle } from './useDocumentTitle';
 
 export function SignInScreen() {
@@ -68,9 +69,9 @@ export function SignInScreen() {
             {problem}
           </p>
         )}
-        <button type="submit" disabled={busy}>
+        <HeldButton type="submit" off={busy}>
           {busy ? copy.signIn.signingIn : copy.signIn.submit}
-        </button>
+        </HeldButton>
       </form>
       <p className="sign-in-help">{copy.signIn.help}</p>
     </section>

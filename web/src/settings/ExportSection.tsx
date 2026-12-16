@@ -10,6 +10,7 @@ import { errorMessage } from '../api/client';
 import type { ExportContents, ResearchType } from '../api/types';
 import { fetchExport, projectsQuery } from '../api/userData';
 import { copy } from '../copy';
+import { HeldButton } from '../shell/HeldButton';
 import { saveFile } from '../shell/saveFile';
 
 const words = copy.dataSettings;
@@ -96,9 +97,9 @@ export function ExportSection({ contents }: { contents: UseQueryResult<ExportCon
       </p>
       {contents.data && <p className="note">{words.includeSummariesFooter(countOf(contents.data, 'GeneratedSummary'))}</p>}
       <p className="export-json">
-        <button type="button" disabled={preparing} onClick={() => void exportJSON()}>
+        <HeldButton type="button" off={preparing} onClick={() => void exportJSON()}>
           {words.exportJSON}
-        </button>{' '}
+        </HeldButton>{' '}
         <span role="status">{preparing ? words.preparing : ''}</span>
       </p>
       {problem && (

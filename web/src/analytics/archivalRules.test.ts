@@ -1,7 +1,9 @@
 import { compile, type TopLevelSpec } from 'vega-lite';
 import { describe, expect, it } from 'vitest';
+import type { AnalyticsPlate } from '../api/analytics';
 import type { CollectionsAnswer, FlowEndpoint, LibraryAnswer } from '../api/archivalAnalytics';
 import type { SeriesChart, SeriesDashboard } from '../api/aboutSeries';
+import { figureSpec } from './analyticsRules';
 import {
   bandsSpec,
   blockFrames,
@@ -28,6 +30,7 @@ import {
   validateArchivalSearch,
   validateSeriesSearch,
 } from './archivalRules';
+import { cutOff, drawnAxes, drawnKey, drawnNumbers, overlap } from '../test/figure';
 
 function endpoint(id: string, count: number, isRemainder = false): FlowEndpoint {
   return { id, label: id, category: 'lotFile', categoryName: 'State lot files', count, isRemainder, accessibilityValue: `${count} references`, hint: '' };
@@ -124,6 +127,55 @@ function compiled(spec: unknown) {
 }
 
 describe('every chart’s spec', () => {
+  it('draws every administration’s name where there is room, and no name over another on a narrow screen', async () => {
+    const names = Array.from({ length: 26 }, (_, index) => `President ${index + 1}`);
+    const documents = { ...chart('documents', names.map((name) => ({ x: name, y: 9, series: 'Democratic' })), ['Democratic']), domain: undefined };
+    const spec = seriesSpec('administrations', documents, false);
+    const drawn = async (width: number) =>
+      (await drawnAxes(spec, width)).map((axis) => axis.names.filter((name) => name.text.startsWith('President'))).find((each) => each.length > 0)!;
+    expect((await drawn(900)).map((name) => name.text)).toEqual(names);
+    const narrow = await drawn(260);
+    expect(narrow.length).toBeGreaterThan(6);
+    expect(narrow.length).toBeLessThan(26);
+    for (const [index, name] of narrow.slice(1).entries()) expect(overlap(narrow[index]!, name), name.text).toBe(false);
+  });
+
+  it('sets a key in fewer columns where the chart’s own is too narrow for its names, and leaves the bars half of it', async () => {
+    const parties = ['Republican', 'Democratic', 'National Union', 'Other'];
+    const documents = { ...chart('documents', parties.map((name) => ({ x: name, y: 9, series: name })), parties), domain: undefined };
+    const spec = seriesSpec('administrations', documents, false);
+    const columns = async (width: number) => new Set((await drawnKey(spec, width)).map((name) => name.left)).size;
+    expect((await drawnKey(spec, 700)).map((name) => name.text)).toEqual(parties);
+    expect([await columns(700), await columns(288), await columns(160)]).toEqual([3, 2, 1]);
+    // An exported figure is as wide as the page gives it, so its key is set as in a wide column.
+    const plate = { fileName: 'figure', lines: [{ role: 'title', text: 'Documents' }], method: '', software: '' } as AnalyticsPlate;
+    expect(new Set((await drawnKey(figureSpec(spec, plate, []), 900)).map((name) => name.left)).size).toBe(3);
+    const long = 'Records of the Policy Planning Staff, 1947 to 1953, and its files by subject';
+    const ranking = {
+      ranking: { axisLabel: 'Documents', rows: [{ id: 'a', label: long, value: 9, category: 'lotFile', categoryName: 'State lot files' }] },
+    } as unknown as CollectionsAnswer;
+    const name = async (width: number) => (await drawnAxes(rankingSpec(ranking, false, {}), width)).flatMap((axis) => axis.names).find((each) => each.text.startsWith('Records'))!;
+    expect((await name(700)).right - (await name(700)).left).toBeLessThanOrEqual(300);
+    expect((await name(288)).right - (await name(288)).left).toBeLessThanOrEqual(130);
+  });
+
+  it('ends the longest bar where its number has the room to be drawn whole, in a narrow column and in an exported figure', async () => {
+    const rows = [1640, 598, 1].map((value, index) => ({ id: String(index), label: `Records of the Policy Planning Staff, ${index}`, value, category: 'lotFile', categoryName: 'State lot files' }));
+    const spec = rankingSpec({ ranking: { axisLabel: 'Documents', rows } } as unknown as CollectionsAnswer, false, {});
+    const plate = { fileName: 'figure', lines: [{ role: 'title', text: 'Documents' }], method: '', software: '' } as AnalyticsPlate;
+    for (const [each, width] of [[spec, 700], [spec, 288], [spec, 160], [figureSpec(spec, plate, []), 900]] as const) {
+      const { numbers, wide } = await drawnNumbers(each, width);
+      expect(numbers.map((number) => number.text)).toEqual(['1640', '598', '1']);
+      // A digit of 11 pixels' text is between six and seven wide.
+      for (const { text, left } of numbers) expect(left + text.length * 7, `${text} at ${width}`).toBeLessThanOrEqual(wide);
+      // Each still starts where its bar ends, the longest bar's furthest along.
+      expect(numbers[0]!.left).toBeGreaterThan(numbers[1]!.left);
+      expect(numbers[1]!.left).toBeGreaterThan(numbers[2]!.left);
+    }
+    // However wide the column is, and so wherever the axis's own last number falls near the end.
+    for (let width = 160; width <= 900; width += 20) expect(await cutOff(spec, width), `${width} wide`).toEqual([]);
+  });
+
   it('compiles without a warning, the ranking’s, Your Library’s and each dashboard’s', () => {
     const ranking = {
       lens: 'namedCollections',
@@ -169,15 +221,19 @@ describe('every chart’s spec', () => {
     for (const spec of specs) expect(compiled(spec).said).toEqual([]);
   });
 
-  it('keeps a dashboard’s years as they are, its step line on the same scale, and the custodians’ key in two columns', () => {
+  it('keeps a dashboard’s years as they are, its step line on the same scale, and the custodians’ key in two columns', async () => {
     const lag = { ...chart('lag', [{ x: '1990', y: 30, series: '1945–1990' }], ['1945–1990']), steps: [{ x: '1961', y: 15 }, { x: '2026', y: 30 }] };
     const scales = compiled(seriesSpec('production', lag, false)).vega.scales ?? [];
     expect(scales.find((scale) => scale.name === 'x')).toMatchObject({ domain: [1861, 2026], nice: false, zero: false });
     const ranking = {
       ranking: { axisLabel: 'Documents', rows: [{ id: 'a', label: 'A', value: 1, category: 'lotFile', categoryName: 'State lot files' }] },
     } as unknown as CollectionsAnswer;
-    const legends = compiled(rankingSpec(ranking, false, {})).vega.legends ?? [];
-    expect(legends[0]).toMatchObject({ orient: 'bottom', direction: 'horizontal', columns: 2 });
+    const custodians = { stateDepartment: 'Department of State', lotFile: 'State lot files', presidentialLibrary: 'Presidential libraries', otherInstitution: 'Other institutions' };
+    const legends = compiled(rankingSpec(ranking, false, custodians)).vega.legends ?? [];
+    expect(legends[0]).toMatchObject({ orient: 'bottom', direction: 'horizontal' });
+    const key = await drawnKey(rankingSpec(ranking, false, custodians), 700);
+    expect(key.map((name) => name.text)).toEqual(Object.values(custodians));
+    expect(new Set(key.map((name) => name.left)).size).toBe(2);
   });
 });
 

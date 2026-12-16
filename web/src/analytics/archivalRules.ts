@@ -5,7 +5,7 @@
 // draw is the server's, the kit's.
 import type { CollectionsAnswer, FlowEndpoint, LibraryAnswer } from '../api/archivalAnalytics';
 import type { SeriesChart, SeriesDashboard } from '../api/aboutSeries';
-import { type ChartSpec, config } from './analyticsRules';
+import { type ChartSpec, config, keyColumns, nameLimit, numberedAxis } from './analyticsRules';
 
 // ─── The colours ────────────────────────────────────────────────────────────
 
@@ -88,8 +88,8 @@ export function rankingSpec(answer: CollectionsAnswer, dark: boolean, custodianN
     config: config(dark),
     data: { values: rows.map((row) => ({ id: row.id, label: row.label, value: row.value, custodian: row.categoryName })) },
     encoding: {
-      y: { field: 'label', type: 'nominal', sort: null, title: null, axis: { labelLimit: 300 } },
-      x: { field: 'value', type: 'quantitative', title: answer.ranking.axisLabel },
+      y: { field: 'label', type: 'nominal', sort: null, title: null, axis: { labelLimit: nameLimit(300) } },
+      x: { field: 'value', type: 'quantitative', title: answer.ranking.axisLabel, ...numberedAxis(rows.map((row) => row.value)) },
     },
     layer: [
       {
@@ -98,7 +98,7 @@ export function rankingSpec(answer: CollectionsAnswer, dark: boolean, custodianN
           color: {
             field: 'custodian', type: 'nominal', title: null,
             scale: { domain, range: custodianOrder.map((key) => custodianColors[key]) },
-            legend: { orient: 'bottom', direction: 'horizontal', columns: 2 },
+            legend: { orient: 'bottom', direction: 'horizontal', columns: keyColumns(domain, 2) },
           },
         },
       },
@@ -152,7 +152,7 @@ function provenanceColor(title: string, keys: string[], names: string[]) {
   return {
     field: 'categoryName', type: 'nominal', title,
     scale: { domain: shown.map((key) => named.get(key)), range: shown.map((key) => provenanceColors[key]) },
-    legend: { orient: 'bottom', direction: 'horizontal', columns: 3 },
+    legend: { orient: 'bottom', direction: 'horizontal', columns: keyColumns(names, 3) },
   };
 }
 
@@ -167,7 +167,7 @@ export function seriesSpec(dashboard: SeriesDashboard, chart: SeriesChart, dark:
   const color = (legend: boolean) => ({
     field: 'series', type: 'nominal', title: chart.legendTitle ?? null,
     scale: { domain: chart.series, range: colors.slice(0, chart.series.length) },
-    legend: legend ? { orient: 'bottom', direction: 'horizontal', columns: 3 } : null,
+    legend: legend ? { orient: 'bottom', direction: 'horizontal', columns: keyColumns(chart.series, 3) } : null,
   });
   const numeric = chart.marks.map((mark, index) => ({ ...mark, year: Number(mark.x), index }));
   const domain = chart.domain && chart.domain.length === 2 ? chart.domain : undefined;
@@ -246,14 +246,15 @@ export function seriesSpec(dashboard: SeriesDashboard, chart: SeriesChart, dark:
     case 'sourcing.composition':
     case 'administrations.documents':
     case 'administrations.perYear':
-      // A bar a region, a kind of collection or an administration, in the server's order, its label turned upright.
+      // A bar a region, a kind of collection or an administration, in the server's order, its label turned upright; where
+      // a narrow screen leaves no room for every name, those that would be drawn over another are left to the table.
       return {
         ...base,
         height: key.startsWith('administrations') ? 320 : key === 'sourcing.composition' ? 300 : 260,
         data: { values: chart.marks },
         mark: { type: 'bar' },
         encoding: {
-          x: { field: 'x', type: 'nominal', sort: null, title: chart.xLabel, axis: { labelAngle: -90, labelLimit: 160 } },
+          x: { field: 'x', type: 'nominal', sort: null, title: chart.xLabel, axis: { labelAngle: -90, labelLimit: 160, labelOverlap: true } },
           y: { field: 'y', type: 'quantitative', title: chart.yLabel },
           color: color(key !== 'sourcing.composition'),
         },
@@ -266,7 +267,7 @@ export function seriesSpec(dashboard: SeriesDashboard, chart: SeriesChart, dark:
         data: { values: chart.marks },
         mark: { type: 'bar', color: accent(dark) },
         encoding: {
-          y: { field: 'x', type: 'nominal', sort: null, title: null, axis: { labelLimit: 220 } },
+          y: { field: 'x', type: 'nominal', sort: null, title: null, axis: { labelLimit: nameLimit(220) } },
           x: { field: 'y', type: 'quantitative', title: chart.xLabel },
         },
       };

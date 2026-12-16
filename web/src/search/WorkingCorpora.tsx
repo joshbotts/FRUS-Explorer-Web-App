@@ -15,6 +15,8 @@ import {
   type WorkingCorpus,
 } from '../api/searchSets';
 import { copy } from '../copy';
+import { announce } from '../shell/announce';
+import { HeldButton } from '../shell/HeldButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { filterFields, type SearchState } from './searchState';
 
@@ -70,6 +72,7 @@ export function SaveCorpusDialog({
     try {
       await saveCorpus(client, trimmed, state, reviewed, engine, within);
       closeAtOnce(close);
+      announce(copy.said.saved(trimmed));
     } catch (error) {
       setBusy(false);
       setFailure(errorMessage(error));
@@ -140,9 +143,9 @@ export function SaveCorpusDialog({
           <button type="button" onClick={close}>
             {copy.corpora.cancel}
           </button>
-          <button type="button" disabled={!canSave} onClick={() => void save()}>
+          <HeldButton type="button" off={!canSave} onClick={() => void save()}>
             {copy.corpora.saveButton}
-          </button>
+          </HeldButton>
         </div>
       </div>
     </Modal>

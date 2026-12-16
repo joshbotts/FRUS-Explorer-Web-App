@@ -10,7 +10,7 @@
 // field is left; and a breakdown's bar opened from its row of the table by the keyboard.
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
-import { type FormEvent, lazy, type ReactNode, Suspense, useId, useMemo, useState } from 'react';
+import { type FormEvent, lazy, type ReactNode, Suspense, useId, useMemo, useRef, useState } from 'react';
 import {
   analyticsContextQuery,
   type AnalyticsAxis,
@@ -29,8 +29,10 @@ import { ApiError, errorMessage } from '../api/client';
 import { volumeScopesQuery } from '../api/searchSets';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { announce, useAnswerSaid } from '../shell/announce';
 import { useScheme } from '../shell/AppShell';
 import { useHeadingReady } from '../shell/headingFocus';
+import { HeldButton } from '../shell/HeldButton';
 import { MenuButton } from '../shell/MenuButton';
 import { saveFile } from '../shell/saveFile';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
@@ -87,6 +89,10 @@ export function CorpusAnalyticsScreen() {
   const ask = askOf(search, context.data);
   const chart = useQuery({ ...corpusChartQuery(ask ?? { term: '', axis: 'byYear', measure: 'documents', values: 'raw' }), enabled: ask !== undefined });
   const answer = ask && chart.data?.term === ask.term ? chart.data : undefined;
+  useAnswerSaid(
+    JSON.stringify({ ...ask, colors: undefined }),
+    chart.isPlaceholderData || !answer ? undefined : (answer.stateTitle ?? answer.notice?.title ?? answer.heading),
+  );
   const counted = answer?.state === 'chart' && ask !== undefined;
   const documents = useQuery({ ...corpusDocumentsQuery(ask ?? { term: '', axis: 'byYear', measure: 'documents', values: 'raw' }), enabled: counted });
   const scheme = useScheme();
@@ -162,14 +168,14 @@ export function CorpusAnalyticsScreen() {
           placeholder={words.termPlaceholder}
           onChange={(event) => setTermInput(event.target.value)}
         />
-        <button type="submit" className="primary" disabled={termInput.trim() === ''}>
+        <HeldButton type="submit" className="primary" off={termInput.trim() === ''}>
           {words.search}
-        </button>
+        </HeldButton>
       </form>
       {unavailable ? (
-        <Empty title={words.unavailableTitle} detail={words.unavailableDetail} />
+        <Empty failed title={words.unavailableTitle} detail={words.unavailableDetail} />
       ) : context.error ? (
-        <Empty title={words.errorTitle} detail={errorMessage(context.error)} />
+        <Empty failed title={words.errorTitle} detail={errorMessage(context.error)} />
       ) : !ask ? (
         <Empty title={words.promptTitle} detail={words.promptDetail} />
       ) : (
@@ -205,7 +211,7 @@ export function CorpusAnalyticsScreen() {
             </p>
           )}
           {chart.error ? (
-            <Empty title={words.errorTitle} detail={errorMessage(chart.error)} />
+            <Empty failed title={words.errorTitle} detail={errorMessage(chart.error)} />
           ) : !answer ? (
             <p className="analytics-loading" role="status">
               {words.loading}
@@ -221,11 +227,15 @@ export function CorpusAnalyticsScreen() {
   );
 }
 
-/** An empty state's title and words, as the app's `ContentUnavailableView`. */
-export function Empty({ title, detail }: { title: string; detail: string }) {
+/**
+ * An empty state's title and words, as the app's `ContentUnavailableView`. A failure, which comes once the page has opened
+ * or a choice was made on it, is said as it comes, and one under a section's heading is a heading below it (PLAN's S36c).
+ */
+export function Empty({ title, detail, failed, level = 2 }: { title: string; detail: string; failed?: boolean; level?: 2 | 3 | 4 }) {
+  const Title = `h${level}` as const;
   return (
-    <div className="analytics-empty">
-      <h2>{title}</h2>
+    <div className="analytics-empty" role={failed ? 'alert' : undefined}>
+      <Title>{title}</Title>
       <p>{detail}</p>
     </div>
   );
@@ -358,6 +368,7 @@ export function YearRange({
   }
   const startId = useId();
   const endId = useId();
+  const range = useRef<HTMLFieldSetElement>(null);
 
   function keep() {
     const typedStart = Number.parseInt(draftStart, 10);
@@ -366,11 +377,14 @@ export function YearRange({
     const nextEnd = Number.isFinite(typedEnd) ? clampEnd(typedEnd, nextStart, context.corpusMaxYear) : end;
     setDraftStart(String(nextStart));
     setDraftEnd(String(nextEnd));
+    if ((Number.isFinite(typedStart) && typedStart !== nextStart) || (Number.isFinite(typedEnd) && typedEnd !== nextEnd)) {
+      announce(copy.said.yearsKept(nextStart, nextEnd));
+    }
     if (nextStart !== start || nextEnd !== end) onChange(nextStart, nextEnd);
   }
 
   return (
-    <fieldset className="analytics-years" disabled={disabled}>
+    <fieldset ref={range} className="analytics-years" disabled={disabled} tabIndex={-1}>
       <legend>{words.yearRange}</legend>
       <label htmlFor={startId} className="visually-hidden">
         {words.startYear}
@@ -414,7 +428,18 @@ export function YearRange({
         }}
       />
       {isCustom && (
-        <button type="button" className="link" title={words.resetHelp} onClick={() => (onReset ? onReset() : onChange(context.floorYear, context.corpusMaxYear))}>
+        <button
+          type="button"
+          className="link"
+          title={words.resetHelp}
+          onClick={() => {
+            // The button goes with the years it resets: the keyboard stays with the range, not in a field, which would keep
+            // what is in it.
+            range.current?.focus();
+            if (onReset) onReset();
+            else onChange(context.floorYear, context.corpusMaxYear);
+          }}
+        >
           {words.reset}
         </button>
       )}

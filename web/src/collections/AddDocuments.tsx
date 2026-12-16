@@ -16,6 +16,7 @@ import { readingOrderQuery, searchQuery, volumesQuery } from '../api/endpoints';
 import { matchesFilter } from '../browse/CatalogueScreen';
 import { copy } from '../copy';
 import { validateSearch } from '../search/searchState';
+import { useMatchesSaid } from '../shell/announce';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { type DocumentChoice, pickLabel, preselected, resolvedDocuments } from './addDocumentsRules';
 import { documentKey } from './collectionRules';
@@ -193,6 +194,8 @@ function SearchTab({ row }: { row: Row }) {
   const [text, setText] = useState('');
   const [keywords, setKeywords] = useState<string | null>(null);
   const results = useQuery({ ...searchQuery(validateSearch({ keywords: keywords ?? '' })), enabled: keywords !== null && keywords !== '' });
+  // The last search's rows stay on show while the next is asked, and are no answer to it.
+  useMatchesSaid(keywords ?? '', results.isPlaceholderData ? undefined : results.data?.total);
   const words = copy.addDocuments;
   return (
     <div className="tab-panel">
@@ -257,6 +260,8 @@ function BrowseTab({ row }: { row: Row }) {
   const words = copy.addDocuments;
   const volume = volumes.data?.items.find((item) => item.volumeId === volumeId);
   const documents = useQuery({ ...readingOrderQuery(volumeId ?? ''), enabled: volumeId !== null && volume?.indexed === true });
+  const matching = (volumes.data?.items ?? []).filter((item) => matchesFilter(item, filter));
+  useMatchesSaid(filter, volumes.data && matching.length);
   if (volumeId && volume) {
     return (
       <div className="tab-panel">
@@ -289,7 +294,7 @@ function BrowseTab({ row }: { row: Row }) {
       </div>
     );
   }
-  const listed = (volumes.data?.items ?? []).filter((item) => matchesFilter(item, filter)).slice(0, 200);
+  const listed = matching.slice(0, 200);
   return (
     <div className="tab-panel">
       <label htmlFor={fieldId} className="visually-hidden">

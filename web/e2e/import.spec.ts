@@ -10,6 +10,7 @@
 // other spec opens, stays for the run under the path, which finds them kept.
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
+import { reflow } from './audit';
 import { axeCheck } from './axe';
 import { expect, test } from './fixtures';
 import { drawn } from './highlights';
@@ -121,6 +122,8 @@ test('imports the kit’s export of every type, imports it again and keeps it, t
   if (first.find((type) => type.type === 'Collection')!.added > 0) await expect(unlinked).toBeVisible();
   else await expect(unlinked).toHaveCount(0);
   await axeCheck(page);
+  // At 320 pixels the report's table scrolls in its own box, and the page doesn't (WCAG 1.4.10).
+  expect((await reflow(page)).filter(({ check }) => check.includes('the page scrolls'))).toEqual([]);
 
   // Again: every record kept, as the store's copy is as new.
   const again = await importByPointer(page, exported);

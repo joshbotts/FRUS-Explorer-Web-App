@@ -2,6 +2,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SearchFacetSection, SearchItem, SearchResultList } from '../api/types';
+import { heldOff, said } from '../test/access';
 import { coverage, ProblemAnswer, ready, renderAt, sortChoices, stubServer } from '../test/renderRoute';
 
 afterEach(() => {
@@ -124,7 +125,7 @@ describe('the facet panel', () => {
     const fetch = server();
     const { router } = renderAt('/search?keywords=negotiating+OR+canal');
     const toggle = await screen.findByRole('button', { name: 'Facets' });
-    await waitFor(() => expect(toggle.hasAttribute('disabled')).toBe(false));
+    await waitFor(() => expect(heldOff(toggle)).toBe(false));
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     await userEvent.click(toggle);
     await waitFor(() => expect(searchOf(router)).toMatchObject({ panel: 'facets' }));
@@ -238,6 +239,30 @@ describe('the facet panel', () => {
 
     await userEvent.click(within(panel).getByRole('button', { name: 'Volumes' }));
     expect((await within(panel).findByRole('alert')).textContent).toContain('This breakdown could not be computed.');
+  });
+
+  it('turns a section’s pages with the focus kept on Next page, held off at the last, and says which rows it shows (S36c)', async () => {
+    const page = (pageIndex: number) =>
+      section({
+        ...people,
+        rows: people.rows,
+        page: { matchingCount: 30, totalCount: 30, pageIndex, pageCount: 2, firstRowNumber: pageIndex * 25 + 1 },
+        words: { range: pageIndex === 0 ? 'Showing 1–25 of 30' : 'Showing 26–30 of 30' },
+        display: { sort: 'count', pageSize: 'top25', page: pageIndex, filter: '' },
+        sortChoices: [{ value: 'count', title: 'Most documents' }],
+      });
+    server({ '/api/v1/search/facets': (url: URL) => page(Number(url.searchParams.get('facetPage') ?? 0)) });
+    const user = userEvent.setup();
+    renderAt('/search?keywords=negotiating+OR+canal&panel=facets');
+    const panel = await screen.findByRole('complementary', { name: 'Result-set facets' });
+    await user.click(within(panel).getByRole('button', { name: 'People' }));
+    const next = await within(panel).findByRole('button', { name: 'Next page' });
+    next.focus();
+    await user.keyboard('{Enter}');
+    expect(await within(panel).findByText('Showing 26–30 of 30')).toBeTruthy();
+    await waitFor(() => expect(heldOff(within(panel).getByRole('button', { name: 'Next page' }))).toBe(true));
+    expect(document.activeElement).toBe(within(panel).getByRole('button', { name: 'Next page' }));
+    await waitFor(() => expect(said()).toBe('Showing 26–30 of 30'), { timeout: 2_000 });
   });
 
   it('counts a section again when its rows have changed since they were counted', async () => {

@@ -46,6 +46,8 @@ import {
   strongTag,
 } from '../api/seriesMaps';
 import { copy } from '../copy';
+import { announce } from '../shell/announce';
+import { StepButtons } from '../shell/ViewButtons';
 import { Empty } from './CorpusAnalyticsScreen';
 import { DataTable } from './PersonAnalyticsScreen';
 import type { DrawnView, MapFocus } from './SemanticMap';
@@ -242,6 +244,8 @@ export function SeriesCrossReferences({
       setFailure(undefined);
       wantsCardFocus.current = fromCard;
       setCard(found);
+      // From the list box, which keeps the focus, the card opens out of a reader's hearing.
+      if (!fromCard) announce(copy.said.cardOpen(found.headline));
     } catch (error) {
       if (mine === serial.current) setFailure(errorMessage(error));
     }
@@ -260,7 +264,7 @@ export function SeriesCrossReferences({
     return true;
   }
 
-  if (graph.error) return <Empty title={series.unavailable} detail={errorMessage(graph.error)} />;
+  if (graph.error) return <Empty failed title={series.unavailable} detail={errorMessage(graph.error)} />;
   if (!answer) {
     return (
       <p className="analytics-loading" role="status">
@@ -279,13 +283,13 @@ export function SeriesCrossReferences({
         {!drawable ? (
           <p className="semantic-map-unavailable">{webGL2 ? series.graph.failed : series.graph.noWebGL2}</p>
         ) : points.error || links.error ? (
-          <Empty title={series.unavailable} detail={errorMessage(points.error ?? links.error)} />
+          <Empty failed title={series.unavailable} detail={errorMessage(points.error ?? links.error)} />
         ) : !points.data || !links.data || !lens ? (
           <p className="analytics-loading" role="status">
             {series.pending}
           </p>
         ) : !whole ? (
-          <Empty title={series.unavailable} detail={series.graph.unreadable} />
+          <Empty failed title={series.unavailable} detail={series.graph.unreadable} />
         ) : (
           <SeriesGraph
             points={points.data}
@@ -777,6 +781,12 @@ export function SeriesGraph({
           >
             {words.zoomFit}
           </button>
+          <StepButtons
+            onStep={(step) => {
+              setCamera((previous) => steppedCamera(previous, step, size.current, gridExtent));
+              onMove();
+            }}
+          />
         </div>
         <p className="semantic-map-status" role="status">
           {status}

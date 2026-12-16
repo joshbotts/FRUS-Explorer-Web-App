@@ -12,6 +12,7 @@ import {
   keyboardOrder,
   labelledNodes,
   networkLayout,
+  otherLines,
   primaryEdge,
   radius,
   standardLayout,
@@ -106,6 +107,11 @@ describe('the graph’s rules', () => {
     expect(contextForNode(node('v/d9', 'extended', { degree: 2 }), edges, central)).toBe('Further out.');
     expect(contextForNode(node(central, 'central'), edges, central)).toBeUndefined();
     expect(contextForNode(node('unit/v/d2/c1', 'unit'), edges, central)).toBeUndefined();
+    // The lines a pointer can press and the keyboard cannot: those with notes that the details do not show (S36c).
+    expect(otherLines(node('v/d2', 'inbound'), edges, central)).toEqual([]);
+    expect(otherLines(node('v/d9', 'extended', { degree: 2 }), [...edges, edge('v/d7', 'v/d9', { degree: 2, contexts: ['Cited too.'] })], central).map((line) => line.id)).toEqual(['v/d7->v/d9']);
+    expect(otherLines(node('v/d3', 'outbound'), edges, central)).toEqual([]);
+    expect(otherLines(node(central, 'central'), edges, central)).toEqual([]);
     expect(primaryEdge('v/d3', edges, central)?.id).toBe(`${central}->v/d3`);
     expect(primaryEdge('v/d8', edges, central)?.id).toBe('v/d9->v/d8');
     expect(directionLabel('inbound')).toBe('Referenced in');

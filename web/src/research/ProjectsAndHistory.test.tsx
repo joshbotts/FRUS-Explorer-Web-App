@@ -9,6 +9,7 @@ import type { ProjectList } from '../api/types';
 import { createNote, createTag } from '../api/userData';
 import { resetSearchHistory } from '../search/searchHistory';
 import type { SearchState } from '../search/searchState';
+import { said } from '../test/access';
 import { me, sent } from '../test/notes';
 import { preferences } from '../test/research';
 import { coverage, ProblemAnswer, ready, renderAt, sortChoices, stubServer } from '../test/renderRoute';
@@ -109,6 +110,7 @@ describe('Project Home', () => {
     await user.click(await screen.findByRole('button', { name: 'Dismiss this lead: Lead two' }));
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Lead two' })).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Dismiss this lead: frus1961-63v06/d1' })));
+    await waitFor(() => expect(said()).toBe('Dismissed Lead two.'));
 
     const question = screen.getByRole('textbox', { name: 'Research question' });
     await user.clear(question);
@@ -117,6 +119,83 @@ describe('Project Home', () => {
     await waitFor(() =>
       expect(fetch.mock.calls.some(([url, init]) => String(url).endsWith(`/projects/${grain}`) && sent(init).body?.researchQuestion === 'Why grain?')).toBe(true),
     );
+  });
+
+  it('leaves a reader who has gone on from a lead where they are when its dismissal is answered (S36c)', async () => {
+    let answer: (given: unknown) => void = () => {};
+    let dismissed = false;
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/me': me,
+      '/api/v1/me/projects': projects,
+      '/api/v1/me/preferences': preferences,
+      [`/api/v1/me/projects/${grain}/home`]: () => (dismissed ? { ...home, leads: home.leads.slice(1) } : home),
+      [`POST /api/v1/me/projects/${grain}/leads/L1/dismiss`]: () => new Promise((resolve) => (answer = resolve)),
+    });
+    const user = userEvent.setup();
+    renderAt(`/projects/${grain}`);
+    await user.click(await screen.findByRole('button', { name: 'Dismiss this lead: Lead two' }));
+    const question = screen.getByRole('textbox', { name: 'Research question' });
+    await user.click(question);
+    dismissed = true;
+    answer(null);
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Lead two' })).toBeNull());
+    await waitFor(() => expect(said()).toBe('Dismissed Lead two.'));
+    expect(document.activeElement).toBe(question);
+  });
+
+  it('saves focus tags switched one after another in their turn, and puts back only the one refused (S36c)', async () => {
+    const asked: string[][] = [];
+    const answers: ((given: unknown) => void)[] = [];
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/me': me,
+      '/api/v1/me/projects': projects,
+      '/api/v1/me/preferences': preferences,
+      [`/api/v1/me/projects/${grain}/home`]: home,
+      '/api/v1/me/tags': { total: 3, items: [{ id: 'T1', name: 'Wheat' }, { id: 'T2', name: 'Barley' }, { id: 'T3', name: 'Oats' }] },
+      [`PATCH /api/v1/me/projects/${grain}`]: (_: URL, init?: RequestInit) => {
+        asked.push(sent(init).body.defaultUserTagIds);
+        return new Promise((resolve) => answers.push(resolve));
+      },
+    });
+    const user = userEvent.setup();
+    renderAt(`/projects/${grain}`);
+    await user.click(within(await screen.findByRole('region', { name: 'Focus tags' })).getByRole('button', { name: /^Edit/ }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Focus Tags' }));
+    const on = (name: string) => (sheet.getByRole('checkbox', { name }) as HTMLInputElement).checked;
+    await user.click(await sheet.findByRole('checkbox', { name: 'Barley' }));
+    await user.click(sheet.getByRole('checkbox', { name: 'Oats' }));
+    expect([on('Wheat'), on('Barley'), on('Oats')], 'as they were pressed').toEqual([true, true, true]);
+    await waitFor(() => expect(asked).toEqual([['T1', 'T2']]));
+    answers[0]!(new ProblemAnswer(503, 'USER_DATA_UNAVAILABLE', 'The research data could not be written.'));
+    // The second is of what the server holds, without the one it refused.
+    await waitFor(() => expect(asked).toEqual([['T1', 'T2'], ['T1', 'T3']]));
+    answers[1]!({ ...home.project, defaultUserTagIds: ['T1', 'T3'] });
+    await waitFor(() => expect(on('Barley')).toBe(false));
+    expect([on('Wheat'), on('Oats')]).toEqual([true, true]);
+    expect(sheet.getByRole('alert').textContent).toBe('The research data could not be written.');
+  });
+
+  it('puts a focus tag back as it was when the server refuses its change, and says why (S36c)', async () => {
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/me': me,
+      '/api/v1/me/projects': projects,
+      '/api/v1/me/preferences': preferences,
+      [`/api/v1/me/projects/${grain}/home`]: home,
+      '/api/v1/me/tags': { total: 2, items: [{ id: 'T1', name: 'Wheat' }, { id: 'T2', name: 'Barley' }] },
+      [`PATCH /api/v1/me/projects/${grain}`]: new ProblemAnswer(503, 'USER_DATA_UNAVAILABLE', 'The research data could not be written.'),
+    });
+    const user = userEvent.setup();
+    renderAt(`/projects/${grain}`);
+    await user.click(within(await screen.findByRole('region', { name: 'Focus tags' })).getByRole('button', { name: /^Edit/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Focus Tags' });
+    const barley = await within(sheet).findByRole('checkbox', { name: 'Barley' });
+    await user.click(barley);
+    expect((await within(sheet).findByRole('alert')).textContent).toBe('The research data could not be written.');
+    expect((barley as HTMLInputElement).checked).toBe(false);
+    expect((within(sheet).getByRole('checkbox', { name: 'Wheat' }) as HTMLInputElement).checked).toBe(true);
   });
 
   it('keeps each project’s question its own as the route moves between projects already read', async () => {
@@ -257,7 +336,69 @@ describe('the History screen', () => {
   });
 });
 
+describe('what History says without the focus moving (S36c)', () => {
+  it('is what the project chosen and the words typed find, once they are read, and nothing of the whole list again', async () => {
+    let answer: (given: unknown) => void = () => {};
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/me': me,
+      '/api/v1/me/history': (url: URL) => (url.searchParams.get('scope') === grain ? new Promise((resolve) => (answer = resolve)) : page()),
+    });
+    const user = userEvent.setup();
+    renderAt('/research/history');
+    const search = await screen.findByRole('searchbox', { name: 'Search history' });
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Project' }), grain);
+    // The rows of every project stay while the project's are read, and their number is not its.
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(said()).toBe('');
+    answer(page({ scope: grain, documents: page().documents.slice(1), totalDocuments: 1, searches: [], totalSearches: 0, exports: [], totalExports: 0 }));
+    await waitFor(() => expect(said()).toBe('1 match found.'), { timeout: 2_000 });
+    await user.type(search, 'telegram');
+    await waitFor(() => expect(said()).toBe('No matches found.'), { timeout: 2_000 });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'all');
+    await waitFor(() => expect(said()).toBe('1 match found.'), { timeout: 2_000 });
+  });
+
+  it('is each section’s new count as Show More brings more of it', async () => {
+    const row = (n: number) => ({ id: `V${n}`, volumeId: 'frus1961-63v06', documentId: `d${n}`, title: `Document ${n}` });
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/me': me,
+      '/api/v1/me/history': (url: URL) => {
+        const documents = Number(url.searchParams.get('limit')) > 500 ? [row(1), row(2), row(3)] : [row(1), row(2)];
+        return page({ documents, totalDocuments: 4, searches: [], totalSearches: 0, exports: [], totalExports: 0 });
+      },
+    });
+    const user = userEvent.setup();
+    renderAt('/research/history');
+    await user.click(await screen.findByRole('button', { name: 'Show More' }));
+    await waitFor(() => expect(said()).toBe('Documents Visited: Showing 3 of 4'), { timeout: 2_000 });
+  });
+});
+
 describe('History’s Show More and its way in', () => {
+  it('goes on from the last Show More, pressed twice from the keyboard, to the first row it brought (S36c)', async () => {
+    const row = (n: number) => ({ id: `V${n}`, volumeId: 'frus1961-63v06', documentId: `d${n}`, title: `Document ${n}` });
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/me': me,
+      '/api/v1/me/history': (url: URL) => {
+        const shown = Math.min(4, 2 + Math.round((Number(url.searchParams.get('limit')) - 500) / 500));
+        return page({ documents: [1, 2, 3, 4].slice(0, shown).map(row), totalDocuments: 4, searches: [], totalSearches: 0, exports: [], totalExports: 0 });
+      },
+    });
+    const user = userEvent.setup();
+    renderAt('/research/history');
+    const documents = within(await screen.findByRole('region', { name: 'Documents Visited' }));
+    (await documents.findByRole('button', { name: 'Show More' })).focus();
+    await user.keyboard('{Enter}');
+    expect(await documents.findByRole('link', { name: 'Document 3' })).toBeTruthy();
+    expect(document.activeElement).toBe(documents.getByRole('button', { name: 'Show More' }));
+    await user.keyboard('{Enter}');
+    expect(await documents.findByRole('link', { name: 'Document 4' })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.closest('li')?.textContent).toContain('Document 4'));
+  });
+
   it('keeps the focus on Show More as the next rows come', async () => {
     const row = (n: number) => ({ id: `V${n}`, volumeId: 'frus1961-63v06', documentId: `d${n}`, title: `Document ${n}` });
     stubServer({

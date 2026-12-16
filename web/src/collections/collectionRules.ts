@@ -261,6 +261,22 @@ export function entriesFromBeforeLink(collection: Pick<CollectionDetail, 'entrie
   return collection.savedSearchId ? collection.entries.filter((entry) => entry.leftOut) : [];
 }
 
+/** A row by name, as its menu names it: what is said of it once it has gone. */
+export function rowName(entry: CollectionEntry): string {
+  switch (entry.kind) {
+    case 'document':
+      return entry.titleOverride?.trim() || entry.header || entry.documentId;
+    case 'heading':
+      return (entry.text ?? '').trim() || copy.collectionEditor.headingPlaceholder;
+    case 'excerpt':
+      return copy.collectionEditor.excerptLabel(entry.documentId, (entry.text ?? '').slice(0, 40));
+    case 'generated':
+      return copy.collectionEditor.blocks[entry.generatedBlockType ?? ''] ?? copy.collectionEditor.generatedUnsupported;
+    default:
+      return copy.collectionEditor.proseLabel;
+  }
+}
+
 /** `SmartCollectionEntriesFromBeforeLink.title(for:)`: a row's words in that group. */
 export function earlierTitle(entry: CollectionEntry): string {
   const text = (entry.text ?? '').trim();

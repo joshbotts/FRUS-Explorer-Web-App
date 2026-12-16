@@ -2,6 +2,8 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me, UserTag } from '../api/types';
+import { heldOff, said } from '../test/access';
+import { preferences } from '../test/research';
 import { ready, renderAt, stubServer } from '../test/renderRoute';
 
 const me: Me = { userId: 'owner', displayName: 'Owner', auth: 'none', roles: ['reader', 'curator', 'admin'], userData: true, csrfToken: 't' };
@@ -60,6 +62,37 @@ describe('Settings ▸ Tags', () => {
     expect(screen.queryByRole('button', { name: 'New Tag…' })).toBeNull();
   });
 
+  it('says where a tag moved is now, the focus on its row still (S36c)', async () => {
+    const { fetch } = settings([berlin, cold], {
+      '/api/v1/me/preferences': preferences,
+      'PATCH /api/v1/me/preferences': (_: URL, init?: RequestInit) => ({ ...preferences, ...(body(init) as object) }),
+    });
+    renderAt('/settings/tags');
+    await userEvent.click(await screen.findByRole('button', { name: 'Move Up: Cold War' }));
+    await waitFor(() => expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => body(init))).toEqual([{ tagOrder: [cold.id, berlin.id] }]));
+    // First now, it can't be moved up again, so the focus is on the tag itself.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cold War' })));
+    await waitFor(() => expect(said()).toBe('Moved to 1 of 2.'));
+  });
+
+  it('leaves a reader who has gone on from a tag where they are when its move is answered (S36c)', async () => {
+    const waiting: (() => void)[] = [];
+    settings([berlin, cold], {
+      '/api/v1/me/preferences': preferences,
+      'PATCH /api/v1/me/preferences': (_: URL, init?: RequestInit) =>
+        new Promise((resolve) => waiting.push(() => resolve({ ...preferences, ...(body(init) as object) }))),
+    });
+    renderAt('/settings/tags');
+    await userEvent.click(await screen.findByRole('button', { name: 'Move Up: Cold War' }));
+    await waitFor(() => expect(waiting).toHaveLength(1));
+    const add = screen.getByRole('button', { name: 'New Tag…' });
+    add.focus();
+    waiting[0]!();
+    await waitFor(() => expect(said()).toBe('Moved to 1 of 2.'));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(document.activeElement).toBe(add);
+  });
+
   it('renames a tag in its editor, trimmed, and leaves it as it was when the name is unchanged', async () => {
     const { fetch, state } = settings([berlin, cold], {
       [`PATCH /api/v1/me/tags/${cold.id}`]: (_: URL, init?: RequestInit) => {
@@ -77,7 +110,7 @@ describe('Settings ▸ Tags', () => {
     expect(field.value).toBe('Cold War');
     expect(within(editor).getByText(/^Merging re-tags everything here/)).toBeTruthy();
     await userEvent.clear(field);
-    expect(within(editor).getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    expect(heldOff(within(editor).getByRole('button', { name: 'Save' }))).toBe(true);
     await userEvent.type(field, ' Cold war ');
     await userEvent.click(within(editor).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -104,6 +137,7 @@ describe('Settings ▸ Tags', () => {
     expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true);
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Berlin' })).toBeNull());
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Tags' }));
+    await waitFor(() => expect(said()).toBe('Deleted Berlin.'));
   });
 
   it('closes only the confirmation on its Escape, and focus goes back to Delete Tag', async () => {
@@ -146,12 +180,13 @@ describe('Settings ▸ Tags', () => {
     const merge = await screen.findByRole('dialog', { name: 'Merge Tag' });
     expect(within(merge).getByRole('group', { name: 'Merge ‘Cold War’ into:' })).toBeTruthy();
     expect(within(merge).getAllByRole('radio').map((radio) => radio.closest('label')?.textContent?.trim())).toEqual(['Berlin']);
-    expect(within(merge).getByRole('button', { name: 'Merge' })).toHaveProperty('disabled', true);
+    expect(heldOff(within(merge).getByRole('button', { name: 'Merge' }))).toBe(true);
     await userEvent.click(within(merge).getByRole('radio', { name: 'Berlin' }));
     await userEvent.click(within(merge).getByRole('button', { name: 'Merge' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => body(init))).toEqual([{ into: berlin.id }]);
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Cold War' })).toBeNull());
+    await waitFor(() => expect(said()).toBe('Merged Cold War into Berlin.'));
   });
 
   it('makes a tag named New Tag from New Tag…, and opens it to be named, with nothing to merge or delete yet', async () => {
@@ -176,7 +211,7 @@ describe('Settings ▸ Tags', () => {
     renderAt('/settings/tags');
     await userEvent.click(await screen.findByRole('button', { name: 'Berlin' }));
     const editor = await screen.findByRole('dialog', { name: 'Edit Tag' });
-    expect(within(editor).getByRole('button', { name: 'Merge into Another Tag…' })).toHaveProperty('disabled', true);
+    expect(heldOff(within(editor).getByRole('button', { name: 'Merge into Another Tag…' }))).toBe(true);
     expect(within(editor).getByText(/^Merging needs a second tag to merge into\./)).toBeTruthy();
   });
 });

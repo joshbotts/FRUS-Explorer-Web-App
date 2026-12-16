@@ -6,10 +6,12 @@
 // for a search that found nothing, each term searched alone.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
+import { errorMessage } from '../api/client';
 import { inspectQuery } from '../api/endpoints';
 import type { FormValue } from '../api/form';
 import type { InspectedTerm, QueryInspection, SearchOperand } from '../api/types';
 import { copy } from '../copy';
+import { useAnswerSaid } from '../shell/announce';
 import { filterFields, type SearchState } from './searchState';
 
 /** How long the strip waits for the text or a filter to settle before it asks again, as the Mac's controller waits. */
@@ -71,6 +73,7 @@ export function QueryInspectorStrip({
   const counted = useQuery({ ...inspectQuery(asked, { scopedCounts: true }), enabled: anything && counting });
   const toggle = useRef<HTMLButtonElement>(null);
   const detailId = useId();
+  useAnswerSaid(countedFor ?? '', counting && counted.isSuccess ? copy.said.counted : undefined);
 
   const shown = emptied && cheap.isPlaceholderData ? undefined : cheap.data?.inspection;
   const inspection = (counting ? counted.data?.inspection : undefined) ?? shown;
@@ -117,6 +120,11 @@ export function QueryInspectorStrip({
               <p className="caption" role="status">
                 {counting && counted.isFetching ? copy.inspector.counting : ''}
               </p>
+              {counting && counted.isError && !counted.isFetching && (
+                <p className="error" role="alert">
+                  {errorMessage(counted.error)}
+                </p>
+              )}
               {!(counting && counted.isFetching) && inspection.hasUncountedOperands && (
                 <button type="button" className="link-button" onClick={countInScope}>
                   {copy.inspector.countInScope}

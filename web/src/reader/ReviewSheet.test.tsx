@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResearchDocument, ResearchPage } from '../api/researchPage';
 import type { DocumentChange, DocumentReview } from '../api/reviews';
 import { resetPreferences } from '../settings/preferences';
+import { hearing } from '../test/access';
 import { me } from '../test/notes';
 import { ready, renderAt, stubServer } from '../test/renderRoute';
 
@@ -131,6 +132,8 @@ describe('the review sheet', () => {
     expect(within(sheet).getByText('1 notes')).toBeTruthy();
     expect(within(sheet).getByRole('button', { name: 'Gresham’s telegram' })).toBeTruthy();
     expect(within(sheet).getByRole('button', { name: 'Edit Tags…' })).toBeTruthy();
+    // The highlight's colour in words, for one who cannot see its bar (S36c).
+    expect(within(sheet).getByText('Yellow highlight:')).toBeTruthy();
     // The found words in what surrounds them.
     expect(within(sheet).getByText(review.highlights[0]!.context!.found).tagName).toBe('STRONG');
   });
@@ -216,8 +219,12 @@ describe('the review sheet', () => {
     await user.click(await within(sheet).findByRole('button', { name: /^Remove…: touching/ }));
     const question = await screen.findByRole('alertdialog', { name: 'Remove Highlight' });
     expect(sent(fetch)).toEqual([]);
+    const heard = hearing();
     await user.click(within(question).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(sent(fetch)).toContain('DELETE /api/v1/me/highlights/H1 '));
-    expect(await within(sheet).findByText('The highlight is removed.')).toBeTruthy();
+    // The sheet's own status line says it, so nothing else does (S36c).
+    expect((await within(sheet).findByText('The highlight is removed.')).getAttribute('role')).toBe('status');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(heard).toEqual([]);
   });
 });

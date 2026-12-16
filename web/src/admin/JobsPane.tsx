@@ -8,6 +8,8 @@ import { useId, useRef, useState } from 'react';
 import { type AdminJob, cancelJob, jobsQuery } from '../api/admin';
 import { errorMessage } from '../api/client';
 import { copy } from '../copy';
+import { useChangeSaid } from '../shell/announce';
+import { useKeptFocus } from '../shell/focus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { AdminFrame, ReadFailure, useAdmin } from './AdminPanes';
 
@@ -46,10 +48,27 @@ export function JobsScreen() {
   return <AdminFrame title={words.title}>{body}</AdminFrame>;
 }
 
+/** The jobs that have ended since the last reading, each with how, one a press took out of the line aside: the press's own line says so. */
+function ended(now: AdminJob[], before: AdminJob[]): string | undefined {
+  const states = new Map(before.map((job) => [job.id, job.state]));
+  return now
+    .filter((job) => {
+      const was = states.get(job.id);
+      if (was !== 'running' && was !== 'queued') return false;
+      return job.state === 'succeeded' || job.state === 'failed' || (job.state === 'cancelled' && was === 'running');
+    })
+    .map((job) => `${jobName(job)}: ${words.states[job.state]}.`)
+    .join(' ');
+}
+
 function JobTable({ jobs }: { jobs: AdminJob[] }) {
   const [cancelling, setCancelling] = useState<AdminJob | null>(null);
   const [said, setSaid] = useState('');
   const area = useRef<HTMLDivElement>(null);
+  const rowOf = (id: string | undefined) => (id === undefined ? null : area.current?.querySelector<HTMLElement>(`th[data-job="${CSS.escape(id)}"]`));
+  // A job that ends takes its row's Cancel with it, and the focus goes to the row.
+  useKeptFocus(area, (element) => element.closest('tr')?.dataset.id, rowOf);
+  useChangeSaid(jobs, ended);
   return (
     // A region a keyboard can scroll, where the table is wider than the pane.
     <div ref={area} className="admin-table" role="region" aria-label={words.caption} tabIndex={0}>
@@ -115,11 +134,9 @@ function JobTable({ jobs }: { jobs: AdminJob[] }) {
           onClose={(cancelled) => {
             const id = cancelling.id;
             closeAtOnce(() => setCancelling(null));
-            // After a cancel the row's button goes, so focus goes to the row; else back to its button.
-            const target = cancelled
-              ? area.current?.querySelector<HTMLElement>(`th[data-job="${CSS.escape(id)}"]`)
-              : area.current?.querySelector<HTMLButtonElement>(`button[data-cancel="${CSS.escape(id)}"]`);
-            (target ?? document.querySelector<HTMLElement>('main h1'))?.focus();
+            // After a cancel, or once the job has ended, the row's button goes, so focus goes to the row; else back to its button.
+            const button = cancelled ? null : area.current?.querySelector<HTMLButtonElement>(`button[data-cancel="${CSS.escape(id)}"]`);
+            (button ?? rowOf(id) ?? document.querySelector<HTMLElement>('main h1'))?.focus();
           }}
         />
       )}

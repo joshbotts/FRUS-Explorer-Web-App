@@ -20,6 +20,7 @@ import { canSearch, naraStatusQuery, searchNARA } from '../api/nara';
 import { type SourceExplorer, sourceExplorerQuery, type SourcePanel, type SourceRecord, type SourceScan } from '../api/sources';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
 import { PlanPicker, type PlanPickerRequest } from '../visits/PlanPicker';
@@ -177,7 +178,7 @@ function AddToVisit({ sources }: { sources: SourceExplorer }) {
           request={request}
           onClose={() => {
             setRequest(null);
-            requestAnimationFrame(() => holder.current?.querySelector<HTMLElement>('.menu-button > button')?.focus());
+            handBack(() => holder.current?.querySelector<HTMLElement>('.menu-button > button'));
           }}
         />
       )}
@@ -201,10 +202,10 @@ function Rows({ rows }: { rows: [string, ReactNode | undefined][] }) {
   );
 }
 
-/** A link out of the app, opened in a new tab, as the app's buttons open the browser. */
-function Out({ href, children, className }: { href: string; children: ReactNode; className?: string }) {
+/** A link out of the app, opened in a new tab, as the app's buttons open the browser; `about`, the id of what it opens. */
+function Out({ href, children, className, about }: { href: string; children: ReactNode; className?: string; about?: string }) {
   return (
-    <a className={className ?? 'se-link'} href={href} target="_blank" rel="noopener noreferrer">
+    <a className={className ?? 'se-link'} href={href} target="_blank" rel="noopener noreferrer" aria-describedby={about}>
       {children}
     </a>
   );
@@ -557,14 +558,19 @@ function ParisPeace({ panel }: { panel: SourcePanel }) {
 
 /** A catalog record: the label above it, NARA's title, its dates and its link. */
 function RecordRow({ record, candidate }: { record: SourceRecord; candidate?: boolean }) {
+  const titleId = useId();
   return (
     <div className="se-record">
       {record.label && <p className="se-label">{record.label}</p>}
-      <p className="se-record-title">
+      <p id={titleId} className="se-record-title">
         {record.title} {candidate && <ConfidenceChip />}
       </p>
       {record.dates && <p className="se-dates">{record.dates}</p>}
-      {record.catalogURL && <Out href={record.catalogURL}>{words.viewRecord}</Out>}
+      {record.catalogURL && (
+        <Out href={record.catalogURL} about={titleId}>
+          {words.viewRecord}
+        </Out>
+      )}
     </div>
   );
 }
@@ -579,6 +585,7 @@ function RecordRow({ record, candidate }: { record: SourceRecord; candidate?: bo
  */
 function NARACatalog({ panel }: { panel: SourcePanel }) {
   const client = useQueryClient();
+  const titles = useId();
   const query = panel.catalogQuery;
   const status = useQuery(naraStatusQuery);
   const me = useQuery(meQuery);
@@ -634,12 +641,14 @@ function NARACatalog({ panel }: { panel: SourcePanel }) {
           {evidence?.caveat && <Caption>{evidence.caveat}</Caption>}
           {found.slice(0, 5).map((result) => (
             <div key={result.naId} className="se-record">
-              <p className="se-record-title">
+              <p id={`${titles}-${result.naId}`} className="se-record-title">
                 {result.title} {evidence && !evidence.isVerified && <ConfidenceChip />}
               </p>
               {result.scopeNote && <p className="se-scope">{result.scopeNote}</p>}
               {result.dateRange && <p className="se-dates">{result.dateRange}</p>}
-              <Out href={result.catalogURL}>{words.viewRecord}</Out>
+              <Out href={result.catalogURL} about={`${titles}-${result.naId}`}>
+                {words.viewRecord}
+              </Out>
             </div>
           ))}
         </>
@@ -672,21 +681,26 @@ function DigitizedScans({ panel }: { panel: SourcePanel }) {
 
 /** `digitizedScanRow(_:isCandidate:)`: a scan's title, its images, its PDF and its catalog record. */
 function Scan({ scan }: { scan: SourceScan }) {
+  const titleId = useId();
   return (
     <div className="se-record">
-      <p className="se-record-title">
+      <p id={titleId} className="se-record-title">
         {scan.title} {scan.candidate && <ConfidenceChip />}
       </p>
       {scan.imageCountLabel && <p className="se-dates">{scan.imageCountLabel}</p>}
       <Links>
         {scan.pdf && (
           <li>
-            <Out href={scan.pdf.url}>{scan.pdf.label}</Out>
+            <Out href={scan.pdf.url} about={titleId}>
+              {scan.pdf.label}
+            </Out>
           </li>
         )}
         {scan.catalogURL && (
           <li>
-            <Out href={scan.catalogURL}>{words.viewRecord}</Out>
+            <Out href={scan.catalogURL} about={titleId}>
+              {words.viewRecord}
+            </Out>
           </li>
         )}
       </Links>

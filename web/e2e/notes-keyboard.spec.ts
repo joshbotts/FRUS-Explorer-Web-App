@@ -11,15 +11,11 @@ import { axeCheck } from './axe';
 import { d1Text } from './expected';
 import { expect, test } from './fixtures';
 import { documentPath, removeAll } from './highlights';
-import { backTabTo, tabTo } from './keyboard';
+import { backTabTo, caretBrowsing, tabTo } from './keyboard';
 import { notes, noteWithRuns, removeNotesAndSummaries, run, settle } from './notes';
 
-// Caret browsing, in a worker of its own, as the highlights' keyboard spec has it.
-test.use({
-  launchOptions: {
-    args: ['--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4,caretBrowsingEnabled=true'],
-  },
-});
+// Caret browsing, in a worker of its own.
+test.use({ launchOptions: caretBrowsing });
 
 test.afterEach(async ({ page }) => {
   await removeNotesAndSummaries(page);

@@ -12,6 +12,8 @@ import { type FacetDisplay, facetSectionQuery, fetchFacetSelection } from '../ap
 import type { FacetSectionName, SearchFacetSection } from '../api/types';
 import { copy } from '../copy';
 import { applySearchChange, filterFields, type SearchState } from './searchState';
+import { useAnswerSaid } from '../shell/announce';
+import { HeldButton } from '../shell/HeldButton';
 
 const sections: readonly FacetSectionName[] = ['years', 'volumes', 'people', 'documentType', 'provenance', 'subjects'];
 
@@ -172,6 +174,8 @@ function FacetSectionView({
     setShownFilter(display.filter ?? '');
     setFilterText(display.filter ?? '');
   }
+  const shownRows = query.isPlaceholderData ? undefined : query.data?.words;
+  useAnswerSaid(JSON.stringify(display), open ? (shownRows?.filterMatchesNothing ?? shownRows?.range) : undefined);
   const commitFilter = useEffectEvent((text: string) => onDisplay({ ...display, filter: text, page: 0 }));
   useEffect(() => {
     if (filterText === shownFilter) return;
@@ -422,23 +426,23 @@ function SectionBody({
           <span className="caption">{words.range}</span>
           {page.pageCount > 1 && (
             <span className="facet-pager">
-              <button
+              <HeldButton
                 type="button"
                 aria-label={copy.facets.previousPage}
-                disabled={page.pageIndex === 0}
+                off={page.pageIndex === 0}
                 onClick={() => onDisplay({ ...display, page: page.pageIndex - 1 })}
               >
                 ‹
-              </button>
+              </HeldButton>
               <span>{copy.facets.pageIndicator(page.pageIndex + 1, page.pageCount)}</span>
-              <button
+              <HeldButton
                 type="button"
                 aria-label={copy.facets.nextPage}
-                disabled={page.pageIndex >= page.pageCount - 1}
+                off={page.pageIndex >= page.pageCount - 1}
                 onClick={() => onDisplay({ ...display, page: page.pageIndex + 1 })}
               >
                 ›
-              </button>
+              </HeldButton>
             </span>
           )}
         </div>
@@ -449,9 +453,9 @@ function SectionBody({
           <button type="button" onClick={onClearSelection}>
             {copy.facets.clear}
           </button>
-          <button type="button" className="primary" disabled={applying} onClick={onApply}>
+          <HeldButton type="button" className="primary" off={applying} onClick={onApply}>
             {copy.facets.apply}
-          </button>
+          </HeldButton>
         </div>
       )}
       {/* The captions under the rows, each the kit's sentence as the server sends it, by the Mac's

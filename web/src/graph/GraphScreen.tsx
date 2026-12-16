@@ -35,9 +35,14 @@ import {
 import { meQuery } from '../api/userData';
 import { useCaptureSave } from '../browse/CaptureSave';
 import { copy } from '../copy';
+import type { MoveView } from '../analytics/networkView';
+import { useAnswerSaid } from '../shell/announce';
+import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton } from '../shell/MenuButton';
 import { plainTitle, useDocumentTitle } from '../shell/useDocumentTitle';
+import { useReducedMotion } from '../shell/useMediaQuery';
+import { ViewButtons, type ViewMove } from '../shell/ViewButtons';
 import { PlanPicker, type PlanPickerRequest } from '../visits/PlanPicker';
 import {
   contextForNode,
@@ -49,6 +54,7 @@ import {
   keyboardOrder,
   labelledNodes,
   networkLayout,
+  otherLines,
   primaryEdge,
   terminatesWalk,
   undownloadedBanner,
@@ -103,15 +109,6 @@ function useCanvasSize(frame: RefObject<HTMLDivElement | null>) {
   return size;
 }
 
-/** Whether the reader's system asks for less motion. */
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-}
-
 type Selection = { node: string } | { edge: string } | undefined;
 
 export function GraphScreen() {
@@ -145,12 +142,15 @@ export function GraphScreen() {
   if (graph.data && graph.data !== lastGood && !graph.isPlaceholderData) setLastGood(graph.data);
   const data = graph.data ?? (lastGood?.centralKey === key ? lastGood : undefined);
   const title = anchor.data ? plainTitle(anchor.data.document.displayTitle ?? documentId) : documentId;
+  useAnswerSaid(JSON.stringify([key, search.degree, search.layout, search.from, search.to]), graph.data && !graph.isPlaceholderData ? copy.said.graphUpdated : undefined);
   useDocumentTitle(copy.graph.title);
   useHeadingReady(!graph.isPending);
 
   const [selection, setSelection] = useState<Selection>(undefined);
   const [active, setActive] = useState<string | undefined>(undefined);
   const [resetToken, setResetToken] = useState(0);
+  const view = useRef<MoveView | null>(null);
+  const reducedMotion = useReducedMotion();
   // The Archives Visit… picker over the graph's documents, once the server has said what a visit of them lists, and
   // whether it is being read (`addToArchivesVisit()`).
   const [visit, setVisit] = useState<PlanPickerRequest | null>(null);
@@ -378,6 +378,7 @@ export function GraphScreen() {
             }))
           }
           onReset={() => setResetToken((token) => token + 1)}
+          onMove={(move) => view.current?.(move)}
           saves={keepsUserData ? saves : undefined}
         />
       )}
@@ -389,7 +390,7 @@ export function GraphScreen() {
           onAdded={(plan) => saving.say(copy.graph.visitAdded(visit.documents.length, plan))}
           onClose={() => {
             setVisit(null);
-            requestAnimationFrame(() => document.querySelector<HTMLElement>(`.${opener.current} > button`)?.focus());
+            handBack(() => document.querySelector<HTMLElement>(`.${opener.current} > button`));
           }}
         />
       )}
@@ -419,7 +420,8 @@ export function GraphScreen() {
                     activeNode={activeNode}
                     focus={focus}
                     resetToken={resetToken}
-                    reducedMotion={prefersReducedMotion()}
+                    viewRef={view}
+                    reducedMotion={reducedMotion}
                     onNode={onCanvasNode}
                     onEdge={onCanvasEdge}
                   />
@@ -442,6 +444,7 @@ export function GraphScreen() {
           <aside className="graph-panel" aria-label={copy.graph.title}>
             <Details
               graph={data}
+              nodes={byId}
               selection={selection}
               node={selectedNode ? byId.get(selectedNode) : undefined}
               drawnEdges={drawn.edges}
@@ -453,6 +456,11 @@ export function GraphScreen() {
                 (row ?? document.querySelector<HTMLElement>('.graph-keys'))?.focus();
               }}
               onActivate={activate}
+              onLine={(id) => {
+                setSelection({ edge: id });
+                // The line's own details take the place of the document's, the button pressed among them.
+                handBack(() => document.querySelector<HTMLElement>('.graph-edge-title'));
+              }}
             />
             <ReferenceList
               graph={data}
@@ -527,6 +535,7 @@ function Toolbar({
   onLayout,
   onDegree,
   onReset,
+  onMove,
   chosen,
   saves,
 }: {
@@ -536,6 +545,7 @@ function Toolbar({
   onLayout: (layout: GraphLayout) => void;
   onDegree: (degree: 1 | 2 | 3) => void;
   onReset: () => void;
+  onMove: (move: ViewMove) => void;
   /** The layout the address asks for, shown at once while its graph is built. */
   chosen?: GraphLayout;
   /** The graph's saves, where the server keeps user data. */
@@ -569,9 +579,12 @@ function Toolbar({
         ))}
       </fieldset>
       {graph.widened && <p className="note graph-widened">{copy.graph.widened}</p>}
-      <button type="button" className="graph-reset" title={copy.graph.resetViewHelp} onClick={onReset}>
-        {copy.graph.resetView}
-      </button>
+      <div className="graph-view">
+        <ViewButtons onMove={onMove} />
+        <button type="button" title={copy.graph.resetViewHelp} onClick={onReset}>
+          {copy.graph.resetView}
+        </button>
+      </div>
       {saves && <SaveAsMenu saves={saves} where="graph-save" hint={copy.graph.saveAsHelp} />}
     </div>
   );
@@ -773,38 +786,54 @@ function EdgeContext({ context, direction }: { context: string; direction: strin
  */
 function Details({
   graph,
+  nodes,
   selection,
   node,
   drawnEdges,
   search,
   onClose,
   onActivate,
+  onLine,
 }: {
   graph: DocumentGraph;
+  /** Every node drawn, its groups among them, by its id. */
+  nodes: ReadonlyMap<string, GraphNode>;
   selection: Selection;
   node?: GraphNode;
   drawnEdges: GraphEdge[];
   search: GraphSearch;
   onClose: () => void;
   onActivate: (node: GraphNode) => void;
+  /** Selects a line, as a press of it on the canvas does. */
+  onLine: (id: string) => void;
 }) {
   const heading = useId();
+  const linesHeading = useId();
   const close = (
     <button type="button" className="graph-close" aria-label={copy.graph.close} title={copy.graph.closeHelp} onClick={onClose}>
       <span aria-hidden="true">×</span>
     </button>
   );
   const edge = selection && 'edge' in selection ? drawnEdges.find((each) => each.id === selection.edge) : undefined;
+  /** A line's two ends, the one that cites first. */
+  const ends = (line: GraphEdge) => {
+    const name = (id: string) => {
+      // A group, or a page without a head, is named as a screen reader hears it on the canvas.
+      const end = nodes.get(id);
+      return end?.header ?? end?.name ?? end?.label ?? id;
+    };
+    return (
+      <>
+        {name(line.source)} <span aria-hidden="true">→</span> <span className="visually-hidden">to</span> {name(line.target)}
+      </>
+    );
+  };
   if (edge && edge.contexts.length > 0) {
-    const name = (id: string) => graph.nodes.find((each) => each.id === id)?.header ?? id;
     return (
       <section className="graph-details" aria-labelledby={heading}>
         <div className="graph-detail-head">
-          <h2 id={heading} className="graph-edge-title">
-            {name(edge.source)}
-            <span aria-hidden="true"> → </span>
-            <span className="visually-hidden"> to </span>
-            {name(edge.target)}
+          <h2 id={heading} className="graph-edge-title" tabIndex={-1}>
+            {ends(edge)}
           </h2>
           {close}
         </div>
@@ -817,6 +846,7 @@ function Details({
     return <p className="note graph-placeholder">{copy.graph.detailPlaceholder}</p>;
   }
   const context = contextForNode(node, drawnEdges, graph.centralKey);
+  const lines = otherLines(node, drawnEdges, graph.centralKey);
   return (
     <section className="graph-details" aria-labelledby={heading}>
       <div className="graph-detail-head">
@@ -835,6 +865,20 @@ function Details({
         </div>
       )}
       {context && <EdgeContext context={context} direction={directionLabel(node.kind)} />}
+      {lines.length > 0 && (
+        <div className="graph-lines">
+          <h3 id={linesHeading}>{copy.graph.otherLines}</h3>
+          <ul aria-labelledby={linesHeading}>
+            {lines.map((line) => (
+              <li key={line.id}>
+                <button type="button" className="link-button" onClick={() => onLine(line.id)}>
+                  {ends(line)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {!node.isDownloaded && node.kind !== 'central' && node.kind !== 'dateCluster' && (
         <p className="graph-not-served">{copy.graph.notServed}</p>
       )}
@@ -967,13 +1011,13 @@ function ReferenceList({
                         documentId: node.documentId,
                       }}
                       className="graph-open"
-                      aria-label={copy.graph.open}
+                      aria-label={`${copy.graph.open}: ${node.rowTitle}`}
                       title={copy.graph.open}
                     >
                       <span aria-hidden="true">↗</span>
                     </Link>
                   ) : (
-                    <button type="button" className="graph-open" aria-label={copy.graph.open} disabled>
+                    <button type="button" className="graph-open" aria-label={`${copy.graph.open}: ${node.rowTitle}`} disabled>
                       <span aria-hidden="true">↗</span>
                     </button>
                   )}

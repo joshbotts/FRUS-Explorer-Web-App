@@ -284,17 +284,33 @@ export function networkLayout(
  * of its that carries notes; none for the central document, a cluster or an archival node.
  */
 export function contextForNode(node: GraphNode, edges: readonly GraphEdge[], centralKey: string): string | undefined {
-  const combined = (edge: GraphEdge | undefined) => (edge && edge.contexts.length > 0 ? edge.contexts.join('\n\n') : undefined);
+  const edge = contextEdge(node, edges, centralKey);
+  return edge && edge.contexts.length > 0 ? edge.contexts.join('\n\n') : undefined;
+}
+
+/** The edge whose notes a node's details show. */
+function contextEdge(node: GraphNode, edges: readonly GraphEdge[], centralKey: string): GraphEdge | undefined {
   switch (node.kind) {
     case 'inbound':
-      return combined(edges.find((edge) => edge.source === node.id && edge.target === centralKey));
+      return edges.find((edge) => edge.source === node.id && edge.target === centralKey);
     case 'outbound':
-      return combined(edges.find((edge) => edge.source === centralKey && edge.target === node.id));
+      return edges.find((edge) => edge.source === centralKey && edge.target === node.id);
     case 'extended':
-      return combined(edges.find((edge) => (edge.source === node.id || edge.target === node.id) && edge.contexts.length > 0));
+      return edges.find((edge) => (edge.source === node.id || edge.target === node.id) && edge.contexts.length > 0);
     default:
       return undefined;
   }
+}
+
+/**
+ * The other lines at a selected node that carry notes, whose text a press of the line on the canvas shows. The keyboard
+ * cannot press one there, so the node's details list them (PLAN's S36c). The line whose text the details show is left out,
+ * and so are the central document's, each of which its other end shows.
+ */
+export function otherLines(node: GraphNode, edges: readonly GraphEdge[], centralKey: string): GraphEdge[] {
+  if (node.id === centralKey) return [];
+  const shown = contextEdge(node, edges, centralKey);
+  return edges.filter((edge) => edge !== shown && edge.contexts.length > 0 && (edge.source === node.id || edge.target === node.id));
 }
 
 /**

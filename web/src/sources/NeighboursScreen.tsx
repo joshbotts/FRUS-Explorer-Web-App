@@ -16,6 +16,8 @@ import { archivalNeighboursQuery, type NeighbourScope, type NeighboursRequest } 
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
 import { PlanPicker, type PlanPickerRequest } from '../visits/PlanPicker';
+import { useAnswerSaid } from '../shell/announce';
+import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { plainTitle, useDocumentTitle } from '../shell/useDocumentTitle';
 
@@ -45,6 +47,11 @@ export function NeighboursScreen() {
   }, [code, navigate]);
   const data = neighbours.data;
   const scope: NeighbourScope = request.scope ?? data?.scope ?? 'all';
+  // The scope asked for: the server's own, where none is, comes with its answer.
+  useAnswerSaid(
+    request.scope ?? '',
+    !data || neighbours.isPlaceholderData ? undefined : data.documents.length === 0 ? words.empty : copy.said.listUpdated,
+  );
   const me = useQuery(meQuery);
   const [planning, setPlanning] = useState<PlanPickerRequest | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -151,7 +158,7 @@ export function NeighboursScreen() {
           request={planning}
           onClose={() => {
             setPlanning(null);
-            requestAnimationFrame(() => addButton.current?.focus());
+            handBack(() => addButton.current);
           }}
         />
       )}

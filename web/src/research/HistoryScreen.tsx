@@ -11,6 +11,8 @@ import { errorMessage } from '../api/client';
 import { deleteHistoryEntry, type HistoryScope, historyPageIncrement, historyPageLimit, historyQuery } from '../api/research';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { announce, useAnswerSaid } from '../shell/announce';
+import { restoreFocus, useKeptFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { useNow } from '../shell/useNow';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
@@ -26,6 +28,8 @@ export function HistoryScreen() {
   const [limit, setLimit] = useState(historyPageLimit);
   const [query, setQuery] = useState('');
   const [failure, setFailure] = useState<string | null>(null);
+  /** The section Show More was last pressed in. */
+  const [widened, setWidened] = useState<'documents' | 'searches' | 'exports' | null>(null);
   const history = useQuery({ ...historyQuery(scope, limit), enabled: keepsUserData });
   const page = history.data;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -38,8 +42,36 @@ export function HistoryScreen() {
   }
   const filtering = isFiltering(scope, query);
   const now = useNow();
+  const documents = (page?.documents ?? []).filter((row) => visitMatches(row, query));
+  const searches = (page?.searches ?? []).filter((row) => searchMatches(row, query));
+  const exports = (page?.exports ?? []).filter((row) => exportMatches(row, query));
+  const showing = {
+    documents: page && showingCount(page.documents.length, page.totalDocuments),
+    searches: page && showingCount(page.searches.length, page.totalSearches),
+    exports: page && showingCount(page.exports.length, page.totalExports),
+  };
+  // What a project chosen or a term typed finds: all the project holds, or the rows loaded that the term is in.
+  const found =
+    query.trim() === '' && page
+      ? page.totalDocuments + page.totalSearches + page.totalExports
+      : documents.length + searches.length + exports.length;
+  useAnswerSaid(`${scope} ${query.trim()}`, !page || history.isPlaceholderData ? undefined : filtering ? copy.said.matches(found) : '');
+  // Show More keeps the focus while there is more to show: its section's new count is said.
+  const shows = widened && showing[widened];
+  useAnswerSaid(String(limit), !page || history.isPlaceholderData ? undefined : widened && shows ? `${copy.history[widened]}: ${shows}` : '');
+  // The last Show More goes once every row shows: the focus goes on to the first it brought.
+  const area = useRef<HTMLDivElement>(null);
+  useKeptFocus(
+    area,
+    (element) => {
+      const row = element.closest('li.show-more');
+      const list = row?.parentElement;
+      return row && list ? { list, index: [...list.children].indexOf(row) } : null;
+    },
+    (place) => place?.list.children[place.index]?.querySelector<HTMLElement>('a, button'),
+  );
 
-  async function remove(kind: 'documents' | 'searches' | 'exports', id: string, row: HTMLElement | null) {
+  async function remove(kind: 'documents' | 'searches' | 'exports', id: string, name: string, row: HTMLElement | null) {
     setFailure(null);
     // The focus goes on to the next row's Delete, or the last, or the heading.
     const list = row?.closest('ul');
@@ -48,9 +80,12 @@ export function HistoryScreen() {
     try {
       await deleteHistoryEntry(client, kind, id);
       await client.refetchQueries({ queryKey: historyQuery(scope, limit).queryKey, exact: true });
-      // The deleted row's own Delete is passed over, should the list not have lost it yet.
-      const left = [...(list?.querySelectorAll<HTMLButtonElement>('button.delete') ?? [])].filter((button) => button.dataset.id !== id);
-      (left[index] ?? left[index - 1] ?? heading.current)?.focus();
+      restoreFocus(() => {
+        // The deleted row's own Delete is passed over, should the list not have lost it yet.
+        const left = [...(list?.querySelectorAll<HTMLButtonElement>('button.delete') ?? [])].filter((button) => button.dataset.id !== id);
+        return left[index] ?? left[index - 1] ?? heading.current;
+      });
+      announce(copy.said.deleted(name));
     } catch (error) {
       setFailure(errorMessage(error));
     }
@@ -68,12 +103,15 @@ export function HistoryScreen() {
   } else if (!page) {
     body = <p role="status">{copy.history.loading}</p>;
   } else {
-    const documents = page.documents.filter((row) => visitMatches(row, query));
-    const searches = page.searches.filter((row) => searchMatches(row, query));
-    const exports = page.exports.filter((row) => exportMatches(row, query));
-    const showMore = (
+    const showMore = (section: keyof typeof showing) => (
       <li key="show-more" className="show-more">
-        <button type="button" onClick={() => setLimit((current) => current + historyPageIncrement)}>
+        <button
+          type="button"
+          onClick={() => {
+            setWidened(section);
+            setLimit((current) => current + historyPageIncrement);
+          }}
+        >
           {copy.history.showMore}
         </button>
       </li>
@@ -108,7 +146,7 @@ export function HistoryScreen() {
         )}
         <Section
           title={copy.history.documents}
-          showing={showingCount(page.documents.length, page.totalDocuments)}
+          showing={showing.documents}
           empty={filtering ? [copy.history.filteredTitle, copy.history.filteredDetail] : [copy.history.documentsEmptyTitle, copy.history.documentsEmpty]}
           footer={page.loggingEnabled ? undefined : copy.history.loggingOff}
         >
@@ -122,14 +160,14 @@ export function HistoryScreen() {
                   {[row.caption, row.accessedAt ? timeSince(row.accessedAt, now) : undefined].filter(Boolean).join(' · ')}
                 </span>
               </span>
-              <DeleteButton id={row.id} name={row.title} onDelete={(item) => void remove('documents', row.id, item)} />
+              <DeleteButton id={row.id} name={row.title} onDelete={(item) => void remove('documents', row.id, row.title, item)} />
             </li>
           ))}
-          {documents.length > 0 && page.documents.length < page.totalDocuments && showMore}
+          {documents.length > 0 && page.documents.length < page.totalDocuments && showMore('documents')}
         </Section>
         <Section
           title={copy.history.searches}
-          showing={showingCount(page.searches.length, page.totalSearches)}
+          showing={showing.searches}
           empty={filtering ? [copy.history.filteredTitle, copy.history.filteredDetail] : [copy.history.searchesEmptyTitle, copy.history.searchesEmpty]}
         >
           {searches.map((row) => (
@@ -145,14 +183,14 @@ export function HistoryScreen() {
                 </span>
                 <span className="caption">{row.scope}</span>
               </span>
-              <DeleteButton id={row.id} name={row.queryText} onDelete={(item) => void remove('searches', row.id, item)} />
+              <DeleteButton id={row.id} name={row.queryText} onDelete={(item) => void remove('searches', row.id, row.queryText, item)} />
             </li>
           ))}
-          {searches.length > 0 && page.searches.length < page.totalSearches && showMore}
+          {searches.length > 0 && page.searches.length < page.totalSearches && showMore('searches')}
         </Section>
         <Section
           title={copy.history.exports}
-          showing={showingCount(page.exports.length, page.totalExports)}
+          showing={showing.exports}
           empty={filtering ? [copy.history.filteredTitle, copy.history.filteredDetail] : [copy.history.exportsEmptyTitle, copy.history.exportsEmpty]}
         >
           {exports.map((row) => (
@@ -165,17 +203,17 @@ export function HistoryScreen() {
                     .join(' · ')}
                 </span>
               </span>
-              <DeleteButton id={row.id} name={row.title} onDelete={(item) => void remove('exports', row.id, item)} />
+              <DeleteButton id={row.id} name={row.title} onDelete={(item) => void remove('exports', row.id, row.title, item)} />
             </li>
           ))}
-          {exports.length > 0 && page.exports.length < page.totalExports && showMore}
+          {exports.length > 0 && page.exports.length < page.totalExports && showMore('exports')}
         </Section>
       </>
     );
   }
 
   return (
-    <div className="history">
+    <div ref={area} className="history">
       <ResearchNav />
       <h1 ref={heading} tabIndex={-1} data-loading={me.isPending ? 'true' : undefined}>
         {copy.history.title}

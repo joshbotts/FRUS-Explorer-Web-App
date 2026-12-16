@@ -11,6 +11,7 @@ import { errorMessage } from '../api/client';
 import type { NoteSummary } from '../api/types';
 import { meQuery, notesQuery, projectsQuery, tagsQuery } from '../api/userData';
 import { copy } from '../copy';
+import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { DeleteNote } from './DeleteNote';
@@ -90,10 +91,7 @@ export function AllNotesScreen() {
 
   /** A dialog closed: focus goes back to the row's own control, the next row's, or the heading. */
   function returnFocus(selector: string | null) {
-    requestAnimationFrame(() => {
-      const target = selector ? list.current?.querySelector<HTMLElement>(selector) : null;
-      (target ?? heading.current)?.focus();
-    });
+    handBack(() => (selector ? list.current?.querySelector<HTMLElement>(selector) : null) ?? heading.current);
   }
 
   const projectItems = projects.data?.items ?? [];
@@ -218,12 +216,12 @@ export function AllNotesScreen() {
             setDeleting(null);
             if (!deleted) returnFocus(`button.delete-note[data-id="${CSS.escape(note.id)}"]`);
             else
-              requestAnimationFrame(() => {
+              handBack(() => {
                 // The deleted row's own Delete… is passed over, should the list not have lost it yet.
                 const buttons = [...(list.current?.querySelectorAll<HTMLButtonElement>('button.delete-note') ?? [])].filter(
                   (button) => button.dataset.id !== note.id,
                 );
-                (buttons[index] ?? buttons[index - 1] ?? heading.current)?.focus();
+                return buttons[index] ?? buttons[index - 1] ?? heading.current;
               });
           }}
         />

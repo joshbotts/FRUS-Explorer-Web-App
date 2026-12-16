@@ -30,12 +30,15 @@ import {
 import type { WorkingCorpus } from '../api/searchSets';
 import { copy } from '../copy';
 import { ProvenanceChip } from '../sources/Chips';
+import { useAnswerSaid } from '../shell/announce';
+import { HeldButton } from '../shell/HeldButton';
 
 const words = copy.semanticAnalytics;
 
 /** A region's card, with its documents in the scope, a page at a time. */
 export function RegionCard({
   region,
+  opened,
   layout,
   scope,
   scoped,
@@ -44,6 +47,8 @@ export function RegionCard({
   onShow,
 }: {
   region: number;
+  /** Which of the reader's openings it is, each said once; none for a card made again for another scope, or that stays. */
+  opened?: number;
   layout: string;
   scope: SemanticMapScopeAsk;
   scoped: boolean;
@@ -83,6 +88,7 @@ export function RegionCard({
   const pages = card.data?.pages ?? [];
   const answer = pages[0]?.id === region ? pages[0] : undefined;
   const documents = pages.flatMap((each) => each.documents);
+  useAnswerSaid(String(opened), answer && opened !== undefined ? copy.said.cardOpen(answer.name) : undefined, { fromTheFirst: true });
 
   // Show More keeps its place while the page comes, and then the keyboard goes on to the first document it added.
   const focusFrom = useRef<number | undefined>(undefined);
@@ -200,6 +206,7 @@ export function PointCard({
   onDismiss,
   poles,
   onShow,
+  lens,
 }: {
   point: SemanticMapPoint;
   /** The map's layout identity, which a region's id means something in: Browse's address carries it. */
@@ -210,6 +217,8 @@ export function PointCard({
   poles?: PoleControls;
   /** Shows a neighbour's point on the map; with it, the card lists the point's nearest in language. */
   onShow?: (key: string) => void;
+  /** What the point's colour says under the lens, for one who cannot tell it by the colour (S36c). */
+  lens?: string;
 }) {
   const heading = useId();
   return (
@@ -223,6 +232,7 @@ export function PointCard({
       <p className="semantic-card-ids">{point.ids}</p>
       {point.title && <p className="semantic-card-title">{point.title}</p>}
       <p className="semantic-card-region">{point.regionName ?? words.point.betweenRegions}</p>
+      {lens && <p className="semantic-card-region">{lens}</p>}
       {/* L79: the region is a cluster on Browse's Semantic Clusters axis, which lists its documents. */}
       {point.regionName !== undefined && point.regionId !== undefined && (
         <Link
@@ -241,9 +251,9 @@ export function PointCard({
             <button type="button" onClick={poles.onFrom}>
               {words.axis.from}
             </button>
-            <button type="button" disabled={!poles.canSetTo} onClick={poles.onTo}>
+            <HeldButton type="button" off={!poles.canSetTo} onClick={poles.onTo}>
               {words.axis.to}
-            </button>
+            </HeldButton>
           </div>
         </>
       )}
@@ -291,7 +301,9 @@ function Nearest({ point, onShow }: { point: SemanticMapPoint; onShow: (key: str
           {words.nearest.loading}
         </p>
       ) : nearest.error ? (
-        <p className="semantic-card-note">{words.nearest.failed}</p>
+        <p className="semantic-card-note" role="alert">
+          {words.nearest.failed}
+        </p>
       ) : answer && answer.neighbours.length > 0 ? (
         <>
           <h3 id={heading}>{words.nearest.header}</h3>

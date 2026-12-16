@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DocumentDetail, DocumentHighlights, Highlight, Me, ReaderLinkTarget, Volume } from '../api/types';
 import { resetPreferences } from '../settings/preferences';
+import { said } from '../test/access';
 import { framesAtOnce } from '../test/frames';
 import { coverage, ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 
@@ -497,6 +498,30 @@ describe('the reader’s highlights', () => {
     await waitFor(() => expect(highlightsSent(posted)).toHaveLength(2));
     expect((highlightsSent(posted)[1]?.highlights as { color: string }[]).map((drawn) => drawn.color)).toEqual(['green', 'pink', 'green']);
     await waitFor(() => expect(document.activeElement).toBe(frame));
+    await waitFor(() => expect(said()).toBe('The highlight was removed.'));
+  });
+
+  it('gives the keyboard back to the text once a link’s card has gone, and not while the card still covers it (S36c)', async () => {
+    const href = 'frusexplorer://person/p_KNS2';
+    highlighting({
+      [highlightsPath]: documentHighlights([]),
+      '/api/v1/volumes/frus1961-63v06/documents/d1/link': { kind: 'person', href, ref: 'p_KNS2', person: { ref: 'p_KNS2', name: 'Khrushchev, Nikita S.' } } satisfies ReaderLinkTarget,
+    });
+    renderAt('/doc/frus1961-63v06/d1');
+    const { frame, posted } = await loadedFrame();
+    // A browser leaves the page around an open modal dialog inert, and the frame takes no focus then, as jsdom's does.
+    const covered: boolean[] = [];
+    const focus = frame.focus.bind(frame);
+    frame.focus = (options) => {
+      covered.push(document.querySelector('dialog[open]') !== null);
+      focus(options);
+    };
+    fromFrame(frame, 'link', { href });
+    const card = await screen.findByRole('dialog', { name: 'Khrushchev, Nikita S.' });
+    await userEvent.click(within(card).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(document.activeElement).toBe(frame));
+    expect(covered).toEqual([false]);
+    expect(posted().at(-1)).toEqual({ source: 'frus-app', kind: 'restoreFocus' });
   });
 
   it('sends focus back to the text once a removed highlight’s question has gone, though a frame comes before React’s next task', async () => {
@@ -535,8 +560,12 @@ describe('the reader’s highlights', () => {
     renderAt('/doc/frus1961-63v06/d1');
     const { frame, posted } = await loadedFrame();
     await waitFor(() => expect(highlightsSent(posted)).toHaveLength(1));
+    // The chord comes from the text, which is given the focus again once its selection is a caret (S36c).
+    frame.focus();
+    const given = vi.spyOn(frame, 'focus');
     fromFrame(frame, 'highlightShortcut', { start: 12, end: 40, rect });
     await waitFor(() => expect(posted()).toContainEqual({ source: 'frus-app', kind: 'collapseSelection' }));
+    await waitFor(() => expect(given).toHaveBeenCalledTimes(1));
     expect(creates(fetch)).toEqual([
       { body: { startOffset: 12, endOffset: 40, colorTag: 'yellow', renderingVersion: 'page-v2' }, token: 'token-1' },
     ]);
@@ -636,9 +665,14 @@ describe('the reader’s highlights', () => {
     expect(bar()).not.toBeNull();
     fromFrame(frame, 'selectionEscape');
     expect(bar()).toBeNull();
-    fromFrame(frame, 'selectionBarShortcut', { start: 12, end: 40, rect });
-    fromFrame(frame, 'selectionScrolled');
-    expect(bar()).toBeNull();
+    // A bar the selection's moving puts away gives the keyboard back to the text (S36c).
+    for (const move of [() => fromFrame(frame, 'selectionScrolled'), () => fireEvent(window, new Event('resize'))]) {
+      fromFrame(frame, 'selectionBarShortcut', { start: 12, end: 40, rect });
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Highlight Yellow' }));
+      move();
+      expect(bar()).toBeNull();
+      expect(document.activeElement).toBe(frame);
+    }
   });
 
   // The selection's own report can come just after Alt+F10's, before React draws the bar.
@@ -819,6 +853,28 @@ describe('the reader’s highlights', () => {
     await userEvent.keyboard('{Enter}');
     await screen.findByText('The server is not answering.');
     await waitFor(() => expect(document.activeElement).toBe(frame));
+  });
+
+  it('gives the text the focus as a colour is pressed, and leaves a reader who goes on while the highlight is made where they are (S36c)', async () => {
+    const waiting: (() => void)[] = [];
+    highlighting({
+      [highlightsPath]: documentHighlights([]),
+      [`POST ${highlightsPath}`]: () => new Promise((resolve) => waiting.push(() => resolve(new ProblemAnswer(503, 'SERVER_AWAY', 'The server is not answering.')))),
+    });
+    renderAt('/doc/frus1961-63v06/d1');
+    const { frame, posted } = await loadedFrame();
+    await waitFor(() => expect(highlightsSent(posted)).toHaveLength(1));
+    fromFrame(frame, 'selectionBarShortcut', { start: 12, end: 40, rect });
+    await userEvent.keyboard('{Enter}');
+    expect(bar()).toBeNull();
+    expect(document.activeElement).toBe(frame);
+    await waitFor(() => expect(waiting).toHaveLength(1));
+    const cite = screen.getByRole('button', { name: 'Cite' });
+    cite.focus();
+    waiting[0]!();
+    await screen.findByText('The server is not answering.');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(document.activeElement).toBe(cite);
   });
 
   it('asks the frame where the selection is for Alt+F10 around it once the frame has scrolled', async () => {

@@ -16,6 +16,8 @@ import {
   type SavedSearch,
 } from '../api/searchSets';
 import { copy } from '../copy';
+import { announce } from '../shell/announce';
+import { HeldButton } from '../shell/HeldButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import type { SearchState } from './searchState';
 
@@ -48,6 +50,7 @@ export function SaveSearchDialog({ state, onClose }: { state: SearchState; onClo
     try {
       await saveSearch(client, saved, state);
       closeAtOnce(close);
+      announce(copy.said.saved(saved));
     } catch (error) {
       setBusy(false);
       setFailure(errorMessage(error));
@@ -91,9 +94,9 @@ export function SaveSearchDialog({ state, onClose }: { state: SearchState; onClo
           <button type="button" onClick={close}>
             {copy.savedSearches.cancel}
           </button>
-          <button type="button" disabled={savedName(name) === undefined || busy} onClick={() => void save()}>
+          <HeldButton type="button" off={savedName(name) === undefined || busy} onClick={() => void save()}>
             {copy.savedSearches.saveButton}
-          </button>
+          </HeldButton>
         </div>
       </div>
     </Modal>
@@ -180,11 +183,12 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
     }
   }
 
-  async function remove(id: string) {
+  async function remove({ id, name }: SavedSearch) {
     setFailure(null);
     try {
       refocus.current = { id, deleted: true };
       await deleteSavedSearch(client, id);
+      announce(copy.said.deleted(name));
     } catch (error) {
       refocus.current = null;
       setFailure(errorMessage(error));
@@ -271,7 +275,7 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
                       type="button"
                       className="destructive"
                       aria-label={`${copy.savedSearches.delete} ${item.name}`}
-                      onClick={() => void remove(item.id)}
+                      onClick={() => void remove(item)}
                     >
                       {copy.savedSearches.delete}
                     </button>

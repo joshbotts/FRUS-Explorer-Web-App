@@ -17,7 +17,9 @@ import {
   type DocumentRef,
 } from '../api/collections';
 import { copy } from '../copy';
+import { useMatchesSaid } from '../shell/announce';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { handBack } from '../shell/focus';
 import { heldOrder, listNameMatches, pickerTakesEntries } from './collectionRules';
 import { NewCollection, useStillOpen } from './CollectionsScreen';
 
@@ -56,6 +58,7 @@ export function CollectionPicker({
   if (order === null && collections.data) setOrder(collections.data.items.map((item) => item.id));
   const listed = heldOrder(collections.data?.items ?? [], order);
   const shown = search === '' ? listed : listed.filter((item) => listNameMatches(item.listName, search));
+  useMatchesSaid(search, collections.data && shown.length);
   const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(closing.current), []);
   const stillOpen = useStillOpen();
@@ -167,7 +170,7 @@ export function CollectionPicker({
           onCreate={async (name) => (await createCollection(client, name)).id}
           onClose={() => {
             setMaking(false);
-            requestAnimationFrame(() => cancel.current?.focus());
+            handBack(() => cancel.current);
           }}
         />
       )}

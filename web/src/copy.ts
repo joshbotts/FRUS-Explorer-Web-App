@@ -114,6 +114,11 @@ export const copy = {
     body: 'Nothing is at this address.',
     toBrowse: 'Go to Browse',
   },
+  /** A screen that failed as it was drawn (S36c), in the place of the router's own page. */
+  screenFailed: {
+    title: 'This screen could not be shown',
+    body: 'Something went wrong in FRUS Explorer. Reload the page to try again. Nothing you have saved is affected.',
+  },
   /**
    * The sign-in page of a server with accounts of its own (PLAN's S20b), shown in place of any page until
    * someone signs in: the web's own, since the app signs in to iCloud and to no server.
@@ -1665,6 +1670,8 @@ export const copy = {
     open: 'Open document',
     referenceCount: (count: number) => `×${count}`,
     detailPlaceholder: 'Select a document in the graph or the list below to see its details.',
+    // The web's own (S36c): the lines at the document selected whose text its details do not show, each a button.
+    otherLines: 'Other lines with notes',
     close: 'Close details',
     closeHelp: 'Hide this document’s details panel',
     separateReferences: (count: number) => `${count} separate references`,
@@ -1747,6 +1754,8 @@ export const copy = {
       'Made against an earlier version of the text, and the words it covered were not stored — it can only be checked by eye.',
     notDrawn: 'This highlight could not be drawn in the text.',
     loading: 'Loading the highlights…',
+    // The web's own (S36c): the keys, which the app shows in its menus.
+    keys: 'Select text in the document to highlight it. From the keyboard, press Alt+F10 to go to the colors, or for yellow press Shift+Command+H on a Mac and Ctrl+Shift+H elsewhere.',
   },
   /**
    * The rail's Classification (PLAN's S21g), the app's classification control (`ClassificationInfoSection`, the
@@ -2414,6 +2423,8 @@ export const copy = {
     expandSection: 'Expand section',
     collapseSection: 'Collapse section',
     headingPlaceholder: 'Section heading',
+    /** A section heading's row by name, the web's own, as the app's outline is drawn indented: its level, and its title. */
+    sectionLabel: (title: string, level: number) => `Section at level ${level}: ${title}`,
     hidden: (count: number) => `${count} hidden`,
     sectionDefaults: 'Section defaults',
     sectionDefaultsHelp: 'Set export defaults for every document in this section',
@@ -3169,6 +3180,63 @@ export const copy = {
    * the server. The map's name, its controls' group, the keyboard's help, the zoom's status, the region's documents and
    * the sentences for a browser without WebGL2 or whose WebGL2 fails are the web's own.
    */
+  /**
+   * What a screen reader is told when something changes away from the focus, and no words on the page say it (PLAN's S36c;
+   * shell/announce.ts): the web's own, in the manner of the app's `AccessibilityNotification.Announcement`.
+   */
+  said: {
+    /** A filter's or a search's answer, in the form of the app's "%lld matches found". */
+    matches: (count: number) =>
+      count === 0 ? 'No matches found.' : `${count.toLocaleString('en-US')} ${count === 1 ? 'match' : 'matches'} found.`,
+    /** Once on a page, as a selection first brings the bar, which takes no focus. */
+    selectionBar: 'Press Alt+F10 to go to the bar over the selection.',
+    highlighted: (color: string) => `Highlighted in ${color.toLowerCase()}.`,
+    highlightRemoved: 'The highlight was removed.',
+    tagRemoved: (name: string) => `Removed the tag ${name}.`,
+    summaryInserted: 'The summary is at the end of the note.',
+    deleted: (name: string) => `Deleted ${name}.`,
+    merged: (name: string, into: string) => `Merged ${name} into ${into}.`,
+    removed: (name: string) => `Removed ${name}.`,
+    dismissed: (name: string) => `Dismissed ${name}.`,
+    saved: (name: string) => `Saved ${name}.`,
+    renamed: (name: string) => `Renamed to ${name}.`,
+    added: (name: string) => `Added ${name}.`,
+    duplicated: (name: string) => `Duplicated as ${name}.`,
+    /** A row moved in its list, whose button keeps the focus. */
+    movedTo: (place: number, count: number) => `Moved to ${place.toLocaleString('en-US')} of ${count.toLocaleString('en-US')}.`,
+    inDateOrder: 'The documents are in date order.',
+    sectionsInDateOrder: 'The documents are in date order within each section.',
+    /** A section heading indented or outdented, its level counted from 1. */
+    atLevel: (level: number) => `The section is at level ${level}.`,
+    passagesAdded: (count: number) => `Added ${count.toLocaleString('en-US')} ${count === 1 ? 'passage' : 'passages'}.`,
+    entriesRemoved: (count: number) => `Removed ${count.toLocaleString('en-US')} ${count === 1 ? 'entry' : 'entries'}.`,
+    noteListed: 'The new note is in the list.',
+    previewUpdated: 'The preview is updated.',
+    reseeded: 'The plan is seeded from the project again.',
+    /** A page's charts, list or graph, read again after a choice above them, where the page has no line that says more. */
+    chartsUpdated: 'The charts are updated.',
+    listUpdated: 'The list is updated.',
+    graphUpdated: 'The graph is updated.',
+    /** A map's or a graph's card, opened from its list box, which keeps the focus. */
+    cardOpen: (name: string) => `${name}. Its card is open after the map.`,
+    /** A year typed that the series does not hold, set to the nearest it does. */
+    yearsKept: (from: number, to: number) => `The years are set to ${from} and ${to}.`,
+    counted: 'The counts are in the term detail.',
+    /** Before a visit's documents are offered, while they are read, which the button waits for. */
+    readingDocuments: 'Reading the documents…',
+    /** And after it, where none of them is in the index, and no plan is offered. */
+    noDocuments: 'There are no documents to add.',
+  },
+  // The web's own (S36c): the buttons that move a figure's view, whatever the figure (shell/ViewButtons.tsx).
+  figureView: {
+    view: 'View',
+    in: 'Zoom In',
+    out: 'Zoom Out',
+    left: 'Move Left',
+    right: 'Move Right',
+    up: 'Move Up',
+    down: 'Move Down',
+  },
   semanticAnalytics: {
     // Since S34d the page of the series' three maps, as the app's window is since its L93 (FRUS-Explorer#2152).
     title: 'Series Maps',
@@ -3182,6 +3250,8 @@ export const copy = {
     zoomFit: 'Fit the Map',
     controls: 'Map view',
     map: 'Semantic map',
+    // The web's own (S36c): shown while Lasso is on, the way to gather without a drag.
+    lassoCorners: 'To gather without dragging, click each corner of a shape in turn, then its first corner again.',
     mapHelp:
       'With the map focused, Up and Down move between its regions, largest first, and Enter opens a region’s card, with its documents. Shift with an arrow key moves across the map, + and − zoom in and out, and 0 fits the whole map. With a pointer, click a region’s name or a point, drag to move the map, and scroll, pinch or double-click to zoom.',
     zoom: {
@@ -3228,6 +3298,8 @@ export const copy = {
       notServed: 'This volume is not on this server.',
       // S34b: the card's door to Browse (L79).
       showInBrowse: 'Show Cluster in Browse',
+      // The web's own (S36c): what the point's color says under a lens, in the key's words.
+      lens: (lens: string, value: string) => `${lens}: ${value}`,
     },
     notOnMap: {
       title: 'This document has no place on the map',
@@ -3982,6 +4054,8 @@ export const copy = {
     thresholds: 'Thresholds',
     minLength: 'Minimum word length',
     minCount: 'Minimum occurrences',
+    /** A number typed out of the field's range, which the field does not keep. */
+    outOfRange: (label: string, min: number, max: number) => `${label} can be ${min} to ${max}.`,
     effect: 'Effect',
     measuring: 'Measuring…',
     thresholdsFooter:
@@ -4180,6 +4254,7 @@ export const copy = {
       sideloadFile: 'TEI file',
       sideloadButton: 'Side-Load',
       sideloadChoose: 'Choose a volume’s TEI file first.',
+      sideloading: (file: string) => `Sending ${file}…`,
       sideloadTooLarge: (size: string) => `The file is ${size}: a side-load takes 64 MB at most.`,
       sideloaded: (volume: string) => `${volume} is side-loaded: its indexing is queued as a job, which Jobs follows.`,
       sideloadedMark: 'Side-loaded',

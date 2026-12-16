@@ -37,10 +37,12 @@ import type { AnalyticsContext, AnalyticsScope } from '../api/analytics';
 import { volumeScopesQuery } from '../api/searchSets';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { useAnswerSaid } from '../shell/announce';
 import { useScheme } from '../shell/AppShell';
 import { useHeadingReady } from '../shell/headingFocus';
 import { saveFile } from '../shell/saveFile';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
+import { ViewButtons } from '../shell/ViewButtons';
 import { addressScope, type ChartSpec, figureSpec, scopeFields, scopeGroups, scopeValue, stored, store } from './analyticsRules';
 import {
   type ArchivalSearch,
@@ -56,6 +58,7 @@ import {
   ribbonPath,
 } from './archivalRules';
 import { Empty, ScopeOptions, Segmented } from './CorpusAnalyticsScreen';
+import type { MoveView } from './networkView';
 import { DataTable, ExportMenu } from './PersonAnalyticsScreen';
 
 const route = getRouteApi('/analytics/archives');
@@ -128,7 +131,7 @@ export function ArchivalAnalyticsScreen() {
         )}
       </div>
       {context.error ? (
-        <Empty title={corpus.errorTitle} detail={errorMessage(context.error)} />
+        <Empty failed title={corpus.errorTitle} detail={errorMessage(context.error)} />
       ) : !context.data ? (
         <p className="analytics-loading" role="status">
           {words.loadingCollections}
@@ -235,6 +238,7 @@ function CollectionsMode({
   const options = groups.flatMap((group) => group.options);
   const ids = { scope: useId(), band: useId(), lens: useId(), weight: useId() };
   const answer = collections.data;
+  useAnswerSaid(JSON.stringify(ask), collections.isPlaceholderData || !answer ? undefined : (answer.ranking.empty ?? copy.said.chartsUpdated));
   const spec = useMemo(
     () => (answer && answer.ranking.rows.length > 0 ? rankingSpec(answer, scheme === 'dark', customNames(answer)) : undefined),
     [answer, scheme],
@@ -321,10 +325,10 @@ function CollectionsMode({
           </select>
         </div>
         {answer?.umbrella && (
-          // Named by what it shows, the record's spoken name its description; pressed, and worded, as asked.
+          // Named by what it shows, the record's spoken name its description. Its words say whether it is shown, so it
+          // is not pressed besides: a reader would be told both, "Hidden, not pressed" (S36c).
           <button
             type="button"
-            aria-pressed={ask.umbrella}
             title={answer.umbrella.accessibilityLabel}
             onClick={() => onChange({ umbrella: ask.umbrella ? undefined : 'shown' })}
           >
@@ -333,7 +337,7 @@ function CollectionsMode({
         )}
       </div>
       {collections.error ? (
-        <Empty title={corpus.errorTitle} detail={errorMessage(collections.error)} />
+        <Empty failed title={corpus.errorTitle} detail={errorMessage(collections.error)} />
       ) : !answer ? (
         <p className="analytics-loading" role="status">
           {words.loadingCollections}
@@ -485,7 +489,9 @@ function EveryUnit({ ask, lens, onClose, onCSV }: { ask: CollectionsAsk; lens: s
         </button>
       </div>
       {units.error ? (
-        <p className="analytics-note">{errorMessage(units.error)}</p>
+        <p className="analytics-note" role="alert">
+          {errorMessage(units.error)}
+        </p>
       ) : !answer ? (
         <p className="analytics-loading" role="status">
           {words.loadingCollections}
@@ -557,6 +563,7 @@ function NetworkMode({
   const [shown, setShown] = useState<string | undefined>(undefined);
   const [active, setActive] = useState<string | undefined>(undefined);
   const [resetToken, setResetToken] = useState(0);
+  const view = useRef<MoveView | null>(null);
   const [picking, setPicking] = useState(false);
   const focusButton = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -602,7 +609,7 @@ function NetworkMode({
     (answer.empty || !list.current ? focusButton.current : list.current)?.focus();
   }, [answer, network.isPlaceholderData]);
 
-  if (context.networkUnavailable) return <Empty title={words.unavailableTitle} detail={context.networkUnavailable} />;
+  if (context.networkUnavailable) return <Empty failed title={words.unavailableTitle} detail={context.networkUnavailable} />;
 
   /** Explores a collection: the focus moves to it, the last one onto the trail (`recentre(on:)`). */
   function recentre(id: string) {
@@ -736,10 +743,11 @@ function NetworkMode({
         />
       )}
       {network.error ? (
-        <Empty title={corpus.errorTitle} detail={errorMessage(network.error)} />
+        <Empty failed title={corpus.errorTitle} detail={errorMessage(network.error)} />
       ) : (
         <>
           <div className="person-network-tools">
+            <ViewButtons onMove={(move) => view.current?.(move)} />
             <button type="button" onClick={() => setResetToken((token) => token + 1)}>
               {words.resetView}
             </button>
@@ -757,6 +765,7 @@ function NetworkMode({
                       active={active}
                       group={search.group}
                       resetToken={resetToken}
+                      viewRef={view}
                       onNode={(id) => setShown((current) => (current === id ? undefined : id))}
                       onSector={chooseSector}
                     />
@@ -808,8 +817,9 @@ function NetworkMode({
                     <p className="analytics-caption">{group.caption}</p>
                     <p className="analytics-caption">{group.detail}</p>
                     {group.rescaled && <p className="analytics-note">{group.rescaled}</p>}
+                    {/* Its words say what pressing it does, Show Only This Group and then Show Every Group, so it is never read as pressed. */}
                     {group.toggle && (
-                      <button type="button" aria-pressed={group.onlyThisGroup} onClick={() => onChange({ only: group.onlyThisGroup ? undefined : 'on' })}>
+                      <button type="button" onClick={() => onChange({ only: group.onlyThisGroup ? undefined : 'on' })}>
                         {group.toggle}
                       </button>
                     )}
@@ -1022,6 +1032,7 @@ function FlowsMode({
   const flows = useQuery(flowsQuery(ask, !context.flowsUnavailable));
   const answer = flows.data;
   const settled = answer !== undefined && !flows.isPlaceholderData;
+  useAnswerSaid(JSON.stringify({ ...ask, selected: undefined }), settled ? (answer.none?.title ?? copy.said.chartsUpdated) : undefined);
   const [shownFor, setShownFor] = useState(`${ask.layer}|${ask.focus}|${ask.direction}`);
   // A new layer, focus or direction starts with nothing selected and the remainder folded, as the view's do.
   if (shownFor !== `${ask.layer}|${ask.focus}|${ask.direction}`) {
@@ -1029,7 +1040,7 @@ function FlowsMode({
     setSelected(undefined);
     setExpanded(false);
   }
-  if (context.flowsUnavailable) return <Empty title={words.unavailableTitle} detail={context.flowsUnavailable} />;
+  if (context.flowsUnavailable) return <Empty failed title={words.unavailableTitle} detail={context.flowsUnavailable} />;
   return (
     <section aria-label={words.flows} className="archival-mode">
       {answer && (
@@ -1090,7 +1101,7 @@ function FlowsMode({
         />
       )}
       {flows.error ? (
-        <Empty title={corpus.errorTitle} detail={errorMessage(flows.error)} />
+        <Empty failed title={corpus.errorTitle} detail={errorMessage(flows.error)} />
       ) : !answer ? (
         <p className="analytics-loading" role="status">
           {corpus.loading}
@@ -1259,7 +1270,7 @@ function LibraryMode({ onCSV }: { onCSV: (chart: ArchivalChart) => void }) {
   const bands = useMemo(() => (answer ? bandsSpec(answer.bands, scheme === 'dark') : undefined), [answer, scheme]);
   const unavailable = library.error instanceof ApiError && library.error.code === 'INDEX_NOT_READY';
   if (unavailable) return <Empty title={words.libraryEmptyTitle} detail={words.libraryEmptyDetail} />;
-  if (library.error) return <Empty title={corpus.errorTitle} detail={errorMessage(library.error)} />;
+  if (library.error) return <Empty failed title={corpus.errorTitle} detail={errorMessage(library.error)} />;
   if (!answer) {
     return (
       <p className="analytics-loading" role="status">

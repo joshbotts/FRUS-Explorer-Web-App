@@ -2,6 +2,7 @@
 // reader's frame together, since some rules weigh the frame against the page around it.
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
+import { auditStop } from './audit';
 import { expect } from './fixtures';
 
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
@@ -14,6 +15,16 @@ const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-prac
  * joshbotts/FRUS-Explorer#1898 boxes.
  */
 export async function axeCheck(page: Page): Promise<void> {
+  try {
+    await scan(page);
+  } finally {
+    // With FRUS_E2E_AUDIT, the accessibility audit's own checks at this stop, read into its file (PLAN's S36c).
+    await auditStop(page, tags);
+  }
+}
+
+/** The scan alone, for the sweep's look at the dark appearance, which the audit's own checks make for themselves. */
+export async function scan(page: Page): Promise<void> {
   let results = await new AxeBuilder({ page }).withTags(tags).analyze();
   // A collection's live preview builds its page again a second after a change (S18e), and a scan that
   // meets its frame between two pages cannot reach it: the scan is made again once the frame holds its

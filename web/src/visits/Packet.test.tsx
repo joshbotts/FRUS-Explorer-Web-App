@@ -8,6 +8,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VisitPacket, VisitPlan } from '../api/visits';
+import { heldOff } from '../test/access';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 import { sent } from '../test/notes';
 import { pickerBanner, planMatches, sameTopicText, showsSeededCaption, topicIsUncommitted, writtenTopic } from './visitRules';
@@ -91,7 +92,7 @@ describe('the packet’s sheet', () => {
   it('is offered for a plan with documents alone', async () => {
     server({ [planPath]: plan({ documents: [], documentCount: 0 }) });
     renderAt(`/visits/${planId}`);
-    expect(((await screen.findByRole('button', { name: 'Export packet' })) as HTMLButtonElement).disabled).toBe(true);
+    expect(heldOff(await screen.findByRole('button', { name: 'Export packet' }))).toBe(true);
   });
 
   it('shows the server’s packet, its topic with the seeded caption, and the repositories it covers', async () => {
@@ -204,6 +205,27 @@ describe('the packet’s sheet', () => {
     await within(sheet).findByText('Saved Archives Visit — Berlin.pdf.');
     expect(files).toEqual(['?format=text&day=2026-11-25', '?format=pdf&day=2026-11-25']);
     expect(saved).toEqual(['Archives Visit — Berlin.txt', 'Archives Visit — Berlin.pdf']);
+  });
+
+  it('keeps the focus on Save as Text while the file is made, and takes no second press (S36c)', async () => {
+    let answer: (response: Response) => void = () => {};
+    const asked: string[] = [];
+    server({
+      [`${planPath}/packet/file`]: (url: URL) => {
+        asked.push(url.search);
+        return new Promise<Response>((resolve) => (answer = resolve));
+      },
+    });
+    const sheet = await openSheet();
+    const save = within(sheet).getByRole('button', { name: 'Save as Text' });
+    await userEvent.click(save);
+    await waitFor(() => expect(heldOff(save)).toBe(true));
+    expect(document.activeElement).toBe(save);
+    await userEvent.keyboard('{Enter}');
+    expect(asked).toHaveLength(1);
+    answer(new Response('', { status: 500 }));
+    await waitFor(() => expect(heldOff(save)).toBe(false));
+    expect(document.activeElement).toBe(save);
   });
 
   it('says why there is no packet', async () => {
