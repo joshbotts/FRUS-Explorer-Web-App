@@ -433,7 +433,7 @@ describe('the Word Cloud', () => {
     );
   });
 
-  describe('a word hidden from a cloud no family holds, which is counted again (S36c)', () => {
+  describe('a word hidden from a large cloud, which is counted again as a job (S36c)', () => {
     /** Such a cloud's server: each word hidden starts a count, which goes on until `count` says it is done, or fails to start. */
     function countingServer() {
       let held: Preferences = preferences;
@@ -480,6 +480,27 @@ describe('the Word Cloud', () => {
       count.stage = 'counted';
       const next = await word('question-allTerms');
       expect(document.activeElement).toBe(next);
+    });
+
+    it.each([
+      ['brings a reader at the keyboard to that word', true],
+      ['leaves the page where it stands for one at a pointer, who may have scrolled on', false],
+    ])('%s', async (_, keyboard) => {
+      const count = countingServer();
+      const user = userEvent.setup();
+      renderAt('/cloud');
+      await hide(user, 'meeting-allTerms');
+      expect(await screen.findByRole('heading', { level: 2, name: 'Building word cloud…' })).toBeTruthy();
+      // jsdom takes every focus for the keyboard's, where a browser knows the press that gave it.
+      const heading = scopeHeading();
+      const matches = heading.matches.bind(heading);
+      vi.spyOn(heading, 'matches').mockImplementation((selector) => (selector === ':focus-visible' ? keyboard : matches(selector)));
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+      count.stage = 'counted';
+      const next = await word('question-allTerms');
+      expect(document.activeElement).toBe(next);
+      expect(focus.mock.calls).toEqual([[{ preventScroll: !keyboard }]]);
+      focus.mockRestore();
     });
 
     it('leaves a reader who has gone on meanwhile where they went', async () => {

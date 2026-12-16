@@ -1855,7 +1855,7 @@ import Testing
             // One question at a time, the first asked, and none over a dialog opened while the answers came.
             "if (document.querySelector('dialog[open]')) return; setDeleting((current) => current ?? { entryId, holding });",
             "onRemove: unrecognized ? undefined : (typed) => void requestRemove(id, typed),",
-            "if (!confirmed) requestAnimationFrame(() => focusRowMenu(entryId)); else await remove(entryId);",
+            "if (!confirmed) handBack(() => rowMenu(entryId)); else await remove(entryId);",
             "{copy.collectionEditor.entryDeleteTitle[holding]}",
             "<p id={messageId}>{copy.collectionEditor.entryDeleteMessage[holding]}</p>",
         ], file: "CollectionEditorScreen.tsx")

@@ -413,7 +413,7 @@ import Testing
         let settingsSheet = try CollectionParityTests.web("collections/CollectionSettings.tsx")
         let sheetStart = try #require(settingsSheet.range(of: "export function CollectionSettings("))
         let sheetBody = settingsSheet[sheetStart.upperBound...]
-        let order = ["<section aria-labelledby={`${headingId}-name`}>", "<section aria-labelledby={`${headingId}-steps`}>",
+        let order = ["<section aria-labelledby={`${headingId}-name`}>", "<section ref={steps} aria-labelledby={`${headingId}-steps`}>",
                      "{openStep === 'documents' && (", "{openStep === 'apparatus' && <ApparatusStep detail={detail} />}",
                      "<section aria-labelledby={`${headingId}-note`}>", "<section aria-labelledby={`${headingId}-front`}>",
                      "<CitationsRows detail={detail} />", "<PageRows detail={detail} />", "<SmartCollectionRows detail={detail} />"]

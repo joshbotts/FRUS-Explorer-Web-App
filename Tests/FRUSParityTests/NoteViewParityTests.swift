@@ -443,7 +443,8 @@ import Testing
             "export const shownSummaries = 20;",
             "{summaries.length > 1 && (",
             "aria-disabled={position >= summaries.length - 1}",
-            "onClick={() => position < summaries.length - 1 && onIndex(position + 1)}",
+            "onClick={() => position < summaries.length - 1 && show(position + 1, summaries.length)}",
+            "function show(next: number, count: number) { onIndex(next);",
             "aria-disabled={position <= 0}",
             "copy.summary.position(position + 1, summaries.length)",
         ], file: "SummarySection.tsx")

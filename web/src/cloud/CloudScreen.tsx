@@ -182,9 +182,9 @@ export function CloudScreen() {
     (document.getElementById(listHeading) ?? title.current)?.focus();
   }
 
-  // A word hidden in a list of the reader's has the cloud counted again where no family holds it, and the list goes until the
-  // count is done: the scope's heading has the focus meanwhile, and then the row in the place the word had, unless the reader
-  // has gone on, or the count was a long one, which a screen reader's user may be reading on through (PLAN's S36c).
+  // A word hidden in a list of the reader's has a large scope's cloud counted again, as a job, and the list goes until it is
+  // done: the scope's heading has the focus meanwhile, and then the row in the place the word had, unless the reader has gone
+  // on, or the count was a long one, which a screen reader's user may be reading on through (PLAN's S36c).
   const awaited = useRef<{ row: number; since: number } | null>(null);
   const rowButtons = () => page.current?.querySelectorAll<HTMLElement>('.cloud-list tbody .link-button') ?? [];
   useKeptFocus(
@@ -205,10 +205,12 @@ export function CloudScreen() {
   useEffect(() => {
     const was = awaited.current;
     if (!was) return;
-    if (document.activeElement === scopeHeading.current && performance.now() - was.since < longCount) {
+    const heading = scopeHeading.current;
+    if (heading && document.activeElement === heading && performance.now() - was.since < longCount) {
       const rows = rowButtons();
       if (rows.length === 0) return;
-      rows[Math.min(was.row, rows.length - 1)]!.focus();
+      // The keyboard's reader is brought to the row; for the pointer's, who may have scrolled on, the page stays.
+      rows[Math.min(was.row, rows.length - 1)]!.focus({ preventScroll: !heading.matches(':focus-visible') });
     }
     awaited.current = null;
   });

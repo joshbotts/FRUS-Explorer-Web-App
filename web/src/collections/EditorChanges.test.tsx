@@ -342,6 +342,47 @@ describe('the collection editor', () => {
     expect(undone()).toHaveLength(2);
   });
 
+  it('hands the keyboard to step 2’s row when a save’s answer takes the one tap away, and to its Undo once a tap pressed before is answered (S36c)', async () => {
+    const saves = held();
+    const taps = held();
+    const worded = (ownWord?: string) => ({ wording: [{ label: 'contents', appWord: 'Contents', ownWord }] });
+    const offering = (ownWord?: string) => detail({ ...worded(ownWord), apparatusOffer: { template: 'fullTextAsPrinted', label: 'Add Bibliography' } });
+    // What another tab has made of it since the sheet opened: the block is there, so nothing is left to offer.
+    const whole = (ownWord?: string) => detail({ ...worded(ownWord), apparatusBlocks: ['bibliography'], apparatusSummary: 'Contents by citation · Bibliography' });
+    server({ [path]: offering(), [`PATCH ${path}`]: saves.answer, [`POST ${path}/apparatus`]: taps.answer });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
+    const settings = within(screen.getByRole('dialog', { name: 'Collection settings' }));
+    await userEvent.click(settings.getByRole('button', { name: 'Wording' }));
+    const field = settings.getByRole('textbox', { name: 'Contents, printed as' });
+    const row = settings.getByRole('button', { name: 'Step 2, Apparatus' });
+    const offer = () => settings.queryByRole('button', { name: /Add Bibliography/ });
+
+    // A word typed is saved as its field is left, and the answer comes with the keyboard on the tap.
+    await userEvent.type(field, 'A');
+    offer()!.focus();
+    await waitFor(() => expect(saves.waiting).toHaveLength(1));
+    saves.waiting[0]!(whole('A'));
+    await waitFor(() => expect(offer()).toBeNull());
+    expect(document.activeElement).toBe(row);
+
+    // The same once the tap is pressed, which waits its turn behind the word.
+    await userEvent.type(field, 'B');
+    await waitFor(() => expect(saves.waiting).toHaveLength(2));
+    saves.waiting[1]!(offering('AB'));
+    await waitFor(() => expect(offer()).toBeTruthy());
+    await userEvent.type(field, 'C');
+    await userEvent.click(offer()!);
+    await waitFor(() => expect(saves.waiting).toHaveLength(3));
+    saves.waiting[2]!(whole('ABC'));
+    await waitFor(() => expect(offer()).toBeNull());
+    expect(document.activeElement).toBe(row);
+    await waitFor(() => expect(taps.waiting).toHaveLength(1));
+    const none = { removed: [], added: [] };
+    taps.waiting[0]!({ collection: whole('ABC'), sentence: 'Nothing changed: this collection already had this apparatus.', undo: none });
+    await waitFor(() => expect(document.activeElement).toBe(settings.getByRole('button', { name: 'Undo' })));
+  });
+
   it('keeps a title the server refused, and sends it again when the field is left', async () => {
     const heading = entry({ id: 'E1', kind: 'heading', text: 'Europe', depth: 1, sectionEnd: 1 });
     let refused = false;

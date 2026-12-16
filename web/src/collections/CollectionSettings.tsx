@@ -47,7 +47,7 @@ import { runsText } from '../editor/runs';
 import { MenuButton } from '../shell/MenuButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
-import { handBack } from '../shell/focus';
+import { handBack, useKeptFocus } from '../shell/focus';
 import { ChosenCheckbox, ChosenSelect } from './chosen';
 import { bodyDepthChoices } from './collectionRules';
 import { useSaver } from './useSaver';
@@ -192,6 +192,7 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
   const headingId = useId();
   const introductionId = useId();
   const done = useRef<HTMLButtonElement>(null);
+  const steps = useRef<HTMLElement>(null);
   const apparatusRow = useRef<HTMLButtonElement>(null);
   const offerButton = useRef<HTMLButtonElement>(null);
   const offerUndoButton = useRef<HTMLButtonElement>(null);
@@ -228,6 +229,15 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
     (place ?? apparatusRow.current)?.focus();
     focusAfterOffer.current = null;
   }, [offerUndo, detail]);
+
+  // The one tap goes by itself too, where the answer to a word being saved brings in what another tab has made of the
+  // collection, with nothing left to offer: the step's row has the keyboard then, until a tap pressed before that is
+  // answered with its Undo (PLAN's S36c).
+  useKeptFocus(
+    steps,
+    (element) => element === offerButton.current,
+    (offered) => (offered && !focusAfterOffer.current ? apparatusRow.current : null),
+  );
 
   /** The one tap (`CollectionApparatusSettings.offer`): the template's suggested blocks added, with the line it writes. */
   async function addOffered() {
@@ -282,7 +292,7 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
           onSave={(name) => updateCollection(client, detail.id, { name })}
         />
       </section>
-      <section aria-labelledby={`${headingId}-steps`}>
+      <section ref={steps} aria-labelledby={`${headingId}-steps`}>
         <h3 id={`${headingId}-steps`}>{words.stepsHeader}</h3>
         {/* `CollectionSettingsSteps`' rows: each its number and name over what it holds, named Step 1, Documents. */}
         <button
