@@ -2767,6 +2767,8 @@ export const copy = {
      * read with what it opens; the list's Choose All and Choose None, and Clear, which returns the ones chosen to following.
      */
     ownCountHint: (setting: string) => `Lists the sections and documents that set ${setting} for themselves.`,
+    /** The count as a screen reader hears it, since two settings' can say the same (S37b, the owner's choice). */
+    ownCountA11y: (count: string, setting: string) => `${count}: ${setting}`,
     ownChooseAll: 'Choose All',
     ownChooseNone: 'Choose None',
     ownClear: 'Clear',
@@ -3922,6 +3924,8 @@ export const copy = {
     remove: 'Remove Key',
     save: 'Save',
     cancel: 'Cancel',
+    /** A service's button as a screen reader hears it, since the other service's says the same (S37b, the owner's choice). */
+    actionA11y: (action: string, service: string) => `${action} for ${service}`,
     saved: 'Saved',
     removed: 'Removed',
     removeTitle: 'Remove the stored key?',

@@ -96,7 +96,8 @@ type Feedback = { kind: 'saved' | 'removed' } | { kind: 'failed'; message: strin
 
 /**
  * One service's key: its status, what it is for, and its actions, or the field a new key is typed in. The
- * user's own, or with `owner` the instance's, an admin's (S20d), whose removal says what it leaves.
+ * user's own, or with `owner` the instance's, an admin's (S20d), whose removal says what it leaves. Each button is
+ * named for its service after the words it shows, which the other service's shows too (S37b).
  */
 export function KeySection({
   name,
@@ -111,6 +112,7 @@ export function KeySection({
 }) {
   const client = useQueryClient();
   const service = services[name];
+  const named = (action: string) => copy.keys.actionA11y(action, service.name);
   const keep = owner === 'instance' ? setInstanceSecret : setSecret;
   const forget = owner === 'instance' ? removeInstanceSecret : removeSecret;
   const [editing, setEditing] = useState(false);
@@ -256,10 +258,10 @@ export function KeySection({
             onChange={(event) => setHasText(event.target.value.trim() !== '')}
           />
           <div className="actions">
-            <HeldButton type="submit" off={busy || !hasText}>
+            <HeldButton type="submit" aria-label={named(copy.keys.save)} off={busy || !hasText}>
               {copy.keys.save}
             </HeldButton>
-            <button type="button" aria-disabled={busy} onClick={close}>
+            <button type="button" aria-label={named(copy.keys.cancel)} aria-disabled={busy} onClick={close}>
               {copy.keys.cancel}
             </button>
           </div>
@@ -267,7 +269,7 @@ export function KeySection({
         </form>
       ) : (
         <div className="actions">
-          <button ref={opener} type="button" onClick={open}>
+          <button ref={opener} type="button" aria-label={named(stored ? copy.keys.replace : copy.keys.add)} onClick={open}>
             {stored ? copy.keys.replace : copy.keys.add}
           </button>
           {stored && (
@@ -275,6 +277,7 @@ export function KeySection({
               ref={remover}
               type="button"
               className="destructive"
+              aria-label={named(copy.keys.remove)}
               onClick={() => {
                 setRemoveFailure(null);
                 setConfirming(true);

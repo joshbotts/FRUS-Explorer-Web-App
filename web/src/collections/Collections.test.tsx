@@ -1110,10 +1110,10 @@ describe('a collection’s editor', () => {
     await userEvent.click(within(settings).getByRole('button', { name: 'Step 1, Documents' }));
     // Under Footnotes alone, which some rows set for themselves.
     const count = within(settings).getByRole('button', {
-      name: '2 set their own',
+      name: '2 set their own: Footnotes',
       description: 'Lists the sections and documents that set Footnotes for themselves.',
     });
-    expect(within(settings).getAllByRole('button', { name: /set (its|their) own$/ })).toHaveLength(1);
+    expect(within(settings).getAllByRole('button', { name: /^\d+ sets? (its|their) own/ })).toHaveLength(1);
     expect(count.getAttribute('aria-expanded')).toBe('false');
     await userEvent.click(count);
     expect(count.getAttribute('aria-expanded')).toBe('true');
@@ -1132,7 +1132,7 @@ describe('a collection’s editor', () => {
     expect(europe.getAttribute('aria-pressed')).toBe('true');
     expect(clear.getAttribute('aria-disabled')).toBe('false');
     await userEvent.click(clear);
-    await waitFor(() => expect(within(settings).getByRole('button', { name: '1 sets its own' })).toBeTruthy());
+    await waitFor(() => expect(within(settings).getByRole('button', { name: '1 sets its own: Footnotes' })).toBeTruthy());
     expect(sent(fetch.mock.calls.find(([url]) => String(url).endsWith('/own-settings/clear'))?.[1]).body).toEqual({
       setting: 'footnotes',
       entryIds: ['E1'],
@@ -1140,7 +1140,7 @@ describe('a collection’s editor', () => {
     // The last row cleared, the count and its list go, and the keyboard goes to the setting.
     await userEvent.click(within(settings).getByRole('button', { name: '1. Telegram From the Embassy in the Soviet Union On' }));
     await userEvent.click(within(settings).getByRole('button', { name: 'Clear' }));
-    await waitFor(() => expect(within(settings).queryByRole('button', { name: /set(s)? (its|their) own$/ })).toBeNull());
+    await waitFor(() => expect(within(settings).queryByRole('button', { name: /^\d+ sets? (its|their) own/ })).toBeNull());
     expect(document.activeElement).toBe(within(settings).getByRole('switch', { name: 'Footnotes' }));
   });
 
@@ -1160,11 +1160,25 @@ describe('a collection’s editor', () => {
     await userEvent.click(within(settings).getByRole('button', { name: 'Step 1, Documents' }));
     // Highlights in body is dimmed while the body prints no text, so the keyboard goes on to Headnotes.
     expect((within(settings).getByRole('switch', { name: 'Highlights in body' }) as HTMLInputElement).disabled).toBe(true);
-    await userEvent.click(within(settings).getByRole('button', { name: '1 sets its own' }));
+    await userEvent.click(within(settings).getByRole('button', { name: '1 sets its own: Highlights in body' }));
     await userEvent.click(within(settings).getByRole('button', { name: '1. Telegram From the Embassy in the Soviet Union On' }));
     await userEvent.click(within(settings).getByRole('button', { name: 'Clear' }));
-    await waitFor(() => expect(within(settings).queryByRole('button', { name: '1 sets its own' })).toBeNull());
+    await waitFor(() => expect(within(settings).queryByRole('button', { name: /^1 sets its own/ })).toBeNull());
     expect(document.activeElement).toBe(within(settings).getByRole('switch', { name: 'Headnotes' }));
+  });
+
+  it('names each setting’s count for its setting, after the words it shows, where two say the same (S37b)', async () => {
+    const row = { entryId: 'E2', name: '1. Telegram From the Embassy in the Soviet Union', value: 'On' };
+    const ownSettings = (['footnotes', 'headnotes'] as const).map((setting) => ({ setting, count: '1 sets its own', rows: [row] }));
+    server({ [`/api/v1/me/collections/${berlinId}`]: detail({ entries: outline, ownSettings }) });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
+    const settings = screen.getByRole('dialog', { name: 'Collection settings' });
+    await userEvent.click(within(settings).getByRole('button', { name: 'Step 1, Documents' }));
+    const counts = within(settings).getAllByRole('button', { name: /^1 sets its own/ });
+    expect(counts.map((count) => count.textContent)).toEqual(['1 sets its own', '1 sets its own']);
+    expect(within(settings).getByRole('button', { name: '1 sets its own: Footnotes' })).toBe(counts[0]);
+    expect(within(settings).getByRole('button', { name: '1 sets its own: Headnotes' })).toBe(counts[1]);
   });
 
   it('dims Highlights in body where the body depth prints no text, and sends See also, the opening and the citations', async () => {

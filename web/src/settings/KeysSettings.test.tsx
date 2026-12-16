@@ -82,8 +82,8 @@ describe('Settings ▸ Keys', () => {
     const getKey = within(nara).getByRole('link', { name: 'Get a free key from NARA' });
     expect(getKey.getAttribute('href')).toBe('https://www.archives.gov/research/catalog/help/api');
     expect(getKey.getAttribute('rel')).toBe('noopener noreferrer');
-    expect(within(nara).getByRole('button', { name: 'Add Key…' })).toBeTruthy();
-    expect(within(nara).queryByRole('button', { name: 'Remove Key' })).toBeNull();
+    expect(within(nara).getByRole('button', { name: 'Add Key… for NARA Catalog' })).toBeTruthy();
+    expect(within(nara).queryByRole('button', { name: 'Remove Key for NARA Catalog' })).toBeNull();
 
     const zotero = screen.getByRole('region', { name: 'Zotero' });
     expect(within(zotero).getByText('Key stored')).toBeTruthy();
@@ -96,8 +96,8 @@ describe('Settings ▸ Keys', () => {
     expect(within(zotero).getByRole('link', { name: 'Create a Zotero API key' }).getAttribute('href')).toBe(
       'https://www.zotero.org/settings/keys/new?name=FRUS%20Explorer&library_access=1&notes_access=1&write_access=1',
     );
-    expect(within(zotero).getByRole('button', { name: 'Replace Key…' })).toBeTruthy();
-    expect(within(zotero).getByRole('button', { name: 'Remove Key' })).toBeTruthy();
+    expect(within(zotero).getByRole('button', { name: 'Replace Key… for Zotero' })).toBeTruthy();
+    expect(within(zotero).getByRole('button', { name: 'Remove Key for Zotero' })).toBeTruthy();
     expect(
       screen.getByText(
         'Each key is kept on this server, encrypted, and is never shown again once it is saved: the server alone uses it, to reach the service for you. Whoever runs this server holds the key file that opens them.',
@@ -124,27 +124,27 @@ describe('Settings ▸ Keys', () => {
     });
     renderAt('/settings/keys');
     const nara = await screen.findByRole('region', { name: 'NARA Catalog' });
-    await user.click(within(nara).getByRole('button', { name: 'Add Key…' }));
+    await user.click(within(nara).getByRole('button', { name: 'Add Key… for NARA Catalog' }));
     const field = within(nara).getByLabelText('NARA Catalog key') as HTMLInputElement;
     expect(document.activeElement).toBe(field);
     expect(field.type).toBe('password');
     expect(field.getAttribute('autocomplete')).toBe('new-password');
     expect(field.getAttribute('placeholder')).toBe('Paste your key');
-    expect(heldOff(within(nara).getByRole('button', { name: 'Save' }))).toBe(true);
+    expect(heldOff(within(nara).getByRole('button', { name: 'Save for NARA Catalog' }))).toBe(true);
     await user.type(field, `  ${key}  `);
     expect(field.getAttribute('value') ?? '').not.toContain(key);
-    await user.click(within(nara).getByRole('button', { name: 'Save' }));
+    await user.click(within(nara).getByRole('button', { name: 'Save for NARA Catalog' }));
 
     // While the answer is held back: the field is empty, and the page holds the key nowhere.
     await waitFor(() => expect(puts(fetch)).toHaveLength(1));
     expect(field.value).toBe('');
     expect(document.body.innerHTML).not.toContain(key);
-    expect(heldOff(within(nara).getByRole('button', { name: 'Save' }))).toBe(true);
+    expect(heldOff(within(nara).getByRole('button', { name: 'Save for NARA Catalog' }))).toBe(true);
     held.resolve(null);
 
     expect(await within(nara).findByText('Key stored')).toBeTruthy();
     expect(within(nara).getByRole('status').textContent).toBe('Saved');
-    const replace = within(nara).getByRole('button', { name: 'Replace Key…' });
+    const replace = within(nara).getByRole('button', { name: 'Replace Key… for NARA Catalog' });
     await waitFor(() => expect(document.activeElement).toBe(replace));
     expect(within(nara).queryByLabelText('NARA Catalog key')).toBeNull();
     expect(stored.get('nara')).toBe(key);
@@ -160,7 +160,7 @@ describe('Settings ▸ Keys', () => {
     expect(again.value).toBe('');
     await user.keyboard('another{Escape}');
     expect(within(nara).queryByLabelText('NARA Catalog key')).toBeNull();
-    expect(document.activeElement).toBe(within(nara).getByRole('button', { name: 'Replace Key…' }));
+    expect(document.activeElement).toBe(within(nara).getByRole('button', { name: 'Replace Key… for NARA Catalog' }));
     expect(puts(fetch)).toHaveLength(1);
   });
 
@@ -188,7 +188,7 @@ describe('Settings ▸ Keys', () => {
     });
     renderAt('/settings/keys');
     const zotero = await screen.findByRole('region', { name: 'Zotero' });
-    await user.click(within(zotero).getByRole('button', { name: 'Add Key…' }));
+    await user.click(within(zotero).getByRole('button', { name: 'Add Key… for Zotero' }));
     await user.type(within(zotero).getByLabelText('Zotero API key'), `${key}{Enter}`);
     expect(await within(zotero).findByText('Key stored')).toBeTruthy();
     expect(puts(fetch).map(([, init]) => (init?.headers as Record<string, string>)['X-CSRF-Token'])).toEqual(['token-1', 'token-2']);
@@ -200,7 +200,7 @@ describe('Settings ▸ Keys', () => {
     const { stored } = keepingKeys(['zotero']);
     renderAt('/settings/keys');
     const zotero = await screen.findByRole('region', { name: 'Zotero' });
-    const remove = within(zotero).getByRole('button', { name: 'Remove Key' });
+    const remove = within(zotero).getByRole('button', { name: 'Remove Key for Zotero' });
     await user.click(remove);
     let question = screen.getByRole('alertdialog', { name: 'Remove the stored key?' });
     expect(within(question).getByText('The server forgets it, for every browser you sign in from. Nothing you’ve already saved is affected.')).toBeTruthy();
@@ -216,7 +216,7 @@ describe('Settings ▸ Keys', () => {
     expect(await within(zotero).findByText('No key stored')).toBeTruthy();
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(within(zotero).getByRole('status').textContent).toBe('Removed');
-    expect(document.activeElement).toBe(within(zotero).getByRole('button', { name: 'Add Key…' }));
+    expect(document.activeElement).toBe(within(zotero).getByRole('button', { name: 'Add Key… for Zotero' }));
     expect(stored.has('zotero')).toBe(false);
   });
 
@@ -233,7 +233,7 @@ describe('Settings ▸ Keys', () => {
     });
     renderAt('/settings/keys');
     const nara = await screen.findByRole('region', { name: 'NARA Catalog' });
-    await user.click(within(nara).getByRole('button', { name: 'Remove Key' }));
+    await user.click(within(nara).getByRole('button', { name: 'Remove Key for NARA Catalog' }));
     const question = screen.getByRole('alertdialog', { name: 'Remove the stored key?' });
     const confirm = within(question).getByRole('button', { name: 'Remove' });
     await user.click(confirm);
@@ -246,7 +246,7 @@ describe('Settings ▸ Keys', () => {
     expect(within(nara).getByText('Key stored')).toBeTruthy();
     await user.click(within(question).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(document.activeElement).toBe(within(nara).getByRole('button', { name: 'Remove Key' }));
+    expect(document.activeElement).toBe(within(nara).getByRole('button', { name: 'Remove Key for NARA Catalog' }));
   });
 
   it('says why a key was refused, and keeps the field, empty, to try again', async () => {
@@ -263,12 +263,12 @@ describe('Settings ▸ Keys', () => {
     });
     renderAt('/settings/keys');
     const zotero = await screen.findByRole('region', { name: 'Zotero' });
-    await user.click(within(zotero).getByRole('button', { name: 'Add Key…' }));
+    await user.click(within(zotero).getByRole('button', { name: 'Add Key… for Zotero' }));
     const field = within(zotero).getByLabelText('Zotero API key') as HTMLInputElement;
     expect(field.getAttribute('placeholder')).toBe('Paste your Zotero API key…');
     await user.type(field, 'two words');
     // From the button, so that focus has left the field when the answer comes.
-    await user.click(within(zotero).getByRole('button', { name: 'Save' }));
+    await user.click(within(zotero).getByRole('button', { name: 'Save for Zotero' }));
     expect((await within(zotero).findByRole('alert')).textContent).toBe(
       'value: A key holds letters, digits and punctuation alone, with no spaces: paste it as the service gave it.',
     );
@@ -277,9 +277,29 @@ describe('Settings ▸ Keys', () => {
     expect(within(zotero).getByText('No key stored')).toBeTruthy();
 
     // Cancel puts the field and its failure away.
-    await user.click(within(zotero).getByRole('button', { name: 'Cancel' }));
+    await user.click(within(zotero).getByRole('button', { name: 'Cancel for Zotero' }));
     expect(within(zotero).queryByRole('alert')).toBeNull();
-    expect(document.activeElement).toBe(within(zotero).getByRole('button', { name: 'Add Key…' }));
+    expect(document.activeElement).toBe(within(zotero).getByRole('button', { name: 'Add Key… for Zotero' }));
+  });
+
+  it('names each button for its service, after the words it shows, which the other service’s shows too (S37b)', async () => {
+    const user = userEvent.setup();
+    keepingKeys(['nara', 'zotero']);
+    renderAt('/settings/keys');
+    const nara = await screen.findByRole('region', { name: 'NARA Catalog' });
+    const zotero = screen.getByRole('region', { name: 'Zotero' });
+    /** Each button's words, and its name, which starts with them, so that a voice that says the words presses it. */
+    const named = (section: HTMLElement) =>
+      within(section).getAllByRole('button').map((button) => [button.textContent, button.getAttribute('aria-label')]);
+    expect([...named(nara), ...named(zotero)]).toEqual([
+      ['Replace Key…', 'Replace Key… for NARA Catalog'], ['Remove Key', 'Remove Key for NARA Catalog'],
+      ['Replace Key…', 'Replace Key… for Zotero'], ['Remove Key', 'Remove Key for Zotero'],
+    ]);
+    await user.click(within(nara).getByRole('button', { name: 'Replace Key… for NARA Catalog' }));
+    await user.click(within(zotero).getByRole('button', { name: 'Replace Key… for Zotero' }));
+    expect([...named(nara), ...named(zotero)]).toEqual([
+      ['Save', 'Save for NARA Catalog'], ['Cancel', 'Cancel for NARA Catalog'], ['Save', 'Save for Zotero'], ['Cancel', 'Cancel for Zotero'],
+    ]);
   });
 
   it('keeps the keys on the screen when a later reading of them fails', async () => {
