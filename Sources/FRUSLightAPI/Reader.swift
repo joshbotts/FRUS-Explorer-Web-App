@@ -79,6 +79,15 @@ public actor ReaderService {
     public struct Parsed: Sendable {
         public let ast: FRUSDocumentAST
         public let lookups: ReaderLookups
+        /// How long the request waited for the volume's parse, its own or one already running, or nil where the volume was
+        /// held.
+        var waited: Duration?
+    }
+
+    /// A volume asked for, and how long the request waited for its parse, or nil where it was held.
+    struct Asked: Sendable {
+        let volume: ParsedVolume
+        let waited: Duration?
     }
 
     /// What a request asks for: the whole page, in an appearance, a text size and a column's
@@ -134,7 +143,9 @@ public actor ReaderService {
 
     /// One volume, parsed. Throws an `APIProblem` for an unknown volume, a volume whose TEI is not
     /// mounted, or TEI that will not parse.
-    func volume(_ volumeId: String) async throws -> ParsedVolume {
+    func volume(_ volumeId: String) async throws -> ParsedVolume { try await asked(volumeId).volume }
+
+    private func asked(_ volumeId: String) async throws -> Asked {
         guard resources.volume(volumeId) != nil else { throw APIProblem.volumeNotFound(volumeId) }
         guard let url = Self.teiFile(for: volumeId, in: volumesDirectory) else {
             throw APIProblem(.notFound, code: "TEI_NOT_AVAILABLE",
@@ -147,8 +158,9 @@ public actor ReaderService {
     /// alone (`sectionsReadAlone`), with the volume's lookups. Throws an `APIProblem` for an unknown
     /// volume or document, a volume whose TEI is not mounted, or TEI that will not parse.
     public func document(volume volumeId: String, document documentId: String) async throws -> Parsed {
-        let volume = try await volume(volumeId)
-        return Parsed(ast: try await ast(documentId, in: volume, of: volumeId), lookups: volume.lookups)
+        let asked = try await asked(volumeId)
+        return Parsed(ast: try await ast(documentId, in: asked.volume, of: volumeId), lookups: asked.volume.lookups,
+                      waited: asked.waited)
     }
 
     /// A document of `volume`'s full parse, or one of its sections parsed alone.
@@ -303,13 +315,14 @@ public actor ReaderService {
         return converter.convert(ast)
     }
 
-    private func parsedVolume(_ volumeId: String, at url: URL) async throws -> ParsedVolume {
+    private func parsedVolume(_ volumeId: String, at url: URL) async throws -> Asked {
         let signature = Self.signature(of: url)
         if let cached = parsed[volumeId], cached.signature == signature {
             touch(volumeId)
-            return cached
+            return Asked(volume: cached, waited: nil)
         }
-        if let running = parsing[volumeId] { return try await running.value }
+        let asked = ContinuousClock.now
+        if let running = parsing[volumeId] { return Asked(volume: try await running.value, waited: .now - asked) }
         parseCount += 1
         let task = Task<ParsedVolume, any Error> {
             let parse: VolumeFullParseResult
@@ -337,7 +350,7 @@ public actor ReaderService {
             versions[evicted] = nil
             sectionParses[evicted] = nil
         }
-        return volume
+        return Asked(volume: volume, waited: .now - asked)
     }
 
     private func touch(_ volumeId: String) {
@@ -433,6 +446,17 @@ enum ReaderRoutes {
 
     static let renderingVersionHeader = HeaderName("X-FRUS-Rendering-Version")!
 
+    /// Whether the server held the volume's parse as the page was asked for, or how long the page waited for it, in
+    /// milliseconds, by the standard's header for a server's own times (W3C's Server Timing), which a browser's network
+    /// panel shows. A reader cannot tell the two apart, and check 12 holds a warm page alone to its target (PLAN's S36b).
+    static let serverTimingHeader = HeaderName("Server-Timing")!
+
+    static func serverTiming(_ parsed: ReaderService.Parsed) -> String {
+        guard let waited = parsed.waited else { return "volume;desc=\"held\"" }
+        let (seconds, attoseconds) = waited.components
+        return "volume;desc=\"parsed\";dur=\(seconds * 1_000 + attoseconds / 1_000_000_000_000_000)"
+    }
+
     /// The app's reader scripts, from the kit, by the names of the app's own copies in
     /// `FRUSExplorer/Resources`, in the order the app injects them at document end
     /// (`FRUSWebViewConfiguration`): the offset engine, the highlights renderer, which reads the
@@ -506,6 +530,7 @@ enum ReaderRoutes {
             var headers = commonHeaders
             headers[.contentSecurityPolicy] = part == .body ? bodyPolicy : pagePolicy
             headers[renderingVersionHeader] = rendered.renderingVersion
+            headers[serverTimingHeader] = serverTiming(parsed)
             headers[.eTag] = "W/\"\(rendered.renderingVersion)-\(fnv1a64(rendered.html))\""
             headers[.cacheControl] = "no-cache"
             if let tags = request.headers[.ifNoneMatch], tags.split(separator: ",").contains(where: {
@@ -548,7 +573,7 @@ enum ReaderRoutes {
     /// without search.
     static func classification(of volumeId: String, _ documentId: String, provider: ServedIndexProvider) async -> Bool? {
         let served = try? await provider.servedIfReady()
-        let classification = try? await served?.pipeline.effectiveIsEditorialNote(volumeId: volumeId, documentId: documentId)
+        let classification = try? await served?.reading.effectiveIsEditorialNote(volumeId: volumeId, documentId: documentId)
         return classification ?? nil
     }
 

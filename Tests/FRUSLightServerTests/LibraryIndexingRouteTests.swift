@@ -236,6 +236,9 @@ import Testing
             let found = try decode(SearchResultList.self, during)
             #expect(found.total > 0 && found.items.allSatisfy { $0.volumeId == "frus1961-63v06" }, "\(found.total)")
             #expect(try await fixture.provider.served().pipeline.isStoreUnfinished("frus1961-63v06"), "its pass has not finished")
+            // What opening a document reads, over a connection of its own (PLAN's S36b), follows what the job commits too.
+            let opened = try decode(DocumentDetail.self, try await owner.get("/api/v1/volumes/frus1961-63v06/documents/d1"))
+            #expect(opened.document.inIndex, "the index holds it, where the volume's file alone would answer")
             #expect(try decode(SearchResultList.self, try await owner.get("/api/v1/search?keywords=nicaragua")).total > 0)
             let readyz = try await owner.get("/readyz")
             let readiness = try decode(Readiness.self, readyz)
