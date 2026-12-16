@@ -4,24 +4,24 @@
 
 ## Summary
 
-Work starts in `joshbotts/FRUS-Explorer-Web-App` and ships a Docker Compose install first: one image that runs on a Mac or a Linux host with `docker compose up`. The AWS deployment moves to phase 6, as the spec first planned, and its design stays recorded below, so that phase can start without re-deciding it.
+Work starts in `joshbotts/FRUS-Explorer-Web-App` and ships a Docker Compose install first: one image that runs on a Mac or a Linux host with `docker compose up`. The AWS deployment comes last, as phase 7, after phase 6's teams, and its design stays recorded below, so that phase can start without re-deciding it.
 
 | Decision | Choice |
 | --- | --- |
 | First offering | Docker Compose on a Mac or a Linux host, one user on localhost |
 | Image | Built in CI and published to GitHub Container Registry, for amd64 and arm64 |
 | User store | SQLite in the `/data` volume, backed up daily from phase 2, with a PostgreSQL store beside it in CI |
-| AWS | Deferred to phase 6: one ECS task on Fargate in private subnets, with snapshot mode and Litestream |
+| AWS | Deferred to phase 7: one ECS task on Fargate in private subnets, with snapshot mode and Litestream |
 
 What this changes from the previous plan:
 
 - **Phase 1 ships as a Compose install.** Import mode serves a Mac export from the `/data` volume, and the reader uses TEI files mounted read-only.
 - **Sign-in waits for phase 2.** Phase 1 listens on 127.0.0.1 with no accounts, as the spec's phase 1 does. Sign-in through a trusted proxy arrives in phase 2, and local accounts in phase 3.
-- **No cloud account is needed before phase 6.** CI publishes the image with the repository's own token, so there is no AWS setup, Terraform or NAT gateway until then.
+- **No cloud account is needed before phase 7.** CI publishes the image with the repository's own token, so there is no AWS setup, Terraform or NAT gateway until then.
 
 The first deployable milestone is phase 1 in Compose: a real Mac export, searchable and readable at `http://localhost:8080` after `docker compose up`. Work proceeds in cloud sessions, each sized to one pull request with green CI, in two tracks: core parity, which needs the owner's Mac to verify, and server plus packaging, which does not.
 
-**Where the plan stands, 16 December 2026.** Phase 0 ended on 5 October, when checks 2–4 passed on Linux over the three fixture volumes. Phase 1, the Compose install serving a Mac export read-only, was signed off on 13 October, and its features followed by 23 October. Phase 2, the research layer with its daily backup and a shared deployment's three asks, was signed off on 29 October (Phase 2, below). Phase 3, the library, the archives and local accounts, was planned on 29 October from the app's code at `fb542514` (Phase 3, below), with an arrangement for the sessions that run beside each other; its first row is S20a. On 7 November, before any of its rows started, the pin moved to `fe9325b2`, `v2`'s head, 49 commits past `fb542514`, at index version 74 (Where the rows stand), and on 10 November S21b's pin move took it to `68bffcf6`, past phase 3's first upstream batch and the app's third TestFlight build, 1.0 (1812), the first shipped build at index version 74, and on 11 November S23c's took it to `4c252c33`, past the second batch, the third's first and S21d's live read-only opens, and on 13 November S24e's to `39859a51`, past the rest of the third batch, with S21b's follow-up's fix to the reader's lists before it and the batch's follow-ups after it, and on 14 November a move of its own to `6b6932aa`, past a fix to the kit's tests, and another the same day to `b124a59b`, past the kit members S22d's and S21f's follow-ups read, made public, and a third to `f011ab04`, past those S21g's follow-up and the analytics rows read, made public with three of the app's rules moved into the kit, each at the same build and index version, and on 22 November S12d's to `08e8bac8`, the tag `1.0-release`, FRUS Explorer 1.0 (1861), the build the app released on the App Store, at index version 75, and a move of its own the same day to `4556c4d5`, `v2`'s head, past the three pull requests of this project's six issues, and on 24 November S26b's to `0b839bde`, `v2`'s head, past phase 4's first upstream batch, and S27c's the same day to `efd73ecb`, `v2`'s head, past the second, each at the same build and index version. The owner published the first release, `1.0-1861.1`, on 22 November, before phase 5; `edge` follows `main`. Phase 3 was signed off on 23 November (S25b, Where the rows stand): checks 2, 7 and 8 on the full corpus, over the owner's Standalone install, and the owner's use of it with an account of their own. Phase 4, semantic and language, was planned on 23 November (Phase 4, below): 26 rows on four tracks, seven of them upstream pull requests, from the app's code at `4556c4d5`. Its first rows are S27b, the encoder, and S29c, the web's tagger, with S26a and S29a upstream. The owner answered its open questions the same day (Answered on 23 November, for phase 4, below): three sessions at once, the Manually Annotated Sub-Corpus for the tagger, the model and every vector in the image with the encoder on, updated by pin moves, and check 9 in two halves; so wave 1 is S26a and S29a with S27b, and S29c when a slot frees. The first upstream batch merged on 23 November, after Mac checks 35 to 37, and S26b's pin move took it; the second merged on 24 November, after Mac checks 38 to 41, with #1983, S26b's follow-up, after Mac check 42, and S27c's pin move took it, so S27d, S28c, S29e and S30c can start, S26d having merged too (Where phase 4's rows stand). By 25 November every row of phase 4 but its sign-off was done, the Semantic, Map, Language and Visits tracks, the last S30d's packet and ways in. Phase 4 was signed off on 26 November (S31, Where phase 4's rows stand): check 9 at full scale, on the owner's Standalone install, whose image holds every shard and the model, every one of a hundred questions embedded at a cosine of 0.999 or more against the app's own encoder and all 600 rows' nearest the Mac's, and the owner's use of search by meaning, the map and a live cloud there. Phase 5 was planned on 8 December (Phase 5, below), from the app's `v2` at `8795fd3c`, 127 merges past the pin, at index version 78 and the JSON export's format 8: it brings the web to the app's 1.1 by two pin moves, the second at `1.1-release`, beside SPEC's hardening, in 23 rows on five tracks. The owner answered its eight questions the same day (Answered on 8 December, for phase 5, below): the pin moves twice, the web follows all of 1.1 with Series Maps last, the Word Cloud's names lenses join the phase as a row of their own, three sessions run at once, check 12 runs on the owner's Mac in a container held to 4 CPUs and 8 GB, remote backup is tested against MinIO, three asks go to the app's sessions, and the web's own text follows the app's voice guide; so wave 1 is S32a, the catch-up pin move, with S36a and S36d. By 9 December eleven of phase 5's 23 rows had merged, with a CI follow-up of no row's after them, and the owner paused phase 5 so that the app's own sessions could resume (Where phase 5's rows stand). It resumed on 13 December with S37a, whose pin move to `a07411b7`, the tag `1.1-release`, brought the web to FRUS Explorer 1.1 (1865), which the app released on the App Store the same day. By 15 December every row was done but S37b, the sign-off. Phase 5 was signed off on 16 December (S37b, Where phase 5's rows stand): checks 2 to 8 over the owner's files from FRUS Explorer 1.1 (1865), both of the owner's installs moved to index version 78 with every record kept, and the owner's use of 1.1's features there. The release for that build, `1.1-1865.1`, is the owner's to publish from the build of S37b's merge, and both installs follow `:1.1-1865` from then.
+**Where the plan stands, 16 December 2026.** Phase 0 ended on 5 October, when checks 2–4 passed on Linux over the three fixture volumes. Phase 1, the Compose install serving a Mac export read-only, was signed off on 13 October, and its features followed by 23 October. Phase 2, the research layer with its daily backup and a shared deployment's three asks, was signed off on 29 October (Phase 2, below). Phase 3, the library, the archives and local accounts, was planned on 29 October from the app's code at `fb542514` (Phase 3, below), with an arrangement for the sessions that run beside each other; its first row is S20a. On 7 November, before any of its rows started, the pin moved to `fe9325b2`, `v2`'s head, 49 commits past `fb542514`, at index version 74 (Where the rows stand), and on 10 November S21b's pin move took it to `68bffcf6`, past phase 3's first upstream batch and the app's third TestFlight build, 1.0 (1812), the first shipped build at index version 74, and on 11 November S23c's took it to `4c252c33`, past the second batch, the third's first and S21d's live read-only opens, and on 13 November S24e's to `39859a51`, past the rest of the third batch, with S21b's follow-up's fix to the reader's lists before it and the batch's follow-ups after it, and on 14 November a move of its own to `6b6932aa`, past a fix to the kit's tests, and another the same day to `b124a59b`, past the kit members S22d's and S21f's follow-ups read, made public, and a third to `f011ab04`, past those S21g's follow-up and the analytics rows read, made public with three of the app's rules moved into the kit, each at the same build and index version, and on 22 November S12d's to `08e8bac8`, the tag `1.0-release`, FRUS Explorer 1.0 (1861), the build the app released on the App Store, at index version 75, and a move of its own the same day to `4556c4d5`, `v2`'s head, past the three pull requests of this project's six issues, and on 24 November S26b's to `0b839bde`, `v2`'s head, past phase 4's first upstream batch, and S27c's the same day to `efd73ecb`, `v2`'s head, past the second, each at the same build and index version. The owner published the first release, `1.0-1861.1`, on 22 November, before phase 5; `edge` follows `main`. Phase 3 was signed off on 23 November (S25b, Where the rows stand): checks 2, 7 and 8 on the full corpus, over the owner's Standalone install, and the owner's use of it with an account of their own. Phase 4, semantic and language, was planned on 23 November (Phase 4, below): 26 rows on four tracks, seven of them upstream pull requests, from the app's code at `4556c4d5`. Its first rows are S27b, the encoder, and S29c, the web's tagger, with S26a and S29a upstream. The owner answered its open questions the same day (Answered on 23 November, for phase 4, below): three sessions at once, the Manually Annotated Sub-Corpus for the tagger, the model and every vector in the image with the encoder on, updated by pin moves, and check 9 in two halves; so wave 1 is S26a and S29a with S27b, and S29c when a slot frees. The first upstream batch merged on 23 November, after Mac checks 35 to 37, and S26b's pin move took it; the second merged on 24 November, after Mac checks 38 to 41, with #1983, S26b's follow-up, after Mac check 42, and S27c's pin move took it, so S27d, S28c, S29e and S30c can start, S26d having merged too (Where phase 4's rows stand). By 25 November every row of phase 4 but its sign-off was done, the Semantic, Map, Language and Visits tracks, the last S30d's packet and ways in. Phase 4 was signed off on 26 November (S31, Where phase 4's rows stand): check 9 at full scale, on the owner's Standalone install, whose image holds every shard and the model, every one of a hundred questions embedded at a cosine of 0.999 or more against the app's own encoder and all 600 rows' nearest the Mac's, and the owner's use of search by meaning, the map and a live cloud there. Phase 5 was planned on 8 December (Phase 5, below), from the app's `v2` at `8795fd3c`, 127 merges past the pin, at index version 78 and the JSON export's format 8: it brings the web to the app's 1.1 by two pin moves, the second at `1.1-release`, beside SPEC's hardening, in 23 rows on five tracks. The owner answered its eight questions the same day (Answered on 8 December, for phase 5, below): the pin moves twice, the web follows all of 1.1 with Series Maps last, the Word Cloud's names lenses join the phase as a row of their own, three sessions run at once, check 12 runs on the owner's Mac in a container held to 4 CPUs and 8 GB, remote backup is tested against MinIO, three asks go to the app's sessions, and the web's own text follows the app's voice guide; so wave 1 is S32a, the catch-up pin move, with S36a and S36d. By 9 December eleven of phase 5's 23 rows had merged, with a CI follow-up of no row's after them, and the owner paused phase 5 so that the app's own sessions could resume (Where phase 5's rows stand). It resumed on 13 December with S37a, whose pin move to `a07411b7`, the tag `1.1-release`, brought the web to FRUS Explorer 1.1 (1865), which the app released on the App Store the same day. By 15 December every row was done but S37b, the sign-off. Phase 5 was signed off on 16 December (S37b, Where phase 5's rows stand): checks 2 to 8 over the owner's files from FRUS Explorer 1.1 (1865), both of the owner's installs moved to index version 78 with every record kept, and the owner's use of 1.1's features there. The owner published the release for that build, `1.1-1865.1`, the same day, and both installs follow `:1.1-1865` since. Phase 6, teams, was planned on 16 December too (Phase 6, below), on what the owner decided on 13 December: 16 rows in nine waves, two sessions at once. It gives a group a space of its own on a server, read and changed by its members' roles, and the product its new name, FRUS Explorer for Teams. AWS becomes phase 7, and a trial with real people waits for it, on no fixed date. Wave 1 is S38b, teams in the store, with S38e, the new name.
 
 ## Before the first session
 
@@ -98,7 +98,7 @@ FRUS-Explorer-Web-App/
 ├── scripts/mac-check          checks the owner's Mac against this plan
 ├── scripts/make-golden        writes the golden files on the owner's Mac
 ├── tools/mac-golden/          Mac-only: runs the app's own code for the golden files
-└── .github/workflows/         ci and image; terraform and deploy arrive in phase 6
+└── .github/workflows/         ci and image; terraform and deploy arrive in phase 7
 ```
 
 These rules go into `CLAUDE.md` in session 0:
@@ -183,7 +183,7 @@ S12d was done on 22 November, in phase 3, from the pin later moves had taken to 
 
 Before writing the S1, S2, S3 and S4 prompts, read `docs/prep/README.md`. A dry run on 3 October found what each of those sessions needs beyond this table, and recorded the Linux changes for S1, S3 and S6.
 
-After phase 1, sessions follow the spec's phases 2–5. Phase 2, below, added user data and its daily backup, and was signed off on 29 October. Phase 3 adds Standalone indexing and local accounts, for sharing beyond localhost behind the reverse proxy whose recipes S14f wrote; its rows were planned on 29 October (Phase 3, below). Phase 4 adds the semantic and language features, the vectors, search by meaning, the map, a tagger of the web's own and Archives Visits; its rows were planned on 23 November (Phase 4, below). Phase 5 brings the web to the app's 1.1, beside the hardening; its rows were planned on 8 December (Phase 5, below). AWS returns as phase 6.
+After phase 1, sessions follow the spec's phases 2–6. Phase 2, below, added user data and its daily backup, and was signed off on 29 October. Phase 3 adds Standalone indexing and local accounts, for sharing beyond localhost behind the reverse proxy whose recipes S14f wrote; its rows were planned on 29 October (Phase 3, below). Phase 4 adds the semantic and language features, the vectors, search by meaning, the map, a tagger of the web's own and Archives Visits; its rows were planned on 23 November (Phase 4, below). Phase 5 brings the web to the app's 1.1, beside the hardening; its rows were planned on 8 December (Phase 5, below). Phase 6 gives a group spaces of its own on one server, and the product its new name; its rows were planned on 16 December (Phase 6, below). AWS returns as phase 7.
 
 ### Phase 2
 
@@ -933,6 +933,168 @@ Answered on 8 December, for phase 5, by the owner, in two rounds, each question 
 
 The plan settles these by the assessments' recommendations unless the owner says otherwise: #2188's titles and Copy-1b's builders go into S32a; the semantic map figure's plate stays off until the figures carry their method; Selected passages waits for S33d; Gotenberg stays on version 8, whose flag names the tags and outline need; the paper size is kept per browser; a collection's exports print no word cloud, and Show Parts is the Mac's; Zotero sends become jobs; the map keeps its name until S34d; the map's line for a set says nothing of unindexed volumes until the kit has a host's words; the series maps' generator is not compiled; and `frus-parity compare-order` retires, since the index now stores each document's place.
 
+### Phase 6
+
+Phase 6 lets a group work together on one server. A team gets a space of its own, where its notes, highlights, tags, collections, projects, working corpora, saved searches and Archives Visits are kept, and its members read or change them by their role: viewer, editor or manager. Each person keeps their own space beside it, which the team doesn't see. Around the spaces come a team's notes beside your own in the reader, comments, a record of what was done with a 30-day trash, and a shelf everyone on the server reads. The product takes its new name, **FRUS Explorer for Teams**, at the phase's start. The scope menus get the search field the owner asked for at phase 5's end, and the pin moves to the app's 1.1.1 whenever the app tags it.
+
+**Its exit:** checks 14 and 15 pass, which this phase adds to SPEC's Verification; checks 11 and 12 pass again with teams; and the owner signs off, then publishes the first release under the new name. **No trial with real people is part of it.** One follows phase 7's deployment to AWS, on no fixed date, as the owner decided on 16 December, and neither a row nor the sign-off waits for it. Sessions test with made-up users instead (How phase 6's sessions run beside each other, rule 6).
+
+The owner decided the phase's shape on 13 December, after an assessment of what teams would take, and chose to have it planned once phase 5 ended. The rows were planned on 16 December from `main` at `340a429`, and the owner accepted them that day (Decided for phase 6, below). AWS was phase 6 until then, and what was written earlier, here and in the log, still calls it that. `docs/prep/README.md`, Phase 6, has what the code showed, with file and line.
+
+```mermaid
+flowchart TB
+  subgraph spaces["Spaces, in order"]
+    direction TB
+    S38b["S38b Teams in the store"] --> S38c["S38c One check for every space"] --> S38d["S38d Stale edits and authorship"] --> S39a["S39a The space switcher"] --> S39c["S39c What a viewer sees, and the team's page"] --> S39b["S39b Copies and the inbox"]
+  end
+  subgraph together["Working together"]
+    direction TB
+    S40a["S40a Teams' notes beside yours"]
+    S40c["S40c Activity and the trash"]
+    S40b["S40b Comments"]
+    S40d["S40d The shared shelf"]
+  end
+  subgraph beside["Beside"]
+    direction TB
+    S38e["S38e The new name"]
+    S38f["S38f The scope menus' search field"]
+  end
+  subgraph pin["The app's side"]
+    direction TB
+    S38g["S38g One upstream pull request"] --> S38a["S38a The pin move to 1.1.1"]
+    T111(["The app tags 1.1.1-release, on no fixed date"]) --> S38a
+  end
+  S38f --> S39a
+  S39a --> S40a
+  S39c --> S40c
+  S39b --> S40b
+  S40c --> S40b
+  S39b --> S40d
+  S40b --> S41a["S41a Security review and load"]
+  S40d --> S41a
+  S40a --> S41a
+  S38e --> S41a
+  S38g --> S41a
+  S41a --> S41b["S41b Phase 6 sign-off"]
+  S38a -.-> S41b
+```
+
+**Why a team is a kind of user.** The 24 research tables copy the app's models column for column, and `UserStoreParityTests` holds them to the app's source, so nothing about sharing can be added to them. But every route, export, import and search already takes the id of whoever owns the records. (Two of the 24 have no owner: the corrections of the index, which are the whole server's.) So a team is a row of `users` that no one can sign in as, and everything built so far works on its records as it does on a person's. What is the web's own, the members, each record's version and author, comments and activity, goes in tables of its own, as sessions, jobs and keys do. None of this needs the app: it shares by files, and a team's JSON export is one it can read.
+
+**Why one check.** The phase's largest risk is that one route forgets to ask who may read. So access is decided in one place (S38c), before any screen can reach a team, and check 14 fails when a route is added that its census doesn't name.
+
+| Session | Track | Delivers | Done when |
+| --- | --- | --- | --- |
+| S38b | Spaces | Teams in the store. Migration 12, in both dialects: `users` gains a `kind`, a person, a team or the shared shelf. A table of members holds who is in which team and their role, with what each keeps there for themselves: the project they work in, and when they last ran each of its saved searches. Administration ▸ Teams, where an admin makes a team, names its first manager, renames it and deletes it. A name of one's own to show: behind a proxy a person's display name is their id today, and teammates will see it. Nothing signs in as a team. A proxy's header makes a user of any name it sends (`signedInUser`), so a team's id is refused there, as it is at a sign-in, by the command line and by Administration ▸ Users, whose routes take any name. Every list of users names people alone. What goes through everyone's research takes the teams in: project leads, and whose review a corrected document waits for | Both stores' suites pass (`scripts/swift --postgres test`). A request whose proxy names a team's id is refused, no account can take one, and no route of Administration ▸ Users acts on one. A team's projects get their leads, and a corrected document waits for the team's review. Deleting a team leaves nothing of it on either store. A backup with teams restores |
+| S38e | Beside | The new name, by the owner's word of 13 December: FRUS Explorer for Teams in everything a reader or an operator sees. That is the browser app's name, titles and sentences, with a line in the footer that this isn't an app for Microsoft Teams; the image, under its new name alone, `ghcr.io/joshbotts/frus-explorer-for-teams`, and its labels; the command, `frus-teams`; the install guide's folder, and the image's own, which Administration ▸ Semantic shows; the server's name in its log, in its answers and to the sites it asks; a downloaded backup's file name; the releases' titles and notes; and the documents, but for the log's past entries. No alias is kept, no second image and no upgrade step, since "there are no existing production installs to support". The old image keeps its two releases, and gets no new build. What no one sees keeps its name, and some of it would break without it: the JSON export's key `frusExplorerLight`, which the app reads by name; the two labels stored keys are sealed under, `frus-light/secret/v1` and `frus-light/secret-key-id/v1`; the `FRUSLight…` modules; the caches and test tags; and this repository's name | Nothing a reader or an operator sees says "Light", the places a search for the whole name misses included (`docs/prep/README.md`, Phase 6, The name). `scripts/compose-smoke --e2e` passes. After the merge, an install of the session's own pulls the new image without signing in: GitHub made the first image's package public by itself, and if it doesn't this one's, the owner changes its setting. README's Known gaps says that the app still calls the web edition by its old name ([FRUS-Explorer#2271](https://github.com/joshbotts/FRUS-Explorer/issues/2271)) |
+| S38c | Spaces | One check for every space, after S38b. `/api/v1/spaces/{id}/…` takes the routes of `/me` that keep research. The public routes that read their reader's own words, such as Search, the Word Cloud and Chronology, take the space too, through `SearchUsers`. One guard finds the person, the space and the role, and hands the routes the two ids as values of different types, in place of one `user`. So the compiler stops at each of the 395 places that read `user.id`, and at the helpers, which take a plain string today. A viewer reads, an editor also writes, and a manager also runs the team. The census gives each route its role by name, since a viewer needs some requests that are sent as changes are, such as a collection's export and their own history. Someone outside a team is answered as if it didn't exist. Preferences, keys, history, feedback on a match and Zotero's sends stay the person's, the prep notes list the places that need both, and an import into a team leaves out what is the person's in the file. This is the phase's largest row. If it has to be divided, the public routes come second, and act for no team until then | **Check 14** passes: a census names every route and what it reads, and is held to the routes the server registers, so that one missing from it fails. Each is asked as each role, as a member of another team, as someone in none and as no one, with another space's records among what it is asked for, on both stores. No answer in a team's space shows what one person read or searched, after an import as before it |
+| S38f | Beside | A search field in the scope menus, before S39a, which makes the same seven menus follow the space: Corpus, Person, Cross-Reference and Archival Analytics, Series Maps, the Word Cloud and About the Series. A button opens a panel with a search field over lists that fold, the reader's own first, in place of a menu of 900 lines. `docs/prep/scope-search.md` has what is there, a shape that would do it and what has to hold | As that note says |
+| S38d | Spaces | Stale edits and authorship, after S38c. Migration 13: for each record, in a table beside the app's, its version, who made it, and who changed it last and when. A change names the version it read. If someone has changed the record since, it is refused, naming who and when, and the page keeps what the writer wrote and shows what is there now. About 30 of the store's methods write research, and none is told today what the writer had read | One person in two browsers changes one note, one collection's settings and one collection's order, and loses nothing (Playwright). On both stores, a stale change of every kind of record is refused, and a record imported into a team's space names who imported it |
+| S38g | Upstream | One pull request on `FRUS-Explorer`, early, so that it is in the app's 1.1.1: a host's place in the kit's sentences that speak of a device, so that a server's say the server ([#2197](https://github.com/joshbotts/FRUS-Explorer/issues/2197)); and the count behind the export sheet's sentence made public ([#2273](https://github.com/joshbotts/FRUS-Explorer/issues/2273)). Neither changes what the app says or does | The kit's suites pass on Linux and on the Mac, the symbol diff shows only the names it adds, and the owner merges it after Mac check 44, before the app tags `1.1.1-release` |
+| S39a | Spaces | The space switcher, after S38d and S38f, with nothing beside it, since it changes the shell every screen stands in. The header lets a person move between their own space and their teams'. Each space has its own address, `/teams/<id>/…`, so that a link a teammate sends opens the same page, its own router, and its own cache of answers, so that what one space gave is never shown in another. What the browser keeps beside that cache is kept by space too (the prep notes list it). Each screen's requests take their space from one place (`web/src/api/base.ts`), so that the screens that mirror the app's stay as they are. Settings divides into what is yours and what is the team's | As an editor, every screen that works in your own space works in a team's: Playwright walks every route there, at the root and under a path, with axe. Two members change one note at once, and neither loses a word. A test holds that no answer of one space is shown in another. Someone in no team sees no switcher, and nothing else changes for them |
+| S39c | Spaces | What a viewer sees, and the team's page, after S39a. 110 of the 178 personal routes are not plain reads, and a viewer meets no control that would be refused, on any screen. The team's page lists its members and their roles. A manager adds, changes and removes them there, exports and imports the team's JSON, and erases its records. An import says what it left out. Behind a proxy, someone can be added before they first sign in, which makes their user. A member can leave, and what they added stays the team's | Playwright walks every screen as a viewer and finds nothing to press that the server refuses. Someone removed while a page is open is told so, and sees nothing more of the team's. A team always has a manager, and an admin can name another |
+| S40a | Together | Teams' notes beside yours, after S39a. In your own space, the reader's rail shows the notes your teams have on the document you read, under each team's name and with each writer's, to read there and to open in the team's space | Someone who has left a team sees none of its notes. For someone in no team, the rail asks the server for nothing more than it does now |
+| S39b | Spaces | Copies and the inbox, after S39c. Migration 14 or 15. *Copy to…* puts a record in another of your spaces, with what it holds, and *Send a Copy to…* puts one in a teammate's inbox, which they keep or dismiss. Each copy has ids of its own, and nothing joins the two afterwards. A saved search's copy has not been run | A copy of each kind says what the original says and shares no id with it, so that a Mac library that imports both keeps both |
+| S40c | Together | Activity and the trash, after S39c, each in a pane of its own beside the team's page. Migration 14 or 15. Activity says who added, changed, deleted or restored what, and who joined or left, and never what anyone read or searched. What is deleted in a team's space waits 30 days in its trash, with what its deletion took off other records, such as a tag's place on each note. It comes back by the kit's import plan, and that with it | A deleted collection, a deleted project and a deleted tag come back whole, field by field, on both stores, the tag on everything it was on. After 30 days nothing of a deleted record is left in the store or in what search reads, and its line in Activity no longer names it |
+| S40b | Together | Comments, after S39b and S40c. Migration 16. On a document, a collection, one of its entries and a visit's target, in a team's space: a thread each, a member named with @, whose inbox it reaches, and Resolve and Reopen. A comment goes to the trash with what it is on, and comes back with it | Two people hold a thread through to Resolve by keyboard alone, with axe. No export carries a comment |
+| S40d | Together | The shared shelf, after S39b: one space for the whole server, where everyone is a viewer, and curators and admins are the editors. It is off until an admin opens it. What a person keeps there for themselves has its row in the table of members | A reader finds a collection on it, copies it to their own space and changes the copy. No one but a curator or an admin changes the shelf, and check 14 takes it in, on both stores |
+| S38a | Pin | The pin move to the app's `1.1.1-release`, whenever the app tags it, between two rows, with nothing beside it. It takes the web's steps that #2197, [#2217](https://github.com/joshbotts/FRUS-Explorer/issues/2217), [#2219](https://github.com/joshbotts/FRUS-Explorer/issues/2219), #2273, [#2274](https://github.com/joshbotts/FRUS-Explorer/issues/2274) and [#2275](https://github.com/joshbotts/FRUS-Explorer/issues/2275) name, for those the app has fixed. If 1.1.1 also has the app's re-index batch, the index goes to 79 | As S37a's, or, if the index moves, as S32a's. If the app hasn't tagged 1.1.1 when S41b is done, the phase is signed off without it, and the move is a pull request of its own |
+| S41a | Sign-off | The security review and the load, after every row but S38a. Cold reviews of the guard by readers who have not seen the work: each route against its place in the census, and the ways round it, such as a team's id in a proxy's header, a member removed while signed in, another space's record named in a body, and what a job, an export or a cache gives back. `scripts/load-test` gains three teams writing at once beside its readers | Each finding is fixed or filed, with a test. Check 12 holds with the teams |
+| S41b | Sign-off | Phase 6's sign-off: the accessibility audit's checks over the new screens; check 15; a rehearsal, in which made-up users work as a team from its making to its last export; a line in the README that no team of real people has used teams yet; and, once the owner has signed off and published the first release under the new name, a comment on #2271 that it is out, on their word | Checks 11, 12, 14 and 15 pass, and the owner signs off |
+
+#### How phase 6's sessions run beside each other
+
+Phase 3's rules stand, as phases 4 and 5 amended them. What changes:
+
+1. **Two sessions at once.** One takes the chain, the Spaces rows and then S40b, S41a and S41b, and the other what can run beside it. While the app's own sessions work on 1.1.1, the second place is theirs, with S38g first among them, since both draw on one usage limit, and the chain's row goes first.
+2. **The Spaces track runs in order.** Each of its rows changes the guard, the route groups in `UserData.swift` or the shell that the next one changes too. S39a runs alone.
+3. **Migrations.** 12 is S38b's and 13 S38d's. 14 and 15 are S39b's and S40c's, which share a wave, in the order they merge, and 16 is S40b's. No other row is planned to need one, since the shelf's kind comes with migration 12. Each row that adds a table adds it to what erasing and deleting a team take, and a test holds the two to the schema.
+4. **The records.** Each row's log entry and done paragraph have their stubs. The shared records are written by S38e, which changes the name in all of them, by S38a, by the two tracks' last rows, S39b and S40d, and by S41b.
+5. **The web's own text** follows the app's voice guide, as in phase 5. S38b, which runs beside S38e, writes the product's name in no new place, and S38e merges first, since the two change some of the same files.
+6. **Made-up users.** Any row tests with users of its own making, on a server of its own, whenever it needs them and without asking, as the owner said on 16 December. Their names are no one's. None is made on the owner's installs. S38c gives the smoke test and `web/e2e` one cast, which every later row uses: a manager, an editor, a viewer, a member of another team and someone in none.
+
+**The waves,** the steady state, not a barrier:
+
+| Wave | The chain | Beside it |
+| --- | --- | --- |
+| 1 | S38b | S38e |
+| 2 | S38c | S38f |
+| 3 | S38d | S38g |
+| 4 | S39a | |
+| 5 | S39c | S40a |
+| 6 | S39b | S40c |
+| 7 | S40b | S40d |
+| 8 | S41a | |
+| 9 | S41b | |
+| Between two waves | S38a, once the app tags `1.1.1-release` | |
+
+#### Where phase 6's rows stand
+
+S38b has not started.
+
+S38e has not started.
+
+S38c has not started.
+
+S38f has not started.
+
+S38d has not started.
+
+S38g has not started.
+
+S39a has not started.
+
+S39c has not started.
+
+S40a has not started.
+
+S39b has not started.
+
+S40c has not started.
+
+S40b has not started.
+
+S40d has not started.
+
+S38a has not started.
+
+S41a has not started.
+
+S41b has not started.
+
+#### Decided for phase 6
+
+By the owner on 13 December, from an assessment that gave each choice with its alternatives:
+
+- **Team spaces,** over sharing one record at a time, which would put a check in more than a hundred routes, and over sending copies alone, which nobody could edit together.
+- **Phase 6 is this, and AWS, still optional, becomes phase 7.** The pin's move to the app's 1.1.1 is a row beside it.
+- **Admins make teams, and managers run them:** they add and remove members and set their roles. Membership taken from a sign-in proxy's groups is left for later.
+- **All four extras:** teams' notes beside yours, comments, activity with a 30-day trash, and the shared shelf.
+- **The new name, FRUS Explorer for Teams,** with nothing kept of the old one where anyone would see it.
+
+On 16 December:
+
+- **The scope menus' search field joins the phase** (S38f), where S37b had left it to a pull request of no phase's.
+- **The rows, as recommended, with one change:** "any trial that depends on real users will need to come after the phase 7 deployment to AWS. keep scheduling on that flexible. your own testing with synthetic users can happen anytime you need to do that." The recommendation had put a week's trial at the phase's middle.
+- **The app's 1.1.1 has one of the two places** while its rows run (rule 1).
+
+The plan settles these unless the owner says otherwise:
+
+- **History, preferences and keys stay the person's.** What you read, search and export in a team's space goes to your own history. It names no project there, since an import keeps ids, so that one project can be in two spaces. A team's Project Home, method appendix and collections show no one's history. Each member's last run of a saved search, and its "+N since last run", is theirs.
+- **An import into a team takes the research in the file,** and leaves out the history, the preferences, each saved search's last run, and the corrections of the index, which are the whole server's. It says so.
+- **What a member adds is the team's,** and stays when they leave.
+- **A team's JSON export** carries its records, with no comment, no activity and nothing of who made or changed a record, since the app has nowhere to keep them.
+- **An admin sees a team's name and members, and reads its records only as a member.** Whoever runs the server can still read everything it keeps, as the footer says.
+- **A manager can erase a team's records, and only an admin can delete the team.** Each asks first.
+- **A corrected document is reviewed once for a team,** by any of its editors, since a review is kept with the research it is about.
+- **A stale change is refused in a person's own space too,** where two tabs can undo each other.
+- **The trash is a team's alone.** In a person's own space, what is deleted is gone at once, as in the app.
+- **A copy can be sent only to someone in a team of yours,** so that the server lists no one's name to strangers.
+- **With `FRUS_AUTH=none` there are no teams,** since there is one user.
+- **The image is `frus-explorer-for-teams`, and the command `frus-teams`.** The footer says that this isn't an app for Microsoft Teams, which the new name could be read as.
+
+**Left for later:** sharing one record at a time; teams from a proxy's groups; one search over your notes and your teams'; and colleagues' highlights drawn in the reader. The last two need the app's code. **Not planned:** two people typing in one text at once, sharing with the Mac app as you work, mail, links open to anyone, and teams that span servers.
+
 ## Docker Compose install
 
 Phase 1 ships as one image and one Compose file. Everything the server keeps lives in a named volume at `/data`, and a folder of TEI volumes is mounted read-only. Session 5 built both; the repository's `compose.yaml` is the working version of the sketch below. It adds hardening and settings, and puts Gotenberg behind a `pdf` profile, off by default.
@@ -979,9 +1141,9 @@ Importing a Mac export takes three steps:
 
 There is no hosting cost; the install runs on hardware the owner already has.
 
-## Deferred: AWS deployment (phase 6)
+## Deferred: AWS deployment (phase 7)
 
-AWS moves to phase 6, after hardening, as the spec first planned. The decisions below stand, so the phase can start without re-deciding them: one ECS task on Fargate, stop-before-start deploys, private subnets with one NAT gateway, snapshot mode and Litestream.
+AWS is phase 7, after phase 6's teams, by the owner's word of 13 December, and still optional. The decisions below stand, so the phase can start without re-deciding them: one ECS task on Fargate, stop-before-start deploys, private subnets with one NAT gateway, snapshot mode and Litestream.
 
 | Piece | Setting |
 | --- | --- |
@@ -1021,9 +1183,11 @@ A deploy stops the old task, allowing it up to 120 seconds, starts the new one, 
 
 These are us-east-1 list prices from memory; AWS pricing pages were unreachable from this session, so check them in the AWS Pricing Calculator. Three risks carry into the phase: a government account may restrict regions or Cognito; Litestream 0.5 changed its replica format, so a replica is only as good as its last restore; and one NAT gateway depends on one Availability Zone, which a second gateway at about $33 a month removes.
 
+**The trial of teams with real people comes after this deployment,** on no fixed date, as the owner decided on 16 December (Decided for phase 6, above). Phase 7's planning gives it a place: who takes part, what they do, and how they say what went wrong. From phase 6's end until it has run, the README says that no team of real people has used teams yet. A2's synthetic snapshot can be 2.9 GB, since a full index has been measured at that size and not at 9.3 (SPEC, Sizing).
+
 ## Owner checkpoints
 
-Seventy-three steps need the owner, because a cloud session has no Mac and no Xcode, and sessions never publish; twelve are phase 2's, twenty-five phase 3's, thirteen phase 4's, the owner having dropped one of phase 4's on 23 November, and seven phase 5's. Sessions keep working on the other track while each one waits.
+Eighty steps need the owner, because a cloud session has no Mac and no Xcode, and sessions never publish; twelve are phase 2's, twenty-five phase 3's, thirteen phase 4's, the owner having dropped one of phase 4's on 23 November, eight phase 5's, five phase 6's, and one, the trial with real people, for after phase 7's deployment. Sessions keep working on the other track while each one waits.
 
 | Checkpoint | When | What the owner does | Status |
 | --- | --- | --- | --- |
@@ -1089,7 +1253,13 @@ Seventy-three steps need the owner, because a cloud session has no Mac and no Xc
 | Check 12's host | Before S36b | Let S36b's session run the load test on your Mac, as you chose on 8 December, in a container held to 4 CPUs and 8 GB beside your Standalone install's corpus at 78, approving its commands | Done 15 December: each target held in each of three runs of twenty readers, and, as you asked that day, in one of fifty (S36b) |
 | The names' agreement | After S34f's golden names | Read how far the web's names agree with the Mac's over the three fixture volumes, from golden names S34f's session makes on your Mac, and accept them or send the row back, as you accepted the tagger's on 24 November | Done 15 December: you accepted, in S34f's session, the agreement with WordNet's list compiled in, over the model without it: People 51.20% and 56.13%, Places 87.13% and 70.48%, Organizations 41.39% and 39.42%, and 80.04% of the TEI's marked persons, where the Mac finds 63.65% |
 | A full export from 1.1 | For S37b | Your full export from the app's 1.1 at index 78, made without the writing, for the release's checks 2–5 | Done 13 December: `frus-index-1.1-1865.sqlite`, from 1.1 (1865), SHA-256 `c0fc837c9cc880127aaa9357143a416cbd5bb492f3cb1a1afc99f2a569c57d8c`. On 16 December you also made an export with your writing and a JSON export at format 8, for checks 5 and 6 |
-| Phase 5 sign-off | After S37b | Use your installs at 1.1, confirm checks 11 and 12, and publish the web's `1.1-<build>.1`, now that the app's 1.1 is on the App Store, since 13 December | Done 16 December, in S37b's session. After trying 1.1's features on your Standalone install you wrote: "i've completed my check, skipping the voiceover rows. everything looks good." Asked then whether you sign off phase 5, you answered "Yes, I sign off". Check 11 passes in each smoke test, and check 12 was held on your Mac by S36b. `1.1-1865.1` is yours to publish from the build of S37b's merge, as The first release, above, says |
+| Phase 5 sign-off | After S37b | Use your installs at 1.1, confirm checks 11 and 12, and publish the web's `1.1-<build>.1`, now that the app's 1.1 is on the App Store, since 13 December | Done 16 December, in S37b's session. After trying 1.1's features on your Standalone install you wrote: "i've completed my check, skipping the voiceover rows. everything looks good." Asked then whether you sign off phase 5, you answered "Yes, I sign off". Check 11 passes in each smoke test, and check 12 was held on your Mac by S36b. You published `1.1-1865.1` at 17:32 UTC that day, from the build of S37b's merge, `main` at `340a429`, and S37b's session moved both your installs to `:1.1-1865` on your word, every record kept |
+| Settings, phase 6 | Before wave 1 | Decide what teams are, when they come, who makes them and which extras they have; then accept the rows, or change them | Done 13 and 16 December: team spaces; phase 6, with AWS as phase 7; made by admins and run by managers; all four extras; the new name; the search field in the scope menus; and the rows as recommended, but for the trial with real people, which waits for phase 7's deployment (Decided for phase 6) |
+| Mac check 44 | After S38g's upstream pull request opens | The same, for a host's place in the kit's device sentences (#2197) and the export sheet's count made public (#2273): what the app says and does is as before, and the symbol diff shows only the names the pull request adds. Merge it before you tag `1.1.1-release`, so that the tag has it | To do |
+| Three-volume export at 1.1.1 | For S38a, if its session asks | As for S32a, from a build of `1.1.1-release`: needed if the index version or the indexing path has moved, and otherwise the export of 8 December serves again, by your choice | To do |
+| Check 12, with teams | Before S41a's load test | Let S41a's session run the load test on your Mac again, over your full export, in a container held to 4 CPUs and 8 GB, approving its commands | To do |
+| Phase 6 sign-off | After S41b | Try a team's space on your own install, from the list S41b's session gives you, confirm the checks, and publish the first release under the new name. Your installs then take the new image's name in their `.env`, and keep their folders, so that they keep their data | To do |
+| A trial with real people | After phase 7's deployment to AWS, on no fixed date | Choose who takes part, and say what they found. Nothing in phase 6 waits for it | To do |
 
 The Mac checks are cheap on purpose: an upstream pull request for this project changes nothing on Apple platforms, and the check proves it. S1's changes were all `#if canImport` guards, so the Apple build compiled exactly what it compiled before. S3's also moves files into `FRUSCoreKit/` and declarations out of Apple-only files, keeping every old name, so Mac check 2 adds a symbol diff, which must show only the names the pull request expects. S6's move the indexer and search the same way, so Mac check 3 takes Mac check 2's form, once for each of S6's two pull requests. S13b's is the first to change how the app's code runs rather than where it sits: the exact-word filter reads bytes, with the same answers, so Mac check 8's symbol diff shows the names it adds, and the results it must keep are the ones the pull request measured over the full corpus. Phase 2 has two firsts of its own: S16a's is the first to change what the app writes for its users, so Mac check 10 exports and decodes again, and S18b's the first to change how one of the app's own features is put together, so Mac check 14 runs the collection UI suites too. Phase 4's are dearer than phase 3's, which mostly moved files unchanged: S26a, S27a, S28a and S30b put code bound to `AppState`, a view or SwiftData behind a host's values, and S29a changes the walk every word cloud is counted by, so Mac checks 35, 36 and 38 to 41 run the features as well as the suites.
 
@@ -1138,6 +1308,12 @@ The largest risk was session 6, done on 5 October. The indexer was one 12,724-li
 | Every volume indexed again | Each Standalone server indexes all 553 volumes again at its first start on S32a's image, and Import refuses an export below 78 | INSTALL's upgrade section says so before the image ships; the upgrade drill on the owner's installs, after a backup, before the sign-off. The drill, on 16 December, took 11 minutes 23 seconds on the owner's Mac, with search answering, and every record was kept |
 | A names model that is not Apple's | The web's People, Places and Organizations will differ from the Mac's for the same scope, and a poor model would draw clouds of the wrong names | The names' agreement with the Mac's golden names is reported, and the owner accepts it before S34f merges, as with S29c's tagger; the TEI's marked persons check People |
 | A load test on a Mac | Apple silicon's cores are faster than a typical 4-vCPU server's, so check 12 on the owner's Mac flatters a server | The container is held to 4 CPUs and 8 GB, the report says so, and the harness is committed, so a Linux host can run it again |
+| One missed access check | A route that forgets to ask who may read shows a team's records to a stranger, or one person's history to a team. A reader's own records are read in two ways, by the routes under `/me` and by the public ones that take the reader's words into account, and each must ask | One guard for both, before any screen reaches a team (S38c); a census that fails when a route is missing from it, on both stores (check 14); and a review by readers who have not seen the work (S41a) |
+| Lost work | Today the last save wins, and no write says what it replaces, which a person alone rarely meets and a team would every day | S38d comes before any screen lets two people edit, and keeps what the writer wrote when it refuses a change |
+| A large team's space is slower | An import, an export and several screens read every record of one owner, and a team is one owner; and searches share one connection to the index (S36b) | S41a's load has three teams writing at once beside its readers, and holds check 12's targets. A pool of search connections is the next step if it doesn't |
+| Pin moves get harder | Each one re-takes the screens that mirror the app's, which S39a makes work in a team | The space is taken from one place, the API's base, the router and the header, so that a mirrored screen's own lines stay as they are |
+| 1.1.1 has no date | The app times it for just after the Office of the Historian next publishes, and may put a re-index in it, which takes the index to 79 | Only S38a waits for the tag. The phase is signed off without it if it must be, and the move is then a pull request of its own |
+| No real team before AWS | Made-up users find what is broken, and not what a team of people would want otherwise | The rehearsal in S41b walks a team's whole life; the README then says that no team of real people has used teams yet; and the trial follows phase 7's deployment |
 
 Open questions for the owner:
 
@@ -1278,14 +1454,14 @@ Planned on 23 October, for phase 2:
 
 Answered by the owner on 23 October, for phase 2:
 
-- **The user store is SQLite, with a PostgreSQL store beside it.** The Compose install keeps `app.db`, behind the protocol S2 added. A PostgreSQL store, SPEC's option B, comes in phase 2 too and passes the same suite in CI (S14d), so phase 6 can choose either without new store work. Compose offers SQLite alone, and the image gains no PostgreSQL tools.
+- **The user store is SQLite, with a PostgreSQL store beside it.** The Compose install keeps `app.db`, behind the protocol S2 added. A PostgreSQL store, SPEC's option B, comes in phase 2 too and passes the same suite in CI (S14d), so AWS's phase, now phase 7, can choose either without new store work. Compose offers SQLite alone, and the image gains no PostgreSQL tools.
 - **"Nightly" means daily, caught up, and only when something changed.** The backup runs at a set hour, 03:00 by default in the container's time zone, and whenever the newest backup is more than 24 hours old, as on a Mac that slept through the hour; it is skipped when `app.db` has not changed since the newest. Seven are kept, so they can span more than a week.
 - **Backups also land on the host.** Each goes to `/data/backups` and is then copied to a folder bind-mounted for backups, `./backups` beside `compose.yaml` by default, where Time Machine sees it, since the Docker volume is lost with Docker Desktop's VM.
 - **Corrections are held, not made, in phase 2.** The classification and person-identity overrides a version-7 file brings are stored, and shown as made on the Mac and already in the export served; nothing writes the index. Correcting on the web, and how a correction reaches a served index, waits for phase 3's curator role.
 - **Version 7 opens now.** A web session writes S16a during the 1.0 submission, and the owner merges it when the submission allows.
 - **Web to Mac stays one collection at a time,** through `.fruscollection`. Phase 2 writes no Mac JSON importer, but the web's export is the app's own envelope, so one could read it later.
 - **Imported AI summaries are shown, labelled:** read-only with the app's authorship words, and searchable under Summaries. Researchers write their own, marked as theirs.
-- **Sign-in through a trusted proxy comes in phase 2, after the user store** (S14e). It is the only multi-user mode in phase 2; local accounts stay phase 3's, and the AWS load balancer's signed headers phase 6's.
+- **Sign-in through a trusted proxy comes in phase 2, after the user store** (S14e). It is the only multi-user mode in phase 2; local accounts stay phase 3's, and the AWS load balancer's signed headers AWS's phase's, now phase 7.
 - **Releases are cut by hand, with notes** (S14g). The owner runs a release workflow that tags the commit, moves `:<version>-<build>` to that build and publishes a GitHub release naming its digest, the app build to export from and the index version, saying when that changed; `edge` keeps following `main`. This replaces the 22 October rule that a release tag moves with `edge`.
 
 Answered by the owner on 29 October, at phase 2's sign-off:

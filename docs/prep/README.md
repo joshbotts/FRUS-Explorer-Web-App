@@ -412,11 +412,99 @@ Not followed, by the assessments' recommendation: the word cloud in a collection
 - L51's and L68's suggested `try?` around `citedReferences(forDocuments:)` would fall back to pageless references after an error; the app returns nil only without a store, and `?? []` after a throw.
 - `SourceExplorer.swift:517` calls `centralFilesClass(parsed:note:)` without #2112's `volumeYear:`. Answered by S35a (the log's entry, Session 35a): neither of the app's views reads a class, stored or derived. Their Digitized Scans read the file identifier (`DigitizedRangeIndex.classAndSerial(fromFileIdentifier:)`), as the server's do, and the answer's `decimalClass`, which no screen reads, stays the export's derivation for check 8.
 
+## Phase 6
+
+16 December 2026 · `main` at `340a429`, phase 5's last merge · the app's `1.1-release`, `a07411b7`
+
+What a team's space touches, read from the code before the rows were planned, and gone over by a cold review. Each line number is at that commit. A path with no folder is in `Sources/FRUSLightAPI/`, and one marked † in `Sources/FRUSLightCore/`.
+
+**The store**
+
+| What is there | Where | What follows |
+| --- | --- | --- |
+| A user is a row of `users`, and a record of research names its owner by `user_id` | `UserStoreMigrations.swift`† :11, with the active project's column at :420 and the account's at :430–432; the PostgreSQL store's in `PostgreSQLMigrations.swift`† | A team is a row with a `kind`, and no table of research changes |
+| 24 tables copy the app's models, column for column | `Tests/FRUSLightCoreTests/UserStoreParityTests.swift` :24–32 | Members, versions, authors, comments and activity take tables of the web's own, as keys and jobs do |
+| Two of the 24 have no owner, the corrections of the index | `person_overrides` and `classification_overrides`, `UserStoreMigrations.swift`† :348–366. A curator's JSON import writes them for the whole server (`MacImport.swift` :378–386) | They stay the server's, and an import into a team leaves them out, whoever makes it |
+| 11 migrations | `UserStoreMigrations.swift`† :7 | The next is 12 |
+| Behind a proxy, any name the header gives becomes a user | `signedInUser`, `RelationalUserStore.swift`† :128. A name is one value of a bounded length, with no control characters (`UserData.swift` :115–129) | A team's id needs a form that the guard can tell from a name, and is refused there. It has no full stop, since the server takes an address whose last part has one for a file (`WebClient.swift` :111) |
+| With no sign-in there is one user, `owner` | `RelationalUserStore.swift`† :122 | No teams |
+| Every list of users is every row | `accounts()`, `UserAccounts.swift`† :147, read at `AdminUsers.swift` :93, `Application.swift` :341 and `Sources/FRUSLightServer/UserCommands.swift` :173 | Those three name people alone |
+| Administration's routes for one user take any row by its name | `AdminUsers.swift` :122, the role; :144, the password; :163, the counts; :174, the erasing | They refuse a team. Without that, an admin who isn't a member could count or erase a team's research, and a team given a password and the admin role would count in the last-admin rule (`UserAccounts.swift`† :188) |
+| Two more readers of the list go through everyone's research | `ProjectLeads.swift` :193, every project's leads once an export is served; `Reviews.swift` :610, whose research is on each corrected document, by which a change counts as reviewed | Both must take the teams in. Without it, a team's projects get no leads, and a change to a document with its notes is settled without it |
+| The PostgreSQL store's copy of the search text is made for every user | `PostgreSQLUserStore.swift`† :186 | It takes a team's notes as it is |
+| Erasing is by user, after counts the page has shown, from tables the call names | `eraseResearch`, `UserErasure.swift`† :47–72 | A team's erasing is the same call, and each table a row adds has to be added to it |
+| Nothing deletes a row of `users` | The research tables would follow it (`ON DELETE CASCADE`), and in `app.db` the search text would too, by a trigger (`UserStoreMigrations.swift`† :394) | Deleting a team is new. The PostgreSQL store's copy of the search text has no such trigger (`PostgreSQLUserStore.swift`† :136), so the deletion clears it itself |
+| No write is told what the writer had read | About 30 methods, among them `updateNote` (`UserNotes.swift`† :186), `changeCollection` (`UserCollections.swift`† :140) and `setTags` (`UserTags.swift`† :252). `COLLECTION_CHANGING` (`CollectionEntries.swift` :495, :713) guards one request's own read and write, and nothing a page had read | The version has to come from the page |
+| Deleting a tag takes it off each note and project that has it, and stamps them as changed | `UserTags.swift`† :165–183 | The import plan keeps the newer copy (`ResearchImportPlan.swift` :28–30, in the kit), so the tag alone would come back from a trash, and not its places. The trash keeps those too |
+
+**Who a request is**
+
+- **The person:** `RequestUser` (`UserData.swift` :18), found by the guard before `/me`, `UserDataGuard` (:333). Handlers read `user.id` 395 times.
+- **`/me` is eleven groups of routes:** seven in `UserDataRoutes.add` (`UserData.swift` :481, :513, :519, :525, :529, :542, :546), each with its own limit on a body, and one each in `SemanticMapTools.swift` (:666), `Clusters.swift` (:255), `Chronology.swift` (:198) and `CrossReferenceGraph.swift` (:266). The code has 178 routes in them: 68 GET, 67 POST, 23 DELETE, 13 PATCH and 7 PUT. Two of those stand in a loop and register five between them (`History.swift` :309, `CollectionEntries.swift` :639), so a running server has 181.
+- **A search for written-out paths misses twelve of them:** `/me` itself, and the eleven whose path is a constant, which read and write a document's classification, highlights, notes, summaries and tags (`Corrections.swift` :167, :193, :230; `Highlights.swift` :121, :141; `Notes.swift` :361, :370; `Summaries.swift` :167, :179; `Tags.swift` :101, :109). So the census of check 14 is held to the router's own list, Hummingbird's `Router.routes`.
+- **The method doesn't say who may ask.** A viewer of a team needs some of the POSTs, which change nothing of the team's: a collection's export (`CollectionExports.swift` :233); a send to their own Zotero library (`ZoteroSend.swift` :230); what combining corpora would give (`WorkingCorpora.swift` :418); and their own history (`History.swift` :229, :252). So the census gives each route its role by name.
+- **The second way in** is `SearchUsers` (`UserSearch.swift` :32), by which a search reads its reader's own words. 20 other files call it: `Chronology`, `Collocates`, `Facets`, `History`, `MeaningSearch`, `ProjectHome`, `Readings`, `RelatedDocuments`, `Routes`, `SavedSearches`, `Search`, `SearchWithin`, `SemanticFeedback`, `SemanticMap`, `SemanticMapReading`, `SemanticMapSets`, `SemanticMapTools`, `SeriesMaps`, `WordCloud` and `WorkingCorpora`. Some of those serve `/me`, such as `History`, and most serve public routes.
+- **A proxy's users are kept for as long as the server runs** (`KnownUsers`, `UserData.swift` :131), each with its roles and the name it shows (:103). Membership can't be, since a member can be removed meanwhile. And a name that a person changes has to be dropped from there, or it shows only after a restart.
+- **21 answers name a new record's address** under `/api/v1/me/…` in their `Location`.
+
+**Where the person and the space part.** These read both today by one id:
+
+| Place | The person's | The space's |
+| --- | --- | --- |
+| A new collection, `Collections.swift` :606–620 | The citation style it starts with | The collection, and the project it starts in |
+| A collection's preview and its rendered exports, `CollectionExports.swift` :522–543, `CollectionContent.swift` :63–83 | The searches in the method appendix, where the collection asks for one | The collection, and the notes, highlights, summaries and tags it prints |
+| An export's row in the history, `CollectionExports.swift` :619–631 | The history, and whether it is kept | The collection it names |
+| A search's row in the history, `History.swift` :252–308, :462–468 | The history, and whether it is kept | The tags and the corpus the search reads. By the person's id alone, a search by a team's tag fails inside a `try?` (:272), and its row is skipped |
+| The method appendix, `History.swift` :566–592 | The searches and the visits | The corpora, the projects, the notes, the highlights and the collections |
+| Project Home, `ProjectHome.swift` :123, :141–149, :222–223 | The visits, the searches, and whether they are kept | All else on it |
+| The project one works in, `UserProjects.swift`† :77–97; read at `Projects.swift` :99, :137 and :221–233, `Collections.swift` :668, `CollectionFiles.swift` :66 and :100, and `ArchiveVisits.swift` :450 | The choice, one for each space. Deleting a project, or merging it, has to change every member's (`UserProjects.swift`† :99–133) | The projects, and what is filed under the one chosen, as an edited collection is (`Collections.swift` :695) |
+| A saved search's run, `SavedSearches.swift` :147, :164 | When it was last run, and what it found then | The search |
+| A send to Zotero, `ZoteroSend.swift` :282–287, :331, :460–468 | The key, and what a stopped send keeps. It is kept by the collection's id alone (`UserZoteroSends.swift`† :26–31), and needs the space's too | The collection sent |
+| The Word Cloud, `WordCloud.swift` :901–912, :1314–1322 | Its settings and hidden words; and whose count is under way (`WordCloudLive.swift` :92, :133–141, :417), since by the team's id one member's would stop another's | The collection, tag, saved search, volume scope or working corpus it is drawn from |
+| Related Documents, `RelatedDocuments.swift` :195, :203 | The feedback on each match | The summaries it reads |
+| The JSON export, `ResearchExport.swift` :124–152, and its import, `MacImport.swift` :350–375 | The three histories and the preferences | The rest |
+
+- **Several helpers take an id as a plain string,** `CollectionResearch.read(for:)` and `ranSearch(_:for:)` among them, so one given the wrong id still compiles. The two types have to reach them, and not the handlers alone.
+- **An import keeps each record's id** (`ResearchImportPlan.swift` :26, in the kit), so one id can be in two spaces. A row of the history names its project and no space, and its table copies the app's. So a row made in a team's space names no project, or a person's own Project Home would count it (`ProjectHome.swift` :231–232).
+
+Three of these would tell a team what one person did:
+- **The JSON file** carries its writer's reading, searches and exports, their preferences, and when they last ran each saved search (`ResearchExport.swift` :395–399, which `MacImport.swift` :589 stores). An import into a team would show them to all of it.
+- **A saved search** keeps the date and the count of its last run in its own record, from which its row says "+N since last run". In a team, each member's last run is their own, and needs a place beside the project they work in.
+- **The method appendix** prints the searches of whoever makes the export.
+
+**The browser app**
+
+- **One place for addresses:** every request goes through `servedPath` (`web/src/api/base.ts`), but 20 files, 19 of them in `web/src/api`, write `/api/v1/me/…` out. The addresses the browser follows itself, such as the JSON export's and the one of a collection's preview, are built the same way.
+- **One cache:** `new QueryClient()` (`web/src/main.tsx` :8), with keys such as `['tags']` and `['collections']` that name no space. Nothing uses `useMutation`: each write is a call that sets or drops the cached answers itself.
+- **One router:** `makeRouter(basepath)` (`web/src/router.tsx` :665) takes its path already. The server answers the app's page at any path outside `/api/` and `/reader/` (`WebClient.swift` :81–101), so `/teams/<id>/…` needs nothing from it.
+- **What the browser keeps beside the cache,** for S39a to keep by space or to clear at a switch:
+  - in the page: the lists that Search Within holds (`search/heldLists.ts` :25), the checklist (`search/checklist.ts` :136), the project chosen and not yet answered (`api/research.ts` :329), and a collection's changes waiting their turn, by its id (`api/collections.ts` :771, :798);
+  - in `sessionStorage`, under one key each: Lookup's form (`lookup/lookupState.ts`) and Search's history (`search/searchHistory.ts`). A search kept in one space can name a tag that another doesn't have;
+  - in `localStorage`, by a collection's id: the format it was last exported in (`collections/exportRules.ts` :92–124).
+
+**The name.** Outside the log, "FRUS Explorer Light" stands 81 times in 59 files, and `frus-explorer-light` 21 times in 9. A search for the whole name misses these, which someone sees:
+- **`Light` alone,** which the kit prints after "FRUS Explorer": `History.swift` :558, in the method appendix, and `CorpusAnalytics.swift` :663, in a figure's method block. README's Goals also says what "Light" leaves out.
+- **The command, `frus-light`,** in its own messages and in the guide.
+- **The image's folder, `/usr/share/frus-light`** (`Configuration.swift`† :122–132; `docker/Dockerfile` :129, :239–262): Administration ▸ Semantic and the `semantic` command both print the search model's path.
+- **The log:** its label and its first line (`Application.swift` :249, :252).
+- **What other programs are told:** the `Server` header (`Application.swift` :296); the user agent, `FRUS-Explorer-Light/…` (`Library.swift`† :539, `PDFService.swift`† :224); and the name a connection gives PostgreSQL (`PostgreSQLConnection.swift`† :220).
+- **A downloaded backup's file name,** `frus-light-backup-….tar` (`BackupArchive.swift`† :183; INSTALL :403, :467).
+
+These keep their names, since something stored or read depends on them:
+- `frusExplorerLight`, the key of the JSON export (`ResearchExport.swift` :66, :113), which the app's import reads (`ResearchImportPlan.swift` :759, in the kit);
+- `frus-light/secret/v1` and `frus-light/secret-key-id/v1` (`Secrets.swift`† :81, :130), by which stored keys are sealed: with another label, no kept key opens.
+
+The `FRUSLight…` modules, the queues' labels, the caches and the test tags stay too, because no one sees them. Two comments still call AWS phase 6, and are S38e's to change: `IndexWriter.swift`† :12 and `PostgreSQLUserStore.swift`† :6.
+
+**Two small things left from phase 5,** with no row of their own, for whichever row next opens the file:
+- A document's details read its date by going through every document's (`Catalog.swift` :285), some 15 ms over the full corpus. The kit reads one by its key, `documentDates(for:)`, as `RelatedDocuments.swift` :300 does.
+- Meaning's map keeps a chosen set's frame as its focus after a move or a change of scope (`web/src/analytics/SemanticAnalyticsScreen.tsx` :1012, where `onMove` lets go only of a frame still owed). The graph's `dropGraphFrame` (:484) lets go of both, and is the fix to copy. S39a will be in this file.
+
 ## Files
 
 | File | What it holds |
 | --- | --- |
-| `scope-search.md` | What a search field in the scope menus would take, the owner's wish from phase 5's sign-off (S37b), to come after the release `1.1-1865.1`: what is there, a shape that would do it, what has to hold, and when it is done |
+| `scope-search.md` | What a search field in the scope menus would take, the owner's wish from phase 5's sign-off (S37b), now phase 6's row S38f: what is there, a shape that would do it, what has to hold, and when it is done |
 | `s1-linux-guards.patch` | The S1 guards. It applies with `git apply` to `FRUS-Explorer` at `34a5120`: 15 files and 92 added lines, each inside a `#if canImport` guard, plus a new Linux-only `FTS5Store/LinuxLogger.swift`. With swift-crypto and `CSQLite` declared Linux-only, TEIHeaderKit, SemanticVectorsKit and FTS5Store build on Linux with no warnings. SemanticVectorsKitTests (35) and ManifestGeneratorTests (60) pass, and FTS5StoreTests passes 208 of 209 |
 | `s3-linux-edits.tsv`, `s6-linux-edits.tsv` | Every change it took to compile the S3 and S6 file sets on Linux, one per line: the kind (import-guard, code-guard, model-guard, move, shim, stub or dropped), the file and the detail. `s3-linux-edits.tsv` is superseded by S3's upstream pull request, which makes those changes upstream, and `s6-linux-edits.tsv` by S6's two, which move the indexer, search and the citation matcher where the list guarded them; both stay as records |
 | `upstream-*.md` | The hand-overs of the fourteen issues this project filed that the app fixed, each as its issue's last comment gave it, with what the pin move that filed it took and what it left. S12d's filed eight: the graph's undownloaded citers (#1892), its timeline's width (#1893) and eligibility (#1914), NARA's record group (#1908), the file each volume was indexed from (#1909), the index version beside the Mac's export (#1910), Import from JSON (#1915) and a CIA job's Sources row (#1929). The move to `4556c4d5` filed six: Related Documents' and Chronology's user sources (#1907, #1927), Chronology's labels' locale (#1912), the analytics caches (#1913), `DecadeFrequency`'s initialiser (#1928) and the boundary tests for every kit (#1911). S33f filed one for an issue still open, `upstream-export-tally-init.md`: the export tally's initializer (#2273), with the web's steps for the pin move after its fix |

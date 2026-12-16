@@ -1,6 +1,128 @@
 # Development log
 
-One entry per session, newest first. Phase 5's rows have their entries' places reserved below, in the order the plan expects them to end, and each session fills its own in place (`PLAN.md`, How sessions run beside each other); a session the plan does not name puts its entry directly above the entry it follows.
+One entry per session, newest first. Phase 6's rows have their entries' places reserved below, in the order the plan expects them to end, and each session fills its own in place (`PLAN.md`, How sessions run beside each other); a session the plan does not name puts its entry directly above the entry it follows.
+
+## Session 41b: phase 6's sign-off
+
+Not started: `PLAN.md`'s row S41b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 41a: the security review, and the load with teams
+
+Not started: `PLAN.md`'s row S41a. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 38a: the pin move to `1.1.1-release`
+
+Not started: `PLAN.md`'s row S38a. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 40d: the shared shelf
+
+Not started: `PLAN.md`'s row S40d. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 40b: comments
+
+Not started: `PLAN.md`'s row S40b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 40c: activity and the trash
+
+Not started: `PLAN.md`'s row S40c. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 39b: copies and the inbox
+
+Not started: `PLAN.md`'s row S39b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 40a: teams' notes beside yours
+
+Not started: `PLAN.md`'s row S40a. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 39c: what a viewer sees, and the team's page
+
+Not started: `PLAN.md`'s row S39c. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 39a: the space switcher
+
+Not started: `PLAN.md`'s row S39a. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 38g: the app's side, one upstream pull request
+
+Not started: `PLAN.md`'s row S38g. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 38d: stale edits and authorship
+
+Not started: `PLAN.md`'s row S38d. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 38f: the scope menus' search field
+
+Not started: `PLAN.md`'s row S38f. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 38c: one check for every space
+
+Not started: `PLAN.md`'s row S38c. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 38e: the new name
+
+Not started: `PLAN.md`'s row S38e. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 38b: teams in the store
+
+Not started: `PLAN.md`'s row S38b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Phase 6's plan: teams, and the product's new name
+
+16 December 2026 · branch `claude/phase-6-plan` · [#226](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/226) · upstream `a07411b7`, unchanged
+
+With `1.1-1865.1` out, the owner asked for two things: that the search field in the scope menus join what they had decided for phase 6 on 13 December, and that phase 6 be planned. S37b's session planned it, and wrote the plan here on the owner's yes. This pull request changes records only: nothing under `web/`, `Sources/`, `Tests/`, `fixtures/`, `scripts/`, `docker/` or `.github/`.
+
+**After S37b's entry,** the same day:
+- The owner published `1.1-1865.1` at 17:32 UTC, from `main` at `340a429`, S37b's merge, whose own CI run passed.
+- On the owner's word, S37b's session moved both their installs to `:1.1-1865`. Every record was kept.
+
+**What the code showed** (`docs/prep/README.md`, Phase 6), read at `340a429`:
+- **A record of research has one owner,** whose id every route, export, import and search takes. So a team can be a row of `users`, and none of the 24 tables that copy the app's models changes. Only the corrections of the index have no owner: they are the whole server's.
+- **A reader's records are read in two ways:** by the 178 routes under `/me`, and by public routes, such as Search and the Word Cloud, that read their reader's own words too. One check has to stand before both.
+- **Twelve places read a person and their research by one id,** such as a collection's preview, which can print the searches of whoever asks for it. In a team's space the two part.
+- **No write is told what the writer had read.** The last one wins, whoever made it.
+- **Project leads and the reviews of corrected documents go through everyone's research.** A team has to be counted in both, though no list of people names it.
+- **Three things would tell a team what one person did:** the history and the last runs of saved searches in a Mac's JSON export, once it is imported into the team; the last run that a team's saved search keeps; and the method appendix that a collection's export can print. The plan leaves the first out of the import, keeps the second for each member, and lets no file of a team's print the third.
+- **The kind of request doesn't say who may make it.** A viewer needs some that are sent as changes are, such as a collection's export.
+
+**The plan** (`PLAN.md`, Phase 6): 16 rows in nine waves, two sessions at once.
+- **Spaces,** in order: teams in the store (S38b), one check for every space (S38c), stale edits and authorship (S38d), the space switcher (S39a), what a viewer sees and the team's page (S39c), and copies and the inbox (S39b).
+- **Working together:** teams' notes beside yours (S40a), activity and the trash (S40c), comments (S40b) and the shared shelf (S40d).
+- **Beside them:** the new name, FRUS Explorer for Teams (S38e), and the scope menus' search field (S38f).
+- **The app's side:** one pull request on `FRUS-Explorer`, for [#2197](https://github.com/joshbotts/FRUS-Explorer/issues/2197) and [#2273](https://github.com/joshbotts/FRUS-Explorer/issues/2273) (S38g), and the pin's move to 1.1.1, once the app tags it (S38a).
+- **At the end:** the security review and the load (S41a), and the sign-off (S41b).
+
+SPEC gains two checks, 14 for who may read a space and 15 for a team's round trip with the Mac. AWS becomes phase 7, still optional.
+
+**The owner's answer,** the same day: "yes as recommended except any trial that depends on real users will need to come after the phase 7 deployment to AWS. keep scheduling on that flexible. your own testing with synthetic users can happen anytime you need to do that." The recommendation had put a week's trial at the phase's middle. Now no row holds a trial with real people, and none waits for one. It follows phase 7's deployment, on no fixed date, and sessions test with made-up users.
+
+**A cold review,** by a reader who had not seen the work, held the plan to the code before it was committed, and found 23 things. Each was checked against the code again. The largest:
+- **Two rows couldn't have been finished where they stood.** S38d's test had two people in one team's space a wave before any screen led there, and S40c needed the team's page that its own wave was making. S38d now tests with one person in two browsers, and S40c and S40a have changed places.
+- **No row deleted a team,** though the plan promised it, and nothing in the code deletes a user today. It is S38b's.
+- **Administration's routes for a person would have taken a team's id,** to count its research or erase it. S38b has them refuse one.
+- **The trash would have lost a tag's places.** A deleted tag leaves every note it was on, so bringing back the tag alone restores none of them.
+- **The list of places where a person and a team part was short:** it lacked a collection's preview, a search as it is recorded, and Related Documents.
+- **The count of personal routes was short by eleven,** whose path is a constant. So check 14's census is held to the routes the server registers, not to a search of the code.
+
+**Records**
+
+- **`docs/PLAN.md`:**
+  - the summary, the session plan's line, and where the plan stands;
+  - the Phase 6 section: its flowchart, rows, arrangement and waves, a stub for each row's done paragraph, and what is decided;
+  - AWS as phase 7, with the trial after it;
+  - six owner checkpoints, which make eighty steps, and the sign-off's of phase 5 brought up to date;
+  - six risks, from a missed access check to a phase with no real team.
+- **`docs/SPEC.md`:** Teams, under User data without CloudKit; checks 14 and 15; the delivery plan's rows 6 and 7, and its progress line; and AWS as phase 7.
+- **`docs/DEVLOG.md`:** the intro's line on the stubs, and a stub for each row above this entry, in the order the plan expects them to end.
+- **`docs/prep/README.md`:** the Phase 6 section, with file and line. `docs/prep/scope-search.md` names its row.
+- **`docs/COORDINATION.md` §5:** what phase 6 asks of the app, and the pin's cadence for 1.1.1.
+- **`README.md`:** the release, what later phases bring, the Next list and the phase table.
+
+**Results**
+
+- No code changed. The pull request is records only, so CI's `swift`, `web` and `compose` jobs are skipped.
+
+**Next:** wave 1, S38b with S38e, on the owner's word.
 
 ## Session 37b: phase 5's sign-off
 

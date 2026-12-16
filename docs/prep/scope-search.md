@@ -1,6 +1,6 @@
 # A search field in the scope menus
 
-The owner's wish of 16 December 2026, from phase 5's sign-off (S37b): the scope menus should let a reader type as well as scroll. They had asked first whether the subseries could be nested. S37b put the reader's own items first and the volumes last, which is as far as a browser's own menu goes: a `<select>` has one level of headings and no search field. The rest needs a control of the web's own, on seven screens. **The owner chose to have it after the release `1.1-1865.1`,** in a pull request of its own.
+The owner's wish of 16 December 2026, from phase 5's sign-off (S37b): the scope menus should let a reader type as well as scroll. They had asked first whether the subseries could be nested. S37b put the reader's own items first and the volumes last, which is as far as a browser's own menu goes: a `<select>` has one level of headings and no search field. The rest needs a control of the web's own, on seven screens. **The owner chose to have it after the release `1.1-1865.1`,** which came the same day. It is phase 6's row S38f (`PLAN.md`), and comes before S39a, which makes the same menus follow a team's space.
 
 ## What is there
 
@@ -44,4 +44,4 @@ This is a recommendation. Nothing here is decided but the timing.
 
 - All seven screens have the one control, and each one's tests choose a scope by typing, by opening a folded list, and by keyboard alone.
 - `scripts/compose-smoke --e2e` passes, with axe at the panel closed, open and filtered, and the sweep's narrow window and large text with it open.
-- It has been tried by hand in Firefox and WebKit (`FRUS_E2E_BROWSER`), and the owner has been given a short VoiceOver list for it.
+- It has been tried by hand in Firefox and WebKit (`FRUS_E2E_BROWSER`), and the row's log entry says what to listen for in it with VoiceOver, as Session 36c's does for the other screens.

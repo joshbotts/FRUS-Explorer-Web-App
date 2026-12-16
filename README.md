@@ -4,7 +4,7 @@ FRUS Explorer Light is a self-hosted web edition of [FRUS Explorer](https://gith
 
 ## Status
 
-Phases 0 to 4 are done:
+Phases 0 to 5 are done:
 
 | Phase | Done |
 | --- | --- |
@@ -17,7 +17,7 @@ Phases 0 to 4 are done:
 
 Phase 5 brought the web edition to the app's 1.1, and hardened it: remote backup, an accessibility audit, a load test of twenty readers, and an upgrade of both of the owner's installs to index version 78 with every record kept.
 
-**The image** is `ghcr.io/joshbotts/frus-explorer-light:edge`, for amd64 and arm64. The first release, `1.0-1861.1`, came on 22 November, for FRUS Explorer 1.0. The one for 1.1, `1.1-1865.1`, comes from the build that ends phase 5. The image holds every semantic vector and the search model.
+**The image** is `ghcr.io/joshbotts/frus-explorer-light:edge`, for amd64 and arm64. The first release, `1.0-1861.1`, came on 22 November, for FRUS Explorer 1.0. The one for 1.1, `1.1-1865.1`, came on 16 December, from the build that ended phase 5. The image holds every semantic vector and the search model.
 
 **The server compiles the Mac app's own Swift code** from a pinned submodule: the app's tag `1.1-release`, `a07411b7`, since 13 December, FRUS Explorer 1.1 (1865) at index version 78, on the App Store since the same day. So `edge` and `:1.1-1865` serve the exports of 1.1 (1865), and `:1.0-1861` those of FRUS Explorer 1.0 (1861), the App Store's build before it.
 
@@ -93,18 +93,20 @@ SPEC gives the detail of each.
 - **The JSON export is format 8,** FRUS Explorer 1.1's, which 1.0 (1861) refuses: research goes back to the app at 1.1 or later. A collection's 1.1 settings and saved templates come and go with the file, and the web's editor sets each of them since S33a to S33f.
 - **The `:1.0-1776` tag** names a build from 23 October, before the research layer. Follow `:1.1-1865` or `edge` instead.
 - **Later phases:**
+  - a space that a team shares (phase 6);
   - an analytics figure as PDF;
-  - AWS (phase 6).
+  - AWS (phase 7).
 
 ## Next
 
-1. **A search field in the scope menus** of the analytics, the Word Cloud and About the Series, after the release `1.1-1865.1`: the owner's wish from phase 5's look ([`docs/prep/scope-search.md`](docs/prep/scope-search.md)).
-2. **Phase 6, a managed deployment,** is optional, and is planned in a session of its own.
-3. **The pin's next move** takes the app's fixes to the issues named under Known gaps, each with the web's own steps ([`docs/COORDINATION.md`](docs/COORDINATION.md) §5).
+1. **Phase 6, teams:** a space that a group shares on one server, beside each person's own, and the product's new name, FRUS Explorer for Teams. Its 16 rows were planned on 16 December ([`docs/PLAN.md`](docs/PLAN.md#phase-6)). S38b, teams in the store, and S38e, the new name, come first.
+2. **A search field in the scope menus** of the analytics, the Word Cloud and About the Series, the owner's wish from phase 5's look, is phase 6's S38f ([`docs/prep/scope-search.md`](docs/prep/scope-search.md)).
+3. **The pin's next move,** phase 6's S38a, waits for the app to tag its 1.1.1. It takes the app's fixes to the issues that its row in the plan names, each with the web's own steps ([`docs/COORDINATION.md`](docs/COORDINATION.md) §5).
+4. **Phase 7, a managed deployment on AWS,** is optional, and is planned in a session of its own. A trial of teams with real people follows it, on no fixed date.
 
 ## Development plan
 
-The edition is built in phases 0 to 6, the last optional. Each is a visible slice with its own exit test, from the verification table in [`docs/SPEC.md`](docs/SPEC.md#verification).
+The edition is built in phases 0 to 7, the last optional. Each is a visible slice with its own exit test, from the verification table in [`docs/SPEC.md`](docs/SPEC.md#verification).
 
 Within a phase, work comes in sessions of one pull request each:
 - **Shared code:** what the server needs from the app moves into the app's shared kits through pull requests on [`FRUS-Explorer`](https://github.com/joshbotts/FRUS-Explorer). The owner checks each on a Mac and merges it, and a pin move brings it into this build.
@@ -120,14 +122,15 @@ Within a phase, work comes in sessions of one pull request each:
 | 3. Library and archives | Standalone mode and corrections; Source Explorer, NARA and Zotero; the cross-reference graph and analytics; PDF; local accounts | Checks 2, 7 and 8 on the full corpus | Signed off 23 November |
 | 4. Semantic and language | Search by meaning and Search Within These Results; Related's semantic axis; the map and Browse's clusters; the web's tagger, live word clouds, Distinctive and Collocates; Archives Visits | Check 9 | Signed off 26 November |
 | 5. The app's 1.1 and hardening | The app's 1.1: the Collections overhaul, working corpora combined and divided, the map's own sets, Series Maps and page links at index 78; the names lenses; remote backup, the upgrade path, an accessibility audit and a 20-user load test | Checks 11 and 12 | Signed off 16 December |
-| 6. Managed variant, optional | One ECS task on Fargate behind a signing-in load balancer, the index from an S3 snapshot, user data replicated to S3 | SPEC's managed-variant checks | Later |
+| 6. Teams | A space that a team's members share by role, beside each person's own; stale changes refused; copies, teams' notes beside your own, comments, activity with a trash, and a shared shelf; the name FRUS Explorer for Teams | Checks 14 and 15, and 11 and 12 again with teams | Planned 16 December |
+| 7. Managed variant, optional | One ECS task on Fargate behind a signing-in load balancer, the index from an S3 snapshot, user data replicated to S3 | SPEC's managed-variant checks | Later |
 
 ## Goals
 
 - **Keep the research tools.** Browse, full-text search and search by meaning, the reader with highlights and notes, collections, citation tools, Source Explorer and the analytics all stay.
 - **Match the Mac app's results.** On the same inputs, the web edition produces the same index rows, the same search results in the same order, and the same document HTML.
 - **Serve a researcher or a small group.** One person on a laptop or a home server, or a class or team sharing one instance. It is not designed as a public, high-traffic site.
-- **Deploy simply.** Docker Compose on a Mac or a Linux host first; a managed deployment on AWS may follow in phase 6.
+- **Deploy simply.** Docker Compose on a Mac or a Linux host first; a managed deployment on AWS may follow in phase 7.
 
 "Light" leaves out what depends on Apple-only frameworks:
 - summary generation and iCloud sync;
@@ -183,7 +186,7 @@ flowchart LR
   - Everything the server keeps lives in a named volume at `/data`. SQLite's write-ahead log needs a local filesystem, and on a Mac a folder shared from macOS into Docker's virtual machine is not one.
   - A folder of TEI volumes is mounted read-only, and a Mac export is imported with `docker compose cp`.
   - CI publishes the image to GitHub Container Registry for amd64 and arm64.
-- **AWS, an optional phase 6:** one ECS task on Fargate, in private subnets behind an Application Load Balancer that handles sign-in.
+- **AWS, an optional phase 7:** one ECS task on Fargate, in private subnets behind an Application Load Balancer that handles sign-in.
   - The index comes from a read-only S3 snapshot.
   - User data stays in SQLite, replicated to S3 by Litestream.
   - The estimate is about $155–170 a month.
