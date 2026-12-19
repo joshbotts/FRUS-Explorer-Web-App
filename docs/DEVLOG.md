@@ -44,7 +44,71 @@ Not started: `PLAN.md`'s row S39a. The session that does it replaces this line, 
 
 ## Session 38g: the app's side, one upstream pull request
 
-Not started: `PLAN.md`'s row S38g. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+19 December 2026 · branch `claude/s38g-upstream-pr-a14ad8` · [#227](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/227) · upstream `a07411b7`, S37a's, unchanged here; [FRUS-Explorer#2311](https://github.com/joshbotts/FRUS-Explorer/pull/2311), open
+
+Phase 6's row S38g ran first and alone, before wave 1, on the owner's word of 19 December. It put the two app issues the phase needs, [#2197](https://github.com/joshbotts/FRUS-Explorer/issues/2197) and [#2273](https://github.com/joshbotts/FRUS-Explorer/issues/2273), in one pull request, so that both are in the app's 1.1.1. The pull request is `claude/host-place-sentences`, cut from `v2` at `c5f27b39` (#2310). `v2` had not moved when it opened. It is labelled `Mac`, its body asks for Mac verification and lists Mac check 44, and it is not merged. Under rule 4 it changes shared files, and this repository changes only its records.
+
+**The owner's answers,** in two rounds on 19 December, each the recommendation:
+- **Scope:** the issue's four sentences and every export's sentence that speaks of a device.
+- **Wording:**
+  - "this server" where the device's sentence says "this device";
+  - "on this server" for "downloaded";
+  - "this server does not serve" for "you have not downloaded";
+  - About the Series' lines without "and they are available before you download anything";
+  - "the server or device that ran it" where a search may have run on either.
+- **Also in:**
+  - the method appendix's two meaning caveats;
+  - the coverage phrase's server form, so that the web can drop its own replacement of it;
+  - a collection's three word-cloud notes.
+- **Left out:** the notes on words counted or compared as printed keep the device's words.
+
+**What the pull request does:**
+- **`LibraryPlace`,** new in FRUSCoreKit: `.device`, the default, or `.server`. Each kit member that prints one of those sentences takes it in one of two ways:
+  - as a parameter, on an overload beside the form without one;
+  - as a field of the values a host already passes: `AnalyticsProvenance.Host` and `IndexedVolumes`, `QueryMethodAppendix.Host`, `TripPacketExporter`, `CollectionItemHTMLRenderer` and `CollectionWordCloud`.
+
+  The form without a place prints the device's sentence, so the app passes nothing new.
+- **46 server sentences,** each keyed beside the device's, with an EditableContent block. The packet's five coverage lines are English literals beside the device's, as the device's are. No device key or text changes, and no proof moves.
+- **#2273:** `CollectionExportTally.init(documents:options:)` is public. `init()` stays internal.
+- **New tests:**
+  - `LibraryPlaceDefectTests` (1). It failed first at `c5f27b39`, over a shim that was never committed, with 18 issues.
+  - `LibraryPlaceSentenceTests` (12). Each sentence has its server words, and its device form equals the form without a place.
+- **Upstream's records:** the session's entry at the end of `Planning/DEVELOPMENT-PLAN.md`, and a paragraph in `Planning/FRUSCoreKit-Runbook.md` for the new names and the initializer made public, as upstream's `CLAUDE.md` asks of a declaration made public for a host.
+
+**A cold review,** given the diff and none of the session's reasoning, found nothing that changes what the app prints or does.
+- **Taken:**
+  - literal holds on four device texts that sit in a `switch` beside the server's and that no proof prints;
+  - `WorkingCorpusCapture.statement(coverage:notes:place:locale:)`, since the web prints a save's statement;
+  - docs on the as-printed notes;
+  - three inexact doc comments;
+  - EditableContent's block counts.
+- **Kept,** with the reasons in the pull request:
+  - the host's place and the volumes' place stay two fields, because they are read at different times;
+  - "FRUS Explorer" stays in 16 server sentences: it is the device sentences' own words, and the owner approved it.
+
+**How it was checked.** Each heavy job ran under the app's lock, from a clone at a real path, with Xcode 27.3 on macOS 27.3 and the iPhone 17e simulator (iOS 27.0), beside the same runs at `c5f27b39`:
+- **Mac:** both app builds had `v2`'s 2 warning lines, line for line. The symbol diff: 300,239 normalized names on `v2` and 300,347 here.
+  - 46 removed: each a private or internal helper that now takes a place, or a closure of a body that moved.
+  - 154 added.
+- **iOS:** the full unit run passed: 9,706 tests in 1,228 suites, with `v2`'s 6 known issues. `v2` runs 9,693 in 1,226. `v2`'s 17 tests and 2 suites were skipped, by name. At the head, which adds only the kit's runbook paragraph and a line of the plan's entry, the suites that read the records passed with the two new ones: 127 tests in 6 suites.
+- **The package:** the kit's clean build had no warning. `swift test`: exit 0, 40 runs, 6,100 tests in 721 suites, where `v2` runs 6,087 in 719. Every runner's line is `v2`'s except `FRUSCoreKitTests`': 3,940 in 481 against 3,927 in 479.
+- **Linux:** in `swift:6.4-noble`, from a scratch worktree of `main` at `6fbfa74` with a `Package.swift` reduced to the kits, never committed. The kits build with no warning naming an upstream file and pass at both trees: 4,761 cases at `c5f27b39` and 4,774 at the head, with the same three skipped. `FRUSCoreKitTests` has 3,912 in 477, against 3,899 in 475. A never-committed file outside the kit, with a plain `import FRUSCoreKit`, compiles against every new public name.
+
+**What S38a must know.** The hand-overs are `docs/prep/upstream-host-place-words.md` and `upstream-export-tally-init.md`.
+- **The pin move:** past #2311's merge, to `1.1.1-release` or past it.
+- **Where to pass `.server`:** at each call the hand-over names by file and line. Today the web's packet line says "indexed on this device".
+- **What goes:** the web's own words, where the kit's now say this server: the map lens's names and the save's statement's replacement. The browser's coverage phrase may stay.
+- **The tests:** those that hold the device's words name the packet, the appendix's preamble, the citation card, the save, the lens, two browser fixtures, and any golden file or smoke step that holds an export's corpus caveat or plate.
+- **The web's held quotations:** none goes stale. Every string in the web's tests that is found in `v2`'s copy of a kit file this pull request changes is in the branch's copy too.
+- **Records:** the README's Known gaps line, `upstream-copy-6m-strings.md`, and SPEC's lines on the map, the packet and Related Documents.
+
+**Delivered here:**
+- this entry;
+- S38g's paragraph in PLAN's Where phase 6's rows stand;
+- `docs/prep/upstream-host-place-words.md`, new, registered in `docs/prep/README.md`;
+- `upstream-export-tally-init.md`, brought to #2311.
+
+**Next:** phase 6's wave 1, S38b (teams in the store) beside S38e (the new name), on the owner's word. S38a, the pin move to `1.1.1-release`, follows the owner's merge of #2311 after Mac check 44, and then the app's tag.
 
 ## Session 38d: stale edits and authorship
 

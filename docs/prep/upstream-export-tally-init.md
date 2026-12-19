@@ -1,6 +1,8 @@
 # Upstream: CollectionExportTally's counting initializer is public (FRUS-Explorer#2273)
 
-Filed on 15 December 2026 by S33f, on the owner's word, read at `v2` `7b52db9d` and at the web's pin, `a07411b7` (`1.1-release`), where `FRUSCoreKit/Collections/CollectionExportSentence.swift` is the same. Not merged yet. When it is: the pull request, its merge commit, and the initializer as merged, `public init(documents resolved: [CollectionExportDocument], options: CollectionExportOptions)`.
+Filed on 15 December 2026 by S33f, on the owner's word, read at `v2` `7b52db9d` and at the web's pin, `a07411b7` (`1.1-release`), where `FRUSCoreKit/Collections/CollectionExportSentence.swift` is the same.
+
+On 19 December S38g opened [FRUS-Explorer#2311](https://github.com/joshbotts/FRUS-Explorer/pull/2311) for it, together with #2197 (`upstream-host-place-words.md`), cut from `v2` at `c5f27b39`. There the initializer is `public init(documents resolved: [CollectionExportDocument], options: CollectionExportOptions)`, as the issue asked, and `init()` stays internal. Not merged yet. When it is, its merge commit: `[merge commit]`.
 
 ## Why the web waits for it
 
