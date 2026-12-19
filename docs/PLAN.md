@@ -1040,7 +1040,7 @@ S38f has not started.
 
 S38d has not started.
 
-S38g has not started.
+S38g was done on 19 December, first and alone, before wave 1, on the owner's word that day. Its pull request is [FRUS-Explorer#2311](https://github.com/joshbotts/FRUS-Explorer/pull/2311), cut from `v2` at `c5f27b39` (#2310) and open for Mac check 44 and the owner's merge, which comes before the app tags `1.1.1-release`. It does two things. For #2197, it gives a host's place among the kit's sentences that speak of a device. `LibraryPlace` is `.device` by default, or `.server`. Each member that prints one of those sentences takes it, as a parameter on an overload or as a field of the values a host passes. There are 46 server sentences, keyed beside the device's in the words the owner chose that day, and the packet has five English lines. For #2273, it makes `CollectionExportTally.init(documents:options:)` public. Nothing changes on Apple platforms. The app passes no place, and every device key and text and every proof is as it was. Both app builds have `v2`'s warning lines. The full unit run passes with `v2`'s skips. The Mac app's symbols lose only private and internal helpers that now take a place, and closures of bodies that moved. On Linux the kits build and pass at the head, and a file outside the kit compiles against every new public name. S38a's pin move takes it. `docs/prep/upstream-host-place-words.md` names each call where the server then passes `.server`, the web's own words that go, and the tests that hold the device's words today. `upstream-export-tally-init.md` does the same for the tally.
 
 S39a has not started.
 
