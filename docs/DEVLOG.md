@@ -112,7 +112,7 @@ Phase 6's row S38g ran first and alone, before wave 1, on the owner's word of 19
 
 ## Session 38d: stale edits and authorship
 
-20 December 2026 · branch `claude/s38d-stale-edits-5d48d5` · [#PRNUM](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/PRNUM) · upstream `a07411b7`, S37a's, unchanged
+20 December 2026 · branch `claude/s38d-stale-edits-5d48d5` · [#233](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/233) · upstream `a07411b7`, S37a's, unchanged
 
 Phase 6's third row of the chain, after S38c, in wave 3 beside S38h, on the owner's word of 20 December: stale edits and authorship. There was no upstream pull request and no pin move; migration 13 is new, in both dialects. The worktree was cut from `main` at `b418011`, S38c's #231's merge. The row was not divided. Every user it made was made up, on servers of its own.
 
@@ -146,11 +146,21 @@ Phase 6's third row of the chain, after S38c, in wave 3 beside S38h, on the owne
 - **What the page reads again:** a tag's deletion or merge reads the projects again, and a project's merge the collections, plans and summaries, so that the page's own cascade is not refused as another window's.
 - **No version** is named by an add from a screen that shows no collection or plan (the Add to Collection picker, the plan picker's seeds), by a saved template's rename and deletion from step 1's cards, whose answers carry no version, or by the review's Confirm and Move Here, whose rows carry none. Each is made whatever the version, as before.
 
-**The runs:** RUNS
+**The runs,** on the owner's Mac under the heavy lock, beside S38h's session:
+- **Swift:** `scripts/swift --postgres test`, CI's swift job with its PostgreSQL: 6,591 tests in 21 targets, all passing at the final code, with the three named skips (#2198's two and `FTS5StoreTests`' `backupExclusion()`):
+  - FRUSCoreKitTests 3,802 in 468 suites;
+  - FRUSLightServerTests 578 in 88, 3 of them new (`RecordVersionRouteTests`);
+  - FRUSParityTests 509 in 101;
+  - SourceNoteKitTests 364;
+  - FRUSLightCoreTests 362 in 54, 7 of them new (`UserRecordVersionTests`, each on both stores);
+  - the other sixteen targets as S38c left them.
+- **The first whole run's failures,** 58 issues in three targets, were of four kinds. The summaries' own encoder left `version` out of their answers, which the routes' and the imports' tests caught. Tests compared whole records that now carry a version. Tests that hold a store at migration 3, 4 or 11 called a method that now writes `record_versions`; they write and read the old rows in SQL now, as S38b's do, and the 11-to-12 tests read the latest migration's number rather than 12. And mirror quotes held lines this row changed, quoted now as they read. The last whole run found one more mirror quote, of the wording field's save, and `CollectionParityTests` passed again with it.
+- **The browser app:** `scripts/npm run typecheck`, `run lint`, `test` and `run build`, clean: 1,207 tests in 119 files, 18 of them and two of the files new.
+- **The image:** `scripts/compose-smoke --e2e` on `frus-teams:s38d`, passing: the browser suite at the root, 265 passed and 17 skipped, `stale-edits.spec.ts`'s three among them; under the path through nginx, 146 passed and 136 skipped; check 14 with S38c's cast; and the sign-in through the proxy.
 
 **The cold review,** by a fresh subagent given the diff and the brief alone, found nothing wrong with the migration, the store's checks, the routes, the answers, the exports, check 14 or the note editor. What it found is done here:
 - **Fields and editors sent the version the page held when the save went out,** not the one their words were read from, so that a page that read the record again under a draft, as a tab's return does, put the draft over another member's change. Each names the version its copy was read from now (above): a collection's name, subtitle, author line, note, wording and introduction; an entry's heading, note block, title and date line; Project Home's question and focus tags; a volume scope's name and volumes; and a plan's name and packet topic.
-- **Four tests held a space's holdings without `record_versions`.** The first full run found more: the summaries' own encoder left `version` out of their answers, which the routes' tests caught; tests that compare a whole record; tests that hold a store at migration 3, 4 or 11 and call a method that now writes `record_versions`, which write and read the old rows in SQL now, as S38b's do; and mirror quotes of lines this row changed.
+- **Four tests held a space's holdings without `record_versions`:** `UserErasureTests`, `UserTeamTests`, `AdminRouteTests` and `TeamRouteTests`. Each counts it now.
 - **A dialog with several fields put back what it did not change** after a refusal: the project editor and the tag picker, above.
 - **The page's own cascades read as another window's change,** for want of reading the projects, collections and plans again: above.
 - **The page's moves of a record were never forgotten,** and are keyed by kind and id alone: `noteRecordAt`, above, and a note for S39a below.
