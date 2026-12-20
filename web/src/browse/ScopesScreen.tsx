@@ -17,6 +17,7 @@ import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useNotePage } from '../shell/notePage';
+import { useVersionRead } from '../shell/recordChanged';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { BrowseAxes } from './BrowseAxes';
 import { Breadcrumb } from './Breadcrumb';
@@ -444,16 +445,18 @@ function DeleteScopeDialog({ scope, onClose }: { scope: VolumeScope; onClose: (d
   const cancel = useRef<HTMLButtonElement>(null);
   const deleted = useRef(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [version, refused] = useVersionRead(scope.version?.number);
   function close() {
     cancel.current?.closest('dialog')?.close();
   }
   async function remove() {
     try {
-      await deleteScope(client, scope.id, scope.version?.number);
+      await deleteScope(client, scope.id, version);
       deleted.current = true;
       closeAtOnce(close);
       announce(copy.said.deleted(scopeName(scope)));
     } catch (error) {
+      refused(error);
       setFailure(error instanceof ApiError ? error.message : String(error));
     }
   }

@@ -20,6 +20,7 @@ import { useHeadingReady } from '../shell/headingFocus';
 import { HeldButton } from '../shell/HeldButton';
 import { Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
+import { useVersionRead } from '../shell/recordChanged';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { SettingsPanes } from './SettingsPanes';
 import { useListOrder } from './syncedPreferences';
@@ -286,6 +287,7 @@ function ProjectEditor({
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [version, refused] = useVersionRead(project?.version?.number);
   const deleteButton = useRef<HTMLButtonElement>(null);
   const outcome = useRef<{ gone: boolean; merge: boolean; made?: string }>({ gone: false, merge: false });
   const body = useRef<HTMLDivElement>(null);
@@ -311,11 +313,12 @@ function ProjectEditor({
     setBusy(true);
     setFailure(null);
     try {
-      if (project) await updateProject(client, project.id, { name, researchQuestion: question }, project.version?.number);
+      if (project) await updateProject(client, project.id, { name, researchQuestion: question }, version);
       else await createProject(client, name, question);
       close({ gone: false, merge: false, made: project ? undefined : name.trim() });
     } catch (error) {
       setBusy(false);
+      refused(error);
       setFailure(errorMessage(error));
     }
   }
@@ -325,10 +328,11 @@ function ProjectEditor({
     setBusy(true);
     setFailure(null);
     try {
-      await deleteProject(client, project.id, project.version?.number);
+      await deleteProject(client, project.id, version);
       afterConfirmation.current = 'close';
     } catch (error) {
       setBusy(false);
+      refused(error);
       setFailure(errorMessage(error));
       afterConfirmation.current = 'return';
     }
@@ -463,6 +467,7 @@ function MergeProjectDialog({ source, others, onClose }: { source: Project; othe
   const [target, setTarget] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [version, refused] = useVersionRead(source.version?.number);
   const into = useRef<Project | undefined>(undefined);
   const body = useRef<HTMLDivElement>(null);
   const close = () => body.current?.closest('dialog')?.close();
@@ -472,11 +477,12 @@ function MergeProjectDialog({ source, others, onClose }: { source: Project; othe
     setBusy(true);
     setFailure(null);
     try {
-      await mergeProject(client, source.id, target, source.version?.number);
+      await mergeProject(client, source.id, target, version);
       into.current = others.find((project) => project.id === target);
       close();
     } catch (error) {
       setBusy(false);
+      refused(error);
       setFailure(errorMessage(error));
     }
   }

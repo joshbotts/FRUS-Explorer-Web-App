@@ -10,6 +10,7 @@ import { deleteTag, mergeTag, renameTag } from '../api/userData';
 import { copy } from '../copy';
 import { HeldButton } from '../shell/HeldButton';
 import { Modal } from '../shell/Modal';
+import { useVersionRead } from '../shell/recordChanged';
 
 export function TagEditor({
   tag,
@@ -34,6 +35,7 @@ export function TagEditor({
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [version, refused] = useVersionRead(tag.version?.number);
   const deleteButton = useRef<HTMLButtonElement>(null);
   const outcome = useRef<{ gone: boolean; merge: boolean }>({ gone: false, merge: false });
   const dialog = useRef<HTMLDivElement>(null);
@@ -64,10 +66,11 @@ export function TagEditor({
     setBusy(true);
     setFailure(null);
     try {
-      await renameTag(client, tag.id, trimmed, tag.version?.number);
+      await renameTag(client, tag.id, trimmed, version);
       close();
     } catch (error) {
       setBusy(false);
+      refused(error);
       setFailure(errorMessage(error));
     }
   }
@@ -77,10 +80,11 @@ export function TagEditor({
     setBusy(true);
     setFailure(null);
     try {
-      await deleteTag(client, tag.id, tag.version?.number);
+      await deleteTag(client, tag.id, version);
       afterConfirmation.current = 'close';
     } catch (error) {
       setBusy(false);
+      refused(error);
       setFailure(errorMessage(error));
       afterConfirmation.current = 'return';
     }
@@ -208,6 +212,7 @@ export function MergeTagDialog({
   const [target, setTarget] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [version, refused] = useVersionRead(source.version?.number);
   const into = useRef<UserTag | undefined>(undefined);
   const body = useRef<HTMLDivElement>(null);
 
@@ -220,11 +225,12 @@ export function MergeTagDialog({
     setBusy(true);
     setFailure(null);
     try {
-      await mergeTag(client, source.id, target, source.version?.number);
+      await mergeTag(client, source.id, target, version);
       into.current = others.find((tag) => tag.id === target);
       close();
     } catch (error) {
       setBusy(false);
+      refused(error);
       setFailure(errorMessage(error));
     }
   }

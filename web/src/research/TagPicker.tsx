@@ -14,6 +14,7 @@ import { copy } from '../copy';
 import { Badge } from '../shell/Badge';
 import { HeldButton } from '../shell/HeldButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { useVersionRead } from '../shell/recordChanged';
 
 export function TagPicker({
   volumeId,
@@ -33,8 +34,9 @@ export function TagPicker({
   onClose: () => void;
 }) {
   const client = useQueryClient();
-  // Done is made from the tags the sheet opened with: one made in another window since refuses it.
-  const [opened] = useState(version);
+  // Done is made from the tags the sheet opened with: one made in another window since refuses it, and Done again is
+  // made from the tags as the refusal found them.
+  const [opened, refused] = useVersionRead(version);
   // Read again as the sheet opens: a tag made in another tab since the list was read is listed too.
   const all = useQuery({ ...tagsQuery, staleTime: 0 });
   const field = useRef<HTMLInputElement>(null);
@@ -113,6 +115,7 @@ export function TagPicker({
     } catch (error) {
       closing.current = false;
       setBusy(false);
+      refused(error);
       setFailure(errorMessage(error));
     }
   }

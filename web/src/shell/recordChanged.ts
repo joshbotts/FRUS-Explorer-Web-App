@@ -2,6 +2,7 @@
 // Teams): who changed it, the reader themself in another window or tab, or another member of the team, and when, in
 // the reader's own time. Every refusal's message says it (`errorMessage`), and a page that keeps what was written adds
 // that it is kept.
+import { useState } from 'react';
 import { ApiError, sayChangedRecordsWith } from '../api/client';
 import type { ChangedRecord } from '../api/types';
 import { copy } from '../copy';
@@ -43,3 +44,20 @@ export function changedLine(record: ChangedRecord, userId: string | undefined = 
 }
 
 sayChangedRecordsWith((record) => changedLine(record));
+
+/**
+ * The version a dialog's change names (S38d): the record's as the page showed it when the dialog opened, until a change
+ * is refused because the record changed since, when it is the version the refusal named, which the dialog says. The
+ * dialog keeps what was written, and its next send puts it in place of what is there now. The second of the pair takes
+ * a refusal, any other passing it by.
+ */
+export function useVersionRead(read: number | undefined): [number | undefined, (error: unknown) => void] {
+  const [version, setVersion] = useState(read);
+  return [
+    version,
+    (error) => {
+      const record = changedRecordOf(error);
+      if (record) setVersion(record.version.number);
+    },
+  ];
+}

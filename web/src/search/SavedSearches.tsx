@@ -20,6 +20,7 @@ import { announce } from '../shell/announce';
 import { focusIsLost } from '../shell/focus';
 import { HeldButton } from '../shell/HeldButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { changedRecordOf } from '../shell/recordChanged';
 import type { SearchState } from './searchState';
 
 /** The name a search is saved under: the text without the spaces around it, or none, when Save is off. */
@@ -183,6 +184,10 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
       await renameSavedSearch(client, id, name, version);
       stopRenaming(id);
     } catch (error) {
+      // Refused because the search changed since the rename opened (S38d): what was typed stays, and Save again is made
+      // from the search as the refusal found it.
+      const changed = changedRecordOf(error);
+      if (changed) setRenaming((open) => (open?.id === id ? { ...open, version: changed.version.number } : open));
       setFailure(errorMessage(error));
     }
   }

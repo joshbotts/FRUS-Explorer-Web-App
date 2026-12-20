@@ -35,6 +35,7 @@ import { useHeadingReady } from '../shell/headingFocus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useNotePage } from '../shell/notePage';
 import { useActiveProjectId } from '../shell/ProjectPicker';
+import { useVersionRead } from '../shell/recordChanged';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { CollectionExportSheet } from './CollectionExportSheet';
 import { hiddenCollectionCount, managerDefaultShowAllCollections, visibleCollections } from './collectionRules';
@@ -303,7 +304,7 @@ export function CollectionsScreen() {
               return buttons.find((button) => button.dataset.rename === id) ?? newButton.current;
             });
           }}
-          onRename={(name) => renameCollection(client, renaming.id, name, renaming.version?.number)}
+          onRename={(name, version) => renameCollection(client, renaming.id, name, version)}
         />
       )}
       {deleting && (
@@ -322,7 +323,7 @@ export function CollectionsScreen() {
             });
             if (deleted) announce(copy.said.deleted(gone.name || copy.collectionEditor.untitled));
           }}
-          onDelete={() => deleteCollection(client, deleting.collection.id, deleting.collection.version?.number)}
+          onDelete={(version) => deleteCollection(client, deleting.collection.id, version)}
         />
       )}
     </section>
@@ -444,11 +445,13 @@ function RenameCollection({
 }: {
   collection: CollectionListItem;
   onClose: () => void;
-  onRename: (name: string) => Promise<unknown>;
+  /** Renames it, from `version`, the collection's version the list read (S38d). */
+  onRename: (name: string, version: number | undefined) => Promise<unknown>;
 }) {
   const headingId = useId();
   const field = useRef<HTMLInputElement>(null);
   const stillOpen = useStillOpen();
+  const [version, refused] = useVersionRead(collection.version?.number);
   // The name as saved, as the app seeds its field, so an unnamed collection's is empty.
   const [name, setName] = useState(collection.name);
   const [busy, setBusy] = useState(false);
@@ -465,10 +468,11 @@ function RenameCollection({
     setBusy(true);
     setFailure(null);
     try {
-      await onRename(name);
+      await onRename(name, version);
       if (stillOpen.current) closeAtOnce(onClose);
     } catch (error) {
       if (!stillOpen.current) return;
+      refused(error);
       setFailure(errorMessage(error));
       setBusy(false);
     }
@@ -520,12 +524,14 @@ function DeleteCollection({
 }: {
   collection: CollectionListItem;
   onClose: (deleted: boolean) => void;
-  onDelete: () => Promise<void>;
+  /** Deletes it, from `version`, the collection's version the list read (S38d). */
+  onDelete: (version: number | undefined) => Promise<void>;
 }) {
   const headingId = useId();
   const messageId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
   const stillOpen = useStillOpen();
+  const [version, refused] = useVersionRead(collection.version?.number);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -534,10 +540,11 @@ function DeleteCollection({
     setBusy(true);
     setFailure(null);
     try {
-      await onDelete();
+      await onDelete(version);
       if (stillOpen.current) closeAtOnce(() => onClose(true));
     } catch (error) {
       if (!stillOpen.current) return;
+      refused(error);
       setFailure(errorMessage(error));
       setBusy(false);
     }
