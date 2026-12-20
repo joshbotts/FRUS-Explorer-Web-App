@@ -211,13 +211,18 @@ case "$server_log" in *"backed up daily at 03:00 America/New_York"*) ;;
 esac
 echo "   none of a new store; daily at 03:00 America/New_York"
 # The server's name (PLAN's S38e): its log's first line gives it, and no line gives the one before.
-named='frus-teams [^ :]+: import mode, data in /data,'
+# Its own handler writes the line (S38h): the level and the label, then the words, with no code module
+# between them, and no line names one.
+named='info frus-teams: frus-teams [^ :]+: import mode, data in /data,'
 [[ $server_log =~ $named ]] \
   || fail "the server's log does not name it frus-teams: $(printf '%s\n' "$server_log" | grep 'mode, data in' | tail -1)"
 case "$server_log" in *frus-light*|*"Explorer Light"*)
   fail "the server's log has its old name: $(printf '%s\n' "$server_log" | grep -E 'frus-light|Explorer Light' | tail -1)" ;;
 esac
-echo "   its log names it frus-teams"
+case "$server_log" in *FRUSLight*)
+  fail "a line of the server's log names a code module: $(printf '%s\n' "$server_log" | grep FRUSLight | tail -1)" ;;
+esac
+echo "   its log names it frus-teams, and no code module"
 
 echo "== install: the browser app"
 # The app's page and every client route answer with the same index.html and the app's policy; a
@@ -2490,6 +2495,12 @@ fi
 echo "== install: health check behind sign-in"
 wait_healthy
 echo "   healthy"
+# The last server's whole log, of every request the proxy's steps sent it, names no code module (S38h).
+server_log=$(docker compose logs --no-color frus 2>&1)
+case "$server_log" in *FRUSLight*)
+  fail "a line of the server's log names a code module: $(printf '%s\n' "$server_log" | grep FRUSLight | tail -1)" ;;
+esac
+echo "   its log names no code module"
 
 passed=1
 echo "PASS: compose smoke test"

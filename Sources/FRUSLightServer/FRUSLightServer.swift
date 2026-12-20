@@ -3,7 +3,8 @@
 // `frus-teams user` makes and changes local accounts (UserCommands, PLAN's S20b), `frus-teams secrets
 // forget` removes the stored keys a lost key file leaves unreadable (SecretCommands, S20c), `frus-teams
 // semantic` reports the search model and its encoder (SemanticCommand, S27b), and `frus-teams
-// language-selftest` tags a fixed text with the web's tagger and prints its digest (LanguageCommand, S29c).
+// language-selftest` tags a fixed text with the web's tagger and prints its digest (LanguageCommand, S29c). Every line
+// of its log is written by its own handler (ServerLog, S38h).
 
 import FRUSLightAPI
 import FRUSLightCore
@@ -14,6 +15,8 @@ import Logging
 @main
 struct FRUSLightServer {
     static func main() async throws {
+        // The server's own log handler (PLAN's S38h), before any logger is made, since each keeps the one it was made with.
+        ServerLog.bootstrap()
         if CommandLine.arguments.contains("--version") {
             print("frus-teams \(FRUSLightVersion.string)")
             return

@@ -17,8 +17,8 @@
 // outlasts a request is a job of the server's queue, which the page follows: the corpus's, a subseries' and a subject's,
 // the scopes whose counts the app keeps on disk and reports progress for (`WordCloudLoader`'s persistent scopes, and the
 // corpus), and, the web's own, any other of more than 5,000 documents. A request for a scope whose job runs is that
-// job. The app's disk cache, which keeps a count across launches, is not the server's: a count is kept while its index
-// is served, and a restart counts again.
+// job, which only the readers it was given to follow (S38h, `CloudJobFollowers`). The app's disk cache, which keeps a
+// count across launches, is not the server's: a count is kept while its index is served, and a restart counts again.
 
 import FRUSCoreKit
 import FRUSLanguage
@@ -155,6 +155,49 @@ actor WordCloudKeeper {
 
     /// How many counts are kept, for the tests.
     var count: Int { kept.count + counted.count }
+}
+
+/// Who may follow each count's job (PLAN's S38h): each reader the server gave it to, in a request's answer, by the person the
+/// request acted for, or as `WordCloudLive.noOne` for the requests that act for no one, who wait as one reader; and the space
+/// whose records it counts, a collection's, a tag's, a saved search's, a volume scope's or a working corpus's, where alone
+/// it is followed, so that only a member, whom `X-FRUS-Space`'s guard checks at each request, follows a count of a team's.
+/// `GET /api/v1/cloud/jobs/{jobId}` answers them, and anyone else as for no job. A reader who has left the job for another
+/// count still follows it: what it says they had already. Kept for the server's life, not on the served index as a count
+/// is, since a job reads the index served when it starts; a job the queue no longer holds is forgotten, and a restart
+/// forgets them all, as the queue marks every job it stopped failed.
+actor CloudJobFollowers {
+    private struct Followers {
+        /// The space whose records the job counts, or nil for a scope of the catalogue's or the corpus's.
+        let space: String?
+        var readers: Set<String> = []
+    }
+
+    private var jobs: [String: Followers] = [:]
+    /// How many jobs may be held before those the queue no longer holds are forgotten.
+    private var limit = CloudJobFollowers.least
+    static let least = 128
+
+    /// Gives `job` to the reader `person` names, or no one, for a count of the records of the space `owner` names, if any.
+    func give(_ job: String, to person: PersonID?, owner: String?, queue: any JobQueue) async {
+        jobs[job, default: Followers(space: owner)].readers.insert(person?.id ?? WordCloudLive.noOne)
+        guard jobs.count > limit else { return }
+        // Every job held was given after the queue took it, so one the queue's list lacks is one it has forgotten.
+        let given = Array(jobs.keys)
+        let held = Set(await queue.jobs().map(\.id))
+        for id in given where !held.contains(id) { jobs[id] = nil }
+        limit = max(Self.least, jobs.count * 2)
+    }
+
+    /// Whether the reader `person` names, or no one, asking in `space`, follows `job`: one it was given to, and for a count of
+    /// a space's records, asking in that space.
+    func follows(_ job: String, person: PersonID?, in space: SpaceID?) -> Bool {
+        guard let followers = jobs[job], followers.readers.contains(person?.id ?? WordCloudLive.noOne) else { return false }
+        guard let owner = followers.space else { return true }
+        return space?.id == owner
+    }
+
+    /// How many jobs are held, for the tests.
+    var count: Int { jobs.count }
 }
 
 /// How many counts run within requests at once (PLAN's S29e): each holds a thread of its own while it tags, so a burst of

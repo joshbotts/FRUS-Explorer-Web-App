@@ -788,6 +788,8 @@ enum CloudRules {
 
 enum WordCloudRoutes {
     static func add(to router: Router<APIRequestContext>, provider: ServedIndexProvider, resources: ServerResources, users: SearchUsers) {
+        // Who follows each count's job, for the server's life (PLAN's S38h).
+        let followers = CloudJobFollowers()
         router.get("/api/v1/cloud/context") { request, _ -> CloudContext in
             try FormQuery(request.uri.query).refuseUnknown([])
             return try await Blocking.run { context(resources: resources) }
@@ -805,15 +807,19 @@ enum WordCloudRoutes {
             // A count within the request stops when its client goes, as the app's stops when another replaces it.
             let answer = try await context.whileClientConnected {
                 try await cloud(scope, lens: lens, reader: reader, provider: provider, resources: resources, services: users.services,
-                                measure: measure, hidden: hidden)
+                                followers: followers, measure: measure, hidden: hidden)
             }
             return EditedResponse(status: answer.state == "counting" ? .accepted : .ok, headers: [.cacheControl: "no-store"], response: answer)
         }
-        // A count's job, which the page follows until it ends: a word cloud's alone, by its id (PLAN's S29e).
+        // A count's job, which the page follows until it ends: a word cloud's alone, by its id (PLAN's S29e), for the readers
+        // it was given to alone, and a count of a space's records in that space (S38h). Anyone else is answered as for no job,
+        // in the same words.
         router.get("/api/v1/cloud/jobs/:jobId") { request, context -> EditedResponse<CloudJob> in
             try FormQuery(request.uri.query).refuseUnknown([])
             let id = try context.parameters.require("jobId")
-            guard let jobs = users.services?.jobs, let job = await jobs.job(id), job.kind == .wordCloud else {
+            let access = try await users.access(for: request, context: context)
+            guard let jobs = users.services?.jobs, await followers.follows(id, person: access?.personID, in: access?.space),
+                  let job = await jobs.job(id), job.kind == .wordCloud else {
                 throw APIProblem(.notFound, code: "JOB_NOT_FOUND", detail: "No word cloud is being counted by a job with the id \(id).")
             }
             return EditedResponse(headers: [.cacheControl: "no-store"], response: CloudJob(job))
@@ -1029,14 +1035,14 @@ enum WordCloudRoutes {
     /// in it, the family's list is filtered by the settings; a scope the family holds no list of its own of, such as a
     /// volume side-loaded under an id the generator never counted, is counted wherever the index holds it. Every other
     /// scope is counted, with an index served. A count kept answers at once; one that outlasts a request is `counting`,
-    /// with its job. Under Distinctive (PLAN's S29f) the three are counted at any settings, as the app's view counts
-    /// every scope it ranks, since a family's list is too short a pool, and a count with words to draw carries the kit's
-    /// ranking of them, less `hidden`; a family's list stood in for a count says why there is none. A names lens
-    /// (PLAN's S34f), of which the family holds no list, is counted from the index for every scope, and where the index
-    /// holds none of the scope's text it says so, as the app does.
+    /// with its job, which `reader` then follows among `followers` (S38h). Under Distinctive (PLAN's S29f) the three are
+    /// counted at any settings, as the app's view counts every scope it ranks, since a family's list is too short a pool,
+    /// and a count with words to draw carries the kit's ranking of them, less `hidden`; a family's list stood in for a
+    /// count says why there is none. A names lens (PLAN's S34f), of which the family holds no list, is counted from the
+    /// index for every scope, and where the index holds none of the scope's text it says so, as the app does.
     static func cloud(_ scope: WordCloudScope, lens: WordCloudLens, reader: Reader, provider: ServedIndexProvider,
-                      resources: ServerResources, services: UserDataServices?, measure: KeynessCloudMeasure = .frequency,
-                      hidden: Set<String> = []) async throws -> CloudAnswer {
+                      resources: ServerResources, services: UserDataServices?, followers: CloudJobFollowers,
+                      measure: KeynessCloudMeasure = .frequency, hidden: Set<String> = []) async throws -> CloudAnswer {
         let resolution = try await resolve(scope, reader: reader, services: services, resources: resources)
         // A record with no name is the scope bar's Untitled, so the cloud's heading is never empty.
         let heading = resolution.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -1127,6 +1133,8 @@ enum WordCloudRoutes {
             }
             answer.state = "counting"
             answer.message = CloudRules.countingMessage(scope)
+            // The reader it is given to follows it, in the space whose records it counts, if any (PLAN's S38h).
+            await followers.give(job.id, to: reader.person, owner: resolution.owner, queue: services.jobs)
             answer.job = CloudJob(job)
             return answer
         }
