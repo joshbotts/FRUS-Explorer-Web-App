@@ -373,7 +373,9 @@ struct DataDirectoryError: Error, CustomStringConvertible {
 /// The user store's daily backup (S14b): a look at the start, then every few minutes and when the
 /// hour begins, until the server shuts down. It holds the server's lock, so a restore cannot start
 /// until it has stopped.
-struct BackupService: Service {
+struct BackupService: Service, CustomStringConvertible {
+    /// Its name in the service lifecycle's debug lines, which would otherwise describe its fields, with their modules (S38h).
+    var description: String { "BackupService" }
     let backups: UserStoreBackups
     let serverLock: FileLock
     let logger: Logger
@@ -435,7 +437,8 @@ struct BackupService: Service {
 
 /// Stops the encoder's child at the server's end (PLAN's S27b): it waits for the graceful shutdown, then
 /// asks the child to end, and ends it if it does not.
-struct EncoderService: Service {
+struct EncoderService: Service, CustomStringConvertible {
+    var description: String { "EncoderService" }
     let encoder: QueryEncoder
 
     func run() async throws {
@@ -447,7 +450,8 @@ struct EncoderService: Service {
 
 /// Opens the index found at start, then looks for a new export in /data/import every
 /// `interval`, until the server shuts down.
-struct ImportWatcher: Service {
+struct ImportWatcher: Service, CustomStringConvertible {
+    var description: String { "ImportWatcher" }
     let files: DataDirectory
     let state: ServerState
     let coordinator: ImportCoordinator

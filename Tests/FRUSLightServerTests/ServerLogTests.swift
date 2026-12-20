@@ -81,6 +81,27 @@ import Testing
         ])
     }
 
+    /// A metadata provider's, as the default merges it: over the handler's own, and under the event's.
+    @Test func theProvidersMetadataIsMergedAsTheDefaultMergesIt() {
+        let (ours, theirs) = (Lines(), Lines())
+        let provider = Logger.MetadataProvider { ["connection": "0", "request": "7"] }
+        func logLines(_ factory: (String) -> any LogHandler) {
+            var logger = Logger(label: "frus-teams.postgresql", factory: factory)
+            logger[metadataKey: "connection"] = "1"
+            logger[metadataKey: "store"] = "app.db"
+            logger.notice("Connected to the user store")
+            logger.notice("Reconnected", metadata: ["connection": "2"])
+        }
+        logLines { ServerLogHandler(label: $0, metadataProvider: provider, output: ours.write) }
+        logLines { StreamLogHandler(label: $0, stream: theirs, metadataProvider: provider) }
+        let lines = ours.all.map { String($0.drop { $0 != " " }) }
+        #expect(lines == theirs.all.map { $0.drop { $0 != " " }.replacingOccurrences(of: " [FRUSLightServerTests]", with: "") })
+        #expect(lines == [
+            " notice frus-teams.postgresql: connection=0 request=7 store=app.db Connected to the user store\n",
+            " notice frus-teams.postgresql: connection=2 request=7 store=app.db Reconnected\n",
+        ])
+    }
+
     /// The time as the default writes it: the local time to the second, with the zone's offset.
     @Test func theTimeIsTheDefaults() throws {
         let line = ServerLogHandler(label: "frus-teams", metadataProvider: nil, output: { _ in })
@@ -95,10 +116,13 @@ import Testing
         #expect(ServerLogHandler.timestamp(1_797_984_000) == String(stamp.output.1) + stamp.output.2 + stamp.output.3 + stamp.output.4)
     }
 
-    /// Seconds since a day long past, of a stamp as the handler writes it, for comparing two near each other.
+    /// The seconds of a stamp as the handler writes it, its offset left out, for comparing two near each other.
     static func seconds(_ stamp: Substring) -> Int? {
-        let digits = stamp.prefix(19).split { !$0.isNumber }.compactMap { Int($0) }
+        let digits = stamp.prefix(19).split { !$0.isNumber }.compactMap { Int32($0) }
         guard digits.count == 6 else { return nil }
-        return ((digits[0] * 400 + digits[1] * 31 + digits[2]) * 24 + digits[3]) * 3_600 + digits[4] * 60 + digits[5]
+        var fields = tm()
+        (fields.tm_year, fields.tm_mon, fields.tm_mday) = (digits[0] - 1_900, digits[1] - 1, digits[2])
+        (fields.tm_hour, fields.tm_min, fields.tm_sec) = (digits[3], digits[4], digits[5])
+        return Int(timegm(&fields))
     }
 }

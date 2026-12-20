@@ -577,10 +577,10 @@ import Testing
 
     /// A count's job is followed by the readers it was given to alone (PLAN's S38h), over the cast of `SpaceCheckTests`,
     /// while a job of the server's holds the queue: the requests that act for no one, which wait as one reader; a second
-    /// reader who asks for the same count, and so waits on the same job; and for a count of a team's records, the members
-    /// who asked for it, in the team's space, where the guard checks at each request that they are members still. Anyone
-    /// else is answered as for no job, in the same words; and a reader who has left a job for another count follows it to
-    /// its end.
+    /// reader who asks for the same count, and so waits on the same job; for a count of a team's records, the members who
+    /// asked for it, in the team's space, where the guard checks at each request that they are members still; and for a
+    /// count of a person's own records, that person in their own space alone. Anyone else is answered as for no job, in
+    /// the same words; and a reader who has left a job for another count follows it to its end.
     @Test(arguments: UserStoreKind.available)
     func aJobIsFollowedByTheReadersItWasGivenTo(_ kind: UserStoreKind) async throws {
         let fixture = try await CastFixture(kind)
@@ -590,6 +590,9 @@ import Testing
         let keys = (1...WordCloudLive.requestLimit + 1).map { "\(CastFixture.volume)/d\($0)" }
         let corpus = WorkingCorpusExport(id: UUID(), name: "Every cable", documentKeys: keys, capturedAt: CastFixture.now)
         try fixture.store.addSearchSet(.workingCorpora, MacImport.corpus(corpus).values, for: fixture.cuba)
+        // And one of Eli's own, of the same documents.
+        let elisCorpus = WorkingCorpusExport(id: UUID(), name: "Every cable", documentKeys: keys, capturedAt: CastFixture.now)
+        try fixture.store.addSearchSet(.workingCorpora, MacImport.corpus(elisCorpus).values, for: "eli")
         let app = fixture.app
         try await app.test(.router) { client in
             func ask(_ person: String?, _ path: String, space: String?) async throws -> TestResponse {
@@ -654,8 +657,14 @@ import Testing
             let vidasTeams = try await count("vida", scope, space: fixture.cuba)
             #expect(vidasTeams.id == teams.id)
             #expect(try await follow("vida", teams.id, space: fixture.cuba) == "queued")
-            // Vida left the corpus's job for the team's, and no one still waits on it; Eli left theirs, which no one else
-            // waited on, so it was cancelled: each follows the job they left, to its end.
+            // A count of a person's own records is followed in their own space alone, not from a team's they are in.
+            let elisOwn = try await count("eli", "workingcorpus:\(elisCorpus.id.uuidString)")
+            #expect(elisOwn.id != teams.id)
+            #expect(try await follow("eli", elisOwn.id) == "queued")
+            #expect(try await follow("eli", elisOwn.id, space: fixture.cuba) == "JOB_NOT_FOUND")
+            #expect(try await follow("vida", elisOwn.id, space: fixture.cuba) == "JOB_NOT_FOUND")
+            // Vida left the corpus's job for the team's, and the requests that act for no one still wait on it; Eli left
+            // theirs, which no one else waited on, so it was cancelled: each follows the job they left, to its end.
             #expect(try await follow("vida", noOnes.id) == "queued")
             #expect(try await follow("eli", elis.id) == "cancelled")
 
@@ -667,7 +676,8 @@ import Testing
             gate.open()
             await fixture.jobs.waitUntilIdle()
             #expect(try await follow(nil, noOnes.id) == "succeeded")
-            #expect(try await follow("eli", teams.id, space: fixture.cuba) == "succeeded")
+            #expect(try await follow("eli", teams.id, space: fixture.cuba) == "succeeded", "left for Eli's own count, which Vida still waited on")
+            #expect(try await follow("eli", elisOwn.id) == "succeeded")
             #expect(try await follow("maren", teams.id, space: fixture.cuba) == "JOB_NOT_FOUND", "nor once it has ended")
         }
     }
