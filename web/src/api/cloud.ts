@@ -170,6 +170,9 @@ export function cloudJobQuery(id: string) {
     // One poll that fails is asked again before the page says so.
     retry: 2,
     refetchInterval: (query) => {
+      // One refused after that ends the following, as a job that ended does: a job the server follows for no one, as
+      // after a restart (S38h), is no job, and the page says so with Count Again.
+      if (query.state.status === 'error') return false;
       const state = query.state.data?.state;
       return state === undefined || state === 'queued' || state === 'running' ? 1_000 : false;
     },

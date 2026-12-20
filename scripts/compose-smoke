@@ -211,13 +211,15 @@ case "$server_log" in *"backed up daily at 03:00 America/New_York"*) ;;
 esac
 echo "   none of a new store; daily at 03:00 America/New_York"
 # The server's name (PLAN's S38e): its log's first line gives it, and no line gives the one before.
-named='frus-teams [^ :]+: import mode, data in /data,'
+# Its own handler writes the line (S38h): the time in TZ's zone, the level and the label, then the
+# words, with no code module between them.
+named='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}-0[45]00 info frus-teams: frus-teams [^ :]+: import mode, data in /data,'
 [[ $server_log =~ $named ]] \
-  || fail "the server's log does not name it frus-teams: $(printf '%s\n' "$server_log" | grep 'mode, data in' | tail -1)"
+  || fail "the server's log does not name it frus-teams, in its own line: $(printf '%s\n' "$server_log" | grep 'mode, data in' | tail -1)"
 case "$server_log" in *frus-light*|*"Explorer Light"*)
   fail "the server's log has its old name: $(printf '%s\n' "$server_log" | grep -E 'frus-light|Explorer Light' | tail -1)" ;;
 esac
-echo "   its log names it frus-teams"
+echo "   its log names it frus-teams, in a line of its own handler's"
 
 echo "== install: the browser app"
 # The app's page and every client route answer with the same index.html and the app's policy; a
@@ -1774,6 +1776,12 @@ echo "   healthy"
 echo "== install: a restart, the index staying in the volume"
 docker compose restart frus >/dev/null
 wait_for_200 "$base/readyz" 60 || fail "/readyz did not reach 200 after a restart"
+# The container's log, which it keeps until the next step makes it again: its start, every step above,
+# the browser suite at the root and the restart. No line names a code module (S38h).
+server_log=$(docker compose logs --no-color frus 2>&1)
+case "$server_log" in *FRUSLight*)
+  fail "a line of the server's log names a code module: $(printf '%s\n' "$server_log" | grep FRUSLight | tail -1)" ;;
+esac
 
 echo "== install: under a path, FRUS_PUBLIC_URL ending in /frus-explorer/"
 # The container is made again with the path, and the index stays in the volume. /healthz and
@@ -1891,6 +1899,11 @@ found=0
 docker exec "$container" grep -rqF "$secret" /data/app /data/backups || found=$?
 [ "$found" = 1 ] || fail "the store or its backups hold a key as it was given, or could not be searched (grep's status $found)"
 case "$(docker compose logs --no-color frus 2>&1)" in *"$secret"*) fail "the server's log holds a key" ;; esac
+# Nor, after the browser suite under the path, any code module's name (S38h).
+server_log=$(docker compose logs --no-color frus 2>&1)
+case "$server_log" in *FRUSLight*)
+  fail "a line of the server's log names a code module: $(printf '%s\n' "$server_log" | grep FRUSLight | tail -1)" ;;
+esac
 docker compose exec -T frus frus-teams backup >/dev/null || fail "frus-teams backup failed"
 answer=$(curl -s --max-time 30 -H "Host: localhost:8080" -o "$work/keys.tar" -w '%{http_code}' "$under/api/v1/admin/backup" || true)
 [ "$answer" = 200 ] || fail "GET /api/v1/admin/backup answered $answer"

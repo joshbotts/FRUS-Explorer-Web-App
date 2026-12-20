@@ -110,6 +110,100 @@ Phase 6's row S38g ran first and alone, before wave 1, on the owner's word of 19
 
 **Next:** phase 6's wave 1, S38b (teams in the store) beside S38e (the new name), on the owner's word. S38a, the pin move to `1.1.1-release`, follows the owner's merge of #2311 after Mac check 44, and then the app's tag.
 
+## Session 38h: the log's own handler, and a job's reader
+
+20 December 2026 · branch `claude/s38h-log-and-jobs-b908bc` · [#232](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/232) · upstream `a07411b7`, S37a's, unchanged
+
+Phase 6's row S38h ran in wave 3 beside S38d, on the owner's word of 20 December, the day the owner added it. It has no upstream pull request, no pin move and no migration. It makes two small fixes to the server.
+
+**The log's own handler.** Every line of the server's log named the code module that wrote it, in brackets after the label. Nothing set swift-log up, and its default handler, `StreamLogHandler`, prints each event's source module. A test's server wrote this today, in UTC:
+
+```
+2026-12-20T16:40:13+0000 info frus-teams: [FRUSLightAPI] app.db migrated from 0 to 12
+```
+
+Now the executable's `main()` calls `ServerLog.bootstrap()` first of all. That gives every logger the process makes a handler of the server's own, `ServerLogHandler` (`Sources/FRUSLightServer/ServerLog.swift`), and the row's image wrote the same line in the smoke test, in America/New_York's time:
+
+```
+2026-12-20T12:18:22-0500 info frus-teams: app.db migrated from 0 to 12
+```
+
+- **No tag in the module's place.** The label says whose line it is: `frus-teams` for the server, whose logger Hummingbird and the service lifecycle are given too, and `frus-teams.postgresql` for the user store's connections. The words say what the line is about, and the smoke test and an operator's search read the words. A tag for each module, such as `[api]` and `[core]`, would name the code's layout. Rows move code between modules, and a search for a tag would then stop finding a line that moved. The lines of Hummingbird, NIO and PostgresNIO would need tags of their own as well.
+- **The rest is the default's.** The time is the local time to the second, in the zone `TZ` names, with its offset. Then come the level and the label. The metadata follows as sorted `key=value` pairs: the handler's own, then the provider's over them, then the event's over those. The words come last. Each line goes to standard error whole, one writer at a time.
+- **One thing differs,** because it named a module too. The default gave an error's type with the module that declares it, as `String(reflecting:)` does. The server's handler gives the type by its own name, without its module or the types it is nested in, so `error.type=Refusal`. No call in `Sources/` passes an error to the log today.
+- **The services name themselves.** At `LOG_LEVEL=debug`, the service lifecycle names each service in its lines by describing it. The server's three, `BackupService`, `EncoderService` and `ImportWatcher` (`Application.swift`), were described field by field, with their fields' modules, such as `FRUSLightCore.ServerState`. Each now gives its own name, as Hummingbird's `Application` does. That's a file outside the row's names, touched only there.
+- **Where it applies.** It covers the whole process, from its first statement, since a logger keeps the handler it was made with. That means the server and every command, such as `frus-teams backup` and `user`. The tests don't set it up, as swift-log takes one setup per process, so their output keeps the default's lines.
+
+**A job's readers.** `GET /api/v1/cloud/jobs/{jobId}` answered anyone who had a job's id, as S38c's entry noted. Now the cloud's routes keep a registry, `CloudJobFollowers` (`WordCloudLive.swift`), of who may follow each job: the readers the server gave it to in a request's answer, and the space whose records it counts, if any. The route answers those readers. Anyone else gets `JOB_NOT_FOUND` (404), in the words it gives an id that no job has. The three cases:
+- **A job that acts for no one.** The requests that act for no one wait as one reader (PLAN's S29e), so they follow as one reader. Any of them follows a job one of them was given. No person follows it unless they asked for the same count themselves.
+- **A second reader of the same count.** A count is kept by its scope, lens, settings and tagger. A second reader who asks for it under the same settings is given the same job, and follows it from then on. A reader whose settings differ gets a job of their own.
+- **The space.** A count of a space's records is followed in that space alone. Those records are a collection's, a tag's, a saved search's, a volume scope's or a working corpus's. A team's member who asked for such a count follows it with `X-FRUS-Space` naming the team, and not from their own space. The guard checks at each of those requests that they are still a member. A count of a person's own records is followed only in their own space, not from a team's. A count of the catalogue's or the corpus's is followed in any space. Someone removed from the team is refused the team's space by the guard, `SPACE_NOT_FOUND`, and gets `JOB_NOT_FOUND` from their own space.
+
+A reader who left a job for another count still follows it, to its end: what it says is what they already had. The registry is kept for the server's life, not on the served index as a count is, since a job reads the index that was served when it began. Once more than 128 jobs are held, those the queue has forgotten (it keeps its newest 100 finished jobs) are forgotten too. A restart forgets them all.
+
+A page that follows a job across a restart is now answered `JOB_NOT_FOUND`. Before, it was given the job marked failed, with the queue's sentence that the server stopped while the job ran. The page's poll asked again each second whatever an answer was, so the cold review found that a refused poll would go on being asked. `cloudJobQuery` (`web/src/api/cloud.ts`) now stops at a poll refused after its two retries, as it stops at a job that ended. The page shows the route's words, with Count Again, which counts anew. That's the row's one change to `web/`, and the review's.
+
+The admin still sees every job in Administration ▸ Jobs. Check 14's line for the route stays `.anyone` and `.readersWords`, since neither its role nor its reading changed. Its asks with an id that no job has are answered `JOB_NOT_FOUND`, as before.
+
+**Held by tests:**
+- **`ServerLogTests.swift`,** new, four tests.
+  - The first sends the same events through the server's handler and through `StreamLogHandler`. It checks that each of the server's lines is the default's less the module and the error's module, that none names a FRUSLight module while each of the default's does, and that the debug line falls below the level in both.
+  - The second checks the handler's own metadata under the event's, and the label.
+  - The third holds a metadata provider's place, over the handler's own and under the event's, to the default's.
+  - The fourth checks the time as `localtime_r` gives it, with its offset.
+- **`WordCloudRouteTests.swift`'s `aJobIsFollowedByTheReadersItWasGivenTo`,** on both stores, uses S38c's cast while a job of the server's holds the queue. It covers:
+  - the three cases above, and a count of a person's own records;
+  - the space's refusals, by the guard and by the route;
+  - a member removed from the team;
+  - a job left for another count;
+  - the answers once the jobs end.
+
+  With the route's check taken out, it fails at every `JOB_NOT_FOUND` it expects. `theFollowersForgetTheJobsTheQueueForgets` holds the registry's forgetting.
+- **`web/src/api/cloud.test.ts`,** new: a job's poll answered `running` and then refused stops once its retries are refused. Before the fix, it went on being asked: seven polls where four end it.
+- **`scripts/compose-smoke`:**
+  - The log's first line is checked for the time in `TZ`'s zone, the level and the label, with nothing between the label and the words.
+  - No line names a module in the first server's whole log, checked at its restart, after every step that server ran, the browser suite at the root among them.
+  - No line names a module in the log of the server under the path, after its browser suite, beside the check that the log holds no key.
+
+**SPEC's** Word Cloud bullets now say who follows a job, and that the page stops following one the route refuses. SPEC describes no line of the log, and INSTALL shows none, so neither changed for the handler.
+
+**Checked,** each heavy job under the app's lock:
+- **`scripts/swift --postgres test`:** exit 0 in about ten minutes, every test passing, with PostgreSQL's conformance suite and the kits' three Linux skips. It ran before the review's fixes. After them, which changed the three services in `Application.swift` and the tests, FRUSLightServerTests passed again on both stores, 581 tests.
+- **`scripts/swift test list`** counts 6,587: FRUSCoreKitTests 3,802, FRUSLightServerTests 581 (575 on `main`), FRUSParityTests 509, SourceNoteKitTests 364, FRUSLightCoreTests 355, FTS5StoreTests 219, CentralFilesIndexGeneratorTests 182, CollectionAuthorityGeneratorTests 88, CloudVectorsGeneratorTests 68, ManifestGeneratorTests 68, FRUSLanguageTests 67, SemanticVectorsKitTests 58, WordCloudKitTests 55, FRUSRichTextTests 42, VolumeSourcesIndexGeneratorTests 42, SourceProvenanceIndexGeneratorTests 31, SourceExplorerExportGeneratorTests 25, LotClaimantsIndexGeneratorTests 11, CrossRefKitTests 10, GeneratorKitTests 7 and FTS5CheckTests 3.
+- **`scripts/npm`:** typecheck and lint clean, 1,190 tests in 118 files passing, and the build.
+- **Each fix taken out:** without the route's check, the route test failed at every `JOB_NOT_FOUND` it expects. Without the page's stop, the web test saw seven polls.
+- **`scripts/compose-smoke --e2e`** on the row's image, `frus-teams:s38h`, with its parity stage, on port 18387: passed, all 57 steps, in about 26 minutes. The browser suite passed 262 tests at the root and 143 under the path, through nginx, and the accounts, cast and sign-in specs passed after them. The server's lines are as the "after" line above shows, in America/New_York's time, and Hummingbird's own carry no `[Hummingbird]` either.
+- **The image at `LOG_LEVEL=debug`,** run for a few seconds with no network: 19 lines, none naming a FRUSLight module. The service lifecycle names `ImportWatcher`, `BackupService` and `EncoderService` as themselves.
+
+**The cold review,** by a fresh agent given the diff and the brief, found no access hole and no serious bug. It found these, all dealt with here:
+- **The restart's poll.** After a restart, a page following a job would go on asking for it each second, refused each time, until Count Again, in words that say less than the restart's. The page now stops at a refused poll (above).
+- **Unfinished records.** PLAN's paragraph wasn't in the diff yet, and a test's fix for a year's end wasn't committed. Both are in.
+- **Where the module stood.** The row and this entry said the module began each line. It came after the label.
+- **The debug level.** At `LOG_LEVEL=debug`, the service lifecycle's lines described the server's three services with their fields' modules. They name themselves now.
+- **What the smoke test read.** It read the first server's log only at its start, so that server's later lines went unread, the browser suite's at the root among them. It now reads that log at the restart, the step before the server is made again.
+- **Untested claims.** Three things were untested:
+  - a count of a person's own records asked from a team's space;
+  - a metadata provider's place in a line;
+  - the time in a zone other than UTC, since CI runs in UTC.
+
+  The route test, a new log test and the smoke test's first check now hold them.
+- **The mutation's words.** The route test fails at every `JOB_NOT_FOUND` it expects, not at every refusal, since the guard gives the others.
+
+Two things were kept:
+- `error.type` by the type's own name, without the types it is nested in. The review offered `String(reflecting:)` less its first part, which keeps the nesting, but that can still name a module in a generic's arguments, and this way never does.
+- The two-second window between the two handlers' lines in the first log test.
+
+**Delivered here:**
+- `ServerLog.swift`, and its setup in `FRUSLightServer.swift`;
+- the three services' names in `Application.swift`;
+- `CloudJobFollowers`, with the cloud's two routes giving and checking jobs;
+- `cloudJobQuery`'s stop at a refused poll;
+- the tests above, and the smoke test's three checks;
+- SPEC's two Word Cloud bullets;
+- this entry, S38h's row and paragraph in PLAN, and its name in wave 3.
+
+**Next:** S38d, stale edits and authorship, ends wave 3 beside this row. Wave 4, S39a, the space switcher, follows on the owner's word.
+
 ## Session 38d: stale edits and authorship
 
 Not started: `PLAN.md`'s row S38d. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).

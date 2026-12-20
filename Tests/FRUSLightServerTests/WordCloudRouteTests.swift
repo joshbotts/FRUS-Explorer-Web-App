@@ -574,4 +574,131 @@ import Testing
             await fixture.jobs.waitUntilIdle()
         }
     }
+
+    /// A count's job is followed by the readers it was given to alone (PLAN's S38h), over the cast of `SpaceCheckTests`,
+    /// while a job of the server's holds the queue: the requests that act for no one, which wait as one reader; a second
+    /// reader who asks for the same count, and so waits on the same job; for a count of a team's records, the members who
+    /// asked for it, in the team's space, where the guard checks at each request that they are members still; and for a
+    /// count of a person's own records, that person in their own space alone. Anyone else is answered as for no job, in
+    /// the same words; and a reader who has left a job for another count follows it to its end.
+    @Test(arguments: UserStoreKind.available)
+    func aJobIsFollowedByTheReadersItWasGivenTo(_ kind: UserStoreKind) async throws {
+        let fixture = try await CastFixture(kind)
+        defer { withExtendedLifetime(fixture) {} }
+        // A working corpus of Cuba Desk's, of more documents than a request counts, all of a volume the index holds: a job,
+        // of a team's records.
+        let keys = (1...WordCloudLive.requestLimit + 1).map { "\(CastFixture.volume)/d\($0)" }
+        let corpus = WorkingCorpusExport(id: UUID(), name: "Every cable", documentKeys: keys, capturedAt: CastFixture.now)
+        try fixture.store.addSearchSet(.workingCorpora, MacImport.corpus(corpus).values, for: fixture.cuba)
+        // And one of Eli's own, of the same documents.
+        let elisCorpus = WorkingCorpusExport(id: UUID(), name: "Every cable", documentKeys: keys, capturedAt: CastFixture.now)
+        try fixture.store.addSearchSet(.workingCorpora, MacImport.corpus(elisCorpus).values, for: "eli")
+        let app = fixture.app
+        try await app.test(.router) { client in
+            func ask(_ person: String?, _ path: String, space: String?) async throws -> TestResponse {
+                try await fixture.ask(client, person, .get, path, space: space)
+            }
+            /// The job of `person`'s count of `scope`, asked in `space`.
+            func count(_ person: String?, _ scope: String, _ lens: String = "allTerms", space: String? = nil) async throws -> CloudJob {
+                let response = try await ask(person, "/api/v1/cloud\(Self.query(scope, lens))", space: space)
+                #expect(response.status == .accepted, "\(scope) for \(person ?? "no one"): \(response.status) \(String(buffer: response.body))")
+                return try #require(try decode(CloudAnswer.self, response).job)
+            }
+            /// What the job route answers `person` in `space` of `job`: its state, or the refusal's code.
+            func follow(_ person: String?, _ job: String, space: String? = nil) async throws -> String {
+                let response = try await ask(person, "/api/v1/cloud/jobs/\(job)", space: space)
+                guard response.status == .ok else { return problemCode(response) ?? "\(response.status)" }
+                #expect(response.headers[.cacheControl] == "no-store")
+                return try decode(CloudJob.self, response).state
+            }
+            let gate = JobGate()
+            _ = try await fixture.jobs.submit(.indexCheck, subject: "frus.db") { _ in
+                await gate.wait()
+                return nil
+            }
+            await gate.untilReached()
+
+            // The requests that act for no one wait as one reader: each follows the job one of them was given, and no
+            // person does, in the words of a job that never was.
+            let noOnes = try await count(nil, "corpus", "organizations")
+            #expect(try await follow(nil, noOnes.id) == "queued")
+            #expect(try await follow("eli", noOnes.id) == "JOB_NOT_FOUND")
+            let never = UUID().uuidString
+            let refused = try await ask("eli", "/api/v1/cloud/jobs/\(noOnes.id)", space: nil)
+            let unknown = try await ask("eli", "/api/v1/cloud/jobs/\(never)", space: nil)
+            #expect(refused.status == .notFound && unknown.status == .notFound)
+            #expect(String(buffer: refused.body).replacingOccurrences(of: noOnes.id, with: "…")
+                    == String(buffer: unknown.body).replacingOccurrences(of: never, with: "…"))
+            // A second reader who asks for the same count, under the same settings, waits on the same job, and follows it.
+            let vidas = try await count("vida", "corpus", "organizations")
+            #expect(vidas.id == noOnes.id)
+            #expect(try await follow("vida", noOnes.id) == "queued")
+            #expect(try await follow("eli", noOnes.id) == "JOB_NOT_FOUND", "Eli asked for no such count")
+
+            // A person's count of the catalogue's is theirs, in any space they act in, and no one else's.
+            let elis = try await count("eli", "corpus", "people")
+            #expect(try await follow("eli", elis.id) == "queued")
+            #expect(try await follow("eli", elis.id, space: fixture.cuba) == "queued")
+            for other in [nil, "vida", "maren", "otis", "nell"] {
+                #expect(try await follow(other, elis.id) == "JOB_NOT_FOUND", "\(other ?? "no one")")
+            }
+
+            // A count of a team's records, asked by a member in the team's space, is followed there by the members who asked.
+            let scope = "workingcorpus:\(corpus.id.uuidString)"
+            let teams = try await count("eli", scope, space: fixture.cuba)
+            #expect(try await follow("eli", teams.id, space: fixture.cuba) == "queued")
+            #expect(try await follow("eli", teams.id) == "JOB_NOT_FOUND", "in their own space, the count is of no records of theirs")
+            #expect(try await follow("maren", teams.id, space: fixture.cuba) == "JOB_NOT_FOUND", "a member who never asked for it")
+            #expect(try await follow("otis", teams.id, space: fixture.cuba) == "SPACE_NOT_FOUND", "the guard's, for one outside the team")
+            #expect(try await follow("otis", teams.id) == "JOB_NOT_FOUND")
+            #expect(try await follow("nell", teams.id) == "JOB_NOT_FOUND", "nor the server's admin, who sees jobs on Admin's Jobs")
+            #expect(try await follow(nil, teams.id, space: fixture.cuba) == "NOT_SIGNED_IN")
+            #expect(try await follow(nil, teams.id) == "JOB_NOT_FOUND")
+            let vidasTeams = try await count("vida", scope, space: fixture.cuba)
+            #expect(vidasTeams.id == teams.id)
+            #expect(try await follow("vida", teams.id, space: fixture.cuba) == "queued")
+            // A count of a person's own records is followed in their own space alone, not from a team's they are in.
+            let elisOwn = try await count("eli", "workingcorpus:\(elisCorpus.id.uuidString)")
+            #expect(elisOwn.id != teams.id)
+            #expect(try await follow("eli", elisOwn.id) == "queued")
+            #expect(try await follow("eli", elisOwn.id, space: fixture.cuba) == "JOB_NOT_FOUND")
+            #expect(try await follow("vida", elisOwn.id, space: fixture.cuba) == "JOB_NOT_FOUND")
+            // Vida left the corpus's job for the team's, and the requests that act for no one still wait on it; Eli left
+            // theirs, which no one else waited on, so it was cancelled: each follows the job they left, to its end.
+            #expect(try await follow("vida", noOnes.id) == "queued")
+            #expect(try await follow("eli", elis.id) == "cancelled")
+
+            // A member who leaves the team follows its count no more: the guard refuses them the team's space.
+            try fixture.test.rows.run("DELETE FROM members WHERE space_id = ? AND member_id = 'vida'", [.text(fixture.cuba)])
+            #expect(try await follow("vida", teams.id, space: fixture.cuba) == "SPACE_NOT_FOUND")
+            #expect(try await follow("vida", teams.id) == "JOB_NOT_FOUND")
+
+            gate.open()
+            await fixture.jobs.waitUntilIdle()
+            #expect(try await follow(nil, noOnes.id) == "succeeded")
+            #expect(try await follow("eli", teams.id, space: fixture.cuba) == "succeeded", "left for Eli's own count, which Vida still waited on")
+            #expect(try await follow("eli", elisOwn.id) == "succeeded")
+            #expect(try await follow("maren", teams.id, space: fixture.cuba) == "JOB_NOT_FOUND", "nor once it has ended")
+        }
+    }
+
+    /// The jobs given are held for the server's life, but those the queue has forgotten are forgotten too, once more
+    /// are held than the least: a job's id the queue no longer holds would be answered as for no job anyway.
+    @Test func theFollowersForgetTheJobsTheQueueForgets() async throws {
+        let fixture = try await UserDataFixture()
+        defer { withExtendedLifetime(fixture) {} }
+        let followers = CloudJobFollowers()
+        var given: [String] = []
+        for _ in 0..<(CloudJobFollowers.least + 2) {
+            given.append(try await fixture.jobs.submit(.wordCloud, subject: "All Indexed Volumes · All terms") { _ in nil }.id)
+        }
+        await fixture.jobs.waitUntilIdle()
+        let held = Set(await fixture.jobs.jobs().map(\.id))
+        #expect(held.count == InProcessJobQueue.kept && held.isSubset(of: given))
+        for id in given { await followers.give(id, to: nil, owner: nil, queue: fixture.jobs) }
+        #expect(await followers.count == InProcessJobQueue.kept)
+        for id in given {
+            #expect(await followers.follows(id, person: nil, in: nil) == held.contains(id))
+        }
+    }
 }
