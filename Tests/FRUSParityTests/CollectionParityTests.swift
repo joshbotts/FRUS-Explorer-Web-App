@@ -1617,7 +1617,7 @@ import Testing
             "{!lastChoice && detail.documentsDifferences && <p className=\"note\">{detail.documentsDifferences}</p>}",
             "{detail.wording.map((label) => (",
             "placeholder={label.appWord} aria-label={words.wordingField(label.appWord)}",
-            "updateCollection(client, collectionId, { wording: { [label.label]: value } })",
+            "updateCollection(client, collectionId, { wording: { [label.label]: value } }, read)",
             "onChange={(on) => void change({ defaultIncludeRelatedDocuments: on })}",
         ], file: "CollectionSettings.tsx")
         // Your Templates in the browser (L47, PLAN's S33f): a saved card says Active where it is in force and its line
