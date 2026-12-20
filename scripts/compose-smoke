@@ -1896,6 +1896,11 @@ found=0
 docker exec "$container" grep -rqF "$secret" /data/app /data/backups || found=$?
 [ "$found" = 1 ] || fail "the store or its backups hold a key as it was given, or could not be searched (grep's status $found)"
 case "$(docker compose logs --no-color frus 2>&1)" in *"$secret"*) fail "the server's log holds a key" ;; esac
+# Nor, after the browser suite under the path, any code module's name (S38h).
+server_log=$(docker compose logs --no-color frus 2>&1)
+case "$server_log" in *FRUSLight*)
+  fail "a line of the server's log names a code module: $(printf '%s\n' "$server_log" | grep FRUSLight | tail -1)" ;;
+esac
 docker compose exec -T frus frus-teams backup >/dev/null || fail "frus-teams backup failed"
 answer=$(curl -s --max-time 30 -H "Host: localhost:8080" -o "$work/keys.tar" -w '%{http_code}' "$under/api/v1/admin/backup" || true)
 [ "$answer" = 200 ] || fail "GET /api/v1/admin/backup answered $answer"
@@ -2495,12 +2500,6 @@ fi
 echo "== install: health check behind sign-in"
 wait_healthy
 echo "   healthy"
-# The last server's whole log, of every request the proxy's steps sent it, names no code module (S38h).
-server_log=$(docker compose logs --no-color frus 2>&1)
-case "$server_log" in *FRUSLight*)
-  fail "a line of the server's log names a code module: $(printf '%s\n' "$server_log" | grep FRUSLight | tail -1)" ;;
-esac
-echo "   its log names no code module"
 
 passed=1
 echo "PASS: compose smoke test"
