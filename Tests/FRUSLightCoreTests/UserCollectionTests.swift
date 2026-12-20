@@ -228,10 +228,15 @@ import Testing
             addedSummaries: [Self.summaryRow(Self.draft, draft: true)]), for: "owner")
         try store.addCollection(CollectionChange(collection: Self.collectionRow(Self.collection, "Theirs"),
                                                  entries: [Self.entryRow(1, of: Self.collection, order: 0)]), for: "reader")
+        // The draft's version, as an import or a project's merge makes one (S38d).
+        try rows.run("INSERT INTO record_versions (space_id, kind, record_id, version) VALUES ('owner', 'summary', ?, 2)",
+                     [.text(Self.draft)])
         #expect(try store.deleteCollection(Self.collection.lowercased(), for: "owner"))
         #expect(try store.collectionRows(Self.collection, of: "owner") == nil)
         #expect(try store.collectionRows(of: "owner").entries.isEmpty)
         #expect(try rows.rows(of: "summaries").count == 1, "its draft, not the document's own summary")
+        #expect(try rows.column("SELECT record_id FROM record_versions WHERE space_id = 'owner' AND kind = 'summary'") == [own],
+                "the draft's version goes with it, and the summary's own stays")
         #expect(try store.collectionRows(Self.collection, of: "reader")?.entries.count == 1, "another user's are theirs")
         #expect(try !store.deleteCollection(Self.collection, for: "owner"))
     }

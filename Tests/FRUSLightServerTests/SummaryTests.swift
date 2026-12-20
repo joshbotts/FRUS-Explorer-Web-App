@@ -45,7 +45,8 @@ import Testing
             #expect(stored["was_chunked"] == "0" && stored["project_id"] == .some(nil) && stored["source_content_hash"] == .some(nil))
             // Every field written, a prompt's name, a project and a time with none as null.
             let raw = try #require(try JSONSerialization.jsonObject(with: Data(buffer: made.body)) as? [String: Any])
-            #expect(raw["promptName"] is NSNull && raw["projectId"] is NSNull && raw.count == 17)
+            #expect(raw["promptName"] is NSNull && raw["projectId"] is NSNull && raw.count == 18)
+            #expect((raw["version"] as? [String: Any])?["number"] as? Int == 1, "its version, which an edit names (S38d)")
             #expect(summary.reading == SummaryReading(fields: nil, text: summary.responseText, line: summary.responseText),
                     "a plain summary reads as its text")
             #expect(raw["isHeadnoteDraft"] as? Bool == false, "the draft flag is written, false too")
@@ -60,6 +61,7 @@ import Testing
             var edited = summary
             edited.responseText = "Edited."
             edited.reading = SummaryReading(fields: nil, text: "Edited.", line: "Edited.")
+            edited.version.number = 2
             #expect(try decode(Summary.self, editing) == edited, "the fixture's clock stands still")
             let deleted = try await browser.send(.delete, Self.summary(summary.id))
             #expect(deleted.status == .noContent && deleted.body.readableBytes == 0)

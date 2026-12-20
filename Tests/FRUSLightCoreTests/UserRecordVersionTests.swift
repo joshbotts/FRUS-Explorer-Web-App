@@ -295,8 +295,11 @@ import Testing
         let team = try store.makeTeam(named: "Cuba Desk", manager: "erin", makingManager: false, at: Self.created).id
         let project = "5E38D000-0000-4000-8000-0000000000C1"
         let projects = try #require(UserStoreSchema.table(for: "Project"))
-        let values: [String: SQLiteValue] = ["id": .text(project), "name": .text("Laos"), "default_subject_tag_ids": .text("[]"),
-                                             "default_country_tag_ids": .text("[]"), "default_user_tag_ids": .text("[]")]
+        let values: [String: SQLiteValue] = [
+            "id": .text(project), "name": .text("Laos"), "research_question": .null, "default_date_range_start": .null,
+            "default_date_range_end": .null, "default_subject_tag_ids": .text("[]"), "default_country_tag_ids": .text("[]"),
+            "lead_axis_weights": .null, "default_user_tag_ids": .text("[]"), "created_at": .null, "last_modified": .null,
+        ]
         try store.importResearch(for: team, by: RecordEdit(by: "frank", at: Self.later)) { _ in
             [ImportWrite(projects.name, .add, row: ImportRow(values: values))]
         }
@@ -309,7 +312,9 @@ import Testing
         #expect(try store.recordVersion(.project, project, of: "erin").madeBy?.id == "erin")
         #expect(try store.recordVersion(.project, project, of: team) == imported, "a space's versions are its own")
 
-        // Frank leaves the server: what he made stays the team's, made by him, with the id his name was.
+        // Frank leaves the server: what he made stays the team's, made by him, with the id his name was. The test's own
+        // connection to app.db enforces foreign keys only when asked, as the store's does.
+        if kind == .sqlite { try rows.run("PRAGMA foreign_keys = ON") }
         try rows.run("DELETE FROM users WHERE user_id = ?", [.text("frank")])
         let left = try store.recordVersion(.project, project, of: team)
         #expect(left.number == 1 && left.madeBy == RecordAuthor(id: "frank", name: "frank"))

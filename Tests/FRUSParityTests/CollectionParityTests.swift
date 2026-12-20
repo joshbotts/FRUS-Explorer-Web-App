@@ -1105,12 +1105,12 @@ import Testing
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/CollectionTemplates.swift"), holds: [
             "CollectionTemplateExport(id: UUID(), name: name, opening: openingValue(documents.opening), bodyDepth: documents.bodyDepth.rawValue, includeFootnotes: documents.footnotes, includeSourceNote: documents.sourceNote, includeNotes: documents.notes, applyHighlights: documents.highlights, includeHeadnotes: documents.headnotes, createdAt: time, lastModified: time)",
             "(opening == .volumeHeading ? CollectionDocumentPlan.Opening.volumeHeading : CollectionDocumentPlan.Opening.citation).rawValue",
-            "let order = CollectionSavedTemplates.sorted(records.map(\\.savedTemplate)).map(\\.id)",
+            "let order = CollectionSavedTemplates.sorted(records.map(\\.record.savedTemplate)).map(\\.id)",
             "if let refusal = CollectionSavedTemplates.saveRefusal(for: settings, saved: saved) {",
-            "let record = made(name: name, documents: settings, at: UserStoreDate.rounded(now()))",
-            #"let values: [String: SQLiteValue] = ["name": .text(name), "last_modified": MacImport.date(UserStoreDate.rounded(now()))]"#,
+            "let record = made(name: name, documents: settings, at: UserStoreDate.rounded(time))",
+            #"let values: [String: SQLiteValue] = ["name": .text(name), "last_modified": MacImport.date(UserStoreDate.rounded(time))]"#,
             "sentence: CollectionSavedTemplates.deletedSentence(name: held.name),",
-            "var record = made(name: name, documents: body.documents.settings, at: UserStoreDate.rounded(now())) record.id = id record.createdAt = createdAt ?? record.createdAt",
+            "var record = made(name: name, documents: body.documents.settings, at: UserStoreDate.rounded(time)) record.id = id record.createdAt = createdAt ?? record.createdAt",
         ], file: "CollectionTemplates.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
             "let savedInForce = Set(CollectionSavedTemplates.inForce(settings, among: saved).map(\\.id))",
@@ -1488,7 +1488,7 @@ import Testing
                 "CollectionsScreen.tsx's row orders its buttons as the app's menu")
         NoteViewParityTests.expect(screen, holds: [
             "const [name, setName] = useState(collection.name);",
-            "onRename={(name) => renameCollection(client, renaming.id, name)}",
+            "onRename={(name, version) => renameCollection(client, renaming.id, name, version)}",
             "{copy.collections.deleteTitle(collection.listName)}",
             "<p id={messageId}>{copy.collections.deleteMessage}</p>",
         ], file: "CollectionsScreen.tsx")

@@ -148,6 +148,7 @@ public struct Summary: Codable, Equatable, Sendable, ResponseEncodable {
         try container.encode(editable, forKey: .editable)
         try container.encode(deletable, forKey: .deletable)
         try container.encode(fromResearchDatabase, forKey: .fromResearchDatabase)
+        try container.encode(version, forKey: .version)
     }
 }
 

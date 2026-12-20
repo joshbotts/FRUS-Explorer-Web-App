@@ -21,11 +21,14 @@ import Testing
         let text = "  My own summary.\n\nIn two paragraphs.\n"
         let summary = try store.createOwnSummary(in: Self.d1, text: text, responseFormat: Self.general, for: "owner", at: Self.created)
         #expect(UUID(uuidString: summary.id)?.uuidString == summary.id)
-        #expect(summary == SummaryRecord(id: summary.id, volumeId: "frus1961-63v06", documentId: "d1",
-                                         promptId: "0EB00000-0000-4000-8000-000000000001", responseText: text,
-                                         responseFormat: Self.general, wasChunked: false, authorship: "userWritten",
-                                         isHeadnoteDraft: false, sourceContentHash: nil, projectId: nil,
-                                         createdAt: Self.created, lastModified: Self.created))
+        var kept = SummaryRecord(id: summary.id, volumeId: "frus1961-63v06", documentId: "d1",
+                                 promptId: "0EB00000-0000-4000-8000-000000000001", responseText: text,
+                                 responseFormat: Self.general, wasChunked: false, authorship: "userWritten",
+                                 isHeadnoteDraft: false, sourceContentHash: nil, projectId: nil,
+                                 createdAt: Self.created, lastModified: Self.created)
+        // Made at version 1, by no one named here (S38d).
+        kept.version = RecordVersion(number: 1, madeAt: Self.created, changedAt: Self.created)
+        #expect(summary == kept)
         #expect(summary.isEditable)
         #expect(try store.summary(summary.id.lowercased(), of: "owner") == summary)
         let stored = try #require(try rows.storedSummary(summary.id))

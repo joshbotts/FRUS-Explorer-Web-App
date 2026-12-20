@@ -421,7 +421,7 @@ import Testing
             "{refs.length > 0 && (", "subjects={chosenSubjects(all, refs)}", "{showsSuggestions(search, suggested) && (",
             "subjects={filteredSubjects(all, search)}", "empty={copy.projectHome.focusSubjectsNoMatches}",
             "const next = toggledSubjects(latest.current ?? cachedRefs(client, projectId) ?? stored, ref);",
-            "await updateProject(client, projectId, { defaultSubjectTagIds: [...sent] });",
+            "await updateProject(client, projectId, { defaultSubjectTagIds: [...sent] }, from);",
             "const subjects = vocabulary.data ? chosenSubjects(vocabulary.data.items, chosen.refs) : (home.focusSubjects ?? []);",
         ], file: "FocusSubjects.tsx")
         // The editor's sections, search, rows and toggle.

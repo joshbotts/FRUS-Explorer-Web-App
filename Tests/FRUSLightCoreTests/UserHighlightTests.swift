@@ -22,9 +22,12 @@ import Testing
         let highlight = try store.createHighlight(in: Self.d1, start: 120, end: 151, colorTag: "green", selectedText: text,
                                                   renderingVersion: "0123456789abcdef", for: "owner", at: Self.created)
         #expect(UUID(uuidString: highlight.id)?.uuidString == highlight.id, "an uppercase uuidString, as the Mac's ids are")
-        #expect(highlight == HighlightRecord(id: highlight.id, volumeId: "frus1961-63v06", documentId: "d1", startOffset: 120,
-                                             endOffset: 151, colorTag: "green", noteId: nil, selectedText: text,
-                                             renderingVersion: "0123456789abcdef", createdAt: UserStoreDate.rounded(Self.created)))
+        var kept = HighlightRecord(id: highlight.id, volumeId: "frus1961-63v06", documentId: "d1", startOffset: 120, endOffset: 151,
+                                   colorTag: "green", noteId: nil, selectedText: text, renderingVersion: "0123456789abcdef",
+                                   createdAt: UserStoreDate.rounded(Self.created))
+        // Made at version 1, by no one named here (S38d).
+        kept.version = RecordVersion(number: 1, madeAt: UserStoreDate.rounded(Self.created), changedAt: UserStoreDate.rounded(Self.created))
+        #expect(highlight == kept)
         #expect(highlight.createdAt.map(UserStoreDate.text) == "2026-10-24T00:00:00.123Z")
         #expect(try store.highlight(highlight.id, of: "owner") == highlight, "read back as it was written")
         #expect(try store.highlight(highlight.id.lowercased(), of: "owner") == highlight, "an id in any case")
@@ -76,6 +79,10 @@ import Testing
         let recoloured = try store.recolorHighlight("a0000000-0000-0000-0000-000000000000", to: "blue", for: "owner")
         var expected = before
         expected.colorTag = "blue"
+        // An imported record, at version 0, moves to 1, changed by no one named here and made by no one known (S38d).
+        #expect(before.version == .none && recoloured.version.number == 1 && recoloured.version.madeBy == nil
+            && recoloured.version.madeAt == nil && recoloured.version.changedBy == nil)
+        expected.version = recoloured.version
         #expect(recoloured == expected)
         #expect(try store.highlight(before.id, of: "owner") == expected)
         #expect(try store.recolorHighlight(before.id, to: "blue", for: "owner") == expected, "the same colour changes nothing")

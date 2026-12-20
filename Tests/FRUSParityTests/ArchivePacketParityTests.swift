@@ -167,10 +167,13 @@ import Testing
             #expect(again.sections == made.detail.sections, "the same targets, in the same sections, with their tiers, notes and exclusions")
             #expect(again.storedTargets == made.detail.storedTargets && again.tiers == made.detail.tiers)
             #expect(again.documents == made.detail.documents && again.summary == made.detail.summary)
-            // The whole answer, but for the plan's two dates, which the export writes to the second.
+            // The whole answer, but for the plan's two dates, which the export writes to the second, and its version, which
+            // the import made anew (S38d).
             var expected = made.detail
             expected.createdAt = again.createdAt
             expected.lastModified = again.lastModified
+            #expect(again.version.number == 1 && again.version.madeBy?.id == again.version.changedBy?.id)
+            expected.version = again.version
             #expect(again == expected)
             #expect(again.lastModified.map { String($0.prefix(19)) } == made.detail.lastModified.map { String($0.prefix(19)) })
             let packet = try ServedFixture.decode(VisitPacket.self, try await session.get("/api/v1/me/visits/\(made.detail.id)/packet?day=\(Self.day)"))

@@ -65,13 +65,13 @@ import Testing
 
             // From version 2, the one Eli left, her save is made, as a page shown his would make it.
             let again = try await fixture.ask(client, "maren", .put, path, NoteJSON(bodyText: "Maren's again").json, version: "2")
-            #expect(again.status == .ok && (try decode(Note.self, again).version.number) == 3)
+            #expect(try again.status == .ok && decode(Note.self, again).version.number == 3)
             // In another window, Maren's own page from version 2 is refused as Eli's would be, and names her.
             let own = try await fixture.ask(client, "maren", .put, path, NoteJSON(bodyText: "Other window").json, version: "2")
-            #expect(own.status == .conflict && (try Self.problem(own).record?.version.changedBy?.id) == "maren")
+            #expect(try own.status == .conflict && Self.problem(own).record?.version.changedBy?.id == "maren")
             // A change that names no version is made whatever the version, as every change was before S38d.
             let unnamed = try await fixture.ask(client, "eli", .put, path, NoteJSON(bodyText: "Unnamed").json)
-            #expect(unnamed.status == .ok && (try decode(Note.self, unnamed).version.number) == 4)
+            #expect(try unnamed.status == .ok && decode(Note.self, unnamed).version.number == 4)
             #expect(try await fixture.ask(client, "maren", .delete, path, version: "4").status == .noContent)
         }
     }
@@ -94,19 +94,19 @@ import Testing
 
             // The settings: Eli's subtitle from version 3 is made; Maren's note from 3 is refused, and the note isn't set.
             let subtitle = try await fixture.ask(client, "eli", .patch, path, #"{"subtitle": "Eli's"}"#, version: "3")
-            #expect(subtitle.status == .ok && (try decode(CollectionDetail.self, subtitle).version.number) == 4)
+            #expect(try subtitle.status == .ok && decode(CollectionDetail.self, subtitle).version.number == 4)
             let note = try await fixture.ask(client, "maren", .patch, path, #"{"note": "Maren's"}"#, version: "3")
-            #expect(note.status == .conflict && (try Self.problem(note).record?.kind) == "collection")
+            #expect(try note.status == .conflict && Self.problem(note).record?.kind == "collection")
             #expect(try Self.problem(note).record?.version.changedBy?.name == "Eli")
             let held = try decode(CollectionDetail.self, try await fixture.ask(client, "vida", .get, path))
             #expect(held.subtitle == "Eli's" && held.note == nil && held.version.number == 4 && held.entries.count == 2)
             let noted = try await fixture.ask(client, "maren", .patch, path, #"{"note": "Maren's"}"#, version: "4")
-            #expect(noted.status == .ok && (try decode(CollectionDetail.self, noted)).note == "Maren's")
+            #expect(try noted.status == .ok && decode(CollectionDetail.self, noted).note == "Maren's")
 
             // The order: Eli moves the first block to the end from version 5; Maren's move from 5 is refused.
             let entries = held.entries.map(\.id)
             let moved = try await fixture.ask(client, "eli", .post, "\(path)/move", #"{"entryId": "\#(entries[0])", "before": null}"#, version: "5")
-            #expect(moved.status == .ok && (try decode(CollectionDetail.self, moved)).entries.map(\.id) == [entries[1], entries[0]])
+            #expect(try moved.status == .ok && decode(CollectionDetail.self, moved).entries.map(\.id) == [entries[1], entries[0]])
             let stale = try await fixture.ask(client, "maren", .post, "\(path)/move", #"{"entryId": "\#(entries[1])", "before": null}"#, version: "5")
             #expect(stale.status == .conflict && problemCode(stale) == "RECORD_CHANGED")
             #expect(try decode(CollectionDetail.self, try await fixture.ask(client, "vida", .get, path)).entries.map(\.id) == [entries[1], entries[0]])

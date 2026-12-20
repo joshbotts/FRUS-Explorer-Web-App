@@ -307,10 +307,18 @@ extension RelationalUserStore: CollectionStore {
     /// Deletes the user's headnote drafts with these ids, in any letter case, leaving a summary that is
     /// no draft, as `swapHeadnoteDraft(text:authorship:)` deletes only a draft.
     static func deleteHeadnoteDrafts(_ ids: [String], of user: String, in db: UserStoreTransaction) throws {
-        for id in ids {
-            _ = try db.query("DELETE FROM summaries WHERE user_id = ? AND upper(id) = ? AND is_headnote_draft = 1",
-                             [.text(user), .text(UserSearchText.uuidString(id))])
+        for id in ids { try deleteHeadnoteDraft(id, of: user, in: db) }
+    }
+
+    /// Deletes the user's headnote draft with this id, in any letter case, and its version, which an import or a project's
+    /// merge may have made (S38d); a summary that is no draft is left, with its own.
+    static func deleteHeadnoteDraft(_ id: String, of user: String, in db: UserStoreTransaction) throws {
+        let draft: [SQLiteValue] = [.text(user), .text(UserSearchText.uuidString(id))]
+        guard try !db.query("SELECT 1 FROM summaries WHERE user_id = ? AND upper(id) = ? AND is_headnote_draft = 1", draft).isEmpty else {
+            return
         }
+        _ = try db.query("DELETE FROM summaries WHERE user_id = ? AND upper(id) = ? AND is_headnote_draft = 1", draft)
+        try recordDeleted(.summary, id, of: user, in: db)
     }
 
     /// Makes a new collection's notes, each refused, and the write with it, under an id one of the user's
@@ -334,10 +342,7 @@ extension RelationalUserStore: CollectionStore {
     /// `GeneratedSummary.deleteHeadnoteDraft(for:in:)` deletes it: the summary with that id that is a
     /// draft, never a document's own summary an entry chose.
     static func deleteEntry(_ entry: ExportRow, of user: String, in db: UserStoreTransaction) throws {
-        if let draft = entry.values["headnote_summary_id"]?.text {
-            _ = try db.query("DELETE FROM summaries WHERE user_id = ? AND upper(id) = ? AND is_headnote_draft = 1",
-                             [.text(user), .text(UserSearchText.uuidString(draft))])
-        }
+        if let draft = entry.values["headnote_summary_id"]?.text { try deleteHeadnoteDraft(draft, of: user, in: db) }
         _ = try db.query("DELETE FROM collection_entries WHERE user_id = ? AND id = ?", [.text(user), entry.values["id"] ?? .null])
     }
 }
