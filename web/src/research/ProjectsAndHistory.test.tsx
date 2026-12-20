@@ -242,6 +242,49 @@ describe('Project Home', () => {
     await waitFor(() => expect(bodies).toEqual([{ researchQuestion: 'Why grain?' }, { researchQuestion: 'Why grain?' }]));
   });
 
+  it('keeps a question typed after the project changed elsewhere, says what it now reads, and saves it at the next keystroke (S38d)', async () => {
+    const opened = { number: 4, madeBy: null, madeAt: null, changedBy: null, changedAt: null };
+    const theirs = { ...opened, number: 5, changedBy: { id: 'frank', name: 'Frank' }, changedAt: '2026-12-20T15:04:00.000Z' };
+    let changedElsewhere = false;
+    const sends: unknown[][] = [];
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/me': me,
+      '/api/v1/me/projects': projects,
+      '/api/v1/me/preferences': preferences,
+      [`/api/v1/me/projects/${grain}/home`]: () => ({
+        ...home,
+        project: { ...home.project, researchQuestion: changedElsewhere ? 'Why barley?' : 'Why wheat?', version: changedElsewhere ? theirs : opened },
+      }),
+      [`PATCH /api/v1/me/projects/${grain}`]: (_: URL, init?: RequestInit) => {
+        sends.push([sent(init).version, sent(init).body.researchQuestion]);
+        if (sends.length === 1) {
+          changedElsewhere = true;
+          return new ProblemAnswer(409, 'RECORD_CHANGED', 'Frank changed this project.', { record: { kind: 'project', id: grain, version: theirs } });
+        }
+        return { ...home.project, researchQuestion: sent(init).body.researchQuestion, version: { ...theirs, number: 6 } };
+      },
+    });
+    const user = userEvent.setup();
+    renderAt(`/projects/${grain}`);
+    const question = (await screen.findByRole('textbox', { name: 'Research question' })) as HTMLTextAreaElement;
+    await user.clear(question);
+    await user.type(question, 'Why grain?');
+    await user.tab();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/^Frank changed this project at .+, so your change wasn’t saved\. What you typed is kept here\./);
+    expect(question.value).toBe('Why grain?');
+    expect(await screen.findByText('It now reads: Why barley?')).toBeTruthy();
+    // Left again, it sends nothing.
+    await user.click(question);
+    await user.tab();
+    expect(sends).toEqual([['4', 'Why grain?']]);
+    // Typed again, it is saved from the project it has now been shown.
+    await user.type(question, '!');
+    await waitFor(() => expect(sends).toEqual([['4', 'Why grain?'], ['5', 'Why grain?!']]));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
   it('says there is no project for one the server holds none of', async () => {
     stubServer({ '/readyz': ready, '/api/v1/me': me, [`/api/v1/me/projects/${grain}/home`]: new ProblemAnswer(404, 'PROJECT_NOT_FOUND', 'You have no project with the id.') });
     renderAt(`/projects/${grain}`);

@@ -23,6 +23,7 @@ import { useHeadingReady } from '../shell/headingFocus';
 import { HeldButton } from '../shell/HeldButton';
 import { Modal } from '../shell/Modal';
 import { useNotePage } from '../shell/notePage';
+import { changedRecordOf } from '../shell/recordChanged';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { FocusSubjects } from './FocusSubjects';
 import { ProjectReach } from './ProjectReach';
@@ -179,6 +180,9 @@ function Question({ projectId, question, version }: { projectId: string; questio
   const typedFrom = useRef<number | undefined>(undefined);
   const [draft, setDraft] = useState(question);
   const [failure, setFailure] = useState<string | null>(null);
+  // Refused because the project changed after the page read it (S38d): what was typed waits for the reader's next
+  // keystroke, a leave sending nothing, and the question as it now stands is said under it.
+  const [stale, setStale] = useState(false);
   const saved = useRef(trimmedQuestion(question));
   const timer = useRef<number | undefined>(undefined);
 
@@ -196,10 +200,14 @@ function Question({ projectId, question, version }: { projectId: string; questio
     } catch (error) {
       // Not saved, so the next commit of the same words tries again.
       if (saved.current === trimmed) saved.current = before;
-      setFailure(errorMessage(error));
+      const changed = changedRecordOf(error) !== null;
+      setStale(changed);
+      setFailure(changed ? `${errorMessage(error)} ${copy.recordChanged.keptTyped}` : errorMessage(error));
     }
   }
-  const flush = useEffectEvent(() => void commit(draft));
+  const flush = useEffectEvent(() => {
+    if (!stale) void commit(draft);
+  });
   useEffect(() => () => flush(), []);
 
   return (
@@ -212,17 +220,21 @@ function Question({ projectId, question, version }: { projectId: string; questio
         onChange={(event) => {
           const text = event.target.value;
           setDraft(text);
+          setStale(false);
           typedFrom.current ??= version;
           window.clearTimeout(timer.current);
           timer.current = window.setTimeout(() => void commit(text), questionPause);
         }}
-        onBlur={() => void commit(draft)}
+        onBlur={() => {
+          if (!stale) void commit(draft);
+        }}
       />
       {failure && (
         <p className="error" role="alert">
           {failure}
         </p>
       )}
+      {stale && trimmedQuestion(question) !== trimmedQuestion(draft) && <p className="note">{copy.recordChanged.nowReads(question)}</p>}
     </div>
   );
 }
