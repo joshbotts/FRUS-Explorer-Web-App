@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
-# FRUS Explorer Light: the image (docs/SPEC.md, Deployment > Image).
+# FRUS Explorer for Teams: the image (docs/SPEC.md, Deployment > Image).
 # Phase 1 builds the server, with the app's data files beside it since session 8 and the browser
 # app since session 9; since PLAN's S27b the image holds search by meaning's encoder and its model,
 # and since S26c every semantic vector, the 553 shards; since S36a, rclone, which sends each backup to FRUS_BACKUP_REMOTE.
-#   docker build -f docker/Dockerfile -t frus-explorer-light .
+#   docker build -f docker/Dockerfile -t frus-explorer-for-teams .
 
 ARG SWIFT_IMAGE=swift:6.4-noble
 # web/.node-version names the major; ci.yml's web job checks this line.
@@ -58,8 +58,8 @@ COPY upstream/ upstream/
 # locked, so a two-platform or concurrent build cannot share SwiftPM's build database.
 RUN --mount=type=cache,id=frus-light-swiftpm-${TARGETARCH},target=/src/.build,sharing=locked \
     swift build -c release --static-swift-stdlib --build-system native --product FRUSLightServer \
- && install -D -m 0755 "$(swift build -c release --static-swift-stdlib --build-system native --show-bin-path)/FRUSLightServer" /out/frus-light \
- && strip /out/frus-light
+ && install -D -m 0755 "$(swift build -c release --static-swift-stdlib --build-system native --show-bin-path)/FRUSLightServer" /out/frus-teams \
+ && strip /out/frus-teams
 # The app's data files from the pinned commit, whole, as SPEC ships them. Copied here, so their
 # modes can be made readable by the server's user whatever the checkout's umask was.
 RUN cp -R upstream/FRUS-Explorer/FRUSExplorer/Resources /out/resources \
@@ -126,7 +126,7 @@ RUN apt-get update -qq \
 RUN --mount=type=bind,from=model-source,target=/given \
     set -eu; \
     name=embeddinggemma-2-Q8_0.gguf; \
-    folder=/out/usr/share/frus-light/model; \
+    folder=/out/usr/share/frus-teams/model; \
     mkdir -p "$folder"; \
     if [ -f "/given/$name" ]; then \
       cp "/given/$name" "$folder/$name"; \
@@ -236,30 +236,30 @@ RUN apt-get update -qq \
  && install -d -o 10001 -g 10001 /data /data/volumes
 # The search model (PLAN's S27b), in a layer of its own, made apart from the layers below it and
 # byte-identical from build to build, so that an install pulls its 310 MB once a model and both
-# architectures share it: at the server's default, /usr/share/frus-light/model.
+# architectures share it: at the server's default, /usr/share/frus-teams/model.
 COPY --link --from=model /out/ /
 # The semantic vectors (PLAN's S26c), every shard, 162 MB, in two layers of their own, each made apart from the layers
 # below it and byte-identical from build to build: the generation's shards as first published, and those a re-pack has
 # changed or added since, so that a pin move past a re-pack pulls only those; at the server's default,
-# /usr/share/frus-light/semantic/shards.
+# /usr/share/frus-teams/semantic/shards.
 COPY --link --from=vectors /out/base/ /
 COPY --link --from=vectors /out/repack/ /
 # rclone (PLAN's S36a), in a layer of its own, byte-identical from build to build, which the server runs to send each
 # backup to FRUS_BACKUP_REMOTE and to fetch one back for a restore: at the server's default, /usr/local/bin/rclone.
 COPY --link --from=rclone /out/ /
-COPY --from=build /out/frus-light /usr/local/bin/frus-light
-COPY LICENSE NOTICE /usr/share/doc/frus-light/
+COPY --from=build /out/frus-teams /usr/local/bin/frus-teams
+COPY LICENSE NOTICE /usr/share/doc/frus-teams/
 # The encoder, which the server starts at the first search by meaning, at its default, with the licences
 # of llama.cpp and of the libraries it carries.
 COPY --from=encoder /out/llama-server /usr/local/bin/llama-server
-COPY --from=encoder /out/licenses/ /usr/share/doc/frus-light/llama.cpp/
+COPY --from=encoder /out/licenses/ /usr/share/doc/frus-teams/llama.cpp/
 # The manifest, the broken-refs index, the indexing resources and the rest, at the server's
 # default FRUS_RESOURCES_DIR.
-COPY --from=build /out/resources/ /usr/share/frus-light/resources/
+COPY --from=build /out/resources/ /usr/share/frus-teams/resources/
 # The language family's files (PLAN's S29d), at the server's default FRUS_LANGUAGE_DIR.
-COPY --from=language /out/language/ /usr/share/frus-light/language/
+COPY --from=language /out/language/ /usr/share/frus-teams/language/
 # The browser app, at the server's default FRUS_WEB_DIR.
-COPY --from=client /web/dist/ /usr/share/frus-light/web/
+COPY --from=client /web/dist/ /usr/share/frus-teams/web/
 
 # The server's version and commit; the version and build of the app whose exports it serves, and
 # the index version it serves, which a release names (PLAN's S14g). scripts/release build-args
@@ -269,7 +269,7 @@ ARG REVISION=unknown
 ARG APP_VERSION=unknown
 ARG APP_BUILD=unknown
 ARG INDEX_VERSION=unknown
-LABEL org.opencontainers.image.title="FRUS Explorer Light" \
+LABEL org.opencontainers.image.title="FRUS Explorer for Teams" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.description="Self-hosted web edition of FRUS Explorer" \
@@ -294,5 +294,5 @@ ENV FRUS_DATA_DIR=/data \
 VOLUME ["/data"]
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=3 \
-    CMD ["/usr/local/bin/frus-light", "--check-health"]
-ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/frus-light"]
+    CMD ["/usr/local/bin/frus-teams", "--check-health"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/frus-teams"]

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FRUS Explorer Light: prints the release tag of an image built at the pinned app commit.
+# FRUS Explorer for Teams: prints the release tag of an image built at the pinned app commit.
 #   scripts/release-tag    prints <version>-<build>, such as 1.0-1776
 # The version and build are the pinned FRUS-Explorer's MARKETING_VERSION and
 # CURRENT_PROJECT_VERSION in its project.yml: the app whose exports the image serves. A hyphen

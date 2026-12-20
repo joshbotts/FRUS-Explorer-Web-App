@@ -36,8 +36,8 @@ import Testing
         #expect(dockerfile.contains("VECTORS_MANIFEST=/vectors/bundled-manifest.json fetch-vectors /vectors/mirror --layout /out"))
         #expect(dockerfile.contains("COPY --link --from=vectors /out/base/ /\nCOPY --link --from=vectors /out/repack/ /\n"))
         let script = try EncoderImageTests.read("docker/fetch-vectors")
-        #expect(script.contains("local folder=$1 out=$2 shards=usr/share/frus-light/semantic/shards stamp"))
-        #expect(ServerConfiguration.imageSemanticShards.path == "/usr/share/frus-light/semantic/shards")
+        #expect(script.contains("local folder=$1 out=$2 shards=usr/share/frus-teams/semantic/shards stamp"))
+        #expect(ServerConfiguration.imageSemanticShards.path == "/usr/share/frus-teams/semantic/shards")
         #expect(ServerConfiguration().semanticShards == ServerConfiguration.imageSemanticShards)
     }
 

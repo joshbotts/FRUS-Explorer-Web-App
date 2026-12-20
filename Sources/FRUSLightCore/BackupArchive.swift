@@ -1,6 +1,6 @@
 // What GET /api/v1/admin/backup gives (PLAN's S14b): the newest backup with a manifest of versions,
 // as one tar archive, `manifest.json` first and then the backup under its own name. `tar -xf` opens
-// it, and `frus-light restore` takes it as it is, checking the backup against its manifest.
+// it, and `frus-teams restore` takes it as it is, checking the backup against its manifest.
 
 import Crypto
 import Foundation
@@ -178,9 +178,9 @@ public final class BackupArchiveSource: @unchecked Sendable {
 
     deinit { try? handle.close() }
 
-    /// The archive's file name, `frus-light-backup-20261027T030000Z.tar` for `app-20261027T030000Z.db`.
+    /// The archive's file name, `frus-teams-backup-20261027T030000Z.tar` for `app-20261027T030000Z.db`.
     public var fileName: String {
-        "frus-light-backup-\(manifest.backup.name.dropFirst("app-".count).dropLast(".db".count)).tar"
+        "frus-teams-backup-\(manifest.backup.name.dropFirst("app-".count).dropLast(".db".count)).tar"
     }
 
     /// The archive's length in bytes.

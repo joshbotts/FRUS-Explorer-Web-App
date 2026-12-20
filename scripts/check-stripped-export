@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FRUS Explorer Light: check 5's search of a stripped export for the owner's writing (SPEC,
+# FRUS Explorer for Teams: check 5's search of a stripped export for the owner's writing (SPEC,
 # Verification, check 5; S10).
 #   scripts/check-stripped-export <export without writing> <export with writing>
 # Both are files Export Research Database… wrote from one library, the first with Include My Notes,

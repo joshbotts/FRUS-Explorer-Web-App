@@ -255,7 +255,7 @@ import Testing
     /// A built app's page, as Vite writes it: a `<base>` for the server to write its path into, and
     /// relative paths under it.
     static func page(base: String = "/") -> String {
-        "<!doctype html><head><base href=\"\(base)\" /><title>FRUS Explorer Light</title><script type=\"module\" src=\"./assets/index-abc123.js\"></script>"
+        "<!doctype html><head><base href=\"\(base)\" /><title>FRUS Explorer for Teams</title><script type=\"module\" src=\"./assets/index-abc123.js\"></script>"
     }
 
     /// A built app in a temporary folder: its page, a hashed script and a root file, served under
@@ -342,7 +342,7 @@ import Testing
     /// under a path, nor at the root once a client route is deep, so it refuses to start.
     @Test func aPageWithNoBaseIsRefused() throws {
         let directory = try TemporaryDirectory()
-        try Data("<!doctype html><title>FRUS Explorer Light</title><script type=\"module\" src=\"/assets/index-abc123.js\"></script>".utf8)
+        try Data("<!doctype html><title>FRUS Explorer for Teams</title><script type=\"module\" src=\"/assets/index-abc123.js\"></script>".utf8)
             .write(to: directory.url.appendingPathComponent("index.html"))
         var configuration = ServerConfiguration()
         configuration.webDirectory = directory.url

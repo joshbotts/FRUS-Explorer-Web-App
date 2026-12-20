@@ -547,7 +547,7 @@ import Testing
             resourcesDirectory: ServedFixture.resources, languageDirectory: RepositoryFiles.language,
             semanticShards: RepositoryFiles.semanticShards),
             encoder: try StandInEncoder.settings(in: directory.url.appendingPathComponent("model")))
-        // Made beside the running server, as `frus-light user add` makes them.
+        // Made beside the running server, as `frus-teams user add` makes them.
         let accounts = (1...4).map { LoadTest.Account(name: "reader\($0)", password: "a password of reader \($0)'s") }
         do {
             let store = try await SQLiteUserStore(url: files.userStore, backupsDirectory: files.backupsDirectory)

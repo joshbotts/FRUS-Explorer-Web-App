@@ -1,4 +1,4 @@
-# FRUS Explorer Light
+# FRUS Explorer for Teams
 
 The self-hosted web edition of FRUS Explorer. `docs/PLAN.md` is the plan, `docs/SPEC.md` the specification, `docs/DEVLOG.md` the log of sessions, `docs/COORDINATION.md` the arrangement with the app's repository, and `docs/prep/` holds notes for later sessions.
 

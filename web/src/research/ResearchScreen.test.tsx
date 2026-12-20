@@ -101,7 +101,7 @@ describe('the Research page', () => {
     server({ allAnnotated: { items: [kennedy, bare] } });
     renderAt('/research');
     expect(await screen.findByRole('heading', { level: 1, name: 'Research' })).toBeTruthy();
-    expect(document.title).toBe('Research – FRUS Explorer Light');
+    expect(document.title).toBe('Research – FRUS Explorer for Teams');
     const main = screen.getByRole('navigation', { name: 'Main' });
     expect(within(main).getByRole('link', { name: 'Research' }).getAttribute('aria-current')).toBe('page');
 

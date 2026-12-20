@@ -1,6 +1,6 @@
-# FRUS Explorer Light
+# FRUS Explorer for Teams
 
-FRUS Explorer Light is a self-hosted web edition of [FRUS Explorer](https://github.com/joshbotts/FRUS-Explorer), the iOS, iPadOS and macOS app for researching the *Foreign Relations of the United States* series. One container serves the corpus, its full-text index, and each researcher's notes and highlights to any modern browser.
+FRUS Explorer for Teams is a self-hosted web edition of [FRUS Explorer](https://github.com/joshbotts/FRUS-Explorer), the iOS, iPadOS and macOS app for researching the *Foreign Relations of the United States* series. One container serves the corpus, its full-text index, and each researcher's notes and highlights to any modern browser. It isn't an app for Microsoft Teams.
 
 ## Status
 
@@ -17,9 +17,11 @@ Phases 0 to 5 are done:
 
 Phase 5 brought the web edition to the app's 1.1, and hardened it: remote backup, an accessibility audit, a load test of twenty readers, and an upgrade of both of the owner's installs to index version 78 with every record kept.
 
-**The image** is `ghcr.io/joshbotts/frus-explorer-light:edge`, for amd64 and arm64. The first release, `1.0-1861.1`, came on 22 November, for FRUS Explorer 1.0. The one for 1.1, `1.1-1865.1`, came on 16 December, from the build that ended phase 5. The image holds every semantic vector and the search model.
+Phase 6, teams, began on 19 December, with the product's new name.
 
-**The server compiles the Mac app's own Swift code** from a pinned submodule: the app's tag `1.1-release`, `a07411b7`, since 13 December, FRUS Explorer 1.1 (1865) at index version 78, on the App Store since the same day. So `edge` and `:1.1-1865` serve the exports of 1.1 (1865), and `:1.0-1861` those of FRUS Explorer 1.0 (1861), the App Store's build before it.
+**The image** is `ghcr.io/joshbotts/frus-explorer-for-teams:edge`, for amd64 and arm64. It holds every semantic vector and the search model. Its first release under this name comes at phase 6's end. The two before were published under the image's earlier name, `ghcr.io/joshbotts/frus-explorer-light`: `1.0-1861.1` on 22 November, for FRUS Explorer 1.0, and `1.1-1865.1` on 16 December, from the build that ended phase 5.
+
+**The server compiles the Mac app's own Swift code** from a pinned submodule: the app's tag `1.1-release`, `a07411b7`, since 13 December, FRUS Explorer 1.1 (1865) at index version 78, on the App Store since the same day. So `edge` and the release `:1.1-1865` serve the exports of 1.1 (1865), and the release `:1.0-1861` those of FRUS Explorer 1.0 (1861), the App Store's build before it.
 
 **Where to read more:**
 - [`docs/INSTALL.md`](docs/INSTALL.md), the install guide;
@@ -63,7 +65,7 @@ Every feature below runs on the app's own code, held to the app by parity tests.
 - **Running it:**
   - local accounts, or sign-in through a trusted proxy;
   - serving at a host's root or under a path;
-  - user data in SQLite or PostgreSQL, with a daily backup and `frus-light restore`;
+  - user data in SQLite or PostgreSQL, with a daily backup and `frus-teams restore`;
   - Administration: status, jobs, users, backups, keys, the library and the semantic data;
   - PDF through the optional Gotenberg profile;
   - releases cut by hand.
@@ -89,9 +91,10 @@ SPEC gives the detail of each.
 - **The performance targets were held on the owner's Mac,** by twenty readers at once on a container of 4 CPUs and 8 GB. No Linux host of 4 vCPUs has been measured.
 - **On an Import server,** a curator's corrections wait for its next export.
 - **A Standalone server seeded from an export** keeps a volume it holds no file for at the version it was indexed at, until that volume is downloaded again.
-- **An Import server on `edge` or `:1.1-1865`** serves an export from FRUS Explorer 1.1 (1865), which indexes at version 78, and refuses an earlier build's: 1.0 (1861) indexes at 75, and TestFlight's 1.1 (1864) at 77. An install that serves an export from 1.0 (1861) stays on `:1.0-1861` ([`docs/INSTALL.md`](docs/INSTALL.md#upgrading)).
+- **An Import server on `edge` or the release `:1.1-1865`** serves an export from FRUS Explorer 1.1 (1865), which indexes at version 78, and refuses an earlier build's: 1.0 (1861) indexes at 75, and TestFlight's 1.1 (1864) at 77. An install that serves an export from 1.0 (1861) stays on the release `:1.0-1861`. Both releases are under the image's earlier name ([`docs/INSTALL.md`](docs/INSTALL.md#releases)).
 - **The JSON export is format 8,** FRUS Explorer 1.1's, which 1.0 (1861) refuses: research goes back to the app at 1.1 or later. A collection's 1.1 settings and saved templates come and go with the file, and the web's editor sets each of them since S33a to S33f.
-- **The `:1.0-1776` tag** names a build from 23 October, before the research layer. Follow `:1.1-1865` or `edge` instead.
+- **The earlier name's `:1.0-1776` tag** names a build from 23 October, before the research layer. Follow `edge` instead, or that name's `:1.1-1865`.
+- **The app still calls this edition FRUS Explorer Light,** in three sentences of its Import from JSON and in its manuals. Its change waits for the first release under the new name, at phase 6's end ([FRUS-Explorer#2271](https://github.com/joshbotts/FRUS-Explorer/issues/2271)).
 - **Later phases:**
   - a space that a team shares (phase 6);
   - an analytics figure as PDF;
@@ -99,7 +102,7 @@ SPEC gives the detail of each.
 
 ## Next
 
-1. **Phase 6, teams:** a space that a group shares on one server, beside each person's own, and the product's new name, FRUS Explorer for Teams. Its 16 rows were planned on 16 December ([`docs/PLAN.md`](docs/PLAN.md#phase-6)). S38b, teams in the store, and S38e, the new name, come first.
+1. **Phase 6, teams:** a space that a group shares on one server, beside each person's own. Its 16 rows were planned on 16 December ([`docs/PLAN.md`](docs/PLAN.md#phase-6)). S38g, the app's side, and S38e, the new name, are done. S38b, teams in the store, is under way, and S38c and S38f follow it.
 2. **A search field in the scope menus** of the analytics, the Word Cloud and About the Series, the owner's wish from phase 5's look, is phase 6's S38f ([`docs/prep/scope-search.md`](docs/prep/scope-search.md)).
 3. **The pin's next move,** phase 6's S38a, waits for the app to tag its 1.1.1. It takes the app's fixes to the issues that its row in the plan names, each with the web's own steps ([`docs/COORDINATION.md`](docs/COORDINATION.md) §5).
 4. **Phase 7, a managed deployment on AWS,** is optional, and is planned in a session of its own. A trial of teams with real people follows it, on no fixed date.
@@ -132,7 +135,7 @@ Within a phase, work comes in sessions of one pull request each:
 - **Serve a researcher or a small group.** One person on a laptop or a home server, or a class or team sharing one instance. It is not designed as a public, high-traffic site.
 - **Deploy simply.** Docker Compose on a Mac or a Linux host first; a managed deployment on AWS may follow in phase 7.
 
-"Light" leaves out what depends on Apple-only frameworks:
+The web edition leaves out what depends on Apple-only frameworks:
 - summary generation and iCloud sync;
 - widgets and Live Activities;
 - Spotlight, Handoff and TipKit tips;
@@ -149,7 +152,7 @@ A Swift 6 server owns two SQLite files: `frus.db`, the corpus index, and `app.db
 flowchart LR
   B[Browser] -->|localhost:8080| S
   subgraph C[Docker Compose on a Mac or a Linux host]
-    S[frus-light server<br/>Swift 6, Hummingbird] --- I[(frus.db<br/>corpus index)]
+    S[frus-teams server<br/>Swift 6, Hummingbird] --- I[(frus.db<br/>corpus index)]
     S --- U[(app.db<br/>users and their data)]
     S --- E[llama-server<br/>EmbeddingGemma 2]
     S -.-> P[Gotenberg<br/>optional PDF]

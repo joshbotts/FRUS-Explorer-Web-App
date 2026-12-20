@@ -36,7 +36,7 @@ import Testing
             let head = try #require(page.components(separatedBy: "</head>").first)
             #expect(head.hasSuffix("\n\(CollectionPreviewLinks.element)") && page.hasPrefix("<!DOCTYPE html>"), "the script, the last thing in the head")
             #expect(Self.count("<script", in: page) == 1 && Self.count("<a ", in: head) == 0, "the page's one script, before any link")
-            #expect(CollectionPreviewLinks.element.hasPrefix("<script>\n// FRUS Explorer Light: the preview's links")
+            #expect(CollectionPreviewLinks.element.hasPrefix("<script>\n// FRUS Explorer for Teams: the preview's links")
                 && CollectionPreviewLinks.element.hasSuffix("})();\n</script>\n"))
             let scripts = CollectionExportRoutes.previewPolicy.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { $0.hasPrefix("script-src") }

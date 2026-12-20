@@ -196,7 +196,7 @@ func decode<T: Decodable>(_ type: T.Type, _ response: TestResponse) throws -> T 
         }
     }
 
-    /// `frus-light --check-health`, the image's HEALTHCHECK, against a server on a real port. The server answers on
+    /// `frus-teams --check-health`, the image's HEALTHCHECK, against a server on a real port. The server answers on
     /// Swift's cooperative pool, which the target's other tests can hold for seconds at a time, and a probe blocks
     /// the thread it runs on, so the probes of it run off the pool, through `Blocking`, and wait a minute where the
     /// image waits three seconds: on the pool, within three seconds, a probe missed its answer in CI (run

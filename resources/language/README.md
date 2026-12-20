@@ -3,7 +3,7 @@
 What the server's Word Cloud reads (PLAN's S29d): the four files the app's cloud-vector generator,
 `CloudVectorsRunner.run(tagger:cloudLenses:environment:)`, writes when it counts the corpus with the web's own
 tagger, `FRUSLanguage` (`Sources/FRUSLanguage`), each naming the tagger's identity, with the run's provenance. The
-image copies the folder to `/usr/share/frus-light/language`, the default of `FRUS_LANGUAGE_DIR`, and the server
+image copies the folder to `/usr/share/frus-teams/language`, the default of `FRUS_LANGUAGE_DIR`, and the server
 reads every cloud from it, holding each file to its own tagger's identity, so that the web counts in one family;
 FRUS Explorer's own bundled clouds, counted by Apple's NaturalLanguage, are read no more.
 

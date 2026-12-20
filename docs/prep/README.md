@@ -496,6 +496,8 @@ These keep their names, since something stored or read depends on them:
 
 The `FRUSLight…` modules, the queues' labels, the caches and the test tags stay too, because no one sees them. Two comments still call AWS phase 6, and are S38e's to change: `IndexWriter.swift`† :12 and `PostgreSQLUserStore.swift`† :6.
 
+S38e changed every place above on 19 December, and kept the names this list keeps. Its entry in `docs/DEVLOG.md` lists what still says the old name, and why.
+
 **Two small things left from phase 5,** with no row of their own, for whichever row next opens the file:
 - A document's details read its date by going through every document's (`Catalog.swift` :285), some 15 ms over the full corpus. The kit reads one by its key, `documentDates(for:)`, as `RelatedDocuments.swift` :300 does.
 - Meaning's map keeps a chosen set's frame as its focus after a move or a change of scope (`web/src/analytics/SemanticAnalyticsScreen.tsx` :1012, where `onMove` lets go only of a frame still owed). The graph's `dropGraphFrame` (:484) lets go of both, and is the fix to copy. S39a will be in this file.

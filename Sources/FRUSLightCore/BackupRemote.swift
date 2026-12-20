@@ -32,7 +32,7 @@ extension BackupRemote {
         name.hasSuffix(":") || name.hasSuffix("/") ? name + backup : name + "/" + backup
     }
 
-    /// The backup `argument` names by its place in this remote, as `frus-light restore` takes the remote's copy of
+    /// The backup `argument` names by its place in this remote, as `frus-teams restore` takes the remote's copy of
     /// one this machine also keeps, such as `offsite:frus-backups/app-20261027T070000Z.db`; nil for any other.
     public func backup(at argument: String) -> String? {
         let root = place(of: "")

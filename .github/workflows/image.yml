@@ -1,6 +1,6 @@
-# FRUS Explorer Light: publishes the image to GitHub Container Registry from main.
-#   ghcr.io/joshbotts/frus-explorer-light:sha-<commit>  each build of main (first 7 characters)
-#   ghcr.io/joshbotts/frus-explorer-light:edge          the newest build that passed its smoke test
+# FRUS Explorer for Teams: publishes the image to GitHub Container Registry from main.
+#   ghcr.io/joshbotts/frus-explorer-for-teams:sha-<commit>  each build of main (first 7 characters)
+#   ghcr.io/joshbotts/frus-explorer-for-teams:edge          the newest build that passed its smoke test
 # Each architecture builds natively, amd64 and arm64 side by side, its search model from the Actions
 # cache by its digest (PLAN's S27b) and its semantic vectors' shards by the bundled manifest's (S26c),
 # and pushes by digest, with frus-parity's image beside it in the
@@ -43,7 +43,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  IMAGE: ghcr.io/joshbotts/frus-explorer-light
+  IMAGE: ghcr.io/joshbotts/frus-explorer-for-teams
   PUSH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
 
 jobs:

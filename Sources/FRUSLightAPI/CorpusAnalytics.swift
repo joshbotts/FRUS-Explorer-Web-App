@@ -660,7 +660,7 @@ enum CorpusAnalyticsRoutes {
     /// The host the method block is written for: the server's name and version on its credit line, US English,
     /// the Gregorian calendar and the browser's time zone, as the method appendix is (`appendixHost`).
     static func host(timeZone: TimeZone) -> AnalyticsProvenance.Host {
-        AnalyticsProvenance.Host(appVersion: "Light \(FRUSLightVersion.string)", locale: SearchItem.locale,
+        AnalyticsProvenance.Host(appVersion: "for Teams \(FRUSLightVersion.string)", locale: SearchItem.locale,
                                  calendar: Calendar(identifier: .gregorian), timeZone: timeZone)
     }
 

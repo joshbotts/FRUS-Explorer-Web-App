@@ -103,7 +103,7 @@ describe('Settings ▸ Keys', () => {
         'Each key is kept on this server, encrypted, and is never shown again once it is saved: the server alone uses it, to reach the service for you. Whoever runs this server holds the key file that opens them.',
       ),
     ).toBeTruthy();
-    expect(document.title).toBe('Keys – FRUS Explorer Light');
+    expect(document.title).toBe('Keys – FRUS Explorer for Teams');
   });
 
   it('takes a key in a field that shows none of it and empties as the key is sent, with the token, keeping no copy', async () => {

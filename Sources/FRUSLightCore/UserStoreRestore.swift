@@ -1,4 +1,4 @@
-// The user store's restore (PLAN's S14b), `frus-light restore`, run with the server stopped: it checks
+// The user store's restore (PLAN's S14b), `frus-teams restore`, run with the server stopped: it checks
 // a backup, keeps the store it replaces, and puts the backup in place, which the next start migrates
 // forward. It refuses while a server holds the store. From PLAN's S36a the backup may be one the remote
 // FRUS_BACKUP_REMOTE names keeps, which is fetched beside the store and checked there as a file is.
@@ -244,7 +244,7 @@ public enum UserStoreRestore {
         return Report(source: source, migration: migration, kept: kept, keptAsFiles: keptAsFiles, copy: copy, secrets: secrets)
     }
 
-    /// What every backup and copy in the two folders is, for `frus-light restore` with nothing named.
+    /// What every backup and copy in the two folders is, for `frus-teams restore` with nothing named.
     public static func choices(files: DataDirectory, copyDirectory: URL?) -> [UserStoreBackupFile] {
         var seen = Set<String>()
         var choices: [UserStoreBackupFile] = []

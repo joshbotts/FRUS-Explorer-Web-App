@@ -91,7 +91,7 @@ describe('display titles in Browse and the reader', () => {
     });
     renderAt('/doc/frus1961-63v06/d2');
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Editorial Note 2'));
-    await waitFor(() => expect(document.title).toBe('Editorial Note 2 – FRUS Explorer Light'));
+    await waitFor(() => expect(document.title).toBe('Editorial Note 2 – FRUS Explorer for Teams'));
   });
 });
 
@@ -290,7 +290,7 @@ describe('a volume’s back matter, as the app’s Read Index opens it', () => {
     });
     renderAt(`/doc/${v06}/d3`);
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(parsedHead));
-    await waitFor(() => expect(document.title).toBe(`${parsedHead} – FRUS Explorer Light`));
+    await waitFor(() => expect(document.title).toBe(`${parsedHead} – FRUS Explorer for Teams`));
     // The index's reading order holds it, as the app's reader turns its pages to it.
     expect((await screen.findByRole('link', { name: /Previous/ })).getAttribute('href')).toBe(`/doc/${v06}/d2`);
   });

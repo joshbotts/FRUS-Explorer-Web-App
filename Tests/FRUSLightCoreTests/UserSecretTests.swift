@@ -140,7 +140,7 @@ private func holds(_ bytes: [UInt8], _ part: [UInt8]) -> Bool {
         #expect(try store.sealedSecret(named: "zotero", of: alice)?.sealed == bytes)
     }
 
-    /// What `frus-light secrets forget` runs: every secret not sealed under the key file named goes,
+    /// What `frus-teams secrets forget` runs: every secret not sealed under the key file named goes,
     /// or with none named every secret, and the count is what went.
     @Test(arguments: UserStoreKind.available) func forgettingRemovesWhatAKeyFileDoesNotOpen(_ kind: UserStoreKind) async throws {
         let (store, rows, test) = try await UserTagTests.open(kind)
@@ -527,7 +527,7 @@ struct PostgreSQLSecretMigrationTests {
             .postgreSQLNeedsNamedFile,
         ]
         for problem in problems {
-            #expect(guide.contains("frus-light: \(problem)"), "\(problem)")
+            #expect(guide.contains("frus-teams: \(problem)"), "\(problem)")
         }
         #expect(SecretKeyProblem.missing(path: path, secrets: 1).description.hasPrefix("the user store holds 1 stored key, and the key file that opens them"))
         #expect(guide.contains(SecretKeyProblem.forget + " ") && guide.contains(SecretKeyProblem.forgetAll))

@@ -73,7 +73,7 @@ describe('All Notes', () => {
       ['Only a gone project', 'frus1961-63v06 / d1 · Berlin'],
     ]);
     expect(screen.getByRole('status').textContent).toBe('3 notes');
-    expect(document.title).toBe('All Notes – FRUS Explorer Light');
+    expect(document.title).toBe('All Notes – FRUS Explorer for Teams');
   });
 
   it('marks a document’s note block from a research database in its row (S16e)', async () => {
