@@ -54,6 +54,8 @@ public struct VisitPlanItem: Codable, Equatable, Sendable {
     /// "6 targets · 3 repositories", the kit's count of what the plan derives (`ArchiveVisitCounts.listSummary`), for a plan
     /// with documents over a served index; absent otherwise, when the row says how many documents seed it.
     public var summary: String?
+    /// The plan's version, which a deletion names, and who made it and changed it last (S38d).
+    public var version: RecordStamp
 }
 
 /// A plan as the app's editor draws it: its Targets and its Documents, and its tiers.
@@ -90,6 +92,9 @@ public struct VisitPlanDetail: Codable, Equatable, Sendable, ResponseEncodable {
     public var documents: [Seed]
     /// The served index's own count of documents whose footnotes cite unprinted material (`externalCitationSparsity()`).
     public var sparsity: Sparsity?
+    /// The plan's version, which each of the editor's changes names, and who made it and changed it last (S38d): its
+    /// seeds and targets are its parts, so that a change to any of them moves it on.
+    public var version: RecordStamp
 
     public struct Project: Codable, Equatable, Sendable {
         public var id: String
@@ -415,9 +420,9 @@ enum ArchiveVisitRoutes {
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
             let served = try await provider.servedIfReady()
-            let plans = try await plans(of: access.space, in: store)
+            let plans = try await heldPlans(of: access.space, in: store)
             var items: [VisitPlanItem] = []
-            for plan in plans {
+            for (plan, version) in plans {
                 var summary: String?
                 if let served, !plan.documents.isEmpty {
                     summary = ArchiveVisitCounts.listSummary(of: try await derivation(of: plan, served: served, resources: resources).derived.model)
@@ -425,7 +430,7 @@ enum ArchiveVisitRoutes {
                 items.append(VisitPlanItem(
                     id: plan.id.uuidString, name: plan.name, displayName: ArchiveVisitPlanWrites.displayName(of: plan.name),
                     lastModified: plan.lastModified.map(UserStoreDate.text), documentCount: plan.documents.count,
-                    indexedDocumentCount: indexedCount(plan, served: served), summary: summary))
+                    indexedDocumentCount: indexedCount(plan, served: served), summary: summary, version: RecordStamp(version)))
             }
             return VisitPlanList(total: items.count, items: items)
         }
@@ -456,7 +461,7 @@ enum ArchiveVisitRoutes {
                                                          includeExternalRefs: body.includeExternalRefs ?? false,
                                                          to: plan.documents, planId: plan.id, now: time), to: &plan)
             }
-            let rows = try await added(plan, for: access.space, in: store)
+            let rows = try await added(plan, for: access.space, in: store, by: access.making(at: time))
             let location = access.location("visits/\(plan.id.uuidString)", context)
             return EditedResponse(status: .created, headers: [.location: location],
                                   response: try await answer(rows, projects: projects, provider: provider, resources: resources))
@@ -476,7 +481,7 @@ enum ArchiveVisitRoutes {
             let access = try context.requireAccess()
             let body = try await JSONBody.decode(Edit.self, from: request, fields: ["name", "inquiryText", "deliverables"])
             let time = UserStoreDate.rounded(now())
-            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time) { plan in
+            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time, by: try access.edit(request, at: time)) { plan in
                 if let draft = body.name, let name = ArchiveVisitPlanWrites.name(fromDraft: draft) { plan.name = name }
                 if let topic = body.inquiryText { plan.inquiryText = TripPacketTopicSentence.written(topic) }
                 if let deliverables = body.deliverables { plan.deliverables = deliverables.applied(to: plan.deliverables) }
@@ -488,8 +493,11 @@ enum ArchiveVisitRoutes {
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
             let id = try context.parameters.require("planId")
+            let edit = try access.edit(request, at: now())
             let deletion = ArchiveVisitPlanWrites.deletion(of: try record(try await rows(id, of: access.space, in: store)))
-            guard try await Blocking.run({ try store.deleteVisitPlan(deletion.planId.uuidString, for: access.space.id) }) else { throw notFound(id) }
+            guard try await Blocking.run({ try store.deleteVisitPlan(deletion.planId.uuidString, for: access.space.id, by: edit) }) else {
+                throw notFound(id)
+            }
             return Response(status: .noContent)
         }
         // Duplicate: an independent copy under "<name> copy", its seeds and targets under the copy's derived ids, its tiers
@@ -503,7 +511,7 @@ enum ArchiveVisitRoutes {
             // Two rows of one key would take one derived id, which the store keys a row by: the first of a key is kept.
             copy.documents = firstOfEachId(copy.documents, \.id)
             copy.targets = firstOfEachId(copy.targets, \.id)
-            let rows = try await added(copy, for: access.space, in: store)
+            let rows = try await added(copy, for: access.space, in: store, by: access.making(at: time))
             let location = access.location("visits/\(copy.id.uuidString)", context)
             return EditedResponse(status: .created, headers: [.location: location],
                                   response: try await answer(rows, projects: try await projects(of: access.space, in: store),
@@ -520,7 +528,7 @@ enum ArchiveVisitRoutes {
             let projects = try await projects(of: access.space, in: store)
             let seed = try await projectSeed(of: held, among: projects, for: access.space, in: store)
             let outcome = Mutex<ArchiveVisitPlanWrites.Reseed?>(nil)
-            let rows = try await changed(id, for: access.space, in: store, at: time) { plan in
+            let rows = try await changed(id, for: access.space, in: store, at: time, by: try access.edit(request, at: time)) { plan in
                 let reseed = ArchiveVisitPlanWrites.reseed(plan, fromProject: seed, now: time)
                 apply(reseed.seeds, to: &plan)
                 if case .filled(let question) = reseed.topic { plan.inquiryText = question }
@@ -546,7 +554,7 @@ enum ArchiveVisitRoutes {
             let body = try await JSONBody.decode(TargetEdit.self, from: request, fields: ["key", "tierId", "included", "note"])
             let time = UserStoreDate.rounded(now())
             let model = try await derivedModel(id, of: access.space, in: store, provider: provider, resources: resources)
-            let rows = try await changed(id, for: access.space, in: store, at: time) { plan in
+            let rows = try await changed(id, for: access.space, in: store, at: time, by: try access.edit(request, at: time)) { plan in
                 let overlay = ArchiveVisitDerivation.overlay(for: plan, over: model)
                 let shown = Set(model.targets.map(\.key))
                 let stored = Set(overlay.orphanKeys).union(overlay.superseded.keys)
@@ -586,7 +594,7 @@ enum ArchiveVisitRoutes {
             let id = try context.parameters.require("planId")
             let time = UserStoreDate.rounded(now())
             let model = try await derivedModel(id, of: access.space, in: store, provider: provider, resources: resources)
-            let rows = try await changed(id, for: access.space, in: store, at: time) { plan in
+            let rows = try await changed(id, for: access.space, in: store, at: time, by: try access.edit(request, at: time)) { plan in
                 let overlay = ArchiveVisitDerivation.overlay(for: plan, over: model)
                 guard overlay.orphanKeys.contains(key) || overlay.superseded[key] != nil,
                       let row = ArchiveVisitPlanWrites.removingState(forKey: key, resolvedBy: overlay, among: plan.targets) else {
@@ -607,7 +615,7 @@ enum ArchiveVisitRoutes {
             let documents = try checked(body.documents, resources: resources)
             try checkedHalves(body.includeSource, body.includeExternalRefs)
             let time = UserStoreDate.rounded(now())
-            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time) { plan in
+            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time, by: try access.edit(request, at: time)) { plan in
                 apply(ArchiveVisitPlanWrites.addingSeeds(documents, includeSource: body.includeSource,
                                                          includeExternalRefs: body.includeExternalRefs,
                                                          to: plan.documents, planId: plan.id, now: time), to: &plan)
@@ -623,7 +631,7 @@ enum ArchiveVisitRoutes {
                 throw APIProblem.invalidParameter("includeSource", "a seed's write names includeSource or includeExternalRefs")
             }
             let time = UserStoreDate.rounded(now())
-            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time) { plan in
+            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time, by: try access.edit(request, at: time)) { plan in
                 guard let index = plan.documents.firstIndex(where: { $0.documentKey == body.key }) else { throw seedNotFound(body.key) }
                 if let on = body.includeSource { plan.documents[index].includeSource = on }
                 if let on = body.includeExternalRefs { plan.documents[index].includeExternalRefs = on }
@@ -637,7 +645,7 @@ enum ArchiveVisitRoutes {
             guard let key = try query.single("key") else { throw APIProblem.invalidParameter("key", "name the seed's key") }
             let access = try context.requireAccess()
             let time = UserStoreDate.rounded(now())
-            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time) { plan in
+            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time, by: try access.edit(request, at: time)) { plan in
                 guard let index = plan.documents.firstIndex(where: { $0.documentKey == key }) else { throw seedNotFound(key) }
                 plan.documents.remove(at: index)
             }
@@ -648,7 +656,7 @@ enum ArchiveVisitRoutes {
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
             let time = UserStoreDate.rounded(now())
-            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time) { plan in
+            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time, by: try access.edit(request, at: time)) { plan in
                 plan.tiers = ArchiveVisitPlanWrites.addingTier(to: plan.tiers, id: UUID())
             }
             return EditedResponse(status: .created, response: try await answer(rows, projects: try await projects(of: access.space, in: store),
@@ -661,7 +669,7 @@ enum ArchiveVisitRoutes {
             let body = try await JSONBody.decode(TierEdit.self, from: request, fields: ["label"])
             let tier = try tierId(try context.parameters.require("tierId"))
             let time = UserStoreDate.rounded(now())
-            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time) { plan in
+            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time, by: try access.edit(request, at: time)) { plan in
                 guard let relabeled = ArchiveVisitPlanWrites.relabelingTier(tier, toDraft: body.label ?? "", in: plan.tiers) else {
                     throw tierNotFound(tier.uuidString)
                 }
@@ -676,7 +684,7 @@ enum ArchiveVisitRoutes {
             let body = try await JSONBody.decode(TierMove.self, from: request, fields: ["by"])
             let tier = try tierId(try context.parameters.require("tierId"))
             let time = UserStoreDate.rounded(now())
-            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time) { plan in
+            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time, by: try access.edit(request, at: time)) { plan in
                 guard let index = plan.tiers.firstIndex(where: { $0.id == tier }) else { throw tierNotFound(tier.uuidString) }
                 // The kit adds the step to the tier's place before it clamps to the list's ends, so a step past the list,
                 // which moves the tier no further, is clamped here first: `Int.max` would overflow the sum.
@@ -691,7 +699,7 @@ enum ArchiveVisitRoutes {
             let access = try context.requireAccess()
             let tier = try tierId(try context.parameters.require("tierId"))
             let time = UserStoreDate.rounded(now())
-            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time) { plan in
+            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time, by: try access.edit(request, at: time)) { plan in
                 guard plan.tiers.contains(where: { $0.id == tier }) else { throw tierNotFound(tier.uuidString) }
                 let removal = ArchiveVisitPlanWrites.removingTier(tier, from: plan.tiers, targets: plan.targets)
                 plan.tiers = removal.tiers
@@ -706,6 +714,12 @@ enum ArchiveVisitRoutes {
     /// The user's plans, the most recently changed first, as `@Query(sort: \ArchiveVisitPlan.lastModified, order: .reverse)`
     /// lists them, one never changed last; a tie in the store's order.
     static func plans(of space: SpaceID, in store: any UserDataStore) async throws -> [ArchiveVisitPlanExport] {
+        try await heldPlans(of: space, in: store).map(\.plan)
+    }
+
+    /// The same, each with its version.
+    static func heldPlans(of space: SpaceID,
+                          in store: any UserDataStore) async throws -> [(plan: ArchiveVisitPlanExport, version: RecordVersion)] {
         let (plans, documents, targets) = try await Blocking.run { try store.visitPlanRows(of: space.id) }
         var seeds: [String: [ExportRow]] = [:]
         var stored: [String: [ExportRow]] = [:]
@@ -713,10 +727,10 @@ enum ArchiveVisitRoutes {
         for row in targets { if let plan = row.values["plan_id"]?.text { stored[UserSearchText.uuidString(plan), default: []].append(row) } }
         let records = try plans.map { row in
             let key = UserSearchText.uuidString(row.values["id"]?.text ?? "")
-            return try record(VisitPlanRows(plan: row, documents: seeds[key] ?? [], targets: stored[key] ?? []))
+            return (plan: try record(VisitPlanRows(plan: row, documents: seeds[key] ?? [], targets: stored[key] ?? [])), version: row.version)
         }
         return records.enumerated().sorted { a, b in
-            let (x, y) = (a.element.lastModified ?? .distantPast, b.element.lastModified ?? .distantPast)
+            let (x, y) = (a.element.plan.lastModified ?? .distantPast, b.element.plan.lastModified ?? .distantPast)
             return x != y ? x > y : a.offset < b.offset
         }.map(\.element)
     }
@@ -875,12 +889,13 @@ enum ArchiveVisitRoutes {
     // MARK: Writing
 
     /// Adds `plan` with its seeds and targets, as the import writes a Mac's rows.
-    static func added(_ plan: ArchiveVisitPlanExport, for space: SpaceID, in store: any UserDataStore) async throws -> VisitPlanRows {
+    static func added(_ plan: ArchiveVisitPlanExport, for space: SpaceID, in store: any UserDataStore,
+                      by edit: RecordEdit) async throws -> VisitPlanRows {
         let change = VisitPlanChange(plan: MacImport.plan(plan).values,
                                      documents: plan.documents.map { MacImport.seed($0, of: plan.id).values },
                                      targets: plan.targets.map { MacImport.target($0, of: plan.id).values })
         do {
-            return try await Blocking.run { try store.addVisitPlan(change, for: space.id) }
+            return try await Blocking.run { try store.addVisitPlan(change, for: space.id, by: edit) }
         } catch let error as ResearchRowStoreError {
             throw APIProblem(.internalServerError, code: "STORE_REFUSED", detail: error.description)
         }
@@ -888,13 +903,14 @@ enum ArchiveVisitRoutes {
 
     /// Changes the user's plan in one write: `edit` makes what it becomes from its record as the write finds it, by the
     /// kit's rules, and each row it changes is stamped `time` as the app's save stamps the models it changed. Throws what
-    /// `edit` throws, writing nothing; a 404 for a plan the user does not have.
-    static func changed(_ id: String, for space: SpaceID, in store: any UserDataStore, at time: Date,
+    /// `edit` throws, writing nothing; a 404 for a plan the user does not have. `writer` names the version the page read,
+    /// which the store holds the plan to before `edit` is asked (S38d).
+    static func changed(_ id: String, for space: SpaceID, in store: any UserDataStore, at time: Date, by writer: RecordEdit,
                         _ edit: @escaping @Sendable (inout ArchiveVisitPlanExport) throws -> Void) async throws -> VisitPlanRows {
         let rows: VisitPlanRows?
         do {
             rows = try await Blocking.run {
-                try store.changeVisitPlan(id, for: space.id) { held in
+                try store.changeVisitPlan(id, for: space.id, by: writer) { held in
                     let before = try record(held)
                     var after = before
                     try edit(&after)
@@ -978,7 +994,7 @@ enum ArchiveVisitRoutes {
         let served = try await provider.servedIfReady()
         var derivation: VisitDerivation?
         if let served { derivation = try await self.derivation(of: plan, served: served, resources: resources, facts: true) }
-        return detail(plan, derivation: derivation, projects: projects)
+        return detail(plan, version: rows.plan.version, derivation: derivation, projects: projects)
     }
 
     /// A stored row's label, the identity segment of its form-aware key (`orphanLabel(forKey:)`, app code).
@@ -989,7 +1005,8 @@ enum ArchiveVisitRoutes {
 
     /// The editor's state: the plan, its tiers, and, over a derivation, its sections in the app's order, its stored
     /// targets and each seed's facts.
-    static func detail(_ plan: ArchiveVisitPlanExport, derivation: VisitDerivation?, projects: [ProjectExport]) -> VisitPlanDetail {
+    static func detail(_ plan: ArchiveVisitPlanExport, version: RecordVersion, derivation: VisitDerivation?,
+                       projects: [ProjectExport]) -> VisitPlanDetail {
         let overlay = derivation?.derived.overlay ?? ArchiveVisitOverlay(tiers: plan.tiers)
         let tiers = plan.tiers.map { tier in
             VisitPlanDetail.Tier(id: tier.id.uuidString, label: tier.label, displayName: overlay.displayName(for: tier), order: tier.order,
@@ -1048,7 +1065,7 @@ enum ArchiveVisitRoutes {
                                 includeInquiry: plan.deliverables.includeInquiry, includeCitationCrib: plan.deliverables.includeCitationCrib),
             tiers: tiers, documentCount: plan.documents.count,
             indexedDocumentCount: derivation?.derived.indexedDocumentCount ?? 0, served: derivation != nil, summary: summary,
-            sections: sections, storedTargets: stored, documents: documents, sparsity: derivation?.sparsity)
+            sections: sections, storedTargets: stored, documents: documents, sparsity: derivation?.sparsity, version: RecordStamp(version))
     }
 
     /// A target's row, as the app's `targetRow` draws it: its lines, its claims' first eight each, its lots, and its

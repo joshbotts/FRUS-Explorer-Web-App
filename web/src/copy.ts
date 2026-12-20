@@ -1888,6 +1888,48 @@ export const copy = {
     /** The same for a plain note, which has no formatting to keep: a CR or U+2029 among its line breaks. */
     unreadablePlain: 'This note’s line breaks cannot be shown in the formatting editor, so it is open as plain text.',
     formattingKept: 'This note’s formatting cannot be shown here. It is kept until the note’s text is changed here.',
+    /** After a save refused because the note changed since the editor opened it (S38d): what the note says now. */
+    nowSaved: 'What the note says now',
+    nowSavedEmpty: 'The note is now empty.',
+  },
+  /**
+   * A change refused because its record changed after the page read it (S38d, SPEC's Teams), the web's own: who changed
+   * it, the reader themself in another window or tab, and when, in the reader's time; then what the page did with what
+   * they wrote. Each record by the noun the page names it by.
+   */
+  recordChanged: {
+    nouns: {
+      note: 'note',
+      highlight: 'highlight',
+      tag: 'tag',
+      documentTags: 'document’s tags',
+      collection: 'collection',
+      collectionTemplate: 'template',
+      project: 'project',
+      savedSearch: 'saved search',
+      workingCorpus: 'working corpus',
+      volumeScope: 'scope',
+      visitPlan: 'Archives Visit',
+      summary: 'summary',
+      review: 'review',
+    } as Record<string, string>,
+    /** For a kind this build does not know. */
+    noun: 'record',
+    /** "at 3:04 PM on Dec 20, 2026" */
+    when: (time: string, date: string) => ` at ${time} on ${date}`,
+    byOther: (name: string, noun: string, when: string) =>
+      `${name} changed this ${noun}${when}, after this page read it, so your change wasn’t saved.`,
+    byYou: (noun: string, when: string) =>
+      `You changed this ${noun} in another window${when}, after this page read it, so this change wasn’t saved.`,
+    bySomeone: (noun: string, when: string) => `This ${noun} was changed${when}, after this page read it, so your change wasn’t saved.`,
+    /** Where the page keeps what was written, beside what the record now holds. */
+    kept: 'What you wrote is kept here. Save again to put it in place of what is there now.',
+    /** The same for a field that saves as it is typed. */
+    keptTyped: 'What you typed is kept here. Type in the field again to save it in place of what is there now.',
+    /** Where the page shows the record as it now stands, and the change made from the old one is gone. */
+    shown: 'This page now shows it as it stands.',
+    /** Under a field that keeps what was typed: what the record now holds in it. */
+    nowReads: (text: string) => (text === '' ? 'It is now empty.' : `It now reads: ${text}`),
   },
   /**
    * The formatting bar and its link popover, in the app's words, with the iPhone's Cancel. The bar's

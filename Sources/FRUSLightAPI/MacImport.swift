@@ -197,11 +197,13 @@ public enum MacImport {
     // MARK: Importing
 
     /// Imports `file` into `store` under `user` in one transaction, by the kit's plan of it against what the user
-    /// holds, and reports it. An instance's corrections are written only `includingInstanceWide`, for a curator.
+    /// holds, and reports it. An instance's corrections are written only `includingInstanceWide`, for a curator. Each
+    /// record it makes or replaces names `edit`'s author as who made or changed it (S38d), and names no version read: an
+    /// import is the file's, made whatever the records' versions.
     public static func run(_ file: ResearchImportFile, into store: any ResearchImportStore, for user: String,
-                           includingInstanceWide: Bool) throws -> ResearchImportReport {
+                           includingInstanceWide: Bool, by edit: RecordEdit) throws -> ResearchImportReport {
         var planned: Planned?
-        let result = try store.importResearch(for: user) { held in
+        let result = try store.importResearch(for: user, by: edit) { held in
             let plan = try Planned(file: file, held: held, includingInstanceWide: includingInstanceWide)
             planned = plan
             return plan.writes
@@ -237,14 +239,14 @@ public enum MacImport {
 
     /// The same, of an envelope already decoded, which carries no web key.
     public static func run(_ envelope: ResearchDataEnvelope, into store: any ResearchImportStore, for user: String,
-                           includingInstanceWide: Bool) throws -> ResearchImportReport {
+                           includingInstanceWide: Bool, by edit: RecordEdit) throws -> ResearchImportReport {
         let file: ResearchImportFile
         do {
             file = try ResearchImportFile(envelope: envelope)
         } catch let error as ResearchImportFile.FormatError {
             throw refusal(error)
         }
-        return try run(file, into: store, for: user, includingInstanceWide: includingInstanceWide)
+        return try run(file, into: store, for: user, includingInstanceWide: includingInstanceWide, by: edit)
     }
 
     /// What the store holds, read as the kit's records by the export's own reading of the rows: the snapshot the

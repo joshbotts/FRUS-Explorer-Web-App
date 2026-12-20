@@ -143,6 +143,7 @@ export function SavedText({
           {saver.failure}
         </p>
       )}
+      {saver.stale && value !== text && <p className="note">{copy.recordChanged.nowReads(value)}</p>}
     </div>
   );
 }
@@ -459,6 +460,7 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
               {introduction.failure}
             </p>
           )}
+          {introduction.stale && <p className="note">{copy.recordChanged.nowReads(detail.introductionText ?? '')}</p>}
         </div>
         {/* L44 (decision 170): the colophon, the project stamp and the query log are step 2's, under its blocks. */}
         <p className="note">{words.frontMatterFooter}</p>
@@ -1543,6 +1545,7 @@ function WordingField({ collectionId, label }: { collectionId: string; label: Co
           {saver.failure}
         </p>
       )}
+      {saver.stale && (label.ownWord ?? '') !== text && <p className="note">{copy.recordChanged.nowReads(label.ownWord ?? '')}</p>}
     </div>
   );
 }

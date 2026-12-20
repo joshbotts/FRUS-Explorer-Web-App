@@ -206,7 +206,7 @@ enum ArchivePacketRoutes {
                                                       id: UUID(), now: time)
             ArchiveVisitRoutes.apply(ArchiveVisitPlanWrites.addingSeeds(engaged, includeSource: true, includeExternalRefs: true,
                                                                         to: plan.documents, planId: plan.id, now: time), to: &plan)
-            let rows = try await ArchiveVisitRoutes.added(plan, for: access.space, in: store)
+            let rows = try await ArchiveVisitRoutes.added(plan, for: access.space, in: store, by: access.making(at: time))
             let location = access.location("visits/\(plan.id.uuidString)", context)
             return EditedResponse(status: .created, headers: [.location: location], response: ProjectVisitAnswer(
                 created: true, plan: try await ArchiveVisitRoutes.answer(rows, projects: projects, provider: provider, resources: resources)))

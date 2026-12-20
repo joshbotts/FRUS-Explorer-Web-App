@@ -9,8 +9,19 @@ import { deleteNote } from '../api/userData';
 import { copy } from '../copy';
 import { closeAtOnce, Modal } from '../shell/Modal';
 
-/** Asks, then deletes `note`; `onClose` says whether it was deleted. */
-export function DeleteNote({ note, onClose }: { note: Pick<NoteSummary, 'id' | 'volumeId' | 'documentId'>; onClose: (deleted: boolean) => void }) {
+/**
+ * Asks, then deletes `note`, from `version`, the note's version the page read (S38d); `onClose` says whether it was
+ * deleted. One changed since is not deleted, and the question says who changed it and when.
+ */
+export function DeleteNote({
+  note,
+  version,
+  onClose,
+}: {
+  note: Pick<NoteSummary, 'id' | 'volumeId' | 'documentId'>;
+  version?: number;
+  onClose: (deleted: boolean) => void;
+}) {
   const client = useQueryClient();
   const headingId = useId();
   const messageId = useId();
@@ -23,7 +34,7 @@ export function DeleteNote({ note, onClose }: { note: Pick<NoteSummary, 'id' | '
     setBusy(true);
     setFailure(null);
     try {
-      await deleteNote(client, note);
+      await deleteNote(client, note, version);
       closeAtOnce(() => onClose(true));
     } catch (problem) {
       setFailure(errorMessage(problem));

@@ -24,7 +24,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type BlockerFn, useRouter } from '@tanstack/react-router';
 import { Component, lazy, type ReactNode, Suspense, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { ApiError, errorMessage } from '../api/client';
-import type { NoteRun, NoteSummary, Summary, UserTag } from '../api/types';
+import type { ChangedRecord, NoteRun, NoteSummary, Summary, UserTag } from '../api/types';
 import {
   createNote,
   createTag,
@@ -48,6 +48,7 @@ import { announce } from '../shell/announce';
 import { handBack } from '../shell/focus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
+import { changedRecordOf } from '../shell/recordChanged';
 import { DeleteNote } from './DeleteNote';
 import { holdsChanges, type NoteSnapshot } from './noteEditorRules';
 import { SummaryReadingText } from './SummaryReadingText';
@@ -153,6 +154,13 @@ export function NoteEditor({
   // What the editor opened with, recorded once, as the app's `opening` is, which Discard and Escape hold
   // the draft to before they let it go.
   const [opening, setOpening] = useState<NoteSnapshot | null>(() => (editing ? null : snapshot(emptyDraft)));
+  /**
+   * The note's version the draft was made from, which a save names (S38d): the opening's read, and after a save refused
+   * because the note changed since, the version that refusal showed, so that a save from there puts the draft in its place.
+   */
+  const [base, setBase] = useState<number | undefined>(undefined);
+  /** The note as it stood when a save was refused because it had changed since the draft's version. */
+  const [changedSince, setChangedSince] = useState<ChangedRecord | null>(null);
   // From this opening's own read, never from a copy an earlier one left in the cache, which a change
   // in another tab or browser, or a tag deleted since, may have made old; and not from one whose
   // read again failed, as for a note deleted elsewhere, whose refusal is shown.
@@ -161,7 +169,11 @@ export function NoteEditor({
     const first: Draft = { body: { text: bodyText, runs, edited: false }, userTagIds, projectIds, selectedSummaryIds };
     setDraft(first);
     setOpening(snapshot(first, formattingKept === true));
+    setBase(stored.data.version?.number);
   }
+  /** What the note says now, once the read after a refused save has brought the version the refusal named. */
+  const now =
+    changedSince && stored.data && (stored.data.version?.number ?? 0) >= changedSince.version.number ? stored.data : null;
   // A new note starts filed under the project the reader works in, as the app's does (`startingProjects`), in what it
   // opened with as in its draft, so that leaving it so asks nothing: once the projects have been read, before which the
   // editor shows no project to tick.
@@ -422,7 +434,7 @@ export function NoteEditor({
           changes.bodyText = draft.body.text;
           changes.runs = draft.body.runs;
         }
-        await updateNote(client, note, changes);
+        await updateNote(client, note, changes, base);
       } else {
         await createNote(client, volumeId, documentId, {
           bodyText: draft.body.text,
@@ -433,8 +445,18 @@ export function NoteEditor({
       }
       closeAtOnce(() => leave('saved'));
     } catch (error) {
-      setFailure(errorMessage(error));
       setBusy(false);
+      // Changed since the draft's version (S38d): the draft stays as it is, the note as it now stands is shown under it,
+      // and a save from here puts the draft in its place, since the reader has now been shown what it replaces.
+      const record = changedRecordOf(error);
+      if (record) {
+        setChangedSince(record);
+        setBase(record.version.number);
+        setFailure(`${errorMessage(error)} ${copy.recordChanged.kept}`);
+        return;
+      }
+      setChangedSince(null);
+      setFailure(errorMessage(error));
       // A tag, project or summary the server no longer has: the lists and the note are read again,
       // so what is gone is not sent again.
       if (error instanceof ApiError && (error.code === 'TAG_NOT_FOUND' || error.code === 'INVALID_FIELD')) {
@@ -629,6 +651,12 @@ export function NoteEditor({
           {failure}
         </p>
       )}
+      {now && (
+        <section className="note-now" aria-labelledby={`${headingId}-now`}>
+          <h3 id={`${headingId}-now`}>{copy.noteEditor.nowSaved}</h3>
+          <p className="note-now-text">{now.bodyText === '' ? copy.noteEditor.nowSavedEmpty : now.bodyText}</p>
+        </section>
+      )}
       <div className="actions">
         <button type="button" aria-disabled={busy} onClick={discard}>
           {copy.noteEditor.discard}
@@ -644,7 +672,7 @@ export function NoteEditor({
       )}
       {question?.kind === 'delete' && note && (
         // All Notes' own question, in its words, as the app's editor asks it (`DeleteNoteConfirmation`).
-        <DeleteNote key={question.key} note={note} onClose={(deleted) => (deleted ? leave('deleted') : keep())} />
+        <DeleteNote key={question.key} note={note} version={base} onClose={(deleted) => (deleted ? leave('deleted') : keep())} />
       )}
     </Modal>
   );

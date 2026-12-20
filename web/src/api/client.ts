@@ -1,7 +1,25 @@
 // Requests to the server's API, all same-origin under the app's base path, and its errors, which are
-// RFC 9457 problem details. A change sends JSON with the token the server gave (api/userData.ts).
+// RFC 9457 problem details. A change sends JSON with the token the server gave (api/userData.ts), and
+// since S38d the version of the record it was made from, which the server holds it to.
 import { servedPath } from './base';
-import type { Problem } from './types';
+import type { ChangedRecord, Problem } from './types';
+
+/**
+ * The header a change names the version of its record in (S38d): the number of the version the page read. A change
+ * made from an older version than the record's is refused, a 409 `RECORD_CHANGED` that names who changed it and when.
+ */
+export const recordVersionHeader = 'X-FRUS-Record-Version';
+
+/**
+ * How a change refused because its record changed is said (S38d), which `shell/recordChanged.ts` gives: who changed it,
+ * the reader in another window or another member by name, and when, in the reader's own time. Without it, the server's
+ * own sentence, which gives the time in UTC.
+ */
+let changedRecordLine: ((record: ChangedRecord) => string) | null = null;
+
+export function sayChangedRecordsWith(line: (record: ChangedRecord) => string) {
+  changedRecordLine = line;
+}
 
 /** A response the server answered with an error; `code` names it, as the server's problems do. */
 export class ApiError extends Error {
@@ -9,7 +27,8 @@ export class ApiError extends Error {
   readonly problem: Problem | null;
 
   constructor(status: number, problem: Problem | null) {
-    super(problem?.detail ?? `The server answered ${status}.`);
+    const changed = problem?.code === 'RECORD_CHANGED' ? problem.record : undefined;
+    super((changed && changedRecordLine?.(changed)) || (problem?.detail ?? `The server answered ${status}.`));
     this.name = 'ApiError';
     this.status = status;
     this.problem = problem;
@@ -17,6 +36,11 @@ export class ApiError extends Error {
 
   get code(): string | undefined {
     return this.problem?.code;
+  }
+
+  /** For a change refused because its record changed after the page read it (S38d): the record as it now stands. */
+  get changedRecord(): ChangedRecord | null {
+    return this.problem?.code === 'RECORD_CHANGED' ? (this.problem.record ?? null) : null;
   }
 
   static async from(response: Response): Promise<ApiError> {
@@ -113,12 +137,20 @@ export async function sendFile<T>(path: string, token: string, file: Blob, conte
 
 /**
  * A request that changes state, to `path` at the server's root under the base path: `body` as JSON,
- * and `token` in `X-CSRF-Token`, as the server asks of every change. Gives the answer's JSON, or
+ * and `token` in `X-CSRF-Token`, as the server asks of every change, with `version`, the version of
+ * the record the change was made from, where the page holds one (S38d). Gives the answer's JSON, or
  * null for one with no body; throws an `ApiError` for an error status.
  */
-export async function sendJSON<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, token: string, body?: unknown): Promise<T | null> {
+export async function sendJSON<T>(
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  path: string,
+  token: string,
+  body?: unknown,
+  version?: number,
+): Promise<T | null> {
   const headers: Record<string, string> = { Accept: 'application/json', 'X-CSRF-Token': token };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (version !== undefined) headers[recordVersionHeader] = String(version);
   const response = await fetch(servedPath(path), { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   if (!response.ok) throw await ApiError.from(response);
   return response.status === 204 ? null : ((await response.json()) as T);

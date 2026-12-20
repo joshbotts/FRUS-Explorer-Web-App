@@ -36,7 +36,8 @@ public enum ResearchRowStoreError: Error, Equatable, CustomStringConvertible {
 /// Where a user's rows of a table keyed by the Mac's id are kept, each the user's alone. A row's id is
 /// the Mac's, an uppercase `uuidString`, and is found in any letter case.
 public protocol ResearchRowStore: Sendable {
-    /// The user's rows of `table`, in the order the store took them.
+    /// The user's rows of `table`, in the order the store took them, each with its version where the table's rows are
+    /// records of their own (`RecordKind.of(table:)`).
     func researchRows(_ table: UserStoreSchema.Table, of user: String) throws -> [ExportRow]
     /// The user's row of `table` with this id, or nil.
     func researchRow(_ table: UserStoreSchema.Table, id: String, of user: String) throws -> ExportRow?
@@ -44,22 +45,29 @@ public protocol ResearchRowStore: Sendable {
     /// column it leaves out is NULL, as `ImportRow` leaves one. Throws `ResearchRowStoreError`, writing
     /// nothing, for a column the table lacks, or an id that is missing or the user's already.
     /// `outsideSearch` says that the table is none the kit's search reads (`writing(outsideSearch:_:)`).
+    /// A record made is at version 1, made by `edit`'s author, which answers; a table whose rows have no versions keeps
+    /// none, and answers `.none`.
+    @discardableResult
     func addResearchRow(_ table: UserStoreSchema.Table, _ values: [String: SQLiteValue], for user: String,
-                        outsideSearch: Bool) throws
+                        outsideSearch: Bool, by edit: RecordEdit) throws -> RecordVersion
     /// Sets the columns `values` names, never the id, on the user's row with this id, and answers the
-    /// row as it then stands, or nil when the user has none, writing nothing.
+    /// row as it then stands, or nil when the user has none, writing nothing. A change made from a version the record
+    /// has moved past is `RecordChanged`, here and in a deletion, and nothing is written.
     @discardableResult
     func updateResearchRow(_ table: UserStoreSchema.Table, id: String, _ values: [String: SQLiteValue], for user: String,
-                           outsideSearch: Bool) throws -> ExportRow?
+                           outsideSearch: Bool, by edit: RecordEdit) throws -> ExportRow?
     /// Deletes the user's row with this id, and answers whether there was one.
     @discardableResult
-    func deleteResearchRow(_ table: UserStoreSchema.Table, id: String, for user: String, outsideSearch: Bool) throws -> Bool
+    func deleteResearchRow(_ table: UserStoreSchema.Table, id: String, for user: String, outsideSearch: Bool,
+                           by edit: RecordEdit) throws -> Bool
 }
 
 extension RelationalUserStore: ResearchRowStore {
     public func researchRows(_ table: UserStoreSchema.Table, of user: String) throws -> [ExportRow] {
         try Self.requireId(table)
-        return try reading { db in try Self.rows(of: table, where: "user_id = ?", [.text(user)], in: db) }
+        return try reading { db in
+            try Self.versioned(Self.rows(of: table, where: "user_id = ?", [.text(user)], in: db), of: table.name, of: user, in: db)
+        }
     }
 
     public func researchRow(_ table: UserStoreSchema.Table, id: String, of user: String) throws -> ExportRow? {
@@ -67,35 +75,49 @@ extension RelationalUserStore: ResearchRowStore {
         return try reading { db in try Self.row(table, id: id, of: user, in: db) }
     }
 
+    @discardableResult
     public func addResearchRow(_ table: UserStoreSchema.Table, _ values: [String: SQLiteValue], for user: String,
-                               outsideSearch: Bool) throws {
+                               outsideSearch: Bool, by edit: RecordEdit) throws -> RecordVersion {
         try Self.requireId(table)
         try Self.check(values, in: table)
         guard let id = values["id"]?.text else { throw ResearchRowStoreError.invalidId(table: table.name, id: nil) }
-        try writing(outsideSearch: outsideSearch) { db in
+        return try writing(outsideSearch: outsideSearch) { db in
             guard try Self.row(table, id: id, of: user, in: db) == nil else {
                 throw ResearchRowStoreError.invalidId(table: table.name, id: id)
             }
             try Self.insert(values, into: table, for: user, in: db)
+            guard let kind = RecordKind.of(table: table.name)?.kind else { return .none }
+            try Self.recordMade(kind, id, of: user, by: edit, in: db)
+            return try Self.recordVersion(kind, id, of: user, in: db)
         }
     }
 
     @discardableResult
     public func updateResearchRow(_ table: UserStoreSchema.Table, id: String, _ values: [String: SQLiteValue], for user: String,
-                                  outsideSearch: Bool) throws -> ExportRow? {
+                                  outsideSearch: Bool, by edit: RecordEdit) throws -> ExportRow? {
         try Self.requireId(table)
         try Self.check(values, in: table)
         return try writing(outsideSearch: outsideSearch) { db in
-            try Self.update(table, id: id, values, of: user, in: db)
+            guard try Self.row(table, id: id, of: user, in: db) != nil else { return nil }
+            let kind = edit.changesRecord ? RecordKind.of(table: table.name)?.kind : nil
+            if let kind { try Self.checkVersion(kind, id, of: user, against: edit, in: db) }
+            let row = try Self.update(table, id: id, values, of: user, in: db)
+            guard let kind, table.columns.contains(where: { $0.name != "id" && values[$0.name] != nil }) else { return row }
+            try Self.recordChanged(kind, id, of: user, by: edit, in: db)
+            return try Self.row(table, id: id, of: user, in: db)
         }
     }
 
     @discardableResult
-    public func deleteResearchRow(_ table: UserStoreSchema.Table, id: String, for user: String, outsideSearch: Bool) throws -> Bool {
+    public func deleteResearchRow(_ table: UserStoreSchema.Table, id: String, for user: String, outsideSearch: Bool,
+                                  by edit: RecordEdit) throws -> Bool {
         try Self.requireId(table)
         return try writing(outsideSearch: outsideSearch) { db in
             guard let held = try Self.row(table, id: id, of: user, in: db) else { return false }
+            let kind = RecordKind.of(table: table.name)?.kind
+            if let kind { try Self.checkVersion(kind, id, of: user, against: edit, in: db) }
             _ = try db.query("DELETE FROM \(table.name) WHERE user_id = ? AND id = ?", [.text(user), held.values["id"] ?? .null])
+            if let kind { try Self.recordDeleted(kind, id, of: user, in: db) }
             return true
         }
     }
@@ -142,11 +164,11 @@ extension RelationalUserStore: ResearchRowStore {
     }
 
     /// The user's row of `table` whose id is `id` in any letter case, the first in the order of the
-    /// ids where two differ only in case, as the import finds one.
+    /// ids where two differ only in case, as the import finds one, with its version.
     static func row(_ table: UserStoreSchema.Table, id: String, of user: String,
                     in db: UserStoreTransaction) throws -> ExportRow? {
-        try rows(of: table, where: "user_id = ? AND upper(id) = ?", [.text(user), .text(UserSearchText.uuidString(id))],
-                 order: "id", in: db).first
+        try versioned(rows(of: table, where: "user_id = ? AND upper(id) = ?", [.text(user), .text(UserSearchText.uuidString(id))],
+                           order: "id", limit: 1, in: db), of: table.name, of: user, in: db).first
     }
 
     /// `table`'s rows that `condition` holds, in `order`, the store's by default.

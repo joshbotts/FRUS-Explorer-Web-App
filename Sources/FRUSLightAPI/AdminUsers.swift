@@ -87,6 +87,8 @@ enum AdminUserRoutes {
     static let stoppedZoteroSendType = "StoppedZoteroSend"
     /// The type a holding of the runs of teams' saved searches names, the web's own (S38b).
     static let teamSearchRunType = "TeamSearchRun"
+    /// The type a holding of the records' versions names, the web's own (S38d).
+    static let recordVersionType = "RecordVersion"
 
     static func add(to admin: RouterGroup<APIRequestContext>, services: UserDataServices) {
         let store = services.store
@@ -297,12 +299,15 @@ enum AdminUserRoutes {
         let types = Dictionary(MacImport.types.map { ($0.table, $0.model) }, uniquingKeysWith: { first, _ in first })
         let kept = [RelationalUserStore.secretsTable: storedKeyType, RelationalUserStore.semanticFeedbackTable: semanticFeedbackType,
                     RelationalUserStore.zoteroSendsTable: stoppedZoteroSendType,
-                    RelationalUserStore.memberSearchRunsTable: teamSearchRunType]
+                    RelationalUserStore.memberSearchRunsTable: teamSearchRunType,
+                    RelationalUserStore.recordVersionsTable: recordVersionType]
         let tables = UserStoreSchema.erased.map(\.name) + RelationalUserStore.erasedBeside
         let rows = tables.map { table in
             ResearchHolding(type: kept[table] ?? types[table] ?? table, table: table, count: held[table] ?? 0)
         }
-        return ResearchHoldings(userId: user, holdings: rows, total: rows.reduce(0) { $0 + $1.count })
+        // A record's version is counted, so that the confirmation holds it, but it is no record of its own to add.
+        let records = rows.filter { $0.table != RelationalUserStore.recordVersionsTable }
+        return ResearchHoldings(userId: user, holdings: rows, total: records.reduce(0) { $0 + $1.count })
     }
 
     private static func exists(_ id: String) -> APIProblem {

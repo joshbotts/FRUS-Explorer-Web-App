@@ -116,7 +116,8 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
   const items = searches.data?.items;
   // A missing key is no badge: never run, nothing new, or not yet evaluated.
   const [fresh, setFresh] = useState<Record<string, number>>({});
-  const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null);
+  // The version of the search the rename was opened on, which its Save names (S38d).
+  const [renaming, setRenaming] = useState<{ id: string; text: string; version?: number } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
   // Each row's watermark, one after another, as the Mac evaluates them: a cold count can take a while,
@@ -176,21 +177,21 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
     setRenaming((open) => (open?.id === id ? null : open));
   }
 
-  async function rename(id: string, name: string) {
+  async function rename(id: string, name: string, version?: number) {
     setFailure(null);
     try {
-      await renameSavedSearch(client, id, name);
+      await renameSavedSearch(client, id, name, version);
       stopRenaming(id);
     } catch (error) {
       setFailure(errorMessage(error));
     }
   }
 
-  async function remove({ id, name }: SavedSearch) {
+  async function remove({ id, name, version }: SavedSearch) {
     setFailure(null);
     try {
       deleted.current.add(id);
-      await deleteSavedSearch(client, id);
+      await deleteSavedSearch(client, id, version?.number);
       announce(copy.said.deleted(name));
     } catch (error) {
       deleted.current.delete(id);
@@ -222,7 +223,7 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
                     className="rename"
                     onSubmit={(event) => {
                       event.preventDefault();
-                      void rename(item.id, renaming.text);
+                      void rename(item.id, renaming.text, renaming.version);
                     }}
                   >
                     <label>
@@ -233,7 +234,7 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
                         autoFocus
                         value={renaming.text}
                         placeholder={copy.savedSearches.renamePlaceholder}
-                        onChange={(event) => setRenaming({ id: item.id, text: event.target.value })}
+                        onChange={(event) => setRenaming({ ...renaming, text: event.target.value })}
                       />
                     </label>
                     <button type="submit">{copy.savedSearches.renameSave}</button>
@@ -270,7 +271,7 @@ export function SavedSearchesDialog({ onRecall, onClose }: { onRecall: (search: 
                       type="button"
                       data-rename={item.id}
                       aria-label={`${copy.savedSearches.rename} ${item.name}`}
-                      onClick={() => setRenaming({ id: item.id, text: item.name })}
+                      onClick={() => setRenaming({ id: item.id, text: item.name, version: item.version?.number })}
                     >
                       {copy.savedSearches.rename}
                     </button>

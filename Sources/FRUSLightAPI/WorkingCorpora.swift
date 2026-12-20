@@ -59,8 +59,11 @@ public struct WorkingCorpus: Codable, Equatable, Sendable, ResponseEncodable {
     public var truncationWarns: Bool
     /// What the served index reaches of it; absent while no index is served.
     public var coverage: CorpusCoverage?
+    /// The corpus's version, which a rename or a deletion names, and who made it and changed it last (S38d).
+    public var version: RecordStamp
 
-    init(_ corpus: WorkingCorpusExport, served: ServedIndex?) {
+    init(_ corpus: WorkingCorpusExport, served: ServedIndex?, version: RecordVersion) {
+        self.version = RecordStamp(version)
         id = corpus.id.uuidString
         name = corpus.name
         documentCount = corpus.documentKeys.count
@@ -341,15 +344,15 @@ enum WorkingCorpusRoutes {
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
             let served = try await provider.servedIfReady()
-            let corpora = try await corpora(of: access.space, in: store)
-            return WorkingCorpusList(total: corpora.count, items: corpora.map { WorkingCorpus($0, served: served) })
+            let corpora = try await heldCorpora(of: access.space, in: store)
+            return WorkingCorpusList(total: corpora.count, items: corpora.map { WorkingCorpus($0.corpus, served: served, version: $0.version) })
         }
         me.get("working-corpora/:corpusId") { request, context -> WorkingCorpusDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
-            let corpus = try await corpus(try context.parameters.require("corpusId"), of: access.space, in: store)
+            let held = try await heldCorpus(try context.parameters.require("corpusId"), of: access.space, in: store)
             let served = try await provider.served()
-            return try await detail(corpus, served: served, resources: resources)
+            return try await detail(held.corpus, version: held.version, served: served, resources: resources)
         }
         me.patch("working-corpora/:corpusId") { request, context -> WorkingCorpus in
             try FormQuery(request.uri.query).refuseUnknown([])
@@ -357,21 +360,28 @@ enum WorkingCorpusRoutes {
             let id = try context.parameters.require("corpusId")
             let body = try await JSONBody.decode(Rename.self, from: request, fields: ["name"])
             let name = try savedName(body.name)
+            let time = now()
+            let edit = try access.edit(request, at: time)
             var corpus = try await corpus(id, of: access.space, in: store)
             // `WorkingCorpus.rename(to:)`: the name, and the time it changed.
             corpus.name = name
-            corpus.lastModified = UserStoreDate.rounded(now())
+            corpus.lastModified = UserStoreDate.rounded(time)
             let values = MacImport.corpus(corpus).values.filter { ["name", "last_modified"].contains($0.key) }
-            guard let row = try await Blocking.run({ try store.updateSearchSet(.workingCorpora, id: id, values, for: access.space.id) }) else {
+            guard let row = try await Blocking.run({
+                try store.updateSearchSet(.workingCorpora, id: id, values, for: access.space.id, by: edit)
+            }) else {
                 throw notFound(id)
             }
-            return WorkingCorpus(try read(row), served: try await provider.servedIfReady())
+            return WorkingCorpus(try read(row), served: try await provider.servedIfReady(), version: row.version)
         }
         me.delete("working-corpora/:corpusId") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
             let id = try context.parameters.require("corpusId")
-            guard try await Blocking.run({ try store.deleteSearchSet(.workingCorpora, id: id, for: access.space.id) }) else { throw notFound(id) }
+            let edit = try access.edit(request, at: now())
+            guard try await Blocking.run({ try store.deleteSearchSet(.workingCorpora, id: id, for: access.space.id, by: edit) }) else {
+                throw notFound(id)
+            }
             return Response(status: .noContent)
         }
 
@@ -401,15 +411,19 @@ enum WorkingCorpusRoutes {
                                  detail: "The search shows no documents to save as a working corpus.")
             }
             // `WorkingCorpus.init`, as the sheet's Save makes it.
-            let time = UserStoreDate.rounded(now())
+            let now = now()
+            let time = UserStoreDate.rounded(now)
             let corpus = WorkingCorpusExport(
                 id: UUID(), name: name, documentKeys: capture.keys, capturedAt: time, sourceQuery: capture.sourceQuery,
                 sourceDescription: capture.provenance, indexedVolumeCountAtCapture: served.indexedVolumeIds.count,
                 wasTruncatedAtCapture: capture.isCapturePartial, totalMatchCountAtCapture: capture.totalMatchCount,
                 createdAt: time, lastModified: time)
-            try await Blocking.run { try store.addSearchSet(.workingCorpora, MacImport.corpus(corpus).values, for: access.space.id) }
+            let version = try await Blocking.run {
+                try store.addSearchSet(.workingCorpora, MacImport.corpus(corpus).values, for: access.space.id, by: access.making(at: now))
+            }
             let location = access.location("working-corpora/\(corpus.id.uuidString)", context)
-            return EditedResponse(status: .created, headers: [.location: location], response: WorkingCorpus(corpus, served: served))
+            return EditedResponse(status: .created, headers: [.location: location],
+                                  response: WorkingCorpus(corpus, served: served, version: version))
         }
 
         // A corpus made from others (PLAN's S34a): the question the app asks before the save, or the kit's refusal in
@@ -433,7 +447,8 @@ enum WorkingCorpusRoutes {
             let access = try context.requireAccess()
             let body = try await JSONBody.decode(Derive.self, from: request, fields: deriveFields.union(["name"]), limit: bodyLimit)
             let typed = try CollectionRoutes.checked(body.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "", "name")
-            let time = UserStoreDate.rounded(now())
+            let now = now()
+            let time = UserStoreDate.rounded(now)
             let outcome = try await derivation(body, for: access.space, in: store, resources: resources, at: time)
             guard case .saves(let capture, _) = outcome else {
                 throw APIProblem(.badRequest, code: "DERIVATION_REFUSED", detail: outcome.refusal(locale: SearchItem.locale) ?? "")
@@ -448,9 +463,12 @@ enum WorkingCorpusRoutes {
                 indexedVolumeCountAtCapture: served?.indexedVolumeIds.count ?? 0,
                 wasTruncatedAtCapture: capture.recordedWasTruncated, totalMatchCountAtCapture: capture.recordedTotalMatchCount,
                 createdAt: time, lastModified: time)
-            try await Blocking.run { try store.addSearchSet(.workingCorpora, MacImport.corpus(corpus).values, for: access.space.id) }
+            let version = try await Blocking.run {
+                try store.addSearchSet(.workingCorpora, MacImport.corpus(corpus).values, for: access.space.id, by: access.making(at: now))
+            }
             let location = access.location("working-corpora/\(corpus.id.uuidString)", context)
-            return EditedResponse(status: .created, headers: [.location: location], response: WorkingCorpus(corpus, served: served))
+            return EditedResponse(status: .created, headers: [.location: location],
+                                  response: WorkingCorpus(corpus, served: served, version: version))
         }
     }
 
@@ -693,18 +711,30 @@ enum WorkingCorpusRoutes {
     /// The user's corpora, the most recently captured first, as `CorporaIndexView` sorts them, one
     /// never captured last; a tie in the store's order.
     static func corpora(of space: SpaceID, in store: any UserDataStore) async throws -> [WorkingCorpusExport] {
+        try await heldCorpora(of: space, in: store).map(\.corpus)
+    }
+
+    /// A corpus with its version, read with it.
+    typealias Held = (corpus: WorkingCorpusExport, version: RecordVersion)
+
+    /// The same, each with its version.
+    static func heldCorpora(of space: SpaceID, in store: any UserDataStore) async throws -> [Held] {
         let rows = try await Blocking.run { try store.searchSets(.workingCorpora, of: space.id) }
-        let corpora = try rows.map(read)
+        let corpora = try rows.map { (corpus: try read($0), version: $0.version) }
         return corpora.enumerated().sorted { a, b in
-            let (x, y) = (a.element.capturedAt ?? .distantPast, b.element.capturedAt ?? .distantPast)
+            let (x, y) = (a.element.corpus.capturedAt ?? .distantPast, b.element.corpus.capturedAt ?? .distantPast)
             return x != y ? x > y : a.offset < b.offset
         }.map(\.element)
     }
 
     /// The user's corpus `id`, or `CORPUS_NOT_FOUND`.
     static func corpus(_ id: String, of space: SpaceID, in store: any UserDataStore) async throws -> WorkingCorpusExport {
+        try await heldCorpus(id, of: space, in: store).corpus
+    }
+
+    static func heldCorpus(_ id: String, of space: SpaceID, in store: any UserDataStore) async throws -> Held {
         guard let row = try await Blocking.run({ try store.searchSet(.workingCorpora, id: id, of: space.id) }) else { throw notFound(id) }
-        return try read(row)
+        return (try read(row), row.version)
     }
 
     static func read(_ row: ExportRow) throws -> WorkingCorpusExport {
@@ -722,7 +752,7 @@ enum WorkingCorpusRoutes {
     /// The drill: `CorporaAxis.volumeSections(from:)`, a section a volume by id and a key that is no
     /// `volumeId/documentId` passed over, each section's documents by `CorporaAxis.ordered`, the day the
     /// index dates each by, then its volume's first day of coverage, then none last, a tie by id.
-    static func detail(_ corpus: WorkingCorpusExport, served: ServedIndex,
+    static func detail(_ corpus: WorkingCorpusExport, version: RecordVersion, served: ServedIndex,
                        resources: ServerResources) async throws -> WorkingCorpusDetail {
         var byVolume: [String: [String]] = [:]
         for key in corpus.documentKeys {
@@ -754,7 +784,7 @@ enum WorkingCorpusRoutes {
                 .init(volumeId: volumeId, documentId: $0, displayTitle: titles[$0], dateISO: dates["\(volumeId)/\($0)"])
             }))
         }
-        return WorkingCorpusDetail(corpus: WorkingCorpus(corpus, served: served), sections: sections,
+        return WorkingCorpusDetail(corpus: WorkingCorpus(corpus, served: served, version: version), sections: sections,
                                    coverage: Coverage(index: served.corpus, resources: resources))
     }
 }

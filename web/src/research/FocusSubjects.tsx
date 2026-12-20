@@ -37,8 +37,10 @@ function cachedRefs(client: QueryClient, projectId: string): readonly string[] |
  * answer never lands over a later toggle, and a toggle builds on the newest list, the one a save is
  * under way for, or else the server's answer, which the cache holds before the screen draws it.
  */
-function useFocusSubjectRefs(projectId: string, stored: readonly string[]) {
+function useFocusSubjectRefs(projectId: string, stored: readonly string[], version: number | undefined) {
   const client = useQueryClient();
+  // The version of the project the page showed when the first of the changes waiting was made, which they name (S38d).
+  const unsentVersion = useRef<number | undefined>(undefined);
   const [made, setMade] = useState<readonly string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -57,8 +59,9 @@ function useFocusSubjectRefs(projectId: string, stored: readonly string[]) {
     try {
       for (let sent = unsent.current; sent; sent = unsent.current) {
         unsent.current = null;
+        const from = unsentVersion.current;
         try {
-          await updateProject(client, projectId, { defaultSubjectTagIds: [...sent] });
+          await updateProject(client, projectId, { defaultSubjectTagIds: [...sent] }, from);
         } catch (error) {
           // A later list waits, and holds this one's change too.
           if (unsent.current) continue;
@@ -78,6 +81,7 @@ function useFocusSubjectRefs(projectId: string, stored: readonly string[]) {
   function toggle(ref: string) {
     const next = toggledSubjects(latest.current ?? cachedRefs(client, projectId) ?? stored, ref);
     latest.current = next;
+    if (unsent.current === null) unsentVersion.current = version;
     unsent.current = next;
     setMade(next);
     setFailure(null);
@@ -89,7 +93,7 @@ function useFocusSubjectRefs(projectId: string, stored: readonly string[]) {
 
 /** Project Home's section: the chosen subjects' names, or the app's sentence for none, and the editor's way in. */
 export function FocusSubjects({ home }: { home: ProjectHome }) {
-  const chosen = useFocusSubjectRefs(home.project.id, home.project.defaultSubjectTagIds ?? []);
+  const chosen = useFocusSubjectRefs(home.project.id, home.project.defaultSubjectTagIds ?? [], home.project.version?.number);
   // Once the editor has read the vocabulary, the section follows the rows as they are made; before,
   // it shows the server's filter of it.
   const vocabulary = useQuery({ ...focusSubjectsQuery, enabled: false });

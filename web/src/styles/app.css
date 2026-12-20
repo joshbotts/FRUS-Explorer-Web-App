@@ -5627,6 +5627,22 @@ fieldset.note-assignments {
   white-space: pre-wrap;
 }
 
+/* What a note says now, after a save refused because it changed since the editor opened it (S38d): its text as stored,
+   under the draft the editor keeps, in a box of its own; the dialog scrolls, so the box never does. */
+.note-now {
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.note-now-text {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* The editor's own row, not that of a question asked over it, Discard Changes? or Delete Note?, or of its link dialog. */
 dialog.note-editor > .actions {
   justify-content: space-between;

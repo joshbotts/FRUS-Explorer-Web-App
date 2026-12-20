@@ -201,9 +201,11 @@ export function ScopeEditorScreen() {
     if (!scope) return;
     setFailure(null);
     const id = scope.id;
+    // From the scope as the page shows it now: another window's change since refuses it (S38d).
+    const version = scope.version?.number;
     sending.current = sending.current.then(async () => {
       try {
-        await editScope(client, id, fields);
+        await editScope(client, id, fields, version);
       } catch (error) {
         setFailure(errorMessage(error));
         // What the server holds stands again.
@@ -447,7 +449,7 @@ function DeleteScopeDialog({ scope, onClose }: { scope: VolumeScope; onClose: (d
   }
   async function remove() {
     try {
-      await deleteScope(client, scope.id);
+      await deleteScope(client, scope.id, scope.version?.number);
       deleted.current = true;
       closeAtOnce(close);
       announce(copy.said.deleted(scopeName(scope)));

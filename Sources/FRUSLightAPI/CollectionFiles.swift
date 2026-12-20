@@ -64,7 +64,8 @@ enum CollectionFileRoutes {
                 throw JSONBody.tooLarge(fileLimit)
             }
             let active = try await Blocking.run { try access.activeProjectId(in: store) }.flatMap(UUID.init(uuidString:))
-            let time = UserStoreDate.rounded(now())
+            let instant = now()
+            let time = UserStoreDate.rounded(instant)
             // Read off the cooperative pool, as a Mac JSON export's import reads its file.
             var made = try await Blocking.run { try imported(data, projectId: active, at: time) }
             let (drafts, unreadable) = try await CollectionRoutes.headnoteDrafts(of: access.space, in: store)
@@ -74,14 +75,14 @@ enum CollectionFileRoutes {
             do {
                 rows = try await Blocking.run { [made] in
                     try store.addCollection(CollectionRoutes.change(made.collection, addedSummaries: made.drafts + copies,
-                                                                    notes: made.notes), for: access.space.id)
+                                                                    notes: made.notes), for: access.space.id, by: access.making(at: instant))
                 }
             } catch let error as ResearchRowStoreError {
                 throw APIProblem(.internalServerError, code: "STORE_REFUSED", detail: error.description)
             }
             let location = access.location("collections/\(made.collection.id.uuidString)", context)
             return EditedResponse(status: .created, headers: [.location: location],
-                                  response: try await CollectionRoutes.detail(CollectionRoutes.values(rows), for: access.space, in: store,
+                                  response: try await CollectionRoutes.detail(rows, for: access.space, in: store,
                                                                               resources: resources, provider: provider))
         }
 
@@ -101,14 +102,16 @@ enum CollectionFileRoutes {
             // The drafts the carried blocks name, read only where one names any.
             let namesDraft = smart.entries.contains { $0.entryKind == .generated && $0.headnoteSummaryId != nil }
             let (drafts, unreadable) = namesDraft ? try await CollectionRoutes.headnoteDrafts(of: access.space, in: store) : ([:], [])
+            let instant = now()
             let made = snapshot(of: smart, results: refs, projectId: active, drafts: drafts, unreadable: unreadable,
-                                at: UserStoreDate.rounded(now()))
+                                at: UserStoreDate.rounded(instant))
             let rows = try await Blocking.run {
-                try store.addCollection(CollectionRoutes.change(made.collection, addedSummaries: made.drafts), for: access.space.id)
+                try store.addCollection(CollectionRoutes.change(made.collection, addedSummaries: made.drafts), for: access.space.id,
+                                        by: access.making(at: instant))
             }
             let location = access.location("collections/\(made.collection.id.uuidString)", context)
             return EditedResponse(status: .created, headers: [.location: location],
-                                  response: try await CollectionRoutes.detail(CollectionRoutes.values(rows), for: access.space, in: store,
+                                  response: try await CollectionRoutes.detail(rows, for: access.space, in: store,
                                                                               resources: resources, provider: provider))
         }
     }

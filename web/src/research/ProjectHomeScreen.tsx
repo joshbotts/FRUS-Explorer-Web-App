@@ -92,7 +92,7 @@ function Workspace({ home, onFailure }: { home: ProjectHome; onFailure: () => vo
   const dateFocus = dateFocusText(project);
   return (
     <>
-      <Question projectId={project.id} question={project.researchQuestion ?? ''} />
+      <Question projectId={project.id} question={project.researchQuestion ?? ''} version={project.version?.number} />
       {dateFocus && <p className="date-focus">{dateFocus}</p>}
       <ul className="stat-tiles" aria-label={copy.projectHome.title}>
         <Tile label={copy.projectHome.statCollections} value={home.counts.collections} />
@@ -173,8 +173,10 @@ function Tile({ label, value }: { label: string; value: number }) {
 }
 
 /** The research question, saved as it is typed, as the app saves each edit, trimmed, and none when empty. */
-function Question({ projectId, question }: { projectId: string; question: string }) {
+function Question({ projectId, question, version }: { projectId: string; question: string; version?: number }) {
   const client = useQueryClient();
+  // The version of the project the page showed when the words now waiting were first typed, which their save names (S38d).
+  const typedFrom = useRef<number | undefined>(undefined);
   const [draft, setDraft] = useState(question);
   const [failure, setFailure] = useState<string | null>(null);
   const saved = useRef(trimmedQuestion(question));
@@ -186,9 +188,11 @@ function Question({ projectId, question }: { projectId: string; question: string
     if (trimmed === saved.current) return;
     const before = saved.current;
     saved.current = trimmed;
+    const from = typedFrom.current ?? version;
+    typedFrom.current = undefined;
     try {
       setFailure(null);
-      await updateProject(client, projectId, { researchQuestion: trimmed });
+      await updateProject(client, projectId, { researchQuestion: trimmed }, from);
     } catch (error) {
       // Not saved, so the next commit of the same words tries again.
       if (saved.current === trimmed) saved.current = before;
@@ -208,6 +212,7 @@ function Question({ projectId, question }: { projectId: string; question: string
         onChange={(event) => {
           const text = event.target.value;
           setDraft(text);
+          typedFrom.current ??= version;
           window.clearTimeout(timer.current);
           timer.current = window.setTimeout(() => void commit(text), questionPause);
         }}
@@ -246,6 +251,7 @@ function FocusTags({ home }: { home: ProjectHome }) {
       {editing && (
         <FocusTagsEditor
           projectId={home.project.id}
+          version={home.project.version?.number}
           chosen={home.focusTags.map((tag) => tag.id)}
           onClose={() => {
             setEditing(false);
@@ -258,7 +264,18 @@ function FocusTags({ home }: { home: ProjectHome }) {
 }
 
 /** The focus tags' editor, as the app's `ProjectFocusTagsEditor`: each of the reader's tags a switch, saved at once. */
-function FocusTagsEditor({ projectId, chosen, onClose }: { projectId: string; chosen: string[]; onClose: () => void }) {
+function FocusTagsEditor({
+  projectId,
+  version,
+  chosen,
+  onClose,
+}: {
+  projectId: string;
+  /** The version of the project the page shows, which each switch's save names (S38d). */
+  version?: number;
+  chosen: string[];
+  onClose: () => void;
+}) {
   const client = useQueryClient();
   const tags = useQuery(tagsQuery);
   const headingId = useId();
@@ -275,10 +292,11 @@ function FocusTagsEditor({ projectId, chosen, onClose }: { projectId: string; ch
     setFailure(null);
     const { current } = saving;
     current.count += 1;
+    const from = version;
     current.last = current.last.then(async () => {
       const next = [...held.current.filter((each) => each !== id), ...(on ? [id] : [])];
       try {
-        await updateProject(client, projectId, { defaultUserTagIds: next });
+        await updateProject(client, projectId, { defaultUserTagIds: next }, from);
         held.current = next;
       } catch (error) {
         setFailure(errorMessage(error));

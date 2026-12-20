@@ -27,6 +27,8 @@ public struct Highlight: Codable, Equatable, Sendable, ResponseEncodable {
     /// In a document's list only: whether the document's text has changed since, by the kit's rule
     /// (`ReaderHighlight.isStale`). Absent when the server cannot render the document.
     public var isStale: Bool?
+    /// The highlight's version, which a change names, and who made it and changed it last (S38d).
+    public var version: RecordStamp
 
     init(_ record: HighlightRecord, currentVersion: String? = nil) {
         id = record.id
@@ -40,6 +42,7 @@ public struct Highlight: Codable, Equatable, Sendable, ResponseEncodable {
         renderingVersion = record.renderingVersion
         createdAt = record.createdAt.map(UserStoreDate.text)
         isStale = currentVersion.map { ReaderHighlight.isStale(renderingVersion: record.renderingVersion, currentVersion: $0) }
+        version = RecordStamp(record.version)
     }
 }
 
@@ -106,14 +109,16 @@ enum HighlightRoutes {
             let id = try context.parameters.require("highlightId")
             let body = try await JSONBody.decode(Recolor.self, from: request, fields: ["colorTag"])
             try checkColor(body.colorTag)
-            return Highlight(try await stored { try store.recolorHighlight(id, to: body.colorTag, for: access.space.id) })
+            let edit = try access.edit(request, at: now())
+            return Highlight(try await stored { try store.recolorHighlight(id, to: body.colorTag, for: access.space.id, by: edit) })
         }
         // A tap's Remove.
         me.delete("highlights/:highlightId") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
             let id = try context.parameters.require("highlightId")
-            try await stored { try store.deleteHighlight(id, for: access.space.id) }
+            let edit = try access.edit(request, at: now())
+            try await stored { try store.deleteHighlight(id, for: access.space.id, by: edit) }
             return Response(status: .noContent)
         }
 
@@ -160,10 +165,11 @@ enum HighlightRoutes {
                 throw invalidField("endOffset", "the document's text has \(page.length) characters, so a highlight ends at \(page.length) at most, not \(body.endOffset).")
             }
             let selectedText = flatTextExcerpt(from: page.model, start: body.startOffset, end: body.endOffset) ?? ""
+            let time = now()
             let highlight = try await Blocking.run {
                 try store.createHighlight(in: document, start: body.startOffset, end: body.endOffset, colorTag: body.colorTag,
                                           selectedText: selectedText, renderingVersion: page.renderingVersion,
-                                          for: access.space.id, at: now())
+                                          for: access.space.id, at: time, by: access.making(at: time))
             }
             let location = access.location("highlights/\(highlight.id)", context)
             return EditedResponse(status: .created, headers: [.location: location], response: Highlight(highlight))

@@ -1,7 +1,8 @@
 // An admin's recovery action (PLAN's S20d): erase one user's research, every row the store keeps of
 // theirs in the 24 model types' tables, with their rows of `user_search` and the tag assignments the
 // kit's search reads, their stored keys, their verdicts on semantic matches (S26d), their sends to Zotero that
-// stopped part-way (S35b) and the project they worked in, after a confirmation that names the counts. Their account stays as it was, with its name,
+// stopped part-way (S35b), their records' versions (S38d) and the project they worked in, after a confirmation that
+// names the counts. Their account stays as it was, with its name,
 // role, password and sessions, and so
 // do the jobs' rows that name them, which hold none of their research. Since S38b a team's research is erased by the
 // same call, with what its members keep of it, the project each works in there and their runs of its saved searches,
@@ -15,8 +16,8 @@ import Foundation
 /// What an erasure removes, table by table.
 public protocol ResearchErasureStore: Sendable {
     /// How many rows of the user's each table an erasure would remove: each of the 24 model types'
-    /// tables a user keeps rows in (`UserStoreSchema.erased`), `secrets`, `semantic_feedback`, `zotero_sends` and
-    /// `member_search_runs` (`RelationalUserStore.erasedBeside`), a team's or a person's. A user the store does not hold is
+    /// tables a user keeps rows in (`UserStoreSchema.erased`), `secrets`, `semantic_feedback`, `zotero_sends`,
+    /// `member_search_runs` and `record_versions` (`RelationalUserStore.erasedBeside`), a team's or a person's. A user the store does not hold is
     /// `AccountStoreError.notFound`.
     func researchHoldings(of user: String) throws -> [String: Int]
     /// Removes them, in one transaction, if what the user holds is still `expected`, the holdings the
@@ -45,9 +46,11 @@ extension RelationalUserStore: ResearchErasureStore {
 
     /// The tables of the web's own an erasure empties beside the 24 (`UserStoreSchema.erased`), in the order a
     /// confirmation names them: the stored keys, the verdicts on semantic matches, the sends to Zotero that stopped
-    /// part-way, and the runs of teams' saved searches. A row of the last two names its space and its person, so each
-    /// is the research of both, and goes with the erasure of either.
-    public static let erasedBeside = [secretsTable, semanticFeedbackTable, zoteroSendsTable, memberSearchRunsTable]
+    /// part-way, the runs of teams' saved searches, and the records' versions (S38d). A row of the third and fourth
+    /// names its space and its person, so each is the research of both, and goes with the erasure of either. A version
+    /// is its space's alone: what a person made in a team keeps their name when their own research is erased.
+    public static let erasedBeside = [secretsTable, semanticFeedbackTable, zoteroSendsTable, memberSearchRunsTable,
+                                       recordVersionsTable]
 
     /// The rows of `table` an erasure of `user`'s research takes, a team's or a person's: a clause, and its bindings,
     /// each the user, since the PostgreSQL store numbers each `?` in turn.
@@ -55,6 +58,7 @@ extension RelationalUserStore: ResearchErasureStore {
         switch table {
         case zoteroSendsTable: ("user_id = ? OR space_id = ?", [.text(user), .text(user)])
         case memberSearchRunsTable: ("space_id = ? OR member_id = ?", [.text(user), .text(user)])
+        case recordVersionsTable: ("space_id = ?", [.text(user)])
         default: ("user_id = ?", [.text(user)])
         }
     }

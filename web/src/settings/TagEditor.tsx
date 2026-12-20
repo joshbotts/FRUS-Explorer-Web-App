@@ -64,7 +64,7 @@ export function TagEditor({
     setBusy(true);
     setFailure(null);
     try {
-      await renameTag(client, tag.id, trimmed);
+      await renameTag(client, tag.id, trimmed, tag.version?.number);
       close();
     } catch (error) {
       setBusy(false);
@@ -77,7 +77,7 @@ export function TagEditor({
     setBusy(true);
     setFailure(null);
     try {
-      await deleteTag(client, tag.id);
+      await deleteTag(client, tag.id, tag.version?.number);
       afterConfirmation.current = 'close';
     } catch (error) {
       setBusy(false);
@@ -220,7 +220,7 @@ export function MergeTagDialog({
     setBusy(true);
     setFailure(null);
     try {
-      await mergeTag(client, source.id, target);
+      await mergeTag(client, source.id, target, source.version?.number);
       into.current = others.find((tag) => tag.id === target);
       close();
     } catch (error) {

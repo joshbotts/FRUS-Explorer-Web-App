@@ -311,7 +311,7 @@ function ProjectEditor({
     setBusy(true);
     setFailure(null);
     try {
-      if (project) await updateProject(client, project.id, { name, researchQuestion: question });
+      if (project) await updateProject(client, project.id, { name, researchQuestion: question }, project.version?.number);
       else await createProject(client, name, question);
       close({ gone: false, merge: false, made: project ? undefined : name.trim() });
     } catch (error) {
@@ -325,7 +325,7 @@ function ProjectEditor({
     setBusy(true);
     setFailure(null);
     try {
-      await deleteProject(client, project.id);
+      await deleteProject(client, project.id, project.version?.number);
       afterConfirmation.current = 'close';
     } catch (error) {
       setBusy(false);
@@ -472,7 +472,7 @@ function MergeProjectDialog({ source, others, onClose }: { source: Project; othe
     setBusy(true);
     setFailure(null);
     try {
-      await mergeProject(client, source.id, target);
+      await mergeProject(client, source.id, target, source.version?.number);
       into.current = others.find((project) => project.id === target);
       close();
     } catch (error) {

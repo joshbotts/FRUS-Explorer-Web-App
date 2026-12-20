@@ -303,7 +303,7 @@ export function CollectionsScreen() {
               return buttons.find((button) => button.dataset.rename === id) ?? newButton.current;
             });
           }}
-          onRename={(name) => renameCollection(client, renaming.id, name)}
+          onRename={(name) => renameCollection(client, renaming.id, name, renaming.version?.number)}
         />
       )}
       {deleting && (
@@ -322,7 +322,7 @@ export function CollectionsScreen() {
             });
             if (deleted) announce(copy.said.deleted(gone.name || copy.collectionEditor.untitled));
           }}
-          onDelete={() => deleteCollection(client, deleting.collection.id)}
+          onDelete={() => deleteCollection(client, deleting.collection.id, deleting.collection.version?.number)}
         />
       )}
     </section>

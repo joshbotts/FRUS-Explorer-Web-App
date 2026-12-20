@@ -156,7 +156,9 @@ func problemCode(_ response: TestResponse) -> String? {
             let d2 = "/api/v1/me/volumes/frus1961-63v06/documents/d2/tags"
             let set = try await browser.send(.put, d1, #"{"tagIds": ["\#(cold.id)", "\#(primary.id)"]}"#)
             #expect(set.status == .ok)
-            #expect(try decode(DocumentTags.self, set) == DocumentTags(volumeId: "frus1961-63v06", documentId: "d1", items: [renamed, primary]))
+            let setTags = try decode(DocumentTags.self, set)
+            #expect(setTags == DocumentTags(volumeId: "frus1961-63v06", documentId: "d1", items: [renamed, primary], version: setTags.version))
+            #expect(setTags.version.number == 1, "the document's set of tags, made by the picker's first Done")
             _ = try await browser.send(.put, d2, #"{"tagIds": ["\#(berlin.id)", "\#(cold.id)"]}"#)
             try fixture.rows.addNote("N1", tagIds: [cold.id, primary.id])
             try fixture.rows.addProject("P1", tagIds: [cold.id])

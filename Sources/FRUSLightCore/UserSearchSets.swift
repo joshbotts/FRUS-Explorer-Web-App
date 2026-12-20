@@ -40,16 +40,21 @@ public protocol SearchSetStore: Sendable {
     func searchSet(_ table: SearchSetTable, id: String, of user: String) throws -> ExportRow?
     /// Adds a row to the user's: `values` names each column it gives a value, `id` among them, and a
     /// column it leaves out is NULL, as `ImportRow` leaves one. Throws `SearchSetStoreError`, writing
-    /// nothing, for a column the table lacks, or an id that is missing or the user's already.
-    func addSearchSet(_ table: SearchSetTable, _ values: [String: SQLiteValue], for user: String) throws
-    /// Sets the columns `values` names, never the id, on the user's row with this id, and answers the
-    /// row as it then stands, or nil when the user has none, writing nothing.
+    /// nothing, for a column the table lacks, or an id that is missing or the user's already. It is at version 1,
+    /// made by `edit`'s author, and its version answers.
     @discardableResult
-    func updateSearchSet(_ table: SearchSetTable, id: String, _ values: [String: SQLiteValue], for user: String) throws -> ExportRow?
+    func addSearchSet(_ table: SearchSetTable, _ values: [String: SQLiteValue], for user: String,
+                      by edit: RecordEdit) throws -> RecordVersion
+    /// Sets the columns `values` names, never the id, on the user's row with this id, and answers the
+    /// row as it then stands, or nil when the user has none, writing nothing. A change made from a version the row
+    /// has moved past is `RecordChanged`, here and in a deletion, and nothing is written.
+    @discardableResult
+    func updateSearchSet(_ table: SearchSetTable, id: String, _ values: [String: SQLiteValue], for user: String,
+                         by edit: RecordEdit) throws -> ExportRow?
     /// Deletes the user's row with this id, and answers whether there was one; a saved search's, with the runs of it
     /// that a team's members keep (S38b).
     @discardableResult
-    func deleteSearchSet(_ table: SearchSetTable, id: String, for user: String) throws -> Bool
+    func deleteSearchSet(_ table: SearchSetTable, id: String, for user: String, by edit: RecordEdit) throws -> Bool
 }
 
 extension RelationalUserStore: SearchSetStore {
@@ -61,23 +66,31 @@ extension RelationalUserStore: SearchSetStore {
         try researchRow(table.table, id: id, of: user)
     }
 
-    public func addSearchSet(_ table: SearchSetTable, _ values: [String: SQLiteValue], for user: String) throws {
-        try addResearchRow(table.table, values, for: user, outsideSearch: false)
+    @discardableResult
+    public func addSearchSet(_ table: SearchSetTable, _ values: [String: SQLiteValue], for user: String,
+                             by edit: RecordEdit) throws -> RecordVersion {
+        try addResearchRow(table.table, values, for: user, outsideSearch: false, by: edit)
     }
 
     @discardableResult
-    public func updateSearchSet(_ table: SearchSetTable, id: String, _ values: [String: SQLiteValue], for user: String) throws -> ExportRow? {
-        try updateResearchRow(table.table, id: id, values, for: user, outsideSearch: false)
+    public func updateSearchSet(_ table: SearchSetTable, id: String, _ values: [String: SQLiteValue], for user: String,
+                                by edit: RecordEdit) throws -> ExportRow? {
+        try updateResearchRow(table.table, id: id, values, for: user, outsideSearch: false, by: edit)
     }
 
     @discardableResult
-    public func deleteSearchSet(_ table: SearchSetTable, id: String, for user: String) throws -> Bool {
-        guard table == .savedSearches else { return try deleteResearchRow(table.table, id: id, for: user, outsideSearch: false) }
+    public func deleteSearchSet(_ table: SearchSetTable, id: String, for user: String, by edit: RecordEdit) throws -> Bool {
+        guard table == .savedSearches else {
+            return try deleteResearchRow(table.table, id: id, for: user, outsideSearch: false, by: edit)
+        }
         // A team's saved search takes with it the runs its members keep of it (migration 12).
         return try writing { db in
             guard let held = try Self.row(table.table, id: id, of: user, in: db), let id = held.values["id"] else { return false }
+            let key = id.text ?? ""
+            try Self.checkVersion(.savedSearch, key, of: user, against: edit, in: db)
             _ = try db.query("DELETE FROM saved_searches WHERE user_id = ? AND id = ?", [.text(user), id])
             _ = try db.query("DELETE FROM member_search_runs WHERE space_id = ? AND upper(search_id) = upper(?)", [.text(user), id])
+            try Self.recordDeleted(.savedSearch, key, of: user, in: db)
             return true
         }
     }

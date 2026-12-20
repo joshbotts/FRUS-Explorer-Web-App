@@ -20,6 +20,7 @@ export function TagPicker({
   documentId,
   documentNumber,
   applied,
+  version,
   onClose,
 }: {
   volumeId: string;
@@ -27,9 +28,13 @@ export function TagPicker({
   documentNumber?: string;
   /** The tags the document carries, which start switched on. */
   applied: UserTag[];
+  /** The version of the document's tags `applied` was read at, which Done names (S38d). */
+  version?: number;
   onClose: () => void;
 }) {
   const client = useQueryClient();
+  // Done is made from the tags the sheet opened with: one made in another window since refuses it.
+  const [opened] = useState(version);
   // Read again as the sheet opens: a tag made in another tab since the list was read is listed too.
   const all = useQuery({ ...tagsQuery, staleTime: 0 });
   const field = useRef<HTMLInputElement>(null);
@@ -102,6 +107,7 @@ export function TagPicker({
         volumeId,
         documentId,
         shown.filter((tag) => selected.has(tag.id)).map((tag) => tag.id),
+        opened,
       );
       closeAtOnce(onClose);
     } catch (error) {

@@ -33,15 +33,19 @@ public struct Project: Codable, Equatable, Sendable, ResponseEncodable {
     /// In the list alone, what is filed under it, as Settings ▸ Projects' rows say it, the kit's
     /// `ResearchItemCounts.ProjectTally.summary`: "12 notes · 3 collections", or "Nothing filed yet".
     public var tally: String?
+    /// The project's version, which a change, a deletion or a merge names, and who made it and changed it last (S38d).
+    public var version: RecordStamp
 
     init(_ record: ProjectRecord) {
         id = NoteRoutes.wire(record.id)
         name = record.name
         defaultSubjectTagIds = []
         defaultUserTagIds = []
+        version = RecordStamp(.none)
     }
 
-    init(_ project: ProjectExport) {
+    init(_ project: ProjectExport, version: RecordVersion) {
+        self.version = RecordStamp(version)
         id = project.id.uuidString
         name = project.name
         researchQuestion = project.researchQuestion
@@ -113,7 +117,8 @@ enum ProjectRoutes {
             }
             return ProjectList(total: projects.count,
                                items: projects.map { record in
-                                   var project = held[UserSearchText.uuidString(record.id)].map(Project.init) ?? Project(record)
+                                   var project = held[UserSearchText.uuidString(record.id)].map { Project($0.project, version: $0.version) }
+                                       ?? Project(record)
                                    project.tally = UUID(uuidString: record.id).map { counts.project($0).summary }
                                    return project
                                },
@@ -131,18 +136,20 @@ enum ProjectRoutes {
                                         researchQuestion: question(body.researchQuestion),
                                         defaultSubjectTagIds: [], defaultCountryTagIds: [],
                                         createdAt: time, lastModified: time, defaultUserTagIds: [])
-            try await Blocking.run {
-                try store.addResearchRow(table, MacImport.project(project).values,
-                                         for: access.space.id, outsideSearch: true)
+            let version = try await Blocking.run {
+                let version = try store.addResearchRow(table, MacImport.project(project).values,
+                                                       for: access.space.id, outsideSearch: true, by: access.making(at: time))
                 try access.setActiveProject(project.id.uuidString, in: store)
+                return version
             }
             let location = access.location("projects/\(project.id.uuidString)", context)
-            return EditedResponse(status: .created, headers: [.location: location], response: Project(project))
+            return EditedResponse(status: .created, headers: [.location: location], response: Project(project, version: version))
         }
         me.get("projects/:projectId") { request, context -> Project in
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
-            return Project(try await project(try context.parameters.require("projectId"), of: access.space, in: store))
+            let (project, version) = try await heldProject(try context.parameters.require("projectId"), of: access.space, in: store)
+            return Project(project, version: version)
         }
         me.patch("projects/:projectId") { request, context -> Project in
             try FormQuery(request.uri.query).refuseUnknown([])
@@ -150,6 +157,7 @@ enum ProjectRoutes {
             let id = try context.parameters.require("projectId")
             let body = try await JSONBody.decode(Change.self, from: request,
                                                  fields: ["name", "researchQuestion", "defaultSubjectTagIds", "defaultUserTagIds"])
+            let edit = try access.edit(request, at: now())
             var project = try await project(id, of: access.space, in: store)
             var columns: Set<String> = []
             if let name = body.name {
@@ -170,7 +178,7 @@ enum ProjectRoutes {
                 columns.insert("default_user_tag_ids")
             }
             // A change that changes nothing writes nothing, as `commitQuestion` writes only an edit.
-            let held = try await self.project(id, of: access.space, in: store)
+            let (held, version) = try await heldProject(id, of: access.space, in: store)
             columns = columns.filter { column in
                 switch column {
                 case "name": held.name != project.name
@@ -179,15 +187,18 @@ enum ProjectRoutes {
                 default: held.defaultUserTagIds ?? [] != project.defaultUserTagIds ?? []
                 }
             }
-            guard !columns.isEmpty else { return Project(held) }
+            guard !columns.isEmpty else {
+                try edit.check(.project, id, at: version)
+                return Project(held, version: version)
+            }
             project.lastModified = UserStoreDate.rounded(now())
             columns.insert("last_modified")
             let values = MacImport.project(project).values
                 .filter { columns.contains($0.key) }
             guard let row = try await Blocking.run({
-                try store.updateResearchRow(table, id: id, values, for: access.space.id, outsideSearch: true)
+                try store.updateResearchRow(table, id: id, values, for: access.space.id, outsideSearch: true, by: edit)
             }) else { throw notFound(id) }
-            return Project(try read(row))
+            return Project(try read(row), version: row.version)
         }
         // Delete Project: the activity records that name it keep the id, and the user works in Global
         // Context if they worked in it.
@@ -195,7 +206,8 @@ enum ProjectRoutes {
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
             let id = try context.parameters.require("projectId")
-            guard try await Blocking.run({ try store.deleteProject(id, for: access.space.id) }) else { throw notFound(id) }
+            let edit = try access.edit(request, at: now())
+            guard try await Blocking.run({ try store.deleteProject(id, for: access.space.id, by: edit) }) else { throw notFound(id) }
             return Response(status: .noContent)
         }
         // Merge into…: everything filed under it is filed under the other, which answers.
@@ -204,8 +216,10 @@ enum ProjectRoutes {
             let access = try context.requireAccess()
             let id = try context.parameters.require("projectId")
             let body = try await JSONBody.decode(Merge.self, from: request, fields: ["into"])
+            let time = now()
+            let edit = try access.edit(request, at: time)
             do {
-                try await Blocking.run { try store.mergeProject(id, into: body.into, for: access.space.id, at: now()) }
+                try await Blocking.run { try store.mergeProject(id, into: body.into, for: access.space.id, at: time, by: edit) }
             } catch let error as ProjectStoreError {
                 switch error {
                 case .projectNotFound(let missing): throw notFound(missing)
@@ -213,7 +227,8 @@ enum ProjectRoutes {
                     throw APIProblem(.badRequest, code: "INVALID_FIELD", detail: "into: a project cannot be merged into itself.")
                 }
             }
-            return Project(try await project(body.into, of: access.space, in: store))
+            let (survivor, version) = try await heldProject(body.into, of: access.space, in: store)
+            return Project(survivor, version: version)
         }
         me.get("active-project") { request, context -> ActiveProject in
             try FormQuery(request.uri.query).refuseUnknown([])
@@ -274,20 +289,27 @@ enum ProjectRoutes {
         return chosen
     }
 
-    /// Every project of the user's, whole, by its id in uppercase.
-    static func wholeProjects(of space: SpaceID, in store: any UserDataStore) async throws -> [String: ProjectExport] {
+    /// Every project of the user's, whole, with its version, by its id in uppercase.
+    static func wholeProjects(of space: SpaceID,
+                              in store: any UserDataStore) async throws -> [String: (project: ProjectExport, version: RecordVersion)] {
         let rows = try await Blocking.run { try store.researchRows(table, of: space.id) }
-        var projects: [String: ProjectExport] = [:]
+        var projects: [String: (project: ProjectExport, version: RecordVersion)] = [:]
         for row in rows {
             let project = try read(row)
-            projects[project.id.uuidString] = projects[project.id.uuidString] ?? project
+            projects[project.id.uuidString] = projects[project.id.uuidString] ?? (project, row.version)
         }
         return projects
     }
 
     static func project(_ id: String, of space: SpaceID, in store: any UserDataStore) async throws -> ProjectExport {
+        try await heldProject(id, of: space, in: store).project
+    }
+
+    /// The project with its version, read with it.
+    static func heldProject(_ id: String, of space: SpaceID,
+                            in store: any UserDataStore) async throws -> (project: ProjectExport, version: RecordVersion) {
         guard let row = try await Blocking.run({ try store.researchRow(table, id: id, of: space.id) }) else { throw notFound(id) }
-        return try read(row)
+        return (try read(row), row.version)
     }
 
     static func read(_ row: ExportRow) throws -> ProjectExport {

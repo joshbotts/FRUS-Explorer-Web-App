@@ -111,7 +111,7 @@ import Testing
     /// A fixture serving the synthetic export, with the owner's research imported.
     static func fixture(indexed: Bool = true) async throws -> UserDataFixture {
         let fixture = try await UserDataFixture(indexed: indexed)
-        _ = try MacImport.run(envelope(), into: fixture.store, for: "owner", includingInstanceWide: true)
+        _ = try MacImport.run(envelope(), into: fixture.store, for: "owner", includingInstanceWide: true, by: RecordEdit(by: nil, at: Date()))
         return fixture
     }
 

@@ -9,6 +9,34 @@ export interface Problem {
   instance: string;
   code: string;
   searchError?: string;
+  /** In a 409 `RECORD_CHANGED` alone: the record a change was refused for, as it now stands (S38d). */
+  record?: ChangedRecord;
+}
+
+/** Who made or changed a record: their id and the name they show. */
+export interface RecordPerson {
+  id: string;
+  name: string;
+}
+
+/**
+ * A record's version (S38d, SPEC's Teams): the number a change of it names, so that a change made from an older one is
+ * refused, with who made it and when and who changed it last and when. A person is null where the server does not know
+ * them, for a record made before the versions were kept or by an import that named no one.
+ */
+export interface RecordStamp {
+  number: number;
+  madeBy: RecordPerson | null;
+  madeAt: string | null;
+  changedBy: RecordPerson | null;
+  changedAt: string | null;
+}
+
+/** The record a change was refused for, by its kind (`note`, `collection` …) and id, and its version now. */
+export interface ChangedRecord {
+  kind: string;
+  id: string;
+  version: RecordStamp;
 }
 
 export type ReadinessStep =
@@ -684,6 +712,8 @@ export interface UserTag {
   name: string;
   createdAt?: string;
   lastModified?: string;
+  /** Its version, which a change of it names (S38d), and who made it and changed it last; absent only in a test's stand-in. */
+  version?: RecordStamp;
 }
 
 export interface TagList {
@@ -705,6 +735,8 @@ export interface DocumentTags {
   volumeId: string;
   documentId: string;
   items: UserTag[];
+  /** The version of the document's set of tags, which the picker's Done and the rail's × name (S38d). */
+  version?: RecordStamp;
 }
 
 /** A highlight's colour, as the app's `HighlightColor` names it. */
@@ -729,6 +761,8 @@ export interface Highlight {
   createdAt?: string;
   /** In a document's list only: whether its text has changed since, by the kit's rule. */
   isStale?: boolean;
+  /** Its version, which a change of it names (S38d), and who made it and changed it last; absent only in a test's stand-in. */
+  version?: RecordStamp;
 }
 
 export interface HighlightList {
@@ -781,6 +815,8 @@ export interface NoteSummary {
    * which joins the document's notes into one.
    */
   fromResearchDatabase: boolean;
+  /** Its version, which a change of it names (S38d), and who made it and changed it last; absent only in a test's stand-in. */
+  version?: RecordStamp;
 }
 
 /** One note, with its formatting as runs, the codec's reading of the RTF the store keeps. */
@@ -850,6 +886,8 @@ export interface Summary {
   deletable: boolean;
   /** A document's newest summary from a research database the Mac exported with the owner's writing. */
   fromResearchDatabase: boolean;
+  /** Its version, which a change of it names (S38d), and who made it and changed it last; absent only in a test's stand-in. */
+  version?: RecordStamp;
 }
 
 /** A document's summaries, drafts left out, the newest first by the app's `ranksAbove`. */
@@ -876,6 +914,8 @@ export interface Project {
   lastModified?: string;
   /** In the list alone, what is filed under it, in the kit's words: "12 notes · 3 collections". */
   tally?: string;
+  /** Its version, which a change of it names (S38d), and who made it and changed it last; absent only in a test's stand-in. */
+  version?: RecordStamp;
 }
 
 export interface ProjectList {

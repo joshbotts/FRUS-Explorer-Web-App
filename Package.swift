@@ -477,7 +477,7 @@ let package = Package(
         // Builds synthetic Mac exports from the schema of a real one, for the tests below.
         .target(
             name: "FRUSLightTestSupport",
-            dependencies: ["FRUSLightCore", "CSQLite"],
+            dependencies: ["FRUSLightCore", "FRUSCoreKit", "CSQLite"],
             path: "Tests/FRUSLightTestSupport",
             resources: [.copy("Fixtures")],
             swiftSettings: swift6

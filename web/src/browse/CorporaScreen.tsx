@@ -381,7 +381,7 @@ function RenameCorpusDialog({ corpus, onClose }: { corpus: WorkingCorpus; onClos
     if (name.trim() === '' || busy) return;
     setBusy(true);
     try {
-      await renameCorpus(client, corpus.id, name);
+      await renameCorpus(client, corpus.id, name, corpus.version?.number);
       closeAtOnce(close);
       announce(copy.said.renamed(name.trim()));
     } catch (error) {
@@ -440,7 +440,7 @@ function DeleteCorpusDialog({ corpus, onClose }: { corpus: WorkingCorpus; onClos
   }
   async function remove() {
     try {
-      await deleteCorpus(client, corpus.id);
+      await deleteCorpus(client, corpus.id, corpus.version?.number);
       deleted.current = true;
       closeAtOnce(close);
       announce(copy.said.deleted(corpusName(corpus)));

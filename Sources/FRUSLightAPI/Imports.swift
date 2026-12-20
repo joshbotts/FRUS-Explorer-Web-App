@@ -177,7 +177,7 @@ enum ImportRoutes {
             }
             // An instance's corrections change the index every user shares: a curator imports them, into their own space.
             let curator = access.person.roles.contains(.curator) && access.isOwn
-            let (space, inTeam) = (access.space.id, !access.isOwn)
+            let (space, inTeam, importer) = (access.space.id, !access.isOwn, access.person.id)
             do {
                 _ = try await jobs.submit(.researchImport, subject: "A Mac JSON export, format \(version)", requestedBy: access.person.id,
                                           id: status.id, onCancel: {
@@ -196,8 +196,10 @@ enum ImportRoutes {
                         try await job.commit()
                         await job.progress("Writing its records into \(space)'s research")
                         let imported = file
+                        // Each record it makes or replaces names the person who imported it (S38d).
+                        let edit = RecordEdit(by: importer, at: services.now())
                         let report = try await Blocking.run {
-                            try MacImport.run(imported, into: store, for: space, includingInstanceWide: curator)
+                            try MacImport.run(imported, into: store, for: space, includingInstanceWide: curator, by: edit)
                         }
                         await imports.succeed(status.id, with: report)
                         // Suggested Next from what came in (PLAN's S23d): each project's, queued behind this job.

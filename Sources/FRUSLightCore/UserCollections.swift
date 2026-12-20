@@ -67,19 +67,22 @@ public protocol CollectionStore: Sendable {
     func collectionRows(_ id: String, of user: String) throws -> CollectionRows?
     /// Adds a collection with its entries, and the summaries and notes the change adds, in one write, and
     /// answers its rows. Throws `ResearchRowStoreError`, writing nothing, for a column a table lacks or an
-    /// id that is missing or the user's already.
+    /// id that is missing or the user's already. It is at version 1, made by `edit`'s author, as is each note it adds.
     @discardableResult
-    func addCollection(_ change: CollectionChange, for user: String) throws -> CollectionRows
+    func addCollection(_ change: CollectionChange, for user: String, by edit: RecordEdit) throws -> CollectionRows
     /// Reads the user's collection with this id and its entries inside one write, asks `change` what
     /// they become, nil for nothing, writes what differs, and answers the rows as they then stand; nil
-    /// when the user has no such collection, writing nothing. What `change` throws rolls the write back.
+    /// when the user has no such collection, writing nothing. What `change` throws rolls the write back. A
+    /// change made from a version the collection has moved past is `RecordChanged`, before `change` is asked, and
+    /// one that writes anything moves it to its next version: its entries and their drafts are the collection's.
     @discardableResult
-    func changeCollection(_ id: String, for user: String,
+    func changeCollection(_ id: String, for user: String, by edit: RecordEdit,
                           _ change: @Sendable (CollectionRows) throws -> CollectionChange?) throws -> CollectionRows?
     /// Deletes the user's collection with this id, its entries and their headnote drafts, as the app's
-    /// Collections list deletes one; whether there was one.
+    /// Collections list deletes one; whether there was one. One deleted from a version it has moved past is
+    /// `RecordChanged`.
     @discardableResult
-    func deleteCollection(_ id: String, for user: String) throws -> Bool
+    func deleteCollection(_ id: String, for user: String, by edit: RecordEdit) throws -> Bool
     /// The user's collections that hold the document as one of their documents, a `document` entry, as
     /// the Research rail's Collections section reads them (`membershipPredicate`), in the store's order.
     func collections(holding volumeId: String, _ documentId: String, of user: String) throws -> [ExportRow]
@@ -102,7 +105,8 @@ extension RelationalUserStore: CollectionStore {
 
     public func collectionRows(of user: String) throws -> (collections: [ExportRow], entries: [ExportRow]) {
         try reading { db in
-            (try Self.rows(of: Self.collectionsTable, where: "user_id = ?", [.text(user)], in: db),
+            (try Self.versioned(Self.rows(of: Self.collectionsTable, where: "user_id = ?", [.text(user)], in: db),
+                                of: Self.collectionsTable.name, of: user, in: db),
              try Self.rows(of: Self.entriesTable, where: "user_id = ?", [.text(user)], in: db))
         }
     }
@@ -112,7 +116,7 @@ extension RelationalUserStore: CollectionStore {
     }
 
     @discardableResult
-    public func addCollection(_ change: CollectionChange, for user: String) throws -> CollectionRows {
+    public func addCollection(_ change: CollectionChange, for user: String, by edit: RecordEdit) throws -> CollectionRows {
         try Self.check(change.collection, in: Self.collectionsTable)
         for entry in change.entries { try Self.check(entry, in: Self.entriesTable) }
         for summary in change.addedSummaries { try Self.check(summary, in: Self.summariesTable) }
@@ -129,6 +133,8 @@ extension RelationalUserStore: CollectionStore {
             try Self.insertSummaries(change.addedSummaries, for: user, in: db)
             try Self.deleteHeadnoteDrafts(change.deletedSummaries, of: user, in: db)
             try Self.insertNotes(change.addedNotes, for: user, in: db)
+            for note in change.addedNotes { try Self.recordMade(.note, note.id, of: user, by: edit, in: db) }
+            try Self.recordMade(.collection, id, of: user, by: edit, in: db)
             guard let rows = try Self.collectionRows(id, of: user, in: db) else {
                 throw ResearchRowStoreError.invalidId(table: Self.collectionsTable.name, id: id)
             }
@@ -137,10 +143,11 @@ extension RelationalUserStore: CollectionStore {
     }
 
     @discardableResult
-    public func changeCollection(_ id: String, for user: String,
+    public func changeCollection(_ id: String, for user: String, by edit: RecordEdit,
                                  _ change: @Sendable (CollectionRows) throws -> CollectionChange?) throws -> CollectionRows? {
         try writing(outsideSearch: true) { db in
             guard let held = try Self.collectionRows(id, of: user, in: db) else { return nil }
+            try Self.checkVersion(.collection, id, of: user, against: edit, in: db)
             guard let made = try change(held) else { return held }
             guard made.addedNotes.isEmpty else { throw ResearchRowStoreError.notesInAChange }
             try Self.check(made.collection, in: Self.collectionsTable)
@@ -149,8 +156,10 @@ extension RelationalUserStore: CollectionStore {
             let collectionId = held.collection.values["id"] ?? .null
 
             let changed = Self.differing(made.collection, from: held.collection.values)
+            var wrote = !made.deletedSummaries.isEmpty || !made.addedSummaries.isEmpty
             if !changed.isEmpty, let key = collectionId.text {
                 _ = try Self.update(Self.collectionsTable, id: key, changed, of: user, in: db)
+                wrote = true
             }
 
             // An entry is the held one with its id in any letter case, as the store finds a row.
@@ -173,25 +182,30 @@ extension RelationalUserStore: CollectionStore {
                 let differing = Self.differing(entry, from: existing.values)
                 if !differing.isEmpty, let stored = existing.values["id"]?.text {
                     _ = try Self.update(Self.entriesTable, id: stored, differing, of: user, in: db)
+                    wrote = true
                 }
             }
             for (key, entry) in heldEntries where !kept.contains(key) {
                 try Self.deleteEntry(entry, of: user, in: db)
+                wrote = true
             }
             try Self.insertEntries(added, for: user, in: db)
             // The draft an entry no longer names goes before the one that takes its place is added.
             try Self.deleteHeadnoteDrafts(made.deletedSummaries, of: user, in: db)
             try Self.insertSummaries(made.addedSummaries, for: user, in: db)
+            if wrote || !added.isEmpty { try Self.recordChanged(.collection, id, of: user, by: edit, in: db) }
             return try Self.collectionRows(id, of: user, in: db)
         }
     }
 
     @discardableResult
-    public func deleteCollection(_ id: String, for user: String) throws -> Bool {
+    public func deleteCollection(_ id: String, for user: String, by edit: RecordEdit) throws -> Bool {
         try writing(outsideSearch: true) { db in
             guard let held = try Self.collectionRows(id, of: user, in: db) else { return false }
+            try Self.checkVersion(.collection, id, of: user, against: edit, in: db)
             for entry in held.entries { try Self.deleteEntry(entry, of: user, in: db) }
             _ = try db.query("DELETE FROM collections WHERE user_id = ? AND id = ?", [.text(user), held.collection.values["id"] ?? .null])
+            try Self.recordDeleted(.collection, id, of: user, in: db)
             return true
         }
     }

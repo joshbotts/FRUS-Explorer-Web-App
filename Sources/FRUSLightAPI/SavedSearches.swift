@@ -38,8 +38,12 @@ public struct SavedSearch: Codable, Equatable, Sendable, ResponseEncodable {
     public var indexedVolumeCountAtLastRun: Int?
     public var createdAt: String?
     public var lastModified: String?
+    /// The saved search's version, which a rename or a deletion names, and who made it and changed it last (S38d). A
+    /// run's stamp moves it on no more than it changes the search.
+    public var version: RecordStamp
 
-    init(_ search: SavedSearchExport) {
+    init(_ search: SavedSearchExport, version: RecordVersion) {
+        self.version = RecordStamp(version)
         id = search.id.uuidString
         name = search.name
         queryText = search.parameters.keywords ?? ""
@@ -94,8 +98,9 @@ enum SavedSearchRoutes {
         me.get("saved-searches") { request, context -> SavedSearchList in
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
-            let searches = try await withRuns(try await savedSearches(of: access.space, in: store), for: access, in: store)
-            return SavedSearchList(total: searches.count, items: searches.map(SavedSearch.init))
+            let held = try await heldSavedSearches(of: access.space, in: store)
+            let searches = try await withRuns(held.map(\.search), for: access, in: store)
+            return SavedSearchList(total: searches.count, items: zip(searches, held).map { SavedSearch($0, version: $1.version) })
         }
         // Save this search: `SavedSearch.init(name:parameters:)` of the search as it runs, its working
         // corpus's documents in its gate, as the Mac's window saves its parameters with the corpus it
@@ -112,17 +117,20 @@ enum SavedSearchRoutes {
                 parameters = try await SearchUsers.inside(search.workingCorpusId, parameters, for: access.space, in: store,
                                                           served: try await provider.served())
             }
-            let time = UserStoreDate.rounded(now())
-            let saved = SavedSearchExport(id: UUID(), name: name, parameters: parameters, createdAt: time, lastModified: time)
-            try await Blocking.run { try store.addSearchSet(.savedSearches, MacImport.savedSearch(saved).values, for: access.space.id) }
+            let time = now()
+            let made = UserStoreDate.rounded(time)
+            let saved = SavedSearchExport(id: UUID(), name: name, parameters: parameters, createdAt: made, lastModified: made)
+            let version = try await Blocking.run {
+                try store.addSearchSet(.savedSearches, MacImport.savedSearch(saved).values, for: access.space.id, by: access.making(at: time))
+            }
             let location = access.location("saved-searches/\(saved.id.uuidString)", context)
-            return EditedResponse(status: .created, headers: [.location: location], response: SavedSearch(saved))
+            return EditedResponse(status: .created, headers: [.location: location], response: SavedSearch(saved, version: version))
         }
         me.get("saved-searches/:searchId") { request, context -> SavedSearch in
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
-            let saved = try await savedSearch(try context.parameters.require("searchId"), of: access.space, in: store)
-            return SavedSearch(try await withRun(saved, for: access, in: store))
+            let held = try await heldSavedSearch(try context.parameters.require("searchId"), of: access.space, in: store)
+            return SavedSearch(try await withRun(held.search, for: access, in: store), version: held.version)
         }
         // Rename, as the sheet's alert renames one: the name as given.
         me.patch("saved-searches/:searchId") { request, context -> SavedSearch in
@@ -130,17 +138,22 @@ enum SavedSearchRoutes {
             let access = try context.requireAccess()
             let id = try context.parameters.require("searchId")
             let body = try await JSONBody.decode(Rename.self, from: request, fields: ["name"])
+            let time = now()
+            let edit = try access.edit(request, at: time)
             var saved = try await savedSearch(id, of: access.space, in: store)
             saved.name = body.name
-            saved.lastModified = UserStoreDate.rounded(now())
-            let written = try await write(saved, columns: ["name", "last_modified"], for: access.space, in: store)
-            return SavedSearch(try await withRun(written, for: access, in: store))
+            saved.lastModified = UserStoreDate.rounded(time)
+            let written = try await write(saved, columns: ["name", "last_modified"], for: access.space, in: store, by: edit)
+            return SavedSearch(try await withRun(written.search, for: access, in: store), version: written.version)
         }
         me.delete("saved-searches/:searchId") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
             let id = try context.parameters.require("searchId")
-            guard try await Blocking.run({ try store.deleteSearchSet(.savedSearches, id: id, for: access.space.id) }) else { throw notFound(id) }
+            let edit = try access.edit(request, at: now())
+            guard try await Blocking.run({ try store.deleteSearchSet(.savedSearches, id: id, for: access.space.id, by: edit) }) else {
+                throw notFound(id)
+            }
             return Response(status: .noContent)
         }
         // A recall's stamp: now, the saved search's own count, and the volumes the index holds,
@@ -151,16 +164,18 @@ enum SavedSearchRoutes {
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
             let id = try context.parameters.require("searchId")
-            var saved = try await savedSearch(id, of: access.space, in: store)
+            var held = try await heldSavedSearch(id, of: access.space, in: store)
             let served = try await provider.served()
             // Counted to its end, as the stamp is the recall's and the browser goes on to the search.
-            let count = try? await count(saved.parameters, for: access.space, in: store, served: served, context: nil)
-            let mark = SavedSearchFreshness.run(at: UserStoreDate.rounded(now()), matchCount: count,
+            let count = try? await count(held.search.parameters, for: access.space, in: store, served: served, context: nil)
+            let time = now()
+            let mark = SavedSearchFreshness.run(at: UserStoreDate.rounded(time), matchCount: count,
                                                 indexedVolumeCount: served.indexedVolumeIds.count)
-            saved.lastRunAt = mark.lastRunAt
-            saved.matchCountAtLastRun = mark.matchCountAtLastRun
-            saved.indexedVolumeCountAtLastRun = mark.indexedVolumeCountAtLastRun
-            return SavedSearch(try await keepRun(saved, for: access, in: store))
+            held.search.lastRunAt = mark.lastRunAt
+            held.search.matchCountAtLastRun = mark.matchCountAtLastRun
+            held.search.indexedVolumeCountAtLastRun = mark.indexedVolumeCountAtLastRun
+            let kept = try await keepRun(held, for: access, in: store, at: time)
+            return SavedSearch(kept.search, version: kept.version)
         }
         // "+N since last run": the watermark against the saved search's count now, which the sheet
         // asks for each of its rows in turn. A change, since the baseline it backfills is written. In a
@@ -169,22 +184,26 @@ enum SavedSearchRoutes {
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
             let id = try context.parameters.require("searchId")
-            var saved = try await withRun(try await savedSearch(id, of: access.space, in: store), for: access, in: store)
+            var held = try await heldSavedSearch(id, of: access.space, in: store)
+            held.search = try await withRun(held.search, for: access, in: store)
+            let saved = held.search
             let mark = SavedSearchFreshness(lastRunAt: saved.lastRunAt, matchCountAtLastRun: saved.matchCountAtLastRun,
                                             indexedVolumeCountAtLastRun: saved.indexedVolumeCountAtLastRun)
             // A baseline that never existed cannot have grown, so nothing is counted for one never run.
-            guard mark.hasRun else { return SavedSearchFreshnessResult(newResults: nil, savedSearch: SavedSearch(saved)) }
+            guard mark.hasRun else {
+                return SavedSearchFreshnessResult(newResults: nil, savedSearch: SavedSearch(saved, version: held.version))
+            }
             let served = try await provider.served()
             let current = try? await count(saved.parameters, for: access.space, in: store, served: served, context: context)
             switch mark.evaluation(currentCount: current) {
             case .noBadge:
-                return SavedSearchFreshnessResult(newResults: nil, savedSearch: SavedSearch(saved))
+                return SavedSearchFreshnessResult(newResults: nil, savedSearch: SavedSearch(saved, version: held.version))
             case .newResults(let count):
-                return SavedSearchFreshnessResult(newResults: count, savedSearch: SavedSearch(saved))
+                return SavedSearchFreshnessResult(newResults: count, savedSearch: SavedSearch(saved, version: held.version))
             case .backfill(let backfilled):
-                saved.matchCountAtLastRun = backfilled.matchCountAtLastRun
-                let written = try await keepRun(saved, for: access, in: store)
-                return SavedSearchFreshnessResult(newResults: nil, savedSearch: SavedSearch(written))
+                held.search.matchCountAtLastRun = backfilled.matchCountAtLastRun
+                let written = try await keepRun(held, for: access, in: store, at: now())
+                return SavedSearchFreshnessResult(newResults: nil, savedSearch: SavedSearch(written.search, version: written.version))
             }
         }
     }
@@ -217,15 +236,18 @@ enum SavedSearchRoutes {
         }
     }
 
-    /// Writes the columns `columns` of `saved`, as the import writes them, and gives it as stored.
-    static func write(_ saved: SavedSearchExport, columns: Set<String>, for space: SpaceID,
-                      in store: any UserDataStore) async throws -> SavedSearchExport {
+    /// A saved search with its version, read with it.
+    typealias Held = (search: SavedSearchExport, version: RecordVersion)
+
+    /// Writes the columns `columns` of `saved`, as the import writes them, and gives it as stored, with its version.
+    static func write(_ saved: SavedSearchExport, columns: Set<String>, for space: SpaceID, in store: any UserDataStore,
+                      by edit: RecordEdit) async throws -> Held {
         let id = saved.id.uuidString
         let values = MacImport.savedSearch(saved).values.filter { columns.contains($0.key) }
-        guard let row = try await Blocking.run({ try store.updateSearchSet(.savedSearches, id: id, values, for: space.id) }) else {
+        guard let row = try await Blocking.run({ try store.updateSearchSet(.savedSearches, id: id, values, for: space.id, by: edit) }) else {
             throw notFound(id)
         }
-        return try read(row)
+        return (try read(row), row.version)
     }
 
     /// `saved` with the last run `access`'s person made of it: in their own space the search's own, and in a team's
@@ -252,35 +274,48 @@ enum SavedSearchRoutes {
         }
     }
 
-    /// Keeps `saved`'s last run as `access`'s person's, and gives it: in their own space on the search, and in a team's
-    /// as theirs alone there.
-    static func keepRun(_ saved: SavedSearchExport, for access: SpaceAccess,
-                        in store: any UserDataStore) async throws -> SavedSearchExport {
-        guard !access.isOwn else { return try await write(saved, columns: ["freshness_data"], for: access.space, in: store) }
+    /// Keeps `held`'s last run as `access`'s person's, and gives it: in their own space on the search, and in a team's
+    /// as theirs alone there. A run's stamp changes the search no more than running it does, so it names no version and
+    /// moves none on.
+    static func keepRun(_ held: Held, for access: SpaceAccess, in store: any UserDataStore, at time: Date) async throws -> Held {
+        let saved = held.search
+        guard !access.isOwn else {
+            return try await write(saved, columns: ["freshness_data"], for: access.space, in: store,
+                                   by: .stamp(by: access.person.id, at: time))
+        }
         let id = saved.id.uuidString
         guard case .text(let run) = SavedSearchColumns.freshness(lastRunAt: saved.lastRunAt, matchCount: saved.matchCountAtLastRun,
                                                                    indexedVolumeCount: saved.indexedVolumeCountAtLastRun) else {
-            return saved
+            return held
         }
         let (person, space) = (access.person.id, access.space.id)
         guard try await Blocking.run({ try store.keepMemberSearchRun(run, of: id, by: person, in: space) }) else { throw notFound(id) }
-        return saved
+        return held
     }
 
     /// The user's saved searches, the most recently made first, as `@Query(sort: \SavedSearch.createdAt,
     /// order: .reverse)` lists them, one with no time last; a tie in the store's order.
     static func savedSearches(of space: SpaceID, in store: any UserDataStore) async throws -> [SavedSearchExport] {
+        try await heldSavedSearches(of: space, in: store).map(\.search)
+    }
+
+    /// The same, each with its version.
+    static func heldSavedSearches(of space: SpaceID, in store: any UserDataStore) async throws -> [Held] {
         let rows = try await Blocking.run { try store.searchSets(.savedSearches, of: space.id) }
-        let searches = try rows.map(read)
+        let searches = try rows.map { (search: try read($0), version: $0.version) }
         return searches.enumerated().sorted { a, b in
-            let (x, y) = (a.element.createdAt ?? .distantPast, b.element.createdAt ?? .distantPast)
+            let (x, y) = (a.element.search.createdAt ?? .distantPast, b.element.search.createdAt ?? .distantPast)
             return x != y ? x > y : a.offset < b.offset
         }.map(\.element)
     }
 
     static func savedSearch(_ id: String, of space: SpaceID, in store: any UserDataStore) async throws -> SavedSearchExport {
+        try await heldSavedSearch(id, of: space, in: store).search
+    }
+
+    static func heldSavedSearch(_ id: String, of space: SpaceID, in store: any UserDataStore) async throws -> Held {
         guard let row = try await Blocking.run({ try store.searchSet(.savedSearches, id: id, of: space.id) }) else { throw notFound(id) }
-        return try read(row)
+        return (try read(row), row.version)
     }
 
     static func read(_ row: ExportRow) throws -> SavedSearchExport {

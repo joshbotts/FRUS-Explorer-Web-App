@@ -47,16 +47,18 @@ public protocol ProjectStore: Sendable {
     func setActiveProject(_ id: String?, for user: String) throws
     /// Deletes the project, as `ProjectAdminService.delete` does: the user's active project no longer
     /// if it was, and every note, collection, summary, plan, trail row and lead that names it keeping
-    /// the id. Answers whether there was one.
+    /// the id. Answers whether there was one. Here and in the merge, a change made from a version the project has
+    /// moved past is `RecordChanged`, and nothing is written.
     @discardableResult
-    func deleteProject(_ id: String, for user: String) throws -> Bool
+    func deleteProject(_ id: String, for user: String, by edit: RecordEdit) throws -> Bool
     /// Merges the project into `target`, as `ProjectAdminService.merge` does: the notes and collections
     /// filed under it are filed under `target` instead, after the rest, unless they are already; an
     /// Archives Visit's projects name `target` where they named it; the summaries and the three trails
     /// it is stamped on are `target`'s; the user works in `target` if they worked in it; and it is
     /// deleted. A lead keeps its project, as the app's merge leaves the leads. A note, collection,
-    /// plan or summary it changes is stamped as changed at `now`, as the app's save stamps it.
-    func mergeProject(_ id: String, into target: String, for user: String, at now: Date) throws
+    /// plan or summary it changes is stamped as changed at `now`, as the app's save stamps it, and moves to its next
+    /// version.
+    func mergeProject(_ id: String, into target: String, for user: String, at now: Date, by edit: RecordEdit) throws
 }
 
 extension RelationalUserStore: ProjectStore {
@@ -96,20 +98,22 @@ extension RelationalUserStore: ProjectStore {
     }
 
     @discardableResult
-    public func deleteProject(_ id: String, for user: String) throws -> Bool {
+    public func deleteProject(_ id: String, for user: String, by edit: RecordEdit) throws -> Bool {
         try writing(outsideSearch: true) { db in
             guard let project = try Self.project(id, of: user, in: db) else { return false }
+            try Self.checkVersion(.project, project, of: user, against: edit, in: db)
             _ = try db.query("UPDATE users SET active_project_id = NULL WHERE user_id = ? AND upper(active_project_id) = ?",
                              [.text(user), .text(project.uppercased())])
             // A team's project is one each of its members may work in (migration 12).
             _ = try db.query("UPDATE members SET active_project_id = NULL WHERE space_id = ? AND upper(active_project_id) = ?",
                              [.text(user), .text(project.uppercased())])
             _ = try db.query("DELETE FROM projects WHERE user_id = ? AND id = ?", [.text(user), .text(project)])
+            try Self.recordDeleted(.project, project, of: user, in: db)
             return true
         }
     }
 
-    public func mergeProject(_ id: String, into target: String, for user: String, at now: Date) throws {
+    public func mergeProject(_ id: String, into target: String, for user: String, at now: Date, by edit: RecordEdit) throws {
         let time = SQLiteValue.text(UserStoreDate.text(UserStoreDate.rounded(now)))
         try writing(outsideSearch: true) { db in
             guard let source = try Self.project(id, of: user, in: db) else { throw ProjectStoreError.projectNotFound(id) }
@@ -117,17 +121,22 @@ extension RelationalUserStore: ProjectStore {
             // The ids as an id list names them, so that one written in another case is matched.
             let (from, to) = (TagReferences.normalized(source) ?? source, TagReferences.normalized(survivor) ?? survivor)
             guard from != to else { throw ProjectStoreError.mergeIntoItself }
+            try Self.checkVersion(.project, source, of: user, against: edit, in: db)
             for table in ["notes", "collections"] {
-                _ = try Self.rewriteReferences(in: table, column: "project_ids", naming: from, for: user, at: now, db) {
+                _ = try Self.rewriteReferences(in: table, column: "project_ids", naming: from, for: user, at: now, by: edit, db) {
                     TagReferences.repointing(from, to: to, in: $0)
                 }
             }
             // A plan's first project is its own, so its list is re-pointed where it stands.
-            _ = try Self.rewriteReferences(in: "visit_plans", column: "project_ids", naming: from, for: user, at: now, db) {
+            _ = try Self.rewriteReferences(in: "visit_plans", column: "project_ids", naming: from, for: user, at: now, by: edit,
+                                           db) {
                 TagReferences.replacing(from, with: to, in: $0)
             }
+            let summaries = try db.query("SELECT id FROM summaries WHERE user_id = ? AND upper(project_id) = ?", [.text(user), .text(from)])
+                .compactMap { $0[0].text }
             _ = try db.query("UPDATE summaries SET project_id = ?, last_modified = ? WHERE user_id = ? AND upper(project_id) = ?",
                              [.text(to), time, .text(user), .text(from)])
+            try Self.recordsChanged(.summary, summaries, of: user, by: edit, in: db)
             for table in ["trail_reading", "trail_search", "trail_export"] {
                 _ = try db.query("UPDATE \(table) SET project_id = ? WHERE user_id = ? AND upper(project_id) = ?",
                                  [.text(to), .text(user), .text(from)])
@@ -137,6 +146,7 @@ extension RelationalUserStore: ProjectStore {
             _ = try db.query("UPDATE members SET active_project_id = ? WHERE space_id = ? AND upper(active_project_id) = ?",
                              [.text(survivor), .text(user), .text(from)])
             _ = try db.query("DELETE FROM projects WHERE user_id = ? AND id = ?", [.text(user), .text(source)])
+            try Self.recordDeleted(.project, source, of: user, in: db)
         }
     }
 

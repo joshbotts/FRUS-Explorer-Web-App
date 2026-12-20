@@ -254,7 +254,7 @@ typealias UserDataStore = UserStore & TagStore & HighlightStore & NoteStore & Su
     & CorrectionStore & CorrectionLogStore
     & ResearchExportStore & UserSearchStore & SearchSetStore & ResearchRowStore & TrailStore & PreferenceStore & CollectionStore
     & AccountStore & SessionStore & ResearchErasureStore & SecretStore
-    & VisitPlanStore
+    & VisitPlanStore & RecordVersionStore
     & TeamStore
 
 /// What the routes under /api/v1/me need.

@@ -50,19 +50,23 @@ public protocol VisitPlanStore: Sendable {
     /// One of the user's plans with its seeds and targets, or nil when they hold none with this id.
     func visitPlanRows(_ id: String, of user: String) throws -> VisitPlanRows?
     /// Adds a plan with its seeds and targets in one write, and answers its rows. Throws `ResearchRowStoreError`, writing
-    /// nothing, for a column a table lacks or an id that is missing or the user's already.
+    /// nothing, for a column a table lacks or an id that is missing or the user's already. It is at version 1, made by
+    /// `edit`'s author.
     @discardableResult
-    func addVisitPlan(_ change: VisitPlanChange, for user: String) throws -> VisitPlanRows
+    func addVisitPlan(_ change: VisitPlanChange, for user: String, by edit: RecordEdit) throws -> VisitPlanRows
     /// Reads the user's plan with this id and its seeds and targets inside one write, asks `change` what they become,
     /// nil for nothing, writes what differs, and answers the rows as they then stand; nil when the user has no such plan,
-    /// writing nothing. What `change` throws rolls the write back.
+    /// writing nothing. What `change` throws rolls the write back. A change made from a version the plan has moved
+    /// past is `RecordChanged`, before `change` is asked, and one that writes anything moves it to its next version:
+    /// its seeds and targets are the plan's.
     @discardableResult
-    func changeVisitPlan(_ id: String, for user: String,
+    func changeVisitPlan(_ id: String, for user: String, by edit: RecordEdit,
                          _ change: @Sendable (VisitPlanRows) throws -> VisitPlanChange?) throws -> VisitPlanRows?
     /// Deletes the user's plan with this id with every seed and target that names it, the kit's cascade
-    /// (`ArchiveVisitPlanWrites.deletion(of:)`); whether there was one.
+    /// (`ArchiveVisitPlanWrites.deletion(of:)`); whether there was one. One deleted from a version it has moved past is
+    /// `RecordChanged`.
     @discardableResult
-    func deleteVisitPlan(_ id: String, for user: String) throws -> Bool
+    func deleteVisitPlan(_ id: String, for user: String, by edit: RecordEdit) throws -> Bool
 }
 
 extension RelationalUserStore: VisitPlanStore {
@@ -72,7 +76,8 @@ extension RelationalUserStore: VisitPlanStore {
 
     public func visitPlanRows(of user: String) throws -> (plans: [ExportRow], documents: [ExportRow], targets: [ExportRow]) {
         try reading { db in
-            (try Self.rows(of: Self.visitPlansTable, where: "user_id = ?", [.text(user)], in: db),
+            (try Self.versioned(Self.rows(of: Self.visitPlansTable, where: "user_id = ?", [.text(user)], in: db),
+                                of: Self.visitPlansTable.name, of: user, in: db),
              try Self.rows(of: Self.visitDocumentsTable, where: "user_id = ?", [.text(user)], in: db),
              try Self.rows(of: Self.visitTargetsTable, where: "user_id = ?", [.text(user)], in: db))
         }
@@ -83,7 +88,7 @@ extension RelationalUserStore: VisitPlanStore {
     }
 
     @discardableResult
-    public func addVisitPlan(_ change: VisitPlanChange, for user: String) throws -> VisitPlanRows {
+    public func addVisitPlan(_ change: VisitPlanChange, for user: String, by edit: RecordEdit) throws -> VisitPlanRows {
         try Self.check(change)
         guard let id = change.plan["id"]?.text else { throw ResearchRowStoreError.invalidId(table: Self.visitPlansTable.name, id: nil) }
         return try writing(outsideSearch: true) { db in
@@ -94,6 +99,7 @@ extension RelationalUserStore: VisitPlanStore {
             let planId = SQLiteValue.text(id)
             try Self.insertChildren(change.documents, into: Self.visitDocumentsTable, of: planId, for: user, in: db)
             try Self.insertChildren(change.targets, into: Self.visitTargetsTable, of: planId, for: user, in: db)
+            try Self.recordMade(.visitPlan, id, of: user, by: edit, in: db)
             guard let rows = try Self.visitPlanRows(id, of: user, in: db) else {
                 throw ResearchRowStoreError.invalidId(table: Self.visitPlansTable.name, id: id)
             }
@@ -102,10 +108,11 @@ extension RelationalUserStore: VisitPlanStore {
     }
 
     @discardableResult
-    public func changeVisitPlan(_ id: String, for user: String,
+    public func changeVisitPlan(_ id: String, for user: String, by edit: RecordEdit,
                                 _ change: @Sendable (VisitPlanRows) throws -> VisitPlanChange?) throws -> VisitPlanRows? {
         try writing(outsideSearch: true) { db in
             guard let held = try Self.visitPlanRows(id, of: user, in: db) else { return nil }
+            try Self.checkVersion(.visitPlan, id, of: user, against: edit, in: db)
             guard let made = try change(held) else { return held }
             try Self.check(made)
             let planId = held.plan.values["id"] ?? .null
@@ -115,14 +122,19 @@ extension RelationalUserStore: VisitPlanStore {
             }
             try Self.reconcile(held.documents, with: made.documents, in: Self.visitDocumentsTable, of: planId, for: user, db: db)
             try Self.reconcile(held.targets, with: made.targets, in: Self.visitTargetsTable, of: planId, for: user, db: db)
+            // What the write changed, if anything, read back: the plan's columns, or a seed or target added, changed or
+            // gone.
+            guard let after = try Self.visitPlanRows(id, of: user, in: db), after != held else { return held }
+            try Self.recordChanged(.visitPlan, id, of: user, by: edit, in: db)
             return try Self.visitPlanRows(id, of: user, in: db)
         }
     }
 
     @discardableResult
-    public func deleteVisitPlan(_ id: String, for user: String) throws -> Bool {
+    public func deleteVisitPlan(_ id: String, for user: String, by edit: RecordEdit) throws -> Bool {
         try writing(outsideSearch: true) { db in
             guard let held = try Self.visitPlanRows(id, of: user, in: db) else { return false }
+            try Self.checkVersion(.visitPlan, id, of: user, against: edit, in: db)
             let planId = held.plan.values["id"] ?? .null
             // Every row that names the plan, in any letter case: the seeds and targets the kit's cascade lists.
             for table in [Self.visitDocumentsTable, Self.visitTargetsTable] {
@@ -130,6 +142,7 @@ extension RelationalUserStore: VisitPlanStore {
                                  [.text(user), .text(UserSearchText.uuidString(planId.text ?? id))])
             }
             _ = try db.query("DELETE FROM visit_plans WHERE user_id = ? AND id = ?", [.text(user), planId])
+            try Self.recordDeleted(.visitPlan, id, of: user, in: db)
             return true
         }
     }

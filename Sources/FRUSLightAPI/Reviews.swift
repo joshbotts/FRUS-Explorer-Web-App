@@ -351,7 +351,7 @@ enum ReviewRoutes {
             let time = now()
             _ = try await Blocking.run {
                 try store.recordDocumentReview(of: key, contentHash: revision.contentHash, changeKind: revision.changeKind,
-                                               for: access.space.id, at: time)
+                                               for: access.space.id, at: time, by: access.making(at: time))
             }
             if change.comparison == nil, let indexer = reviews.indexer, indexer.mode == .standalone {
                 do {
@@ -376,6 +376,7 @@ enum ReviewRoutes {
             let access = try context.requireAccess()
             let id = try context.parameters.require("highlightId")
             let body = try await JSONBody.decode(Version.self, from: request, fields: ["renderingVersion"])
+            let edit = try access.edit(request, at: now())
             guard let highlight = try await Blocking.run({ try store.highlight(id, of: access.space.id) }) else {
                 throw HighlightRoutes.problem(.highlightNotFound(id))
             }
@@ -386,7 +387,7 @@ enum ReviewRoutes {
                 throw APIProblem(.conflict, code: "HIGHLIGHT_ALIGNED", detail: "The highlight matches the current text already.")
             }
             return Highlight(try await stored {
-                try store.anchorHighlight(id, renderingVersion: page.renderingVersion, span: nil, for: access.space.id)
+                try store.anchorHighlight(id, renderingVersion: page.renderingVersion, span: nil, for: access.space.id, by: edit)
             }, currentVersion: page.renderingVersion)
         }
 
@@ -397,6 +398,7 @@ enum ReviewRoutes {
             let access = try context.requireAccess()
             let id = try context.parameters.require("highlightId")
             let body = try await JSONBody.decode(Version.self, from: request, fields: ["renderingVersion"])
+            let edit = try access.edit(request, at: now())
             guard let highlight = try await Blocking.run({ try store.highlight(id, of: access.space.id) }) else {
                 throw HighlightRoutes.problem(.highlightNotFound(id))
             }
@@ -412,7 +414,8 @@ enum ReviewRoutes {
                                  detail: "The highlight's passage is not found once, close to where it was, in the current text, so it is not moved.")
             }
             return Highlight(try await stored {
-                try store.anchorHighlight(id, renderingVersion: page.renderingVersion, span: (match.start, match.end), for: access.space.id)
+                try store.anchorHighlight(id, renderingVersion: page.renderingVersion, span: (match.start, match.end), for: access.space.id,
+                                          by: edit)
             }, currentVersion: page.renderingVersion)
         }
     }
