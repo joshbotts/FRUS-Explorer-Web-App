@@ -727,6 +727,12 @@ import Testing
              Self.seriesScreen, #"onReset={() => onChange({ ...clearedScope, from: undefined, to: undefined })}"#),
             (Self.sourcing, #"if data.supportsVolumeScope { SeriesScopeBar("#,
              Self.seriesScreen, #"{(!sourcing || sourcing.supportsScope) && ("#),
+            // S38f: the menu's long lists folded in the scope picker, as the bar's submenus are: By Subseries, a list for
+            // each decade, and By Subject, a list for each category, under its section's title.
+            (Self.scopeBar, #"Menu(String(localized: "series.scope.bySubseries", defaultValue: "By Subseries")) { ForEach(groups, id: \.decade) { group in Menu(group.label) {"#,
+             Self.seriesScreen, #"made.push({ label: decade.label, fold: words.bySubseries,"#),
+            (Self.scopeBar, #"Menu(String(localized: "analytics.scope.bySubject", defaultValue: "By Subject")) { Section(String(localized: "analytics.scope.subject.experimental", defaultValue: "Subjects — experimental")) {"#,
+             Self.seriesScreen, #"made.push({ label: topic.label, fold: words.bySubject, foldNote: words.subjectsNote,"#),
         ])
     }
 
@@ -797,6 +803,10 @@ import Testing
             (sb, "series.scope.wholeSeries", "Whole series", "aboutSeries", "wholeSeries"),
             (sb, "series.scope.reset.a11y", "Reset scope to the whole series", "aboutSeries", "resetA11y"),
             (sb, "analytics.scope.customScopes", "My Volume Scopes", "aboutSeries", "customScopes"),
+            // The menu's folded lists and the title over its subjects (S38f).
+            (sb, "series.scope.bySubseries", "By Subseries", "aboutSeries", "bySubseries"),
+            (sb, "analytics.scope.bySubject", "By Subject", "aboutSeries", "bySubject"),
+            (sb, "analytics.scope.subject.experimental", "Subjects — experimental", "aboutSeries", "subjectsNote"),
             (sp, "series.provenance.filter.hideOther", "Hide Other / Unclassified", "aboutSeries", "hideOther"),
             (sp, "series.provenance.filter.showOther", "Show Other / Unclassified", "aboutSeries", "showOther"),
             ("App/FRUSExplorerApp.swift", "menu.analytics.archival", "Archival Analytics", "app", "archivalAnalytics"),
@@ -810,15 +820,12 @@ import Testing
             let block = try NoteViewParityTests.block(word.block, of: copy)
             #expect(block.contains("\(word.web): '\(word.value)'"), "copy.ts's \(word.block) block has \(word.web): \(word.value)")
         }
-        // The words the web composes from the app's: a scope of the reader's, the menu's groups.
+        // The words the web composes from the app's: a scope of the reader's.
         let scopeBar = try Self.source(sb)
         let series = try NoteViewParityTests.block("aboutSeries", of: copy)
         #expect(NoteViewParityTests.writes(scopeBar, "series.scope.customScope %@ %lld", "%@ (%lld volumes)"))
         #expect(series.contains("customScope: (name: string, count: number) => `${name} (${count} volumes)`"))
         #expect(NoteViewParityTests.writes(scopeBar, "series.scope.customScope.none %@", "%@ — no volumes in this series"))
         #expect(series.contains("customScopeNone: (name: string) => `${name} — no volumes in this series`"))
-        #expect(NoteViewParityTests.writes(scopeBar, "series.scope.bySubseries", "By Subseries") && series.contains("`By Subseries: ${decade}`"))
-        #expect(NoteViewParityTests.writes(scopeBar, "analytics.scope.subject.experimental", "Subjects — experimental")
-                && series.contains("`Subjects — experimental: ${category}`"))
     }
 }

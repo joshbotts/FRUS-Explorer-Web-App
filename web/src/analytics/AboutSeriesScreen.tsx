@@ -33,6 +33,7 @@ import { useAnswerSaid } from '../shell/announce';
 import { useScheme } from '../shell/AppShell';
 import { useHeadingReady } from '../shell/headingFocus';
 import { saveFile } from '../shell/saveFile';
+import { type ScopeList, ScopePicker } from '../shell/ScopePicker';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { figureSpec } from './analyticsRules';
 import { type SeriesSearch, seriesLegend, seriesSpec } from './archivalRules';
@@ -301,9 +302,10 @@ function ChartCard({
   );
 }
 
-/** The scope bar (`SeriesScopeBar`): Whole series; My Volume Scopes, each resolved against the series, before the lists a
- *  browser's menu lays out, as in the analytics menus (`scopeGroups`, S37b); By Subseries, grouped by the decade a
- *  subseries begins in; By Subject; and the button back to the whole series once narrowed. */
+/** The scope bar (`SeriesScopeBar`): Whole series; My Volume Scopes, each resolved against the series, which stands open,
+ *  before the folded lists, as in the analytics menus (`scopeGroups`, S37b); By Subseries, a list for each decade a
+ *  subseries begins in; By Subject, a list for each category, under its section's title; and the button back to the
+ *  whole series once narrowed. */
 function ScopeBar({
   context,
   scope,
@@ -324,8 +326,7 @@ function ScopeBar({
 }) {
   const me = useQuery(meQuery);
   const scopes = useQuery({ ...volumeScopesQuery, enabled: me.data?.userData === true });
-  const fieldId = useId();
-  const menu = useRef<HTMLSelectElement>(null);
+  const menu = useRef<HTMLButtonElement>(null);
   const series = useMemo(() => new Set(context.seriesVolumeIds), [context.seriesVolumeIds]);
   const custom = useMemo(
     () =>
@@ -338,6 +339,31 @@ function ScopeBar({
     scope?.kind === 'subseries' ? `subseries:${scope.subseries}`
       : scope?.kind === 'topic' ? `topic:${scope.category}\u001f${scope.subcategory}`
         : scope?.kind === 'volumes' ? `volumes:${scope.volumeIds.join(',')}` : 'whole';
+  const lists = useMemo(() => {
+    const made: ScopeList[] = [{ label: '', options: [{ value: 'whole', label: words.wholeSeries }] }];
+    if (custom.length > 0) {
+      made.push({
+        label: words.customScopes,
+        options: custom.map((each) =>
+          each.ids.length > 0
+            ? { value: `volumes:${each.ids.join(',')}`, label: words.customScope(each.name, each.ids.length) }
+            : { value: `none:${each.id}`, label: words.customScopeNone(each.name), disabled: true },
+        ),
+      });
+    }
+    for (const decade of context.decades) {
+      made.push({ label: decade.label, fold: words.bySubseries, options: decade.subseries.map((name) => ({ value: `subseries:${name}`, label: name })) });
+    }
+    for (const topic of context.topics) {
+      made.push({
+        label: topic.label,
+        fold: words.bySubject,
+        foldNote: words.subjectsNote,
+        options: topic.items.map((item) => ({ value: `topic:${topic.label}\u001f${item}`, label: item })),
+      });
+    }
+    return made;
+  }, [custom, context.decades, context.topics]);
 
   function choose(chosen: string) {
     if (chosen === 'whole') onScope({});
@@ -353,48 +379,10 @@ function ScopeBar({
 
   return (
     <div className="analytics-field about-scope">
-      <label htmlFor={fieldId}>{label}</label>
-      {/* Named by its label, the words a reader sees (WCAG 2.5.3), with the app's spoken label as its help (S36c). */}
-      <select ref={menu} id={fieldId} title={words.scopeA11y} value={value} onChange={(event) => choose(event.target.value)}>
-        <option value="whole">{words.wholeSeries}</option>
-        {/* Volumes from a shared address, or a scope not listed yet: named as itself, never as the whole series. */}
-        {value.startsWith('volumes:') && !custom.some((each) => `volumes:${each.ids.join(',')}` === value) && (
-          <option value={value}>{name}</option>
-        )}
-        {custom.length > 0 && (
-          <optgroup label={words.customScopes}>
-            {custom.map((each) =>
-              each.ids.length > 0 ? (
-                <option key={each.id} value={`volumes:${each.ids.join(',')}`}>
-                  {words.customScope(each.name, each.ids.length)}
-                </option>
-              ) : (
-                <option key={each.id} value={`none:${each.id}`} disabled>
-                  {words.customScopeNone(each.name)}
-                </option>
-              ),
-            )}
-          </optgroup>
-        )}
-        {context.decades.map((decade) => (
-          <optgroup key={decade.label} label={words.bySubseriesIn(decade.label)}>
-            {decade.subseries.map((name) => (
-              <option key={name} value={`subseries:${name}`}>
-                {name}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-        {context.topics.map((topic) => (
-          <optgroup key={topic.label} label={words.subjectGroup(topic.label)}>
-            {topic.items.map((item) => (
-              <option key={item} value={`topic:${topic.label}\u001f${item}`}>
-                {item}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-      </select>
+      {/* Named by its label, the words a reader sees (WCAG 2.5.3), with the app's spoken label as its help (S36c); a scope
+          the lists do not hold, as volumes from a shared address, named as itself, never as the whole series. Its
+          headings are under the page's own. */}
+      <ScopePicker ref={menu} label={label} lists={lists} value={value} unlisted={name} hint={words.scopeA11y} level={3} onChoose={choose} />
       {isNarrowed && (
         <button
           type="button"

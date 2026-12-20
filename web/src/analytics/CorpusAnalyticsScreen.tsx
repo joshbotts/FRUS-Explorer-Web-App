@@ -10,7 +10,7 @@
 // field is left; and a breakdown's bar opened from its row of the table by the keyboard.
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
-import { type FormEvent, lazy, type ReactNode, Suspense, useId, useMemo, useRef, useState } from 'react';
+import { type FormEvent, lazy, Suspense, useId, useMemo, useRef, useState } from 'react';
 import {
   analyticsContextQuery,
   type AnalyticsAxis,
@@ -34,6 +34,7 @@ import { useScheme } from '../shell/AppShell';
 import { useHeadingReady } from '../shell/headingFocus';
 import { HeldButton } from '../shell/HeldButton';
 import { MenuButton } from '../shell/MenuButton';
+import { ScopePicker } from '../shell/ScopePicker';
 import { saveFile } from '../shell/saveFile';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import {
@@ -45,7 +46,6 @@ import {
   corpusSpec,
   figureSpec,
   isDateBased,
-  type ScopeGroup,
   scopeFields,
   scopeGroups,
   scopeValue,
@@ -260,13 +260,11 @@ function Filters({
   const groups = useMemo(() => scopeGroups(context, scopes, 'indexed'), [context, scopes]);
   const chosen = scopeValue(ask.scope);
   const options = groups.flatMap((group) => group.options);
-  const missing = !options.some((option) => option.value === chosen);
   const categorical = !isDateBased(ask.axis);
   // The years asked for, the server's defaults where the address names none: never a chart still on show.
   const start = ask.from ?? context.floorYear;
   const end = ask.to ?? context.corpusMaxYear;
   const isCustom = start !== context.floorYear || end !== context.corpusMaxYear;
-  const scopeId = useId();
   const axisId = useId();
 
   function chooseScope(value: string) {
@@ -277,15 +275,14 @@ function Filters({
 
   return (
     <div className="analytics-filters">
-      <div className="analytics-field">
-        <label htmlFor={scopeId}>{words.scope}</label>
-        <select id={scopeId} value={chosen} title={words.scopeHelpIndexed} onChange={(event) => chooseScope(event.target.value)}>
-          {missing && <option value={chosen}>{answer?.scope.label ?? words.allIndexed}</option>}
-          {groups.map((group, index) => (
-            <ScopeOptions key={`${group.label}-${index}`} group={group} />
-          ))}
-        </select>
-      </div>
+      <ScopePicker
+        label={words.scope}
+        lists={groups}
+        value={chosen}
+        unlisted={answer?.scope.label ?? words.allIndexed}
+        hint={words.scopeHelpIndexed}
+        onChoose={chooseScope}
+      />
       <YearRange
         start={start}
         end={end}
@@ -326,15 +323,6 @@ function Filters({
       {categorical && <p className="analytics-note">{words.categoricalNote}</p>}
     </div>
   );
-}
-
-export function ScopeOptions({ group }: { group: ScopeGroup }): ReactNode {
-  const options = group.options.map((option) => (
-    <option key={option.value} value={option.value} disabled={option.disabled}>
-      {option.label}
-    </option>
-  ));
-  return group.label === '' ? options : <optgroup label={group.label}>{options}</optgroup>;
 }
 
 /** The year range (`AnalyticsYearRangeBar`): two fields, each clamped as the app's are, kept when left. */

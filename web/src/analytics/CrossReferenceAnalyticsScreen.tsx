@@ -28,9 +28,10 @@ import { useScheme } from '../shell/AppShell';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton } from '../shell/MenuButton';
 import { saveFile } from '../shell/saveFile';
+import { ScopePicker } from '../shell/ScopePicker';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { addressScope, type ChartSpec, figureSpec, scopeFields, scopeGroups, scopeValue } from './analyticsRules';
-import { Empty, ScopeOptions, YearRange } from './CorpusAnalyticsScreen';
+import { Empty, YearRange } from './CorpusAnalyticsScreen';
 import { DataTable, ExportMenu } from './PersonAnalyticsScreen';
 import {
   type CrossReferenceSearch,
@@ -141,29 +142,21 @@ function Filters({
   const groups = useMemo(() => scopeGroups(context, scopes, 'indexed'), [context, scopes]);
   const chosen = scopeValue(scope);
   const options = groups.flatMap((group) => group.options);
-  const missing = !options.some((option) => option.value === chosen);
   const start = search.from ?? context.floorYear;
   const end = search.to ?? context.corpusMaxYear;
-  const scopeId = useId();
   return (
     <div className="analytics-filters">
-      <div className="analytics-field">
-        <label htmlFor={scopeId}>{corpus.scope}</label>
-        <select
-          id={scopeId}
-          value={chosen}
-          title={corpus.scopeHelpIndexed}
-          onChange={(event) => {
-            const option = options.find((each) => each.value === event.target.value);
-            if (option && !option.disabled) onChange(scopeFields(option.scope as AnalyticsScope | undefined));
-          }}
-        >
-          {missing && <option value={chosen}>{answer?.scope.label ?? corpus.allIndexed}</option>}
-          {groups.map((group, index) => (
-            <ScopeOptions key={`${group.label}-${index}`} group={group} />
-          ))}
-        </select>
-      </div>
+      <ScopePicker
+        label={corpus.scope}
+        lists={groups}
+        value={chosen}
+        unlisted={answer?.scope.label ?? corpus.allIndexed}
+        hint={corpus.scopeHelpIndexed}
+        onChoose={(value) => {
+          const option = options.find((each) => each.value === value);
+          if (option && !option.disabled) onChange(scopeFields(option.scope as AnalyticsScope | undefined));
+        }}
+      />
       <YearRange
         start={start}
         end={end}

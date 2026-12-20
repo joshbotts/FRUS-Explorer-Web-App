@@ -11,6 +11,7 @@ import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
+import { expectScope } from './scope';
 
 /** The map's frame, once it has drawn the view it was asked for with its names laid out for it. */
 async function drawn(page: Page, view?: RegExp | string) {
@@ -27,7 +28,7 @@ test('changes the lens, reaches a region and one of its documents by keyboard, a
   const map = await drawn(page, '1.000 0 0');
   await expect(map).toHaveAttribute('data-scope', 'volume:frus1961-63v06');
   await expect(textIn(page, 'In scope: 120 mapped documents — whole volumes, 1 of 553.')).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'Analysis scope' })).toHaveValue('volume:frus1961-63v06');
+  await expectScope(page, 'Analysis scope', 'volume:frus1961-63v06');
 
   // Color by, by keyboard: Era, with its four eras in the key; then On This Server, the app's Downloaded.
   const lens = page.getByRole('combobox', { name: 'Color by' });

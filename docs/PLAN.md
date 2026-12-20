@@ -1036,7 +1036,7 @@ S38e was done on 19 December at `a07411b7`, S37a's pin, with no upstream pull re
 
 S38c has not started.
 
-S38f has not started.
+S38f was done on 20 December at `a07411b7`, S37a's pin, with no upstream pull request, no pin move and no migration, in wave 2 beside S38c, on the owner's word that day: the scope menus' search field. Its pull request is [#230](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/230). The scope menus of Corpus, Person, Cross-Reference and Archival Analytics, Series Maps, the Word Cloud and About the Series are one control of the web's own, `web/src/shell/ScopePicker.tsx`, in place of a select of some 900 lines. A button names the scope chosen and opens a panel with a search field over the lists. The reader's own lists and the presidencies stand open. By Subseries, By Subject and By Volume stand folded, as the app's submenus are, each opening in place, with a subject's category and a subseries's volumes folded again in them. With something typed, each list shows only its matches, every word found whatever its case or accents, or in a volume's id, and how many is said. Every choice's value is as it was, and so is every address. The picker takes its lists as data and fetches nothing, which is what S39a needs of it. The log's entry says how a space's lists would reach it, where the picker departs from the prep note's shape, and what to listen for with VoiceOver.
 
 S38d has not started.
 

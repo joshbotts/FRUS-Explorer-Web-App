@@ -14,8 +14,9 @@
 import type { Locator, Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { expect, test, textIn } from './fixtures';
-import { backTabTo, tabTo } from './keyboard';
+import { tabTo } from './keyboard';
 import { send } from './notes';
+import { keyScope } from './scope';
 
 /**
  * Sets back the word cloud's criteria a reader who has set nothing has, the words `hidden` names and every other word the
@@ -138,10 +139,9 @@ test('changes the lens by keyboard and reads the list, then the scope, and sizes
     await expect(page.locator('.cloud-legend')).toContainText('Positive');
     await axeCheck(page);
 
-    // The scope, by keyboard: a volume's own cloud, under the lens chosen. The scope bar comes before the lens bar.
-    const scope = page.getByRole('combobox', { name: 'Scope' });
-    await backTabTo(page, scope);
-    await scope.selectOption('vol:frus1961-63v06');
+    // The scope, by keyboard: a volume's own cloud, under the lens chosen, found in the scope picker by its id (S38f). The
+    // scope bar comes before the lens bar.
+    await keyScope(page, 'Scope', 'frus1961-63v06', /Kennedy-Khrushchev Exchanges/, { back: true });
     await expect(page).toHaveURL(/scope=vol(%3A|:)frus1961-63v06/);
     await expect(page.getByRole('heading', { level: 2, name: /Volume VI, Kennedy-Khrushchev Exchanges/ })).toBeVisible();
     await expect.poll(async () => (await terms(page)).slice(0, 3)).toEqual(['agreement', 'peace', 'agree']);
@@ -252,9 +252,7 @@ test('opens its document’s own cloud from the reader’s rail, and changes the
     await axeCheck(page);
 
     // Under these settings the corpus is counted, as a job the page follows until it ends.
-    const scope = page.getByRole('combobox', { name: 'Scope' });
-    await backTabTo(page, scope);
-    await scope.selectOption('corpus');
+    await keyScope(page, 'Scope', 'all indexed', 'All Indexed Volumes', { back: true });
     await expect(page.getByRole('heading', { level: 2, name: 'All Indexed Volumes' })).toBeVisible();
     // The synthetic export the smoke test imports holds seven documents: the fixtures' three and the own-text volume's four.
     await expect(textIn(page, /^\d+ terms? from 7 documents$/)).toBeVisible({ timeout: 20_000 });

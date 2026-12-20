@@ -124,14 +124,12 @@ describe('the scope menu', () => {
 
   it('offers the whole corpus, the user’s scopes, the subseries, the topics and, last, each subseries’s volumes (S37b)', () => {
     const groups = scopeGroups(context, scopes);
-    expect(groups.map((group) => group.label)).toEqual([
-      '',
-      'My Volume Scopes',
-      'By Subseries',
-      'By Subject — Arms Control',
-      'By Volume — 1894',
-      'By Volume — 1961-63',
-    ]);
+    expect(groups.map((group) => group.label)).toEqual(['', 'My Volume Scopes', 'By Subseries', 'Arms Control', '1894', '1961-63']);
+    // The long lists folded, as the app's submenus are (S38f): By Subseries one list, By Subject a list a category, under
+    // its section's title, and By Volume a list a subseries, its volumes found by their ids too.
+    expect(groups.map((group) => group.fold)).toEqual([undefined, undefined, 'By Subseries', 'By Subject', 'By Volume', 'By Volume']);
+    expect(groups[3]?.foldNote).toBe('Subjects — experimental');
+    expect(groups[4]?.options.map((option) => option.also)).toEqual(['frus1894Nicaragua']);
     // The user's scopes by name, one with indexed members chosen by them, one with none disabled.
     const custom = groups[1]?.options ?? [];
     expect(custom.map((option) => option.label)).toEqual(['Asia — none indexed yet', 'Berlin (1 of 2 indexed)']);

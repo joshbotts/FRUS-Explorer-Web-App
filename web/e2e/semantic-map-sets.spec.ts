@@ -4,12 +4,14 @@
 // canal", which finds all three, and a search for "treaties", which finds d1 and d2, saved, each chosen from the scope
 // menu's Your Research groups. Each scopes the map with the kit's line under the controls, rings its documents and frames
 // them with the kit's camera, which the server answers and a tag of one document gives as a reveal does; each set's
-// documents differ from the last one's, so each frame moves the camera. A tag deleted reads as gone under the name its
+// documents differ from the last one's, so each frame moves the camera. Each is chosen by typing its name in the scope
+// picker's search field (S38f), and the whole series by the keyboard alone. A tag deleted reads as gone under the name its
 // address carries, its frame answered with none; and a point's card opens its region in Browse, under the map's layout.
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { expect, test, textIn } from './fixtures';
 import { getJSON, send } from './notes';
+import { expectScope, keyScope, openScopes, typeScope } from './scope';
 
 const names = { tag: 'Kennedy’s first telegram', collection: 'Kennedy’s telegrams', corpus: 'Treaty reading', search: 'Treaty search' };
 
@@ -67,12 +69,13 @@ test('scopes the map to each kind of the reader’s own sets, framed and ringed,
     await page.goto('analytics/semantic');
     const map = page.locator('.semantic-map-frame');
     await expect(map).toHaveAttribute('data-view', '1.000 0 0', { timeout: 60_000 });
-    const scope = page.getByRole('combobox', { name: 'Analysis scope' });
-    // Your Research's lists, each a group named by its kind, before every other list (S37b).
-    await expect(scope.locator('optgroup').first()).toHaveAttribute('label', 'Your Research: Tag');
+    // Your Research's lists, each under a heading of its kind, before every other list, and open (S37b, S38f).
+    const panel = await openScopes(page, 'Analysis scope');
+    await expect(panel.locator('.scope-picker-heading').first()).toHaveText('Your Research: Tag');
     for (const kind of ['Tag', 'Collection', 'Working Corpus', 'Saved Search']) {
-      await expect(scope.locator(`optgroup[label="Your Research: ${kind}"]`)).toHaveCount(1);
+      await expect(panel.getByRole('heading', { name: `Your Research: ${kind}`, exact: true })).toHaveCount(1);
     }
+    await page.keyboard.press('Escape');
     const line = page.locator('.semantic-scope-summary');
     let previous = '1.000 0 0';
     for (const each of [
@@ -86,7 +89,7 @@ test('scopes the map to each kind of the reader’s own sets, framed and ringed,
         markers: '2',
       },
     ]) {
-      await scope.selectOption({ label: each.label });
+      await typeScope(page, 'Analysis scope', each.label, each.label);
       await expect(line).toHaveText(each.line);
       // The address carries the record, its id as the menu lists it.
       expect(new URL(page.url()).searchParams.get('scopeRecord')?.toLowerCase()).toBe(each.record.toLowerCase());
@@ -102,7 +105,7 @@ test('scopes the map to each kind of the reader’s own sets, framed and ringed,
     expect(await framedView(page, made.tag)).toBe('33.333 -19710 -219');
     // The whole series leaves the set, and rings nothing; the camera stays where the set's frame left it.
     const framed = (await map.getAttribute('data-view')) ?? '';
-    await scope.selectOption('whole');
+    await keyScope(page, 'Analysis scope', 'whole', 'Whole corpus', { back: true });
     await expect(page).not.toHaveURL(/scopeRecord=/);
     await expect(map).not.toHaveAttribute('data-markers', /./);
     await expect(map).toHaveAttribute('data-view', framed);
@@ -125,8 +128,9 @@ test('reads a tag that has gone as gone, under the name its address carries', as
     const line = page.locator('.semantic-scope-summary');
     await expect(line).toHaveText('This tag has been deleted, here or on another device, so nothing is in scope.', { timeout: 60_000 });
     await expect(line).toHaveClass(/is-empty/);
-    const scope = page.getByRole('combobox', { name: 'Analysis scope' });
-    await expect(scope.locator('option:checked')).toHaveText(names.tag);
+    // Named on the picker's button, though no list holds it.
+    await expect(page.getByRole('button', { name: `Analysis scope ${names.tag}`, exact: true })).toBeVisible();
+    await expectScope(page, 'Analysis scope', `set:${made.tag}`);
     // Nothing in scope rings nothing, and the camera stays on the whole map, never framed on nothing.
     expect(((await (await framed).json()) as { camera?: unknown }).camera).toBeUndefined();
     const map = page.locator('.semantic-map-frame');

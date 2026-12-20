@@ -15,6 +15,7 @@ import type { SeriesGraphAnswer, SeriesGraphCard, SeriesGraphLabels } from '../a
 import { hearing, said } from '../test/access';
 import { framesPass, gate } from '../test/held';
 import { ready, renderAt, stubServer } from '../test/renderRoute';
+import { pickScope } from '../test/scope';
 import { labelTail, nameLabel } from './seriesGraphRules';
 
 const webGL2 = vi.hoisted(() => ({
@@ -565,12 +566,12 @@ describe('Series Maps’ Cross-References', () => {
     await waitFor(() => expect(frame.getAttribute('data-view')).toBe('6.000 120 210'));
     expect(asked(server, '/api/v1/semantic/series/graph/frame')).toHaveLength(1);
     // Another scope lets the frame go: shown again, the graph opens whole, as the app's `dropScopeFrame` leaves it.
-    fireEvent.change(screen.getByRole('combobox', { name: 'Analysis scope' }), { target: { value: 'administration:kennedy' } });
+    pickScope('Analysis scope', 'administration:kennedy');
     await waitFor(() => expect(frame.getAttribute('data-scope')).toBe('administration:kennedy'));
     frame = await showAgain();
     await waitFor(() => expect(frame.getAttribute('data-view')).toBe('1.000 0 0'));
     // The set chosen again is owed its frame again, and a move lets that go too.
-    fireEvent.change(screen.getByRole('combobox', { name: 'Analysis scope' }), { target: { value: `set:tag:${tag}` } });
+    pickScope('Analysis scope', `set:tag:${tag}`);
     await waitFor(() => expect(frame.getAttribute('data-view')).toBe('6.000 120 210'));
     expect(asked(server, '/api/v1/semantic/series/graph/frame')).toHaveLength(2);
     fireEvent.keyDown(screen.getByRole('listbox', { name: 'Cross-reference graph' }), { key: '0' });

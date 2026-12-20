@@ -164,6 +164,16 @@ import Testing
             "static let earliestYear = 1776",
             "static let colorCounts = 6...12 static let defaultColors = 8",
         ], file: "CorpusAnalytics.swift")
+        // The menu's long lists folded in the scope picker, as the bar's submenus are (S38f): By Subseries; By Volume, a list
+        // for each subseries; and By Subject, a list for each category, under its section's title.
+        try ArchivalAndSeriesMirrorParityTests.expect([
+            ("Analytics/AnalyticsChartChrome.swift", #"Menu(String(localized: "analytics.scope.bySubseries", defaultValue: "By Subseries")) { ForEach(subseries, id: \.self) { sub in Button(sub) {"#,
+             "web:analytics/analyticsRules.ts", #"groups.push({ label: words.bySubseries, fold: words.bySubseries,"#),
+            ("Analytics/AnalyticsChartChrome.swift", #"Menu(String(localized: "analytics.scope.byVolume", defaultValue: "By Volume")) { ForEach(subseries, id: \.self) { sub in Menu(sub) {"#,
+             "web:analytics/analyticsRules.ts", #"groups.push({ label: sub.name, fold: words.byVolume,"#),
+            ("Analytics/AnalyticsChartChrome.swift", #"Menu(String(localized: "analytics.scope.bySubject", defaultValue: "By Subject")) { Section(String(localized: "analytics.scope.subject.experimental", defaultValue: "Subjects — experimental")) {"#,
+             "web:analytics/analyticsRules.ts", #"groups.push({ label: category.label, fold: words.bySubject, foldNote: words.topicsNote,"#),
+        ])
         // The user's scopes, resolved by the kit on the server, sorted by name and labelled in the browser.
         NoteViewParityTests.expect(try Self.web("analytics/analyticsRules.ts"), holds: [
             "const sorted = [...scopes].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));",
@@ -449,6 +459,9 @@ import Testing
              "Restrict the analysis to a subseries or a single volume, or chart the whole corpus.", "corpusAnalytics", "scopeHelp"),
             ("Analytics/AnalyticsChartChrome.swift", "analytics.scope.wholeCorpus", "Whole corpus", "corpusAnalytics", "wholeCorpus"),
             ("Analytics/AnalyticsChartChrome.swift", "analytics.scope.bySubseries", "By Subseries", "corpusAnalytics", "bySubseries"),
+            // The menu's other folded lists (S38f).
+            ("Analytics/AnalyticsChartChrome.swift", "analytics.scope.byVolume", "By Volume", "corpusAnalytics", "byVolume"),
+            ("Analytics/AnalyticsChartChrome.swift", "analytics.scope.bySubject", "By Subject", "corpusAnalytics", "bySubject"),
             ("Analytics/AnalyticsChartChrome.swift", "analytics.scope.customScopes", "My Volume Scopes", "corpusAnalytics", "customScopes"),
             ("Analytics/AnalyticsChartChrome.swift", "analytics.scope.subject.experimental", "Subjects — experimental", "corpusAnalytics", "topicsNote"),
             ("Analytics/AnalyticsChartChrome.swift", "analytics.yearRange.chip.a11y", "Year range", "corpusAnalytics", "yearRange"),

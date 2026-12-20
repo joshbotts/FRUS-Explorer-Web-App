@@ -11,6 +11,7 @@ import { treatiesResults } from './expected';
 import { expect, test, textIn } from './fixtures';
 import { backTabTo, tabTo } from './keyboard';
 import { getJSON, send } from './notes';
+import { keyScope, openScopes, scopeButton, scopeChoice } from './scope';
 
 const corporaPath = 'api/v1/me/working-corpora';
 const kennedy = 'E2E Kennedy treaties';
@@ -228,14 +229,15 @@ test('draws a working corpusâ€™s word cloud from its screen, and another corpusâ
     await expect(page.getByRole('heading', { level: 2, name: kennedy })).toBeVisible();
     await expect(textIn(page, /^\d+ terms? from 2 documents$/)).toBeVisible({ timeout: 20_000 });
     await expect(textIn(page, '2 of 2 documents indexed on this server', { exact: true })).toBeVisible();
-    const scope = page.getByRole('combobox', { name: 'Scope' });
-    await expect(scope.locator('option:checked')).toHaveText(`${kennedy} (2 of 2 indexed)`);
-    await expect(scope.locator('optgroup[label="Working Corpus"] option', { hasText: canal })).toHaveText(`${canal} (3 of 3 indexed)`);
+    // The corpus chosen is named on the scope picker's button, and the other is in its Working Corpus list (S38f).
+    await expect(scopeButton(page, 'Scope')).toHaveAccessibleName(`Scope ${kennedy} (2 of 2 indexed)`);
+    const corpora = (await openScopes(page, 'Scope')).getByRole('list', { name: 'Working Corpus' });
+    await expect(scopeChoice(corpora, `${canal} (3 of 3 indexed)`)).toBeVisible();
     await axeCheck(page);
+    await page.keyboard.press('Escape');
 
-    // Another corpus, from the scope menu's Working Corpus group.
-    await tabTo(page, scope, 60);
-    await scope.selectOption({ label: `${canal} (3 of 3 indexed)` });
+    // Another corpus, from the scope picker's Working Corpus list, by keyboard.
+    await keyScope(page, 'Scope', 'canal', `${canal} (3 of 3 indexed)`);
     await expect(page.getByRole('heading', { level: 2, name: canal })).toBeVisible();
     await expect(textIn(page, /^\d+ terms? from 3 documents$/)).toBeVisible({ timeout: 20_000 });
     await expect(textIn(page, '3 of 3 documents indexed on this server', { exact: true })).toBeVisible();
