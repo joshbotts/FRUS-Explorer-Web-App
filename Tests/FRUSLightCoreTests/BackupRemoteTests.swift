@@ -1,6 +1,6 @@
 // The backups' remote (PLAN's S36a): each daily backup sent once it is taken and copied, newest first, with a record
 // beside the store of what the remote took; a send that fails leaves every backup as it was and is tried again an
-// hour later, at once by `frus-light backup` and by a start; nothing sent, and nothing recorded, where no remote is
+// hour later, at once by `frus-teams backup` and by a start; nothing sent, and nothing recorded, where no remote is
 // named; and rclone started with the remote's settings and none of the server's own, its answers and its failures
 // read as it gives them.
 
@@ -58,7 +58,7 @@ import Testing
     }
 
     /// The done-when's failure path: a send that fails leaves the backup and its copy as they were, says why in the
-    /// record, and is tried again an hour later by the server's looks, at once by `frus-light backup`'s and by the
+    /// record, and is tried again an hour later by the server's looks, at once by `frus-teams backup`'s and by the
     /// look at a start; the next that succeeds clears it.
     @Test func aSendThatFailsKeepsTheBackupAndIsTriedAgainAnHourLater() async throws {
         let fixture = try await UserStoreBackupTests.Fixture()
@@ -82,7 +82,7 @@ import Testing
 
         let fiveMinutes = Self.hour.addingTimeInterval(5 * Self.minute)
         #expect(try await backups.send(at: fiveMinutes, asked: false) == [], "the look five minutes later sends none")
-        #expect(try await backups.send(at: fiveMinutes, asked: true) == [failed], "frus-light backup's sends at once")
+        #expect(try await backups.send(at: fiveMinutes, asked: true) == [failed], "frus-teams backup's sends at once")
         #expect(try await Self.backups(fixture, remote: remote).send(at: fiveMinutes, asked: false) == [failed],
                 "and so does a start's")
         remote.fail(nil)

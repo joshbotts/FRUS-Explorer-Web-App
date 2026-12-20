@@ -119,17 +119,17 @@ public struct ServerConfiguration: Sendable, Equatable {
     }
 
     /// Where the image puts the app's data files.
-    public static let imageResourcesDirectory = URL(fileURLWithPath: "/usr/share/frus-light/resources", isDirectory: true)
+    public static let imageResourcesDirectory = URL(fileURLWithPath: "/usr/share/frus-teams/resources", isDirectory: true)
     /// Where the image puts the language family's files (PLAN's S29d).
-    public static let imageLanguageDirectory = URL(fileURLWithPath: "/usr/share/frus-light/language", isDirectory: true)
+    public static let imageLanguageDirectory = URL(fileURLWithPath: "/usr/share/frus-teams/language", isDirectory: true)
     /// Where the image puts the browser app.
-    public static let imageWebDirectory = URL(fileURLWithPath: "/usr/share/frus-light/web", isDirectory: true)
+    public static let imageWebDirectory = URL(fileURLWithPath: "/usr/share/frus-teams/web", isDirectory: true)
     /// Where the image puts the encoder, llama.cpp's `llama-server` (PLAN's S27b).
     public static let imageEncoderBinary = URL(fileURLWithPath: "/usr/local/bin/llama-server")
     /// Where the image puts the search model, in a layer of its own.
-    public static let imageEncoderModel = URL(fileURLWithPath: "/usr/share/frus-light/model/embeddinggemma-2-Q8_0.gguf")
+    public static let imageEncoderModel = URL(fileURLWithPath: "/usr/share/frus-teams/model/embeddinggemma-2-Q8_0.gguf")
     /// Where the image puts the semantic vectors' shards, in two layers of their own (PLAN's S26c).
-    public static let imageSemanticShards = URL(fileURLWithPath: "/usr/share/frus-light/semantic/shards", isDirectory: true)
+    public static let imageSemanticShards = URL(fileURLWithPath: "/usr/share/frus-teams/semantic/shards", isDirectory: true)
     /// Where the image puts rclone (PLAN's S36a).
     public static let imageRcloneBinary = URL(fileURLWithPath: "/usr/local/bin/rclone")
 
@@ -242,7 +242,7 @@ public struct ServerConfiguration: Sendable, Equatable {
                 problems.append("FRUS_AUTH_HEADER is for sign-in through a proxy, and FRUS_AUTH is local, which signs people in itself: leave FRUS_AUTH_HEADER out")
             }
             if value("FRUS_ADMIN_USERS") != nil {
-                problems.append("FRUS_ADMIN_USERS is for sign-in through a proxy, and FRUS_AUTH is local, whose admins are the accounts with the admin role: leave it out, and give the role with frus-light user set-role <name> admin")
+                problems.append("FRUS_ADMIN_USERS is for sign-in through a proxy, and FRUS_AUTH is local, whose admins are the accounts with the admin role: leave it out, and give the role with frus-teams user set-role <name> admin")
             }
         case .none:
             // Sign-in's settings without sign-in: every visitor would share one user's research.

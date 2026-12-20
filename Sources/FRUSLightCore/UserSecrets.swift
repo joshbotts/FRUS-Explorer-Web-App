@@ -41,7 +41,7 @@ public protocol SecretStore: Sendable {
     /// How many secrets the store keeps under each key file's id, every owner's together.
     func secretCounts() throws -> [String: Int]
     /// Removes every secret that was not sealed under the key file `keyID` names, or with nil every
-    /// secret, and returns how many: what `frus-light secrets forget` does for a key file that is lost.
+    /// secret, and returns how many: what `frus-teams secrets forget` does for a key file that is lost.
     @discardableResult
     func removeSecrets(notSealedUnder keyID: String?) throws -> Int
 }

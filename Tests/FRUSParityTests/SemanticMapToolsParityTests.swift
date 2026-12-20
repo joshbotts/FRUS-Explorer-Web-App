@@ -302,7 +302,7 @@ import Testing
     // MARK: The export
 
     static func host(_ timeZone: TimeZone) -> AnalyticsProvenance.Host {
-        AnalyticsProvenance.Host(appVersion: "Light \(FRUSLightVersion.string)", locale: Self.locale,
+        AnalyticsProvenance.Host(appVersion: "for Teams \(FRUSLightVersion.string)", locale: Self.locale,
                                  calendar: Calendar(identifier: .gregorian), timeZone: timeZone)
     }
 

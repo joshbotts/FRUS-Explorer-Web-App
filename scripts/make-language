@@ -1,5 +1,5 @@
 #!/bin/bash
-# FRUS Explorer Light: makes the language family's clouds and references (PLAN's S29d) in resources/language.
+# FRUS Explorer for Teams: makes the language family's clouds and references (PLAN's S29d) in resources/language.
 #   scripts/make-language --corpus <folder> [--commit <sha>]   counts the pinned catalogue's volumes there
 # with these too, each optional:
 #   --out <folder>                 writes elsewhere in the repository, such as under .build, for a run to compare

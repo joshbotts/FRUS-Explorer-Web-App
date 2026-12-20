@@ -198,6 +198,7 @@ export function AppShell() {
       </main>
       <footer className="app-footer" aria-label={copy.app.footerLabel}>
         <p>{copy.app.footer}</p>
+        <p>{copy.app.notTeamsApp}</p>
         {(signedIn || signingIn) && <p>{copy.app.operatorReads}</p>}
       </footer>
       {/* What `announce` says (PLAN's S36c), here from the first. */}

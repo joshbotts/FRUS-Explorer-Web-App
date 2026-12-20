@@ -246,10 +246,10 @@ public func buildApplication(configuration: ServerConfiguration) async throws ->
 /// ceiling a keyword list held for a layer is fetched under, which a test lowers to cut the fixtures (PLAN's S27e).
 func buildApplication(configuration: ServerConfiguration, encoder: EncoderSettings?,
                       searchCeiling: Int = SearchRequest.retainedLimit) async throws -> some ApplicationProtocol {
-    var logger = Logger(label: "frus-light")
+    var logger = Logger(label: "frus-teams")
     logger.logLevel = ProcessInfo.processInfo.environment["LOG_LEVEL"].flatMap(Logger.Level.init(rawValue:)) ?? .info
     let components = try await ServerComponents.make(configuration: configuration, encoder: encoder, logger: logger)
-    logger.info("frus-light \(FRUSLightVersion.string): \(configuration.mode.rawValue) mode, data in \(configuration.dataDirectory.path), \(components.resources.manifest.count) volumes in the manifest from \(configuration.resourcesDirectory.path)")
+    logger.info("frus-teams \(FRUSLightVersion.string): \(configuration.mode.rawValue) mode, data in \(configuration.dataDirectory.path), \(components.resources.manifest.count) volumes in the manifest from \(configuration.resourcesDirectory.path)")
     if let webClient = components.webClient {
         logger.info("Serving the browser app from \(webClient.directory.path)")
     } else {
@@ -293,7 +293,7 @@ func buildApplication(configuration: ServerConfiguration, encoder: EncoderSettin
                             encoder: components.encoder, vectors: components.vectors, base: configuration.basePath,
                             searchCeiling: searchCeiling, logger: logger),
         base: configuration.basePath,
-        configuration: .init(address: .hostname(configuration.host, port: configuration.port), serverName: "frus-light"),
+        configuration: .init(address: .hostname(configuration.host, port: configuration.port), serverName: "frus-teams"),
         logger: logger)
     app.addServices(ImportWatcher(files: components.files, state: components.state,
                                   coordinator: components.imports, interval: configuration.importPollInterval,
@@ -343,7 +343,7 @@ private func logAccounts(_ store: RelationalUserStore, configuration: ServerConf
         ? "" : ", each browser's address read from X-Forwarded-For behind \(configuration.trustedProxies.map(\.description).joined(separator: ", "))"
     logger.info("Local accounts (FRUS_AUTH=local): people sign in at \(configuration.publicAddress) with a name and a password\(proxies); \(accounts.count) can sign in, \(accounts.filter { $0.role == .admin }.count) of them admins")
     if accounts.isEmpty {
-        logger.warning("No account can sign in yet: make the first admin with docker compose exec frus frus-light user add <name> --role admin")
+        logger.warning("No account can sign in yet: make the first admin with docker compose exec frus frus-teams user add <name> --role admin")
     }
     if configuration.publicAddress.scheme == "https", configuration.trustedProxies.isEmpty {
         logger.warning("FRUS_PUBLIC_URL is https, so a proxy forwards to this server, and FRUS_TRUSTED_PROXIES names none: failed sign-ins are counted by the proxy's address, which everyone behind it shares, so a few failures slow everyone's. Name the proxy there")

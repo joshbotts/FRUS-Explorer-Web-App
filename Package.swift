@@ -1,5 +1,5 @@
 // swift-tools-version: 6.0
-// FRUS Explorer Light: the server, plus Linux builds of the Mac app's shared kits.
+// FRUS Explorer for Teams: the server, plus Linux builds of the Mac app's shared kits.
 //
 // The shared kits are compiled from the pinned FRUS-Explorer submodule, never copied
 // (CLAUDE.md, rule 4). Each kit keeps the settings upstream's Package.swift gives it. Eight kits so

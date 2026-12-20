@@ -9,7 +9,7 @@ import Darwin
 
 /// The one way to change the corpus index. In phase 1 the only write is installing an
 /// imported index; curator corrections and the person rollup will come through here too.
-/// Snapshot mode (phase 6) serves a read-only copy, and swaps in `ReadOnlyIndexWriter`.
+/// Snapshot mode (phase 7) serves a read-only copy, and swaps in `ReadOnlyIndexWriter`.
 public protocol IndexWriter: Sendable {
     /// Makes a verified candidate the live index, keeping the replaced one as the previous index.
     func install(candidate: URL) throws

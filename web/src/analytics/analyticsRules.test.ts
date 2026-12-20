@@ -263,13 +263,13 @@ describe('the exported figure', () => {
       fileName: 'FRUS-Analytics-cold-By-Year-2026-11-14',
       lines: [
         { role: 'title', text: '"cold" — By Year' },
-        { role: 'facts', text: 'Whole corpus · 1861–1992 · Raw count · FRUS Explorer Light 0.1 · Nov 14, 2026' },
+        { role: 'facts', text: 'Whole corpus · 1861–1992 · Raw count · FRUS Explorer for Teams 0.1 · Nov 14, 2026' },
         { role: 'caveat', text: 'Corpus: counts cover only the 3 volumes indexed on this device.' },
         { role: 'attribution', text: 'Public domain.' },
         { role: 'dataPointer', text: 'The underlying numbers are available as a CSV export.' },
       ],
       method: 'FRUS Explorer — analytics export',
-      software: 'FRUS Explorer Light 0.1',
+      software: 'FRUS Explorer for Teams 0.1',
     };
     const spec = figureSpec(corpusSpec(answer(), { fitLine: true, dark: false }), plate, [{ title: 'V', label: 'V  5 docs', color: '#007AFF' }]) as {
       title: { text: string; subtitle: string[] };

@@ -1,4 +1,4 @@
-// `frus-light language-selftest` (PLAN's S29c): the web tagger's self-test, which reads no configuration:
+// `frus-teams language-selftest` (PLAN's S29c): the web tagger's self-test, which reads no configuration:
 // its identity and digest printed, the committed digest accepted, any other refused, and any other argument a
 // usage error. The digest itself is FRUSLanguageTests' and the smoke test's to hold.
 

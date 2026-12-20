@@ -18,7 +18,7 @@ import Testing
 @Suite struct ProjectHistoryTests {
     static let volume = UserHalfSearchTests.volume
     static let stranger = "5E17F000-0000-4000-8000-0000000000FF"
-    static let utc = QueryMethodAppendix.Host(appVersion: "Light \(FRUSLightVersion.string)", resources: .none,
+    static let utc = QueryMethodAppendix.Host(appVersion: "for Teams \(FRUSLightVersion.string)", resources: .none,
                                               locale: Locale(identifier: "en_US"), calendar: Calendar(identifier: .gregorian),
                                               timeZone: TimeZone(identifier: "UTC")!)
 
@@ -428,6 +428,8 @@ import Testing
             #expect(markdown.status == .ok && markdown.headers[.contentType] == "text/markdown; charset=utf-8")
             #expect(markdown.headers[.contentDisposition] == #"attachment; filename="frus-query-log.md""#)
             #expect(String(buffer: markdown.body) == expected.markdown(for: Self.utc))
+            #expect(String(buffer: markdown.body).contains("**Generated:** FRUS Explorer for Teams \(FRUSLightVersion.string), "),
+                    "the server's name on the Generated line (PLAN's S38e)")
             let csv = try await owner.get("/api/v1/me/history/appendix?format=csv")
             #expect(csv.headers[.contentDisposition] == #"attachment; filename="frus-query-log.csv""#)
             #expect(String(buffer: csv.body) == expected.csv(for: Self.utc), "UTC unless the browser names another")

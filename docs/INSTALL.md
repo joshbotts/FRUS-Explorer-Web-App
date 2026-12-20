@@ -1,6 +1,6 @@
-# Installing FRUS Explorer Light
+# Installing FRUS Explorer for Teams
 
-FRUS Explorer Light runs as one container on a Mac or a Linux host. It serves a research database exported from FRUS Explorer on a Mac or, in [Standalone mode](#standalone-mode), one it makes itself from the volumes it downloads. The steps below set it up for one person on one machine: the server listens on this machine's 127.0.0.1 only, and asks no one to sign in. For more people, give it [accounts](#accounts) of its own, or a reverse proxy that signs people in, as [Signing in through the proxy](#signing-in-through-the-proxy) sets out; each person then keeps research of their own.
+FRUS Explorer for Teams runs as one container on a Mac or a Linux host. It serves a research database exported from FRUS Explorer on a Mac or, in [Standalone mode](#standalone-mode), one it makes itself from the volumes it downloads. The steps below set it up for one person on one machine: the server listens on this machine's 127.0.0.1 only, and asks no one to sign in. For more people, give it [accounts](#accounts) of its own, or a reverse proxy that signs people in, as [Signing in through the proxy](#signing-in-through-the-proxy) sets out; each person then keeps research of their own.
 
 **What it does:** the server imports an export, checks it and serves it, with a browser interface at http://localhost:8080. There you can browse the series, search it by keywords or by meaning, read and cite its documents, annotate them, gather them in collections and export those, and open the app's analytics and its maps. [6. Browse, search, read, cite and tag](#6-browse-search-read-cite-and-tag) goes through it all.
 
@@ -14,20 +14,20 @@ FRUS Explorer Light runs as one container on a Mac or a Linux host. It serves a 
   - a later import keeps the previous index for rollback, so a re-import needs about four times the index while it runs;
   - an export made with your notes, summaries and tags needs about twice the index more while the server removes them from its copy, about 20 GB in all for the full corpus.
 - **Memory.** Importing and serving the full corpus used about 130 MB, and the reader levelled off at about 170 MB over the largest volumes, so Docker Desktop's default allocation is plenty. With twenty people searching, reading and writing at once the server used about 600 MB, and with fifty about 650 MB; what is left of Docker's memory keeps the files it reads most at hand. A search ordered by date, or read in its timeline, holds up to 7,500 results, as the app's search window does, and the server keeps the last two such searches: by estimate, up to about 40 MB more. It also keeps the pages and counts of the last four searches, a few megabytes at most, and for Search Within These Results the last four lists held, a keyword search's up to its 7,500 results, and the last four searches within them: by estimate, up to about 80 MB more at the most, and far less for a search by meaning's hundred. For Related Documents' shared words it keeps the words its tagger read in the documents it read last, up to 500,000 of them: by estimate, about 20 MB more at the most. Search by meaning's encoder holds about 450 MB more while it runs, which it stops doing three minutes after the last search by meaning ([Semantic](#semantic)). The semantic map holds a few megabytes once read, and keeps the last four slices laid out, each 3 MB.
-- **A FRUS Explorer research export** from a Mac running a build that matches the server's index version: 78 on `edge` and on `:1.1-1865` today, at which FRUS Explorer 1.1 (1865) indexes, on the App Store since 13 December 2026. The builds before it index earlier: TestFlight's 1.1 (1864) at 77, and FRUS Explorer 1.0 (1861), the App Store's build until then, at 75, as did its last TestFlight build, 1.0 (1823). The earlier TestFlight builds index at 74, 1.0 (1812), or 71, 1.0 (1776) and 1.0 (1787). Until you update the app, serve an export from 1.0 (1861) with the release `:1.0-1861`, which serves index version 75 (see [Releases](#releases)). The server refuses any other version and says which it needs. On the Mac, **Settings ▸ System ▸ Data & Recovery** says under **Export Research Database…** which version a copy will carry: *The copy will carry index version 78.*
+- **A FRUS Explorer research export** from a Mac running a build that matches the server's index version: 78 on `edge` and on the release `:1.1-1865` today, at which FRUS Explorer 1.1 (1865) indexes, on the App Store since 13 December 2026. The builds before it index earlier: TestFlight's 1.1 (1864) at 77, and FRUS Explorer 1.0 (1861), the App Store's build until then, at 75, as did its last TestFlight build, 1.0 (1823). The earlier TestFlight builds index at 74, 1.0 (1812), or 71, 1.0 (1776) and 1.0 (1787). Until you update the app, serve an export from 1.0 (1861) with the release `:1.0-1861`, which serves index version 75. Both releases are under the image's earlier name ([Releases](#releases)). The server refuses any other version and says which it needs. On the Mac, **Settings ▸ System ▸ Data & Recovery** says under **Export Research Database…** which version a copy will carry: *The copy will carry index version 78.*
 - **The TEI volumes**, which the reader renders documents from. Without them the server still imports and serves the index.
 
 ## 1. Get the Compose file
 
 ```bash
-mkdir ~/frus-light
+mkdir ~/frus-teams
 ```
 
 ```bash
-cd ~/frus-light && curl -fsSLO https://raw.githubusercontent.com/joshbotts/FRUS-Explorer-Web-App/main/compose.yaml
+cd ~/frus-teams && curl -fsSLO https://raw.githubusercontent.com/joshbotts/FRUS-Explorer-Web-App/main/compose.yaml
 ```
 
-The data lives in a Docker volume named after this folder (`frus-light_frus-data`), so keep using the same folder.
+The data lives in a Docker volume named after this folder (`frus-teams_frus-data`), so keep using the same folder.
 
 ## 2. Point it at the TEI volumes
 
@@ -74,7 +74,7 @@ It answers `"step":"waiting_for_export"` with status `503`: the server is runnin
 
 ## 4. Export the research database on the Mac
 
-In FRUS Explorer, open **Settings ▸ System ▸ Data & Recovery ▸ Export Research Database…**; the line under it names the index version the copy will carry, which must be the server's (78 on `edge` and on `:1.1-1865` today, 75 on `:1.0-1861`). Leave **Include My Notes, Summaries, and Tags** off, and bring your research with the app's JSON export instead: see [Bring your research from the Mac](#bring-your-research-from-the-mac). With it on, the server keeps your writing in your research data before it serves the index, but the index holds only part of it: for each document one block of its notes, joined, and its newest summary, and your tags. The full corpus exports to about 2.9 GB.
+In FRUS Explorer, open **Settings ▸ System ▸ Data & Recovery ▸ Export Research Database…**; the line under it names the index version the copy will carry, which must be the server's (78 on `edge` and on the release `:1.1-1865` today, 75 on the release `:1.0-1861`, both under the image's earlier name, as [Releases](#releases) says). Leave **Include My Notes, Summaries, and Tags** off, and bring your research with the app's JSON export instead: see [Bring your research from the Mac](#bring-your-research-from-the-mac). With it on, the server keeps your writing in your research data before it serves the index, but the index holds only part of it: for each document one block of its notes, joined, and its newest summary, and your tags. The full corpus exports to about 2.9 GB.
 
 ## 5. Import it
 
@@ -289,16 +289,16 @@ An analytics figure is saved as PNG or SVG; there is no PDF of one yet.
 
 ## Semantic
 
-The image holds what searching by meaning needs from a server, where FRUS Explorer downloads it on a Mac: Google's EmbeddingGemma 2, the language model that turns a question into the numbers its search compares, the app's own file, `embeddinggemma-2-Q8_0.gguf`, 310 MB, under the Apache License 2.0; and llama.cpp's `llama-server`, built at the commit the app pins, which runs it. Nothing is downloaded once the server runs, and there is nothing to accept. The image's build fetches the model from the app's release and refuses a file of any other length or SHA-256 than the bundled vectors' index names, so that a question is embedded by the model the corpus was. Phase 4's sign-off held both to FRUS Explorer's own on a Mac: a hundred questions embedded by the server and by the app agree at a cosine of 0.9998 or more, and the server lists the nearest documents of 600 across the series exactly as the app does. The image's `NOTICE`, in `/usr/share/doc/frus-light`, names the model, with llama.cpp's licences beside it.
+The image holds what searching by meaning needs from a server, where FRUS Explorer downloads it on a Mac: Google's EmbeddingGemma 2, the language model that turns a question into the numbers its search compares, the app's own file, `embeddinggemma-2-Q8_0.gguf`, 310 MB, under the Apache License 2.0; and llama.cpp's `llama-server`, built at the commit the app pins, which runs it. Nothing is downloaded once the server runs, and there is nothing to accept. The image's build fetches the model from the app's release and refuses a file of any other length or SHA-256 than the bundled vectors' index names, so that a question is embedded by the model the corpus was. Phase 4's sign-off held both to FRUS Explorer's own on a Mac: a hundred questions embedded by the server and by the app agree at a cosine of 0.9998 or more, and the server lists the nearest documents of 600 across the series exactly as the app does. The image's `NOTICE`, in `/usr/share/doc/frus-teams`, names the model, with llama.cpp's licences beside it.
 
 **The encoder** is a process of the server's: `llama-server`, which the server starts at the first search by meaning, on 127.0.0.1 inside the container alone and with a key of its own each time, reading the model from the image and writing nothing. It is ready within a second or two of starting, and then embeds a question in a tenth of a second or less, on the server's own processor, so nothing a reader searches leaves the server. While it runs it holds about 450 MB of memory; the server stops it three minutes after the last search by meaning, as the app unloads its own, giving that memory back, and the next search starts it again. It stops with the server, and a search that finds it ended starts it again. A question of more than 2,048 tokens, several pages, is refused, in the app's words. **Search by** ▸ **Meaning**, in Search, asks it, and `GET /api/v1/search/meaning`, with a search's fields, its words the question, answers with the closest matches; Related Documents ranks by the vectors, as the next paragraph says.
 
-**The vectors** are in the image too, every one, where FRUS Explorer downloads each volume's with the volume: the bundled tier the app ships, a few bits for each of the corpus's 314,616 documents, and the 553 shards, a file a volume, 162 MB in all, from the app's vectors' repository at the commit whose list of them is the app's own. The image's build refuses a shard of any other length or SHA-256 than that list names. The server reads them from `/usr/share/frus-light/semantic/shards`, and the first time it opens a shard it checks it as the app does and holds it to the list again, using none it refuses. So a server holds every vector from its first start, offline too, and downloads none: there is nothing to download, remove or set. Related Documents' matches by meaning, its **Beyond your library** and Project Home's are read from them, as the app's are; a served volume whose vectors are missing has its documents left out of the matches by meaning, which the list says. The shards are in two layers of the image of their own, the same from one build to the next and on either architecture: those the vectors' current version first published, and a small one of those a later one has changed or added, so that an upgrade pulls the first only when the app moves to vectors of another model, and the second when it takes corrected or added volumes' vectors. A volume the Office of the Historian publishes or corrects has no vectors until the app's project makes them, on the web as in the app.
+**The vectors** are in the image too, every one, where FRUS Explorer downloads each volume's with the volume: the bundled tier the app ships, a few bits for each of the corpus's 314,616 documents, and the 553 shards, a file a volume, 162 MB in all, from the app's vectors' repository at the commit whose list of them is the app's own. The image's build refuses a shard of any other length or SHA-256 than that list names. The server reads them from `/usr/share/frus-teams/semantic/shards`, and the first time it opens a shard it checks it as the app does and holds it to the list again, using none it refuses. So a server holds every vector from its first start, offline too, and downloads none: there is nothing to download, remove or set. Related Documents' matches by meaning, its **Beyond your library** and Project Home's are read from them, as the app's are; a served volume whose vectors are missing has its documents left out of the matches by meaning, which the list says. The shards are in two layers of the image of their own, the same from one build to the next and on either architecture: those the vectors' current version first published, and a small one of those a later one has changed or added, so that an upgrade pulls the first only when the app moves to vectors of another model, and the second when it takes corrected or added volumes' vectors. A volume the Office of the Historian publishes or corrects has no vectors until the app's project makes them, on the web as in the app.
 
 **Administration ▸ Semantic** opens with Search Model, FRUS Explorer's section in a server's words: the model in the image, its file, its size and its SHA-256, which the server reads once and holds to the bundled index's, its licence, the engine, and whether the encoder is on, and loaded, with the memory it holds and when it stops, or idle. Then Semantic Vectors, the app's section of that name: the vectors' version, its model and how many documents and volumes it covers; how many of the 553 shards the image holds, *553 of 553 — 162.4 MB of 162.4 MB on this server*; and its problems, any shard the server refused, with why. Before it answers the first time, the server checks every shard against the list, about a second's work, so where the app can say only what it has noticed, the server says what it checked. A server with `FRUS_USER_DATA=off` refuses Administration; there, the same report comes from the command line:
 
 ```bash
-docker compose exec frus frus-light semantic
+docker compose exec frus frus-teams semantic
 ```
 
 **To turn the encoder off,** for a server it would crowd, set `FRUS_ENCODER=off` in `.env`, then `docker compose up -d`: the encoder never starts, and the server offers no search by meaning. The model stays in the image, which is the same for every install, so turning the encoder off saves its memory, not its disk. The model is in a layer of the image of its own, the same from one build to the next and on either architecture, so an upgrade pulls it only when the app moves to another model.
@@ -308,7 +308,7 @@ docker compose exec frus frus-light semantic
 A server has no Apple NaturalLanguage, which FRUS Explorer counts its word clouds with, so the server carries a tagger of its own, for the word clouds, the Distinctive rankings and the collocates: a word splitter; a lexical-class tagger and a recognizer of the names of people, places and organizations, both trained from the Manually Annotated Sub-Corpus (MASC) of the American National Corpus; and WordNet 3.0's lemmas and names, about 4 MB compiled into the server, so there is nothing to download or set. The recognizer finds the names the People, Places and Organizations lenses count. It was taught by MASC's own hand-checked names, reading WordNet's names of people, places and groups beside them, not by FRUS Explorer's NaturalLanguage, so the two find many of the same names but not all of them, and the lenses' lists differ from the app's more than the other lenses' do. The image's `NOTICE` credits MASC and holds WordNet's licence. The Word Cloud's clouds of the corpus, its subseries and its volumes, and the corpus references Distinctive and the collocates rank against, were counted with this tagger, once, from the 553 volumes' TEI at one commit of the corpus, and are in the image, about 5 MB, so the server reads none of FRUS Explorer's own, and it counts every other cloud with the same tagger: every cloud is counted in one family, which the Word Cloud's page names. A server whose tagger is not the one they were counted by shows none of them, and says so. The People, Places and Organizations lenses are never in those files, as they are not in FRUS Explorer's: the server counts them from the index you serve, for every scope, and a lens over the corpus or a subseries is a job the page follows. To check the tagger on a server:
 
 ```bash
-docker compose exec frus frus-light language-selftest
+docker compose exec frus frus-teams language-selftest
 ```
 
 It tags a fixed text, finds its names and prints the tagger's name and version, the digests of its two models and its lists, and the digest of what it made, which is the same on every architecture the image is built for.
@@ -337,31 +337,33 @@ docker compose pull && docker compose up -d
 When the Compose file changes too, as it did when the daily backup's folder on this machine arrived, fetch it again first, as in [1. Get the Compose file](#1-get-the-compose-file). An older file still starts a newer server, but hands it none of the settings added since: without the lines for `FRUS_ENCODER`, which came with search by meaning, and `FRUS_BACKUP_REMOTE`, which came with backups to a remote, the encoder is on and no backup is sent, whatever `.env` says. A Standalone server has a second file, `compose.standalone.yaml`: fetch it again too, with the command under [Standalone mode](#standalone-mode). Your settings are in `.env`, which this leaves alone:
 
 ```bash
-cd ~/frus-light && curl -fsSLO https://raw.githubusercontent.com/joshbotts/FRUS-Explorer-Web-App/main/compose.yaml
+cd ~/frus-teams && curl -fsSLO https://raw.githubusercontent.com/joshbotts/FRUS-Explorer-Web-App/main/compose.yaml
 ```
 
-`edge` is the newest build of the project's main branch that passed its smoke test on both architectures. The index stays in the volume. If the new server serves a different index version, `/readyz` answers `index_version_mismatch`, naming both versions: export again from a matching FRUS Explorer build and copy it in. The first such change came with FRUS Explorer build 50, which moved the index from version 65 to 69, the second with 1.0 (build 1776), which moved it to 71, the third on 7 November 2026, when the server moved to the app's source ahead of its next release, at version 74, which TestFlight's 1.0 (1812) has indexed at since 10 November, the fourth with FRUS Explorer 1.0 (1861), the App Store release, which moved it to 75, and the fifth in December 2026, when the server moved to the app's source ahead of its next release again, at version 78, at which FRUS Explorer 1.1 (1865) indexes, on the App Store since 13 December. An Import server on `edge` or `:1.1-1865` refuses an earlier build's export; one that serves an export from 1.0 (1861) stays on `:1.0-1861`. A Standalone server on either indexes its volumes again at 78 at its first start, as [Standalone mode](#standalone-mode) says.
+`edge` is the newest build of the project's main branch that passed its smoke test on both architectures. The index stays in the volume. If the new server serves a different index version, `/readyz` answers `index_version_mismatch`, naming both versions: export again from a matching FRUS Explorer build and copy it in. The first such change came with FRUS Explorer build 50, which moved the index from version 65 to 69, the second with 1.0 (build 1776), which moved it to 71, the third on 7 November 2026, when the server moved to the app's source ahead of its next release, at version 74, which TestFlight's 1.0 (1812) has indexed at since 10 November, the fourth with FRUS Explorer 1.0 (1861), the App Store release, which moved it to 75, and the fifth in December 2026, when the server moved to the app's source ahead of its next release again, at version 78, at which FRUS Explorer 1.1 (1865) indexes, on the App Store since 13 December. An Import server on `edge` or on the release `:1.1-1865` refuses an earlier build's export; one that serves an export from 1.0 (1861) stays on the release `:1.0-1861`. [Releases](#releases) says where those two are. A Standalone server on either indexes its volumes again at 78 at its first start, as [Standalone mode](#standalone-mode) says.
 
 ### Releases
 
 A release is a build of the main branch that passed its smoke test and that the project's owner chose to publish, with notes. Each is named `<version>-<build>.<n>`, such as `1.1-1865.1`: the version and build of the FRUS Explorer app whose exports it serves, and its number among that build's releases. Its notes, on the project's [releases page](https://github.com/joshbotts/FRUS-Explorer-Web-App/releases), name the image's digest, the FRUS Explorer build to export from, the index version and whether it changed since the last release, and the pull requests it brings. Once an image is pulled, its labels give the build and the index version too:
 
 ```bash
-docker image inspect --format '{{json .Config.Labels}}' ghcr.io/joshbotts/frus-explorer-light:edge
+docker image inspect --format '{{json .Config.Labels}}' ghcr.io/joshbotts/frus-explorer-for-teams:edge
 ```
 
 Choose what to follow with `FRUS_IMAGE` in `.env`:
 
 | `FRUS_IMAGE` | Follows |
 | --- | --- |
-| `ghcr.io/joshbotts/frus-explorer-light:edge`, the default | Each build of the main branch that passes its smoke test |
-| `ghcr.io/joshbotts/frus-explorer-light:<version>-<build>`, such as `:1.1-1865` | Each release for that FRUS Explorer build. Once the server moves to a later build, it stays on this build's last release |
-| `ghcr.io/joshbotts/frus-explorer-light:<version>-<build>.<n>`, such as `:1.1-1865.1`, or the digest a release names, `ghcr.io/joshbotts/frus-explorer-light@sha256:…` | One release, which never moves |
-| `ghcr.io/joshbotts/frus-explorer-light:sha-<commit>`, where `<commit>` is the first 7 characters of a commit on the main branch | One build of the main branch |
+| `ghcr.io/joshbotts/frus-explorer-for-teams:edge`, the default | Each build of the main branch that passes its smoke test |
+| `ghcr.io/joshbotts/frus-explorer-for-teams:<version>-<build>` | Each release for that FRUS Explorer build. Once the server moves to a later build, it stays on this build's last release |
+| `ghcr.io/joshbotts/frus-explorer-for-teams:<version>-<build>.<n>`, or the digest a release names, `ghcr.io/joshbotts/frus-explorer-for-teams@sha256:…` | One release, which never moves |
+| `ghcr.io/joshbotts/frus-explorer-for-teams:sha-<commit>`, where `<commit>` is the first 7 characters of a commit on the main branch | One build of the main branch |
 
-**From one app build to the next.** `:1.0-1861` stays at FRUS Explorer 1.0 (1861)'s last release, and the releases for 1.1 (1865) are `:1.1-1865`'s, from `1.1-1865.1` on. An install that follows a release moves by its `.env`: set `FRUS_IMAGE` to the new build's tag, then run `docker compose pull && docker compose up -d`. If the [releases page](https://github.com/joshbotts/FRUS-Explorer-Web-App/releases) doesn't list a release for your app's build yet, follow `edge`.
+**The image's earlier name.** Until the project became FRUS Explorer for Teams, its image was `ghcr.io/joshbotts/frus-explorer-light`. The releases so far were published there: `1.0-1861.1`, for FRUS Explorer 1.0 (1861), and `1.1-1865.1`, for 1.1 (1865). So were their tags, such as `ghcr.io/joshbotts/frus-explorer-light:1.1-1865`, and each stays where it is, since that image gets no new build. In that image, the server's command is `frus-light`, where this guide says `frus-teams`. The image under its present name has no release yet, only `edge` and `sha-<commit>`.
 
-Before releases began, `:1.0-1776` moved with `edge`. It stopped on 23 October 2026, at a build from before the research layer, and stays there, since the server had moved on to a later FRUS Explorer by the first release, `1.0-1861.1`, published on 22 November 2026.
+**From one app build to the next.** An install that follows a release moves by its `.env`: set `FRUS_IMAGE` to the new build's tag, then run `docker compose pull && docker compose up -d`. If the [releases page](https://github.com/joshbotts/FRUS-Explorer-Web-App/releases) doesn't list a release for your app's build yet, follow `edge`.
+
+Before releases began, `ghcr.io/joshbotts/frus-explorer-light:1.0-1776` moved with `edge`. It stopped on 23 October 2026, at a build from before the research layer, and stays there, since the server had moved on to a later FRUS Explorer by the first release, `1.0-1861.1`, published on 22 November 2026.
 
 To hear of each release, watch the repository on GitHub for releases only (Watch, then Custom, then Releases), or follow its feed, `https://github.com/joshbotts/FRUS-Explorer-Web-App/releases.atom`. When a release's notes say the index version changed, an Import server needs a new export. Make it first, from the FRUS Explorer build they name, then upgrade, then copy it in as in [5. Import it](#5-import-it). Search is then gone only from the upgrade until the new export is served, while `/readyz` answers `index_version_mismatch`. A Standalone server needs none: it indexes its volumes again, as [Standalone mode](#standalone-mode) says.
 
@@ -379,7 +381,7 @@ Each backup is one SQLite file named for the time it was taken, in UTC, such as 
 **Take a backup now,** for example before importing a large export. It says which file it wrote, or that nothing has changed since the newest:
 
 ```bash
-docker compose exec frus frus-light backup
+docker compose exec frus frus-teams backup
 ```
 
 **List the backups,** the copies in your folder, then those in the volume:
@@ -400,7 +402,7 @@ docker compose exec frus ls /data/backups
 curl -sOJ http://localhost:8080/api/v1/admin/backup
 ```
 
-It saves `frus-light-backup-<time>.tar`, holding the backup and `manifest.json`: the backup's name, size and SHA-256, the store's migration in it, the server's version, and every backup and copy the server keeps. `tar -xf` opens it, and a restore takes it as it is. It needs the admin role, which the one user of a server without sign-in holds, and behind a proxy that signs people in the users `FRUS_ADMIN_USERS` names, who download it at the proxy's address, signed in; and it answers only while the server keeps research data.
+It saves `frus-teams-backup-<time>.tar`, holding the backup and `manifest.json`: the backup's name, size and SHA-256, the store's migration in it, the server's version, and every backup and copy the server keeps. `tar -xf` opens it, and a restore takes it as it is. It needs the admin role, which the one user of a server without sign-in holds, and behind a proxy that signs people in the users `FRUS_ADMIN_USERS` names, who download it at the proxy's address, signed in; and it answers only while the server keeps research data.
 
 ### Send the backups to a remote
 
@@ -438,7 +440,7 @@ On Linux the file must be readable by UID 10001, the server's user, and best by 
 - **The remote's keys need only list, add and read files.** `no_check_bucket = true` has rclone write to a bucket that is there without asking to make one. The server never replaces or removes a file in the remote.
 - **Give each server a path of its own** in the remote, such as `offsite:frus-backups/research`: a restore lists every backup in the path, and would take another server's as readily as this one's.
 - **The remote keeps the backups** for as long as you set it to, since the server removes none: turn on the bucket's versioning, and a rule that removes backups older than you need, such as 90 days. A folder over SFTP or SMB has no such rule, so remove old backups there yourself.
-- **A send that fails** shows in three places: the server's log, Administration ▸ Status and Backups, and, for `frus-light backup`, the line it prints and its exit status, 1. The server tries again an hour after a failure, and at once when it starts or `frus-light backup` runs. The log names the backup and rclone's reason:
+- **A send that fails** shows in three places: the server's log, Administration ▸ Status and Backups, and, for `frus-teams backup`, the line it prints and its exit status, 1. The server tries again an hour after a failure, and at once when it starts or `frus-teams backup` runs. The log names the backup and rclone's reason:
 
   ```text
   app-20261027T070000Z.db could not be sent to offsite:frus-backups, and is sent again in an hour: rclone: …
@@ -464,7 +466,7 @@ docker compose run --rm frus restore app-20261027T070000Z.db
 docker compose start frus
 ```
 
-Name a backup in `/data/backups` or in your backups folder, or give a path, such as `/backups/frus-light-backup-20261027T070000Z.tar` for an archive from the API saved into your backups folder, which the container sees as `/backups`. `docker compose run --rm frus restore` with no name lists the backups there are.
+Name a backup in `/data/backups` or in your backups folder, or give a path, such as `/backups/frus-teams-backup-20261027T070000Z.tar` for an archive from the API saved into your backups folder, which the container sees as `/backups`. `docker compose run --rm frus restore` with no name lists the backups there are.
 
 The restore checks the backup first: a whole SQLite file that passes SQLite's integrity check, holding this server's store, at a version of it this server knows, and for an archive, the file its manifest describes. Then it keeps the store it replaces, as `app-<time>-before-restore.db` in `/data/backups` and your backups folder, and puts the backup in its place. When it refuses, nothing has changed. A backup from an older server is brought up to date when the server starts, after a copy of it, as an upgrade's store is. While the server runs, a restore refuses and says to stop it.
 
@@ -475,7 +477,7 @@ A backup holds the keys people stored in Settings ▸ Keys, sealed, and never th
 **A restore drill** shows that the remote gives back what it took, and loses nothing: take a backup now, which the server sends at once, then restore the remote's copy of it, which holds your research as it is.
 
 ```bash
-docker compose exec frus frus-light backup
+docker compose exec frus frus-teams backup
 ```
 
 It names the backup it took, or the newest when nothing has changed since, and the one it sent, `Sent app-20261208T150000Z.db to offsite:frus-backups.` Restore the remote's copy of the newest by its place:
@@ -533,11 +535,11 @@ chmod 600 frus_secret_key
 The server does not start while the store holds stored keys that its key file does not open, since a new key file would leave them unreadable and say nothing. Its log then gives one of these, with the number of keys and the ids it found:
 
 ```text
-frus-light: the user store holds 2 stored keys, and the key file that opens them, /data/app/secret.key, is missing. Put the key file back there, from the copy you kept, and start again. If no copy is left, run docker compose run --rm frus secrets forget --all, which removes them so that the server makes a new key file, and the people who had stored a key enter it again in Settings ▸ Keys.
+frus-teams: the user store holds 2 stored keys, and the key file that opens them, /data/app/secret.key, is missing. Put the key file back there, from the copy you kept, and start again. If no copy is left, run docker compose run --rm frus secrets forget --all, which removes them so that the server makes a new key file, and the people who had stored a key enter it again in Settings ▸ Keys.
 ```
 
 ```text
-frus-light: the user store holds 2 stored keys that the key file /data/app/secret.key does not open: they were sealed under another key file, id 9f3a6c0d51e27b48, and this one's id is 141c99669e6cf0cc. Put the key file they were sealed under there and start again. If it is lost, run docker compose run --rm frus secrets forget, which removes them, and the people who had stored a key enter it again in Settings ▸ Keys.
+frus-teams: the user store holds 2 stored keys that the key file /data/app/secret.key does not open: they were sealed under another key file, id 9f3a6c0d51e27b48, and this one's id is 141c99669e6cf0cc. Put the key file they were sealed under there and start again. If it is lost, run docker compose run --rm frus secrets forget, which removes them, and the people who had stored a key enter it again in Settings ▸ Keys.
 ```
 
 Put the copy back with the server stopped, as the server's own user, then start it:
@@ -559,7 +561,7 @@ If no copy is left, `docker compose run --rm frus secrets forget`, with the serv
 A server outside this Compose file can be given a key file of its own, mounted as a secret is, by naming it in `FRUS_SECRET_KEY_FILE`, its whole path, such as `/run/secrets/frus_secret_key`; the server reads that file and never makes it, and does not start while it is missing:
 
 ```text
-frus-light: FRUS_SECRET_KEY_FILE names /run/secrets/frus_secret_key, and there is no file there. Mount the key file at that path, 32 random bytes, or leave the variable out, and the server makes one in its data directory.
+frus-teams: FRUS_SECRET_KEY_FILE names /run/secrets/frus_secret_key, and there is no file there. Mount the key file at that path, 32 random bytes, or leave the variable out, and the server makes one in its data directory.
 ```
 
 Servers that share a PostgreSQL store need the same key file, named so: [A PostgreSQL user store](#a-postgresql-user-store) sets it out. A Compose install can be given one the same way, in `compose.override.yaml` as that section shows, if you would rather keep the key file out of the Docker volume; `compose.yaml` names none, so that its first start needs no file you make.
@@ -629,7 +631,7 @@ A proxy that signs people in, with your organisation's single sign-on or another
 A proxy on this machine reaches the server through the port Compose publishes, which the server sees as coming from the gateway of the Compose network, so that is the address to trust. With the server running, this prints it:
 
 ```bash
-docker network inspect frus-light_default --format '{{range .IPAM.Config}}{{.Gateway}} {{end}}'
+docker network inspect frus-teams_default --format '{{range .IPAM.Config}}{{.Gateway}} {{end}}'
 ```
 
 Write it into `.env` in place of `172.18.0.1`, with the admins' names, then make the container again, which keeps the index and everyone's research in the volume:
@@ -709,33 +711,33 @@ docker compose up -d
 ```
 
 ```bash
-docker compose exec frus frus-light user add alice --role admin
+docker compose exec frus frus-teams user add alice --role admin
 ```
 
 The log says at each start how many accounts can sign in, and gives this command while none can. With the server stopped, `docker compose run --rm frus user add alice --role admin` does the same. A password must be at least 15 characters, as NIST asks of a password that is the only thing a sign-in checks; a phrase of a few words is one. To give it from a script instead, send it as a line of standard input, never as a word of the command, which the machine's process list shows:
 
 ```bash
-printf '%s\n' "$PASSWORD" | docker compose exec -T frus frus-light user add bob
+printf '%s\n' "$PASSWORD" | docker compose exec -T frus frus-teams user add bob
 ```
 
 | Command | What it does |
 | --- | --- |
-| `frus-light user add <name> [--role reader\|curator\|admin] [--display-name <name>]` | Makes an account, a reader's unless `--role` says otherwise, named in the app by its display name, or by its name |
-| `frus-light user set-password <name>` | Gives it a new password, and signs it out everywhere |
-| `frus-light user set-role <name> reader\|curator\|admin` | Changes its role |
-| `frus-light user disable <name>` | Stops it signing in, and signs it out everywhere |
-| `frus-light user enable <name>` | Lets it sign in again |
-| `frus-light user list` | Lists every account with its role, whether it can sign in, and its last sign-in |
+| `frus-teams user add <name> [--role reader\|curator\|admin] [--display-name <name>]` | Makes an account, a reader's unless `--role` says otherwise, named in the app by its display name, or by its name |
+| `frus-teams user set-password <name>` | Gives it a new password, and signs it out everywhere |
+| `frus-teams user set-role <name> reader\|curator\|admin` | Changes its role |
+| `frus-teams user disable <name>` | Stops it signing in, and signs it out everywhere |
+| `frus-teams user enable <name>` | Lets it sign in again |
+| `frus-teams user list` | Lists every account with its role, whether it can sign in, and its last sign-in |
 
-Each runs as `docker compose exec frus frus-light user …` while the server runs. A change reaches someone already signed in within half a minute. Once the first admin can sign in, the accounts can be made and changed in the app too, in Administration ▸ Users ([Administration](#administration)), where a change reaches them at once. The roles: a **reader** keeps their own research; a **curator** can also import corrections of the index that everyone shares; an **admin** can also follow and stop the server's jobs, manage the accounts, take the research data's backup and the recovery actions, and later manage the library.
+Each runs as `docker compose exec frus frus-teams user …` while the server runs. A change reaches someone already signed in within half a minute. Once the first admin can sign in, the accounts can be made and changed in the app too, in Administration ▸ Users ([Administration](#administration)), where a change reaches them at once. The roles: a **reader** keeps their own research; a **curator** can also import corrections of the index that everyone shares; an **admin** can also follow and stop the server's jobs, manage the accounts, take the research data's backup and the recovery actions, and later manage the library.
 
 Every page of the app asks for a sign-in first, and opens once someone has signed in. A session lasts fourteen days from its last use, and thirty from its sign-in. After five failed sign-ins for one name, or from one address, the next has to wait a second, and each further failure doubles the wait, up to fifteen minutes; a sign-in for that name clears its count. The documents need no account: the catalogue, search and the reader answer anyone who reaches the server, as they do behind a proxy that signs people in. The server keeps each session by a hash of its cookie, so a backup holds nothing that signs anyone in, and a restore signs everyone out.
 
-The store's own user, `owner`, whose research an export made with your writing brings ([5. Import it](#5-import-it)), is an admin with no password, and so cannot sign in until you give it one, which gives you that research back: `docker compose exec frus frus-light user set-password owner`. A user a proxy signed in before has no password either. As the footer of every page says, whoever runs the instance can read everything it keeps for each person.
+The store's own user, `owner`, whose research an export made with your writing brings ([5. Import it](#5-import-it)), is an admin with no password, and so cannot sign in until you give it one, which gives you that research back: `docker compose exec frus frus-teams user set-password owner`. A user a proxy signed in before has no password either. As the footer of every page says, whoever runs the instance can read everything it keeps for each person.
 
 ## A curator's corrections
 
-FRUS's TEI sometimes tags a document as an editorial note that is a document, or the other way round, and the index sometimes keeps one person apart under two names, or two people together under one. A curator corrects both for everyone on the server, as FRUS Explorer's own controls correct them on the Mac: under `FRUS_AUTH=none` the one user is a curator, behind a proxy that signs people in those `FRUS_ADMIN_USERS` names, and with accounts each curator and admin (`frus-light user set-role <name> curator`). Everyone else reads the classification and the people, and is refused any change.
+FRUS's TEI sometimes tags a document as an editorial note that is a document, or the other way round, and the index sometimes keeps one person apart under two names, or two people together under one. A curator corrects both for everyone on the server, as FRUS Explorer's own controls correct them on the Mac: under `FRUS_AUTH=none` the one user is a curator, behind a proxy that signs people in those `FRUS_ADMIN_USERS` names, and with accounts each curator and admin (`frus-teams user set-role <name> curator`). Everyone else reads the classification and the people, and is refused any change.
 
 - **A document's classification:** in the reader, **Research ▸ Classification** says what the index makes the document, an editorial note or a document, or, while a correction waits to be applied, what it will make it, saying that it waits; and for a curator offers **Reclassify as Document…** or **Reclassify as Editorial Note…**, after the app's question; a document reclassified says what FRUS's own TEI says, with **Restore FRUS’s Classification**. Search's document types, its facet and the reader follow the correction.
 - **People:** in a person's sheet, **Merge with another person…** chooses another person, by name, to make one identity of the two, after the app's question; **Merge**, beside a person the index suggests may be the same, does so at once; and **Separate**, beside each record of an identity, makes that record a person of its own, unless a merge made here put it there: as on the Mac, a merge holds its records together, and is undone instead. **Corrections**, above the list, lists every merge and separation, with who made it and when, and **Undo**.
@@ -744,14 +746,14 @@ FRUS's TEI sometimes tags a document as an editorial note that is a document, or
 
 ## Administration
 
-An admin finds **Admin** in the app's header, which opens Administration at its first pane. Under `FRUS_AUTH=none` the one user is an admin; behind a proxy that signs people in, those `FRUS_ADMIN_USERS` names; with accounts, those with the admin role. Everyone else is refused it, and so is every route under `/api/v1/admin`. A server with `FRUS_USER_DATA=off` keeps none of what it shows, and refuses it to everyone: use `frus-light` on the server there.
+An admin finds **Admin** in the app's header, which opens Administration at its first pane. Under `FRUS_AUTH=none` the one user is an admin; behind a proxy that signs people in, those `FRUS_ADMIN_USERS` names; with accounts, those with the admin role. Everyone else is refused it, and so is every route under `/api/v1/admin`. A server with `FRUS_USER_DATA=off` keeps none of what it shows, and refuses it to everyone: use `frus-teams` on the server there.
 
 - **Status** names the server's version, its mode and its sign-in; the index it serves, how many of the catalogue's volumes and their documents, its version and the export it came from; the research data's store and its migration; the daily backups and the newest, and where they are sent to a remote, its name, the newest it has taken and a send that failed; the key file the stored keys are sealed under, by its id, which says nothing of the key, and how many keys it holds; and the job running. On a Standalone server, the index's upkeep too: its size and what a compaction would give back, with **Compact the Index** and **Check the Index**, as [Standalone mode](#standalone-mode) sets out.
 - **Jobs** lists the server's work, newest first, one job at a time: an index imported from `/data/import`, a JSON export imported into someone's research, an index reset, the library's downloads, indexing and removals, the index's compaction and check, the reviews and corrections the index records, an Import server's comparison with its TEI folder, and each person's sends to Zotero. Each says what it does as it goes, who asked for it, and when it was queued, started and finished, and why it failed. **Cancel…** stops one: a job waiting never begins, and one running stops before its next step, keeping nothing it had not finished, until it is past the point where it can stop, as an import making its new index live, which then runs to its end. An index import cancelled leaves its file in `/data/import`, not tried again until the file changes or the server restarts. The list outlives a restart; a job the server was running when it stopped is marked failed when it starts again, and an import runs again from its file. A send to Zotero that a cancel or a restart stops keeps what reached Zotero, for the person who sent it to finish. One that its person's Zotero key's removal stops keeps nothing.
 - **Library** lists the catalogue's volumes, each with what the server holds of it: in Import mode the TEI folder's files and the index's volumes; in Standalone mode the volumes it downloads, as [Standalone mode](#standalone-mode) sets out, with **Keeping Current**, which checks the downloaded volumes for the Office of the Historian's corrections and updates them. **After an Update** counts, by volume, the documents an update changed and those that wait for someone to review them; on an Import server, what its comparison of the export with its TEI folder found changed.
 - **Corrections** lists the corrections curators made, newest first: when, who, what, and whether the index holds it or it waits for a job or, on a server that serves an export, the next export ([A curator's corrections](#a-curators-corrections)).
 - **Semantic** opens with Search Model: the model in the image, held to the bundled vectors' index, and whether search by meaning's encoder is on, loaded or idle; then Semantic Vectors: the 553 shards in the image, each checked against the bundled list of them, and any refused, with why ([Semantic](#semantic)).
-- **Users** lists the users, each with their role and last sign-in. With accounts, an admin adds one, with its first password, which you give the person, sets a role, disables or enables an account, and sets a new password, each as `frus-light user` does: a disabled account and one given a new password are signed out at once. No change can leave the server without an admin who can sign in. Behind a proxy, the list alone: the proxy keeps the accounts.
+- **Users** lists the users, each with their role and last sign-in. With accounts, an admin adds one, with its first password, which you give the person, sets a role, disables or enables an account, and sets a new password, each as `frus-teams user` does: a disabled account and one given a new password are signed out at once. No change can leave the server without an admin who can sign in. Behind a proxy, the list alone: the proxy keeps the accounts.
 - **Backups** lists the backups the server keeps, and those a remote has taken where one is named, and downloads the newest, as [Backups and restore](#backups-and-restore) sets out.
 - **Keys** keeps the server's own NARA Catalog key, which serves everyone who has none of their own, as Settings ▸ Keys keeps a person's ([The key file](#the-key-file)).
 
@@ -783,7 +785,7 @@ A Standalone server keeps a library of volumes of its own, which it downloads, i
 
    Then run `docker compose up -d` again.
 3. In the browser app, **Admin ▸ Library** lists the catalogue's 553 volumes. **Download** fetches one, and **Download All** every volume not downloaded, about 3.3 GB of TEI and 141 MB of figure images for all of them. Each is a job, which **Jobs** follows, fetching the volumes one after another: Cancel… stops it between two volumes, keeping those it finished. A download a restart stops goes on when the server starts again, from the volume it was fetching. Once a download ends, the server indexes the volumes it brought, in a job of its own, which **Jobs** and **Status** follow, a volume at a time; Cancel… stops it before its next volume, or, within a volume, once its documents are stored, and the next indexing finishes that one. Search answers while a job writes the index, each volume found once it is stored, and the reader opens documents throughout. On a Mac with an M5, indexing all 553 volumes took about 25 minutes; a slower machine takes longer. With their files they take about 6.5 GB of disk. A volume that cannot be indexed is listed failed, with why; **Index** tries one again, and **Index All Waiting** every volume downloaded and not indexed.
-4. To seed the index instead, copy an export into `/data/import`, as step 5 does: the server imports one at its index version, 78 on `edge` and on `:1.1-1865` today, in place of the index it made, which it keeps as `frus.db.prev`, and the Library lists the export's volumes as indexed. Downloading a volume then brings its file, for the reader, and the server indexes the volume from it, whether the export held it or not.
+4. To seed the index instead, copy an export into `/data/import`, as step 5 does: the server imports one at its index version, 78 on `edge` and on the release `:1.1-1865` today, in place of the index it made, which it keeps as `frus.db.prev`, and the Library lists the export's volumes as indexed. Downloading a volume then brings its file, for the reader, and the server indexes the volume from it, whether the export held it or not.
 
 What a download checks: GitHub's listing names each volume's size and its git blob SHA-1, the hash Git keeps a file by, and a file takes the place of the copy there only once it has that size and that hash; one that does not is left out, and the copy there stays. Just after the Office of the Historian corrects a volume, GitHub can serve the old file for a few minutes: the Library then says so, and Download asks again. A download leaves 64 MB free on the Docker volume, which your research shares, and stops when it cannot. **Remove…** deletes a downloaded volume's file and figure images, after a question; a volume the index holds leaves the index first, in a job, and is then gone from search, Browse and the reader. A volume the index holds is downloaded again by **Update**, once a check finds it corrected, as the Corrections bullet below sets out.
 
@@ -818,10 +820,10 @@ The Compose install keeps your research data in `/data/app/app.db`, in the volum
 - **The key file** for the keys people store in Settings ▸ Keys ([The key file](#the-key-file)) is one you make and name in `FRUS_SECRET_KEY_FILE`, the same for every server that opens the database, since each would otherwise make its own and none could open another's keys. Make it once, 32 random bytes, `head -c 32 /dev/urandom > frus-secret-key`, and keep a copy apart from the database's backups. Without it the server does not start:
 
   ```text
-  frus-light: the user store is a PostgreSQL database, which every server that shares it opens, so each needs the same key file for the stored keys, and FRUS_SECRET_KEY_FILE names none. Make one, 32 random bytes, give it to each server as a secret is mounted, readable by the server's user alone, and name it there by its whole path.
+  frus-teams: the user store is a PostgreSQL database, which every server that shares it opens, so each needs the same key file for the stored keys, and FRUS_SECRET_KEY_FILE names none. Make one, 32 random bytes, give it to each server as a secret is mounted, readable by the server's user alone, and name it there by its whole path.
   ```
 - **One server for each database,** for now: each server's copy for search follows its own writes alone, so a second server sharing the database would search what it had seen. A later phase adds the feed that keeps several in step.
-- **Backups are the database service's,** with `pg_dump` and `pg_restore` or its own snapshots. The server takes none of a PostgreSQL store, `frus-light backup` and `restore` refuse one, and `/api/v1/admin/backup` has none to give: the backups in `/data/backups` and your backups folder are of `app.db`.
+- **Backups are the database service's,** with `pg_dump` and `pg_restore` or its own snapshots. The server takes none of a PostgreSQL store, `frus-teams backup` and `restore` refuse one, and `/api/v1/admin/backup` has none to give: the backups in `/data/backups` and your backups folder are of `app.db`.
 - **To move your research** from `app.db` to PostgreSQL, export it with Settings ▸ Data ▸ Export as JSON, with Include AI-Generated Summaries on, start the server with the PostgreSQL store, and import the file in the same pane.
 
 With Compose, give the settings to the server in `compose.override.yaml` beside `compose.yaml`, which Compose reads with it:
@@ -862,7 +864,7 @@ These go in `.env` beside `compose.yaml`. A PostgreSQL user store's go in `compo
 | `FRUS_AUTH_HEADER` | `X-Forwarded-User` | With `FRUS_AUTH=header`, the header the proxy names the person in |
 | `FRUS_TRUSTED_PROXIES` | none | With `FRUS_AUTH=header`, which it needs, the proxy's addresses or CIDR ranges, separated by commas. Every request from elsewhere is refused, but `/healthz` and `/readyz`. With `FRUS_AUTH=local`, the proxy in front, whose `X-Forwarded-For` names each browser, so that failed sign-ins are counted by the browser's address |
 | `FRUS_ADMIN_USERS` | none | With `FRUS_AUTH=header`, the admins, by the names the proxy gives them, separated by commas |
-| `FRUS_IMAGE` | `ghcr.io/joshbotts/frus-explorer-light:edge` | The image to run: a release, or `edge` (see [Releases](#releases)) |
+| `FRUS_IMAGE` | `ghcr.io/joshbotts/frus-explorer-for-teams:edge` | The image to run: a release, or `edge` (see [Releases](#releases)) |
 | `COMPOSE_PROFILES` | none | `pdf` starts Gotenberg, for a collection's PDF and an Archives Visit's packet's: see [PDF export](#pdf-export) |
 | `COMPOSE_FILE` | `compose.yaml` | `compose.yaml:compose.standalone.yaml` runs a Standalone server, which keeps a library of its own: see [Standalone mode](#standalone-mode) |
 | `FRUS_GITHUB_TOKEN` | none | In Standalone mode, a GitHub token, sent with the library's reading of GitHub's listing to GitHub's own API alone, which raises its limit of 60 readings an hour to 5,000 |

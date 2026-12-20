@@ -131,7 +131,7 @@ import Testing
         let listing = f.github.requests.filter { $0.url == f.github.sources.listing.absoluteString }
         #expect(listing.count == 1 && listing[0].headers["Accept"] == "application/vnd.github+json")
         #expect(listing[0].headers["X-GitHub-Api-Version"] == "2022-11-28" && listing[0].headers["Authorization"] == nil)
-        #expect(f.github.requests.allSatisfy { $0.headers["User-Agent"]?.hasPrefix("FRUS-Explorer-Light/") == true })
+        #expect(f.github.requests.allSatisfy { $0.headers["User-Agent"]?.hasPrefix("FRUS-Explorer-for-Teams/") == true })
         #expect(!f.github.requests.contains { $0.url.contains("/frus/frus1894Nicaragua/") || $0.url.contains("/frus/frus1961-63v06/") })
         #expect(try FileManager.default.contentsOfDirectory(atPath: f.volumes.path).filter { $0.hasPrefix(".") }.isEmpty, "no file left half-written")
 

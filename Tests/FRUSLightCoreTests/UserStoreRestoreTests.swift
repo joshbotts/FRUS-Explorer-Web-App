@@ -38,7 +38,7 @@ import Testing
         return try db.query("SELECT name FROM tags ORDER BY name").compactMap { $0.first?.text }
     }
 
-    /// A daily backup of the store as it stands, as `frus-light backup` takes one.
+    /// A daily backup of the store as it stands, as `frus-teams backup` takes one.
     static func backUp(_ files: DataDirectory, at date: Date = hour) async throws -> URL {
         let backups = UserStoreBackups(files: files, copyDirectory: nil, schedule: BackupSchedule(hour: 3, timeZone: UserStoreBackupTests.utc))
         guard case .taken(let backup, _) = try await backups.backUp(at: date) else { throw CocoaError(.fileNoSuchFile) }
@@ -197,7 +197,7 @@ import Testing
         var archive = Data()
         try await source.write { archive.append($0) }
         #expect(Int64(archive.count) == source.length && archive.count % 512 == 0)
-        #expect(source.fileName == "frus-light-backup-20261027T030000Z.tar")
+        #expect(source.fileName == "frus-teams-backup-20261027T030000Z.tar")
         let manifest = source.manifest
         #expect(manifest.backup.name == backup.lastPathComponent && manifest.backup.kind == .daily)
         #expect(manifest.backup.sha256 == (try UserStoreBackup.sha256(of: backup)))

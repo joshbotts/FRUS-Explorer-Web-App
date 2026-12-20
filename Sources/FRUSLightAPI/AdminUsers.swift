@@ -1,5 +1,5 @@
 // /api/v1/admin/users (PLAN's S20d): the users the store holds, with their roles and last sign-in, and
-// under `FRUS_AUTH=local` an admin's changes to the accounts, as `frus-light user` makes them: add one,
+// under `FRUS_AUTH=local` an admin's changes to the accounts, as `frus-teams user` makes them: add one,
 // set a role, disable or enable one, and set a new password. A new password and a disabled account end
 // every session of the user's at once. No change leaves the instance without an admin who can sign in.
 // Behind a proxy that signs people in the list alone, its admins `FRUS_ADMIN_USERS`'s. And the recovery

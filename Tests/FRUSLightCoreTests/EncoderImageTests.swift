@@ -75,7 +75,7 @@ import Testing
         // The app's own notice names the same file and digest.
         let appNotice = try Self.read("NOTICE", in: Self.app)
         #expect(appNotice.replacingOccurrences(of: "\n", with: "").contains(bundled.sha256))
-        #expect(try Self.read("docker/Dockerfile").contains("COPY LICENSE NOTICE /usr/share/doc/frus-light/"))
+        #expect(try Self.read("docker/Dockerfile").contains("COPY LICENSE NOTICE /usr/share/doc/frus-teams/"))
     }
 
     /// The server's limit, prompt and idle window are the app's.

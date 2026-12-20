@@ -1,11 +1,11 @@
-// `frus-light semantic` (PLAN's S27b): Administration ▸ Semantic's Search Model for a server whose
+// `frus-teams semantic` (PLAN's S27b): Administration ▸ Semantic's Search Model for a server whose
 // Administration is refused, as one with FRUS_USER_DATA=off: the model in the image, its size and its
 // SHA-256 held to the bundled index's, the engine, and the encoder's setting and state. The command is not
 // the server, so it holds no encoder of its own: it reads the server's from the process table, loaded once
 // its health answers. Since S26c, the pane's Vectors too: the bundled generation, its model and its count, and
 // the shards in the image of those the bundled manifest publishes, each checked as the server checks it, with
 // any refused and why.
-//   docker compose exec frus frus-light semantic
+//   docker compose exec frus frus-teams semantic
 
 import FRUSLightCore
 import Foundation
@@ -16,7 +16,7 @@ enum SemanticCommand {
     static func run(_ arguments: [String], _ configuration: ServerConfiguration,
                     say: (String) -> Void = { print($0) }) async -> Int32 {
         guard arguments.isEmpty else {
-            FileHandle.standardError.write(Data("usage: frus-light semantic\n".utf8))
+            FileHandle.standardError.write(Data("usage: frus-teams semantic\n".utf8))
             return 2
         }
         var report = await QueryEncoder(settings: EncoderSettings(configuration: configuration)).report()

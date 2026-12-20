@@ -123,7 +123,7 @@ describe('Citation Lookup', () => {
     await user.click(find);
     expect(await screen.findByRole('heading', { level: 1, name: 'Citation Lookup' })).toBeTruthy();
     expect(router.state.location.pathname).toBe('/lookup');
-    expect(document.title).toBe('Citation Lookup – FRUS Explorer Light');
+    expect(document.title).toBe('Citation Lookup – FRUS Explorer for Teams');
     const modes = screen.getByRole('group', { name: 'Input mode' });
     expect(within(modes).getAllByRole('radio').map((radio) => radio.parentElement?.textContent)).toEqual(['Paste Citation', 'Structured Entry', 'Batch']);
     expect((mode('Paste Citation') as HTMLInputElement).checked).toBe(true);

@@ -177,7 +177,7 @@ public actor PDFService {
     /// A boundary none of the files holds, as `multipart/form-data` needs.
     static func boundary(avoiding files: [Data]) -> String {
         while true {
-            let boundary = "frus-light-" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+            let boundary = "frus-teams-" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
             if files.allSatisfy({ $0.range(of: Data(boundary.utf8)) == nil }) { return boundary }
         }
     }
@@ -221,7 +221,7 @@ public actor PDFService {
     nonisolated func request(_ method: String, _ path: String, headers: [(String, String)] = [], body: [UInt8] = []) -> [UInt8] {
         var head = "\(method) \(endpoint.basePath)\(path) HTTP/1.1\r\n"
         head += "Host: \(endpoint.authority)\r\n"
-        head += "User-Agent: FRUS-Explorer-Light/\(FRUSLightVersion.string)\r\n"
+        head += "User-Agent: FRUS-Explorer-for-Teams/\(FRUSLightVersion.string)\r\n"
         head += "Connection: close\r\n"
         if method != "GET" || !body.isEmpty { head += "Content-Length: \(body.count)\r\n" }
         for (name, value) in headers { head += "\(name): \(value)\r\n" }

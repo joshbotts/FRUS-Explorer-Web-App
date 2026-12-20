@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FRUS Explorer Light: the Compose smoke test (session 5).
+# FRUS Explorer for Teams: the Compose smoke test (session 5).
 # Starts compose.yaml's server, checks the browser app, the encoder and its model in the image, whose
 # first query the hardened container embeds through the server's own path, with check 9's encoder half
 # over the app's 25 judged queries where it has an image of the parity stage (PLAN's S27b), every semantic
@@ -17,11 +17,11 @@
 # under that path (PLAN's S14f), where it imports a Mac JSON export of more than 4 MiB through
 # nginx (S16c), then an export made with the owner's writing, whose installed index
 # scripts/check-stripped-export searches for it, and one whose strip outgrows a 64 KB /tmp, in a
-# container of its own (S16e). Then it backs up the user store with frus-light backup, fetches the
-# backup through GET /api/v1/admin/backup, removes the store, restores it with frus-light restore and
+# container of its own (S16e). Then it backs up the user store with frus-teams backup, fetches the
+# backup through GET /api/v1/admin/backup, removes the store, restores it with frus-teams restore and
 # reads the same research back (S14b). docs/INSTALL.md's nginx recipes, for the root and for a path,
 # run in nginx on the Compose network in each phase. Then the server signs people in with accounts of
-# its own (S20b), FRUS_AUTH=local, two made with frus-light user, whose sessions, refusals and slowing
+# its own (S20b), FRUS_AUTH=local, two made with frus-teams user, whose sessions, refusals and slowing
 # it checks. Last, the server signs people in through the
 # proxy (S14e), with FRUS_AUTH=header and nginx's address alone in FRUS_TRUSTED_PROXIES: the install
 # guide's recipe for it runs with a stand-in for its session check, a header from outside the list
@@ -209,12 +209,22 @@ case "$server_log" in *"backed up daily at 03:00 America/New_York"*) ;;
   *) fail "the server does not name the backup's hour in TZ's time zone: $(printf '%s\n' "$server_log" | grep -i 'backed up daily' | tail -1)" ;;
 esac
 echo "   none of a new store; daily at 03:00 America/New_York"
+# The server's name (PLAN's S38e): its log's first line gives it, and no line gives the one before.
+named='frus-teams [^ :]+: import mode, data in /data,'
+[[ $server_log =~ $named ]] \
+  || fail "the server's log does not name it frus-teams: $(printf '%s\n' "$server_log" | grep 'mode, data in' | tail -1)"
+case "$server_log" in *frus-light*|*"Explorer Light"*)
+  fail "the server's log has its old name: $(printf '%s\n' "$server_log" | grep -E 'frus-light|Explorer Light' | tail -1)" ;;
+esac
+echo "   its log names it frus-teams"
 
 echo "== install: the browser app"
 # The app's page and every client route answer with the same index.html and the app's policy; a
 # missing file and an unknown API path do not.
 app=$(curl -s --max-time 5 -D "$work/app.headers" -o "$work/app.html" -w '%{http_code} %{content_type}' "$base/" || true)
 [ "$app" = "200 text/html; charset=utf-8" ] || fail "/ answered $app"
+grep -qi '^server: frus-teams' "$work/app.headers" || fail "/ does not name its server frus-teams: $(grep -i '^server:' "$work/app.headers" || true)"
+grep -q '<title>FRUS Explorer for Teams</title>' "$work/app.html" || fail "/ is not titled FRUS Explorer for Teams"
 grep -qi "^content-security-policy: default-src 'self'" "$work/app.headers" || fail "/ has no content security policy"
 grep -qi '^cache-control: no-cache' "$work/app.headers" || fail "/ may be cached"
 grep -q '<base href="/" />' "$work/app.html" || fail "/ has no <base href=\"/\">"
@@ -241,25 +251,25 @@ dockerfile_argument() { sed -n "s/^ARG $1=//p" docker/Dockerfile; }
 llama_commit=$(dockerfile_argument LLAMA_COMMIT)
 engine=$(docker compose exec -T frus llama-server --version 2>&1 | grep '^version:' || true)
 case "$engine" in *"commit ${llama_commit:0:7})") ;; *) fail "the image's llama-server is not llama.cpp at ${llama_commit:0:7}: ${engine:-no version}" ;; esac
-model=/usr/share/frus-light/model/embeddinggemma-2-Q8_0.gguf
-bundled=$(docker compose exec -T frus cat /usr/share/frus-light/resources/semantic-vectors-index.json \
+model=/usr/share/frus-teams/model/embeddinggemma-2-Q8_0.gguf
+bundled=$(docker compose exec -T frus cat /usr/share/frus-teams/resources/semantic-vectors-index.json \
   | python3 -c 'import json, sys; print(json.load(sys.stdin)["provenance"]["modelFileSHA256"])') || fail "the image's bundled index could not be read"
 held=$(docker compose exec -T frus sha256sum "$model" | cut -d' ' -f1)
 [ "$held" = "$bundled" ] || fail "the image's model is ${held:-missing}, where its bundled index names $bundled"
 model_bytes=$(docker compose exec -T frus stat -c %s "$model")
 [ "$model_bytes" = "$(dockerfile_argument MODEL_BYTES)" ] || fail "the image's model is $model_bytes bytes"
-docker compose exec -T frus test -r /usr/share/doc/frus-light/NOTICE || fail "the image holds no NOTICE"
-docker compose exec -T frus test -r /usr/share/doc/frus-light/llama.cpp/LICENSE || fail "the image holds no llama.cpp licence"
+docker compose exec -T frus test -r /usr/share/doc/frus-teams/NOTICE || fail "the image holds no NOTICE"
+docker compose exec -T frus test -r /usr/share/doc/frus-teams/llama.cpp/LICENSE || fail "the image holds no llama.cpp licence"
 echo "   $engine; the model, $model_bytes bytes, at the bundled digest $held"
 
 echo "== install: every semantic vector in the image, each held to the bundled manifest (PLAN's S26c)"
 # The 553 shards the bundled manifest publishes are in the image's read-only folder, each of the length and the
 # SHA-256 it names, as the image's build held them, at mode 0444. The server checks each again before
-# Administration ▸ Semantic's Vectors, frus-light semantic and the status say what it holds: 553 of 553, none
+# Administration ▸ Semantic's Vectors, frus-teams semantic and the status say what it holds: 553 of 553, none
 # refused. A container of the image with no network at all says the same: the vectors are the image's, and the
 # server downloads none.
-shards_folder=/usr/share/frus-light/semantic/shards
-docker compose exec -T frus cat /usr/share/frus-light/resources/semantic-shards-manifest.json > "$work/shards-manifest.json" \
+shards_folder=/usr/share/frus-teams/semantic/shards
+docker compose exec -T frus cat /usr/share/frus-teams/resources/semantic-shards-manifest.json > "$work/shards-manifest.json" \
   || fail "the image's bundled shard manifest could not be read"
 docker compose exec -T frus sh -c "cd $shards_folder && sha256sum -- *.vec && stat -c '%n %s %a' -- *.vec" > "$work/shards.txt" \
   || fail "the image's shards could not be read: $(head -c 300 "$work/shards.txt")"
@@ -278,12 +288,12 @@ wrong = [name for name, shard in shards.items() if digests[name] != shard["sha25
 assert not wrong, wrong[:5]
 print(f"   {len(shards)} shards, {sum(s['bytes'] for s in shards.values()):,} bytes, each of its manifest length and SHA-256, mode 0444")
 PY
-vectors_held() {  # $1, frus-light semantic's output: every shard in the image, checked, none refused
+vectors_held() {  # $1, frus-teams semantic's output: every shard in the image, checked, none refused
   grep -qx "  In image    553 of 553: 162.4 MB of 162.4 MB on this server, in $shards_folder" "$1" \
     && grep -qx '  Problems    Nothing has gone wrong. The server checked all 553 files in its image against the bundled manifest.' "$1"
 }
-docker compose exec -T frus frus-light semantic > "$work/vectors.txt" || fail "frus-light semantic failed: $(cat "$work/vectors.txt")"
-vectors_held "$work/vectors.txt" || fail "frus-light semantic does not hold the 553 shards: $(sed -n '/^Semantic Vectors/,$p' "$work/vectors.txt")"
+docker compose exec -T frus frus-teams semantic > "$work/vectors.txt" || fail "frus-teams semantic failed: $(cat "$work/vectors.txt")"
+vectors_held "$work/vectors.txt" || fail "frus-teams semantic does not hold the 553 shards: $(sed -n '/^Semantic Vectors/,$p' "$work/vectors.txt")"
 curl -s --max-time 60 -H "Host: localhost:8080" -o "$work/vectors.json" "$base/api/v1/admin/semantic" || fail "Administration ▸ Semantic did not answer"
 curl -s --max-time 30 -o "$work/status.json" "$base/api/v1/status" || fail "/api/v1/status did not answer"
 python3 - "$work/vectors.json" "$work/status.json" <<'PY' || fail "the pane's Vectors or the status do not count the 553: $(head -c 400 "$work/vectors.json")"
@@ -299,9 +309,9 @@ assert semantic == {"vectors": True, "generation": "89481b18", "shardsHeld": 553
 print("   the pane's Vectors: 553 of 553, each checked, none refused; the status: the vectors, the map, the encoder, Related Documents' axis and search by meaning")
 PY
 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp "$FRUS_IMAGE" semantic \
-  > "$work/vectors-offline.txt" 2>&1 || fail "frus-light semantic failed with no network: $(tail -5 "$work/vectors-offline.txt")"
+  > "$work/vectors-offline.txt" 2>&1 || fail "frus-teams semantic failed with no network: $(tail -5 "$work/vectors-offline.txt")"
 vectors_held "$work/vectors-offline.txt" || fail "with no network, the image does not hold the 553 shards: $(sed -n '/^Semantic Vectors/,$p' "$work/vectors-offline.txt")"
-echo "   frus-light semantic: $(grep '^  In image' "$work/vectors.txt" | sed 's/^  In image *//'), online and with no network"
+echo "   frus-teams semantic: $(grep '^  In image' "$work/vectors.txt" | sed 's/^  In image *//'), online and with no network"
 # Check 9's kernel half on the fixtures, in frus-parity's release build, with no network: each fixture document's ten
 # nearest by the kit's two stages over the bundled tier and fixtures/semantic's shards, through the server's store,
 # with its Hamming candidates, held to the Mac's lists in rows, order and score bits.
@@ -334,7 +344,7 @@ echo "== install: the web's tagger in the image (PLAN's S29c)"
 # hardened container tags the fixed text and finds its names with nothing beside it, and the digest of what it
 # makes is the one fixtures/language/selftest.sha256 commits, on each architecture this test runs on.
 expected_tags=$(cut -d' ' -f1 fixtures/language/selftest.sha256)
-docker compose exec -T frus frus-light language-selftest --expect "$expected_tags" > "$work/language.txt" \
+docker compose exec -T frus frus-teams language-selftest --expect "$expected_tags" > "$work/language.txt" \
   || fail "the tagger's self-test is not the committed one: $(cat "$work/language.txt")"
 echo "   $(grep '^  Family' "$work/language.txt" | sed 's/^  Family *//'): digest ${expected_tags:0:16}… on $(docker compose exec -T frus uname -m)"
 
@@ -347,7 +357,7 @@ import json, sys
 for file in json.load(sys.stdin)["files"]:
     print(file["sha256"] + "  " + file["name"])
 ' < resources/language/provenance.json > "$work/family.sha256"
-docker compose exec -T frus sh -c 'cd /usr/share/frus-light/language && sha256sum cloud-vectors-core.json cloud-vectors-volumes.json keyness-baseline.json keyness-baseline-printed.json' \
+docker compose exec -T frus sh -c 'cd /usr/share/frus-teams/language && sha256sum cloud-vectors-core.json cloud-vectors-volumes.json keyness-baseline.json keyness-baseline-printed.json' \
   > "$work/family.image.sha256" || fail "the image holds none of the language family's files"
 diff "$work/family.sha256" "$work/family.image.sha256" > /dev/null || fail "the image's language family's files are not the committed provenance's"
 family=$(curl -s --max-time 30 "$base/api/v1/cloud/context" | python3 -c 'import json, sys; print((json.load(sys.stdin).get("made") or {}).get("family", ""))') \
@@ -359,7 +369,7 @@ echo "   the four files at the provenance's digests; the Word Cloud's clouds cou
 echo "== admin: one query embedded by the image's encoder through the server's own path, and check 9's encoder half (PLAN's S27b)"
 # The hardened container, read-only, as UID 10001 with no capability, starts llama-server as its child at the
 # first query, on 127.0.0.1 alone with a key of its own, and the server answers with the 768 values, of unit
-# length. Search Model then says it is loaded, and frus-light semantic, as a server with no Administration reads
+# length. Search Model then says it is loaded, and frus-teams semantic, as a server with no Administration reads
 # it, says the same. With an image of the parity stage, check 9's encoder half: the app's 25 judged queries,
 # each at a cosine of 0.999 or more against the app's fixture.
 embedding=$(curl -s --max-time 120 -H "Host: localhost:8080" "$base/api/v1/admin/semantic/embedding?query=Soviet%20missiles%20in%20Cuba") \
@@ -385,10 +395,10 @@ print(f"   Search Model: loaded, process {report['pid']}, holding {memory / 1e6:
 PY
 listening=$(docker compose exec -T frus sh -c 'for f in /proc/[0-9]*/cmdline; do tr "\0" " " < "$f"; echo; done' | grep '^/usr/local/bin/llama-server ' || true)
 case "$listening" in *" --host 127.0.0.1 "*) ;; *) fail "llama-server does not listen on 127.0.0.1 alone: ${listening:-not running}" ;; esac
-docker compose exec -T frus frus-light semantic > "$work/semantic.txt" || fail "frus-light semantic failed: $(cat "$work/semantic.txt")"
-grep -q '^  Encoder     on: loaded, process ' "$work/semantic.txt" || fail "frus-light semantic does not find the encoder loaded: $(cat "$work/semantic.txt")"
-grep -q ", the bundled index's: verified$" "$work/semantic.txt" || fail "frus-light semantic does not verify the model: $(cat "$work/semantic.txt")"
-echo "   llama-server on 127.0.0.1 alone; frus-light semantic: $(grep '^  Encoder' "$work/semantic.txt" | sed 's/^  Encoder *//')"
+docker compose exec -T frus frus-teams semantic > "$work/semantic.txt" || fail "frus-teams semantic failed: $(cat "$work/semantic.txt")"
+grep -q '^  Encoder     on: loaded, process ' "$work/semantic.txt" || fail "frus-teams semantic does not find the encoder loaded: $(cat "$work/semantic.txt")"
+grep -q ", the bundled index's: verified$" "$work/semantic.txt" || fail "frus-teams semantic does not verify the model: $(cat "$work/semantic.txt")"
+echo "   llama-server on 127.0.0.1 alone; frus-teams semantic: $(grep '^  Encoder' "$work/semantic.txt" | sed 's/^  Encoder *//')"
 if [ -n "${FRUS_PARITY_IMAGE:-}" ]; then
   docker run --rm --user "$(id -u):$(id -g)" --network "container:$container" -v "$PWD:/repo:ro" "$FRUS_PARITY_IMAGE" \
     frus-parity embed --api http://localhost:8080/ --repo /repo > "$work/check9.log" 2>&1 \
@@ -602,10 +612,10 @@ case "$refused" in *'"code":"OFFLINE"'*' 409') ;; *) fail "a download under FRUS
 [ -z "$(docker logs "$library_github" 2>&1 | grep 'GET /')" ] || fail "a server under FRUS_OFFLINE asked the mirror: $(docker logs "$library_github" 2>&1 | tail -3)"
 echo "   under FRUS_OFFLINE: the Library says so, a download is refused, and the mirror was asked nothing"
 # Every semantic vector is the image's, so a Standalone server under FRUS_OFFLINE holds the 553 too (PLAN's S26c).
-library_compose exec -T frus frus-light semantic > "$work/vectors-standalone.txt" || fail "frus-light semantic failed: $(cat "$work/vectors-standalone.txt")"
+library_compose exec -T frus frus-teams semantic > "$work/vectors-standalone.txt" || fail "frus-teams semantic failed: $(cat "$work/vectors-standalone.txt")"
 vectors_held "$work/vectors-standalone.txt" \
   || fail "a Standalone server under FRUS_OFFLINE does not hold the 553 shards: $(sed -n '/^Semantic Vectors/,$p' "$work/vectors-standalone.txt")"
-echo "   under FRUS_OFFLINE: frus-light semantic holds the 553 shards, each checked"
+echo "   under FRUS_OFFLINE: frus-teams semantic holds the 553 shards, each checked"
 
 FRUS_OFFLINE=false library_compose up -d frus
 wait_for_200 "$library_base/healthz" 30 || fail "the Standalone server's /healthz did not answer 200 online"
@@ -1880,7 +1890,7 @@ found=0
 docker exec "$container" grep -rqF "$secret" /data/app /data/backups || found=$?
 [ "$found" = 1 ] || fail "the store or its backups hold a key as it was given, or could not be searched (grep's status $found)"
 case "$(docker compose logs --no-color frus 2>&1)" in *"$secret"*) fail "the server's log holds a key" ;; esac
-docker compose exec -T frus frus-light backup >/dev/null || fail "frus-light backup failed"
+docker compose exec -T frus frus-teams backup >/dev/null || fail "frus-teams backup failed"
 answer=$(curl -s --max-time 30 -H "Host: localhost:8080" -o "$work/keys.tar" -w '%{http_code}' "$under/api/v1/admin/backup" || true)
 [ "$answer" = 200 ] || fail "GET /api/v1/admin/backup answered $answer"
 docker exec "$container" cat /data/app/secret.key > "$work/secret.key" || fail "the key file could not be read"
@@ -1912,7 +1922,7 @@ docker logs "$keyless" > "$work/keyless.txt" 2>&1 || true
 docker rm -f "$keyless" >/dev/null 2>&1 || true
 case "$state" in exited\ 0|exited) fail "a server without its key file exited with $state" ;; exited*) ;;
   *) fail "a server without its key file did not stop: $state; $(tail -3 "$work/keyless.txt")" ;; esac
-grep -qF "frus-light: the user store holds 2 stored keys, and the key file that opens them, /data/app/secret.key, is missing." "$work/keyless.txt" \
+grep -qF "frus-teams: the user store holds 2 stored keys, and the key file that opens them, /data/app/secret.key, is missing." "$work/keyless.txt" \
   || fail "a start without its key file said: $(tail -3 "$work/keyless.txt")"
 if docker exec "$container" test -e /data/app/secret.key; then fail "a start without its key file made one"; fi
 docker exec "$container" mv /data/app/secret.key.kept /data/app/secret.key || fail "the key file could not be put back"
@@ -2007,12 +2017,12 @@ research() {
 research > "$work/before.json"
 grep -q '"notes" : \[$' "$work/before.json" || fail "the export holds no notes: $(head -c 300 "$work/before.json")"
 # The server's own look may have taken one of the store as it stands, while the browser suite ran.
-taken=$(docker compose exec -T frus frus-light backup) || fail "frus-light backup failed: $taken"
+taken=$(docker compose exec -T frus frus-teams backup) || fail "frus-teams backup failed: $taken"
 backup=$(printf '%s\n' "$taken" | sed -nE -e 's|^Backed up app\.db to /data/backups/(app-[0-9TZ-]+\.db)\.$|\1|p' \
   -e 's|^app\.db has not changed since (app-[0-9TZ-]+\.db), the newest backup.*|\1|p')
-[ -n "$backup" ] || fail "frus-light backup took none: $taken"
+[ -n "$backup" ] || fail "frus-teams backup took none: $taken"
 [ -f "$work/backups/$backup" ] || fail "$backup was not copied to the host folder"
-again=$(docker compose exec -T frus frus-light backup) || fail "frus-light backup failed again: $again"
+again=$(docker compose exec -T frus frus-teams backup) || fail "frus-teams backup failed again: $again"
 case "$again" in *"has not changed since $backup"*) ;; *) fail "a second backup of the same store answered: $again" ;; esac
 # The API gives the newest with its manifest, as a tar archive: the copy in the host folder, byte
 # for byte, which the manifest's SHA-256 names.
@@ -2047,7 +2057,7 @@ echo "== admin: backups sent to a remote, MinIO, and restored from it"
 # pgsty/silo, the community fork MinIO's own images gave way to, pinned by its digest: an S3 store that rclone's
 # RCLONE_CONFIG_<NAME>_* settings name, in an override file, with a root key made for this run. The look at the start
 # sends the remote the backups the volume keeps. Then, with the server stopped and every copy on this machine removed,
-# the volume's and the host folder's, frus-light restore lists the bucket's and takes the backup from it. Last,
+# the volume's and the host folder's, frus-teams restore lists the bucket's and takes the backup from it. Last,
 # docs/INSTALL.md's drill: the remote under a name of its own in a config file mounted as a Compose secret is, which
 # RCLONE_CONFIG names, and the backup named by its place there, restored again over the store, which it keeps; and the
 # research is read back whole.
@@ -2087,8 +2097,8 @@ done
 [ -n "$made" ] || fail "MinIO's bucket could not be made: $(remote_compose logs --no-color minio 2>&1 | tail -5)"
 FRUS_PUBLIC_URL=http://localhost:8080/frus-explorer/ remote_compose up -d frus > /dev/null 2>&1 || fail "the server did not start with a remote"
 wait_for_200 "$base/readyz" 60 || fail "/readyz did not reach 200 with a remote"
-# frus-light backup waits for the look at the start, and sends what it has not sent.
-sent=$(remote_compose exec -T frus frus-light backup 2>&1) || fail "frus-light backup with a remote failed: $sent"
+# frus-teams backup waits for the look at the start, and sends what it has not sent.
+sent=$(remote_compose exec -T frus frus-teams backup 2>&1) || fail "frus-teams backup with a remote failed: $sent"
 listed=$(remote_compose exec -T minio mc ls smoke/frus-backups/smoke/ 2>&1) || fail "the bucket could not be listed: $listed"
 case "$listed" in *" $backup"*) ;; *) fail "the bucket does not list $backup: $listed" ;; esac
 curl -s --max-time 30 -H "Host: localhost:8080" -o "$work/remote-backups.json" "$under/api/v1/admin/backups"
@@ -2104,7 +2114,7 @@ remote_compose run --rm --no-deps --entrypoint rm frus -f /data/app/app.db /data
   "/data/backups/$backup" "/backups/$backup" > /dev/null 2>&1 || fail "the store and its copies could not be removed"
 [ ! -e "$work/backups/$backup" ] || fail "$backup is still in the host folder"
 choices=$(remote_compose run --rm --no-deps frus restore 2>&1 > /dev/null || true)
-case "$choices" in *"  $backup  $remote"*) ;; *) fail "frus-light restore does not list $backup in the bucket: $choices" ;; esac
+case "$choices" in *"  $backup  $remote"*) ;; *) fail "frus-teams restore does not list $backup in the bucket: $choices" ;; esac
 restored=$(remote_compose run --rm --no-deps frus restore "$backup" 2> "$work/remote-restore.txt") \
   || fail "the restore from the bucket failed: $(cat "$work/remote-restore.txt")"
 case "$restored" in *"Restored $backup from $remote, at migration "*) ;; *) fail "the restore from the bucket said: $restored" ;; esac
@@ -2133,14 +2143,14 @@ research > "$work/after-remote.json"
 cmp -s "$work/before.json" "$work/after-remote.json" \
   || fail "the research restored from the bucket differs: $(diff "$work/before.json" "$work/after-remote.json" | head -20)"
 remote_compose rm -s -f minio > /dev/null 2>&1 || true
-echo "   $backup sent to $remote at the start and listed in the bucket; with every copy on this machine removed, listed by frus-light restore and restored from the bucket; restored again as the drill, through a config file, keeping the store; and its research read back whole"
+echo "   $backup sent to $remote at the start and listed in the bucket; with every copy on this machine removed, listed by frus-teams restore and restored from the bucket; restored again as the drill, through a config file, keeping the store; and its research read back whole"
 
 echo "== install: health check under the path"
 wait_healthy
 echo "   healthy"
 
 echo "== install: signing in with accounts of the server's own, FRUS_AUTH=local"
-# The server is made again with local accounts (S20b), under the path, and makes two with frus-light
+# The server is made again with local accounts (S20b), under the path, and makes two with frus-teams
 # user, each password a line of standard input, random for this run: erin, an admin, and frank, a
 # reader; the proxy's sign-in, after this, names alice, bob, carol and dave, none of them. curl reaches
 # the server through the published port, from the Compose network's gateway, and carries the session's
@@ -2148,11 +2158,11 @@ echo "== install: signing in with accounts of the server's own, FRUS_AUTH=local"
 password=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 FRUS_PUBLIC_URL=http://localhost:8080/frus-explorer/ FRUS_AUTH=local docker compose up -d frus 2>/dev/null
 wait_for_200 "$base/readyz" 60 || fail "/readyz did not reach 200 with local accounts"
-made=$(printf '%s\n' "$password" | docker compose exec -T frus frus-light user add erin --role admin) \
-  || fail "frus-light user add erin failed: $made"
+made=$(printf '%s\n' "$password" | docker compose exec -T frus frus-teams user add erin --role admin) \
+  || fail "frus-teams user add erin failed: $made"
 [ "$made" = "Made erin, an admin. They sign in at http://localhost:8080/frus-explorer/." ] || fail "user add said: $made"
-printf '%s\n' "$password" | docker compose exec -T frus frus-light user add frank >/dev/null || fail "frus-light user add frank failed"
-if printf 'short\n' | docker compose exec -T frus frus-light user add grace 2>/dev/null; then fail "a short password was taken"; fi
+printf '%s\n' "$password" | docker compose exec -T frus frus-teams user add frank >/dev/null || fail "frus-teams user add frank failed"
+if printf 'short\n' | docker compose exec -T frus frus-teams user add grace 2>/dev/null; then fail "a short password was taken"; fi
 auth() {  # $1: sign-in or sign-out; $2: the body, or nothing; the rest: curl's arguments
   local what=$1 body=$2
   shift 2
@@ -2202,24 +2212,24 @@ code=$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' -H "Host: localhost:8
 [ "$code" = 200 ] || fail "the reader's selection script with no session answered $code"
 absent=$(curl -s --max-time 5 -H "Host: localhost:8080" "$under/api/v1/volumes/frus1961-63v06/figures/none.png" || true)
 case "$absent" in *'"code":"FIGURE_NOT_FOUND"'*) ;; *) fail "a figure with no session answered $absent" ;; esac
-docker compose exec -T frus frus-light user disable frank >/dev/null || fail "frus-light user disable failed"
+docker compose exec -T frus frus-teams user disable frank >/dev/null || fail "frus-teams user disable failed"
 disabled=$(auth sign-in "{\"name\":\"frank\",\"password\":\"$password\"}")
 [ "$disabled" = "$wrong" ] || fail "a disabled account's sign-in answered otherwise than a wrong password: $disabled"
-docker compose exec -T frus frus-light user enable frank >/dev/null || fail "frus-light user enable failed"
+docker compose exec -T frus frus-teams user enable frank >/dev/null || fail "frus-teams user enable failed"
 out=$(auth sign-out '' -H "Cookie: $erin")
 [ "$out" = " 204" ] || fail "erin's sign-out answered $out"
 grep -qi '^set-cookie: frus_session=; Path=/frus-explorer/; Max-Age=0' "$work/auth.headers" || fail "the sign-out did not clear the cookie"
 gone=$(as_session "$erin" -w ' %{http_code}' "$under/api/v1/me")
 case "$gone" in *'"code":"NOT_SIGNED_IN"'*' 403') ;; *) fail "erin's ended session answered $gone" ;; esac
-listed=$(docker compose exec -T frus frus-light user list) || fail "frus-light user list failed"
-case "$listed" in *"erin "*"admin "*"can sign in, last signed in "*) ;; *) fail "frus-light user list said: $listed" ;; esac
+listed=$(docker compose exec -T frus frus-teams user list) || fail "frus-teams user list failed"
+case "$listed" in *"erin "*"admin "*"can sign in, last signed in "*) ;; *) fail "frus-teams user list said: $listed" ;; esac
 # Last, as it slows this address for everyone behind it: five more failures for a name it has not
 # tried, and the sixth attempt waits.
 for attempt in 1 2 3 4 5; do auth sign-in "{\"name\":\"slowed\",\"password\":\"guess $attempt\"}" >/dev/null; done
 slowed=$(auth sign-in "{\"name\":\"slowed\",\"password\":\"guess 6\"}")
 case "$slowed" in *'"code":"SIGN_IN_SLOWED"'*' 429') ;; *) fail "the sixth attempt answered $slowed" ;; esac
 grep -qiE '^retry-after: [0-9]+' "$work/auth.headers" || fail "the slowed attempt gave no Retry-After"
-echo "   erin and frank made with frus-light user, from standard input; no session is no user; a wrong password and an unknown name refused alike; erin's cookie HttpOnly, Secure and SameSite=Lax under the path; her tag not frank's; the frame's scripts and figures need no session; a disabled account refused; a sign-out ends the session; the sixth attempt slowed"
+echo "   erin and frank made with frus-teams user, from standard input; no session is no user; a wrong password and an unknown name refused alike; erin's cookie HttpOnly, Secure and SameSite=Lax under the path; her tag not frank's; the frame's scripts and figures need no session; a disabled account refused; a sign-out ends the session; the sixth attempt slowed"
 
 if [ -n "$e2e" ]; then
   echo "== install: signing in with accounts, the accounts spec in Playwright on Chromium"

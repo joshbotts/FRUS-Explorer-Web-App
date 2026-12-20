@@ -153,7 +153,7 @@ import Testing
         }
         let image = try ServerConfiguration.fromEnvironment([:])
         #expect(image.encoderBinary.path == "/usr/local/bin/llama-server")
-        #expect(image.encoderModel.path == "/usr/share/frus-light/model/embeddinggemma-2-Q8_0.gguf")
-        #expect(image.semanticShards.path == "/usr/share/frus-light/semantic/shards")
+        #expect(image.encoderModel.path == "/usr/share/frus-teams/model/embeddinggemma-2-Q8_0.gguf")
+        #expect(image.semanticShards.path == "/usr/share/frus-teams/semantic/shards")
     }
 }

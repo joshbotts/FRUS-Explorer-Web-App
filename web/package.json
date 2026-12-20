@@ -2,7 +2,7 @@
   "name": "frus-light-web",
   "private": true,
   "version": "0.1.0",
-  "description": "FRUS Explorer Light's browser app: Browse, Search, the reader and Cite",
+  "description": "The browser app of FRUS Explorer for Teams: Browse, Search, the reader and Cite",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FRUS Explorer Light: fetches search by meaning's model (PLAN's S27b) into a folder, as the image's model
+# FRUS Explorer for Teams: fetches search by meaning's model (PLAN's S27b) into a folder, as the image's model
 # stage would, for a build to take as its model-source context:
 #   scripts/fetch-model <folder>
 #   docker build --build-context model-source=<folder> -f docker/Dockerfile …

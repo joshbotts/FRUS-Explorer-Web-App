@@ -1,4 +1,4 @@
-# FRUS Explorer Light, phase 1: one user on this machine, serving a FRUS Explorer research export.
+# FRUS Explorer for Teams, phase 1: one user on this machine, serving a FRUS Explorer research export.
 #
 #   docker compose up -d
 #   docker compose cp <export file> frus:/data/import/
@@ -33,13 +33,13 @@
 #   FRUS_ENCODER     off keeps search by meaning's encoder from starting: llama-server, which the server
 #                    starts over the model in the image at the first search by meaning and stops after three
 #                    idle minutes, holding about 450 MB while it runs; on by default
-#   FRUS_IMAGE       image to run, ghcr.io/joshbotts/frus-explorer-light:edge by default
+#   FRUS_IMAGE       image to run, ghcr.io/joshbotts/frus-explorer-for-teams:edge by default
 #   COMPOSE_PROFILES set to pdf to start the pdf service below, Gotenberg's Chromium, which prints a
 #                    collection's PDF; the export sheet offers PDF while it answers
 
 services:
   frus:
-    image: ${FRUS_IMAGE:-ghcr.io/joshbotts/frus-explorer-light:edge}
+    image: ${FRUS_IMAGE:-ghcr.io/joshbotts/frus-explorer-for-teams:edge}
     ports:
       - "127.0.0.1:${FRUS_HOST_PORT:-8080}:8080"
     volumes:

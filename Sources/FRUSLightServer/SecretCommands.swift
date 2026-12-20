@@ -1,4 +1,4 @@
-// `frus-light secrets forget` (PLAN's S20c): removes the stored API keys the key file does not open,
+// `frus-teams secrets forget` (PLAN's S20c): removes the stored API keys the key file does not open,
 // beside backup, restore and user. A server does not start while its store holds a stored key that its
 // key file does not open, or while the key file it made is gone, since a new key file would leave
 // those keys unreadable and say nothing; when the key file is lost for good, this is the way on. It
@@ -13,7 +13,7 @@ import FRUSLightCore
 import Foundation
 
 enum SecretCommands {
-    static let usage = "usage: frus-light secrets forget [--all]"
+    static let usage = "usage: frus-teams secrets forget [--all]"
 
     /// Runs `arguments`, the words after `secrets`. Exits 0 when it did what it says, 1 when it could not
     /// or would not, and 2 for other words.
@@ -42,7 +42,7 @@ enum SecretCommands {
                 }
                 guard let key else {
                     guard all else {
-                        throw UserCommands.Failure(message: "there is no key file at \(keyFile.path) to open the \(count(held)) the store holds, so nothing was forgotten. Put the key file back there if you kept a copy; if it is lost for good, run frus-light secrets forget --all, which removes every stored key, and the next start makes a new key file.")
+                        throw UserCommands.Failure(message: "there is no key file at \(keyFile.path) to open the \(count(held)) the store holds, so nothing was forgotten. Put the key file back there if you kept a copy; if it is lost for good, run frus-teams secrets forget --all, which removes every stored key, and the next start makes a new key file.")
                     }
                     let removed = try store.removeSecrets(notSealedUnder: nil)
                     console.say("Forgot the \(count(removed)) the store held, as --all asks: there is no key file at \(keyFile.path) to open \(removed == 1 ? "it" : "them"), and the next start makes one. \(again)")
@@ -60,10 +60,10 @@ enum SecretCommands {
             }
             return 0
         } catch let failure as UserCommands.Failure {
-            console.complain("frus-light: \(failure.message)")
+            console.complain("frus-teams: \(failure.message)")
             return failure.status
         } catch {
-            console.complain("frus-light: \(error)")
+            console.complain("frus-teams: \(error)")
             return 1
         }
     }

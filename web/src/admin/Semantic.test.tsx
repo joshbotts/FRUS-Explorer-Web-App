@@ -26,7 +26,7 @@ const report = (fields: Partial<SearchModelReport> = {}): SearchModelReport => (
   model: {
     name: 'embeddinggemma-2-Q8_0',
     file: 'embeddinggemma-2-Q8_0.gguf',
-    path: '/usr/share/frus-light/model/embeddinggemma-2-Q8_0.gguf',
+    path: '/usr/share/frus-teams/model/embeddinggemma-2-Q8_0.gguf',
     present: true,
     bytes: 309_855_456,
     publishedBytes: 309_855_456,
@@ -61,7 +61,7 @@ const vectors = (fields: Partial<NonNullable<VectorsReport['shards']>> = {}): Ve
     measuredRecallAt10: 0.9021,
   },
   shards: {
-    folder: '/usr/share/frus-light/semantic/shards',
+    folder: '/usr/share/frus-teams/semantic/shards',
     held: 553,
     heldBytes: 162_377_248,
     published: 553,
@@ -100,7 +100,7 @@ describe('Administration ▸ Semantic', () => {
     expect(within(panes).getByRole('link', { name: 'Semantic' }).getAttribute('aria-current')).toBe('page');
     expect(facts()).toEqual({
       'Search Model': 'In the image and verified — 310 MB on this server.',
-      'Model File': '/usr/share/frus-light/model/embeddinggemma-2-Q8_0.gguf',
+      'Model File': '/usr/share/frus-teams/model/embeddinggemma-2-Q8_0.gguf',
       Size: '309,855,456 bytes, the length the app publishes',
       'SHA-256': `${digest} The digest the bundled vectors’ index names.`,
       Licence: 'Apache 2.0',

@@ -64,7 +64,7 @@ public struct BackupSchedule: Sendable, Equatable {
 
 /// The user store's backups: one taken when `schedule` says one is due and the store has changed
 /// since the newest, the newest `keep` kept, and each also copied to `copyDirectory` when there is
-/// one, and sent to `remote` when there is one. The server asks every few minutes; `frus-light
+/// one, and sent to `remote` when there is one. The server asks every few minutes; `frus-teams
 /// backup` asks for one now.
 public actor UserStoreBackups {
     public nonisolated let store: URL
@@ -89,7 +89,7 @@ public actor UserStoreBackups {
 
     /// How many daily backups are kept: SPEC's seven.
     public static let kept = 7
-    /// How long after a send failed the server's looks send again (PLAN's S36a): `frus-light backup` sends at once,
+    /// How long after a send failed the server's looks send again (PLAN's S36a): `frus-teams backup` sends at once,
     /// and so does the look at a start.
     public static let sendRetryInterval: TimeInterval = 3_600
 
@@ -134,7 +134,7 @@ public actor UserStoreBackups {
         try await look(at: date, asked: false)
     }
 
-    /// `frus-light backup`'s: a backup now, unless the store holds what the newest does.
+    /// `frus-teams backup`'s: a backup now, unless the store holds what the newest does.
     public func backUp(at date: Date) async throws -> Outcome {
         try await look(at: date, asked: true)
     }
@@ -155,7 +155,7 @@ public actor UserStoreBackups {
     /// Sends `remote` each daily backup in `directory` it has not taken, newest first, stopping at the first it
     /// cannot take, and records what it took beside the store (PLAN's S36a). The server's looks call this after
     /// each `check(at:)`, so that a backup is sent once it is taken and copied, and one a send failed to deliver
-    /// is sent again an hour later; `frus-light backup`'s, `asked`, sends at once. Nothing where there is no
+    /// is sent again an hour later; `frus-teams backup`'s, `asked`, sends at once. Nothing where there is no
     /// remote. A send that fails changes no backup: it is the record's alone.
     public func send(at date: Date, asked: Bool) async throws -> [Send] {
         guard let remote else { return [] }
@@ -301,7 +301,7 @@ extension UserStoreBackups {
         guard manager.fileExists(atPath: directory.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             return "\(directory.path) is not a folder: nothing is mounted there"
         }
-        let probe = directory.appendingPathComponent(".frus-light-probe-\(UUID().uuidString)")
+        let probe = directory.appendingPathComponent(".frus-teams-probe-\(UUID().uuidString)")
         guard manager.createFile(atPath: probe.path, contents: Data()) else {
             return "\(directory.path) cannot be written by the server's user, UID \(getuid())"
         }

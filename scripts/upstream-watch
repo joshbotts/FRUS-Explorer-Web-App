@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FRUS Explorer Light: the daily watch of the app's v2 (docs/COORDINATION.md, section 5).
+# FRUS Explorer for Teams: the daily watch of the app's v2 (docs/COORDINATION.md, section 5).
 # .github/workflows/upstream-watch.yml runs it; each step also runs on a Mac or in a cloud session.
 #   scripts/upstream-watch checkout [<ref>]       moves the submodule's working tree to <ref>, by
 #                                                 default the app's v2 head, and prints the commit.

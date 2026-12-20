@@ -1,8 +1,8 @@
-// FRUS Explorer Light server. Configuration comes from FRUS_* environment variables (docs/SPEC.md).
-// `frus-light backup` and `frus-light restore` back up and restore the user store (StoreCommands), and
-// `frus-light user` makes and changes local accounts (UserCommands, PLAN's S20b), `frus-light secrets
-// forget` removes the stored keys a lost key file leaves unreadable (SecretCommands, S20c), `frus-light
-// semantic` reports the search model and its encoder (SemanticCommand, S27b), and `frus-light
+// FRUS Explorer for Teams server. Configuration comes from FRUS_* environment variables (docs/SPEC.md).
+// `frus-teams backup` and `frus-teams restore` back up and restore the user store (StoreCommands), and
+// `frus-teams user` makes and changes local accounts (UserCommands, PLAN's S20b), `frus-teams secrets
+// forget` removes the stored keys a lost key file leaves unreadable (SecretCommands, S20c), `frus-teams
+// semantic` reports the search model and its encoder (SemanticCommand, S27b), and `frus-teams
 // language-selftest` tags a fixed text with the web's tagger and prints its digest (LanguageCommand, S29c).
 
 import FRUSLightAPI
@@ -15,7 +15,7 @@ import Logging
 struct FRUSLightServer {
     static func main() async throws {
         if CommandLine.arguments.contains("--version") {
-            print("frus-light \(FRUSLightVersion.string)")
+            print("frus-teams \(FRUSLightVersion.string)")
             return
         }
         if CommandLine.arguments.contains("--check-health") {
@@ -47,7 +47,7 @@ struct FRUSLightServer {
         case "restore" where arguments.count <= 2:
             exit(await StoreCommands.restore(arguments.dropFirst().first, configuration))
         case "backup", "restore":
-            fail("usage: frus-light backup, or frus-light restore <backup>", status: 2)
+            fail("usage: frus-teams backup, or frus-teams restore <backup>", status: 2)
         case "user":
             exit(await UserCommands.run(Array(arguments.dropFirst()), configuration))
         case "secrets":
@@ -71,7 +71,7 @@ struct FRUSLightServer {
     }
 
     static func fail(_ message: String, status: Int32) -> Never {
-        FileHandle.standardError.write(Data("frus-light: \(message)\n".utf8))
+        FileHandle.standardError.write(Data("frus-teams: \(message)\n".utf8))
         exit(status)
     }
 }

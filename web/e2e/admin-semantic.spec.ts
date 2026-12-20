@@ -37,7 +37,7 @@ test('reads Search Model by keyboard: the model in the image and its encoder, lo
   const model = page.getByRole('region', { name: 'Search Model' });
   await expect(model.getByRole('heading', { level: 2, name: 'Search Model' })).toBeVisible();
   await expect(textIn(model, 'In the image and verified — 310 MB on this server.', { exact: true })).toBeVisible();
-  await expect(textIn(model, '/usr/share/frus-light/model/embeddinggemma-2-Q8_0.gguf', { exact: true })).toBeVisible();
+  await expect(textIn(model, '/usr/share/frus-teams/model/embeddinggemma-2-Q8_0.gguf', { exact: true })).toBeVisible();
   await expect(textIn(model, '309,855,456 bytes, the length the app publishes', { exact: true })).toBeVisible();
   await expect(textIn(model, '2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135', { exact: true })).toBeVisible();
   await expect(textIn(model, 'llama.cpp’s llama-server, commit a0e6dc7', { exact: true })).toBeVisible();

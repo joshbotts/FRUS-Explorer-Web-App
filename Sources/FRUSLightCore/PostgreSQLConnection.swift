@@ -191,7 +191,7 @@ public final class PostgreSQLConnection: UserStoreConnection, @unchecked Sendabl
     /// Connects, waiting at most ten seconds, and with a schema in the configuration makes it if it is
     /// missing and reads and writes in it.
     public static func connect(_ configuration: PostgreSQLConfiguration,
-                               logger: Logger = Logger(label: "frus-light.postgresql")) throws -> PostgreSQLConnection {
+                               logger: Logger = Logger(label: "frus-teams.postgresql")) throws -> PostgreSQLConnection {
         var options = PostgresConnection.Configuration(host: configuration.host, port: configuration.port,
                                                        username: configuration.username, password: configuration.password,
                                                        database: configuration.database, tls: try configuration.connectionTLS())
@@ -214,10 +214,10 @@ public final class PostgreSQLConnection: UserStoreConnection, @unchecked Sendabl
 
     private static let ids = Atomic<Int>(0)
 
-    /// The name a connection gives the server, which `pg_stat_activity` shows: `frus-light`, and the
+    /// The name a connection gives the server, which `pg_stat_activity` shows: `frus-teams`, and the
     /// schema's name after it when the configuration names one.
     public static func applicationName(_ configuration: PostgreSQLConfiguration) -> String {
-        ["frus-light", configuration.schema].compactMap { $0 }.joined(separator: " ")
+        ["frus-teams", configuration.schema].compactMap { $0 }.joined(separator: " ")
     }
 
     /// `name` as PostgreSQL reads a quoted name.

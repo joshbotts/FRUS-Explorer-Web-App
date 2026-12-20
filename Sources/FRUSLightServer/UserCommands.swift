@@ -1,13 +1,13 @@
-// `frus-light user` (PLAN's S20b): local accounts from the command line, beside backup and restore, so
+// `frus-teams user` (PLAN's S20b): local accounts from the command line, beside backup and restore, so
 // that the first admin is made without a browser, in the running container or before the first start.
-//   docker compose exec frus frus-light user add <name> [--role reader|curator|admin] [--display-name <name>]
-//   docker compose exec frus frus-light user set-password <name>
-//   docker compose exec frus frus-light user set-role <name> reader|curator|admin
-//   docker compose exec frus frus-light user disable <name>
-//   docker compose exec frus frus-light user enable <name>
-//   docker compose exec frus frus-light user list
+//   docker compose exec frus frus-teams user add <name> [--role reader|curator|admin] [--display-name <name>]
+//   docker compose exec frus frus-teams user set-password <name>
+//   docker compose exec frus frus-teams user set-role <name> reader|curator|admin
+//   docker compose exec frus frus-teams user disable <name>
+//   docker compose exec frus frus-teams user enable <name>
+//   docker compose exec frus frus-teams user list
 // A password is read from the terminal, twice and unseen, or as one line of standard input when that
-// is no terminal, as `printf '%s\n' "$password" | docker compose exec -T frus frus-light user add …`
+// is no terminal, as `printf '%s\n' "$password" | docker compose exec -T frus frus-teams user add …`
 // gives it; never from the command line, which `ps` and the shell's history show.
 
 import FRUSLightCore
@@ -20,12 +20,12 @@ import Darwin
 
 enum UserCommands {
     static let usage = """
-        usage: frus-light user add <name> [--role reader|curator|admin] [--display-name <name>]
-               frus-light user set-password <name>
-               frus-light user set-role <name> reader|curator|admin
-               frus-light user disable <name>
-               frus-light user enable <name>
-               frus-light user list
+        usage: frus-teams user add <name> [--role reader|curator|admin] [--display-name <name>]
+               frus-teams user set-password <name>
+               frus-teams user set-role <name> reader|curator|admin
+               frus-teams user disable <name>
+               frus-teams user enable <name>
+               frus-teams user list
         """
 
     /// Where a command reads a password and writes what it says: the process's own, or a test's.
@@ -58,17 +58,17 @@ enum UserCommands {
             try await perform(arguments, configuration, console: console, hasher: hasher, now: now)
             return 0
         } catch let failure as Failure {
-            console.complain(failure.status == 2 ? "\(failure.message)\n\(usage)" : "frus-light: \(failure.message)")
+            console.complain(failure.status == 2 ? "\(failure.message)\n\(usage)" : "frus-teams: \(failure.message)")
             return failure.status
         } catch {
-            console.complain("frus-light: \(error)")
+            console.complain("frus-teams: \(error)")
             return 1
         }
     }
 
     private static func perform(_ arguments: [String], _ configuration: ServerConfiguration, console: Console,
                                 hasher: PasswordHasher, now: @escaping @Sendable () -> Date) async throws {
-        guard let command = arguments.first else { throw Failure(message: "frus-light user needs a command.", status: 2) }
+        guard let command = arguments.first else { throw Failure(message: "frus-teams user needs a command.", status: 2) }
         var words = Array(arguments.dropFirst())
         var role: AccountRole?
         var displayName: String?
@@ -91,8 +91,8 @@ enum UserCommands {
             words = rest
         }
         let expected = ["add": 1, "set-password": 1, "set-role": 2, "disable": 1, "enable": 1, "list": 0]
-        guard let count = expected[command] else { throw Failure(message: "frus-light user has no command \(command).", status: 2) }
-        guard words.count == count else { throw Failure(message: "frus-light user \(command) takes \(count == 0 ? "no name" : count == 1 ? "a name" : "a name and a role").", status: 2) }
+        guard let count = expected[command] else { throw Failure(message: "frus-teams user has no command \(command).", status: 2) }
+        guard words.count == count else { throw Failure(message: "frus-teams user \(command) takes \(count == 0 ? "no name" : count == 1 ? "a name" : "a name and a role").", status: 2) }
         if command == "list" {
             try await withStore(configuration) { store in try list(store, console: console) }
             return

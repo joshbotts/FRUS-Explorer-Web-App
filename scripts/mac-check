@@ -1,5 +1,5 @@
 #!/bin/bash
-# FRUS Explorer Light: checks the owner's Mac against docs/PLAN.md.
+# FRUS Explorer for Teams: checks the owner's Mac against docs/PLAN.md.
 # Read-only; it changes nothing. From a clone of this repository, run:  scripts/mac-check
 # A copy on its own also works:  bash mac-check
 #

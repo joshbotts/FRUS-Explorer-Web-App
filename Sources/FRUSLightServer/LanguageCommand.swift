@@ -1,8 +1,8 @@
-// `frus-light language-selftest` (PLAN's S29c): tags the web tagger's fixed text with the models and lists
+// `frus-teams language-selftest` (PLAN's S29c): tags the web tagger's fixed text with the models and lists
 // compiled into the binary, and since S34f finds its names, and prints the family's identity and the SHA-256
 // of what came of it, which the smoke test holds to the digest committed in fixtures/language/selftest.sha256
 // on each architecture. It reads no configuration and no file, so it runs as it is in the hardened image.
-//   docker compose exec frus frus-light language-selftest [--expect <sha256>]
+//   docker compose exec frus frus-teams language-selftest [--expect <sha256>]
 
 import FRUSLanguage
 import Foundation
@@ -15,7 +15,7 @@ enum LanguageCommand {
         var rest = arguments[...]
         while let argument = rest.popFirst() {
             guard argument == "--expect", let value = rest.popFirst(), expected == nil else {
-                FileHandle.standardError.write(Data("usage: frus-light language-selftest [--expect <sha256>]\n".utf8))
+                FileHandle.standardError.write(Data("usage: frus-teams language-selftest [--expect <sha256>]\n".utf8))
                 return 2
             }
             expected = value

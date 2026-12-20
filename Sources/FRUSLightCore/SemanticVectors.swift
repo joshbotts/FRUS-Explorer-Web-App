@@ -214,7 +214,7 @@ public enum SemanticStorageWords {
 
 // MARK: - What the pane and the command say
 
-/// Administration ▸ Semantic's Vectors and `frus-light semantic`'s: the bundled generation, its model and its count,
+/// Administration ▸ Semantic's Vectors and `frus-teams semantic`'s: the bundled generation, its model and its count,
 /// and the shards in the image of those the manifest publishes, each checked, and any refused, with why.
 public struct SemanticVectorsReport: Codable, Sendable, Equatable {
     public struct Generation: Codable, Sendable, Equatable {
@@ -572,7 +572,7 @@ public actor SemanticVectors: SemanticShardSource {
 
     // MARK: What the server says
 
-    /// The report the pane and `frus-light semantic` give: the generation and its shards, every one checked first.
+    /// The report the pane and `frus-teams semantic` give: the generation and its shards, every one checked first.
     public func report() async -> SemanticVectorsReport {
         switch await bundle() {
         case .failure(let refusal):

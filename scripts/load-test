@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FRUS Explorer Light: check 12's load test (docs/SPEC.md, Check 12 at full scale; PLAN's S36b).
+# FRUS Explorer for Teams: check 12's load test (docs/SPEC.md, Check 12 at full scale; PLAN's S36b).
 # Makes an install of its own from an export and a folder of TEI volumes, its server held to four CPUs and 8 GB, with an
 # account for each of twenty readers, and has frus-parity load-test run the readers: searching, reading and writing at once
 # for fifteen minutes, with a person's pauses, each target held and answers checked. It prints each run's report and what
@@ -238,8 +238,8 @@ account() {  # $1: a name; $2: a role; $3: the file it goes in
   local password
   password=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
   # An account of an earlier run on this install is given another password.
-  printf '%s\n' "$password" | compose exec -T frus frus-light user add "$1" --role "$2" >/dev/null 2>&1 \
-    || printf '%s\n' "$password" | compose exec -T frus frus-light user set-password "$1" >/dev/null || fail "$1's account could not be made"
+  printf '%s\n' "$password" | compose exec -T frus frus-teams user add "$1" --role "$2" >/dev/null 2>&1 \
+    || printf '%s\n' "$password" | compose exec -T frus frus-teams user set-password "$1" >/dev/null || fail "$1's account could not be made"
   printf '%s %s\n' "$1" "$password" >> "$3"
 }
 for place in $(seq 1 "$readers"); do account "$(printf 'reader%02d' "$place")" reader "$work/accounts"; done

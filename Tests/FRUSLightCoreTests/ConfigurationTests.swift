@@ -12,8 +12,8 @@ import Testing
         #expect(config.mode == .import && config.auth == .none)
         #expect(config.dataDirectory.path == "/data")
         #expect(config.host == "127.0.0.1" && config.port == 8080)
-        #expect(config.resourcesDirectory.path == "/usr/share/frus-light/resources", "where the image puts them")
-        #expect(config.languageDirectory.path == "/usr/share/frus-light/language", "where the image puts the family's files")
+        #expect(config.resourcesDirectory.path == "/usr/share/frus-teams/resources", "where the image puts them")
+        #expect(config.languageDirectory.path == "/usr/share/frus-teams/language", "where the image puts the family's files")
     }
 
     @Test func readsEveryVariable() throws {

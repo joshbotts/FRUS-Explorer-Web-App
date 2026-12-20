@@ -35,7 +35,7 @@ import Testing
         #expect(String(decoding: service.request("GET", "health"), as: UTF8.self) == """
             GET /health HTTP/1.1\r
             Host: pdf:3000\r
-            User-Agent: FRUS-Explorer-Light/\(FRUSLightVersion.string)\r
+            User-Agent: FRUS-Explorer-for-Teams/\(FRUSLightVersion.string)\r
             Connection: close\r
             \r
 
@@ -52,7 +52,7 @@ import Testing
         let html = Data("<!DOCTYPE html><title>Berlin</title>".utf8)
         let footer = Data("<p><span class=\"pageNumber\"></span></p>".utf8)
         let boundary = PDFService.boundary(avoiding: [html, footer])
-        #expect(boundary.hasPrefix("frus-light-") && boundary.count == 43)
+        #expect(boundary.hasPrefix("frus-teams-") && boundary.count == 43)
         let fields = [(name: "paperWidth", value: "612pt"), (name: "printBackground", value: "true")]
         let form = String(decoding: PDFService.form(html: html, files: [(name: "footer.html", data: footer)], boundary: boundary,
                                                     fields: fields), as: UTF8.self)

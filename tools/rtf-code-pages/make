@@ -1,5 +1,5 @@
 #!/bin/bash
-# FRUS Explorer Light: writes Sources/FRUSRichText/RTFCodePageTables.swift again (S15d), on a Mac
+# FRUS Explorer for Teams: writes Sources/FRUSRichText/RTFCodePageTables.swift again (S15d), on a Mac
 # with Xcode and Docker. It dumps every byte and pair of the codec's code pages with the Mac's
 # Foundation, which AppKit's RTF reader matched entry for entry, and with swift:6.4-noble's, which
 # the codec calls on Linux, and generates the tables from both. Run it when the server image's

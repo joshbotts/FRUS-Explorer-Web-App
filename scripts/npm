@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FRUS Explorer Light: npm for the browser app in web/ (CLAUDE.md, rule 1).
+# FRUS Explorer for Teams: npm for the browser app in web/ (CLAUDE.md, rule 1).
 #   scripts/npm <npm args>              npm --prefix web <args>: ci, test, run build, install --save-exact ...
 #   scripts/npm --playwright [args]     npx playwright test, in mcr.microsoft.com/playwright at the locked version
 #   scripts/npm --playwright-image      prints that image

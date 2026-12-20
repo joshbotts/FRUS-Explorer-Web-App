@@ -227,7 +227,7 @@ import Glibc
         #expect(QueryEncoder.normalised([0, 0]) == [0, 0])
     }
 
-    /// The running encoders, as `frus-light semantic` reads them from /proc: the child this process started.
+    /// The running encoders, as `frus-teams semantic` reads them from /proc: the child this process started.
     @Test func theProcessTableNamesTheRunningEncoder() async throws {
         let directory = try TemporaryDirectory()
         let settings = try StandInEncoder.settings(in: directory.url)
