@@ -2,7 +2,7 @@
 // since, and never past another window's; and each record's changes sent in turn, so that one names what the one
 // before it made. The maps are the module's own, so each test takes records of its own.
 import { describe, expect, it } from 'vitest';
-import { fromVersion, inTurnOf, noteOwnVersion, versionToSend } from './recordVersions';
+import { fromVersion, inTurnOf, noteOwnVersion, noteRecordAt, versionToSend } from './recordVersions';
 
 describe('the version a change names', () => {
   it('is the one the page read, where the page has made no change of the record since', () => {
@@ -29,9 +29,26 @@ describe('the version a change names', () => {
   });
 
   it('is never carried past a version another window made: the page’s change from before it is refused', () => {
-    // The page moved the note from 1 to 2; another window moved it from 2 to 3; the page, showing 2, names 2.
+    // The page moved the note from 1 to 2; another window moved it from 2 to 3; the page, showing 2, names 2, and
+    // showing 3 names 3: nothing carries either on, so the change from 2 is refused.
     noteOwnVersion('note', 'N5', 1, 2);
     expect(versionToSend('note', 'N5', 1)).toBe(2);
+    expect(versionToSend('note', 'N5', 2)).toBe(2);
+    expect(versionToSend('note', 'N5', 3)).toBe(3);
+  });
+
+  it('forgets a move of its own past a refusal’s version, the record’s versions having begun again', () => {
+    noteOwnVersion('note', 'N6', 1, 2);
+    noteOwnVersion('note', 'N6', 2, 3);
+    noteOwnVersion('note', 'N6', 5, 6);
+    // Erased and imported again, the note is at 1, which a refusal names: the page sends 1 as it is.
+    noteRecordAt('note', 'n6', 1);
+    expect(versionToSend('note', 'N6', 1)).toBe(1);
+    // A refusal at 6 keeps the moves to it, which are the page's own.
+    noteOwnVersion('note', 'N7', 4, 5);
+    noteOwnVersion('note', 'N7', 5, 6);
+    noteRecordAt('note', 'N7', 6);
+    expect(versionToSend('note', 'N7', 4)).toBe(6);
   });
 
   it('names the carried version as it is sent, and notes the answer’s', async () => {

@@ -881,7 +881,8 @@ function changed<T extends CollectionDetail | CollectionEdit | TemplateChoice | 
 
 /**
  * A change shown at once, `patch` over the copy held until its answer comes; a refusal reads the
- * collection again, as the server holds it.
+ * collection again, as the server holds it. It names `version`, the one a field's text was read from, or else the
+ * version the page shows as it is made.
  */
 function showing<T extends CollectionDetail | ApparatusEdit = CollectionDetail>(
   client: QueryClient,
@@ -890,9 +891,10 @@ function showing<T extends CollectionDetail | ApparatusEdit = CollectionDetail>(
   method: 'POST' | 'PATCH',
   path: string,
   body: unknown,
+  version?: number,
 ): Promise<T> {
   const key = keyOf(id);
-  const read = versionShown(client, id);
+  const read = versionRead(client, id, version);
   unanswered.set(key, [...(unanswered.get(key) ?? []), patch]);
   const query = collectionQuery(id).queryKey;
   const held = client.getQueryData<CollectionDetail>(query);
@@ -949,7 +951,7 @@ export async function createCollection(client: QueryClient, name: string): Promi
   return made;
 }
 
-export function updateCollection(client: QueryClient, id: string, changes: CollectionChanges): Promise<CollectionDetail> {
+export function updateCollection(client: QueryClient, id: string, changes: CollectionChanges, version?: number): Promise<CollectionDetail> {
   const patch = (detail: CollectionDetail): CollectionDetail => {
     const next: Record<string, unknown> = { ...detail };
     for (const field of shownCollectionFields) {
@@ -957,7 +959,7 @@ export function updateCollection(client: QueryClient, id: string, changes: Colle
     }
     return next as unknown as CollectionDetail;
   };
-  return showing(client, id, patch, 'PATCH', `${base}/${segment(id)}`, changes);
+  return showing(client, id, patch, 'PATCH', `${base}/${segment(id)}`, changes, version);
 }
 
 /**
@@ -1211,7 +1213,13 @@ export function sortByDate(client: QueryClient, id: string, scope: 'wholeCollect
   return changed(client, id, 'POST', `${base}/${segment(id)}/sort`, { scope });
 }
 
-export function updateEntry(client: QueryClient, id: string, entryId: string, changes: EntryChanges): Promise<CollectionDetail> {
+export function updateEntry(
+  client: QueryClient,
+  id: string,
+  entryId: string,
+  changes: EntryChanges,
+  version?: number,
+): Promise<CollectionDetail> {
   const patch = (detail: CollectionDetail): CollectionDetail => ({
     ...detail,
     entries: detail.entries.map((entry) => {
@@ -1233,7 +1241,7 @@ export function updateEntry(client: QueryClient, id: string, entryId: string, ch
         : held,
     );
   }
-  return showing(client, id, patch, 'PATCH', `${base}/${segment(id)}/entries/${segment(entryId)}`, changes);
+  return showing(client, id, patch, 'PATCH', `${base}/${segment(id)}/entries/${segment(entryId)}`, changes, version);
 }
 
 /** A smart collection's Remove These Entries: those added before its link, which it leaves out. */

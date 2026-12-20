@@ -284,6 +284,9 @@ function ProjectEditor({
   const field = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(project?.name ?? '');
   const [question, setQuestion] = useState(project?.researchQuestion ?? '');
+  // The name and question as the editor opened: Save sends only what was changed of them (S38d), so that Save again, after
+  // another window's change refused it, puts in place what was written here and leaves the rest as that window left it.
+  const [opened] = useState({ name: project?.name ?? '', question: project?.researchQuestion ?? '' });
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -313,8 +316,10 @@ function ProjectEditor({
     setBusy(true);
     setFailure(null);
     try {
-      if (project) await updateProject(client, project.id, { name, researchQuestion: question }, version);
-      else await createProject(client, name, question);
+      if (project) {
+        const fields = { ...(name !== opened.name && { name }), ...(question !== opened.question && { researchQuestion: question }) };
+        if (Object.keys(fields).length > 0) await updateProject(client, project.id, fields, version);
+      } else await createProject(client, name, question);
       close({ gone: false, merge: false, made: project ? undefined : name.trim() });
     } catch (error) {
       setBusy(false);

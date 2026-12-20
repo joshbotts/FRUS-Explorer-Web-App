@@ -91,7 +91,7 @@ describe('a field that saves as it is typed', () => {
     const { result } = renderHook(() => useSaver(save));
     act(() => result.current.change('Erin’s subtitle'));
     await waitFor(() => expect(result.current.stale).toBe(true), { timeout: saveDelay * 4 });
-    expect(save.mock.calls).toEqual([['Erin’s subtitle']]);
+    expect(save.mock.calls).toEqual([['Erin’s subtitle', undefined]]);
     expect(result.current.failure).toMatch(
       /^Frank changed this collection at .+, so your change wasn’t saved\. What you typed is kept here\. Type in the field again to save it in place of what is there now\.$/,
     );
@@ -103,7 +103,10 @@ describe('a field that saves as it is typed', () => {
 
     act(() => result.current.change('Erin’s subtitle, again'));
     await waitFor(() => expect(result.current.pending).toBe(false), { timeout: saveDelay * 4 });
-    expect(save.mock.calls).toEqual([['Erin’s subtitle'], ['Erin’s subtitle, again']]);
+    expect(save.mock.calls).toEqual([
+      ['Erin’s subtitle', undefined],
+      ['Erin’s subtitle, again', undefined],
+    ]);
     expect(result.current.stale).toBe(false);
     expect(result.current.failure).toBeNull();
   });
@@ -117,6 +120,43 @@ describe('a field that saves as it is typed', () => {
     expect(result.current.stale).toBe(false);
     act(() => result.current.flush());
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
-    expect(save.mock.calls[1]).toEqual(['A title']);
+    expect(save.mock.calls[1]).toEqual(['A title', undefined]);
+  });
+
+  it('names the version its text was read from, past another window’s change, then the refusal’s (S38d)', async () => {
+    const save = vi
+      .fn<(value: string, version: number | undefined) => Promise<unknown>>()
+      .mockRejectedValueOnce(refusal(record('collection', stamp({ number: 5 }))))
+      .mockResolvedValue({});
+    // The field shows the record at 4; the reader types; another window's change, read again under the field, is at 5.
+    const { result, rerender } = renderHook(({ version, shown }) => useSaver(save, { version, shown }), {
+      initialProps: { version: 4 as number | undefined, shown: true },
+    });
+    rerender({ version: 4, shown: false });
+    act(() => result.current.change('Erin’s subtitle'));
+    rerender({ version: 5, shown: false });
+    await waitFor(() => expect(result.current.stale).toBe(true), { timeout: saveDelay * 4 });
+    expect(save.mock.calls).toEqual([['Erin’s subtitle', 4]]);
+    // Typed again, having been shown what is there now: from the version the refusal named.
+    act(() => result.current.change('Erin’s subtitle, again'));
+    await waitFor(() => expect(result.current.pending).toBe(false), { timeout: saveDelay * 4 });
+    expect(save.mock.calls[1]).toEqual(['Erin’s subtitle, again', 5]);
+    // Showing the record again, it follows it.
+    rerender({ version: 6, shown: true });
+    act(() => result.current.change('Erin’s subtitle, thrice'));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(3), { timeout: saveDelay * 4 });
+    expect(save.mock.calls[2]).toEqual(['Erin’s subtitle, thrice', 6]);
+  });
+
+  it('says the refusal of a field gone before its save was answered through the page’s announcer', async () => {
+    const save = vi.fn<(value: string) => Promise<unknown>>().mockRejectedValue(refusal(record('collection')));
+    const region = document.createElement('p');
+    region.className = 'announcer';
+    document.body.append(region);
+    const { result, unmount } = renderHook(() => useSaver(save));
+    act(() => result.current.change('A title'));
+    unmount();
+    await waitFor(() => expect(region.textContent).toMatch(/^Frank changed this collection at .+, so your change wasn’t saved\.$/));
+    region.remove();
   });
 });

@@ -197,17 +197,24 @@ export function ScopeEditorScreen() {
   const catalogue = new Map((volumes.data?.items ?? []).map((volume) => [volume.volumeId, volume]));
   const shownName = name ?? scope?.name ?? '';
   const shownMembers = members ?? scope?.volumeIds ?? [];
+  // The version of the scope the editor's name and members were read from, which each change names (S38d): the scope's
+  // while the editor shows what it holds, kept while it shows a name or members of its own, so that a change made over
+  // another window's is refused; then the refusal's.
+  const [read, refused] = useVersionRead(
+    scope?.version?.number,
+    shownName === (scope?.name ?? '') && [...shownMembers].sort().join('\n') === [...(scope?.volumeIds ?? [])].sort().join('\n'),
+  );
 
   function edit(fields: { name?: string; volumeIds?: string[] }) {
     if (!scope) return;
     setFailure(null);
     const id = scope.id;
-    // From the scope as the page shows it now: another window's change since refuses it (S38d).
-    const version = scope.version?.number;
+    const version = read;
     sending.current = sending.current.then(async () => {
       try {
         await editScope(client, id, fields, version);
       } catch (error) {
+        refused(error);
         setFailure(errorMessage(error));
         // What the server holds stands again.
         setMembers(null);

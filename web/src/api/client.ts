@@ -2,6 +2,7 @@
 // RFC 9457 problem details. A change sends JSON with the token the server gave (api/userData.ts), and
 // since S38d the version of the record it was made from, which the server holds it to.
 import { servedPath } from './base';
+import { noteRecordAt } from './recordVersions';
 import type { ChangedRecord, Problem } from './types';
 
 /**
@@ -52,6 +53,11 @@ export class ApiError extends Error {
       } catch {
         problem = null;
       }
+    }
+    // A change refused because its record changed (S38d): what the page noted of its own moves of it is held to the
+    // record as it now stands.
+    if (problem?.code === 'RECORD_CHANGED' && problem.record) {
+      noteRecordAt(problem.record.kind, problem.record.id, problem.record.version.number);
     }
     return new ApiError(response.status, problem);
   }

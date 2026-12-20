@@ -7,14 +7,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import type { UserTag } from '../api/types';
-import { createTag, deleteTag, setDocumentTags, tagsQuery } from '../api/userData';
+import { createTag, deleteTag, documentTagsQuery, setDocumentTags, tagsQuery } from '../api/userData';
 import { useListOrder } from '../settings/syncedPreferences';
 import { applyOrder } from './listOrder';
 import { copy } from '../copy';
 import { Badge } from '../shell/Badge';
 import { HeldButton } from '../shell/HeldButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
-import { useVersionRead } from '../shell/recordChanged';
+import { changedRecordOf, useVersionRead } from '../shell/recordChanged';
 
 export function TagPicker({
   volumeId,
@@ -35,8 +35,9 @@ export function TagPicker({
 }) {
   const client = useQueryClient();
   // Done is made from the tags the sheet opened with: one made in another window since refuses it, and Done again is
-  // made from the tags as the refusal found them.
+  // made from the tags as the refusal found them, with what was switched here over them.
   const [opened, refused] = useVersionRead(version);
+  const [openedIds] = useState(() => new Set(applied.map((tag) => tag.id)));
   // Read again as the sheet opens: a tag made in another tab since the list was read is listed too.
   const all = useQuery({ ...tagsQuery, staleTime: 0 });
   const field = useRef<HTMLInputElement>(null);
@@ -117,6 +118,19 @@ export function TagPicker({
       setBusy(false);
       refused(error);
       setFailure(errorMessage(error));
+      // The switches then stand as the document's tags now do, with what was switched on or off here over them, so that
+      // Done again keeps what another window added or took away of the rest.
+      if (changedRecordOf(error)) {
+        const now = await client.fetchQuery({ ...documentTagsQuery(volumeId, documentId), staleTime: 0 }).catch(() => undefined);
+        if (now) {
+          setSelected((chosen) => {
+            const next = new Set(now.items.map((tag) => tag.id));
+            for (const id of openedIds) if (!chosen.has(id)) next.delete(id);
+            for (const id of chosen) if (!openedIds.has(id)) next.add(id);
+            return next;
+          });
+        }
+      }
     }
   }
 

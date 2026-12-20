@@ -13,6 +13,7 @@ import { editVisit, packetFile, packetQuery, type VisitDeliverables, type VisitP
 import { copy } from '../copy';
 import { HeldButton } from '../shell/HeldButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { changedRecordOf, useVersionRead } from '../shell/recordChanged';
 import { saveFile } from '../shell/saveFile';
 import { showsSeededCaption, topicIsUncommitted } from './visitRules';
 
@@ -57,18 +58,24 @@ export function PacketSheet({ plan, onClose }: { plan: VisitPlan; onClose: () =>
   const [said, setSaid] = useState('');
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // The version of the plan the topic was read from, as the sheet opened, which each save names (S38d); then, once one is
+  // refused because the plan changed since, the refusal's, the topic as it now stands said under the draft.
+  const [read, refused] = useVersionRead(plan.version?.number);
+  const [stale, setStale] = useState(false);
 
   /** A save of `text`, after the saves before it; a save that fails leaves the plan's topic unsaved, as it is. */
   function saveTopic(text: string): Promise<unknown> {
     sent.current = text;
     const write = chain.current
-      .then(() => editVisit(client, plan.id, { inquiryText: text }))
+      .then(() => editVisit(client, plan.id, { inquiryText: text }, read))
       .then(
         () => {
           saved.current = text;
         },
         (error: unknown) => {
           sent.current = saved.current;
+          refused(error);
+          setStale(changedRecordOf(error) !== null);
           throw error;
         },
       );
@@ -107,6 +114,7 @@ export function PacketSheet({ plan, onClose }: { plan: VisitPlan; onClose: () =>
   /** `scheduleTopicRender()`: saved half a second after typing stops. */
   function typed(text: string) {
     setDraft(text);
+    setStale(false);
     clearTimeout(pending.current);
     waiting.current = text;
     pending.current = setTimeout(() => void run(() => commitTopic(text)), topicPause);
@@ -204,6 +212,7 @@ export function PacketSheet({ plan, onClose }: { plan: VisitPlan; onClose: () =>
             <p id={captionId} className="note">
               {showsSeededCaption(draft, data.researchQuestion) ? words.packetTopicSeeded : words.packetTopicUnseeded}
             </p>
+            {stale && (plan.inquiryText ?? '') !== draft && <p className="note">{copy.recordChanged.nowReads(plan.inquiryText ?? '')}</p>}
           </div>
           <fieldset className="packet-options">
             <legend>{words.packetOptions}</legend>

@@ -252,9 +252,10 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
             <SavedText
               label={words.titleOverride}
               value={entry.titleOverride ?? ''}
+              version={detail.version?.number}
               placeholder={data.derivedTitle}
               onType={setTypedTitle}
-              onSave={(titleOverride) => updateEntry(client, detail.id, entryId, { titleOverride })}
+              onSave={(titleOverride, version) => updateEntry(client, detail.id, entryId, { titleOverride }, version)}
             />
             <p className="note">{words.titleOverrideCaption}</p>
             {(hasTitle || hasDateLine) && (
@@ -262,8 +263,9 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
                 <SavedText
                   label={words.dateLine}
                   value={entry.dateLine ?? ''}
+                  version={detail.version?.number}
                   placeholder={words.dateLinePlaceholder}
-                  onSave={(dateLine) => updateEntry(client, detail.id, entryId, { dateLine })}
+                  onSave={(dateLine, version) => updateEntry(client, detail.id, entryId, { dateLine }, version)}
                 />
                 <p className="note">{hasTitle ? words.dateLineCaption : words.dateLineWithoutTitle}</p>
               </>

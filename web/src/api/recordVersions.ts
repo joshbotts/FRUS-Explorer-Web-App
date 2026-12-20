@@ -28,6 +28,17 @@ export function noteOwnVersion(kind: string, id: string, sent: number | undefine
 }
 
 /**
+ * A refusal's record as it now stands, at `current`: a move of the page's own to past it cannot be the record's, whose
+ * versions began again (as an erasure and an import begin them), and is forgotten, so that the version the refusal
+ * named is sent as it is.
+ */
+export function noteRecordAt(kind: string, id: string, current: number) {
+  const moves = ownVersions.get(keyOf(kind, id));
+  if (!moves) return;
+  for (const [sent, answered] of moves) if (answered > current) moves.delete(sent);
+}
+
+/**
  * A change of the record from `read`, sent naming the version that carries it to, its answer's version noted as the
  * page's own; `version` reads the answer's.
  */

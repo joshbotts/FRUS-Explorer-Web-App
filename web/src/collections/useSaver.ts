@@ -2,18 +2,25 @@
 // newest value goes a moment after the typing stops, or at once when the field is left, and a value
 // is sent only after the one before it is answered, so the newest is what the server keeps. A
 // refusal is said, and the field keeps what was typed, which the next keystroke or a leave sends
-// again. One refused because the record changed after the page read it (S38d) says who changed it and
-// when, and waits for the reader: a leave sends nothing, and the next keystroke sends it again, from
-// the record as the page shows it by then, which the field's owner shows beside what was typed.
+// again. Each save names the version of the record the field's text was read from (S38d): the record's
+// while the field shows what the record holds, kept while it shows text of its own. One refused because
+// the record changed after that says who changed it and when, and waits for the reader: a leave sends
+// nothing, and the next keystroke sends it again, from the version the refusal named, the field's owner
+// showing what is there now beside what was typed.
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import { copy } from '../copy';
-import { changedRecordOf } from '../shell/recordChanged';
+import { announce } from '../shell/announce';
+import { changedRecordOf, useVersionRead } from '../shell/recordChanged';
 
 /** How long the typing pauses before the field saves, in milliseconds. */
 export const saveDelay = 500;
 
-export function useSaver<T>(save: (value: T) => Promise<unknown>): {
+export function useSaver<T>(
+  save: (value: T, version: number | undefined) => Promise<unknown>,
+  /** The record's version as the page holds it, and whether the field shows what the record holds. */
+  field?: { version: number | undefined; shown: boolean },
+): {
   /** A new value: saved after the pause. */
   change: (value: T) => void;
   /** Saves the value waiting, now: the field was left. */
@@ -32,11 +39,22 @@ export function useSaver<T>(save: (value: T) => Promise<unknown>): {
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
-  // The newest save, which a send made after the typing stops calls.
+  const [read, noteRefusal] = useVersionRead(field?.version, field?.shown ?? false);
+  // The newest save, which a send made after the typing stops calls, and the version it names.
   const latest = useRef(save);
+  const readNow = useRef(read);
   useEffect(() => {
     latest.current = save;
+    readNow.current = read;
   });
+  // Whether the field is still on the page: one gone before its save was refused says so through the page's announcer.
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
 
   async function send() {
     clearTimeout(timer.current);
@@ -46,16 +64,18 @@ export function useSaver<T>(save: (value: T) => Promise<unknown>): {
     sending.current = true;
     let refused = false;
     try {
-      await latest.current(value);
+      await latest.current(value, readNow.current);
       setFailure(null);
       setStale(false);
     } catch (error) {
       refused = true;
       const record = changedRecordOf(error);
+      if (record && field) noteRefusal(error);
       // Changed since the page read it: held until the reader types again, having been shown what is there now.
       heldBack.current = record !== null;
       setStale(record !== null);
       setFailure(record ? `${errorMessage(error)} ${copy.recordChanged.keptTyped}` : errorMessage(error));
+      if (!shown.current) announce(errorMessage(error));
       // Kept to be sent again, by the next keystroke, which replaces it, or a leave; never at once.
       waiting.current ??= { value };
     } finally {

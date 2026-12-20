@@ -37,7 +37,9 @@ export interface RowActions {
    * editor holds and has not yet had answered, which the server's reading of the block does not hold yet.
    */
   onRemove?: (typed?: string) => void;
-  onChange: (changes: EntryChanges) => Promise<unknown>;
+  /** The collection's version as the page holds it, which a row's typed change names while the row shows it (S38d). */
+  version: number | undefined;
+  onChange: (changes: EntryChanges, version?: number) => Promise<unknown>;
 }
 
 /**
@@ -219,7 +221,10 @@ export function HeadingRow({
   const [text, setText] = useState(entry.text ?? '');
   const [focused, setFocused] = useState(false);
   const [bodyFailure, setBodyFailure] = useState<string | null>(null);
-  const saver = useSaver((value: string) => actions.onChange({ text: value }));
+  const saver = useSaver((value: string, read: number | undefined) => actions.onChange({ text: value }, read), {
+    version: actions.version,
+    shown: text === (entry.text ?? ''),
+  });
   // The title the server holds, while the field is not being typed in.
   if (!focused && !saver.pending && (entry.text ?? '') !== text) setText(entry.text ?? '');
   useEffect(() => {
@@ -348,7 +353,11 @@ export function ProseRow({ entry, actions, autoFocus }: { entry: CollectionEntry
   }
   const editorId = useId();
   const editButton = useRef<HTMLButtonElement>(null);
-  const saver = useSaver((body: { text: string; runs: NoteRun[] | null }) => actions.onChange(body));
+  // The editor takes the block's text as it opens: its saves name the collection's version then (S38d).
+  const saver = useSaver(
+    (body: { text: string; runs: NoteRun[] | null }, read: number | undefined) => actions.onChange(body, read),
+    { version: actions.version, shown: !editing },
+  );
   // The text last typed, which the block's delete reads while the saver still holds it.
   const typed = useRef('');
   const save = (body: { text: string; runs: NoteRun[] | null }) => {

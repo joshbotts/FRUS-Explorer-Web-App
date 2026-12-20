@@ -23,7 +23,7 @@ import { useHeadingReady } from '../shell/headingFocus';
 import { HeldButton } from '../shell/HeldButton';
 import { Modal } from '../shell/Modal';
 import { useNotePage } from '../shell/notePage';
-import { changedRecordOf } from '../shell/recordChanged';
+import { changedRecordOf, useVersionRead } from '../shell/recordChanged';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { FocusSubjects } from './FocusSubjects';
 import { ProjectReach } from './ProjectReach';
@@ -176,13 +176,17 @@ function Tile({ label, value }: { label: string; value: number }) {
 /** The research question, saved as it is typed, as the app saves each edit, trimmed, and none when empty. */
 function Question({ projectId, question, version }: { projectId: string; question: string; version?: number }) {
   const client = useQueryClient();
-  // The version of the project the page showed when the words now waiting were first typed, which their save names (S38d).
-  const typedFrom = useRef<number | undefined>(undefined);
   const [draft, setDraft] = useState(question);
+  // The version of the project the words were read from, which their save names (S38d): the project's while the field
+  // shows its question, kept while it shows words of its own, so that words typed over another window's question are
+  // refused; then the refusal's, once the question as it now stands has been said.
+  const [read, refused] = useVersionRead(version, trimmedQuestion(draft) === trimmedQuestion(question));
   const [failure, setFailure] = useState<string | null>(null);
   // Refused because the project changed after the page read it (S38d): what was typed waits for the reader's next
   // keystroke, a leave sending nothing, and the question as it now stands is said under it.
   const [stale, setStale] = useState(false);
+  const nowReadsId = useId();
+  const nowReads = stale && trimmedQuestion(question) !== trimmedQuestion(draft);
   const saved = useRef(trimmedQuestion(question));
   const timer = useRef<number | undefined>(undefined);
 
@@ -192,14 +196,13 @@ function Question({ projectId, question, version }: { projectId: string; questio
     if (trimmed === saved.current) return;
     const before = saved.current;
     saved.current = trimmed;
-    const from = typedFrom.current ?? version;
-    typedFrom.current = undefined;
     try {
       setFailure(null);
-      await updateProject(client, projectId, { researchQuestion: trimmed }, from);
+      await updateProject(client, projectId, { researchQuestion: trimmed }, read);
     } catch (error) {
       // Not saved, so the next commit of the same words tries again.
       if (saved.current === trimmed) saved.current = before;
+      refused(error);
       const changed = changedRecordOf(error) !== null;
       setStale(changed);
       setFailure(changed ? `${errorMessage(error)} ${copy.recordChanged.keptTyped}` : errorMessage(error));
@@ -217,11 +220,11 @@ function Question({ projectId, question, version }: { projectId: string; questio
         rows={2}
         placeholder={copy.projectHome.questionPlaceholder}
         aria-label={copy.projects.questionField}
+        aria-describedby={nowReads ? nowReadsId : undefined}
         onChange={(event) => {
           const text = event.target.value;
           setDraft(text);
           setStale(false);
-          typedFrom.current ??= version;
           window.clearTimeout(timer.current);
           timer.current = window.setTimeout(() => void commit(text), questionPause);
         }}
@@ -234,7 +237,11 @@ function Question({ projectId, question, version }: { projectId: string; questio
           {failure}
         </p>
       )}
-      {stale && trimmedQuestion(question) !== trimmedQuestion(draft) && <p className="note">{copy.recordChanged.nowReads(question)}</p>}
+      {nowReads && (
+        <p id={nowReadsId} className="note">
+          {copy.recordChanged.nowReads(question)}
+        </p>
+      )}
     </div>
   );
 }
@@ -283,7 +290,7 @@ function FocusTagsEditor({
   onClose,
 }: {
   projectId: string;
-  /** The version of the project the page shows, which each switch's save names (S38d). */
+  /** The version of the project the page shows as the editor opens, which the switches are read from (S38d). */
   version?: number;
   chosen: string[];
   onClose: () => void;
@@ -294,8 +301,9 @@ function FocusTagsEditor({
   const [ids, setIds] = useState(chosen);
   const [failure, setFailure] = useState<string | null>(null);
   const body = useRef<HTMLDivElement>(null);
-  /** The tags the server last took. */
+  /** The tags the server last took, and the version of the project they were read from (S38d). */
   const held = useRef(chosen);
+  const read = useRef(version);
   /** The switches pressed and not yet saved: one after another, since each is saved as the whole list. */
   const saving = useRef({ last: Promise.resolve(), count: 0 });
 
@@ -304,14 +312,22 @@ function FocusTagsEditor({
     setFailure(null);
     const { current } = saving;
     current.count += 1;
-    const from = version;
     current.last = current.last.then(async () => {
       const next = [...held.current.filter((each) => each !== id), ...(on ? [id] : [])];
       try {
-        await updateProject(client, projectId, { defaultUserTagIds: next }, from);
+        await updateProject(client, projectId, { defaultUserTagIds: next }, read.current);
         held.current = next;
       } catch (error) {
         setFailure(errorMessage(error));
+        // Changed elsewhere since the switches were read: they read the project again, and stand as it now does, the next
+        // switch made from that.
+        if (changedRecordOf(error)) {
+          const home = await client.fetchQuery({ ...projectHomeQuery(projectId), staleTime: 0 }).catch(() => undefined);
+          if (home) {
+            held.current = home.focusTags.map((tag) => tag.id);
+            read.current = home.project.version?.number;
+          }
+        }
       }
       current.count -= 1;
       // The switches stand as the server has them, not as they were pressed, once it has answered for every one.

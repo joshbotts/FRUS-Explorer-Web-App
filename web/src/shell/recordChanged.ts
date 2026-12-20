@@ -46,18 +46,20 @@ export function changedLine(record: ChangedRecord, userId: string | undefined = 
 sayChangedRecordsWith((record) => changedLine(record));
 
 /**
- * The version a dialog's change names (S38d): the record's as the page showed it when the dialog opened, until a change
- * is refused because the record changed since, when it is the version the refusal named, which the dialog says. The
- * dialog keeps what was written, and its next send puts it in place of what is there now. The second of the pair takes
- * a refusal, any other passing it by.
+ * The version of a record that a page's copy of it was read from, which a change made from the copy names (S38d): the
+ * record's `version` as the copy was opened, a dialog's or a field's, and again whenever the copy `shows` what the record
+ * now holds, so that a copy keeping words or choices of its own over another window's change names the version before
+ * that change, and is refused; then the version the refusal named, once the page has said what is there now, so that
+ * the copy, kept, is put in its place by the next send. The second of the pair takes a refusal, any other passing it by.
  */
-export function useVersionRead(read: number | undefined): [number | undefined, (error: unknown) => void] {
-  const [version, setVersion] = useState(read);
+export function useVersionRead(version: number | undefined, shows = false): [number | undefined, (error: unknown) => void] {
+  const [read, setRead] = useState(version);
+  if (shows && read !== version) setRead(version);
   return [
-    version,
+    read,
     (error) => {
       const record = changedRecordOf(error);
-      if (record) setVersion(record.version.number);
+      if (record) setRead(record.version.number);
     },
   ];
 }

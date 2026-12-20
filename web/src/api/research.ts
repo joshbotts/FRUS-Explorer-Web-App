@@ -340,6 +340,11 @@ export async function mergeProject(client: QueryClient, id: string, into: string
   const path = `/api/v1/me/projects/${segment(id)}/merge`;
   const project = (await projectChange(change<Project>(client, 'POST', path, { into }, versionToSend('project', id, version)), client))!;
   projectsChanged(client);
+  // What was filed under it moves to its next version, filed under the other (S38d): the collections, plans and
+  // summaries the page holds are read again, so that a change made from them is not refused as another window's.
+  for (const key of ['collection', 'collections', 'visit', 'visits', 'documentSummaries', 'summary']) {
+    void client.invalidateQueries({ queryKey: [key] });
+  }
   return project;
 }
 

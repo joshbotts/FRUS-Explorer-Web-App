@@ -129,8 +129,9 @@ function tagsChanged(client: QueryClient) {
   void client.invalidateQueries({ queryKey: ['tags'] });
   void client.invalidateQueries({ queryKey: ['documentTags'] });
   for (const key of ['notes', 'documentNotes', 'note']) void client.invalidateQueries({ queryKey: [key] });
-  // Project Home names its focus tags, and shows them once the reader has a tag (S17f).
-  void client.invalidateQueries({ queryKey: ['projectHome'] });
+  // Project Home names its focus tags, and shows them once the reader has a tag (S17f); a deleted or merged tag moves each
+  // project that carried it on to its next version (S38d), which the projects' lists then show.
+  for (const key of ['projectHome', 'projects']) void client.invalidateQueries({ queryKey: [key] });
   searchesChanged(client);
 }
 

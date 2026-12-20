@@ -322,7 +322,8 @@ function Editor({ detail }: { detail: CollectionDetail }) {
       onMoveUp: unrecognized || !moveUp(rows, pos, entries.length) ? undefined : () => move(id, 'up'),
       onMoveDown: unrecognized || !canMoveDown(rows, entries, pos) ? undefined : () => move(id, 'down'),
       onRemove: unrecognized ? undefined : (typed) => void requestRemove(id, typed),
-      onChange: (changes) => updateEntry(client, detail.id, row.entry.id, changes),
+      version: detail.version?.number,
+      onChange: (changes, version) => updateEntry(client, detail.id, row.entry.id, changes, version),
     };
   }
 
