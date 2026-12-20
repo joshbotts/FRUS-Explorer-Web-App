@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FRUS Explorer Light: the semantic vectors' shards for the image (PLAN's S26c), all 553, from the vectors' host,
+# FRUS Explorer for Teams: the semantic vectors' shards for the image (PLAN's S26c), all 553, from the vectors' host,
 # joshbotts/frus-semantic-vectors, at the commit whose generations/<generation>/shards-manifest.json is the pinned
 # app's bundled semantic-shards-manifest.json byte for byte, VECTORS_COMMIT in docker/Dockerfile, and the
 # generation's first publication, VECTORS_BASE_COMMIT, whose shards form the image's base layer.
@@ -125,7 +125,7 @@ mirror() {
 
 # Lays the mirror in $1 out under $2: the base layer's files and the re-pack layer's, each as the image holds them.
 layout() {
-  local folder=$1 out=$2 shards=usr/share/frus-light/semantic/shards stamp
+  local folder=$1 out=$2 shards=usr/share/frus-teams/semantic/shards stamp
   rm -rf "$out/base" "$out/repack"
   mkdir -p "$out/base/$shards" "$out/repack/$shards"
   while read -r volume _ _; do cp "$folder/$VECTORS_BASE_COMMIT/$volume.vec" "$out/base/$shards/$volume.vec"; done < "$folder/.base"
@@ -183,7 +183,7 @@ selftest() {
   cache="$work/cache"
   out="$work/out"
   run "$bundled" "$cache" --layout "$out" > "$work/log" || { cat "$work/log"; echo "selftest: the re-pack did not lay out" >&2; exit 1; }
-  shards=usr/share/frus-light/semantic/shards
+  shards=usr/share/frus-teams/semantic/shards
   [ "$(cd "$out/base/$shards" && ls | tr '\n' ' ')" = "vol1.vec vol2.vec vol3.vec " ] || { echo "selftest: the base layer is not the first publication" >&2; exit 1; }
   [ "$(cd "$out/repack/$shards" && ls | tr '\n' ' ')" = "vol2.vec vol4.vec " ] || { echo "selftest: the re-pack layer is not the changed and added shards" >&2; exit 1; }
   [ "$(cat "$out/repack/$shards/vol2.vec")" = second-repacked ] && [ "$(cat "$out/base/$shards/vol2.vec")" = second ] \

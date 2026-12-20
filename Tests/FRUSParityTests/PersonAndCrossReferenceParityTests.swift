@@ -524,7 +524,7 @@ import Testing
             }
             return read
         }
-        let english = AnalyticsProvenance.Host(appVersion: "Light \(FRUSLightVersion.string)", locale: Locale(identifier: "en_US"),
+        let english = AnalyticsProvenance.Host(appVersion: "for Teams \(FRUSLightVersion.string)", locale: Locale(identifier: "en_US"),
                                                calendar: Calendar(identifier: .gregorian), timeZone: timeZone)
         for (export, (csv, excluded, matrixVolumes, moments, disposition, table, plate)) in zip(exports, read) {
             // The figure's band is the kit's for the statement the app's figure writes.

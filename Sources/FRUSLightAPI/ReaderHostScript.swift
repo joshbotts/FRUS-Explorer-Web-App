@@ -61,7 +61,7 @@ enum ReaderHostScript {
     static let indexEntryLanding = IndexEntryLanding.script(keyExpression: "key")
 
     static let source = """
-        // FRUS Explorer Light: the reader page's host script.
+        // FRUS Explorer for Teams: the reader page's host script.
         (function () {
           'use strict';
           function post(kind, detail) {

@@ -1,5 +1,5 @@
 #!/bin/bash
-# FRUS Explorer Light: makes the parity harness's golden files in fixtures/golden on the owner's Mac.
+# FRUS Explorer for Teams: makes the parity harness's golden files in fixtures/golden on the owner's Mac.
 #   scripts/make-golden                                  the files made from the app's source alone
 #   scripts/make-golden --export <three-volume-export>   those, and the files made from an export
 # It writes fixtures/golden and updates fixtures/golden/PENDING. It never commits: review the

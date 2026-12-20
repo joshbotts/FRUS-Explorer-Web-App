@@ -555,7 +555,7 @@ enum HistoryRoutes {
     /// its data files, US English, the Gregorian calendar and the browser's time zone. A collection's
     /// export prints it for the same host (S18e).
     static func appendixHost(resources: ServerResources, timeZone: TimeZone) -> QueryMethodAppendix.Host {
-        QueryMethodAppendix.Host(appVersion: "Light \(FRUSLightVersion.string)", resources: resources.indexing,
+        QueryMethodAppendix.Host(appVersion: "for Teams \(FRUSLightVersion.string)", resources: resources.indexing,
                                  locale: SearchItem.locale, calendar: Calendar(identifier: .gregorian), timeZone: timeZone)
     }
 

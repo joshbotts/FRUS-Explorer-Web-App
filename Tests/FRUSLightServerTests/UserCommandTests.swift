@@ -1,4 +1,4 @@
-// `frus-light user` (PLAN's S20b): the first admin made without a browser, and each account changed
+// `frus-teams user` (PLAN's S20b): the first admin made without a browser, and each account changed
 // from the command line, the password read from a terminal twice or from standard input once, never
 // from the command line; held to the password rules, and refused for a name made already or missing.
 
@@ -79,7 +79,7 @@ import Testing
         let twice = Script(["correct horse battery staple", "correct horse battery stable"])
         #expect(await Self.run(["add", "alice"], configuration, twice, terminal: true) == 1)
         #expect(twice.prompts == ["Password for alice: ", "The same again: "])
-        #expect(twice.complaints == ["frus-light: the two passwords differ, so nothing was changed."])
+        #expect(twice.complaints == ["frus-teams: the two passwords differ, so nothing was changed."])
         let short = Script(["too short"])
         #expect(await Self.run(["add", "alice"], configuration, short) == 1)
         #expect(short.complaints.first?.contains("at least 15 characters") == true)
@@ -91,12 +91,12 @@ import Testing
         let again = Script(["a different passphrase"])
         #expect(await Self.run(["add", "alice"], configuration, again) == 1)
         #expect(again.prompts.isEmpty, "refused before a password is asked for")
-        #expect(again.complaints == ["frus-light: There is already a user named alice."])
+        #expect(again.complaints == ["frus-teams: There is already a user named alice."])
         let owner = Script(["a different passphrase"])
         #expect(await Self.run(["add", "owner"], configuration, owner) == 1, "the store's own user is made already")
         let blank = Script(["a different passphrase"])
         #expect(await Self.run(["add", "  "], configuration, blank) == 1)
-        #expect(blank.complaints == ["frus-light: A name cannot be empty."])
+        #expect(blank.complaints == ["frus-teams: A name cannot be empty."])
     }
 
     /// `set-password`, `set-role`, `disable` and `enable` change an account by its name, and `list`
@@ -116,7 +116,7 @@ import Testing
         #expect(try store.session(session.id, at: UserDataFixture.now) == nil, "her sessions ended")
         let missing = Script(["a brand new passphrase"])
         #expect(await Self.run(["set-password", "nobody"], configuration, missing) == 1)
-        #expect(missing.prompts.isEmpty && missing.complaints == ["frus-light: There is no user named nobody."])
+        #expect(missing.prompts.isEmpty && missing.complaints == ["frus-teams: There is no user named nobody."])
         #expect(await Self.run(["set-password", "owner"], configuration, Script(["the owner's passphrase"])) == 0,
                 "the store's own user, whom an import's writing may belong to, can be given one")
 
@@ -148,7 +148,7 @@ import Testing
                           ["add", "alice", "--role", "owner"], ["list", "alice"], ["set-role", "alice"], ["disable"]] {
             let script = Script(["correct horse battery staple"])
             #expect(await Self.run(arguments, configuration, script) == 2, "\(arguments)")
-            #expect(script.prompts.isEmpty && script.complaints.first?.contains("usage: frus-light user add") == true, "\(arguments)")
+            #expect(script.prompts.isEmpty && script.complaints.first?.contains("usage: frus-teams user add") == true, "\(arguments)")
         }
         #expect(!FileManager.default.fileExists(atPath: DataDirectory(root: configuration.dataDirectory).userStore.path),
                 "no command opened the store")

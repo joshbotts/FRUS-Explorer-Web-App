@@ -61,7 +61,7 @@ const subjectDataCaption =
 export const copy = {
   // ─── The shell ────────────────────────────────────────────────────────────
   app: {
-    name: 'FRUS Explorer Light',
+    name: 'FRUS Explorer for Teams',
     skipToContent: 'Skip to content',
     navigation: 'Main',
     browse: 'Browse',
@@ -86,11 +86,13 @@ export const copy = {
     chronology: 'Chronology',
     settings: 'Settings',
     /** The browser tab's title for a screen. */
-    title: (screen: string) => `${screen} – FRUS Explorer Light`,
+    title: (screen: string) => `${screen} – FRUS Explorer for Teams`,
     /** The footer's name, beside the header's, the app's name (S18e). */
     footerLabel: 'About this instance',
     footer:
-      'FRUS Explorer Light is a self-hosted edition of FRUS Explorer, with documents published by the Office of the Historian. This instance is not an Office of the Historian service.',
+      'FRUS Explorer for Teams is a self-hosted edition of FRUS Explorer, with documents published by the Office of the Historian. This instance is not an Office of the Historian service.',
+    /** The footer's line after it (PLAN's S38e), since the name's Teams could be read as Microsoft's. */
+    notTeamsApp: 'FRUS Explorer for Teams isn’t an app for Microsoft Teams.',
     /** Behind a proxy that signs people in (PLAN's S14e): who the proxy named. */
     signedInAs: (name: string) => `Signed in as ${name}`,
     /** And what SPEC's Privacy asks the app to say once someone has signed in, or is asked to (S20b). */
@@ -1020,7 +1022,7 @@ export const copy = {
     linkNotOnServer: (title: string) => `The linked document is in “${title}”, which isn’t on this server.`,
     linkUnknownVolume: 'The referenced volume isn’t part of this collection.',
     linkUnresolved: 'This reference has no destination that can be opened.',
-    linkExternal: 'This link leads outside FRUS Explorer Light:',
+    linkExternal: 'This link leads outside FRUS Explorer for Teams:',
     linkBrokenUnknown: 'This reference could not be resolved.',
   },
   card: {
@@ -4129,7 +4131,7 @@ export const copy = {
     stale: (detail: string) => `This may be out of date, since it could not be read again: ${detail}`,
     notAdmin: 'Administration is for admins, and your account does not hold the role.',
     userDataOff:
-      'This server keeps no user data (FRUS_USER_DATA is off), and its administration lives in the user store: use frus-light on the server instead.',
+      'This server keeps no user data (FRUS_USER_DATA is off), and its administration lives in the user store: use frus-teams on the server instead.',
     yes: 'Yes',
     no: 'No',
     cancel: 'Cancel',
@@ -4589,7 +4591,7 @@ export const copy = {
     backups: {
       title: 'Backups',
       lead: (hour: string, zone: string) =>
-        `The server backs up its user store every day at ${hour}, ${zone}, and keeps the newest seven, beside the copies it takes before a migration or a restore. frus-light backup takes one now.`,
+        `The server backs up its user store every day at ${hour}, ${zone}, and keeps the newest seven, beside the copies it takes before a migration or a restore. frus-teams backup takes one now.`,
       leadPlain: 'The server backs up its user store every day, and keeps the newest seven, beside the copies it takes before a migration or a restore.',
       service: 'The user store is a PostgreSQL database: its backups are its database service’s, and the server takes none.',
       download: 'Download the Newest Backup',

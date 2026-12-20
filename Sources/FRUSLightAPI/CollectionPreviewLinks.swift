@@ -36,7 +36,7 @@ enum CollectionPreviewLinks {
     /// The script's text, the whole of its element's content.
     static let source = """
 
-        // FRUS Explorer Light: the preview's links, as the app's preview follows them.
+        // FRUS Explorer for Teams: the preview's links, as the app's preview follows them.
         (function () {
           'use strict';
           function follow(event) {

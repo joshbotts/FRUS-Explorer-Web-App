@@ -188,7 +188,7 @@ public enum EncoderRefusal: Error, Equatable, Sendable, CustomStringConvertible 
     }
 }
 
-/// What Administration ▸ Semantic's Search Model and `frus-light semantic` say: the model in the image, its
+/// What Administration ▸ Semantic's Search Model and `frus-teams semantic` say: the model in the image, its
 /// size and digest held to the bundled index's, the engine, and the encoder's setting and state.
 public struct EncoderReport: Codable, Sendable, Equatable {
     public struct Model: Codable, Sendable, Equatable {
@@ -589,7 +589,7 @@ public actor QueryEncoder {
         public var port: Int?
     }
 
-    /// The encoders running from `binary` over `model`, read from /proc as `ps` reads it, for `frus-light
+    /// The encoders running from `binary` over `model`, read from /proc as `ps` reads it, for `frus-teams
     /// semantic`, which is not the server and so holds no child of its own; none where there is no /proc.
     public static func runningProcesses(binary: URL, model: URL) -> [RunningProcess] {
         guard let entries = try? FileManager.default.contentsOfDirectory(atPath: "/proc") else { return [] }

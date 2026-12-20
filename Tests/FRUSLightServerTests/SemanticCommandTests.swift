@@ -1,4 +1,4 @@
-// `frus-light semantic` (PLAN's S27b): Search Model's report for a server whose Administration is refused,
+// `frus-teams semantic` (PLAN's S27b): Search Model's report for a server whose Administration is refused,
 // the encoder's state read from the process table, since the command is not the server: idle with no
 // encoder running, loaded once the server's child answers its health, off with FRUS_ENCODER=off, and a
 // failure where the model is not the bundled index's. Since S26c, Vectors after it, as the pane gives them,

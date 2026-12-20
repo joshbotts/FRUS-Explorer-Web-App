@@ -64,7 +64,7 @@ enum AdminRoutes {
             guard let source = try await Blocking.run({ try BackupArchiveSource.newest(in: directory, copyDirectory: copyDirectory) })
             else {
                 throw APIProblem(.notFound, code: "BACKUP_NOT_FOUND",
-                                 detail: "No backup of the user store has been taken yet: the server takes the first soon after it starts, and frus-light backup takes one now.")
+                                 detail: "No backup of the user store has been taken yet: the server takes the first soon after it starts, and frus-teams backup takes one now.")
             }
             var headers = HTTPFields()
             headers[.contentType] = "application/x-tar"

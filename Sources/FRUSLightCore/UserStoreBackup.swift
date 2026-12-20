@@ -17,7 +17,7 @@ public struct UserStoreBackupFailed: Error, CustomStringConvertible {
 
 /// What a file in the backups folder is, by its name.
 public enum UserStoreBackupKind: String, Sendable, Codable, Equatable {
-    /// One of the daily backups, or one `frus-light backup` took, which counts among them: seven
+    /// One of the daily backups, or one `frus-teams backup` took, which counts among them: seven
     /// are kept (S14b).
     case daily
     /// The store as it was before a start migrated it (S14a), kept until it is removed by hand.

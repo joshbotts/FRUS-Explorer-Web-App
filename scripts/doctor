@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FRUS Explorer Light: checks a session's prerequisites before any build (CLAUDE.md, rule 1).
+# FRUS Explorer for Teams: checks a session's prerequisites before any build (CLAUDE.md, rule 1).
 # The only thing it changes is the submodule: it checks out the pinned commit if the folder is empty.
 # Works in a cloud session and on a Mac.  Usage: scripts/doctor
 

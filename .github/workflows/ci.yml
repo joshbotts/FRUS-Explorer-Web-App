@@ -1,4 +1,4 @@
-# FRUS Explorer Light CI, on every pull request and on main.
+# FRUS Explorer for Teams CI, on every pull request and on main.
 # - paths: scripts/ci-paths, its selftest first, then the pull request's changed paths (PLAN's S20a).
 #   A pull request whose merge commit changes nothing but the records, docs/ but the install guide
 #   and the Markdown files at the root, skips the three jobs below, and GitHub reports a job skipped

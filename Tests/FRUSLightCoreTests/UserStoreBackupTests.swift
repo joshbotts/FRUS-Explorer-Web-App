@@ -111,7 +111,7 @@ import Testing
         #expect(try await backups.check(at: nextDay.addingTimeInterval(5 * Self.minute)) == .unchanged(newest: first),
                 "and at each look after, by the store's mark")
         #expect(try await fixture.backups(marked: false).backUp(at: nextDay) == .unchanged(newest: first),
-                "nor by frus-light backup, which reads the store")
+                "nor by frus-teams backup, which reads the store")
         #expect(fixture.daily() == [first.name])
 
         try fixture.change()
@@ -270,7 +270,7 @@ import Testing
         #expect(fixture.daily(in: missing) == [second.name, first.name], "with the one it missed")
     }
 
-    /// The server's backups and `frus-light backup`'s take one lock, so asked at once they take one
+    /// The server's backups and `frus-teams backup`'s take one lock, so asked at once they take one
     /// backup between them.
     @Test func twoAskingAtOnceTakeOneBackup() async throws {
         let fixture = try await Fixture()

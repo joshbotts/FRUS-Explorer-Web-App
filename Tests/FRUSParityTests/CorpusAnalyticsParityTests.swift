@@ -414,7 +414,7 @@ import Testing
                     yearRange: ask.start...ask.end, isNormalized: answer.values.isNormalized,
                     normalizationMode: ask.normalization, unit: unit)
                 statement.exportDate = date
-                return statement.csvPreambleLines(for: AnalyticsProvenance.Host(appVersion: "Light \(FRUSLightVersion.string)",
+                return statement.csvPreambleLines(for: AnalyticsProvenance.Host(appVersion: "for Teams \(FRUSLightVersion.string)",
                                                                                 locale: Locale(identifier: "en_US"),
                                                                                 calendar: Calendar(identifier: .gregorian),
                                                                                 timeZone: timeZone))

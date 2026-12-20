@@ -1,7 +1,7 @@
 // S20b's done-when (docs/PLAN.md): Playwright signs in and out by keyboard on Chromium with no axe
 // violations. scripts/compose-smoke --e2e runs this spec alone, with FRUS_E2E_ACCOUNTS set, against a
 // server with FRUS_AUTH=local under a path, where the smoke test has made two accounts with
-// frus-light user add, erin and frank, whose password it gives in FRUS_E2E_PASSWORD; the rest of the
+// frus-teams user add, erin and frank, whose password it gives in FRUS_E2E_PASSWORD; the rest of the
 // suite runs without sign-in. Any page asks for a sign-in first, and opens once erin has signed in by
 // keyboard; the reader's frame, whose scripts and figures come with no cookie, works for her; she
 // signs out by keyboard, back at the sign-in page; and frank, signing in at the same tab, finds none

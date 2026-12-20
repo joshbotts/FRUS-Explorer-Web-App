@@ -2,7 +2,7 @@
 // and clear a user's NARA and Zotero keys, `/api/v1/admin/secrets` the instance's NARA key for an admin
 // alone, and no answer, export or backup gives a key back; every route passes /api/v1/me's guard, its
 // host, its origin, its token and its body's size; a server starts only with the key file its stored
-// keys need, saying the guide's sentence when it does not; and `frus-light secrets forget` removes what
+// keys need, saying the guide's sentence when it does not; and `frus-teams secrets forget` removes what
 // the key file does not open.
 
 import FRUSLightTestSupport
@@ -294,7 +294,7 @@ private func carries(_ response: TestResponse, _ text: String) -> Bool {
         _ = try await buildApplication(configuration: named)
     }
 
-    /// `frus-light secrets forget`, with the server stopped: with a key file in place, the stored keys it
+    /// `frus-teams secrets forget`, with the server stopped: with a key file in place, the stored keys it
     /// does not open go and the rest stay; with none, nothing goes unless `--all` asks for every one,
     /// after which the next start makes a new key file; a key file `FRUS_SECRET_KEY_FILE` names must be
     /// there; and while a server holds the store, nothing goes.
@@ -318,7 +318,7 @@ private func carries(_ response: TestResponse, _ text: String) -> Bool {
         #expect(try running.lock(.shared, wait: false))
         let refused = UserCommandTests.Script([])
         #expect(await SecretCommands.run(["forget", "--all"], configuration, console: refused.console()) == 1)
-        #expect(refused.complaints == ["frus-light: the server is running, and holds app.db: stop it first, with docker compose stop frus"])
+        #expect(refused.complaints == ["frus-teams: the server is running, and holds app.db: stop it first, with docker compose stop frus"])
         running.unlock()
         #expect(try store.secretCounts().values.reduce(0, +) == 2)
 
@@ -335,7 +335,7 @@ private func carries(_ response: TestResponse, _ text: String) -> Bool {
         try FileManager.default.removeItem(at: files.secretKey)
         let kept = UserCommandTests.Script([])
         #expect(await SecretCommands.run(["forget"], configuration, console: kept.console()) == 1)
-        #expect(kept.complaints == ["frus-light: there is no key file at \(files.secretKey.path) to open the 1 stored key the store holds, so nothing was forgotten. Put the key file back there if you kept a copy; if it is lost for good, run frus-light secrets forget --all, which removes every stored key, and the next start makes a new key file."])
+        #expect(kept.complaints == ["frus-teams: there is no key file at \(files.secretKey.path) to open the 1 stored key the store holds, so nothing was forgotten. Put the key file back there if you kept a copy; if it is lost for good, run frus-teams secrets forget --all, which removes every stored key, and the next start makes a new key file."])
         #expect(try store.secretCounts() == [other.id: 1])
         let all = UserCommandTests.Script([])
         #expect(await SecretCommands.run(["forget", "--all"], configuration, console: all.console()) == 0)
@@ -360,7 +360,7 @@ private func carries(_ response: TestResponse, _ text: String) -> Bool {
         try Data(repeating: 1, count: 12).write(to: files.secretKey)
         let short = UserCommandTests.Script([])
         #expect(await SecretCommands.run(["forget", "--all"], configuration, console: short.console()) == 1)
-        #expect(short.complaints == ["frus-light: \(SecretKeyProblem.wrongSize(path: files.secretKey.path, bytes: 12))"])
+        #expect(short.complaints == ["frus-teams: \(SecretKeyProblem.wrongSize(path: files.secretKey.path, bytes: 12))"])
         #expect(try store.secretCounts().values.reduce(0, +) == 1)
 
         // A key file FRUS_SECRET_KEY_FILE names that is not there, as one not yet mounted: nothing goes.
@@ -368,7 +368,7 @@ private func carries(_ response: TestResponse, _ text: String) -> Bool {
         named.secretKeyFile = directory.url.appendingPathComponent("frus_secret_key")
         let unmounted = UserCommandTests.Script([])
         #expect(await SecretCommands.run(["forget", "--all"], named, console: unmounted.console()) == 1)
-        #expect(unmounted.complaints == ["frus-light: \(SecretKeyProblem.namedFileMissing(path: directory.url.appendingPathComponent("frus_secret_key").path)) Nothing was forgotten."])
+        #expect(unmounted.complaints == ["frus-teams: \(SecretKeyProblem.namedFileMissing(path: directory.url.appendingPathComponent("frus_secret_key").path)) Nothing was forgotten."])
         #expect(try store.secretCounts().values.reduce(0, +) == 1)
 
         let wrong = UserCommandTests.Script([])

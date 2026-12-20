@@ -1,4 +1,4 @@
-// `frus-light --check-health`: asks this container's own /healthz, for Docker's HEALTHCHECK.
+// `frus-teams --check-health`: asks this container's own /healthz, for Docker's HEALTHCHECK.
 // The runtime image has no curl, so this speaks just enough HTTP over a plain socket.
 
 import Foundation

@@ -53,7 +53,7 @@ describe('Settings ▸ Data', () => {
     expect(
       screen.getByText('One Markdown file per research note, with a citation and link back to the source document. Compatible with Obsidian and similar note-taking tools.'),
     ).toBeTruthy();
-    expect(document.title).toBe('Data – FRUS Explorer Light');
+    expect(document.title).toBe('Data – FRUS Explorer for Teams');
   });
 
   it('counts what an export carries as the app’s Contents does, in its order and words, a row of tags with their assignments', async () => {

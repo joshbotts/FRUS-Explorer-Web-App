@@ -78,6 +78,7 @@ describe('the shell', () => {
       expect(screen.queryByText(/^Signed in as/)).toBeNull();
       expect(screen.queryByText(copy.app.operatorReads)).toBeNull();
       expect(within(screen.getByRole('contentinfo')).getByText(copy.app.footer)).toBeTruthy();
+      expect(within(screen.getByRole('contentinfo')).getByText(copy.app.notTeamsApp)).toBeTruthy();
       cleanup();
       vi.unstubAllGlobals();
     }

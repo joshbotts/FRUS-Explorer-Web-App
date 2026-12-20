@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FRUS Explorer Light: whether a change needs CI's three jobs (PLAN's S20a). ci.yml's paths job runs
+# FRUS Explorer for Teams: whether a change needs CI's three jobs (PLAN's S20a). ci.yml's paths job runs
 # both commands, and its compose job runs the selftest again, so that a change that breaks the rules
 # fails a check main requires.
 #   scripts/ci-paths changed     prints code=false, for $GITHUB_OUTPUT, when a pull request's merge

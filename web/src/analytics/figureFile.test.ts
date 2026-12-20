@@ -7,11 +7,11 @@ const plate: AnalyticsPlate = {
   fileName: 'FRUS-Analytics-Semantic-map-2026-12-13',
   lines: [
     { role: 'title', text: 'Semantic map' },
-    { role: 'facts', text: 'All indexed volumes · Colored by semantic-map region · FRUS Explorer Light 0.1 · Dec 13, 2026' },
+    { role: 'facts', text: 'All indexed volumes · Colored by semantic-map region · FRUS Explorer for Teams 0.1 · Dec 13, 2026' },
     { role: 'dataPointer', text: 'The full method is in the CSV export and the exported image’s metadata.' },
   ],
   method: 'FRUS Explorer — analytics export\n\nFigure: Semantic map\nScope: “Berlin” & <others>',
-  software: 'FRUS Explorer Light 0.1',
+  software: 'FRUS Explorer for Teams 0.1',
 };
 
 function chunk(type: string, data: Uint8Array): Uint8Array {
@@ -84,6 +84,6 @@ describe('the figure’s file', () => {
     expect([...root.children].map((child) => child.localName)).toEqual(['title', 'desc', 'metadata', 'g']);
     expect(root.children[0]?.textContent).toBe('Semantic map');
     expect(root.children[1]?.textContent).toBe(plate.method);
-    expect(root.children[2]?.innerHTML).toContain('xmp:CreatorTool="FRUS Explorer Light 0.1"');
+    expect(root.children[2]?.innerHTML).toContain('xmp:CreatorTool="FRUS Explorer for Teams 0.1"');
   });
 });

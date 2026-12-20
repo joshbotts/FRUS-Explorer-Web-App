@@ -1,4 +1,4 @@
-# FRUS Explorer Light: a release, cut by hand from a build of main that passed its smoke test
+# FRUS Explorer for Teams: a release, cut by hand from a build of main that passed its smoke test
 # (PLAN's S14g), by scripts/release, whose header says what each step does.
 # - release-selftest: scripts/release cut against stubs of docker and gh, in sixteen cases.
 # - release: from the Actions tab's Run workflow, on main. It takes the build edge names, or the
@@ -42,7 +42,7 @@ defaults:
     shell: bash
 
 env:
-  IMAGE: ghcr.io/joshbotts/frus-explorer-light
+  IMAGE: ghcr.io/joshbotts/frus-explorer-for-teams
 
 jobs:
   selftest:
@@ -119,7 +119,7 @@ jobs:
           - 5000:5000
     env:
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      LOCAL: localhost:5000/frus-explorer-light
+      LOCAL: localhost:5000/frus-explorer-for-teams
     steps:
       # The branch's head, not the merge GitHub makes, so the image's revision is a commit of the
       # branch; with the whole history, for the release tags and the pull requests since the last.

@@ -52,7 +52,7 @@ import Testing
 
     @Test func theSelftestsDigestIsTheOneCommitted() throws {
         let digest = LanguageSelftest.digest(LanguageTagger.shared)
-        #expect(digest == (try Self.committedDigest()), "fixtures/language/selftest.sha256: frus-light language-selftest prints the new digest\n\(LanguageSelftest.lines(LanguageTagger.shared).joined(separator: "\n"))")
+        #expect(digest == (try Self.committedDigest()), "fixtures/language/selftest.sha256: frus-teams language-selftest prints the new digest\n\(LanguageSelftest.lines(LanguageTagger.shared).joined(separator: "\n"))")
     }
 
     @Test func everyTagHasAClassAndTheLensesClassesAreThere() {

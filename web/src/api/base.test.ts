@@ -3,7 +3,7 @@ import { basePath, basePathOf, servedPath } from './base';
 
 /** A page with a `<base>` at `href`, or none. A page made here has no address, so `href` is absolute. */
 function page(href?: string): Document {
-  const made = document.implementation.createHTMLDocument('FRUS Explorer Light');
+  const made = document.implementation.createHTMLDocument('FRUS Explorer for Teams');
   if (href !== undefined) {
     const base = made.createElement('base');
     base.setAttribute('href', href);

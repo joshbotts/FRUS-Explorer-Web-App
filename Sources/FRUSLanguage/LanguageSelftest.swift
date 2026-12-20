@@ -1,5 +1,5 @@
 // The family's self-test (PLAN's S29c): a fixed text, tagged, and the SHA-256 of what came of it, which
-// `frus-light language-selftest` prints and the smoke test holds to the digest committed in
+// `frus-teams language-selftest` prints and the smoke test holds to the digest committed in
 // `fixtures/language/selftest.sha256` on each architecture, as FRUSLanguageTests does on the swift job.
 // The text gathers what each rule decides: clitics, hyphens, abbreviations, numbers, a heading in
 // capitals, accented letters and the typographer's punctuation.

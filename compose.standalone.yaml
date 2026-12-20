@@ -1,4 +1,4 @@
-# FRUS Explorer Light in Standalone mode (PLAN's S21c): the server keeps its own library of volumes, which
+# FRUS Explorer for Teams in Standalone mode (PLAN's S21c): the server keeps its own library of volumes, which
 # an admin downloads in Administration ▸ Library, in the named volume beside everything else it keeps,
 # rather than reading a TEI folder of the Mac's. Used with compose.yaml, which it changes:
 #

@@ -58,7 +58,7 @@ struct RolesResolver: UserResolver {
             let response = try await client.execute(uri: Self.path, method: .get)
             #expect(response.status == .ok)
             #expect(response.headers[.contentType] == "application/x-tar")
-            #expect(response.headers[.contentDisposition] == "attachment; filename=\"frus-light-backup-20261028T030000Z.tar\"")
+            #expect(response.headers[.contentDisposition] == "attachment; filename=\"frus-teams-backup-20261028T030000Z.tar\"")
             #expect(response.headers[.cacheControl] == "no-store")
             let directory = try TemporaryDirectory()
             let archive = directory.url.appendingPathComponent("backup.tar")

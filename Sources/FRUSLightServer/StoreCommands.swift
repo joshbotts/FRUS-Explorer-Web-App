@@ -1,8 +1,8 @@
-// `frus-light backup` and `frus-light restore` (PLAN's S14b): a backup of the user store now, in the
+// `frus-teams backup` and `frus-teams restore` (PLAN's S14b): a backup of the user store now, in the
 // running container, and a restore of one, with the server stopped. Both are app.db's: a PostgreSQL
 // store (S14d) is backed up and restored by its database service. From PLAN's S36a the backup is also
 // sent to the remote FRUS_BACKUP_REMOTE names, and a restore lists and takes the remote's too.
-//   docker compose exec frus frus-light backup
+//   docker compose exec frus frus-teams backup
 //   docker compose run --rm frus restore <backup>
 
 import FRUSLightCore
@@ -55,7 +55,7 @@ enum StoreCommands {
                 case .sent(let backup):
                     print("Sent \(backup.name) to \(remote.name).")
                 case .failed(let backup, let reason):
-                    printError("frus-light: \(backup.name) could not be sent to \(remote.name), and stays in \(files.backupsDirectory.path): \(reason)")
+                    printError("frus-teams: \(backup.name) could not be sent to \(remote.name), and stays in \(files.backupsDirectory.path): \(reason)")
                     status = 1
                 }
             }
@@ -73,7 +73,7 @@ enum StoreCommands {
         let copies = configuration.backupCopyDirectory
         let remote = configuration.rcloneRemote
         guard let argument else {
-            printError("usage: frus-light restore <backup>, a name below or a path"
+            printError("usage: frus-teams restore <backup>, a name below or a path"
                 + (remote.map { ", or \($0.place(of: "<name>")) for the remote's copy" } ?? "") + ", with the server stopped")
             let choices = UserStoreRestore.choices(files: files, copyDirectory: copies)
             var remoteChoices: [RemoteBackup] = []
@@ -157,10 +157,10 @@ enum StoreCommands {
     }
 
     /// Why neither command runs for a PostgreSQL store.
-    private static let postgreSQLStore = "FRUS_USER_STORE names a PostgreSQL store, which its database service backs up and restores, as with pg_dump and pg_restore: frus-light backup and restore are app.db's"
+    private static let postgreSQLStore = "FRUS_USER_STORE names a PostgreSQL store, which its database service backs up and restores, as with pg_dump and pg_restore: frus-teams backup and restore are app.db's"
 
     private static func fail(_ message: String) -> Int32 {
-        printError("frus-light: \(message)")
+        printError("frus-teams: \(message)")
         return 1
     }
 

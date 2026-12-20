@@ -124,7 +124,81 @@ Not started: `PLAN.md`'s row S38c. The session that does it replaces this line, 
 
 ## Session 38e: the new name
 
-Not started: `PLAN.md`'s row S38e. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+19 December 2026 · branch `claude/s38e-new-name-07268d` · [#228](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/228) · upstream `a07411b7`, S37a's, unchanged
+
+Phase 6's row S38e ran in wave 1 beside S38b, which the owner started with it on 19 December. The product is FRUS Explorer for Teams in everything a reader or an operator sees, by the owner's word of 13 December. The row has no upstream pull request, no pin move and no migration, and it merges before S38b (rule 5).
+
+**What a reader sees:**
+- the browser app's title, and each screen's, "<screen> – FRUS Explorer for Teams"; the header's name; the footer's sentence; and the warning before a link that leads outside;
+- a second line in the footer, on every page, whoever is signed in: "FRUS Explorer for Teams isn’t an app for Microsoft Teams." It's a plain paragraph in the footer's landmark, read in its place. It has no live region, and nothing about it moves the focus;
+- the method appendix's Generated line and a figure's method block, "FRUS Explorer for Teams 0.1.0-dev": the kit prints "FRUS Explorer" and the host's `appVersion`, which said "Light" (`History.swift` :558, `CorpusAnalytics.swift` :663);
+- Administration's two sentences that name the command: with no user data, and in Backups.
+
+**What an operator sees:**
+- the command, `frus-teams`, at `/usr/local/bin/frus-teams`, with its usage lines and messages, "frus-teams: …", which the guide quotes;
+- the log's label and its first line, "frus-teams 0.1.0-dev: import mode, …", and the warning that names the first admin's command;
+- what other programs are told: the `Server` header; the user agent, `FRUS-Explorer-for-Teams/<version>`, which the library's downloads from GitHub and the Office of the Historian send, and so do the PDF's requests to Gotenberg; and the name a connection gives PostgreSQL;
+- a downloaded backup's name, `frus-teams-backup-<time>.tar`. A restore knows an archive by its contents, so one saved under the old name restores as before;
+- the image, `ghcr.io/joshbotts/frus-explorer-for-teams`, in `image.yml`, `release.yml` and `compose.yaml`'s default, with its title label and its folders, `/usr/share/frus-teams` and `/usr/share/doc/frus-teams`, which Administration ▸ Semantic and `frus-teams semantic` print;
+- the releases: `scripts/release` titles one "FRUS Explorer for Teams <tag>: for FRUS Explorer <version> (build <build>), index version <n>", where the title named no product before, and its notes name the product;
+- the guide's install folder, `~/frus-teams`, and with it the volume `frus-teams_frus-data` and the network `frus-teams_default`.
+
+**The releases so far.** The new image has `edge` and `sha-<commit>` alone until the first release under the new name, at phase 6's end. INSTALL's Releases has a paragraph of its own, The image's earlier name: `1.0-1861.1` and `1.1-1865.1` and their tags are `ghcr.io/joshbotts/frus-explorer-light`'s, which gets no new build, and that image's command is `frus-light`. README, INSTALL and SPEC say so wherever they name those releases. `compose.yaml` names no path or command, so it runs either image.
+
+**The records.** README (Status, Known gaps, Next and Goals), INSTALL, SPEC, the plan, COORDINATION, CLAUDE.md and the prep notes take the name. README's Known gaps says the app still calls this edition FRUS Explorer Light, in three sentences of Import from JSON and in its manuals, until [FRUS-Explorer#2271](https://github.com/joshbotts/FRUS-Explorer/issues/2271). README's intro and SPEC's licences say the footer's line too. The two comments that called AWS phase 6 say phase 7. The plan also has two facts of 19 December:
+- **Mac check 44 is done:** the owner merged [FRUS-Explorer#2311](https://github.com/joshbotts/FRUS-Explorer/pull/2311) as `bb54ab91`, at 00:52 UTC on the 20th, with no comment of figures. S38g's paragraph says so too.
+- **Rule 1:** the owner started S38b and S38e at once, by "Start both", since the app's 1.1.1 sessions run on another account and don't share the web's usage limit. It's written beside the rule, which keeps its words, and in Decided for phase 6.
+
+"Where the plan stands" is brought to 19 December.
+
+**Held by tests:**
+- the smoke test: the log's first line names `frus-teams`, no line of the log has the old name, `/` answers `Server: frus-teams`, and the page's title is FRUS Explorer for Teams;
+- `ProjectHistoryTests`: the appendix's Generated line;
+- `AppShell.test.tsx`: the footer's line;
+- the tests that held a name, a path or a message already, with the new one.
+
+**What still says the old name,** outside the log, counted at the end. At `main`'s `1cb02db`, "FRUS Explorer Light" stood in 82 lines of 59 files, `frus-explorer-light` in 21 of 10, and `frus-light` in any form (`git grep -i -E 'frus.light'`) in 311 of 78. Now:
+- **"FRUS Explorer Light": 18 lines in 12 files.**
+  - README's Known gaps line on the app (#2271).
+  - 13 version-history lines of the web's tagger, in 9 files of `Sources/FRUSLanguage`, each a record of its day, as the log's entries are.
+  - The app's words, quoted: its hand-over's heading (COORDINATION :475, the prep notes :357), and the title of its `CLAUDE.md` section in COORDINATION's appendix (:559), which the app's workflows quote by that title and #2271 leaves.
+  - The prep notes' count of the name before this row (:485).
+- **`frus-explorer-light`: 5 lines in 4 files.** The image's earlier name, where README, INSTALL and SPEC say the releases so far are there, and the prep notes' count.
+- **`frus-light` in any form: 58 lines in 28 files.**
+  - The two labels stored keys are sealed under, in the code, a test and SPEC: 5 lines.
+  - The queues' labels and temporary folders, which no one sees: 12.
+  - The caches, the test tags and the test containers, with PostgreSQL's test password: 28.
+  - The smoke test's own check that the log never has it: 2.
+  - The npm package's name, `frus-light-web`: 3.
+  - The earlier image's command, in INSTALL's paragraph on that image: 1.
+  - Records: PLAN's row S38e, the restore drill of 29 October with that day's command, the owner's Standalone folder, and the prep notes' list: 7.
+
+**Checked,** each heavy job under the app's lock:
+- `scripts/swift --postgres test`: exit 0 in 882 s, every test passing in 21 runs, with PostgreSQL's conformance suite, and the kits' three Linux skips. `scripts/swift test list` counts 6,548: FRUSCoreKitTests 3,802, FRUSLightServerTests 554, FRUSParityTests 509, SourceNoteKitTests 364, FRUSLightCoreTests 343, FTS5StoreTests 219, CentralFilesIndexGeneratorTests 182, CollectionAuthorityGeneratorTests 88, CloudVectorsGeneratorTests 68, ManifestGeneratorTests 68, FRUSLanguageTests 67, SemanticVectorsKitTests 58, WordCloudKitTests 55, FRUSRichTextTests 42, VolumeSourcesIndexGeneratorTests 42, SourceProvenanceIndexGeneratorTests 31, SourceExplorerExportGeneratorTests 25, LotClaimantsIndexGeneratorTests 11, CrossRefKitTests 10, GeneratorKitTests 7 and FTS5CheckTests 3.
+- `scripts/npm`: typecheck and lint clean; 1,166 tests in 114 files passing; the build, whose page is titled FRUS Explorer for Teams.
+- `scripts/release selftest`: every case, the published release's title among them.
+- S36c's `held-literals.py` against `1cb02db`: no line a parity test holds has moved.
+- `scripts/compose-smoke --e2e` on the row's image, `frus-light:s38e`, with its parity stage, on port 18385: passed, all 55 steps, in 1,608 s after the images' 460 s. The browser suite passed 251 tests at the root and 143 under the path, through nginx, with the accounts and sign-in specs and the gated ones. The smoke test's four checks of the name passed.
+
+**For later rows:**
+- **S38b's merge of `main`** meets S38e's lines in the files the two share, each a line the name is on, none moved:
+  - `web/src/copy.ts` :64, :89 and :93–95 (the app's name, the title and the footer, with the new key `notTeamsApp` after `footer`), :1025, :4134 and :4594;
+  - `Application.swift` :249, :252, :296 and :346; `UserCommands.swift` :1, :3–8, :10, :23–28, :61, :64, :71 and :94–95; `PostgreSQLUserStore.swift` :6, :35 and :43; `AdminUsers.swift` :2; `UserCommandTests.swift` :1, :82, :94, :99, :119 and :151;
+  - INSTALL's accounts section, every `frus-light` now `frus-teams`; and in PLAN, the done paragraphs' commands, rule 1, Decided for phase 6 and the Owner checkpoints.
+
+  A line S38b writes for the command says `frus-teams`, and one that names the product says FRUS Explorer for Teams.
+- **S41b:** once the owner publishes the first release under the new name, a comment on #2271 that it's out, on their word, as its row says. `scripts/release`'s notes don't say that the image changed its name, so a line by hand in that release's notes would tell whoever follows `:1.1-1865` where to look. The owner's installs then set `FRUS_IMAGE` to the new name in `.env`, keeping their folders and volumes, and their command becomes `frus-teams`.
+- **The pin move that takes #2271's change** removes README's Known gaps line about it (#2271's hand-over says so).
+
+**After the merge,** an install of the session's own pulls the new image without signing in. The result is a comment on the pull request.
+
+**Delivered here:**
+- the name in the server, the browser app, the image, the scripts, CI's workflows and the documents;
+- the footer's line, with its test;
+- the smoke test's four checks of the name;
+- this entry, and S38e's paragraph in PLAN's Where phase 6's rows stand.
+
+**Next:** S38b, teams in the store, ends wave 1. Wave 2, S38c beside S38f, follows on the owner's word.
 
 ## Session 38b: teams in the store
 

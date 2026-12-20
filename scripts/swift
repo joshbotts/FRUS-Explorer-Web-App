@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FRUS Explorer Light: runs swift inside swift:6.4-noble, with this repository mounted at /src.
+# FRUS Explorer for Teams: runs swift inside swift:6.4-noble, with this repository mounted at /src.
 #   scripts/swift build | test | run | package ...   any swift arguments
 #   scripts/swift --exec <command> ...                any other command in the same container
 #   scripts/swift --postgres test ...                 either, with a PostgreSQL for the user store's tests
@@ -13,7 +13,7 @@
 #   when they are set, as a cloud session needs.
 # - FRUS_RESOURCES_DIR names the submodule's FRUSExplorer/Resources, so `scripts/swift run
 #   FRUSLightServer` finds the app's data files in the folder the image copies to
-#   /usr/share/frus-light/resources.
+#   /usr/share/frus-teams/resources.
 # - --postgres starts PostgreSQL in a container of its own, frus-light-postgres, on the same network,
 #   or uses the one running, and names it in FRUS_TEST_POSTGRES_URL, so the user store's conformance
 #   suite runs on the PostgreSQL store too, as CI's swift job runs it (S14d). Each test makes a schema

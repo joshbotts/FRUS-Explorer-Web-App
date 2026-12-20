@@ -1,7 +1,7 @@
 // Locks between the processes that share a data directory (PLAN's S14b): a server holds
 // /data/app/server.lock shared while it runs, and a restore takes it exclusively, so a restore never
 // replaces a store a server has open, nor a server opens a store a restore is replacing; a backup
-// holds /data/app/backup.lock, so a server's and `frus-light backup`'s never run at once.
+// holds /data/app/backup.lock, so a server's and `frus-teams backup`'s never run at once.
 
 import Foundation
 #if canImport(Glibc)

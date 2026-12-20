@@ -956,7 +956,7 @@ import Testing
             }
             return read
         }
-        let english = AnalyticsProvenance.Host(appVersion: "Light \(FRUSLightVersion.string)", locale: Locale(identifier: "en_US"),
+        let english = AnalyticsProvenance.Host(appVersion: "for Teams \(FRUSLightVersion.string)", locale: Locale(identifier: "en_US"),
                                                calendar: Calendar(identifier: .gregorian), timeZone: timeZone)
         for (export, (csv, moments, disposition, plate)) in zip(exports, read) {
             if let plate {

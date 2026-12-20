@@ -3,7 +3,7 @@
 // connection. Search stays on FTS5: `user_search` and the tag assignments the kit's search reads are
 // kept in a local SQLite copy, made again from PostgreSQL at each start and written beside each change,
 // in the call that makes it, so a change is in the copy before its request is answered. A copy follows
-// its own process's writes alone until phase 6's change feed, so one server process serves a store.
+// its own process's writes alone until phase 7's change feed, so one server process serves a store.
 
 import Foundation
 import Logging
@@ -32,7 +32,7 @@ public final class PostgreSQLUserStore: RelationalUserStore, @unchecked Sendable
     /// Opens the store, migrating it to this build's schema, and makes its local copy at `searchCopy`
     /// from it, in place of any copy there.
     public convenience init(configuration: PostgreSQLConfiguration, searchCopy: URL,
-                            logger: Logger = Logger(label: "frus-light.postgresql")) async throws {
+                            logger: Logger = Logger(label: "frus-teams.postgresql")) async throws {
         try await self.init(configuration: configuration, searchCopy: searchCopy, migrations: PostgreSQLMigrations.all,
                             logger: logger)
     }
@@ -40,7 +40,7 @@ public final class PostgreSQLUserStore: RelationalUserStore, @unchecked Sendable
     /// The same, with the migrations given: the tests' way to stop a store at an earlier one, or to
     /// try one that fails.
     init(configuration: PostgreSQLConfiguration, searchCopy: URL, migrations: [[String]],
-         logger: Logger = Logger(label: "frus-light.postgresql")) async throws {
+         logger: Logger = Logger(label: "frus-teams.postgresql")) async throws {
         let opened = try await Blocking.run {
             let connection = try PostgreSQLConnection.connect(configuration, logger: logger)
             do {

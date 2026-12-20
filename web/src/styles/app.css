@@ -1,4 +1,4 @@
-/* FRUS Explorer Light's browser app. The system font stack, as the reader's page uses, so nothing
+/* The browser app of FRUS Explorer for Teams. The system font stack, as the reader's page uses, so nothing
    loads from elsewhere; light and dark tokens set on <html data-theme>. */
 
 :root {

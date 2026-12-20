@@ -15,7 +15,7 @@ func buildRouter(state: ServerState, resources: ServerResources, reader: ReaderS
                  library: VolumeLibrary? = nil, indexer: LibraryIndexer? = nil, teiCheck: TEIChangeCheck? = nil,
                  encoder: QueryEncoder = .none, vectors: SemanticVectors? = nil, base: BasePath = .root,
                  searchCeiling: Int = SearchRequest.retainedLimit,
-                 logger: Logger = Logger(label: "frus-light")) -> Router<APIRequestContext> {
+                 logger: Logger = Logger(label: "frus-teams")) -> Router<APIRequestContext> {
     // With user data on, each stack attaches the user store's search database, for each user's half of
     // a search (S17d).
     let provider = provider ?? ServedIndexProvider(state: state, resources: resources, volumesDirectory: reader.volumesDirectory,

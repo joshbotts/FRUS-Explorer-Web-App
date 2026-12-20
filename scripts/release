@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FRUS Explorer Light: releases, cut by hand from a build of main (docs/SPEC.md, Deployment > Image).
+# FRUS Explorer for Teams: releases, cut by hand from a build of main (docs/SPEC.md, Deployment > Image).
 # .github/workflows/release.yml runs it; each step also runs on a Mac.
 #   scripts/release build-args     prints the image's build arguments, NAME=value a line: the server's
 #                                  VERSION; APP_VERSION and APP_BUILD, the pinned app's, which
@@ -35,7 +35,7 @@ root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 sub="$root/upstream/FRUS-Explorer"
 # The selftest's own repository; otherwise this one.
 git_dir=${FRUS_RELEASE_GIT:-$root}
-image=${FRUS_RELEASE_IMAGE:-ghcr.io/joshbotts/frus-explorer-light}
+image=${FRUS_RELEASE_IMAGE:-ghcr.io/joshbotts/frus-explorer-for-teams}
 gh_repo=${FRUS_RELEASE_REPO:-joshbotts/FRUS-Explorer-Web-App}
 docker=${FRUS_RELEASE_DOCKER:-docker}
 gh=${FRUS_RELEASE_GH:-gh}
@@ -259,14 +259,14 @@ cmd_cut() {
 
   # The notes.
   local version=${base%-*} build=${base##*-} title notes="$out/notes.md" index_line
-  title="$tag: for FRUS Explorer $version (build $build), index version $want_index"
+  title="FRUS Explorer for Teams $tag: for FRUS Explorer $version (build $build), index version $want_index"
   case $change in
     "the first release") index_line="This is the first release. The server serves an index of version $want_index only, and refuses any other." ;;
     unchanged*) index_line="The index version is unchanged since $last, so an index already imported is served as it is." ;;
     *) index_line="**The index version changed** from ${last_index:-unknown} at $last. An Import server refuses an index of the old version: export again from FRUS Explorer $version (build $build) first, then upgrade and copy the export in. A Standalone server needs no export: at its first start it indexes its volumes again from their files, while search answers." ;;
   esac
   {
-    echo "This release of FRUS Explorer Light serves research exports from **FRUS Explorer $version (build $build)**, at **index version $want_index**. $index_line"
+    echo "This release of FRUS Explorer for Teams serves research exports from **FRUS Explorer $version (build $build)**, at **index version $want_index**. $index_line"
     echo
     echo "| | |"
     echo "| --- | --- |"
@@ -554,7 +554,7 @@ release:        $base.1"
   reset
   expect="published $base.1"
   writes="docker buildx imagetools create --tag registry.test/frus:$base --tag registry.test/frus:$base.1 registry.test/frus@$digest
-gh release create $base.1 -R owner/repo --target $head --title $base.1:\\ for\\ FRUS\\ Explorer
+gh release create $base.1 -R owner/repo --target $head --title FRUS\\ Explorer\\ for\\ Teams\\ $base.1:\\ for\\ FRUS\\ Explorer
 --notes-file $tmp/out/notes.md --latest"
   run "a release, published" 0 --commit "$head"
   writes=""

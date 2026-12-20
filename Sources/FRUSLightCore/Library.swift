@@ -536,7 +536,7 @@ public final class VolumeLibrary: DownloadedVolumeFiles, Sendable {
     }
 
     /// The server's own User-Agent, as its other requests send.
-    static var userAgent: String { "FRUS-Explorer-Light/\(FRUSLightVersion.string)" }
+    static var userAgent: String { "FRUS-Explorer-for-Teams/\(FRUSLightVersion.string)" }
 
     // MARK: Files
 
