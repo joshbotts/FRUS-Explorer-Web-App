@@ -1,4 +1,4 @@
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CloudAnswer, CloudContext } from '../api/cloud';
@@ -8,6 +8,7 @@ import { hearing, said } from '../test/access';
 import { me } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 import { preferences } from '../test/research';
+import { keyScope, openScopes, pickScope, scopeLists, scopePicker, scopeShown, typeScope } from '../test/scope';
 
 afterEach(() => {
   cleanup();
@@ -154,21 +155,23 @@ describe('the Word Cloud', () => {
       ['5', 'agreement-allTerms', '500', 'More'],
     ]);
     expect(screen.getByText('These clouds were counted by this server’s own tagger.')).toBeTruthy();
-    const scope = screen.getByRole('combobox', { name: 'Scope' }) as HTMLSelectElement;
-    expect(scope.value).toBe('corpus');
-    await waitFor(() =>
-      expect(Array.from(scope.querySelectorAll('optgroup')).map((group) => group.label)).toEqual([
-        // The reader's own lists first, the volumes last (S37b).
-        'Collection', 'Tag', 'Saved Search', 'Working Corpus', 'My Volume Scopes', 'Date Range', 'Subseries', 'By Subject: Economics', 'Volume: 1961-63',
-        'Volume: 1969-76',
-      ]),
-    );
+    expect(scopeShown('Scope')).toBe('corpus');
+    // Open before the reader's own lists come, which come into it as it stands open (S38f).
+    fireEvent.click(scopePicker('Scope'));
+    for (const name of ['Collection', 'Tag', 'Saved Search', 'Working Corpus', 'My Volume Scopes']) await screen.findByRole('heading', { name });
+    // The reader's own lists first, open, and the long ones folded after Date Range, the volumes last (S37b, S38f).
+    expect(scopeLists('Scope').map(([heading]) => heading)).toEqual([
+      '', 'Collection', 'Tag', 'Saved Search', 'Working Corpus', 'My Volume Scopes', '', 'Subseries', 'By Subject ▸ Economics', 'Volume ▸ 1961-63', 'Volume ▸ 1969-76',
+    ]);
+    const choices = [...openScopes('Scope').querySelectorAll('button[data-value]')];
     const id = '5E17F000-0000-4000-8000-0000000000A1';
-    expect(Array.from(scope.options).map((option) => option.value)).toEqual(expect.arrayContaining([
+    expect(choices.map((choice) => choice.getAttribute('data-value'))).toEqual(expect.arrayContaining([
       `col:${id}`, `tag:${id}`, `search:${id}`, `workingcorpus:${id}`, `scope:${id}`, 'subject:Economics\u001fTrade', 'subject:Economics\u001fAid', 'daterange',
     ]));
-    expect(Array.from(scope.options).find((option) => option.value === `scope:${id}`)?.textContent).toBe('Untitled');
-    expect(Array.from(scope.options).map((option) => option.textContent)).toContain('Foreign Relations, 1961–1963, Volume VI');
+    expect(choices.find((choice) => choice.getAttribute('data-value') === `scope:${id}`)?.textContent).toBe('Untitled');
+    expect(choices.map((choice) => choice.textContent)).toContain('Foreign Relations, 1961–1963, Volume VI');
+    // By Subject's subjects under its section's title, as the app's menu has them.
+    expect(document.querySelector('.scope-picker-note')?.textContent).toBe('Subjects — experimental');
   });
 
   it('offers the reader’s working corpora by name with how much of each is indexed, and says a corpus’s coverage under its count (S34a)', async () => {
@@ -187,19 +190,19 @@ describe('the Word Cloud', () => {
     });
     const user = userEvent.setup();
     const { router } = renderAt('/cloud');
-    const scope = (await screen.findByRole('combobox', { name: 'Scope' })) as HTMLSelectElement;
-    await waitFor(() => expect(scope.querySelector('optgroup[label="Working Corpus"]')).toBeTruthy());
-    const group = scope.querySelector('optgroup[label="Working Corpus"]')!;
-    expect(Array.from(group.querySelectorAll('option')).map((option) => [option.value, option.textContent, option.disabled])).toEqual([
+    await user.click(await screen.findByRole('button', { name: /^Scope / }));
+    const list = await screen.findByRole('list', { name: 'Working Corpus' });
+    expect(within(list).getAllByRole('button').map((choice) => [choice.getAttribute('data-value'), choice.textContent, choice.getAttribute('aria-disabled') === 'true'])).toEqual([
       [`workingcorpus:${recordId}`, 'Berlin (2 of 3 indexed)', false],
       [`workingcorpus:${elsewhereId}`, 'Elsewhere — none indexed yet', true],
     ]);
     expect(screen.queryByText(/documents indexed on this server/)).toBeNull();
-    await user.selectOptions(scope, `workingcorpus:${recordId}`);
-    expect(router.state.location.search).toMatchObject({ scope: `workingcorpus:${recordId}` });
+    // Chosen by typing (S38f).
+    await typeScope('Scope', 'berlin', 'Berlin (2 of 3 indexed)');
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ scope: `workingcorpus:${recordId}` }));
     expect(await screen.findByRole('heading', { level: 2, name: 'Berlin' })).toBeTruthy();
     expect(screen.getByText('2 of 3 documents indexed on this server').className).toBe('analytics-caption cloud-coverage warning');
-    expect(scope.value).toBe(`workingcorpus:${recordId}`);
+    expect(scopeShown('Scope')).toBe(`workingcorpus:${recordId}`);
   });
 
   it('asks again for the lens and the scope chosen, each in the address', async () => {
@@ -212,8 +215,9 @@ describe('the Word Cloud', () => {
     expect(await screen.findByRole('button', { name: 'government-sentiment' })).toBeTruthy();
     expect(screen.getByRole('columnheader', { name: 'Polarity' })).toBeTruthy();
     expect(screen.getByText('Positive', { selector: '.cloud-legend span' })).toBeTruthy();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Scope' }), 'vol:frus1961-63v06');
-    expect(router.state.location.search).toMatchObject({ scope: 'vol:frus1961-63v06', lens: 'sentiment' });
+    // A volume chosen from its folded list, Volume ▸ 1961-63 (S38f).
+    pickScope('Scope', 'vol:frus1961-63v06');
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ scope: 'vol:frus1961-63v06', lens: 'sentiment' }));
     expect(await screen.findByRole('heading', { level: 2, name: 'Foreign Relations, 1961–1963, Volume VI' })).toBeTruthy();
     const asked = fetch.mock.calls.map(([url]) => new URL(url, 'http://localhost')).filter((url) => url.pathname === '/api/v1/cloud');
     expect(asked.map((url) => url.search)).toEqual(['?scope=corpus&lens=allTerms', '?scope=corpus&lens=sentiment', '?scope=vol%3Afrus1961-63v06&lens=sentiment']);
@@ -306,9 +310,8 @@ describe('the Word Cloud', () => {
     expect(screen.getByText('5 terms from 1 document')).toBeTruthy();
     expect(screen.getByText('This cloud was counted from its scope’s 1 document by this server’s own tagger.')).toBeTruthy();
     expect(screen.queryByText('These clouds were counted by this server’s own tagger.')).toBeNull();
-    const scope = screen.getByRole('combobox', { name: 'Scope' }) as HTMLSelectElement;
-    expect(scope.value).toBe('doc:frus1961-63v06/d5');
-    expect(scope.selectedOptions[0]?.textContent).toBe('Document d5');
+    expect(scopeShown('Scope')).toBe('doc:frus1961-63v06/d5');
+    expect(screen.getByRole('button', { name: 'Scope Document d5' })).toBe(scopePicker('Scope'));
     const asked = fetch.mock.calls.map(([url]) => new URL(url, 'http://localhost')).find((url) => url.pathname === '/api/v1/cloud');
     expect(asked?.searchParams.get('scope')).toBe('doc:frus1961-63v06/d5');
   });
@@ -377,8 +380,7 @@ describe('the Word Cloud', () => {
     const { router } = renderAt('/cloud?scope=daterange%3A1962-10-01..1962-10-31&lens=people');
     expect(await screen.findByRole('heading', { level: 3, name: 'Lens Unavailable on This Server' })).toBeTruthy();
     expect(screen.getByText('This server’s tagger does not recognize names.')).toBeTruthy();
-    const scope = screen.getByRole('combobox', { name: 'Scope' }) as HTMLSelectElement;
-    expect(scope.value).toBe('daterange');
+    expect(scopeShown('Scope')).toBe('daterange');
     expect((screen.getByLabelText('Range start') as HTMLInputElement).value).toBe('1962-10-01');
     expect((screen.getByLabelText('Range end') as HTMLInputElement).value).toBe('1962-10-31');
     expect(screen.getByRole('link', { name: 'View in Chronology' }).getAttribute('href')).toBe('/chronology?from=1962-10-01&to=1962-10-31');
@@ -389,10 +391,11 @@ describe('the Word Cloud', () => {
     expect(router.state.location.search).toMatchObject({ scope: 'daterange:1962-10-01..1962-10-31' });
     await user.click(screen.getByRole('button', { name: 'Show' }));
     expect(router.state.location.search).toMatchObject({ scope: 'daterange:1962-10-15..1962-10-31' });
-    await user.selectOptions(scope, 'corpus');
-    expect(router.state.location.search).toMatchObject({ scope: 'corpus' });
-    await user.selectOptions(scope, 'daterange');
-    expect(router.state.location.search).toMatchObject({ scope: 'daterange:1975-12-31..1976-12-31' });
+    // Chosen by the keyboard alone (S38f).
+    await keyScope('Scope', 'all indexed', 'All Indexed Volumes');
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ scope: 'corpus' }));
+    pickScope('Scope', 'daterange');
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ scope: 'daterange:1975-12-31..1976-12-31' }));
   });
 
   it('hides a word from this cloud alone, gives the keyboard to the next word, and brings it back on asking', async () => {
@@ -510,7 +513,7 @@ describe('the Word Cloud', () => {
       renderAt('/cloud');
       await hide(user, 'meeting-allTerms');
       expect(await screen.findByRole('heading', { level: 2, name: 'Building word cloud…' })).toBeTruthy();
-      const scope = screen.getByRole('combobox', { name: 'Scope' });
+      const scope = scopePicker('Scope');
       scope.focus();
       count.stage = 'counted';
       expect(await word('question-allTerms')).toBeTruthy();

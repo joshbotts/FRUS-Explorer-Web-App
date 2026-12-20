@@ -2993,8 +2993,7 @@ export const copy = {
   /**
    * The Word Cloud (S24i), in the app's words: its title, Scope, the menu's groups, Show, Size words by, the sentiment
    * legend, the word's menu, Distinctive's title and the error's and loading's lines. The lenses, measures, chip, count
-   * line, states and caveats are the app's or the kit's, from the server. The web's own: the volumes' groups, the list's
-   * columns and title, the canvas's name, what the settings took out, and the refusals' reasons, Distinctive's and a
+   * line, states and caveats are the app's or the kit's, from the server. The web's own: the list's columns and title, the canvas's name, what the settings took out, and the refusals' reasons, Distinctive's and a
    * document's, each waiting for the server's language analysis.
    */
   wordCloud: {
@@ -3005,8 +3004,10 @@ export const copy = {
     scope: 'Scope',
     subseries: 'Subseries',
     volume: 'Volume',
-    volumesOf: (subseries: string) => `Volume: ${subseries}`,
-    /** The scope menu's other groups (S29e), the app's: the reader's own records, By Subject and Date Range. */
+    /**
+     * The scope menu's other lists (S29e), the app's: the reader's own records, By Subject, whose subjects are under its
+     * section's title, Subjects — experimental, and Date Range.
+     */
     collection: 'Collection',
     tag: 'Tag',
     savedSearch: 'Saved Search',
@@ -3156,8 +3157,7 @@ export const copy = {
   /**
    * About the Series (S24h), in the app's words: its title, the scope bar's menu and reset, and the category filter's
    * Other. The pages' titles, the dashboards' intros, charts, captions, cards and caveats are the kit's or the
-   * dashboards', from the server. The pages' navigation, the menu's group labels and the charts' descriptions are the
-   * web's own.
+   * dashboards', from the server. The pages' navigation and the charts' descriptions are the web's own.
    */
   aboutSeries: {
     title: 'About the Series',
@@ -3165,11 +3165,13 @@ export const copy = {
     scopeA11y: 'Analysis scope',
     wholeSeries: 'Whole series',
     resetA11y: 'Reset scope to the whole series',
-    bySubseriesIn: (decade: string) => `By Subseries: ${decade}`,
+    /** The menu's folded lists (S38f), as the app's bar has them: By Subseries by decade, and By Subject by category under its section's title. */
+    bySubseries: 'By Subseries',
     customScopes: 'My Volume Scopes',
     customScope: (name: string, count: number) => `${name} (${count} volumes)`,
     customScopeNone: (name: string) => `${name} — no volumes in this series`,
-    subjectGroup: (category: string) => `Subjects — experimental: ${category}`,
+    bySubject: 'By Subject',
+    subjectsNote: 'Subjects — experimental',
     hideOther: 'Hide Other / Unclassified',
     showOther: 'Show Other / Unclassified',
     chartDescription: (heading: string) => `${heading}. The table beside the chart lists its numbers.`,
@@ -3240,6 +3242,12 @@ export const copy = {
     right: 'Move Right',
     up: 'Move Up',
     down: 'Move Down',
+  },
+  // The web's own (S38f): the scope menus' search field and its line when nothing matches (shell/ScopePicker.tsx), in the
+  // collection picker's form.
+  scopePicker: {
+    search: 'Search scopes…',
+    noMatches: (text: string) => `No scopes match “${text}”.`,
   },
   semanticAnalytics: {
     // Since S34d the page of the series' three maps, as the app's window is since its L93 (FRUS-Explorer#2152).
@@ -3535,8 +3543,7 @@ export const copy = {
    * administration presets, Measure and Values, the fit line and the colours, Export, the hand-off link, the
    * empty states and the notes. The headings, the axis titles, the footnotes, the occurrence notice, the
    * dispersion line and the table's words are the kit's or the view's, from the server. Figure (SVG)… beside the
-   * app's PNG, a volume group's label, a subject's group label, the chart's description and the table's
-   * title are the web's own.
+   * app's PNG, the chart's description and the table's title are the web's own.
    */
   corpusAnalytics: {
     title: 'Corpus Analytics',
@@ -3555,12 +3562,16 @@ export const copy = {
     /** From S32a, the scope with nothing narrowed over the volumes indexed, where the app's bar says so (`wholeScope: .indexed`). */
     scopeHelpIndexed: 'Restrict the analysis to a subseries or a single volume, or chart all the volumes you’ve indexed.',
     allIndexed: 'All indexed volumes',
+    /**
+     * The menu's folded lists (S38f), as the app's bar has them: By Subseries, By Volume by subseries, and By Subject by
+     * category under its section's title.
+     */
     bySubseries: 'By Subseries',
-    byVolumeIn: (subseries: string) => `By Volume — ${subseries}`,
+    byVolume: 'By Volume',
     customScopes: 'My Volume Scopes',
     customScope: (name: string, indexed: number, total: number) => `${name} (${indexed} of ${total} indexed)`,
     customScopeNone: (name: string) => `${name} — none indexed yet`,
-    topicGroup: (category: string) => `By Subject — ${category}`,
+    bySubject: 'By Subject',
     topicsNote: 'Subjects — experimental',
     yearRange: 'Year range',
     startYear: 'Start year',

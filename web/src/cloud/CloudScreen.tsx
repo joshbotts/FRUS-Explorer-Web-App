@@ -46,6 +46,7 @@ import { useAnswerSaid } from '../shell/announce';
 import { useKeptFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
+import { type ScopeList, ScopePicker } from '../shell/ScopePicker';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { corpusName } from '../search/WorkingCorpora';
 import {
@@ -399,117 +400,70 @@ interface ReaderRecords {
 
 
 /**
- * The scope bar (`WordCloudScopeBar`): All Indexed Volumes; the reader's collections, tags, saved searches, working
- * corpora and volume scopes; Date Range, whose two days follow it, as the app's two date pickers do; each subseries; By
- * Subject's sub-categories under their categories; and each volume under its subseries. The order is the analytics
- * menus' own (`scopeGroups`), the reader's lists first and the volumes last, since a browser's menu lays every list out
- * where the app's opens one at a time (S37b).
+ * The scope bar's lists (`WordCloudScopeBar`), as the analytics menus' are made (`scopeGroups`): All Indexed Volumes; the
+ * reader's collections, tags, saved searches, working corpora and volume scopes, which stand open; Date Range, whose two
+ * days follow the bar, as the app's two date pickers do; and the folded lists, Subseries, By Subject's sub-categories
+ * under their categories and its section's title, and Volume, each subseries's volumes, which a search finds by their ids
+ * too. The order is the analytics menus' own (S37b), the reader's lists first and the volumes last.
  */
-function ScopeBar({ context, scope, records, onChange }: { context: CloudContext; scope: string; records: ReaderRecords; onChange: (scope: string) => void }) {
-  const id = useId();
-  const range = dateRangeOf(scope);
-  const listed =
-    scope === 'corpus' ||
-    range !== undefined ||
-    context.subseries.some((each) => `sub:${each.id}` === scope || each.volumes.some((volume) => `vol:${volume.id}` === scope)) ||
-    records.collections.some((each) => `col:${each.id}` === scope) ||
-    records.tags.some((each) => `tag:${each.id}` === scope) ||
-    records.savedSearches.some((each) => `search:${each.id}` === scope) ||
-    records.workingCorpora.some((each) => `workingcorpus:${each.id}` === scope) ||
-    records.volumeScopes.some((each) => `scope:${each.id}` === scope) ||
-    context.subjects.some((each) => each.subcategories.some((sub) => subjectScope(each.label, sub) === scope));
-  const fromDocument = documentScope(scope);
+function cloudScopeLists(context: CloudContext, records: ReaderRecords): ScopeList[] {
   const named = (name: string) => name.trim() || words.untitled;
+  const lists: ScopeList[] = [{ label: '', options: [{ value: 'corpus', label: context.corpus }] }];
+  if (records.collections.length > 0) {
+    lists.push({ label: words.collection, options: records.collections.map((each) => ({ value: `col:${each.id}`, label: named(each.name) })) });
+  }
+  if (records.tags.length > 0) {
+    lists.push({ label: words.tag, options: records.tags.map((each) => ({ value: `tag:${each.id}`, label: each.name })) });
+  }
+  if (records.savedSearches.length > 0) {
+    lists.push({ label: words.savedSearch, options: records.savedSearches.map((each) => ({ value: `search:${each.id}`, label: named(each.name) })) });
+  }
+  if (records.workingCorpora.length > 0) {
+    lists.push({
+      label: words.workingCorpus,
+      options: records.workingCorpora.map((each) => {
+        const choice = workingCorpusChoice(each.name, each.coverage);
+        return { value: `workingcorpus:${each.id}`, label: choice.title, disabled: !choice.isEnabled };
+      }),
+    });
+  }
+  if (records.volumeScopes.length > 0) {
+    lists.push({ label: words.customScopes, options: records.volumeScopes.map((each) => ({ value: `scope:${each.id}`, label: named(each.name) })) });
+  }
+  lists.push({ label: '', options: [{ value: 'daterange', label: words.dateRange }] });
+  lists.push({ label: words.subseries, fold: words.subseries, options: context.subseries.map((each) => ({ value: `sub:${each.id}`, label: each.id })) });
+  for (const each of context.subjects) {
+    lists.push({
+      label: each.label,
+      fold: words.bySubject,
+      foldNote: words.subjectExperimental,
+      options: each.subcategories.map((sub) => ({ value: subjectScope(each.label, sub), label: sub })),
+    });
+  }
+  for (const each of context.subseries) {
+    lists.push({
+      label: each.id,
+      fold: words.volume,
+      options: each.volumes.map((volume) => ({ value: `vol:${volume.id}`, label: volume.title.replace(/\s+/g, ' '), also: volume.id })),
+    });
+  }
+  return lists;
+}
+
+/** The scope bar (`WordCloudScopeBar`): its lists, in the scope picker (S38f), and Date Range's two days while it is chosen. */
+function ScopeBar({ context, scope, records, onChange }: { context: CloudContext; scope: string; records: ReaderRecords; onChange: (scope: string) => void }) {
+  const range = dateRangeOf(scope);
+  const fromDocument = documentScope(scope);
   return (
     <div className="analytics-filters">
-      <label className="analytics-field" htmlFor={id}>
-        {words.scope}
-      </label>
-      <select id={id} value={range ? 'daterange' : scope} onChange={(event) => onChange(event.target.value === 'daterange' ? dateRangeScope(context.dateRange.from, context.dateRange.to) : event.target.value)}>
-        {!listed && (
-          // A working corpus the list does not hold, as one gone since, under the scope's own name (`currentLabel`).
-          <option value={scope}>
-            {fromDocument ? words.document(fromDocument.documentId) : scope.startsWith('workingcorpus:') ? words.workingCorpus : scope}
-          </option>
-        )}
-        <option value="corpus">{context.corpus}</option>
-        {records.collections.length > 0 && (
-          <optgroup label={words.collection}>
-            {records.collections.map((each) => (
-              <option key={each.id} value={`col:${each.id}`}>
-                {named(each.name)}
-              </option>
-            ))}
-          </optgroup>
-        )}
-        {records.tags.length > 0 && (
-          <optgroup label={words.tag}>
-            {records.tags.map((each) => (
-              <option key={each.id} value={`tag:${each.id}`}>
-                {each.name}
-              </option>
-            ))}
-          </optgroup>
-        )}
-        {records.savedSearches.length > 0 && (
-          <optgroup label={words.savedSearch}>
-            {records.savedSearches.map((each) => (
-              <option key={each.id} value={`search:${each.id}`}>
-                {named(each.name)}
-              </option>
-            ))}
-          </optgroup>
-        )}
-        {records.workingCorpora.length > 0 && (
-          <optgroup label={words.workingCorpus}>
-            {records.workingCorpora.map((each) => {
-              const choice = workingCorpusChoice(each.name, each.coverage);
-              return (
-                <option key={each.id} value={`workingcorpus:${each.id}`} disabled={!choice.isEnabled}>
-                  {choice.title}
-                </option>
-              );
-            })}
-          </optgroup>
-        )}
-        {records.volumeScopes.length > 0 && (
-          <optgroup label={words.customScopes}>
-            {records.volumeScopes.map((each) => (
-              <option key={each.id} value={`scope:${each.id}`}>
-                {named(each.name)}
-              </option>
-            ))}
-          </optgroup>
-        )}
-        <optgroup label={words.dateRange}>
-          <option value="daterange">{words.dateRange}</option>
-        </optgroup>
-        <optgroup label={words.subseries}>
-          {context.subseries.map((each) => (
-            <option key={each.id} value={`sub:${each.id}`}>
-              {each.id}
-            </option>
-          ))}
-        </optgroup>
-        {context.subjects.map((each) => (
-          <optgroup key={each.label} label={`${words.bySubject}: ${each.label}`}>
-            {each.subcategories.map((sub) => (
-              <option key={sub} value={subjectScope(each.label, sub)}>
-                {sub}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-        {context.subseries.map((each) => (
-          <optgroup key={each.id} label={words.volumesOf(each.id)}>
-            {each.volumes.map((volume) => (
-              <option key={volume.id} value={`vol:${volume.id}`}>
-                {volume.title.replace(/\s+/g, ' ')}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-      </select>
+      <ScopePicker
+        label={words.scope}
+        lists={cloudScopeLists(context, records)}
+        value={range ? 'daterange' : scope}
+        // A scope the lists do not hold, as a working corpus gone since, under the scope's own name (`currentLabel`).
+        unlisted={fromDocument ? words.document(fromDocument.documentId) : scope.startsWith('workingcorpus:') ? words.workingCorpus : scope}
+        onChoose={(value) => onChange(value === 'daterange' ? dateRangeScope(context.dateRange.from, context.dateRange.to) : value)}
+      />
       {range && <DateRangeFields range={range} onApply={onChange} />}
     </div>
   );

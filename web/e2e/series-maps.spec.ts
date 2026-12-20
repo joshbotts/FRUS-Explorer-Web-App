@@ -20,6 +20,7 @@ import type { Locator, Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
+import { typeScope } from './scope';
 
 /** The Timeline's frame, once it has drawn the counts its answer names, other than `before`'s. */
 async function drawn(page: Page, before?: string) {
@@ -124,7 +125,7 @@ test('opens the nearest day a click finds, and draws the Timeline under a presid
 
   // Kennedy's term: the documents dated in it, whatever their volume, and the strips drawn again under it, the series'
   // columns grey beneath the term's.
-  await page.getByRole('combobox', { name: 'Analysis scope' }).selectOption('administration:kennedy');
+  await typeScope(page, 'Analysis scope', 'kennedy', 'John F. Kennedy');
   await expect(page).toHaveURL(/[?&]administration=kennedy(&|$)/);
   await expect(page.locator('.semantic-scope-summary')).toHaveText(
     /^In scope: the 10,374 documents on the map dated in the term, January 20, 1961, to November 21, 1963, in 31 volumes\./,

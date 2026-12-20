@@ -42,6 +42,7 @@ import { useScheme } from '../shell/AppShell';
 import { focusIsAt, noteFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { saveFile } from '../shell/saveFile';
+import { ScopePicker } from '../shell/ScopePicker';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { ViewButtons } from '../shell/ViewButtons';
 import { addressScope, type ChartSpec, figureSpec, scopeFields, scopeGroups, scopeValue, shortListPlace, stored, store } from './analyticsRules';
@@ -58,7 +59,7 @@ import {
   ribbonOpacity,
   ribbonPath,
 } from './archivalRules';
-import { Empty, ScopeOptions, Segmented } from './CorpusAnalyticsScreen';
+import { Empty, Segmented } from './CorpusAnalyticsScreen';
 import type { MoveView } from './networkView';
 import { DataTable, ExportMenu } from './PersonAnalyticsScreen';
 
@@ -237,7 +238,7 @@ function CollectionsMode({
   const groups = useArchivalScopes(context);
   const chosen = scopeKey(scope);
   const options = groups.flatMap((group) => group.options);
-  const ids = { scope: useId(), band: useId(), lens: useId(), weight: useId() };
+  const ids = { band: useId(), lens: useId(), weight: useId() };
   const answer = collections.data;
   useAnswerSaid(JSON.stringify(ask), collections.isPlaceholderData || !answer ? undefined : (answer.ranking.empty ?? copy.said.chartsUpdated));
   const spec = useMemo(
@@ -270,15 +271,7 @@ function CollectionsMode({
   return (
     <section aria-label={words.collections} className="archival-mode">
       <div className="analytics-filters">
-        <div className="analytics-field">
-          <label htmlFor={ids.scope}>{corpus.scope}</label>
-          <select id={ids.scope} value={chosen} onChange={(event) => chooseScope(event.target.value)}>
-            {!options.some((option) => option.value === chosen) && <option value={chosen}>{answer?.scope.label ?? ''}</option>}
-            {groups.map((group, index) => (
-              <ScopeOptions key={`${group.label}-${index}`} group={group} />
-            ))}
-          </select>
-        </div>
+        <ScopePicker label={corpus.scope} lists={groups} value={chosen} unlisted={answer?.scope.label ?? ''} onChoose={chooseScope} />
         <div className="analytics-field">
           <label htmlFor={ids.band}>{words.era}</label>
           <select id={ids.band} value={ask.band} onChange={(event) => onChange({ band: event.target.value })}>

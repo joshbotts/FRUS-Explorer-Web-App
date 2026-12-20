@@ -93,9 +93,10 @@ import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton } from '../shell/MenuButton';
 import { useNotePage } from '../shell/notePage';
 import { saveFile } from '../shell/saveFile';
+import { ScopePicker } from '../shell/ScopePicker';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { addressScope, type ScopeGroup, scopeFields, scopeGroups, scopeValue, shortListPlace } from './analyticsRules';
-import { Empty, ScopeOptions } from './CorpusAnalyticsScreen';
+import { Empty } from './CorpusAnalyticsScreen';
 import { DataTable } from './PersonAnalyticsScreen';
 import { type DrawnView, type MapFocus, SemanticMap, type SliceScale } from './SemanticMap';
 import { AxisCard, LassoCard, NotOnMap, PointCard, RegionCard } from './SemanticMapCards';
@@ -420,7 +421,6 @@ export function SemanticAnalyticsScreen() {
   useEffect(() => {
     latestScope.current = chosen;
   }, [chosen]);
-  const scopeId = useId();
   const lensId = useId();
   const layout = answer?.layoutIdentity ?? reading.data?.layoutIdentity ?? '';
   const gridExtent = sliced?.answer.gridExtent ?? answer?.gridExtent ?? 30_000;
@@ -834,29 +834,20 @@ export function SemanticAnalyticsScreen() {
           </fieldset>
           <SeriesMapsHeader kind={shownKind} />
           <div className="analytics-filters">
-            <div className="analytics-field">
-              <label htmlFor={scopeId}>{corpus.scope}</label>
-              <select
-                id={scopeId}
-                value={chosen}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  const fields = scopeSearch(value, groups);
-                  if (!fields) return;
-                  // A set chosen is owed its frame; a scope of volumes, or a presidency's, never moves the camera.
-                  setOwed(value.startsWith(setValue) ? { scope: value, layout: layoutKey } : undefined);
-                  change(fields);
-                }}
-              >
-                {/* A scope the menu does not list, as a set whose record has gone: by its name, as the bar reads it. */}
-                {!groups.some((group) => group.options.some((option) => option.value === chosen)) && (
-                  <option value={chosen}>{(facts.isPlaceholderData ? undefined : facts.data?.label) ?? (scope?.kind === 'set' ? scope.label : undefined) ?? ''}</option>
-                )}
-                {groups.map((group, index) => (
-                  <ScopeOptions key={`${group.label}-${index}`} group={group} />
-                ))}
-              </select>
-            </div>
+            <ScopePicker
+              label={corpus.scope}
+              lists={groups}
+              value={chosen}
+              // A scope the menu does not list, as a set whose record has gone: by its name, as the bar reads it.
+              unlisted={(facts.isPlaceholderData ? undefined : facts.data?.label) ?? (scope?.kind === 'set' ? scope.label : undefined) ?? ''}
+              onChoose={(value) => {
+                const fields = scopeSearch(value, groups);
+                if (!fields) return;
+                // A set chosen is owed its frame; a scope of volumes, or a presidency's, never moves the camera.
+                setOwed(value.startsWith(setValue) ? { scope: value, layout: layoutKey } : undefined);
+                change(fields);
+              }}
+            />
             {lenses.length > 0 && (
               <div className="analytics-field">
                 <label htmlFor={lensId}>{words.colorBy}</label>

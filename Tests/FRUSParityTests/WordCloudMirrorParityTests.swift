@@ -348,15 +348,25 @@ import Testing
             // of it is indexed and listed but not chosen where none is (L65, `WorkingCorpusCloudChoice`); one the menu no
             // longer lists, as one gone since, under the scope's own name.
             (Self.view, #"if !corpora.isEmpty { Menu(String(localized: "wordcloud.scope.workingCorpus", defaultValue: "Working Corpus")) { ForEach(corpora) { corpus in workingCorpusItem(corpus) } } }"#,
-             Self.screen, #"{records.workingCorpora.length > 0 && ( <optgroup label={words.workingCorpus}>"#),
+             Self.screen, #"if (records.workingCorpora.length > 0) { lists.push({ label: words.workingCorpus,"#),
             (Self.view, #"@Query(sort: \WorkingCorpus.name) private var corpora: [WorkingCorpus]"#,
              Self.screen, #".sort((a, b) => a.name.localeCompare(b.name, 'en-US'))"#),
             (Self.view, #"let choice = WorkingCorpusCloudChoice(corpus, indexedVolumeIds: appState.indexedVolumeIds) Button(choice.title) { scope = .workingCorpus(id: corpus.id) } .disabled(!choice.isEnabled)"#,
-             Self.screen, #"<option key={each.id} value={`workingcorpus:${each.id}`} disabled={!choice.isEnabled}> {choice.title}"#),
+             Self.screen, #"const choice = workingCorpusChoice(each.name, each.coverage); return { value: `workingcorpus:${each.id}`, label: choice.title, disabled: !choice.isEnabled };"#),
             (Self.resolver, #"isEnabled = coverage.indexedCount > 0 if isEnabled {"#,
              Self.rules, #"return indexed > 0 ? { title: copy.wordCloud.workingCorpusItem(name, indexed, coverage?.totalCount ?? 0), isEnabled: true }"#),
             (Self.view, #"return corpora.first { $0.id == id }.map(CorporaAxis.displayName) ?? String(localized: "wordcloud.scope.workingCorpus", defaultValue: "Working Corpus")"#,
              Self.screen, #"scope.startsWith('workingcorpus:') ? words.workingCorpus : scope"#),
+            // S38f: the scope menu's long lists folded in the scope picker, as the app's submenus are: Subseries; Volume, a
+            // list for each subseries; and By Subject, a list for each category, under its section's title.
+            (Self.view, #"Menu(String(localized: "wordcloud.scope.subseries", defaultValue: "Subseries")) { ForEach(subseriesList, id: \.self) { sub in Button(sub) { scope = .subseries(subseriesId: sub) } } }"#,
+             Self.screen, #"lists.push({ label: words.subseries, fold: words.subseries, options: context.subseries.map((each) => ({ value: `sub:${each.id}`, label: each.id })) });"#),
+            (Self.view, #"Menu(String(localized: "wordcloud.scope.volume", defaultValue: "Volume")) { ForEach(subseriesList, id: \.self) { sub in Menu(sub) {"#,
+             Self.screen, #"lists.push({ label: each.id, fold: words.volume,"#),
+            (Self.view, #"Menu(String(localized: "wordcloud.scope.bySubject", defaultValue: "By Subject")) { Section(String(localized: "wordcloud.scope.subject.experimental", defaultValue: "Subjects — experimental")) {"#,
+             Self.screen, #"fold: words.bySubject, foldNote: words.subjectExperimental,"#),
+            (Self.view, #"ForEach(ScopeFacets.narrowingCategories(resolvedByVolume: resolved)) { category in Menu(category.label) {"#,
+             Self.screen, #"lists.push({ label: each.label, fold: words.bySubject,"#),
             (Self.menu, #"Button(String(localized: "menu.analytics.chronology", defaultValue: "Chronology")) { appState.bindTool(.chronology, to: nil) openWindow.fronting(id: "frus.chronology") } Button(String(localized: "menu.analytics.wordcloud", defaultValue: "Word Cloud")) {"#,
              Self.shell, #"{ kind: 'item', label: copy.app.chronology, onSelect: () => openTool('/chronology') }, // From S24i, the Word Cloud after Chronology, as the Mac's menu has it, on the whole corpus. { kind: 'item', label: copy.app.wordCloud, onSelect: () => openTool('/cloud') },"#),
             (Self.rail, #"railTile(WordCloudGlyph.symbol, RailTileCopy.wordCloud, action: openWordCloud) railTile("archivebox", RailTileCopy.sources, action: openSources)"#,

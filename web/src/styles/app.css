@@ -7450,6 +7450,129 @@ button.primary {
   font-weight: 600;
 }
 
+/* ─── The scope picker (PLAN's S38f; shell/ScopePicker.tsx) ──────────────── */
+
+/* The scope menus' control: a button that names the scope chosen, and under it, while it is open, a panel with a search
+   field over the lists. */
+.scope-picker {
+  position: relative;
+}
+
+.scope-picker-button {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  max-width: min(22rem, 100%);
+  background: var(--bg);
+  text-align: left;
+}
+
+/* A volume's whole title wraps, where a menu would widen the page. */
+.scope-picker-chosen {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.scope-picker-mark {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.scope-picker-panel {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: min(30rem, calc(100vw - 1rem));
+  max-height: min(32rem, 70vh);
+  padding: 0.5rem;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 20%);
+}
+
+.scope-picker-panel input[type='search'] {
+  width: 100%;
+}
+
+/* The lists scroll under the field, which stays in view. */
+.scope-picker-lists {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Drawn inside what it marks, which the lists' edge would cut off. */
+.scope-picker-lists :focus-visible {
+  outline-offset: -3px;
+}
+
+.scope-picker-heading,
+.scope-picker-subheading {
+  margin: 0.5rem 0 0.125rem;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.scope-picker-lists > :first-child > .scope-picker-heading {
+  margin-top: 0;
+}
+
+.scope-picker-heading button.disclosure,
+.scope-picker-subheading button.disclosure {
+  padding: 0.25rem 0.5rem 0.25rem 0;
+  color: var(--text);
+  font-size: 0.875rem;
+}
+
+.scope-picker-choices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scope-picker-choice {
+  display: grid;
+  grid-template-columns: 1.25em minmax(0, 1fr);
+  align-items: baseline;
+  width: 100%;
+  padding: 0.25rem 0.5rem 0.25rem 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.scope-picker-choice:hover,
+.scope-picker-choice:focus {
+  background: var(--surface);
+}
+
+.scope-picker-choice[aria-current='true'] {
+  font-weight: 600;
+}
+
+.scope-picker-check {
+  text-align: center;
+}
+
+/* A folded list's own lists, set in under its heading. */
+.scope-picker-folded {
+  padding-left: 0.75rem;
+}
+
+.scope-picker-note,
+.scope-picker-none {
+  margin: 0.25rem 0;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
 .contents h2 {
   font-size: 1.125rem;
 }

@@ -18,6 +18,7 @@ import type {
 } from '../api/analytics';
 import type { VolumeScope } from '../api/searchSets';
 import { copy } from '../copy';
+import type { ScopeChoice, ScopeList } from '../shell/ScopePicker';
 
 const words = copy.corpusAnalytics;
 
@@ -71,16 +72,13 @@ export function axisSections(): { label: string; axes: AnalyticsAxis[] }[] {
 
 // ─── The scope menu ─────────────────────────────────────────────────────────
 
-/** One choice of the scope menu, under a heading, disabled where it holds no indexed volume. */
-export interface ScopeOption {
-  value: string;
-  label: string;
+/** One choice of the scope menu, disabled where it holds no indexed volume, with the scope it chooses. */
+export interface ScopeOption extends ScopeChoice {
   scope?: AnalyticsScope;
-  disabled?: boolean;
 }
 
-export interface ScopeGroup {
-  label: string;
+/** One list of the scope menu, as the scope picker lays it out (shell/ScopePicker.tsx), with the scopes its choices choose. */
+export interface ScopeGroup extends ScopeList {
   options: ScopeOption[];
 }
 
@@ -115,12 +113,13 @@ export function wholeLabel(whole: WholeScope): string {
  * The scope menu's choices, those `AnalyticsScopeBar.scopeMenuItems` offers: the scope with nothing narrowed, named for
  * what the host counts (`whole`, the volumes indexed unless a host says the series); My Volume Scopes, the user's,
  * sorted by name, each with its indexed count or disabled when none is indexed; By Subseries, each indexed subseries;
- * By Subject, each category's sub-categories with their counts, a sub-category none of whose volumes is indexed
- * disabled; and By Volume, each subseries's indexed volumes.
+ * By Subject, each category's sub-categories with their counts, under the section's title, Subjects — experimental, a
+ * sub-category none of whose volumes is indexed disabled; and By Volume, each subseries's indexed volumes, which a
+ * search finds by their ids as well as their titles.
  *
- * The order is the web's own (S37b). The app's menu gives each list one line, which opens it, where a browser's menu
- * lays out every choice of every list, some 900 lines over the whole series. So the reader's own come first, and the
- * volumes, which are most of those lines, last.
+ * By Subseries, By Subject and By Volume are folded lists (S38f), each category and subseries a list of its own in
+ * them, as the app's submenus are. The order is the web's own (S37b): the reader's own first, which stand open, and the
+ * folded lists after them, the volumes, the most choices, last.
  */
 export function scopeGroups(context: AnalyticsContext, scopes: VolumeScope[] | undefined, whole: WholeScope = 'indexed'): ScopeGroup[] {
   const groups: ScopeGroup[] = [{ label: '', options: [{ value: 'whole', label: wholeLabel(whole) }] }];
@@ -143,6 +142,7 @@ export function scopeGroups(context: AnalyticsContext, scopes: VolumeScope[] | u
   if (context.subseries.length > 0) {
     groups.push({
       label: words.bySubseries,
+      fold: words.bySubseries,
       options: context.subseries.map((sub) => ({
         value: `subseries:${sub.name}`,
         label: sub.name,
@@ -152,7 +152,9 @@ export function scopeGroups(context: AnalyticsContext, scopes: VolumeScope[] | u
   }
   for (const category of context.topics) {
     groups.push({
-      label: words.topicGroup(category.label),
+      label: category.label,
+      fold: words.bySubject,
+      foldNote: words.topicsNote,
       options: category.items.map((item) =>
         item.indexed > 0
           ? {
@@ -166,10 +168,12 @@ export function scopeGroups(context: AnalyticsContext, scopes: VolumeScope[] | u
   }
   for (const sub of context.subseries) {
     groups.push({
-      label: words.byVolumeIn(sub.name),
+      label: sub.name,
+      fold: words.byVolume,
       options: sub.volumes.map((volume) => ({
         value: `volume:${volume.id}`,
         label: volume.title,
+        also: volume.id,
         scope: { kind: 'volume', volumeId: volume.id },
       })),
     });

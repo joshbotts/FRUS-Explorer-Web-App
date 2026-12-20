@@ -26,6 +26,7 @@ import type {
 import { hearing, heldOff, said as lastSaid } from '../test/access';
 import { framesPass, gate } from '../test/held';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
+import { keyScope, openScopes, pickScope, scopeLists, scopePicker, scopeShown, typeScope } from '../test/scope';
 import { AxisCard, LassoCard } from './SemanticMapCards';
 
 const webGL2 = vi.hoisted(() => ({ supported: false, draws: false }));
@@ -233,10 +234,10 @@ describe('Series Maps’ Meaning, the semantic map', () => {
     fireEvent.change(lens, { target: { value: 'era' } });
     await waitFor(() => expect(router.state.location.search).toEqual({ lens: 'era' }));
 
-    const scope = screen.getByRole('combobox', { name: 'Analysis scope' });
-    const none = within(scope).getByRole('option', { name: 'George Washington — no mapped volumes' }) as HTMLOptionElement;
-    expect(none.disabled).toBe(true);
-    fireEvent.change(scope, { target: { value: 'administration:nixon' } });
+    // A presidency with no volume on the map is offered, off, saying why; another is chosen by typing (S38f).
+    const none = within(openScopes('Analysis scope')).getByRole('button', { name: 'George Washington — no mapped volumes' });
+    expect(none.getAttribute('aria-disabled')).toBe('true');
+    await typeScope('Analysis scope', 'nixon', 'Richard M. Nixon');
     await waitFor(() => expect(router.state.location.search).toEqual({ lens: 'era', administration: 'nixon' }));
     expect(await screen.findByText('In scope: 229 mapped documents — whole volumes, 1 of 553.')).toBeTruthy();
   });
@@ -306,11 +307,10 @@ describe('Series Maps’ Meaning, the semantic map', () => {
     serve({ '/api/v1/semantic/map/request': { lens: 'cluster', reveal: { key: 'frus1961-63v06/d1', revealed: true, point, camera: { x: 120, y: 210, halfExtent: 900 }, volumeTitle: 'x' } } });
     renderAt('/analytics/semantic?document=frus1961-63v06%2Fd1');
     expect(await screen.findByRole('heading', { level: 2, name: point.headline })).toBeTruthy();
-    const scope = screen.getByRole('combobox', { name: 'Analysis scope' });
-    fireEvent.change(scope, { target: { value: 'administration:nixon' } });
+    pickScope('Analysis scope', 'administration:nixon');
     await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: point.headline })).toBeNull());
-    fireEvent.change(scope, { target: { value: 'whole' } });
-    await waitFor(() => expect((scope as HTMLSelectElement).value).toBe('whole'));
+    pickScope('Analysis scope', 'whole');
+    await waitFor(() => expect(scopeShown('Analysis scope')).toBe('whole'));
     expect(screen.queryByRole('heading', { level: 2, name: point.headline })).toBeNull();
   });
 
@@ -328,15 +328,14 @@ describe('Series Maps’ Meaning, the semantic map', () => {
     fireEvent.keyDown(keys, { key: 'Enter' });
     const opened = 'berlin soviet access. Its card is open after the map.';
     await waitFor(() => expect(heard).toEqual([opened]), { timeout: 2_000 });
-    const scope = screen.getByRole('combobox', { name: 'Analysis scope' });
-    fireEvent.change(scope, { target: { value: 'administration:nixon' } });
+    pickScope('Analysis scope', 'administration:nixon');
     await waitFor(() => expect(heard).toEqual([opened, summary]), { timeout: 2_000 });
     // The card is made again for the scope, and the whole series has no line.
-    fireEvent.change(scope, { target: { value: 'whole' } });
+    pickScope('Analysis scope', 'whole');
     expect(await within(await screen.findByRole('region', { name: 'Region' })).findByText('3 documents in the series')).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 900));
     expect(heard).toEqual([opened, summary]);
-    fireEvent.change(scope, { target: { value: 'administration:nixon' } });
+    pickScope('Analysis scope', 'administration:nixon');
     await waitFor(() => expect(heard).toEqual([opened, summary, summary]), { timeout: 2_000 });
   });
 
@@ -364,7 +363,7 @@ describe('Series Maps’ Meaning, the semantic map', () => {
     await new Promise((resolve) => setTimeout(resolve, 900));
     expect(heard).toEqual([opened]);
     // Another scope makes the card again, and says nothing of it; the same region pressed then opens it.
-    fireEvent.change(screen.getByRole('combobox', { name: 'Analysis scope' }), { target: { value: 'administration:nixon' } });
+    pickScope('Analysis scope', 'administration:nixon');
     await waitFor(() => expect(heard).toEqual([opened, summary]), { timeout: 2_000 });
     await open();
     await waitFor(() => expect(heard).toEqual([opened, summary, opened]), { timeout: 2_000 });
@@ -403,9 +402,8 @@ describe('Series Maps’ Meaning, the semantic map', () => {
     expect(await screen.findByRole('region', { name: 'Region' })).toBeTruthy();
     expect(screen.queryByRole('alert'), 'on coming back to the map').toBeNull();
     await show();
-    const scope = screen.getByRole('combobox', { name: 'Analysis scope' }) as HTMLSelectElement;
-    fireEvent.change(scope, { target: { value: 'administration:nixon' } });
-    await waitFor(() => expect(scope.value).toBe('administration:nixon'));
+    pickScope('Analysis scope', 'administration:nixon');
+    await waitFor(() => expect(scopeShown('Analysis scope')).toBe('administration:nixon'));
     await answer();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByRole('alert'), 'under another scope').toBeNull();
@@ -424,7 +422,7 @@ describe('Series Maps’ Meaning, the semantic map', () => {
     fireEvent.keyDown(keys, { key: 'Enter' });
     fireEvent.click(await screen.findByRole('button', { name: `Show on the map: ${point.title}` }));
     expect((await screen.findByRole('alert')).textContent).toBe('The document could not be placed: a test.');
-    fireEvent.change(screen.getByRole('combobox', { name: 'Analysis scope' }), { target: { value: 'administration:nixon' } });
+    pickScope('Analysis scope', 'administration:nixon');
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
@@ -971,7 +969,7 @@ describe('the map’s tools (S28e)', () => {
     drawLasso();
     await waitFor(() => expect(gathering()).toBe(true));
     expect(screen.queryByRole('alert')).toBeNull();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Analysis scope' }), { target: { value: 'administration:nixon' } });
+    pickScope('Analysis scope', 'administration:nixon');
     await waitFor(() => expect(gathering()).toBe(false));
     answer(new ProblemAnswer(400, 'INVALID_PARAMETER', 'A refusal come too late.') as unknown as SemanticMapLassoAnswer);
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -1024,15 +1022,18 @@ describe('the reader’s own sets (S34b)', () => {
       '/api/v1/semantic/map/frame': { camera: { x: 120, y: 210, halfExtent: 900 } },
     });
     const { router } = renderAt('/analytics/semantic');
-    const scope = await screen.findByRole('combobox', { name: 'Analysis scope' });
-    await waitFor(() => expect(scope.querySelectorAll('optgroup[label^="Your Research"]')).toHaveLength(4));
-    const groups = [...scope.querySelectorAll('optgroup')].map((group) => group.label).filter((label) => label.startsWith('Your Research'));
+    // Open before the reader's sets come, which come into it as it stands (S38f).
+    fireEvent.click(await screen.findByRole('button', { name: /^Analysis scope / }));
+    await screen.findByRole('heading', { name: 'Your Research: Tag' });
+    const groups = scopeLists('Analysis scope').map(([heading]) => heading).filter((label) => label.startsWith('Your Research'));
     expect(groups).toEqual(['Your Research: Tag', 'Your Research: Collection', 'Your Research: Working Corpus', 'Your Research: Saved Search']);
-    fireEvent.change(scope, { target: { value: `set:tag:${tag}` } });
+    // Chosen by the keyboard alone.
+    await keyScope('Analysis scope', 'berlin', 'Berlin');
     await waitFor(() => expect(router.state.location.search).toEqual({ scopeRecord: `tag:${tag}`, scopeLabel: 'Berlin' }));
+    expect(document.activeElement).toBe(scopePicker('Analysis scope'));
     const line = await screen.findByText('In scope: the tag’s 2 documents on the map, in 1 volume.');
     expect(line.className).toBe('semantic-scope-summary');
-    expect((scope as HTMLSelectElement).value).toBe(`set:tag:${tag}`);
+    expect(scopeShown('Analysis scope')).toBe(`set:tag:${tag}`);
     // Its small scope's documents ringed, and its frame asked for on the map's own plane.
     await waitFor(() => expect(document.querySelector('.semantic-map-frame')?.getAttribute('data-markers')).toBe('2'));
     await waitFor(() => {
@@ -1041,7 +1042,7 @@ describe('the reader’s own sets (S34b)', () => {
       expect(framed?.searchParams.get('scopeLabel')).toBe('Berlin');
     });
     // A scope of volumes leaves the set.
-    fireEvent.change(scope, { target: { value: 'administration:nixon' } });
+    pickScope('Analysis scope', 'administration:nixon');
     await waitFor(() => expect(router.state.location.search).toEqual({ administration: 'nixon' }));
   });
 
@@ -1061,15 +1062,18 @@ describe('the reader’s own sets (S34b)', () => {
       },
     });
     renderAt('/analytics/semantic');
-    const scope = (await screen.findByRole('combobox', { name: 'Analysis scope' })) as HTMLSelectElement;
-    await waitFor(() =>
-      expect([...scope.querySelectorAll('optgroup')].map((group) => group.label)).toEqual([
-        'Your Research: Tag', 'Your Research: Collection', 'Your Research: Working Corpus', 'Your Research: Saved Search', 'My Volume Scopes', 'Administration',
-        'By Subseries', 'By Subject — Arms Control', 'By Volume — 1894', 'By Volume — 1961-63',
-      ]),
-    );
-    expect(scope.options[0]?.value).toBe('whole');
-    expect(scope.value).toBe('whole');
+    fireEvent.click(await screen.findByRole('button', { name: /^Analysis scope / }));
+    await screen.findByRole('heading', { name: 'Your Research: Tag' });
+    await screen.findByRole('heading', { name: 'My Volume Scopes' });
+    // The reader's own and the presidencies open, the long lists folded, as the app's submenus are (S38f).
+    expect(scopeLists('Analysis scope').map(([heading]) => heading)).toEqual([
+      '', 'Your Research: Tag', 'Your Research: Collection', 'Your Research: Working Corpus', 'Your Research: Saved Search', 'My Volume Scopes', 'Administration',
+      'By Subseries', 'By Subject ▸ Arms Control', 'By Volume ▸ 1894', 'By Volume ▸ 1961-63',
+    ]);
+    expect(scopeShown('Analysis scope')).toBe('whole');
+    // A volume chosen from its folded list.
+    pickScope('Analysis scope', 'volume:frus1894Nicaragua');
+    await waitFor(() => expect(scopeShown('Analysis scope')).toBe('volume:frus1894Nicaragua'));
   });
 
   it('reads a set whose record has gone as gone, under the name its address carried', async () => {
@@ -1089,10 +1093,9 @@ describe('the reader’s own sets (S34b)', () => {
     // With no region to choose the map is no list box, which would need one, and keeps its keys (S36c).
     expect((await screen.findByRole('group', { name: 'Semantic map' })).tabIndex).toBe(0);
     expect(screen.queryByRole('listbox', { name: 'Semantic map' })).toBeNull();
-    const scope = screen.getByRole('combobox', { name: 'Analysis scope' }) as HTMLSelectElement;
-    expect(scope.value).toBe(`set:tag:${tag}`);
-    expect(scope.selectedOptions[0]?.textContent).toBe('Old Tag');
-    expect(scope.querySelectorAll('optgroup[label^="Your Research"]')).toHaveLength(0);
+    expect(scopeShown('Analysis scope')).toBe(`set:tag:${tag}`);
+    expect(screen.getByRole('button', { name: 'Analysis scope Old Tag' })).toBe(scopePicker('Analysis scope'));
+    expect(scopeLists('Analysis scope').some(([heading]) => heading.startsWith('Your Research'))).toBe(false);
   });
 
   it('frames a set the address names on the map’s plane when the slice it names is refused', async () => {
@@ -1159,9 +1162,9 @@ describe('the reader’s own sets (S34b)', () => {
     });
     renderAt('/analytics/semantic?volume=frus1961-63v06');
     expect(await screen.findByText('In scope: 3 mapped documents — whole volumes, 1 of 553.')).toBeTruthy();
-    const scope = screen.getByRole('combobox', { name: 'Analysis scope' });
-    await waitFor(() => expect(scope.querySelectorAll('optgroup[label="Your Research: Saved Search"]')).toHaveLength(1));
-    fireEvent.change(scope, { target: { value: `set:savedSearch:${search}` } });
+    fireEvent.click(screen.getByRole('button', { name: /^Analysis scope / }));
+    await screen.findByRole('heading', { name: 'Your Research: Saved Search' });
+    pickScope('Analysis scope', `set:savedSearch:${search}`);
     // Shown in the line's place, and said in a status region that was there before the words.
     await waitFor(() => expect(document.querySelector('.semantic-scope-summary')?.textContent).toBe('Running the saved search…'));
     expect(screen.getAllByRole('status').some((region) => region.textContent === 'Running the saved search…')).toBe(true);

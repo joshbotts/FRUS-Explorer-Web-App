@@ -116,7 +116,111 @@ Not started: `PLAN.md`'s row S38d. The session that does it replaces this line, 
 
 ## Session 38f: the scope menus' search field
 
-Not started: `PLAN.md`'s row S38f. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+20 December 2026 · branch `claude/s38f-scope-search-006b44` · [#230](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/230) · upstream `a07411b7`, S37a's, unchanged
+
+Phase 6's row S38f ran in wave 2 beside S38c, on the owner's word of 20 December. It has no upstream pull request, no pin move and no migration. It comes before S39a, which makes the same seven menus follow a team's space.
+
+**What a reader sees.** On Corpus, Person, Cross-Reference and Archival Analytics, Series Maps, the Word Cloud and About the Series, the scope menu is a button beside the menu's label, naming the scope chosen. It opens a panel under it: a search field, *Search scopes…*, with the lists under it.
+- **With nothing typed,** the reader's own lists stand open, first, where S37b put them: Series Maps' Your Research, the Word Cloud's collections, tags, saved searches and working corpora, and My Volume Scopes. So do the presidencies, the whole of each menu and the Word Cloud's Date Range. The long lists are folded, as the app's submenus are, and each opens in place by its heading's button:
+  - **By Subseries**;
+  - **By Subject**, with a folded list for each category under the line *Subjects — experimental*, the title of the app's section;
+  - **By Volume**, with a folded list for each subseries.
+
+  About the Series' By Subseries has a folded list for each decade, as its bar has. The Word Cloud's three are the app's: Subseries, By Subject and Volume. A folded list draws no rows, so the panel opens at once over the whole series.
+- **With something typed,** each list shows only what matches, open, under plain headings, and a list with no match goes. Every word typed must be found in a choice's words, whatever its case or accents, or in a volume's id. So "khrushchev" finds Volume VI, and so does "frus1961-63v06". How many were found is said, as "3 matches found.". With none, the panel says *No scopes match “…”.*
+- **A choice that is off** is listed with the words that say why, as "— none indexed yet", and pressing it does nothing.
+- **A scope no list holds** is named on the button: a set whose record has gone, a document's cloud, or volumes an address names.
+- **The keyboard:** Enter, Space, Down or Up on the button opens the panel, with the keyboard in the field. Down and Up go from control to control in it; Home and End, outside the field, to the first and the last under it. Enter chooses. A choice, Escape or the button closes it and gives the keyboard back to the button. Tab out of it, or a press elsewhere, closes it, and the focus goes where the key or the press took it.
+- **The label** beside the button is part of the button's name, with the scope shown. A press on it gives the button the keyboard, as a select's label did, and closes the panel if it is open.
+- **It fits:** the panel is moved in from the window's edge, as a menu is (`MenuButton.tsx`), and brought into view as it opens and again when the window or its text changes size while it is open. Its lists scroll under the field.
+
+**The component,** `web/src/shell/ScopePicker.tsx`, takes:
+- `label`, the words beside the button, which name it with the scope shown;
+- `lists`, a `ScopeList[]`. Each list has a `label`, empty for none, and its `options`. A long list also has a `fold`, the folded list it belongs to, and may have a `foldNote`, a line under that fold's heading. A run of lists with one fold makes one folded list. In it, a list whose label is the fold's own gives its choices to the fold; any other is folded again under its label;
+- each choice, a `ScopeChoice`: its `value` and `label`, whether it is `disabled`, and `also`, what else a search finds it by, a volume's id;
+- `value`, the scope chosen; `unlisted`, the name of one no list holds; `hint`, the button's tooltip; `level`, the panel's heading level, 2 unless given; a `ref` to the button; and `onChoose`, called with a choice's value once the panel has closed, never for the scope chosen already or for one that is off.
+
+It fetches nothing, and it keeps only what is typed and which folds are open, both cleared as it closes. `scopeGroups` (`analyticsRules.ts`) still makes the lists of the four analytics screens and Series Maps, now with `fold`, `foldNote` and `also`. The Word Cloud's are made by `cloudScopeLists` in `CloudScreen.tsx`, from its context and the reader's records, and About the Series' by its `ScopeBar`. Every choice's value is as it was, and so is every address.
+
+**Each screen:**
+- **Corpus, Person and Cross-Reference Analytics:** `ScopeOptions` and its select are gone. Each screen passes `scopeGroups`' lists, the scope its answer names as `unlisted`, and the menu's help as `hint`.
+- **Archival Analytics:** the same, in Collections, with no help, as before.
+- **Series Maps:** the same, with Your Research's lists first. A set whose record has gone is named by the bar's own words, as before.
+- **The Word Cloud:** its `ScopeBar` passes `cloudScopeLists`. A document's cloud and a working corpus it doesn't list are named as the select named them. Date Range's two days follow the picker.
+- **About the Series:** its `ScopeBar` passes its lists, keeps its label, *Scope: Whole series*, beside the button, as the select had it, and its reset still gives the keyboard to the button.
+
+**Where it departs from the note's shape** (`docs/prep/scope-search.md`), or settles what the note left open:
+- **A button for each choice,** of the note's two ways. The chosen one is marked current (`aria-current`), with a check drawn beside it.
+- **The arrow keys** go from control to control in the panel, beside Tab. The note named the parts but not how the keys move among them, and a list of 553 volumes is too many Tab stops.
+- **The folds take the app's names,** keyed in `copy.ts` as the app keys them: Corpus Analytics' `byVolume` and `bySubject`, and About the Series' `bySubseries`, `bySubject` and `subjectsNote`. The web's group labels, which joined a fold's name to a list's in one heading for the select, are gone: "By Volume — 1961-63", "By Subject — Arms Control", "By Subseries: 1960s", "Subjects — experimental: Arms Control", and the Word Cloud's "Volume: 1961-63" and "By Subject: Arms Control". Their keys went with them: `byVolumeIn`, `topicGroup`, `bySubseriesIn`, `subjectGroup` and `volumesOf`.
+- **The folds stay folded as the panel opens,** even where the scope chosen is in one. The button names it, and a fold opened for it would draw its rows.
+- **The Word Cloud's Date Range** is a list of one with no heading, where the select had a group of that name with one choice.
+- **About the Series' headings** are a level down, 3 and 4, under the page's own; the other screens' are 2 and 3.
+
+**Held by tests:**
+- **`ScopePicker.test.tsx`, 12 tests:** the search's folding of case, accents and marks; the folded lists' keys; the panel as it opens, folds and searches; what is said; the keyboard alone; a press elsewhere and Tab out; a press on the label, and beside it; two of the reader's scopes with one value, each listed and only the first current; a choice that is off; a scope no list holds; and lists that arrive while the panel is open, which keep what is typed, the folds and the focus.
+- **`src/test/scope.ts`,** the unit tests' helper: a picker's lists by heading, a choice by its value, and a scope chosen by typing, from its folded lists, or by the keyboard. It must never run inside `waitFor`. Opening and closing the panel changes the page, which `waitFor` answers by running it again, and the first try spun the test's worker until it was killed.
+- **The screens' tests:** `ScopeMenus.test.tsx` lists Person, Archival and About's menus and chooses from each three ways. `SemanticAnalytics.test.tsx` and `CloudScreen.test.tsx` do the same for Series Maps and the Word Cloud, and `SeriesGraph.test.tsx` chooses from the picker. `analyticsRules.test.ts` holds the folds.
+- **`web/e2e/scope.ts`,** the specs' helper, and **`scope-picker.spec.ts`**, on each of the seven screens:
+  - axe with the panel closed, open and filtered;
+  - with it open, what the sweep holds a page to at 320 pixels and with its text at 200%, axe in the dark, each control's name, and what forced colours take from the panel;
+  - the folds folded with nothing typed, and plain with something typed, and the count said;
+  - a scope chosen by typing, from a folded list and by the keyboard alone, each into the address;
+  - on Corpus Analytics, a volume scope of the spec's own with nothing indexed, off and saying why;
+  - and the name of a document's cloud on the Word Cloud's button.
+
+  `semantic-map-sets`, `series-maps`, `corpus-derivation`, `word-cloud` and `semantic-map-reading` use the helper where they used the select.
+- **The parity tests:**
+  - The Word Cloud's two held lines for working corpora now quote the list's push and its choice (`WordCloudMirrorParityTests.swift`).
+  - Each menu's folds are held to the app's submenus: the Word Cloud's to `WordCloudView`, About the Series' to `SeriesScopeBar` and the analytics' to `AnalyticsChartChrome`.
+  - About the Series' two composed words give way to the app's three keys, as the other words are held (`ArchivalAndSeriesMirrorParityTests.swift`), and Corpus Analytics' By Volume and By Subject join its words (`AnalyticsMirrorParityTests.swift`).
+
+**Firefox and WebKit,** in the builds Playwright's image holds, on a server of the session's own with the synthetic export imported. Each ran `scope-picker.spec.ts` and three of the specs that changed, `word-cloud`, `series-maps` and `corpus-derivation`; the map's two are left out of a Firefox run, as it has no WebGL. Both ran before the review's fixes below.
+- **Firefox:** the picker's eight tests passed on all seven screens, every step: axe with the panel closed, open and filtered; the 320 pixels, text at 200%, the dark, each control's name and forced colours; and a scope chosen by typing, from a folded list and by the keyboard alone. So did every test that chooses a scope in the other three. Series Maps' two Cross-References tests failed, waiting for a graph this build can't draw without WebGL, as S36c found.
+- **WebKit:** the picker's eight passed, every step. Forced colours hold nothing there, since it has none, as Safari has none. The other three passed but for one step of the Word Cloud's first test, after its scope was chosen: the arrow keys stop at the lens bar's last choice, where Chromium's go round to the first, as S36c found Safari's do.
+
+**The cold review,** a fresh agent given the diff and the row's brief, found three things, fixed here:
+- With the panel open, a press on the picker's label left the keyboard on nothing and the panel open, with Escape and the arrows reaching nothing. The label now gives the button the keyboard, as a select's did, closing the panel. A press beside the label and the button, in the picker's own box, is a press elsewhere. (A `<label>` for the button would have named it by the label's words alone, the scope shown left out.)
+- Two of the reader's volume scopes that hold the same volumes have one value. Both rows were marked current, and React's keys for them were alike. Each row is keyed apart now, and only the first is current, the one the button names.
+- SPEC said a press elsewhere gave the keyboard back to the button. It goes where the press put it, as the component and this entry say.
+
+**What to listen for with VoiceOver,** on Safari and Chrome, for whenever the owner wants it. In Safari, *Press Tab to highlight each item on a webpage* should be on first (Settings ▸ Advanced). Each row's last column is what the page gives a screen reader. Where what is heard differs, that is a finding.
+
+| # | Screen | Do | Listen for |
+| --- | --- | --- | --- |
+| 1 | Corpus Analytics, `/analytics/corpus?term=treaties` | Go to the scope's button. | "Analysis scope All indexed volumes, collapsed, button", and after a moment its help, "Restrict the analysis to a subseries or a single volume…". |
+| 2 | The same | Press VO-Space. | "Search scopes…, search text field", with the keyboard in it, inside "Analysis scope, group". **If the focus stays on the button, or nothing is read, say so.** |
+| 3 | The same | Type "1961". | After half a second, "N matches found." Going down: "By Subseries, heading level 2", then "1961-63, button"; "By Volume, heading level 2", then "1961-63, heading level 3" and its volumes. |
+| 4 | The same | Clear the field. Go down to *By Volume* and press it, then *1894* in it. | "By Volume, collapsed, button", then "expanded" as it opens. The list under *1894* as a list with how many it holds, then each volume, "button". |
+| 5 | The same | Press Down to a volume, then Return. | Each choice as its words, "button"; the scope chosen as the current one. After Return, the keyboard back on "Analysis scope Foreign Relations…, collapsed, button", and the chart's heading said once it comes. |
+| 6 | The same, where one of the reader's volume scopes holds no indexed volume | Go to it in My Volume Scopes and press it. | Its name with "— none indexed yet, dimmed, button". Pressing it does nothing, and the panel stays open. |
+| 7 | The same | Open the panel and press Escape; open it again and press Tab until you leave it. | The button again after Escape. After Tab, the next control after the panel, with the panel closed. |
+| 8 | The Word Cloud from a document's *Word Cloud* tile | Go to the scope's button. | "Scope Document" and the document's number, "collapsed, button": a scope no list holds, by its name. |
+| 9 | About the Series, `/about` | Go to the scope's button, open it, and choose a subseries from *By Subseries*. | "Scope: Whole series Whole series, collapsed, button", the label as the select had it. The panel's headings one level down, 3 and 4. After the choice, the button with the subseries. |
+
+**Checked,** each heavy job under the app's lock:
+- `scripts/swift --postgres test`: exit 0 in 779 s, every test passing in 21 runs, with PostgreSQL's conformance suite, and the kits' three Linux skips. `scripts/swift test list` counts 6,567: FRUSCoreKitTests 3,802, FRUSLightServerTests 562, FRUSParityTests 509, SourceNoteKitTests 364, FRUSLightCoreTests 354, FTS5StoreTests 219, CentralFilesIndexGeneratorTests 182, CollectionAuthorityGeneratorTests 88, CloudVectorsGeneratorTests 68, ManifestGeneratorTests 68, FRUSLanguageTests 67, SemanticVectorsKitTests 58, WordCloudKitTests 55, FRUSRichTextTests 42, VolumeSourcesIndexGeneratorTests 42, SourceProvenanceIndexGeneratorTests 31, SourceExplorerExportGeneratorTests 25, LotClaimantsIndexGeneratorTests 11, CrossRefKitTests 10, GeneratorKitTests 7 and FTS5CheckTests 3. It ran before the review's fixes, which changed no Swift file and no line a parity test holds.
+- `scripts/npm`: typecheck and lint clean; 1,189 tests in 117 files passing; the build.
+- S36c's `held-literals.py` against `7f1b8b0`: no line a parity test holds has moved. The one line it names is a message in `JobQueueTests.swift`, "one at a time", which a comment in `CloudScreen.tsx` happened to share.
+- S34d's held-pairs check: every line the three changed parity files quote is found, 278, 622 and 6 of them.
+- The first run of `scope-picker.spec.ts` failed at 320 pixels on every screen, with the panel's text over the page's. Narrowed with the panel open, the page had moved the panel below the window's bottom, where the audit can't tell what is drawn on top and counts both. The panel is now brought into view each time it is placed anew, as "It fits" says.
+- `scripts/compose-smoke --e2e` on the row's image, `frus-teams:s38f`, with its parity stage, on port 18386: passed, all 55 steps, in 1,546 s. The browser suite passed 262 tests at the root, `scope-picker.spec.ts`'s eight among them, and 143 under the path, through nginx, with the accounts and sign-in specs and the gated ones.
+
+**For S39a:**
+- **The picker takes its lists as data and fetches nothing.** The screens make them from what they fetch: the four analytics screens and Series Maps through `scopeGroups`, from each screen's context and the reader's volume scopes (`volumeScopesQuery`), with Series Maps' Your Research sets (`useMapScopes`); the Word Cloud through `cloudScopeLists`, from its context and the reader's records (`ReaderRecords`); and About the Series from its context and the volume scopes.
+- **For a team's space,** those queries take their space from `web/src/api/base.ts`, as S39a's row has every request do, and the lists follow with nothing changed in the picker. Each query's key must hold the space, so that one space's lists are never shown in another.
+- **A list that comes while the panel is open** keeps what is typed, the folds and the focus. So a space's lists arriving after a switch are safe, as the reader's own are now.
+- **A value that names a record,** `set:tag:<id>` on Series Maps, `scope:<id>` or `col:<id>` on the Word Cloud, or `none:<id>`, is a record of the space the address belongs to. A value no list holds is still named on the button by `unlisted`, so an address from another space shows the name it carries until the screen says the record isn't there.
+
+**Delivered here:**
+- the scope picker, its style and its words;
+- the seven screens' menus, and their lists' folds;
+- the unit tests and the browser specs above, with their two helpers;
+- the parity tests' lines;
+- SPEC's bullets on Corpus Analytics, Series Maps, About the Series and the Word Cloud, and INSTALL's on Analytics;
+- this entry, and S38f's paragraph in PLAN's Where phase 6's rows stand.
+
+**Next:** S38c, one check for every space, ends wave 2 beside this row. Wave 3, S38d, follows on the owner's word.
 
 ## Session 38c: one check for every space
 
