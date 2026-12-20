@@ -266,6 +266,12 @@ Phase 6's first row of the chain, in wave 1 beside S38e, on the owner's word of 
   - `noCommandTakesATeamsID` opened the store before any command had made its folder.
 - **The browser app:** `scripts/npm run typecheck`, `run lint`, `test` and `run build`, clean: 1,173 tests in 116 files.
 - **The images and the smoke test:** the row's own image and its parity stage, with the release's build arguments, on port 18382: `scripts/compose-smoke --e2e`, with `FRUS_IMAGE` and `FRUS_PARITY_IMAGE` naming them, passed every step. Check 9's kernel half passed at full scale, 600 rows over all 553 shards, and its encoder half, 100 queries at a least cosine of 0.999801. The browser suite gave 254 passing and 17 skipped at the root, and 143 passing and 128 skipped under the path. The accounts spec with local accounts and the sign-in spec through the proxy passed. The images were removed after.
+- **After S38e's #228 merged,** as `cb66521`, this branch merged `main` once. Its one conflict was INSTALL's Administration list: S38e's Users line, now naming `frus-teams user`, stays before this row's Teams line. No line this row adds names the product, the command, the image or the install folder. Over the merge:
+  - this package's own targets were rebuilt clean;
+  - `scripts/swift --postgres test` passed again, with the same 6,567 tests in 21 targets and the same three skips;
+  - the browser app's typecheck, lint, 1,173 tests and build passed.
+
+  The smoke test wasn't run again here. The merge brought S38e's renames into it, the image and two specs' lines, none of them in this row's files, and CI's compose job runs it over the merge.
 
 **For S38c,** one check for every space:
 - **A team's id and its test.** `team-` and a lowercase UUID, and the shelf's `shelf-` and one, as `SpaceIDs` writes them. `SpaceIDs.isSpace(_:)` is the one function that tells a space from a person's name, in any case. A space's own id needs no encoding in a path. Its kind is in `users.kind`, read by the internal `RelationalUserStore.kind(of:in:)`.
