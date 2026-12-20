@@ -125,6 +125,12 @@ enum AdminTeamRoutes {
             let id = try teamID(context)
             let body = try await JSONBody.decode(Deletion.self, from: request, fields: ["expected"])
             guard try await Blocking.run({ try store.team(id) }) != nil else { throw notFound(id) }
+            // A send to Zotero from the team's space under way would keep its progress there (PLAN's S38c): the deletion is
+            // refused while one waits or runs, as a person's erasure is while one of theirs does.
+            guard await !ZoteroRoutes.sending(from: id, in: services.jobs) else {
+                throw APIProblem(.conflict, code: "ZOTERO_SEND_IN_PROGRESS",
+                                 detail: "A send to Zotero from the team's space is queued or running: delete the team once it has ended, or cancel its job first.")
+            }
             // An import into the team under way would write after the deletion: the deletion waits for none, and is
             // refused while one is queued or running, as an erasure is; and no import begins while it deletes.
             guard await services.imports.beginErasure(of: id) else {
@@ -149,6 +155,8 @@ enum AdminTeamRoutes {
             }
             let removed = AdminUserRoutes.holdings(held, of: id)
             let by = try context.requireUser().id
+            // A send asked for from the team while it was deleted, after the refusal's look, stops: its space is gone.
+            await ZoteroRoutes.stopSends(from: id, by: by, in: services.jobs)
             context.logger.info("\(by) deleted the team \(id): \(removed.total) rows")
             return EditedResponse(headers: [.cacheControl: "no-store"], response: removed)
         }
@@ -183,7 +191,8 @@ enum AdminTeamRoutes {
         switch error {
         case .notFound(let id): notFound(id)
         case .nameTaken: APIProblem(.conflict, code: "TEAM_EXISTS", detail: error.description)
-        case .noSuchPerson, .notAMember: APIProblem(.badRequest, code: "INVALID_FIELD", detail: error.description)
+        case .noSuchPerson, .notAMember, .noSuchMember: APIProblem(.badRequest, code: "INVALID_FIELD", detail: error.description)
+        case .lastManager: APIProblem(.conflict, code: "LAST_MANAGER", detail: error.description)
         }
     }
 }

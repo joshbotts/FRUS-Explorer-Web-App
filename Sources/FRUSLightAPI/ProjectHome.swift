@@ -130,17 +130,19 @@ enum ProjectHomeRoutes {
 
         me.get("projects/:projectId/home") { request, context -> ProjectHome in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("projectId")
             // Where the newest computation of the leads stands, read before the leads are: one it gives
             // as ended kept its leads before it ended, so the leads read next are its own or newer. Read
             // after them, past the leads' lines, which wait on the served index the computation ranks
             // over, one that ended meanwhile was given as ended beside the leads from before it, and the
             // browser, which reads Project Home again only while one waits or runs, kept those.
-            let refresh = await leads.latestJob(id, of: user.id).map(LeadsRefresh.init)
+            let refresh = await leads.latestJob(id, of: access.space).map(LeadsRefresh.init)
+            // The space's records, which in a team's hold no one's history, since each member's is their own (PLAN's
+            // S38c), and the reader's own preferences.
             let (rows, tags, active, preferences) = try await Blocking.run {
-                (try store.researchRows(for: user.id, tables: tables), try store.tags(of: user.id),
-                 try store.activeProjectId(of: user.id), try store.preferences(of: user.id))
+                (try store.researchRows(for: access.space.id, tables: tables), try store.tags(of: access.space.id),
+                 try access.activeProjectId(in: store), try store.preferences(of: access.person.id))
             }
             let projects = try ResearchExport.records(rows, "projects", ResearchExport.project)
             guard let project = projects.first(where: { $0.id.uuidString == UserSearchText.uuidString(id) }) else {
@@ -155,24 +157,24 @@ enum ProjectHomeRoutes {
             } catch let error as ResearchExportError {
                 throw APIProblem(.internalServerError, code: "STORE_DAMAGED", detail: "Project Home could not be read: \(error.description)")
             }
-            answer.leads = await withLines(answer.leads, for: user.id, provider: provider)
+            answer.leads = await withLines(answer.leads, for: access.space, provider: provider)
             answer.leadsRefresh = refresh
             return answer
         }
         // Suggested Next's ×: the lead stays dismissed, so it does not surface again.
         me.post("projects/:projectId/leads/:leadId/dismiss") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let projectId = try context.parameters.require("projectId")
             let leadId = try context.parameters.require("leadId")
-            _ = try await ProjectRoutes.project(projectId, of: user.id, in: store)
+            _ = try await ProjectRoutes.project(projectId, of: access.space, in: store)
             let table = leadsTable
-            let lead = try await Blocking.run { try store.researchRow(table, id: leadId, of: user.id) }
+            let lead = try await Blocking.run { try store.researchRow(table, id: leadId, of: access.space.id) }
             guard let lead, (lead.values["project_id"]?.text).map(UserSearchText.uuidString) == UserSearchText.uuidString(projectId) else {
                 throw APIProblem(.notFound, code: "LEAD_NOT_FOUND", detail: "The project has no lead with the id \(leadId).")
             }
             _ = try await Blocking.run {
-                try store.updateResearchRow(table, id: leadId, ["dismissed": .integer(1)], for: user.id, outsideSearch: true)
+                try store.updateResearchRow(table, id: leadId, ["dismissed": .integer(1)], for: access.space.id, outsideSearch: true)
             }
             return Response(status: .noContent)
         }
@@ -186,13 +188,13 @@ enum ProjectHomeRoutes {
     /// `leads` with the line under each (`ProjectHomeView.loadLeadSnippets()`): the kit's snippets of
     /// the served index for the leads shown, read at once by their keys. None while no index is
     /// served; and none when the read fails, as the app's rows then draw as they did without a line.
-    /// The kit prefers the document's summary, which `user`'s rows of the store the served index
+    /// The kit prefers the document's summary, which the space's rows of the store the served index
     /// attaches hold, as the app's index holds its reader's (FRUS-Explorer#1902): a lead they have
     /// summarised shows the summary, and any other its document's text.
-    static func withLines(_ leads: [ProjectHome.Lead], for user: String, provider: ServedIndexProvider) async -> [ProjectHome.Lead] {
+    static func withLines(_ leads: [ProjectHome.Lead], for space: SpaceID, provider: ServedIndexProvider) async -> [ProjectHome.Lead] {
         guard !leads.isEmpty, let served = try? await provider.servedIfReady() else { return leads }
         let keys = leads.map { (volumeId: $0.volumeId, documentId: $0.documentId) }
-        let source = SearchUsers.summarySource(of: user, served: served)
+        let source = SearchUsers.summarySource(of: space, served: served)
         let lines = (try? await served.pipeline.documentSnippets(forKeys: keys, userSource: source)) ?? [:]
         return leads.map { lead in
             var lead = lead

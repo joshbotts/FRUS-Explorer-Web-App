@@ -408,7 +408,7 @@ import Testing
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/ProjectHome.swift"), holds: [
             "if let profiles = resources.subjectProfiles.profiles {",
             // The app's call, its index holding its reader's summaries; the server's names where its reader's are.
-            "let source = SearchUsers.summarySource(of: user, served: served)",
+            "let source = SearchUsers.summarySource(of: space, served: served)",
             "let lines = (try? await served.pipeline.documentSnippets(forKeys: keys, userSource: source)) ?? [:]",
             "if let line = lines[ProjectFocusRoutes.key(lead.volumeId, lead.documentId)], !line.isEmpty { lead.snippet = line }",
         ], file: "ProjectHome.swift")

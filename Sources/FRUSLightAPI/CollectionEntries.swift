@@ -325,16 +325,16 @@ enum CollectionEntryRoutes {
         let parses = CollectionDocumentParses(reader: reader, resources: resources)
 
         /// The collection as the editor shows it.
-        @Sendable func detail(_ rows: CollectionRows, _ user: String) async throws -> CollectionDetail {
-            try await CollectionRoutes.detail(CollectionRoutes.values(rows), for: user, in: store, resources: resources, provider: provider)
+        @Sendable func detail(_ rows: CollectionRows, _ space: SpaceID) async throws -> CollectionDetail {
+            try await CollectionRoutes.detail(CollectionRoutes.values(rows), for: space, in: store, resources: resources, provider: provider)
         }
 
         /// A change that adds entries, and the ids of those it made, in order, read inside its write, so
         /// that an entry another request added meanwhile is never among them.
-        @Sendable func adding(_ id: String, for user: String, at time: Date,
+        @Sendable func adding(_ id: String, for space: SpaceID, at time: Date,
                               _ edit: @escaping @Sendable (inout CollectionExport) throws -> Void) async throws -> (CollectionRows, [String]) {
             let made = Mutex<[String]>([])
-            let rows = try await CollectionRoutes.changed(id, for: user, in: store, at: time) { collection in
+            let rows = try await CollectionRoutes.changed(id, for: space, in: store, at: time) { collection in
                 let held = Set(collection.entries.map(\.id))
                 try edit(&collection)
                 let ids = collection.entries.filter { !held.contains($0.id) }.map(\.id.uuidString)
@@ -347,27 +347,27 @@ enum CollectionEntryRoutes {
         // chosen, a document the collection holds added again.
         me.post("collections/:collectionId/documents") { request, context -> CollectionEdit in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("collectionId")
             let body = try await JSONBody.decode(Documents.self, from: request, fields: ["documents"],
                                                  limit: UserDataServices.noteBodyLimit)
             let documents = try keys(body.documents, resources: resources)
             let time = UserStoreDate.rounded(now())
-            let (rows, made) = try await adding(id, for: user.id, at: time) { collection in
+            let (rows, made) = try await adding(id, for: access.space, at: time) { collection in
                 guard CollectionEditing.appendEntries(documents, to: &collection, at: time) else { throw CollectionRoutes.smart() }
             }
-            return CollectionEdit(collection: try await detail(rows, user.id), entryIds: made)
+            return CollectionEdit(collection: try await detail(rows, access.space), entryIds: made)
         }
         // The Add to Collection picker's add of one document: nothing again for one it holds.
         me.post("collections/:collectionId/document") { request, context -> CollectionAddResult in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("collectionId")
             let body = try await JSONBody.decode(Key.self, from: request, fields: ["volumeId", "documentId"])
             guard let document = try keys([body], resources: resources).first else { throw CollectionRoutes.notFound(id) }
             let time = UserStoreDate.rounded(now())
             let took = Mutex(false)
-            let rows = try await CollectionRoutes.changed(id, for: user.id, in: store, at: time) { collection in
+            let rows = try await CollectionRoutes.changed(id, for: access.space, in: store, at: time) { collection in
                 guard CollectionEditing.takesHandAddedEntries(collection) else { throw CollectionRoutes.smart() }
                 let added = CollectionEditing.appendToCollection(document, to: &collection, at: time)
                 took.withLock { $0 = added }
@@ -379,7 +379,7 @@ enum CollectionEntryRoutes {
         // usual place since PLAN's S33b.
         me.post("collections/:collectionId/blocks") { request, context -> CollectionEdit in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("collectionId")
             let body = try await JSONBody.decode(Block.self, from: request, fields: ["kind", "generatedBlockType"])
             let time = UserStoreDate.rounded(now())
@@ -389,7 +389,7 @@ enum CollectionEntryRoutes {
                 guard let block = CollectionEntryKind(rawValue: kind), [.heading, .prose].contains(block) else {
                     throw CollectionRoutes.invalidField("kind", "\(kind) is no block the Add menu adds: heading or prose.")
                 }
-                added = try await adding(id, for: user.id, at: time) { collection in
+                added = try await adding(id, for: access.space, at: time) { collection in
                     guard CollectionEditing.appendBlock(block, to: &collection, at: time) != nil else { throw CollectionRoutes.smart() }
                 }
             case (nil, let raw?):
@@ -397,20 +397,20 @@ enum CollectionEntryRoutes {
                     let names = CollectionGeneratedBlockType.allCases.map(\.rawValue)
                     throw CollectionRoutes.invalidField("generatedBlockType", "\(raw) is no apparatus block: \(names.joined(separator: ", ")).")
                 }
-                added = try await adding(id, for: user.id, at: time) { collection in
+                added = try await adding(id, for: access.space, at: time) { collection in
                     CollectionEditing.addGeneratedEntry(type, to: &collection, at: time)
                 }
             default:
                 throw CollectionRoutes.invalidField("kind", "a block is a kind, heading or prose, or a generatedBlockType, and not both.")
             }
-            return CollectionEdit(collection: try await detail(added.rows, user.id), entryIds: added.made)
+            return CollectionEdit(collection: try await detail(added.rows, access.space), entryIds: added.made)
         }
         // Excerpts: of the reader's selection, frozen from the page's own model as the app's
         // `selectionExcerptCapture` freezes one, with its offsets and version; or of highlights, as
         // `CollectionExcerpts.capture(from:)` takes one, in the order given. A smart collection takes none.
         me.post("collections/:collectionId/excerpts") { request, context -> CollectionEdit in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("collectionId")
             let body = try await JSONBody.decode(Excerpts.self, from: request,
                                                  fields: ["volumeId", "documentId", "startOffset", "endOffset", "renderingVersion",
@@ -421,7 +421,7 @@ enum CollectionEntryRoutes {
                       body.renderingVersion == nil else {
                     throw CollectionRoutes.invalidField("highlightIds", "highlights' excerpts take no selection.")
                 }
-                let highlights = try await Blocking.run { try store.highlights(for: user.id) }
+                let highlights = try await Blocking.run { try store.highlights(for: access.space.id) }
                 captures = try ids.map { raw in
                     guard let highlight = highlights.first(where: { UserSearchText.uuidString($0.id) == UserSearchText.uuidString(raw) }) else {
                         throw APIProblem(.notFound, code: "HIGHLIGHT_NOT_FOUND", detail: "You have no highlight with the id \(raw).")
@@ -441,34 +441,34 @@ enum CollectionEntryRoutes {
                                                        version: version, resources: resources, reader: reader, provider: provider)]
             }
             let time = UserStoreDate.rounded(now())
-            let (rows, made) = try await adding(id, for: user.id, at: time) { collection in
+            let (rows, made) = try await adding(id, for: access.space, at: time) { collection in
                 guard CollectionEditing.appendExcerpts(captures, to: &collection, at: time) else { throw CollectionRoutes.smart() }
             }
-            return CollectionEdit(collection: try await detail(rows, user.id), entryIds: made)
+            return CollectionEdit(collection: try await detail(rows, access.space), entryIds: made)
         }
         // A row moved, a heading with its section, through the kit's move: before the entry named, or to
         // the end. One the kit refuses, into its own section or onto itself, changes nothing, as the
         // editor's drop does.
         me.post("collections/:collectionId/move") { request, context -> CollectionDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("collectionId")
             let body = try await JSONBody.decode(Move.self, from: request, fields: ["entryId", "before"])
             let time = UserStoreDate.rounded(now())
-            let rows = try await CollectionRoutes.changed(id, for: user.id, in: store, at: time) { collection in
+            let rows = try await CollectionRoutes.changed(id, for: access.space, in: store, at: time) { collection in
                 let from = try index(of: body.entryId, in: collection)
                 // An entry a newer build wrote offers nothing to do, as `UnrecognizedEntryRow` offers nothing.
                 guard collection.entries[from].entryKind != .unrecognized else { throw unsupported() }
                 let to = try body.before.map { try index(of: $0, in: collection) } ?? collection.entries.count
                 CollectionEditing.move(from: from, to: to, in: &collection)
             }
-            return try await detail(rows, user.id)
+            return try await detail(rows, access.space)
         }
         // Sort by Date, `CollectionEntryData.sortedByDate`: each document by its day in the index, else
         // its volume's first, across the collection or within each section.
         me.post("collections/:collectionId/sort") { request, context -> CollectionDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("collectionId")
             let body = try await JSONBody.decode(Sort.self, from: request, fields: ["scope"])
             guard let scope = CollectionEditing.DateSortScope(rawValue: body.scope) else {
@@ -478,17 +478,17 @@ enum CollectionEntryRoutes {
             /// The dates were read for other entries than the write found.
             struct Stale: Error {}
             for attempt in 1... {
-                let held = try await CollectionRoutes.collection(id, of: user.id, in: store)
+                let held = try await CollectionRoutes.collection(id, of: access.space, in: store)
                 let keys = held.entries.map { DocumentKey(volumeId: $0.volumeId, documentId: $0.documentId) }
                 let read = Set(keys.map { "\($0.volumeId)/\($0.documentId)" })
                 let dates = await CollectionRoutes.documentFacts(keys, provider: provider).compactMapValues(\.dateISO)
                 let time = UserStoreDate.rounded(now())
                 do {
-                    let rows = try await CollectionRoutes.changed(id, for: user.id, in: store, at: time) { collection in
+                    let rows = try await CollectionRoutes.changed(id, for: access.space, in: store, at: time) { collection in
                         guard collection.entries.allSatisfy({ read.contains("\($0.volumeId)/\($0.documentId)") }) else { throw Stale() }
                         CollectionEditing.sortByDate(scope, in: &collection, documentDates: dates, manifest: manifest)
                     }
-                    return try await detail(rows, user.id)
+                    return try await detail(rows, access.space)
                 } catch is Stale where attempt < 3 {
                     continue
                 } catch is Stale {
@@ -502,11 +502,11 @@ enum CollectionEntryRoutes {
         // bindings write them.
         me.patch("collections/:collectionId/entries/:entryId") { request, context -> CollectionDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("collectionId")
             let entryId = try context.parameters.require("entryId")
             let body = try await JSONBody.decode(Change.self, from: request, fields: Change.fields, limit: UserDataServices.noteBodyLimit)
-            let held = try await CollectionRoutes.collection(id, of: user.id, in: store)
+            let held = try await CollectionRoutes.collection(id, of: access.space, in: store)
             let entry = held.entries[try index(of: entryId, in: held)]
             let kind = entry.entryKind
             if let field = body.given.sorted().first(where: { !editable(kind).contains($0) }) {
@@ -523,7 +523,7 @@ enum CollectionEntryRoutes {
             // one, each refused with the app's reason.
             let summaryOnlyRefused: APIProblem?
             if body.bodyDepthOverride == .some(summaryOnly) {
-                let summarized = try await CollectionRoutes.summarizedDocuments(of: user.id, in: store)
+                let summarized = try await CollectionRoutes.summarizedDocuments(of: access.space, in: store)
                 if kind == .document {
                     summaryOnlyRefused = summarized.contains("\(entry.volumeId)/\(entry.documentId)") ? nil : CollectionRoutes.documentDepthNotOffered()
                 } else {
@@ -533,14 +533,14 @@ enum CollectionEntryRoutes {
             } else {
                 summaryOnlyRefused = nil
             }
-            let prompts = body.summaryPromptIdOverride != nil ? try await CollectionRoutes.promptIds(of: user.id, in: store) : []
+            let prompts = body.summaryPromptIdOverride != nil ? try await CollectionRoutes.promptIds(of: access.space, in: store) : []
             let document = DocumentKey(volumeId: entry.volumeId, documentId: entry.documentId)
             let highlightIds = body.highlight != nil
-                ? try await documentHighlights(document, of: user.id, in: store).compactMap { UUID(uuidString: $0.id) } : []
+                ? try await documentHighlights(document, of: access.space, in: store).compactMap { UUID(uuidString: $0.id) } : []
             let noteIds = body.note != nil
-                ? try await documentNotes(document, of: user.id, in: store).compactMap { UUID(uuidString: $0.id) } : []
+                ? try await documentNotes(document, of: access.space, in: store).compactMap { UUID(uuidString: $0.id) } : []
             let time = UserStoreDate.rounded(now())
-            let rows = try await CollectionRoutes.changed(id, for: user.id, in: store, at: time) { collection in
+            let rows = try await CollectionRoutes.changed(id, for: access.space, in: store, at: time) { collection in
                 let at = try index(of: entryId, in: collection)
                 var edited = collection.entries[at]
                 if let text = body.text { edited.text = text }
@@ -590,59 +590,59 @@ enum CollectionEntryRoutes {
                 }
                 collection.entries[at] = edited
             }
-            return try await detail(rows, user.id)
+            return try await detail(rows, access.space)
         }
         // A row's delete: the one entry, a heading alone, its contents left. An entry a newer build wrote
         // offers nothing to do (`UnrecognizedEntryRow`).
         me.delete("collections/:collectionId/entries/:entryId") { request, context -> CollectionDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("collectionId")
             let entryId = try context.parameters.require("entryId")
-            let rows = try await CollectionRoutes.changed(id, for: user.id, in: store, at: UserStoreDate.rounded(now())) { collection in
+            let rows = try await CollectionRoutes.changed(id, for: access.space, in: store, at: UserStoreDate.rounded(now())) { collection in
                 let at = try index(of: entryId, in: collection)
                 guard collection.entries[at].entryKind != .unrecognized else { throw unsupported() }
                 CollectionEditing.deleteEntry(at: at, in: &collection)
             }
-            return try await detail(rows, user.id)
+            return try await detail(rows, access.space)
         }
         // A heading's Delete Section, once the reader has said so.
         me.post("collections/:collectionId/entries/:entryId/delete-section") { request, context -> CollectionDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("collectionId")
             let entryId = try context.parameters.require("entryId")
-            let rows = try await CollectionRoutes.changed(id, for: user.id, in: store, at: UserStoreDate.rounded(now())) { collection in
+            let rows = try await CollectionRoutes.changed(id, for: access.space, in: store, at: UserStoreDate.rounded(now())) { collection in
                 let at = try index(of: entryId, in: collection)
                 guard collection.entries[at].entryKind == .heading else { throw notAHeading(entryId) }
                 CollectionEditing.deleteSection(at: at, in: &collection)
             }
-            return try await detail(rows, user.id)
+            return try await detail(rows, access.space)
         }
         // A smart collection's Remove These Entries (`removeEntriesFromBeforeLink(of:outline:modelContext:)`): the
         // entries it leaves out, added before its link, with their headnote drafts, then the outline renumbered and
         // normalized, as `finishOutlineMutation()` leaves it; nothing for a collection that keeps them (S18f).
         me.post("collections/:collectionId/entries-from-before-link/remove") { request, context -> CollectionDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("collectionId")
-            let rows = try await CollectionRoutes.changed(id, for: user.id, in: store, at: UserStoreDate.rounded(now())) { collection in
+            let rows = try await CollectionRoutes.changed(id, for: access.space, in: store, at: UserStoreDate.rounded(now())) { collection in
                 let savedSearchId = collection.savedSearchId
                 let kept = collection.entries.filter { !CollectionEditing.leavesOut($0.entryKind, savedSearchId: savedSearchId) }
                 guard kept.count != collection.entries.count else { return }
                 collection.entries = kept
                 CollectionEditing.finishOutlineMutation(&collection.entries)
             }
-            return try await detail(rows, user.id)
+            return try await detail(rows, access.space)
         }
         // A heading's Indent and Outdent, refused where the menu would not offer them.
         for (path, indent) in [("indent", true), ("outdent", false)] {
             me.post("collections/:collectionId/entries/:entryId/\(path)") { request, context -> CollectionDetail in
                 try FormQuery(request.uri.query).refuseUnknown([])
-                let user = try context.requireUser()
+                let access = try context.requireAccess()
                 let id = try context.parameters.require("collectionId")
                 let entryId = try context.parameters.require("entryId")
-                let rows = try await CollectionRoutes.changed(id, for: user.id, in: store, at: UserStoreDate.rounded(now())) { collection in
+                let rows = try await CollectionRoutes.changed(id, for: access.space, in: store, at: UserStoreDate.rounded(now())) { collection in
                     let at = try index(of: entryId, in: collection)
                     guard collection.entries[at].entryKind == .heading else { throw notAHeading(entryId) }
                     if indent {
@@ -658,7 +658,7 @@ enum CollectionEntryRoutes {
                         CollectionEditing.outdentSection(at: at, in: &collection.entries)
                     }
                 }
-                return try await detail(rows, user.id)
+                return try await detail(rows, access.space)
             }
         }
         // The headnote card's Save, `commitHeadnote(seed:)` by `headnoteSave(draft:seedText:seedAuthorship:startedBlank:)`
@@ -669,32 +669,32 @@ enum CollectionEntryRoutes {
         // again, three tries at most.
         me.put("collections/:collectionId/entries/:entryId/headnote") { request, context -> CollectionDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("collectionId")
             let entryId = try context.parameters.require("entryId")
             let body = try await JSONBody.decode(HeadnoteText.self, from: request, fields: ["text", "startedBlank"],
                                                  limit: UserDataServices.noteBodyLimit)
             _ = try CollectionRoutes.checked(body.text, "text")
             for _ in 0..<3 {
-                let held = try await CollectionRoutes.collection(id, of: user.id, in: store)
+                let held = try await CollectionRoutes.collection(id, of: access.space, in: store)
                 let at = try index(of: entryId, in: held)
                 let entry = held.entries[at]
                 guard entry.entryKind == .document else {
                     throw APIProblem(.conflict, code: "NOT_A_DOCUMENT", detail: "Only a document entry has a headnote.")
                 }
-                let seed = try await headnote(of: at, in: held, for: user.id, in: store)
+                let seed = try await headnote(of: at, in: held, for: access.space, in: store)
                 let prompt = Self.headnotePrompt(of: at, in: held)
                 guard let save = CollectionEditing.headnoteSave(draft: body.text, seedText: CollectionEditing.headnoteSeedText(seed),
                                                                 seedAuthorship: CollectionEditing.headnoteSeedAuthorship(seed),
                                                                 startedBlank: body.startedBlank ?? false) else {
-                    return try await CollectionRoutes.detail(held, for: user.id, in: store, resources: resources, provider: provider)
+                    return try await CollectionRoutes.detail(held, for: access.space, in: store, resources: resources, provider: provider)
                 }
                 let time = UserStoreDate.rounded(now())
                 let draft = CollectionEditing.headnoteDraft(save.text, authorship: save.authorship, of: entry, authorLine: held.authorLine,
                                                             at: time)
                 let named = entry.headnoteSummaryId
                 do {
-                    let rows = try await CollectionRoutes.changed(id, for: user.id, in: store, at: time, addingSummaries: [draft],
+                    let rows = try await CollectionRoutes.changed(id, for: access.space, in: store, at: time, addingSummaries: [draft],
                                                                   deletingSummaries: named.map { [$0] } ?? []) { collection in
                         let position = try index(of: entryId, in: collection)
                         // The seed was found by the summary the entry names, else by its prompt, and the writer named by the
@@ -705,7 +705,7 @@ enum CollectionEntryRoutes {
                         }
                         collection.entries[position].headnoteSummaryId = draft.id
                     }
-                    return try await detail(rows, user.id)
+                    return try await detail(rows, access.space)
                 } catch is HeadnoteMoved {
                     continue
                 }
@@ -717,7 +717,7 @@ enum CollectionEntryRoutes {
         // `CollectionOwnSettings.clear(_:of:)` clears it; a row that no longer sets one, or has gone, is passed over.
         me.post("collections/:collectionId/own-settings/clear") { request, context -> CollectionDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("collectionId")
             let body = try await JSONBody.decode(OwnSettingsClear.self, from: request, fields: ["setting", "entryIds"])
             guard let setting = CollectionSetting(rawValue: body.setting), CollectionEditing.cascadingSettings.contains(setting) else {
@@ -728,27 +728,27 @@ enum CollectionEntryRoutes {
                 guard let entry = UUID(uuidString: given) else { throw CollectionRoutes.invalidField("entryIds", "\(given) is no entry's id.") }
                 return entry
             })
-            let rows = try await CollectionRoutes.changed(id, for: user.id, in: store, at: UserStoreDate.rounded(now())) { collection in
+            let rows = try await CollectionRoutes.changed(id, for: access.space, in: store, at: UserStoreDate.rounded(now())) { collection in
                 CollectionEditing.clear(setting, of: ids, in: &collection.entries)
             }
-            return try await detail(rows, user.id)
+            return try await detail(rows, access.space)
         }
         me.get("collections/:collectionId/entries/:entryId/inspector") { request, context -> EntryInspector in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("collectionId")
             let entryId = try context.parameters.require("entryId")
-            let collection = try await CollectionRoutes.collection(id, of: user.id, in: store)
-            return try await inspector(of: try index(of: entryId, in: collection), in: collection, for: user.id, in: store,
+            let collection = try await CollectionRoutes.collection(id, of: access.space, in: store)
+            return try await inspector(of: try index(of: entryId, in: collection), in: collection, for: access.space, in: store,
                                        resources: resources, provider: provider, parses: parses)
         }
         // What each document at Selected passages prints (L46), for the editor's rows: each row's chip shows what its
         // entry offers until this is read, as the app's `EntryPassagesChip` shows it until it reads its document.
         me.get("collections/:collectionId/passages") { request, context -> CollectionPassages in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let collection = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: user.id, in: store)
-            return try await passages(of: collection, for: user.id, in: store, provider: provider, parses: parses)
+            let access = try context.requireAccess()
+            let collection = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: access.space, in: store)
+            return try await passages(of: collection, for: access.space, in: store, provider: provider, parses: parses)
         }
     }
 
@@ -757,11 +757,11 @@ enum CollectionEntryRoutes {
     /// What each document entry of a static collection at Selected passages prints, read as its export resolves it
     /// (`CollectionPassagesRead`), with the chip's words and what it says in full, in the collection's order. None for a
     /// smart collection, whose entries print nothing.
-    static func passages(of collection: CollectionExport, for user: String, in store: any UserDataStore,
+    static func passages(of collection: CollectionExport, for space: SpaceID, in store: any UserDataStore,
                          provider: ServedIndexProvider, parses: CollectionDocumentParses) async throws -> CollectionPassages {
         let read = passageEntries(of: collection)
         guard !read.isEmpty else { return CollectionPassages(entries: []) }
-        let highlights = try await highlightsByDocument(of: user, in: store)
+        let highlights = try await highlightsByDocument(of: space, in: store)
         let served = try? await provider.servedIfReady()
         var entries: [CollectionPassages.Entry] = []
         for index in read {
@@ -785,8 +785,8 @@ enum CollectionEntryRoutes {
 
     /// The user's highlights as the export's records, by `volumeId/documentId`, in the store's order, but one whose id
     /// is no UUID, which no entry can choose.
-    static func highlightsByDocument(of user: String, in store: any UserDataStore) async throws -> [String: [DocumentHighlightExport]] {
-        let all = try await Blocking.run { try store.highlights(for: user) }
+    static func highlightsByDocument(of space: SpaceID, in store: any UserDataStore) async throws -> [String: [DocumentHighlightExport]] {
+        let all = try await Blocking.run { try store.highlights(for: space.id) }
         var byDocument: [String: [DocumentHighlightExport]] = [:]
         for highlight in all where UUID(uuidString: highlight.id) != nil {
             byDocument["\(highlight.volumeId)/\(highlight.documentId)", default: []].append(exported(highlight))
@@ -800,14 +800,14 @@ enum CollectionEntryRoutes {
     /// defaults follows; for a document, its identity, the citation the title override stands in for,
     /// its notes and highlights with what the entry includes, the tags, the summary shown, what each of
     /// its choices follows, its excerpts here, its source note and its headnote card.
-    static func inspector(of index: Int, in collection: CollectionExport, for user: String, in store: any UserDataStore,
+    static func inspector(of index: Int, in collection: CollectionExport, for space: SpaceID, in store: any UserDataStore,
                           resources: ServerResources, provider: ServedIndexProvider,
                           parses: CollectionDocumentParses) async throws -> EntryInspector {
         let entry = collection.entries[index]
         guard entry.entryKind == .heading || entry.entryKind == .document else {
             throw APIProblem(.conflict, code: "NOT_INSPECTABLE", detail: "The inspector opens for a document or a section heading.")
         }
-        let prompts = try await Blocking.run { try store.prompts(for: user) }
+        let prompts = try await Blocking.run { try store.prompts(for: space.id) }
         let follows = follows(of: index, in: collection, prompts: prompts)
         if entry.entryKind == .heading {
             let text = entry.text ?? ""
@@ -818,10 +818,10 @@ enum CollectionEntryRoutes {
                                   follows: follows, excerpts: [])
         }
         let document = DocumentKey(volumeId: entry.volumeId, documentId: entry.documentId)
-        let notes = try await documentNotes(document, of: user, in: store)
-        let highlights = try await documentHighlights(document, of: user, in: store)
+        let notes = try await documentNotes(document, of: space, in: store)
+        let highlights = try await documentHighlights(document, of: space, in: store)
         let (summaries, assigned, tags) = try await Blocking.run {
-            (try store.summaries(of: document, for: user), try store.tags(of: document, for: user), try store.tags(of: user))
+            (try store.summaries(of: document, for: space.id), try store.tags(of: document, for: space.id), try store.tags(of: space.id))
         }
         // The names of the tags on the document and on its notes (`ZoteroJSONExporter.fetchTagsAndNotes`).
         let names = Dictionary(tags.map { (UserSearchText.uuidString($0.id), $0.name) }, uniquingKeysWith: { first, _ in first })
@@ -839,7 +839,7 @@ enum CollectionEntryRoutes {
         let volume = resources.volume(entry.volumeId)
         let style = collection.citationStyle.flatMap(CitationStyle.init(rawValue:)) ?? .historyAtState
         let citation = await exportCitation(entry, volume: volume, style: style, provider: provider)
-        let headnote = try await self.headnote(of: index, in: collection, for: user, in: store, stored: summaries)
+        let headnote = try await self.headnote(of: index, in: collection, for: space, in: store, stored: summaries)
         let headnoteWord = CollectionWording(json: collection.labelsJSON).text(for: .headnote)
         // L46: at Selected passages, what the document prints, read as its export resolves it, which marks each passage
         // the export leaves out (#2090, L113); its highlights as the export's records, each the passage it gives.
@@ -928,13 +928,13 @@ enum CollectionEntryRoutes {
     /// The summary an entry's headnote card shows, `currentHeadnoteSummary`: its own pick, read by its id,
     /// else one of `stored`, the document's, read here when none are given, under the entry's prompt, its
     /// own else what it follows.
-    static func headnote(of index: Int, in collection: CollectionExport, for user: String, in store: any UserDataStore,
+    static func headnote(of index: Int, in collection: CollectionExport, for space: SpaceID, in store: any UserDataStore,
                          stored: [SummaryRecord]? = nil) async throws -> SummaryRecord? {
         let entry = collection.entries[index]
         let document = DocumentKey(volumeId: entry.volumeId, documentId: entry.documentId)
         let (chosen, summaries) = try await Blocking.run {
-            (try entry.headnoteSummaryId.flatMap { try store.summary($0.uuidString, of: user) },
-             try stored ?? store.summaries(of: document, for: user))
+            (try entry.headnoteSummaryId.flatMap { try store.summary($0.uuidString, of: space.id) },
+             try stored ?? store.summaries(of: document, for: space.id))
         }
         return CollectionEditing.currentHeadnoteSummary(chosen: chosen, stored: summaries, promptId: headnotePrompt(of: index, in: collection))
     }
@@ -992,8 +992,8 @@ enum CollectionEntryRoutes {
     }
 
     /// A document's notes, the last changed first, as the inspector lists them.
-    static func documentNotes(_ document: DocumentKey, of user: String, in store: any UserDataStore) async throws -> [NoteRecord] {
-        let notes = try await Blocking.run { try store.notes(of: document, for: user) }
+    static func documentNotes(_ document: DocumentKey, of space: SpaceID, in store: any UserDataStore) async throws -> [NoteRecord] {
+        let notes = try await Blocking.run { try store.notes(of: document, for: space.id) }
         return notes.enumerated().sorted { a, b in
             let (x, y) = (a.element.lastModified ?? .distantPast, b.element.lastModified ?? .distantPast)
             return x != y ? x > y : a.offset < b.offset
@@ -1001,9 +1001,9 @@ enum CollectionEntryRoutes {
     }
 
     /// A document's highlights, the oldest first, as the inspector lists them.
-    static func documentHighlights(_ document: DocumentKey, of user: String,
+    static func documentHighlights(_ document: DocumentKey, of space: SpaceID,
                                    in store: any UserDataStore) async throws -> [HighlightRecord] {
-        let highlights = try await Blocking.run { try store.highlights(of: document, for: user) }
+        let highlights = try await Blocking.run { try store.highlights(of: document, for: space.id) }
         return highlights.enumerated().sorted { a, b in
             let (x, y) = (a.element.createdAt ?? .distantPast, b.element.createdAt ?? .distantPast)
             return x != y ? x < y : a.offset < b.offset

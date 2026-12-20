@@ -130,9 +130,9 @@ enum ArchivePacketRoutes {
         me.get("visits/:planId/packet") { request, context -> VisitPacket in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(["repository", "day"])
-            let user = try context.requireUser()
-            let rows = try await ArchiveVisitRoutes.rows(try context.parameters.require("planId"), of: user.id, in: store)
-            let projects = try await ArchiveVisitRoutes.projects(of: user.id, in: store)
+            let access = try context.requireAccess()
+            let rows = try await ArchiveVisitRoutes.rows(try context.parameters.require("planId"), of: access.space, in: store)
+            let projects = try await ArchiveVisitRoutes.projects(of: access.space, in: store)
             return try await packet(rows, projects: projects, repository: try query.single("repository"),
                                     day: try generationDay(try query.single("day"), now: now()), provider: provider, resources: resources)
         }
@@ -145,13 +145,13 @@ enum ArchivePacketRoutes {
             guard ["text", "pdf"].contains(format) else {
                 throw APIProblem.invalidParameter("format", "\(format) is not a format a packet is saved in: text, pdf.")
             }
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let pdf = provider.state.pdf
             // Asked first, as the collections' export asks: a PDF with no service answering is refused before anything is
             // derived.
             if format == "pdf", await pdf?.isAvailable() != true { throw PDFRoutes.unavailable }
-            let rows = try await ArchiveVisitRoutes.rows(try context.parameters.require("planId"), of: user.id, in: store)
-            let projects = try await ArchiveVisitRoutes.projects(of: user.id, in: store)
+            let rows = try await ArchiveVisitRoutes.rows(try context.parameters.require("planId"), of: access.space, in: store)
+            let projects = try await ArchiveVisitRoutes.projects(of: access.space, in: store)
             let packet = try await packet(rows, projects: projects, repository: try query.single("repository"),
                                           day: try generationDay(try query.single("day"), now: now()), provider: provider, resources: resources)
             guard let text = packet.text else {
@@ -176,27 +176,27 @@ enum ArchivePacketRoutes {
         // Project Home's Plan a Visit, before it is pressed: the project's plan and its engaged documents, the gate's two halves.
         me.get("projects/:projectId/visit") { request, context -> ProjectVisit in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let project = try await project(try context.parameters.require("projectId"), of: user.id, in: store)
-            let plans = try await ArchiveVisitRoutes.plans(of: user.id, in: store)
-            let engaged = try await engagedDocuments(of: project, for: user.id, in: store)
+            let access = try context.requireAccess()
+            let project = try await project(try context.parameters.require("projectId"), of: access.space, in: store)
+            let plans = try await ArchiveVisitRoutes.plans(of: access.space, in: store)
+            let engaged = try await engagedDocuments(of: project, for: access.space, in: store)
             return ProjectVisit(planId: projectPlan(of: project, among: plans)?.id.uuidString, engagedDocuments: engaged.count)
         }
 
         // Plan a Visit: the project's plan opened, or made from its engaged documents with both halves on.
         me.post("projects/:projectId/visit") { request, context -> EditedResponse<ProjectVisitAnswer> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let project = try await project(try context.parameters.require("projectId"), of: user.id, in: store)
-            let projects = try await ArchiveVisitRoutes.projects(of: user.id, in: store)
-            if let existing = projectPlan(of: project, among: try await ArchiveVisitRoutes.plans(of: user.id, in: store)) {
-                let rows = try await ArchiveVisitRoutes.rows(existing.id.uuidString, of: user.id, in: store)
+            let access = try context.requireAccess()
+            let project = try await project(try context.parameters.require("projectId"), of: access.space, in: store)
+            let projects = try await ArchiveVisitRoutes.projects(of: access.space, in: store)
+            if let existing = projectPlan(of: project, among: try await ArchiveVisitRoutes.plans(of: access.space, in: store)) {
+                let rows = try await ArchiveVisitRoutes.rows(existing.id.uuidString, of: access.space, in: store)
                 return EditedResponse(response: ProjectVisitAnswer(
                     created: false, plan: try await ArchiveVisitRoutes.answer(rows, projects: projects, provider: provider, resources: resources)))
             }
             // A fresh read of the engaged set, which an empty answer makes no plan from: the gate's promise, kept where the
             // plan is made (#1457 review).
-            let engaged = try await engagedDocuments(of: project, for: user.id, in: store)
+            let engaged = try await engagedDocuments(of: project, for: access.space, in: store)
             guard !engaged.isEmpty else {
                 throw APIProblem(.conflict, code: "NOTHING_TO_PLAN",
                                  detail: "This project engages no documents yet: add a collection, a note or a focus tag, then plan a visit.")
@@ -206,8 +206,8 @@ enum ArchivePacketRoutes {
                                                       id: UUID(), now: time)
             ArchiveVisitRoutes.apply(ArchiveVisitPlanWrites.addingSeeds(engaged, includeSource: true, includeExternalRefs: true,
                                                                         to: plan.documents, planId: plan.id, now: time), to: &plan)
-            let rows = try await ArchiveVisitRoutes.added(plan, for: user.id, in: store)
-            let location = context.basePath.prefixing("/api/v1/me/visits/\(plan.id.uuidString)")
+            let rows = try await ArchiveVisitRoutes.added(plan, for: access.space, in: store)
+            let location = access.location("visits/\(plan.id.uuidString)", context)
             return EditedResponse(status: .created, headers: [.location: location], response: ProjectVisitAnswer(
                 created: true, plan: try await ArchiveVisitRoutes.answer(rows, projects: projects, provider: provider, resources: resources)))
         }
@@ -218,7 +218,7 @@ enum ArchivePacketRoutes {
         me.get("archival-collection/documents") { request, context -> ArchivalCollectionDocuments in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(["id"])
-            _ = try context.requireUser()
+            _ = try context.requireAccess()
             guard let id = try query.single("id")?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty else {
                 throw APIProblem.invalidParameter("id", "name a record of the collection authority")
             }
@@ -241,10 +241,10 @@ enum ArchivePacketRoutes {
         // A collection's reading list, as Add to Archives Visit… seeds a plan from it.
         me.get("collections/:collectionId/visit-documents") { request, context -> VisitSeedDocuments in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let collection = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: user.id, in: store)
+            let access = try context.requireAccess()
+            let collection = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: access.space, in: store)
             let documents = try await context.whileClientConnected {
-                try await readingList(of: collection, for: user.id, in: store, provider: provider)
+                try await readingList(of: collection, for: access.space, in: store, provider: provider)
             }
             return VisitSeedDocuments(
                 documents: documents.map { VisitSeedDocuments.Document(volumeId: $0.volumeId, documentId: $0.documentId) },
@@ -420,8 +420,8 @@ enum ArchivePacketRoutes {
     // MARK: Plan a Visit
 
     /// The user's project `id`, as the export reads it; a 404 for one they do not hold.
-    static func project(_ id: String, of user: String, in store: any UserDataStore) async throws -> ProjectExport {
-        let projects = try await ArchiveVisitRoutes.projects(of: user, in: store)
+    static func project(_ id: String, of space: SpaceID, in store: any UserDataStore) async throws -> ProjectExport {
+        let projects = try await ArchiveVisitRoutes.projects(of: space, in: store)
         guard let project = projects.first(where: { $0.id.uuidString == UserSearchText.uuidString(id) }) else {
             throw APIProblem(.notFound, code: "PROJECT_NOT_FOUND", detail: "You have no project with the id \(id).")
         }
@@ -435,9 +435,9 @@ enum ArchivePacketRoutes {
 
     /// `engagedPacketDocuments(forProject:in:)`: the project's engaged documents, Suggested Next's seed, the union of its
     /// collections, its notes and its focus tags (`ProjectLeadsService.gatherSeed`), each key as a document's ids.
-    static func engagedDocuments(of project: ProjectExport, for user: String, in store: any UserDataStore) async throws
+    static func engagedDocuments(of project: ProjectExport, for space: SpaceID, in store: any UserDataStore) async throws
         -> [(volumeId: String, documentId: String)] {
-        let keys = try await ProjectLeadsSeed.gather(project.id.uuidString, of: user, in: store)?.seed ?? []
+        let keys = try await ProjectLeadsSeed.gather(project.id.uuidString, of: space, in: store)?.seed ?? []
         return keys.compactMap { DocumentKey(compositeString: $0)?.tuple }
     }
 
@@ -445,10 +445,10 @@ enum ArchivePacketRoutes {
 
     /// `TripPacketSeed.resolve(collection:appState:modelContext:)`: a smart collection's saved search's results, in their
     /// order; a static one's documents and excerpts, de-duplicated, by the kit's rule.
-    static func readingList(of collection: CollectionExport, for user: String, in store: any UserDataStore,
+    static func readingList(of collection: CollectionExport, for space: SpaceID, in store: any UserDataStore,
                             provider: ServedIndexProvider) async throws -> [(volumeId: String, documentId: String)] {
         if collection.savedSearchId != nil {
-            let refs = try await CollectionExportRoutes.smartRefs(of: collection, for: user, in: store, provider: provider)
+            let refs = try await CollectionExportRoutes.smartRefs(of: collection, for: space, in: store, provider: provider)
             return refs.sorted { $0.sortOrder < $1.sortOrder }
                 .map { (volumeId: $0.volumeId, documentId: $0.documentId) }
         }

@@ -86,15 +86,15 @@ enum HighlightRoutes {
 
         me.get("highlights") { request, context -> HighlightList in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let highlights = try await Blocking.run { try store.highlights(for: user.id) }
+            let access = try context.requireAccess()
+            let highlights = try await Blocking.run { try store.highlights(for: access.space.id) }
             return HighlightList(total: highlights.count, items: highlights.map { Highlight($0) })
         }
         me.get("highlights/:highlightId") { request, context -> Highlight in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("highlightId")
-            guard let highlight = try await Blocking.run({ try store.highlight(id, of: user.id) }) else {
+            guard let highlight = try await Blocking.run({ try store.highlight(id, of: access.space.id) }) else {
                 throw problem(.highlightNotFound(id))
             }
             return Highlight(highlight)
@@ -102,27 +102,27 @@ enum HighlightRoutes {
         // Another colour, the web's own: the app has no way to change one.
         me.patch("highlights/:highlightId") { request, context -> Highlight in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("highlightId")
             let body = try await JSONBody.decode(Recolor.self, from: request, fields: ["colorTag"])
             try checkColor(body.colorTag)
-            return Highlight(try await stored { try store.recolorHighlight(id, to: body.colorTag, for: user.id) })
+            return Highlight(try await stored { try store.recolorHighlight(id, to: body.colorTag, for: access.space.id) })
         }
         // A tap's Remove.
         me.delete("highlights/:highlightId") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("highlightId")
-            try await stored { try store.deleteHighlight(id, for: user.id) }
+            try await stored { try store.deleteHighlight(id, for: access.space.id) }
             return Response(status: .noContent)
         }
 
         let documentHighlights: RouterPath = "volumes/:volumeId/documents/:documentId/highlights"
         me.get(documentHighlights) { request, context -> DocumentHighlights in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let document = try UserDataRoutes.document(context, resources: resources)
-            let highlights = try await Blocking.run { try store.highlights(of: document, for: user.id) }
+            let highlights = try await Blocking.run { try store.highlights(of: document, for: access.space.id) }
             let version: String?
             do {
                 version = try await reader.renderingVersion(volume: document.volumeId, document: document.documentId)
@@ -140,7 +140,7 @@ enum HighlightRoutes {
         // in the app.
         me.post(documentHighlights) { request, context -> EditedResponse<Highlight> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let document = try UserDataRoutes.document(context, resources: resources)
             let body = try await JSONBody.decode(NewHighlight.self, from: request,
                                                  fields: ["startOffset", "endOffset", "colorTag", "renderingVersion"])
@@ -163,9 +163,9 @@ enum HighlightRoutes {
             let highlight = try await Blocking.run {
                 try store.createHighlight(in: document, start: body.startOffset, end: body.endOffset, colorTag: body.colorTag,
                                           selectedText: selectedText, renderingVersion: page.renderingVersion,
-                                          for: user.id, at: now())
+                                          for: access.space.id, at: now())
             }
-            let location = context.basePath.prefixing("/api/v1/me/highlights/\(highlight.id)")
+            let location = access.location("highlights/\(highlight.id)", context)
             return EditedResponse(status: .created, headers: [.location: location], response: Highlight(highlight))
         }
     }

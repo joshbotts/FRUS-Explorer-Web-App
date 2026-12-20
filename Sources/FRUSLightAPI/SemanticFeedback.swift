@@ -218,11 +218,12 @@ enum SemanticFeedbackRoutes {
 }
 
 extension SearchUsers {
-    /// The verdicts the user `request` acts for gave on `anchor`'s neighbours, by the neighbour's key, or none for a request
-    /// that acts for no one.
+    /// The verdicts the person `request` acts for gave on `anchor`'s neighbours, by the neighbour's key, which are theirs in
+    /// every space they read in (PLAN's S38c), or none for a request that acts for no one.
     func semanticVerdicts(on anchor: DocumentKey, for request: Request,
                           context: APIRequestContext) async throws -> [String: SemanticFeedbackEntry.Verdict] {
-        guard let services, let user = try await requestUser(request, context: context, services: services) else { return [:] }
-        return try await Blocking.run { try services.store.semanticVerdicts(of: user.id, anchor: anchor.compositeString) }
+        guard let services, let access = try await access(for: request, context: context) else { return [:] }
+        let person = access.personID
+        return try await Blocking.run { try services.store.semanticVerdicts(of: person.id, anchor: anchor.compositeString) }
     }
 }

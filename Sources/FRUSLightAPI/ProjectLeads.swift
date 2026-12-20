@@ -88,11 +88,11 @@ enum ProjectLeadsSeed {
     /// The project `projectId` of `user`'s and its seed, read from the store as the app's `gatherSeed` reads its
     /// models: nil for a project the user does not have. A record the store cannot read throws its
     /// `ResearchExportError`, whose words name the table, the row and the column, never what the record holds.
-    static func gather(_ projectId: String, of user: String, in store: any UserDataStore) async throws
+    static func gather(_ projectId: String, of space: SpaceID, in store: any UserDataStore) async throws
         -> (project: ProjectExport, seed: [String])? {
         let (rows, assignments) = try await Blocking.run {
-            (try store.researchRows(for: user, tables: ["projects", "collections", "collection_entries", "notes"]),
-             try store.tagAssignments(of: user))
+            (try store.researchRows(for: space.id, tables: ["projects", "collections", "collection_entries", "notes"]),
+             try store.tagAssignments(of: space.id))
         }
         guard let project = try ResearchExport.records(rows, "projects", ResearchExport.project)
             .first(where: { $0.id.uuidString == projectId }) else { return nil }
@@ -158,17 +158,17 @@ actor ProjectLeadsQueue {
         self.now = now
     }
 
-    /// Queues a computation of the leads of `project`, `user`'s, or gives the one waiting already, which
-    /// reads `browserWeights`, the asking browser's tuning, when it starts, the project's own replacing it.
-    func refresh(_ project: String, of user: String, browserWeights: String?) async throws -> Job {
-        let key = Key(user: user, project: project)
+    /// Queues a computation of the leads of `project`, the space's, as `person` asked, or gives the one waiting already,
+    /// which reads `browserWeights`, the asking browser's tuning, when it starts, the project's own replacing it.
+    func refresh(_ project: String, of space: SpaceID, by person: PersonID, browserWeights: String?) async throws -> Job {
+        let key = Key(user: space.id, project: project)
         if let browserWeights { tunings[key] = browserWeights } else { tunings[key] = nil }
         if let pending = queueing[key] { return try await pending.value }
         if let id = latest[key], let waiting = await jobs.job(id), waiting.state == .queued { return waiting }
         // Asked again while the queue answered: that Refresh's computation is this one.
         if let pending = queueing[key] { return try await pending.value }
         let pending = Task { [jobs] in
-            try await jobs.submit(.projectLeads, subject: "Project \(key.project)", requestedBy: user, id: nil) { job in
+            try await jobs.submit(.projectLeads, subject: "Project \(key.project)", requestedBy: person.id, id: nil) { job in
                 try await job.step("Finding the project's leads")
                 return try await self.compute(key, job: job)
             }
@@ -228,8 +228,8 @@ actor ProjectLeadsQueue {
 
     /// The newest computation queued for the project, as the queue holds it, or nil for none since the
     /// server started.
-    func latestJob(_ project: String, of user: String) async -> Job? {
-        guard let id = latest[Key(user: user, project: project)] else { return nil }
+    func latestJob(_ project: String, of space: SpaceID) async -> Job? {
+        guard let id = latest[Key(user: space.id, project: project)] else { return nil }
         return await jobs.job(id)
     }
 
@@ -249,7 +249,7 @@ actor ProjectLeadsQueue {
                         vectors: SemanticVectors? = nil, now: @escaping @Sendable () -> Date) async throws -> String? {
         let gathered: (project: ProjectExport, seed: [String])
         do {
-            guard let found = try await ProjectLeadsSeed.gather(projectId, of: user, in: store) else {
+            guard let found = try await ProjectLeadsSeed.gather(projectId, of: SpaceID(id: user), in: store) else {
                 return "The project was deleted before its leads were computed"
             }
             gathered = found
@@ -375,7 +375,7 @@ enum ProjectLeadsRoutes {
         // Suggested Next's Refresh: the project's leads computed again, as a job of the server's queue.
         me.post("projects/:projectId/leads/refresh") { request, context -> EditedResponse<LeadsRefresh> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let projectId = try context.parameters.require("projectId")
             let body = try await JSONBody.decode(Refresh.self, from: request, fields: ["weights"])
             if let weights = body.weights {
@@ -385,7 +385,7 @@ enum ProjectLeadsRoutes {
                     throw APIProblem(.badRequest, code: "INVALID_FIELD", detail: problem.detail)
                 }
             }
-            let project = try await ProjectRoutes.project(projectId, of: user.id, in: store)
+            let project = try await ProjectRoutes.project(projectId, of: access.space, in: store)
             // The leads are ranked over the served index, and kept as they are while none is served.
             guard try await leads.provider.servedIfReady() != nil else {
                 throw APIProblem(.serviceUnavailable, code: "INDEX_NOT_READY",
@@ -393,7 +393,7 @@ enum ProjectLeadsRoutes {
             }
             let job: Job
             do {
-                job = try await leads.refresh(project.id.uuidString, of: user.id, browserWeights: body.weights)
+                job = try await leads.refresh(project.id.uuidString, of: access.space, by: access.personID, browserWeights: body.weights)
             } catch {
                 throw APIProblem(.serviceUnavailable, code: "LEADS_NOT_QUEUED",
                                  detail: "Suggested Next could not be computed, since the server could not keep its job: try again in a moment.")

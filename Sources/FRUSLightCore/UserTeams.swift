@@ -2,8 +2,9 @@
 // research every table keeps as it keeps a person's, by its id; its members are people, each with a role, in `members`
 // (migration 12), beside what each keeps in the team for themselves, the project they work in and, in
 // `member_search_runs`, when they last ran each of the team's saved searches. An admin makes a team with its first
-// manager, renames it and deletes it (Administration ▸ Teams). What the team's page does with its members is S39c's,
-// and the guard that reads a member's role is S38c's. Written once, on `RelationalUserStore`, in SQL both stores read.
+// manager, renames it and deletes it (Administration ▸ Teams). Since S38c a manager makes a person a member with a role,
+// or gives a member another (`setMember`), and the guard before a team's routes reads a member's role at each request;
+// the rest of the team's page is S39c's. Written once, on `RelationalUserStore`, in SQL both stores read.
 
 import Foundation
 
@@ -105,6 +106,10 @@ public enum TeamStoreError: Error, Equatable, CustomStringConvertible {
     case noSuchPerson(String)
     /// The person is not a member of the space.
     case notAMember(person: String, space: String)
+    /// The person named a member is no person the store holds, and was not to be made (PLAN's S38c).
+    case noSuchMember(String)
+    /// The change would leave the team with no manager (PLAN's S38c).
+    case lastManager(String)
 
     public var description: String {
         switch self {
@@ -112,6 +117,8 @@ public enum TeamStoreError: Error, Equatable, CustomStringConvertible {
         case .nameTaken(let name): "There is already a team named \(name)."
         case .noSuchPerson(let name): "There is no one named \(name) to make the team's manager."
         case .notAMember(let person, let space): "\(person) is not a member of \(space)."
+        case .noSuchMember(let name): "There is no one named \(name) to make a member."
+        case .lastManager(let name): "\(name) is the team's last manager, and a team always has one."
         }
     }
 }
@@ -137,6 +144,13 @@ public protocol TeamStore: Sendable {
     /// Gives what it held.
     @discardableResult
     func deleteTeam(_ id: String, expected: [String: Int]) throws -> [String: Int]
+    /// Makes `person` a member of the team `space` with `role`, or gives a member that role (PLAN's S38c, for the
+    /// manager's route and the cast every later row tests with). A person the store does not hold is made first when
+    /// `makingPerson`, as a proxy's first sign-in would make them, and is otherwise `TeamStoreError.noSuchMember`, as is a
+    /// name that is not a person's. A team the store doesn't hold is `notFound`; a change that leaves the team with no
+    /// manager, `lastManager`. Gives the team as it then stands.
+    @discardableResult
+    func setMember(_ person: String, role: TeamRole, in space: String, makingPerson: Bool, at time: Date) throws -> Team
     /// The role `person` holds in `space`, or nil when they are not a member of it.
     func role(of person: String, in space: String) throws -> TeamRole?
     /// The spaces `person` is a member of, by name.
@@ -221,6 +235,38 @@ extension RelationalUserStore: TeamStore {
             _ = try db.search.query("DELETE FROM user_search WHERE user_id = ?", [.text(id)])
             try Self.copyTagAssignments(for: id, in: db)
             return held
+        }
+    }
+
+    @discardableResult
+    public func setMember(_ person: String, role: TeamRole, in space: String, makingPerson: Bool, at time: Date) throws -> Team {
+        try writing(outsideSearch: true) { db in
+            guard try Self.kind(of: space, in: db) == .team else { throw TeamStoreError.notFound(space) }
+            switch try Self.kind(of: person, in: db) {
+            case .person? where !SpaceIDs.isSpace(person):
+                break
+            case nil where makingPerson && !SpaceIDs.isSpace(person):
+                _ = try db.query("INSERT INTO users (user_id, display_name, created_at) VALUES (?, ?, ?)",
+                                 [.text(person), .text(person), .text(UserStoreDate.text(time))])
+            default:
+                throw TeamStoreError.noSuchMember(person)
+            }
+            let held = try db.scalar("SELECT role FROM members WHERE space_id = ? AND member_id = ?", [.text(space), .text(person)])?
+                .text.flatMap(TeamRole.init(rawValue:))
+            if held == .manager, role != .manager {
+                let managers = try db.scalar("SELECT count(*) FROM members WHERE space_id = ? AND role = 'manager'", [.text(space)])?
+                    .integer ?? 0
+                guard managers > 1 else { throw TeamStoreError.lastManager(person) }
+            }
+            if held == nil {
+                _ = try db.query("INSERT INTO members (space_id, member_id, role, added_at) VALUES (?, ?, ?, ?)",
+                                 [.text(space), .text(person), .text(role.rawValue), .text(UserStoreDate.text(time))])
+            } else {
+                _ = try db.query("UPDATE members SET role = ? WHERE space_id = ? AND member_id = ?",
+                                 [.text(role.rawValue), .text(space), .text(person)])
+            }
+            guard let team = try Self.team(space, in: db) else { throw TeamStoreError.notFound(space) }
+            return team
         }
     }
 

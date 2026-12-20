@@ -98,13 +98,13 @@ import Testing
         ], file: "SupportingViews.swift")
         let server = try ProjectHistoryParityTests.server("Sources/FRUSLightAPI/ZoteroSend.swift")
         NoteViewParityTests.expect(server, holds: [
-            "return try store.stoppedZoteroSend(of: work.subject, in: user, to: account.userID, for: user, at: now)",
+            "return try store.stoppedZoteroSend(of: work.subject, in: space, to: account.userID, for: person.id, at: now)",
             "let recorded = work.collection == nil ? 0 : earlier?.recordedItemCount ?? 0",
             "resuming: earlier?.progress,",
             "try? store.keepZoteroSend(StoppedZoteroSend(progress: progress, reason: nil, recordedItemCount: recorded),",
-            "try? await Blocking.run { try store.removeZoteroSend(of: subject, in: user, to: account.userID, for: user) }",
+            "try? await Blocking.run { try store.removeZoteroSend(of: subject, in: space, to: account.userID, for: person.id) }",
             "record = StoppedZoteroSend(progress: stopped.progress, reason: reason, recordedItemCount: 0)",
-            "try? await Blocking.run { try store.keepZoteroSend(record, of: subject, in: user, keyUpdatedAt: keyUpdatedAt, for: user) }",
+            "try? await Blocking.run { try store.keepZoteroSend(record, of: subject, in: space, keyUpdatedAt: keyUpdatedAt, for: person.id) }",
         ], file: "ZoteroSend.swift")
         // The browser's: the file offered after a send that failed before Zotero took any of it, never after a stop; and
         // a document's alert, a stop's error and then its sentence.

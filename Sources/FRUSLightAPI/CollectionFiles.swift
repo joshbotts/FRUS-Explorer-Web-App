@@ -54,7 +54,7 @@ enum CollectionFileRoutes {
         // Import Collection…: the file a reader chooses, as it is, the new collection opened in its editor.
         imports.post("collections/import") { request, context -> EditedResponse<CollectionDetail> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let data: Data
             do {
                 data = Data(buffer: try await request.body.collect(upTo: fileLimit))
@@ -63,52 +63,52 @@ enum CollectionFileRoutes {
             } catch let error as HTTPError where error.status == .contentTooLarge {
                 throw JSONBody.tooLarge(fileLimit)
             }
-            let active = try await Blocking.run { try store.activeProjectId(of: user.id) }.flatMap(UUID.init(uuidString:))
+            let active = try await Blocking.run { try access.activeProjectId(in: store) }.flatMap(UUID.init(uuidString:))
             let time = UserStoreDate.rounded(now())
             // Read off the cooperative pool, as a Mac JSON export's import reads its file.
             var made = try await Blocking.run { try imported(data, projectId: active, at: time) }
-            let (drafts, unreadable) = try await CollectionRoutes.headnoteDrafts(of: user.id, in: store)
+            let (drafts, unreadable) = try await CollectionRoutes.headnoteDrafts(of: access.space, in: store)
             let copies = copyingDrafts(&made.collection, drafts: drafts, unreadable: unreadable,
                                        leaving: Set(made.drafts.map(\.id)), at: time)
             let rows: CollectionRows
             do {
                 rows = try await Blocking.run { [made] in
                     try store.addCollection(CollectionRoutes.change(made.collection, addedSummaries: made.drafts + copies,
-                                                                    notes: made.notes), for: user.id)
+                                                                    notes: made.notes), for: access.space.id)
                 }
             } catch let error as ResearchRowStoreError {
                 throw APIProblem(.internalServerError, code: "STORE_REFUSED", detail: error.description)
             }
-            let location = context.basePath.prefixing("/api/v1/me/collections/\(made.collection.id.uuidString)")
+            let location = access.location("collections/\(made.collection.id.uuidString)", context)
             return EditedResponse(status: .created, headers: [.location: location],
-                                  response: try await CollectionRoutes.detail(CollectionRoutes.values(rows), for: user.id, in: store,
+                                  response: try await CollectionRoutes.detail(CollectionRoutes.values(rows), for: access.space, in: store,
                                                                               resources: resources, provider: provider))
         }
 
         // Create Static Snapshot: the smart collection's results now, as a collection of their documents.
         me.post("collections/:collectionId/snapshot") { request, context -> EditedResponse<CollectionDetail> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let smart = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: user.id, in: store)
+            let access = try context.requireAccess()
+            let smart = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: access.space, in: store)
             guard smart.savedSearchId != nil else {
                 throw APIProblem(.conflict, code: "COLLECTION_NOT_SMART",
                                  detail: "This collection is not linked to a saved search, so there is nothing to snapshot.")
             }
             let refs = try await context.whileClientConnected {
-                try await CollectionExportRoutes.smartRefs(of: smart, for: user.id, in: store, provider: provider)
+                try await CollectionExportRoutes.smartRefs(of: smart, for: access.space, in: store, provider: provider)
             }
-            let active = try await Blocking.run { try store.activeProjectId(of: user.id) }.flatMap(UUID.init(uuidString:))
+            let active = try await Blocking.run { try access.activeProjectId(in: store) }.flatMap(UUID.init(uuidString:))
             // The drafts the carried blocks name, read only where one names any.
             let namesDraft = smart.entries.contains { $0.entryKind == .generated && $0.headnoteSummaryId != nil }
-            let (drafts, unreadable) = namesDraft ? try await CollectionRoutes.headnoteDrafts(of: user.id, in: store) : ([:], [])
+            let (drafts, unreadable) = namesDraft ? try await CollectionRoutes.headnoteDrafts(of: access.space, in: store) : ([:], [])
             let made = snapshot(of: smart, results: refs, projectId: active, drafts: drafts, unreadable: unreadable,
                                 at: UserStoreDate.rounded(now()))
             let rows = try await Blocking.run {
-                try store.addCollection(CollectionRoutes.change(made.collection, addedSummaries: made.drafts), for: user.id)
+                try store.addCollection(CollectionRoutes.change(made.collection, addedSummaries: made.drafts), for: access.space.id)
             }
-            let location = context.basePath.prefixing("/api/v1/me/collections/\(made.collection.id.uuidString)")
+            let location = access.location("collections/\(made.collection.id.uuidString)", context)
             return EditedResponse(status: .created, headers: [.location: location],
-                                  response: try await CollectionRoutes.detail(CollectionRoutes.values(rows), for: user.id, in: store,
+                                  response: try await CollectionRoutes.detail(CollectionRoutes.values(rows), for: access.space, in: store,
                                                                               resources: resources, provider: provider))
         }
     }
@@ -121,21 +121,21 @@ enum CollectionFileRoutes {
     /// `passagesForFile` reads them (L46), and with "Include my research notes" each document
     /// entry's notes as the sheet resolves them, from the user's notes the last changed first, as the
     /// editor's `allNotes` lists them; with the document entries the history counts, and the file's name.
-    static func nativeFile(_ collection: CollectionExport, includeNotes: Bool, for user: String,
+    static func nativeFile(_ collection: CollectionExport, includeNotes: Bool, for space: SpaceID,
                            in store: any UserDataStore) async throws -> (data: Data, documents: Int, name: String) {
         guard collection.savedSearchId == nil else {
             throw APIProblem(.conflict, code: "SMART_COLLECTION_NOT_SHAREABLE", detail: smartUnsupported)
         }
-        let notes = includeNotes ? try await Blocking.run { try store.notes(for: user) } : []
+        let notes = includeNotes ? try await Blocking.run { try store.notes(for: space.id) } : []
         // A headnote travels only on a document's entry.
         let summaries = collection.entries.contains { $0.entryKind == .document }
-            ? try await Blocking.run { try FileSummaries.read(for: user, in: store) } : FileSummaries()
+            ? try await Blocking.run { try FileSummaries.read(for: space, in: store) } : FileSummaries()
         var values = collection
         values.entries = values.entries.map(healed)
         // L46: a document at Selected passages carries its passages as their text, since its highlights do not travel; the
         // highlights are read only where a document is at that depth.
         let highlights = CollectionEntryRoutes.passageEntries(of: values).isEmpty
-            ? [:] : try await CollectionEntryRoutes.highlightsByDocument(of: user, in: store)
+            ? [:] : try await CollectionEntryRoutes.highlightsByDocument(of: space, in: store)
         // The first row the store cannot read that a headnote the file carries would read, the store's damage. The kit
         // asks only for the headnotes that print, so damage elsewhere leaves the file as it was.
         var damage: FileSummaries.Unreadable?
@@ -194,8 +194,8 @@ enum CollectionFileRoutes {
         }
 
         /// The user's summaries, read from the store, each row the export cannot read set aside among `unreadable`.
-        static func read(for user: String, in store: any UserDataStore) throws -> FileSummaries {
-            let rows = try store.researchRows(for: user, tables: ["summaries"])
+        static func read(for space: SpaceID, in store: any UserDataStore) throws -> FileSummaries {
+            let rows = try store.researchRows(for: space.id, tables: ["summaries"])
             var summaries = FileSummaries()
             for row in rows["summaries"] {
                 let summary: GeneratedSummaryExport

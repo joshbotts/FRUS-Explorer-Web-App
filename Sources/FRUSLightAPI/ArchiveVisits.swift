@@ -413,9 +413,9 @@ enum ArchiveVisitRoutes {
 
         me.get("visits") { request, context -> VisitPlanList in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let served = try await provider.servedIfReady()
-            let plans = try await plans(of: user.id, in: store)
+            let plans = try await plans(of: access.space, in: store)
             var items: [VisitPlanItem] = []
             for plan in plans {
                 var summary: String?
@@ -435,7 +435,7 @@ enum ArchiveVisitRoutes {
         // halves the picker presets, in one write.
         seeds.post("visits") { request, context -> EditedResponse<VisitPlanDetail> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let body = try await JSONBody.decode(Create.self, from: request, fields: ["name", "documents", "includeSource", "includeExternalRefs"],
                                                  limit: seedsBodyLimit)
             let documents = try body.documents.map { try checked($0, resources: resources) }
@@ -446,8 +446,8 @@ enum ArchiveVisitRoutes {
                 try checkedHalves(source, refs)
             }
             let time = UserStoreDate.rounded(now())
-            let projects = try await projects(of: user.id, in: store)
-            let active = try await Blocking.run { try store.activeProjectId(of: user.id) }
+            let projects = try await projects(of: access.space, in: store)
+            let active = try await Blocking.run { try access.activeProjectId(in: store) }
             let project = active.flatMap { id in projects.first { $0.id.uuidString == UserSearchText.uuidString(id) } }
             var plan = ArchiveVisitPlanWrites.newPlan(name: body.name ?? "", projectId: project?.id,
                                                       researchQuestion: project?.researchQuestion, id: UUID(), now: time)
@@ -456,16 +456,16 @@ enum ArchiveVisitRoutes {
                                                          includeExternalRefs: body.includeExternalRefs ?? false,
                                                          to: plan.documents, planId: plan.id, now: time), to: &plan)
             }
-            let rows = try await added(plan, for: user.id, in: store)
-            let location = context.basePath.prefixing("/api/v1/me/visits/\(plan.id.uuidString)")
+            let rows = try await added(plan, for: access.space, in: store)
+            let location = access.location("visits/\(plan.id.uuidString)", context)
             return EditedResponse(status: .created, headers: [.location: location],
                                   response: try await answer(rows, projects: projects, provider: provider, resources: resources))
         }
         me.get("visits/:planId") { request, context -> VisitPlanDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let rows = try await rows(try context.parameters.require("planId"), of: user.id, in: store)
-            return try await answer(rows, projects: try await projects(of: user.id, in: store), provider: provider, resources: resources)
+            let access = try context.requireAccess()
+            let rows = try await rows(try context.parameters.require("planId"), of: access.space, in: store)
+            return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
         }
         // Rename, from the reader's draft (`name(fromDraft:)`: an empty commit writes nothing), and the topic, which the
         // confirmed half of Re-seed from Project writes (`replaceInquiryTopic(with:)`), a blank one as none, as the
@@ -473,54 +473,54 @@ enum ArchiveVisitRoutes {
         // it names (`persistDeliverables()`, which writes the four the sheet holds).
         me.patch("visits/:planId") { request, context -> VisitPlanDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let body = try await JSONBody.decode(Edit.self, from: request, fields: ["name", "inquiryText", "deliverables"])
             let time = UserStoreDate.rounded(now())
-            let rows = try await changed(try context.parameters.require("planId"), for: user.id, in: store, at: time) { plan in
+            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time) { plan in
                 if let draft = body.name, let name = ArchiveVisitPlanWrites.name(fromDraft: draft) { plan.name = name }
                 if let topic = body.inquiryText { plan.inquiryText = TripPacketTopicSentence.written(topic) }
                 if let deliverables = body.deliverables { plan.deliverables = deliverables.applied(to: plan.deliverables) }
             }
-            return try await answer(rows, projects: try await projects(of: user.id, in: store), provider: provider, resources: resources)
+            return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
         }
         // Delete: the plan and every seed and target it holds (`deletion(of:)`).
         me.delete("visits/:planId") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("planId")
-            let deletion = ArchiveVisitPlanWrites.deletion(of: try record(try await rows(id, of: user.id, in: store)))
-            guard try await Blocking.run({ try store.deleteVisitPlan(deletion.planId.uuidString, for: user.id) }) else { throw notFound(id) }
+            let deletion = ArchiveVisitPlanWrites.deletion(of: try record(try await rows(id, of: access.space, in: store)))
+            guard try await Blocking.run({ try store.deleteVisitPlan(deletion.planId.uuidString, for: access.space.id) }) else { throw notFound(id) }
             return Response(status: .noContent)
         }
         // Duplicate: an independent copy under "<name> copy", its seeds and targets under the copy's derived ids, its tiers
         // kept (`duplicate(of:id:now:)`).
         me.post("visits/:planId/duplicate") { request, context -> EditedResponse<VisitPlanDetail> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let time = UserStoreDate.rounded(now())
-            let source = try record(try await rows(try context.parameters.require("planId"), of: user.id, in: store))
+            let source = try record(try await rows(try context.parameters.require("planId"), of: access.space, in: store))
             var copy = ArchiveVisitPlanWrites.duplicate(of: source, id: UUID(), now: time)
             // Two rows of one key would take one derived id, which the store keys a row by: the first of a key is kept.
             copy.documents = firstOfEachId(copy.documents, \.id)
             copy.targets = firstOfEachId(copy.targets, \.id)
-            let rows = try await added(copy, for: user.id, in: store)
-            let location = context.basePath.prefixing("/api/v1/me/visits/\(copy.id.uuidString)")
+            let rows = try await added(copy, for: access.space, in: store)
+            let location = access.location("visits/\(copy.id.uuidString)", context)
             return EditedResponse(status: .created, headers: [.location: location],
-                                  response: try await answer(rows, projects: try await projects(of: user.id, in: store),
+                                  response: try await answer(rows, projects: try await projects(of: access.space, in: store),
                                                              provider: provider, resources: resources))
         }
         // Re-seed from Project: the project's seed as Suggested Next gathers it, added with both halves on, and its research
         // question offered to the topic, written into an empty one and asked about before it replaces another.
         me.post("visits/:planId/reseed") { request, context -> VisitReseedAnswer in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("planId")
             let time = UserStoreDate.rounded(now())
-            let held = try record(try await rows(id, of: user.id, in: store))
-            let projects = try await projects(of: user.id, in: store)
-            let seed = try await projectSeed(of: held, among: projects, for: user.id, in: store)
+            let held = try record(try await rows(id, of: access.space, in: store))
+            let projects = try await projects(of: access.space, in: store)
+            let seed = try await projectSeed(of: held, among: projects, for: access.space, in: store)
             let outcome = Mutex<ArchiveVisitPlanWrites.Reseed?>(nil)
-            let rows = try await changed(id, for: user.id, in: store, at: time) { plan in
+            let rows = try await changed(id, for: access.space, in: store, at: time) { plan in
                 let reseed = ArchiveVisitPlanWrites.reseed(plan, fromProject: seed, now: time)
                 apply(reseed.seeds, to: &plan)
                 if case .filled(let question) = reseed.topic { plan.inquiryText = question }
@@ -541,12 +541,12 @@ enum ArchiveVisitRoutes {
         // A target's tier, exclusion or note, through the overlay of the plan as it stands, minting its row (§2a).
         me.patch("visits/:planId/targets") { request, context -> VisitPlanDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("planId")
             let body = try await JSONBody.decode(TargetEdit.self, from: request, fields: ["key", "tierId", "included", "note"])
             let time = UserStoreDate.rounded(now())
-            let model = try await derivedModel(id, of: user.id, in: store, provider: provider, resources: resources)
-            let rows = try await changed(id, for: user.id, in: store, at: time) { plan in
+            let model = try await derivedModel(id, of: access.space, in: store, provider: provider, resources: resources)
+            let rows = try await changed(id, for: access.space, in: store, at: time) { plan in
                 let overlay = ArchiveVisitDerivation.overlay(for: plan, over: model)
                 let shown = Set(model.targets.map(\.key))
                 let stored = Set(overlay.orphanKeys).union(overlay.superseded.keys)
@@ -575,18 +575,18 @@ enum ArchiveVisitRoutes {
                     }
                 }
             }
-            return try await answer(rows, projects: try await projects(of: user.id, in: store), provider: provider, resources: resources)
+            return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
         }
         // Remove Stored State: an orphan's or a superseded row's, by its own key (`removingState`).
         me.delete("visits/:planId/targets") { request, context -> VisitPlanDetail in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(["key"])
             guard let key = try query.single("key") else { throw APIProblem.invalidParameter("key", "name the stored target's key") }
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("planId")
             let time = UserStoreDate.rounded(now())
-            let model = try await derivedModel(id, of: user.id, in: store, provider: provider, resources: resources)
-            let rows = try await changed(id, for: user.id, in: store, at: time) { plan in
+            let model = try await derivedModel(id, of: access.space, in: store, provider: provider, resources: resources)
+            let rows = try await changed(id, for: access.space, in: store, at: time) { plan in
                 let overlay = ArchiveVisitDerivation.overlay(for: plan, over: model)
                 guard overlay.orphanKeys.contains(key) || overlay.superseded[key] != nil,
                       let row = ArchiveVisitPlanWrites.removingState(forKey: key, resolvedBy: overlay, among: plan.targets) else {
@@ -594,110 +594,110 @@ enum ArchiveVisitRoutes {
                 }
                 plan.targets.remove(at: row.index)
             }
-            return try await answer(rows, projects: try await projects(of: user.id, in: store), provider: provider, resources: resources)
+            return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
         }
         // Add to an Archives Visit (S30d): the picker's row, `plan.addSeeds(_:includeSource:includeExternalRefs:in:)`, the
         // one add every way in shares: a document already seeded gains the halves asked for, never losing one, and a new
         // one is minted under its derived id with exactly those, in the order the documents came.
         seeds.post("visits/:planId/documents") { request, context -> VisitPlanDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let body = try await JSONBody.decode(SeedsAdded.self, from: request, fields: ["documents", "includeSource", "includeExternalRefs"],
                                                  limit: seedsBodyLimit)
             let documents = try checked(body.documents, resources: resources)
             try checkedHalves(body.includeSource, body.includeExternalRefs)
             let time = UserStoreDate.rounded(now())
-            let rows = try await changed(try context.parameters.require("planId"), for: user.id, in: store, at: time) { plan in
+            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time) { plan in
                 apply(ArchiveVisitPlanWrites.addingSeeds(documents, includeSource: body.includeSource,
                                                          includeExternalRefs: body.includeExternalRefs,
                                                          to: plan.documents, planId: plan.id, now: time), to: &plan)
             }
-            return try await answer(rows, projects: try await projects(of: user.id, in: store), provider: provider, resources: resources)
+            return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
         }
         // A seed's two switches: a plain write of one row, the half the body names.
         me.patch("visits/:planId/documents") { request, context -> VisitPlanDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let body = try await JSONBody.decode(SeedEdit.self, from: request, fields: ["key", "includeSource", "includeExternalRefs"])
             guard body.includeSource != nil || body.includeExternalRefs != nil else {
                 throw APIProblem.invalidParameter("includeSource", "a seed's write names includeSource or includeExternalRefs")
             }
             let time = UserStoreDate.rounded(now())
-            let rows = try await changed(try context.parameters.require("planId"), for: user.id, in: store, at: time) { plan in
+            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time) { plan in
                 guard let index = plan.documents.firstIndex(where: { $0.documentKey == body.key }) else { throw seedNotFound(body.key) }
                 if let on = body.includeSource { plan.documents[index].includeSource = on }
                 if let on = body.includeExternalRefs { plan.documents[index].includeExternalRefs = on }
             }
-            return try await answer(rows, projects: try await projects(of: user.id, in: store), provider: provider, resources: resources)
+            return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
         }
         // A seed's Remove: a plain delete of its row.
         me.delete("visits/:planId/documents") { request, context -> VisitPlanDetail in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(["key"])
             guard let key = try query.single("key") else { throw APIProblem.invalidParameter("key", "name the seed's key") }
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let time = UserStoreDate.rounded(now())
-            let rows = try await changed(try context.parameters.require("planId"), for: user.id, in: store, at: time) { plan in
+            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time) { plan in
                 guard let index = plan.documents.firstIndex(where: { $0.documentKey == key }) else { throw seedNotFound(key) }
                 plan.documents.remove(at: index)
             }
-            return try await answer(rows, projects: try await projects(of: user.id, in: store), provider: provider, resources: resources)
+            return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
         }
         // The tiers' sheet: Add a priority tier, an unlabeled one at the end (`addingTier`).
         me.post("visits/:planId/tiers") { request, context -> EditedResponse<VisitPlanDetail> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let time = UserStoreDate.rounded(now())
-            let rows = try await changed(try context.parameters.require("planId"), for: user.id, in: store, at: time) { plan in
+            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time) { plan in
                 plan.tiers = ArchiveVisitPlanWrites.addingTier(to: plan.tiers, id: UUID())
             }
-            return EditedResponse(status: .created, response: try await answer(rows, projects: try await projects(of: user.id, in: store),
+            return EditedResponse(status: .created, response: try await answer(rows, projects: try await projects(of: access.space, in: store),
                                                                                  provider: provider, resources: resources))
         }
         // Rename Tier, from the reader's draft: an empty one clears the label (`relabelingTier`).
         me.patch("visits/:planId/tiers/:tierId") { request, context -> VisitPlanDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let body = try await JSONBody.decode(TierEdit.self, from: request, fields: ["label"])
             let tier = try tierId(try context.parameters.require("tierId"))
             let time = UserStoreDate.rounded(now())
-            let rows = try await changed(try context.parameters.require("planId"), for: user.id, in: store, at: time) { plan in
+            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time) { plan in
                 guard let relabeled = ArchiveVisitPlanWrites.relabelingTier(tier, toDraft: body.label ?? "", in: plan.tiers) else {
                     throw tierNotFound(tier.uuidString)
                 }
                 plan.tiers = relabeled
             }
-            return try await answer(rows, projects: try await projects(of: user.id, in: store), provider: provider, resources: resources)
+            return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
         }
         // A tier moved a step up or down, for a keyboard (`movingTier(at:by:in:)`).
         me.post("visits/:planId/tiers/:tierId/move") { request, context -> VisitPlanDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let body = try await JSONBody.decode(TierMove.self, from: request, fields: ["by"])
             let tier = try tierId(try context.parameters.require("tierId"))
             let time = UserStoreDate.rounded(now())
-            let rows = try await changed(try context.parameters.require("planId"), for: user.id, in: store, at: time) { plan in
+            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time) { plan in
                 guard let index = plan.tiers.firstIndex(where: { $0.id == tier }) else { throw tierNotFound(tier.uuidString) }
                 // The kit adds the step to the tier's place before it clamps to the list's ends, so a step past the list,
                 // which moves the tier no further, is clamped here first: `Int.max` would overflow the sum.
                 let steps = min(max(body.by, -plan.tiers.count), plan.tiers.count)
                 plan.tiers = ArchiveVisitPlanWrites.movingTier(at: index, by: steps, in: plan.tiers)
             }
-            return try await answer(rows, projects: try await projects(of: user.id, in: store), provider: provider, resources: resources)
+            return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
         }
         // Delete Tier: its members drop to Unprioritized, and nothing leaves the plan (`removingTier`).
         me.delete("visits/:planId/tiers/:tierId") { request, context -> VisitPlanDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let tier = try tierId(try context.parameters.require("tierId"))
             let time = UserStoreDate.rounded(now())
-            let rows = try await changed(try context.parameters.require("planId"), for: user.id, in: store, at: time) { plan in
+            let rows = try await changed(try context.parameters.require("planId"), for: access.space, in: store, at: time) { plan in
                 guard plan.tiers.contains(where: { $0.id == tier }) else { throw tierNotFound(tier.uuidString) }
                 let removal = ArchiveVisitPlanWrites.removingTier(tier, from: plan.tiers, targets: plan.targets)
                 plan.tiers = removal.tiers
                 for cleared in removal.clearedTargets { plan.targets[cleared.index].tierId = cleared.record.tierId }
             }
-            return try await answer(rows, projects: try await projects(of: user.id, in: store), provider: provider, resources: resources)
+            return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
         }
     }
 
@@ -705,8 +705,8 @@ enum ArchiveVisitRoutes {
 
     /// The user's plans, the most recently changed first, as `@Query(sort: \ArchiveVisitPlan.lastModified, order: .reverse)`
     /// lists them, one never changed last; a tie in the store's order.
-    static func plans(of user: String, in store: any UserDataStore) async throws -> [ArchiveVisitPlanExport] {
-        let (plans, documents, targets) = try await Blocking.run { try store.visitPlanRows(of: user) }
+    static func plans(of space: SpaceID, in store: any UserDataStore) async throws -> [ArchiveVisitPlanExport] {
+        let (plans, documents, targets) = try await Blocking.run { try store.visitPlanRows(of: space.id) }
         var seeds: [String: [ExportRow]] = [:]
         var stored: [String: [ExportRow]] = [:]
         for row in documents { if let plan = row.values["plan_id"]?.text { seeds[UserSearchText.uuidString(plan), default: []].append(row) } }
@@ -721,8 +721,8 @@ enum ArchiveVisitRoutes {
         }.map(\.element)
     }
 
-    static func rows(_ id: String, of user: String, in store: any UserDataStore) async throws -> VisitPlanRows {
-        guard let rows = try await Blocking.run({ try store.visitPlanRows(id, of: user) }) else { throw notFound(id) }
+    static func rows(_ id: String, of space: SpaceID, in store: any UserDataStore) async throws -> VisitPlanRows {
+        guard let rows = try await Blocking.run({ try store.visitPlanRows(id, of: space.id) }) else { throw notFound(id) }
         return rows
     }
 
@@ -740,8 +740,8 @@ enum ArchiveVisitRoutes {
     }
 
     /// The user's projects, as the export reads them.
-    static func projects(of user: String, in store: any UserDataStore) async throws -> [ProjectExport] {
-        let rows = try await Blocking.run { try store.researchRows(for: user, tables: ["projects"]) }
+    static func projects(of space: SpaceID, in store: any UserDataStore) async throws -> [ProjectExport] {
+        let rows = try await Blocking.run { try store.researchRows(for: space.id, tables: ["projects"]) }
         do {
             return try ResearchExport.records(rows, "projects", ResearchExport.project)
         } catch let error as ResearchExportError {
@@ -752,10 +752,10 @@ enum ArchiveVisitRoutes {
     /// The project a plan is re-seeded from, its first, as the server reads it: its research question and its seed, gathered
     /// as Suggested Next gathers it (`ProjectLeadsService.gatherSeed`); nil when the user no longer holds it, when Re-seed
     /// from Project changes nothing.
-    static func projectSeed(of plan: ArchiveVisitPlanExport, among projects: [ProjectExport], for user: String,
+    static func projectSeed(of plan: ArchiveVisitPlanExport, among projects: [ProjectExport], for space: SpaceID,
                             in store: any UserDataStore) async throws -> ArchiveVisitPlanWrites.ProjectSeed? {
         guard let projectId = plan.projectIds.first, projects.contains(where: { $0.id == projectId }),
-              let found = try await ProjectLeadsSeed.gather(projectId.uuidString, of: user, in: store) else { return nil }
+              let found = try await ProjectLeadsSeed.gather(projectId.uuidString, of: space, in: store) else { return nil }
         return ArchiveVisitPlanWrites.ProjectSeed(researchQuestion: found.project.researchQuestion, seedKeys: found.seed)
     }
 
@@ -865,9 +865,9 @@ enum ArchiveVisitRoutes {
 
     /// The model the plan derives over the served index, which a target's write reads its overlay over: the editor's,
     /// rendered before the write. A 503 while no index is served, when no target derives.
-    static func derivedModel(_ id: String, of user: String, in store: any UserDataStore, provider: ServedIndexProvider,
+    static func derivedModel(_ id: String, of space: SpaceID, in store: any UserDataStore, provider: ServedIndexProvider,
                              resources: ServerResources) async throws -> TripPacketModel {
-        let plan = try record(try await rows(id, of: user, in: store))
+        let plan = try record(try await rows(id, of: space, in: store))
         let served = try await provider.served()
         return try await derivation(of: plan, served: served, resources: resources).derived.model
     }
@@ -875,12 +875,12 @@ enum ArchiveVisitRoutes {
     // MARK: Writing
 
     /// Adds `plan` with its seeds and targets, as the import writes a Mac's rows.
-    static func added(_ plan: ArchiveVisitPlanExport, for user: String, in store: any UserDataStore) async throws -> VisitPlanRows {
+    static func added(_ plan: ArchiveVisitPlanExport, for space: SpaceID, in store: any UserDataStore) async throws -> VisitPlanRows {
         let change = VisitPlanChange(plan: MacImport.plan(plan).values,
                                      documents: plan.documents.map { MacImport.seed($0, of: plan.id).values },
                                      targets: plan.targets.map { MacImport.target($0, of: plan.id).values })
         do {
-            return try await Blocking.run { try store.addVisitPlan(change, for: user) }
+            return try await Blocking.run { try store.addVisitPlan(change, for: space.id) }
         } catch let error as ResearchRowStoreError {
             throw APIProblem(.internalServerError, code: "STORE_REFUSED", detail: error.description)
         }
@@ -889,12 +889,12 @@ enum ArchiveVisitRoutes {
     /// Changes the user's plan in one write: `edit` makes what it becomes from its record as the write finds it, by the
     /// kit's rules, and each row it changes is stamped `time` as the app's save stamps the models it changed. Throws what
     /// `edit` throws, writing nothing; a 404 for a plan the user does not have.
-    static func changed(_ id: String, for user: String, in store: any UserDataStore, at time: Date,
+    static func changed(_ id: String, for space: SpaceID, in store: any UserDataStore, at time: Date,
                         _ edit: @escaping @Sendable (inout ArchiveVisitPlanExport) throws -> Void) async throws -> VisitPlanRows {
         let rows: VisitPlanRows?
         do {
             rows = try await Blocking.run {
-                try store.changeVisitPlan(id, for: user) { held in
+                try store.changeVisitPlan(id, for: space.id) { held in
                     let before = try record(held)
                     var after = before
                     try edit(&after)

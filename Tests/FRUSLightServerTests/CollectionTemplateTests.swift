@@ -201,7 +201,7 @@ import Testing
             let mine = try await CollectionTests.made(owner, "Outline")
             let detail = try await CollectionTests.detail(owner, .patch, "\(Self.base)/\(mine.id)",
                                                           #"{"opening": "citation", "defaultBodyDepth": "index", "includeSourceNote": true}"#)
-            let seven = CollectionEditing.documentSettings(try await CollectionRoutes.collection(mine.id, of: "owner", in: fixture.test.store))
+            let seven = CollectionEditing.documentSettings(try await CollectionRoutes.collection(mine.id, of: SpaceID(id: "owner"), in: fixture.test.store))
             #expect(detail.defaultBodyDepth == "index" && seven.opening == .citation && seven.bodyDepth == .index && seven.sourceNote)
             let saved = try await Self.save(owner, "Outlines", from: mine.id).template
 

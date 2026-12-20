@@ -48,51 +48,51 @@ enum TagRoutes {
 
         me.get("tags") { request, context -> TagList in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let tags = try await Blocking.run { try store.tags(of: user.id) }
+            let access = try context.requireAccess()
+            let tags = try await Blocking.run { try store.tags(of: access.space.id) }
             return TagList(total: tags.count, items: tags.map(UserTag.init))
         }
         me.post("tags") { request, context -> EditedResponse<UserTag> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let body = try await JSONBody.decode(Named.self, from: request, fields: ["name"])
-            let tag = try await stored { try store.createTag(named: body.name, for: user.id, at: now()) }
-            let location = context.basePath.prefixing("/api/v1/me/tags/\(tag.id)")
+            let tag = try await stored { try store.createTag(named: body.name, for: access.space.id, at: now()) }
+            let location = access.location("tags/\(tag.id)", context)
             return EditedResponse(status: .created, headers: [.location: location], response: UserTag(tag))
         }
         me.get("tags/:tagId") { request, context -> UserTag in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("tagId")
-            guard let tag = try await Blocking.run({ try store.tag(id, of: user.id) }) else {
+            guard let tag = try await Blocking.run({ try store.tag(id, of: access.space.id) }) else {
                 throw problem(TagStoreError.tagNotFound(id))
             }
             return UserTag(tag)
         }
         me.patch("tags/:tagId") { request, context -> UserTag in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("tagId")
             let body = try await JSONBody.decode(Named.self, from: request, fields: ["name"])
-            return UserTag(try await stored { try store.renameTag(id, to: body.name, for: user.id, at: now()) })
+            return UserTag(try await stored { try store.renameTag(id, to: body.name, for: access.space.id, at: now()) })
         }
         me.delete("tags/:tagId") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("tagId")
-            _ = try await stored { try store.deleteTag(id, for: user.id, at: now()) }
+            _ = try await stored { try store.deleteTag(id, for: access.space.id, at: now()) }
             return Response(status: .noContent)
         }
         // Merge Tag: this tag's notes, projects and documents take the tag it is merged into, and
         // it is deleted. Answers the tag that remains.
         me.post("tags/:tagId/merge") { request, context -> UserTag in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("tagId")
             let body = try await JSONBody.decode(Merge.self, from: request, fields: ["into"])
             return try await stored { () -> UserTag in
-                try store.mergeTag(id, into: body.into, for: user.id, at: now())
-                guard let survivor = try store.tag(body.into, of: user.id) else { throw TagStoreError.tagNotFound(body.into) }
+                try store.mergeTag(id, into: body.into, for: access.space.id, at: now())
+                guard let survivor = try store.tag(body.into, of: access.space.id) else { throw TagStoreError.tagNotFound(body.into) }
                 return UserTag(survivor)
             }
         }
@@ -100,26 +100,26 @@ enum TagRoutes {
         let documentTags: RouterPath = "volumes/:volumeId/documents/:documentId/tags"
         me.get(documentTags) { request, context -> DocumentTags in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let document = try UserDataRoutes.document(context, resources: resources)
-            let tags = try await Blocking.run { try store.tags(of: document, for: user.id) }
+            let tags = try await Blocking.run { try store.tags(of: document, for: access.space.id) }
             return DocumentTags(document, tags)
         }
         // The tag picker's Done: the document carries exactly these tags.
         me.put(documentTags) { request, context -> DocumentTags in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let document = try UserDataRoutes.document(context, resources: resources)
             let body = try await JSONBody.decode(TagSet.self, from: request, fields: ["tagIds"])
-            return DocumentTags(document, try await stored { try store.setTags(body.tagIds, of: document, for: user.id, at: now()) })
+            return DocumentTags(document, try await stored { try store.setTags(body.tagIds, of: document, for: access.space.id, at: now()) })
         }
         // The Research rail's ×: one tag off the document.
         me.delete("volumes/:volumeId/documents/:documentId/tags/:tagId") { request, context -> DocumentTags in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let document = try UserDataRoutes.document(context, resources: resources)
             let id = try context.parameters.require("tagId")
-            return DocumentTags(document, try await stored { try store.removeTag(id, from: document, for: user.id) })
+            return DocumentTags(document, try await stored { try store.removeTag(id, from: document, for: access.space.id) })
         }
     }
 

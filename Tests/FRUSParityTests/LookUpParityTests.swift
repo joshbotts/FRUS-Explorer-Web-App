@@ -216,8 +216,8 @@ import Testing
             // A collection's history rows, since #2056 (#1923) as many as the documents its send and finish wrote.
             "await recordKept(StoppedZoteroSend.historyCount(finishing: earlier, addedItems: result.addedItems), of: collection,",
             "let (count, kept) = StoppedZoteroSend.afterStop(stopped, reason: reason, earlier: earlier)",
-            "if count > 0 { await recordKept(count, of: collection, for: user, services: services, logger: logger) }",
-            #"try await CollectionExportRoutes.record(format: "zotero-api", documents: count, of: collection, for: user,"#,
+            "if count > 0 { await recordKept(count, of: collection, for: access, services: services, logger: logger) }",
+            #"try await CollectionExportRoutes.record(format: "zotero-api", documents: count, of: collection, for: access,"#,
         ], file: "ZoteroSend.swift")
         NoteViewParityTests.expect(try sources.app("DocumentView/DocumentView.swift"), holds: [
             "let result = try await ZoteroAPIClient().send( items: [item], collectionName: nil,",

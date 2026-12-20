@@ -219,7 +219,7 @@ enum AdminUserRoutes {
             let removed = holdings(erased, of: id)
             let by = try context.requireUser().id
             // A send asked for while it erased, after the refusal's look, stops: the erasure took the key it sends with.
-            await ZoteroRoutes.stopSends(of: id, by: by, in: services.jobs)
+            await ZoteroRoutes.stopSends(of: PersonID(id: id), by: by, in: services.jobs)
             context.logger.info("\(by) erased \(id)'s research: \(removed.total) rows")
             return EditedResponse(headers: [.cacheControl: "no-store"], response: removed)
         }

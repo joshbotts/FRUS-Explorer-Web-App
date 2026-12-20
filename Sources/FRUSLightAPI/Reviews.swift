@@ -308,13 +308,13 @@ enum ReviewRoutes {
 
         me.get("volumes/:volumeId/documents/:documentId/change") { request, context -> EditedResponse<DocumentChange> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let key = try UserDataRoutes.document(context, resources: resources)
             let served = try? await provider.servedIfReady()
             let change = await reviews.change(of: key, served)
             let version = await currentVersion(of: key, reader: reader, change: change)
             let (highlights, ledger) = try await Blocking.run {
-                (try store.highlights(of: key, for: user.id), try store.documentReviews(of: key, for: user.id))
+                (try store.highlights(of: key, for: access.space.id), try store.documentReviews(of: key, for: access.space.id))
             }
             let body = documentChange(key, change: change, ledger: ledger,
                                       highlightsStale: stale(highlights, currentVersion: version))
@@ -323,9 +323,9 @@ enum ReviewRoutes {
 
         me.get("volumes/:volumeId/documents/:documentId/review") { request, context -> EditedResponse<DocumentReview> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let key = try UserDataRoutes.document(context, resources: resources)
-            let body = try await review(key, user: user.id, store: store, reader: reader, provider: provider,
+            let body = try await review(key, in: access.space, store: store, reader: reader, provider: provider,
                                         resources: resources, reviews: reviews)
             return EditedResponse(headers: [.cacheControl: "no-store"], response: body)
         }
@@ -334,7 +334,7 @@ enum ReviewRoutes {
         // the app records it first; then, on a Standalone server, the index's own stamp, a job of its one writer.
         me.post("volumes/:volumeId/documents/:documentId/review") { request, context -> EditedResponse<DocumentChange> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let key = try UserDataRoutes.document(context, resources: resources)
             let shown = try await JSONBody.decode(Reviewed.self, from: request, fields: ["contentHash", "changeKind"])
             // While a job holds the index to itself, its 503, rather than nothing to review.
@@ -345,26 +345,26 @@ enum ReviewRoutes {
                 throw APIProblem(.conflict, code: "DOCUMENT_CHANGED",
                                  detail: "The change to \(key.volumeId)/\(key.documentId) is not the one the review showed: another update has changed the document since. Load the review again.")
             }
-            let ledger = try await Blocking.run { try store.documentReviews(of: key, for: user.id) }
+            let ledger = try await Blocking.run { try store.documentReviews(of: key, for: access.space.id) }
             guard !AnnotationReviewLedger.reviews(ledger, revision) else { throw nothingToReview(key) }
             guard !revision.contentHash.isEmpty else { throw nothingToReview(key) }
             let time = now()
             _ = try await Blocking.run {
                 try store.recordDocumentReview(of: key, contentHash: revision.contentHash, changeKind: revision.changeKind,
-                                               for: user.id, at: time)
+                                               for: access.space.id, at: time)
             }
             if change.comparison == nil, let indexer = reviews.indexer, indexer.mode == .standalone {
                 do {
-                    try await indexer.recordReviews(requestedBy: user.id) { try await settledReviews(store: store) }
+                    try await indexer.recordReviews(requestedBy: access.person.id) { try await settledReviews(store: store) }
                 } catch {
                     // The user's review is theirs already; the index's own record of it waits for the next.
                     context.logger.warning("A review of \(key.volumeId)/\(key.documentId) could not be queued for the index: \(error)")
                 }
             }
-            context.logger.info("\(user.id) marked \(key.volumeId)/\(key.documentId) reviewed")
+            context.logger.info("\(access.person.id) marked \(key.volumeId)/\(key.documentId) reviewed\(access.isOwn ? "" : " in \(access.space.id)")")
             let version = await currentVersion(of: key, reader: reader, change: change)
             let (highlights, after) = try await Blocking.run {
-                (try store.highlights(of: key, for: user.id), try store.documentReviews(of: key, for: user.id))
+                (try store.highlights(of: key, for: access.space.id), try store.documentReviews(of: key, for: access.space.id))
             }
             let body = documentChange(key, change: change, ledger: after, highlightsStale: stale(highlights, currentVersion: version))
             return EditedResponse(headers: [.cacheControl: "no-store"], response: body)
@@ -373,10 +373,10 @@ enum ReviewRoutes {
         // Confirm, as the app's: the highlight's version becomes the text's, its offsets as they were.
         me.post("highlights/:highlightId/confirm") { request, context -> Highlight in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("highlightId")
             let body = try await JSONBody.decode(Version.self, from: request, fields: ["renderingVersion"])
-            guard let highlight = try await Blocking.run({ try store.highlight(id, of: user.id) }) else {
+            guard let highlight = try await Blocking.run({ try store.highlight(id, of: access.space.id) }) else {
                 throw HighlightRoutes.problem(.highlightNotFound(id))
             }
             let page = try await HighlightRoutes.page(of: highlight.document, reader: reader, provider: provider, resources: resources)
@@ -386,7 +386,7 @@ enum ReviewRoutes {
                 throw APIProblem(.conflict, code: "HIGHLIGHT_ALIGNED", detail: "The highlight matches the current text already.")
             }
             return Highlight(try await stored {
-                try store.anchorHighlight(id, renderingVersion: page.renderingVersion, span: nil, for: user.id)
+                try store.anchorHighlight(id, renderingVersion: page.renderingVersion, span: nil, for: access.space.id)
             }, currentVersion: page.renderingVersion)
         }
 
@@ -394,10 +394,10 @@ enum ReviewRoutes {
         // was, searched again here so that a highlight moves only where the kit says.
         me.post("highlights/:highlightId/move") { request, context -> Highlight in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("highlightId")
             let body = try await JSONBody.decode(Version.self, from: request, fields: ["renderingVersion"])
-            guard let highlight = try await Blocking.run({ try store.highlight(id, of: user.id) }) else {
+            guard let highlight = try await Blocking.run({ try store.highlight(id, of: access.space.id) }) else {
                 throw HighlightRoutes.problem(.highlightNotFound(id))
             }
             let page = try await HighlightRoutes.page(of: highlight.document, reader: reader, provider: provider, resources: resources)
@@ -412,14 +412,14 @@ enum ReviewRoutes {
                                  detail: "The highlight's passage is not found once, close to where it was, in the current text, so it is not moved.")
             }
             return Highlight(try await stored {
-                try store.anchorHighlight(id, renderingVersion: page.renderingVersion, span: (match.start, match.end), for: user.id)
+                try store.anchorHighlight(id, renderingVersion: page.renderingVersion, span: (match.start, match.end), for: access.space.id)
             }, currentVersion: page.renderingVersion)
         }
     }
 
     // MARK: The sheet
 
-    static func review(_ key: DocumentKey, user: String, store: any UserDataStore, reader: ReaderService,
+    static func review(_ key: DocumentKey, in space: SpaceID, store: any UserDataStore, reader: ReaderService,
                        provider: ServedIndexProvider, resources: ServerResources, reviews: UpdateReviewSources) async throws -> DocumentReview {
         let served = try? await provider.servedIfReady()
         let change = await reviews.change(of: key, served)
@@ -445,8 +445,8 @@ enum ReviewRoutes {
             "visit_plans": ["id", "name"],
         ]
         let (highlights, ledger, rows) = try await Blocking.run {
-            (try store.highlights(of: key, for: user), try store.documentReviews(of: key, for: user),
-             try store.researchRows(for: user, columns: columns))
+            (try store.highlights(of: key, for: space.id), try store.documentReviews(of: key, for: space.id),
+             try store.researchRows(for: space.id, columns: columns))
         }
         let ofDocument = { (table: String) -> [ResearchExport.Fields] in
             rows[table].map { ResearchExport.Fields(table, $0) }
@@ -609,7 +609,7 @@ enum ReviewRoutes {
         var concerned: [String: Set<String>] = [:]
         var annotated: Set<String> = []
         for space in try await Blocking.run({ try store.spaces() }) {
-            let keys = ResearchGroups(sources: try await ResearchSources.read(for: space.id, in: store)).allAnnotatedKeys
+            let keys = ResearchGroups(sources: try await ResearchSources.read(for: SpaceID(id: space.id), in: store)).allAnnotatedKeys
             annotated.formUnion(keys)
             guard space.canAct else { continue }
             for key in keys { concerned[key, default: []].insert(space.id) }

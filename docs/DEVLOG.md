@@ -120,7 +120,137 @@ Not started: `PLAN.md`'s row S38f. The session that does it replaces this line, 
 
 ## Session 38c: one check for every space
 
-Not started: `PLAN.md`'s row S38c. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+20 December 2026 · branch `claude/s38c-every-space-d68dc8` · [#231](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/231) · upstream `a07411b7`, S37a's, unchanged
+
+Phase 6's second row of the chain, in wave 2 beside S38f, on the owner's word of 20 December: one check for every space. There was no upstream pull request, no pin move and no migration. The worktree was cut from `main` at `7f1b8b0`, S38b's #229's merge. The row was not divided: the public routes came with the rest. Every user it made was made up, on servers of its own.
+
+**The guard** (`UserDataGuard`, with `SpaceGuard` in `Spaces.swift`):
+- **What it finds:** the person, as before; then, for a group of a space's routes, the route's line in the census; then the space and the role. A handler takes them with `context.requireAccess()`, a `SpaceAccess`: `person`, the `RequestUser`; `space`, a `SpaceID`; `role`; and `isOwn`. `personID` gives the person's id as a `PersonID`.
+- **The person's own space** is `/api/v1/me`, their own id, where they hold every role. Nothing more is read for it.
+- **A team's** is `/api/v1/spaces/{spaceId}`. The id is held to `SpaceIDs.isSpace`, then `role(of:in:)` reads the role: one statement on `members`' key, at each request, cached nowhere. A person's id, a team that doesn't exist and one the person isn't in are each 404 `SPACE_NOT_FOUND`, "You are a member of no space with the id …", the same bytes but the id.
+- **Its order:** the host; who the person is; `FRUS_USER_DATA`; the route's line; the space; for a change, its origin, its token and its body; the route's role, 403 `ROLE_REQUIRED` for a member without it; then the handler.
+- **A request a deletion overtakes.** If a handler in a team's space throws, the guard reads the role once more (`SpaceGuard.stillMember`), and answers as for no team if it is gone. So a write into a team deleted, or by a member removed, in flight is a 404, never a 500. If that reading fails too, as when the store itself failed the request, the handler's failure stands: a store's failure is no removal. A handler that succeeds costs nothing more.
+- **The two ids** are two types, `PersonID` and `SpaceID`. The helpers in FRUSLightAPI that took a plain string take the one they mean: `CollectionResearch.read(for: SpaceID)`, `HistoryRoutes.methodAppendix(of: PersonID)`, `PreferenceRoutes.preferences(of: PersonID)`, `ranSearch`, the Word Cloud's reader, `SearchUser(space:)` and the rest. So a route that hands one the other doesn't compile. The store's methods keep S38b's plain strings, and each call names `access.space.id` or `access.person.id`, which check 14 holds. Of the 387 places that read `user.id` in FRUSLightAPI at `7f1b8b0`, 51 remain, each the person's or the server's: preferences, history, keys, verdicts, a curator's corrections, sign-in and Administration. Of the handlers, 156 take `requireAccess()` and 48 `requireUser()`.
+
+**The routes:**
+- **A team's,** `/api/v1/spaces/{spaceId}/…`: the 154 of `/me` that keep research, registered under both roots by the same code (`SpaceGroups`), the two differing only in where the space comes from. The own space has no address under `/spaces/`, so a record has one address and none carries another person's id: SPEC's Teams says so.
+- **The person's alone,** under `/api/v1/me` whichever space they work in, 29: `GET` and `PATCH /me`; `GET /me/spaces`, new; preferences, with the hidden words and the Word Cloud's sample; keys; the verdicts on a match; history's list, its sessions, its deletions and its method appendix; and a curator's corrections. Recording a read or a search (`POST …/history/documents` and `…/history/searches`) is a space's route, which a viewer may ask; the row is the person's own, and in a team's space names no project and no corpus.
+- **A team's own,** two: `GET /api/v1/spaces/{spaceId}`, its name, the asker's role and its members; and `POST …/members`, `{"member", "role"}`, a manager's, by which a person is made a member or given another role (`TeamStore.setMember`, new, written once on `RelationalUserStore`). With accounts the person must hold one; behind a proxy the server makes the user, as for a first manager. A team's id is no member (400), and the last manager keeps the role (409 `LAST_MANAGER`). The cast needed it: S39c's page adds a member's removal.
+- **The public routes that read their reader's own words,** 46, take the space from `X-FRUS-Space` (`SpaceHeaderGuard`, a router middleware after the proxy's guard). It acts only when the header is there, on a route the census marks so, and outside the roots with guards of their own. A member reads the team's; anyone else gets the 404 a team's routes give, no one 403 `NOT_SIGNED_IN`. Without the header a route reads the person's own, as before. `SearchUsers.access` reads what the guard found.
+- **`Location`:** each of the 21 answers that names a new record's address builds it with `access.location(_:_:)`, under the space's root and the server's base path.
+
+**The census** (`SpaceCensus.swift`): a line for each route the server can register, 355 lines for 509 routes at their whole paths.
+- **A space's,** 154, under both roots: 64 a viewer's, 86 an editor's and 4 a manager's (the export, its contents, the import and its status).
+  - A viewer's changes that change nothing of the team's, ten: a collection's export; a send to Zotero, a collection's and a document's; what combining corpora would give; Add Documents' reading of citations; a saved search's run and its freshness; the project one works in; and the two records of one's history.
+  - Suggested Next's refresh is an editor's. It replaces the space's leads, ranked by the asker's tuning where the project has none.
+- **A team's own,** 2: a viewer's and a manager's. **The person's,** 29: 23 for anyone signed in, 6 a curator's. **The server's,** 170: 134 for anyone, 2 for anyone signed in (the NARA Catalog's), 34 an admin's.
+- **What a route reads:** `nothing`, `corpus`, `readersWords` (46), `space`, `spaceAndPerson` (16), `person`, `index` or `server`.
+- **How the guards read it:** by the route the router matched (`context.endpointPath`), a HEAD as its GET. A route a group's guard finds no line for answers 500 `ROUTE_NOT_IN_CENSUS` before its handler runs; so does a public one when a request names a team. A new route takes a line beside its kin, in the table of where it is registered.
+
+**Where the person and the space part,** the prep notes' table, as decided:
+- **A new collection:** its citation style from the person's preferences; the collection, and the project it is filed under, the space's, the member's chosen project in a team's.
+- **A collection's preview and its exports:** the space's collection and research. The method appendix prints in the person's own space alone.
+- **An export's row in the history and a search's:** the person's history, and whether it is kept by their preferences. A search reads the space's tags and corpus. In a team's space neither row names a project or a corpus (`HistoryRoutes.recordedProject(for:in:)`), so a team's search by its tag is recorded, and no Project Home of the person's counts it.
+- **Project Home:** the person's visits and searches in their own space; in a team's, none.
+- **The project one works in:** one in each space, `members.active_project_id` in a team's.
+- **A saved search's run:** `member_search_runs` in a team's space, through `memberSearchRun` and `keepMemberSearchRun`; the record keeps none.
+- **A send to Zotero:** the person's key and job. In a team's space the job's subject names the team, `… from team-…` (`ZoteroRoutes.jobSubject(_:in:)`), so a send is shown and stopped in its own space alone, and a stopped send is kept by the person and the space. One `ZoteroSendJobs` serves both roots.
+- **The Word Cloud:** the person's settings and hidden words, and whose count is under way; the space's collection, tag, saved search, volume scope or corpus.
+- **Related Documents:** the person's verdicts; the space's summaries.
+- **The JSON export and its import:** the person's histories and preferences, the space's research.
+
+**The three leaks closed:**
+- **The JSON file.** An import into a team's space takes the research alone (`MacImport.teamsPart(of:)`): no history, no preferences, no saved search's last run, and no correction of the index, whoever imports. Its status counts each in `leftOut`, with a sentence that says so. It says "This file held none of them." of a file with none. Only the manager who made the import reads that status, since it counts what was in their own file. A team's export carries none of them. Into a person's own space an import is as before.
+- **A saved search's last run:** each member's own, as above.
+- **The method appendix:** none in a team's space, though the team's project and the person's own can have one id, as an import keeps it. Check 14 builds that case, and fails without the guard.
+
+**S38b's leftovers:**
+- **`SpaceIDs.isSpace`** is the guard's first test. **`role(of:in:)`**, one statement, uncached, is its only read, and so nothing caches a role to drop at a removal or a deletion. **`memberships(of:)`** serves `/me/spaces` alone, and **`spaces()`** no request's check.
+- **The member's methods:** `activeProjectId(of:in:)` and `setActiveProject(_:of:in:)` through `SpaceAccess`; `memberSearchRun(of:by:in:)` and `keepMemberSearchRun(_:of:by:in:)` through the saved searches' routes.
+- **Zotero's sends** pass `in: access.space` everywhere.
+- **A write into a team deleted in flight** is mapped to 404, as above.
+- **An import into a team** takes `beginErasure`'s hold by the team's id, and a team's deletion is refused while one waits or runs (409 `IMPORT_IN_PROGRESS`), and while a send from its space does (409 `ZOTERO_SEND_IN_PROGRESS`, `ZoteroRoutes.sending(from:in:)`). After a deletion its sends' memory is dropped (`stopSends(from:by:in:)`).
+- **Mark Reviewed** records in the space the reader acts in: a team's review is an editor's, made in its space.
+
+**Check 14 and the tests:**
+- **`SpaceCheckTests`**, five tests, three over `UserStoreKind.available`:
+  - the census held to `Router.routes` both ways, over five servers: no user data, none signed in, behind a proxy, with accounts, and with user data off;
+  - a route registered with no line, under each root and as a public route, answering 500 before its handler runs;
+  - every route of a space, asked in Cuba Desk as each of the cast and as no one, with Berlin Desk's ids: a record of each kind, made by an import and by the routes. Each member keeps a record of each kind in their own space too, under Berlin's ids where an import made it;
+  - every public route that reads its reader's words, with the header;
+  - and what Eli reads, searches, runs and exports in Cuba Desk, which no answer or export of the team's shows, before and after an import that carries a person's own.
+- **`SpaceRouteTests`**, eight tests:
+  - the teams each person lists, and a member's reading of a team;
+  - a manager's members and roles, with accounts and behind a proxy;
+  - the address of each kind of record made in a team's space, read by a viewer;
+  - each member's project;
+  - a team's deletion refused while a send or an import waits, with a send from a member's own space running beside them;
+  - a request a deletion overtakes, answered as for no team;
+  - a request the store fails, which keeps its own failure.
+- **`UserTeamTests`** gains `aPersonIsMadeAMemberAndGivenARole`, on both stores.
+- **The cast,** whose names are no one's: Maren manages Cuba Desk, where Eli edits and Vida views; Otis manages Berlin Desk; Nell, an admin, is in no team. The tests make them in the store (`CastFixture`); the smoke test with `frus-teams user add` and the routes, on its server with accounts (`teams: one check for every space, with the cast`); and `web/e2e/teams.spec.ts`, run alone with `FRUS_E2E_TEAMS`, signs each in there.
+
+**The runs:**
+- **Swift:** `scripts/swift --postgres test`, CI's swift job with its PostgreSQL, at the final code: 6,581 tests in 21 targets, all passing, with the three named skips (#2198's two and `FTS5StoreTests`' `backupExclusion()`):
+  - FRUSCoreKitTests 3,802 in 468 suites;
+  - FRUSLightServerTests 575 in 87, 13 of them new;
+  - FRUSParityTests 509 in 101;
+  - SourceNoteKitTests 364;
+  - FRUSLightCoreTests 355 in 53, one of them new;
+  - FTS5StoreTests 219;
+  - CentralFilesIndexGeneratorTests 182;
+  - CollectionAuthorityGeneratorTests 88;
+  - CloudVectorsGeneratorTests and ManifestGeneratorTests 68 each;
+  - FRUSLanguageTests 67;
+  - SemanticVectorsKitTests 58;
+  - WordCloudKitTests 55;
+  - FRUSRichTextTests and VolumeSourcesIndexGeneratorTests 42 each;
+  - SourceProvenanceIndexGeneratorTests 31;
+  - SourceExplorerExportGeneratorTests 25;
+  - LotClaimantsIndexGeneratorTests 11;
+  - CrossRefKitTests 10;
+  - GeneratorKitTests 7;
+  - FTS5CheckTests 3.
+- **The first whole run's twelve failures:** all were in FRUSParityTests. Each was a server line held by a mirror pair or a parity test, quoted as it read before the two ids. Each is now quoted as it reads (`space.id`, `access` or `person.id` for `user`). Two of the lines are in `WordCloudMirrorParityTests` at :179 and :185, the Word Cloud's resolver's `owner:`, well away from S38f's lines there.
+- **The appendix's guard, mutated:** with `access.isOwn` taken out of its condition in `CollectionExports.swift`, `noAnswerInATeamsSpaceShowsWhatOneMemberReadOrSearched` fails.
+- **Browser:** `scripts/npm` typecheck, lint, 1,173 unit tests in 116 files, and the build. The browser app's own sources are unchanged.
+- **Compose:** `FRUS_IMAGE=frus-teams:s38c FRUS_PARITY_IMAGE=frus-teams:s38c-parity FRUS_HOST_PORT=18383 scripts/compose-smoke --e2e`, CI's compose job, passed twice.
+  - Before the review's fixes, the browser suite passed at the root (254 passed, 17 skipped) and under the path (143 passed, 128 skipped), and so did the cast's section and spec.
+  - At the final code, on the rebuilt image, it passed again: the browser suite at the root (254 passed, 17 skipped) and under the path (143 passed, 128 skipped), the cast's section with its search by the team's tag, and `teams.spec.ts`.
+
+**The cold review,** by a fresh subagent given the diff and the brief alone, found nothing serious. No route of a team's is without the guard, and an outsider is answered in the same bytes as for no team. It found no swap of the two ids, and no way for a team to see what one member read or searched. What it found is done:
+- **Suggested Next's refresh was a viewer's,** though it replaces the team's leads, ranked by the asker's tuning where the project has none. It is now an editor's, so the counts are 64, 86 and 4.
+- **A failing store was answered as for no team.** The guard's second reading of the role counted a failure as a removal. Now the request keeps its own failure, and `aRequestTheStoreFailsKeepsItsOwnFailure` holds it.
+- **Tests that would have passed broken.** A route that read the person's space for the team's would have passed check 14 for every kind but a tag and a note: Eli's own space held only those, and Maren's none.
+  - Each member now keeps a record of each kind in their own space, those an import made under Berlin's ids, and the team's export is held to holding the team's research.
+  - A send from Eli's own space now runs while the team's import waits, so the deletion's refusals tell the two apart.
+  - The smoke test and the teams spec search by the team's tag. Without the header that search is Eli's own, refused as `TAG_NOT_FOUND`, so neither passes if the header were ignored.
+- **Each catch, undone, fails its test:**
+  - With the role's second reading counting a failing store as a removal, `aRequestTheStoreFailsKeepsItsOwnFailure` fails.
+  - With a team's list of collections read from the person's own space, check 14's `everyRouteOfASpaceAnswersItsRolesAndNoOneElse` fails for each member, whose own word the list shows.
+- **Words.** "Doesn't compile" is said of the API's helpers alone, since the store's methods take strings. A second manager is told "An import into the team's research is under way".
+- **An import's status** in a team's space is the manager's who made it, since what it left out counts what was in their own file.
+- **Older than the row, and left as it was:** `GET /api/v1/cloud/jobs/{jobId}` (S29e) answers anyone who has a count's job id with its progress, which counts a scope's documents. The census marks it `readersWords`, so a request with the header is checked, and one without isn't. A later row can tie the job to the person who waits for it.
+
+**For S38d,** stale edits and authorship:
+- **What a route is given:** `let access = try context.requireAccess()`. `access.space.id` is whose records it reads and writes; `access.person.id` and `access.person.displayName` are who asks, the author of a version; `access.role` and `access.isOwn` what they may do. In a person's own space the two ids are one string, but stay two types: a version's author is a `PersonID`, and its record's space a `SpaceID`.
+- **What has been checked before the handler:** the person, their membership and the route's role, read once at the request's start, and a change's origin, token and JSON body. A write that fails after a removal or a deletion is answered 404. A version table keyed by space and record follows a team's deletion if its rows name `users` by `ON DELETE CASCADE`, which S38b's test of every table that names a user then holds.
+- **A route S38d adds** takes a line in `SpaceCensus` beside its kin, in the table of where it is registered: `SpaceCensus.space` for a space's route under both roots, written as its neighbours are, `post("/collections/{collectionId}/apparatus", editor, .space)`. One that changes the space's records is an editor's, and one that keeps something of the person's beside them reads `.spaceAndPerson`. Without its line the route answers 500 `ROUTE_NOT_IN_CENSUS`, and check 14 fails. Check 14 sends every route of a space `{}` as its body, as each role, and holds each answer to no 500 and no word of another space's: a stale change's 409 must keep to that.
+- **An import keeps each record's id,** so one id can be in two spaces: key a version by the space and the record.
+
+**For S39a,** the space switcher:
+- **The teams:** `GET /api/v1/me/spaces`, `{"spaces": [{"id", "name", "kind", "role"}]}`, empty for someone in none. `GET /api/v1/spaces/{id}` gives a team's name, the asker's role and its members.
+- **A team's addresses:** each path the browser writes under `/api/v1/me/` for research is `/api/v1/spaces/{id}/` and the same path in a team's space: `SpaceCensus.space` lists them. What stays at `/api/v1/me/` in every space is `SpaceCensus.person`: the account, `/me/spaces`, preferences, keys, verdicts, history's list, sessions, deletions and appendix, and a curator's corrections. The two records of history are a space's routes.
+- **The public routes:** in a team's space, send `X-FRUS-Space: <id>` to those the census marks `readersWords`, search and its kin; in one's own, none. Another route ignores it.
+- **A change** sends what it sends now, the origin, the token `GET /api/v1/me` gives and JSON, and a `Location` names the record's address in its space, under the base path.
+- **The answers to handle:** 404 `SPACE_NOT_FOUND`, a team one was removed from or that was deleted, in the words for one that never was: go back to one's own space. 403 `ROLE_REQUIRED`: a change a viewer may not make, whose controls S39c hides.
+- **What a person keeps in each space:** the project they work in, `…/active-project` under each root, and their runs of a team's saved searches.
+
+**For S39c,** the team's page: Suggested Next's Refresh is an editor's, among the controls a viewer must not meet. `POST /api/v1/spaces/{id}/members` adds a member and changes a role; a member's removal, a manager's erasure of the team's research and the page are S39c's, each with a line in the census. The guard reads the role at each request, so a removal counts from the member's next request.
+
+**Delivered here:** the code and tests above; the cast in the smoke test and `web/e2e`; this entry; S38c's paragraph in PLAN's Where phase 6's rows stand; SPEC's Teams, what the check made; and INSTALL's API section, a team's addresses and refusals, and Administration ▸ Teams' deletion.
+
+**Next:** S38d, stale edits and authorship, after this row, on the owner's word.
 
 ## Session 38e: the new name
 

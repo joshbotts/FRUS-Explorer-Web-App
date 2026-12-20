@@ -707,7 +707,7 @@ import Testing
             "guard entry.entryKind == .excerpt, let text = entry.text, !text.isEmpty, !entry.volumeId.isEmpty, !entry.documentId.isEmpty else { return nil }",
             #"changeKinds[key] = row?.changeKind ?? """#,
             "collectionName: name.isEmpty ? nil : name, projectId: project,",
-            "guard try await PreferenceRoutes.isLogging(user, in: store) else { return }",
+            "guard try await PreferenceRoutes.isLogging(access.personID, in: store) else { return }",
             #"throw APIProblem(.conflict, code: "NOTHING_TO_EXPORT", detail: "This collection has no documents to send.")"#,
             "let metadata = CollectionExportMetadata(name: collection.name, note: collection.note)",
         ], file: "CollectionExports.swift")

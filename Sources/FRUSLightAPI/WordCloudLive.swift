@@ -346,7 +346,7 @@ enum WordCloudLive {
             guard let services else { return [] }
             let store = services.store
             let mark = try await Blocking.run { try store.searchMark() }
-            let search = try served.search(for: SearchUser(id: user, mark: mark))
+            let search = try served.search(for: SearchUser(space: SpaceID(id: user), mark: mark))
             do {
                 return try await search.service.search(parameters: parameters, limit: SmartCollectionSnapshot.resultLimit)
                     .map { WordCloudDocumentKey(volumeId: $0.volumeId, documentId: $0.documentId) }

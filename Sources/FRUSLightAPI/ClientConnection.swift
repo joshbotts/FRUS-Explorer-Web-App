@@ -91,6 +91,8 @@ public struct APIRequestContext: RequestContext {
     let channel: any Channel
     var basePath = BasePath.root
     var user: RequestUser?
+    /// The person and the space a route under /api/v1/me or /api/v1/spaces/{spaceId} acts for (PLAN's S38c).
+    var access: SpaceAccess?
 
     public init(source: ApplicationRequestContextSource) {
         coreContext = .init(source: source)

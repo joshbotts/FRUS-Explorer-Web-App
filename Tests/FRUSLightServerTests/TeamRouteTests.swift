@@ -228,8 +228,8 @@ import Testing
         let jobs = await fixture.jobs.jobs().filter { $0.kind == .projectLeads }
         #expect(jobs.count == 1 && jobs.first?.subject == "Every project" && jobs.first?.state == .succeeded, "\(jobs)")
         #expect(jobs.first?.progress == "Found the leads of 1 project", "the team's, and not the disabled person's")
-        #expect(await leads.latestJob("5F000000-0000-4000-8000-000000000001", of: team)?.id == jobs.first?.id)
-        #expect(await leads.latestJob("5F000000-0000-4000-8000-000000000002", of: "carol") == nil)
+        #expect(await leads.latestJob("5F000000-0000-4000-8000-000000000001", of: SpaceID(id: team))?.id == jobs.first?.id)
+        #expect(await leads.latestJob("5F000000-0000-4000-8000-000000000002", of: SpaceID(id: "carol")) == nil)
     }
 
     /// A corrected document a team's research is on waits for the team's review, once, which any of its editors makes in

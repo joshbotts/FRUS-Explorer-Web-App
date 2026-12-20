@@ -4,7 +4,9 @@
 // would carry, type by type, for the browser app's Contents, as the sheet counts it. Include
 // AI-Generated Summaries is the app's switch, off unless asked, and the project an export is made
 // under heads it, as the Mac's active project does. A curator's export carries the instance's two
-// corrections, as only a curator's import takes them.
+// corrections, as only a curator's import takes them, from their own space alone. A team's export
+// (PLAN's S38c) carries the team's research and no one's history, preferences or last runs, which
+// are each person's and are never kept in a team's space.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -35,7 +37,7 @@ enum ExportRoutes {
         me.get("export") { request, context -> Response in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(["includeGeneratedSummaries", "projectId"])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let summaries = try query.bool("includeGeneratedSummaries") ?? false
             var project: UUID?
             if let text = try query.single("projectId") {
@@ -43,12 +45,12 @@ enum ExportRoutes {
                 project = id
             }
             let options = ResearchExport.Options(includeGeneratedSummaries: summaries,
-                                                 includingInstanceWide: user.roles.contains(.curator), projectId: project,
+                                                 includingInstanceWide: access.person.roles.contains(.curator) && access.isOwn, projectId: project,
                                                  exportedAt: now())
             // Read and written off the cooperative pool, as it reads every row the user holds.
             let file: Data
             do {
-                file = try await Blocking.run { try ResearchExport.file(from: store, for: user.id, options) }
+                file = try await Blocking.run { try ResearchExport.file(from: store, for: access.space.id, options) }
             } catch let error as ResearchExportError {
                 throw error.problem
             }
@@ -61,10 +63,10 @@ enum ExportRoutes {
 
         me.get("export/contents") { request, context -> EditedResponse<ExportContents> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let tables = ResearchExport.tables(.init(includeGeneratedSummaries: true,
-                                                     includingInstanceWide: user.roles.contains(.curator), exportedAt: now()))
-            let counts = try await Blocking.run { try store.researchCounts(for: user.id, tables: tables) }
+                                                     includingInstanceWide: access.person.roles.contains(.curator) && access.isOwn, exportedAt: now()))
+            let counts = try await Blocking.run { try store.researchCounts(for: access.space.id, tables: tables) }
             let contents = ExportContents(formatVersion: ResearchDataEnvelope.currentFormatVersion,
                                           types: MacImport.types.map { ExportTypeCount(type: $0.model, count: counts[$0.table] ?? 0) })
             return EditedResponse(headers: [.cacheControl: "no-store"], response: contents)

@@ -227,8 +227,8 @@ struct ResearchSources: Sendable {
         "visit_documents": ["document_key"],
     ]
 
-    static func read(for user: String, in store: any UserDataStore) async throws -> ResearchSources {
-        let rows = try await Blocking.run { try store.researchRows(for: user, columns: columns) }
+    static func read(for space: SpaceID, in store: any UserDataStore) async throws -> ResearchSources {
+        let rows = try await Blocking.run { try store.researchRows(for: space.id, columns: columns) }
         do {
             let fields = { (table: String) in rows[table].map { ResearchExport.Fields(table, $0) } }
             var entries: [UUID: [ResearchDocumentAggregation.Entry]] = [:]
@@ -567,9 +567,9 @@ enum ResearchRoutes {
 
         me.get("research") { request, context -> ResearchPage in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let sources = try await ResearchSources.read(for: user.id, in: store)
-            let changes = try await unreviewedChanges(for: user.id, store: store, provider: provider, reviews: reviews)
+            let access = try context.requireAccess()
+            let sources = try await ResearchSources.read(for: access.space, in: store)
+            let changes = try await unreviewedChanges(for: access.space, store: store, provider: provider, reviews: reviews)
             let groups = ResearchGroups(sources: sources, unreviewedKeys: Set(changes.unreviewed.keys))
             return ResearchPage(
                 allAnnotated: groups.allAnnotatedKeys.count,
@@ -588,14 +588,14 @@ enum ResearchRoutes {
         me.get("research/documents") { request, context -> ResearchDocumentList in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(["group"])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let raw = try query.single("group") ?? "allAnnotated"
             guard let item = ResearchGroup(raw) else {
                 throw APIProblem.invalidParameter(
                     "group", "\(raw) is none of allAnnotated, hasNotes, tag.{id}, collection.{id} and highlightColor.{color}.")
             }
-            let sources = try await ResearchSources.read(for: user.id, in: store)
-            let changes = try await unreviewedChanges(for: user.id, store: store, provider: provider, reviews: reviews)
+            let sources = try await ResearchSources.read(for: access.space, in: store)
+            let changes = try await unreviewedChanges(for: access.space, store: store, provider: provider, reviews: reviews)
             let groups = ResearchGroups(sources: sources, unreviewedKeys: Set(changes.unreviewed.keys))
             let entries = groups.documents(for: item)
             let facts = await titleFacts(entries.map { (volumeId: $0.volumeId, documentId: $0.documentId) }, provider: provider)
@@ -644,13 +644,13 @@ enum ResearchRoutes {
 
     /// The changes the user has not reviewed, by `"volumeId/documentId"`, and the documents an update removed,
     /// reviewed or not: every change stamped, less those the user's ledger reviews by the kit's rule.
-    static func unreviewedChanges(for user: String, store: any UserDataStore, provider: ServedIndexProvider,
+    static func unreviewedChanges(for space: SpaceID, store: any UserDataStore, provider: ServedIndexProvider,
                                   reviews: UpdateReviewSources) async throws
         -> (unreviewed: [String: IndexingPipeline.DocumentRevision], vanished: Set<String>) {
         let served = try? await provider.servedIfReady()
         let changes = await reviews.changes(served)
         guard !changes.isEmpty else { return ([:], []) }
-        let ledger = Dictionary(grouping: try await Blocking.run { try store.documentReviews(for: user) }) {
+        let ledger = Dictionary(grouping: try await Blocking.run { try store.documentReviews(for: space.id) }) {
             UpdateReviewSources.key($0.volumeId, $0.documentId)
         }
         var unreviewed: [String: IndexingPipeline.DocumentRevision] = [:]

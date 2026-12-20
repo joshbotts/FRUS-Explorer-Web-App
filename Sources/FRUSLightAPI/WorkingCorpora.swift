@@ -339,39 +339,39 @@ enum WorkingCorpusRoutes {
 
         me.get("working-corpora") { request, context -> WorkingCorpusList in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let served = try await provider.servedIfReady()
-            let corpora = try await corpora(of: user.id, in: store)
+            let corpora = try await corpora(of: access.space, in: store)
             return WorkingCorpusList(total: corpora.count, items: corpora.map { WorkingCorpus($0, served: served) })
         }
         me.get("working-corpora/:corpusId") { request, context -> WorkingCorpusDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let corpus = try await corpus(try context.parameters.require("corpusId"), of: user.id, in: store)
+            let access = try context.requireAccess()
+            let corpus = try await corpus(try context.parameters.require("corpusId"), of: access.space, in: store)
             let served = try await provider.served()
             return try await detail(corpus, served: served, resources: resources)
         }
         me.patch("working-corpora/:corpusId") { request, context -> WorkingCorpus in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("corpusId")
             let body = try await JSONBody.decode(Rename.self, from: request, fields: ["name"])
             let name = try savedName(body.name)
-            var corpus = try await corpus(id, of: user.id, in: store)
+            var corpus = try await corpus(id, of: access.space, in: store)
             // `WorkingCorpus.rename(to:)`: the name, and the time it changed.
             corpus.name = name
             corpus.lastModified = UserStoreDate.rounded(now())
             let values = MacImport.corpus(corpus).values.filter { ["name", "last_modified"].contains($0.key) }
-            guard let row = try await Blocking.run({ try store.updateSearchSet(.workingCorpora, id: id, values, for: user.id) }) else {
+            guard let row = try await Blocking.run({ try store.updateSearchSet(.workingCorpora, id: id, values, for: access.space.id) }) else {
                 throw notFound(id)
             }
             return WorkingCorpus(try read(row), served: try await provider.servedIfReady())
         }
         me.delete("working-corpora/:corpusId") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("corpusId")
-            guard try await Blocking.run({ try store.deleteSearchSet(.workingCorpora, id: id, for: user.id) }) else { throw notFound(id) }
+            guard try await Blocking.run({ try store.deleteSearchSet(.workingCorpora, id: id, for: access.space.id) }) else { throw notFound(id) }
             return Response(status: .noContent)
         }
 
@@ -379,10 +379,10 @@ enum WorkingCorpusRoutes {
         // Checklist Mode hides, so their group takes a larger body.
         captures.post("working-corpora/capture") { request, context -> CorpusCapturePreview in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let body = try await JSONBody.decode(Capture.self, from: request, fields: ["search", "reviewed", "mode", "within"], limit: bodyLimit)
             let (capture, served) = try await capture(body.search, reviewed: body.reviewed, mode: body.mode, within: body.within,
-                                                      for: user, services: services,
+                                                      for: access, services: services,
                                                       provider: provider, resources: resources, meaning: meaning, context: context)
             var preview = capture.preview
             preview.indexedVolumeCount = served.indexedVolumeIds.count
@@ -390,11 +390,11 @@ enum WorkingCorpusRoutes {
         }
         captures.post("working-corpora") { request, context -> EditedResponse<WorkingCorpus> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let body = try await JSONBody.decode(Save.self, from: request, fields: ["name", "search", "reviewed", "mode", "within"], limit: bodyLimit)
             let name = try savedName(body.name)
             let (capture, served) = try await capture(body.search, reviewed: body.reviewed, mode: body.mode, within: body.within,
-                                                      for: user, services: services,
+                                                      for: access, services: services,
                                                       provider: provider, resources: resources, meaning: meaning, context: context)
             guard !capture.keys.isEmpty else {
                 throw APIProblem(.badRequest, code: "NOTHING_TO_CAPTURE",
@@ -407,8 +407,8 @@ enum WorkingCorpusRoutes {
                 sourceDescription: capture.provenance, indexedVolumeCountAtCapture: served.indexedVolumeIds.count,
                 wasTruncatedAtCapture: capture.isCapturePartial, totalMatchCountAtCapture: capture.totalMatchCount,
                 createdAt: time, lastModified: time)
-            try await Blocking.run { try store.addSearchSet(.workingCorpora, MacImport.corpus(corpus).values, for: user.id) }
-            let location = context.basePath.prefixing("/api/v1/me/working-corpora/\(corpus.id.uuidString)")
+            try await Blocking.run { try store.addSearchSet(.workingCorpora, MacImport.corpus(corpus).values, for: access.space.id) }
+            let location = access.location("working-corpora/\(corpus.id.uuidString)", context)
             return EditedResponse(status: .created, headers: [.location: location], response: WorkingCorpus(corpus, served: served))
         }
 
@@ -417,9 +417,9 @@ enum WorkingCorpusRoutes {
         // captures' larger body.
         captures.post("working-corpora/derivation") { request, context -> CorpusDerivation in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let body = try await JSONBody.decode(Derive.self, from: request, fields: deriveFields, limit: bodyLimit)
-            let outcome = try await derivation(body, for: user.id, in: store, resources: resources, at: UserStoreDate.rounded(now()))
+            let outcome = try await derivation(body, for: access.space, in: store, resources: resources, at: UserStoreDate.rounded(now()))
             guard case .saves(let capture, let notes) = outcome else {
                 return CorpusDerivation(refusal: outcome.refusal(locale: SearchItem.locale))
             }
@@ -430,11 +430,11 @@ enum WorkingCorpusRoutes {
         }
         captures.post("working-corpora/derived") { request, context -> EditedResponse<WorkingCorpus> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let body = try await JSONBody.decode(Derive.self, from: request, fields: deriveFields.union(["name"]), limit: bodyLimit)
             let typed = try CollectionRoutes.checked(body.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "", "name")
             let time = UserStoreDate.rounded(now())
-            let outcome = try await derivation(body, for: user.id, in: store, resources: resources, at: time)
+            let outcome = try await derivation(body, for: access.space, in: store, resources: resources, at: time)
             guard case .saves(let capture, _) = outcome else {
                 throw APIProblem(.badRequest, code: "DERIVATION_REFUSED", detail: outcome.refusal(locale: SearchItem.locale) ?? "")
             }
@@ -448,8 +448,8 @@ enum WorkingCorpusRoutes {
                 indexedVolumeCountAtCapture: served?.indexedVolumeIds.count ?? 0,
                 wasTruncatedAtCapture: capture.recordedWasTruncated, totalMatchCountAtCapture: capture.recordedTotalMatchCount,
                 createdAt: time, lastModified: time)
-            try await Blocking.run { try store.addSearchSet(.workingCorpora, MacImport.corpus(corpus).values, for: user.id) }
-            let location = context.basePath.prefixing("/api/v1/me/working-corpora/\(corpus.id.uuidString)")
+            try await Blocking.run { try store.addSearchSet(.workingCorpora, MacImport.corpus(corpus).values, for: access.space.id) }
+            let location = access.location("working-corpora/\(corpus.id.uuidString)", context)
             return EditedResponse(status: .created, headers: [.location: location], response: WorkingCorpus(corpus, served: served))
         }
     }
@@ -462,7 +462,7 @@ enum WorkingCorpusRoutes {
     /// part the volumes its choice falls in named as a reader cites them (`volumeNames(ofKeys:resources:)`). A corpus
     /// that is not the user's is not found; a subtraction names two and a part one, as the app's actions are offered
     /// only then; any other count is the kit's to refuse.
-    static func derivation(_ body: Derive, for user: String, in store: any UserDataStore, resources: ServerResources,
+    static func derivation(_ body: Derive, for space: SpaceID, in store: any UserDataStore, resources: ServerResources,
                            at time: Date) async throws -> WorkingCorpusDerivation.Outcome {
         let timeZone = try CollectionExportRoutes.zone(body.timeZone, field: "timeZone")
         let isPart = body.action == "part"
@@ -480,7 +480,7 @@ enum WorkingCorpusRoutes {
         }
         var sources: [WorkingCorpusSource] = []
         for id in body.corpora {
-            let source = source(try await corpus(id, of: user, in: store))
+            let source = source(try await corpus(id, of: space, in: store))
             guard !sources.contains(where: { $0.id == source.id }) else {
                 throw CollectionRoutes.invalidField("corpora", "names each working corpus once.")
             }
@@ -600,33 +600,33 @@ enum WorkingCorpusRoutes {
     /// run as the user's search, inside the corpus it names, with its count and what narrowed it; or with
     /// `mode` `meaning`, a search by meaning's list (PLAN's S27d); or with `within`, a layer's rows inside the list it
     /// names (PLAN's S27e).
-    static func capture(_ query: String, reviewed: [String]?, mode: String? = nil, within: String? = nil, for user: RequestUser,
+    static func capture(_ query: String, reviewed: [String]?, mode: String? = nil, within: String? = nil, for access: SpaceAccess,
                         services: UserDataServices, provider: ServedIndexProvider, resources: ServerResources,
                         meaning: MeaningSearchRoutes.MeaningEngine,
                         context: APIRequestContext) async throws -> (CorpusCapture, ServedIndex) {
         var search = try SearchRequest(formEncoded: query)
         let hidden = try SearchRequest.reviewed(reviewed ?? [])
         if let within {
-            return try await layerCapture(search, within: try HeldListRequest(within), hidden: hidden, for: user,
+            return try await layerCapture(search, within: try HeldListRequest(within), hidden: hidden, for: access,
                                           services: services, provider: provider, resources: resources, meaning: meaning,
                                           context: context)
         }
         if try HistoryRoutes.isMeaning(mode) {
-            return try await meaningCapture(search, hidden: hidden, for: user, services: services, provider: provider,
+            return try await meaningCapture(search, hidden: hidden, for: access, services: services, provider: provider,
                                             resources: resources, meaning: meaning, context: context)
         }
-        let searcher = try await SearchUsers.user(user.id, searching: search.parameters, in: services.store)
+        let searcher = try await SearchUsers.user(access.space, searching: search.parameters, in: services.store)
         let served = try await provider.served()
         var truncatedCorpus = false
         if let corpusId = search.workingCorpusId {
-            let corpus = try await corpus(corpusId, of: user.id, in: services.store)
+            let corpus = try await corpus(corpusId, of: access.space, in: services.store)
             if case .truncated = CorpusCaptureTruncation(wasTruncated: corpus.wasTruncatedAtCapture,
                                                           totalMatchCount: corpus.totalMatchCountAtCapture) {
                 truncatedCorpus = true
             }
         }
         let insideTruncated = truncatedCorpus
-        search.parameters = try await SearchUsers.inside(search.workingCorpusId, search.parameters, for: user.id,
+        search.parameters = try await SearchUsers.inside(search.workingCorpusId, search.parameters, for: access.space,
                                                          in: services.store, served: served)
         let scoped = try served.search(for: searcher)
         let parameters = search.parameters
@@ -651,19 +651,19 @@ enum WorkingCorpusRoutes {
     /// layer, as the served index keeps it or as it is made now for `user`, inside the list `within` names and the corpus
     /// applied now, its rows less those Checklist Mode hides, with what narrowed the list it ran inside, as the app records
     /// the filters its rows were found under.
-    static func layerCapture(_ search: SearchRequest, within: HeldListRequest, hidden: Set<String>, for user: RequestUser,
+    static func layerCapture(_ search: SearchRequest, within: HeldListRequest, hidden: Set<String>, for access: SpaceAccess,
                              services: UserDataServices, provider: ServedIndexProvider, resources: ServerResources,
                              meaning: MeaningSearchRoutes.MeaningEngine,
                              context: APIRequestContext) async throws -> (CorpusCapture, ServedIndex) {
         let store = services.store
         let run = try await context.whileClientConnected {
-            try await SearchWithinRoutes.run(search, within: within, searcher: .of(user.id, in: store), provider: provider,
+            try await SearchWithinRoutes.run(search, within: within, searcher: .of(access.space, in: store), provider: provider,
                                              resources: resources, engine: meaning)
         }
         let served = try await provider.served()
         var truncatedCorpus = false
         if let corpusId = search.workingCorpusId {
-            let corpus = try await corpus(corpusId, of: user.id, in: store)
+            let corpus = try await corpus(corpusId, of: access.space, in: store)
             if case .truncated = CorpusCaptureTruncation(wasTruncated: corpus.wasTruncatedAtCapture,
                                                           totalMatchCount: corpus.totalMatchCountAtCapture) {
                 truncatedCorpus = true
@@ -676,12 +676,12 @@ enum WorkingCorpusRoutes {
     /// The capture of a search by meaning's list (PLAN's S27d), as the Mac's sheet saves the rows a Meaning run listed:
     /// the run, as the served index keeps it or as it is made now for `user`, inside the corpus it names, its rows less
     /// those Checklist Mode hides, with what narrowed them, as the rows were found under.
-    static func meaningCapture(_ search: SearchRequest, hidden: Set<String>, for user: RequestUser, services: UserDataServices,
+    static func meaningCapture(_ search: SearchRequest, hidden: Set<String>, for access: SpaceAccess, services: UserDataServices,
                                provider: ServedIndexProvider, resources: ServerResources,
                                meaning: MeaningSearchRoutes.MeaningEngine,
                                context: APIRequestContext) async throws -> (CorpusCapture, ServedIndex) {
         let run = try await context.whileClientConnected {
-            try await MeaningSearchRoutes.run(search, for: user.id, in: services.store, provider: provider, resources: resources,
+            try await MeaningSearchRoutes.run(search, for: access.space, in: services.store, provider: provider, resources: resources,
                                               engine: meaning)
         }
         let served = try await provider.served()
@@ -692,8 +692,8 @@ enum WorkingCorpusRoutes {
 
     /// The user's corpora, the most recently captured first, as `CorporaIndexView` sorts them, one
     /// never captured last; a tie in the store's order.
-    static func corpora(of user: String, in store: any UserDataStore) async throws -> [WorkingCorpusExport] {
-        let rows = try await Blocking.run { try store.searchSets(.workingCorpora, of: user) }
+    static func corpora(of space: SpaceID, in store: any UserDataStore) async throws -> [WorkingCorpusExport] {
+        let rows = try await Blocking.run { try store.searchSets(.workingCorpora, of: space.id) }
         let corpora = try rows.map(read)
         return corpora.enumerated().sorted { a, b in
             let (x, y) = (a.element.capturedAt ?? .distantPast, b.element.capturedAt ?? .distantPast)
@@ -702,8 +702,8 @@ enum WorkingCorpusRoutes {
     }
 
     /// The user's corpus `id`, or `CORPUS_NOT_FOUND`.
-    static func corpus(_ id: String, of user: String, in store: any UserDataStore) async throws -> WorkingCorpusExport {
-        guard let row = try await Blocking.run({ try store.searchSet(.workingCorpora, id: id, of: user) }) else { throw notFound(id) }
+    static func corpus(_ id: String, of space: SpaceID, in store: any UserDataStore) async throws -> WorkingCorpusExport {
+        guard let row = try await Blocking.run({ try store.searchSet(.workingCorpora, id: id, of: space.id) }) else { throw notFound(id) }
         return try read(row)
     }
 

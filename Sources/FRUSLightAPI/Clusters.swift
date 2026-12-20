@@ -252,17 +252,19 @@ enum ClustersRoutes {
             return try await clusters.documents(id, query: query)
         }
         guard let services = userData else { return }
-        let me = router.group("/api/v1/me").add(middleware: UserDataGuard(services: services))
-        me.post("working-corpora/cluster") { request, context -> EditedResponse<WorkingCorpus> in
-            try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let body = try await JSONBody.decode(Save.self, from: request, fields: ["cluster", "layout", "timeZone"])
-            let timeZone = try CollectionExportRoutes.zone(body.timeZone, field: "timeZone")
-            let (corpus, served) = try await clusters.capture(body.cluster, layout: body.layout,
-                                                              at: UserStoreDate.rounded(services.now()), in: timeZone)
-            try await Blocking.run { try services.store.addSearchSet(.workingCorpora, MacImport.corpus(corpus).values, for: user.id) }
-            let location = context.basePath.prefixing("/api/v1/me/working-corpora/\(corpus.id.uuidString)")
-            return EditedResponse(status: .created, headers: [.location: location], response: WorkingCorpus(corpus, served: served))
+        // Under the person's own space and a team's (PLAN's S38c).
+        for me in SpaceGroups.groups(router, services: services) {
+            me.post("working-corpora/cluster") { request, context -> EditedResponse<WorkingCorpus> in
+                try FormQuery(request.uri.query).refuseUnknown([])
+                let access = try context.requireAccess()
+                let body = try await JSONBody.decode(Save.self, from: request, fields: ["cluster", "layout", "timeZone"])
+                let timeZone = try CollectionExportRoutes.zone(body.timeZone, field: "timeZone")
+                let (corpus, served) = try await clusters.capture(body.cluster, layout: body.layout,
+                                                                  at: UserStoreDate.rounded(services.now()), in: timeZone)
+                try await Blocking.run { try services.store.addSearchSet(.workingCorpora, MacImport.corpus(corpus).values, for: access.space.id) }
+                let location = access.location("working-corpora/\(corpus.id.uuidString)", context)
+                return EditedResponse(status: .created, headers: [.location: location], response: WorkingCorpus(corpus, served: served))
+            }
         }
     }
 

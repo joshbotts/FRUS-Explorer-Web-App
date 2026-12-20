@@ -91,7 +91,7 @@ enum SecretRoutes {
                 _ = try vault.remove(named: name, for: owner)
                 if name == .zotero, case .user(let id) = owner { try store.removeZoteroSends(of: id) }
             }
-            if name == .zotero, case .user(let id) = owner { await ZoteroRoutes.stopSends(of: id, by: id, in: services.jobs) }
+            if name == .zotero, case .user(let id) = owner { await ZoteroRoutes.stopSends(of: PersonID(id: id), by: id, in: services.jobs) }
             return Response(status: .noContent, headers: [.cacheControl: "no-store"])
         }
     }

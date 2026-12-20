@@ -210,6 +210,31 @@ public enum MacImport {
         return planned.report(searchableDocuments: result.searchableDocuments)
     }
 
+    /// `file` as an import into a team's space takes it (PLAN's S38c): the research in it, without what is each person's
+    /// own, the history, the preferences and each saved search's last run, which a member keeps for themselves, nor the
+    /// corrections of the index, which are the whole server's. Its web key is kept.
+    static func teamsPart(of file: ResearchImportFile) throws -> ResearchImportFile {
+        var envelope = file.envelope
+        envelope.readingHistory = []
+        envelope.searchHistory = []
+        envelope.exportHistory = []
+        envelope.syncedPreferences = []
+        envelope.classificationOverrides = []
+        envelope.personClusterOverrides = []
+        envelope.savedSearches = envelope.savedSearches.map {
+            var search = $0
+            search.lastRunAt = nil
+            search.matchCountAtLastRun = nil
+            search.indexedVolumeCountAtLastRun = nil
+            return search
+        }
+        do {
+            return try ResearchImportFile(envelope: envelope, webKey: file.webKey)
+        } catch let error as ResearchImportFile.FormatError {
+            throw refusal(error)
+        }
+    }
+
     /// The same, of an envelope already decoded, which carries no web key.
     public static func run(_ envelope: ResearchDataEnvelope, into store: any ResearchImportStore, for user: String,
                            includingInstanceWide: Bool) throws -> ResearchImportReport {
