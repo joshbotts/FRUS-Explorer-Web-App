@@ -603,15 +603,16 @@ enum ReviewRoutes {
 
     /// Whose research is on each document, by `"volumeId/documentId"`, as the Research page gathers it: the users
     /// concerned, a disabled account aside, since it cannot review; and every document anyone's research is on,
-    /// a disabled account's too, as the tallies count them.
+    /// a disabled account's too, as the tallies count them. A team's research is the team's (S38b): it is concerned
+    /// once, and its review is any of its editors', made in its space, while one who is not disabled can make it.
     static func annotators(store: any UserDataStore) async throws -> (concerned: [String: Set<String>], annotated: Set<String>) {
         var concerned: [String: Set<String>] = [:]
         var annotated: Set<String> = []
-        for account in try await Blocking.run({ try store.accounts() }) {
-            let keys = ResearchGroups(sources: try await ResearchSources.read(for: account.id, in: store)).allAnnotatedKeys
+        for space in try await Blocking.run({ try store.spaces() }) {
+            let keys = ResearchGroups(sources: try await ResearchSources.read(for: space.id, in: store)).allAnnotatedKeys
             annotated.formUnion(keys)
-            guard account.disabledAt == nil else { continue }
-            for key in keys { concerned[key, default: []].insert(account.id) }
+            guard space.canAct else { continue }
+            for key in keys { concerned[key, default: []].insert(space.id) }
         }
         return (concerned, annotated)
     }

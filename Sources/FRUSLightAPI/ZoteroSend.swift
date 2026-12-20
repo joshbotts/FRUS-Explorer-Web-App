@@ -351,7 +351,7 @@ enum ZoteroRoutes {
         let now = services.now()
         return try await Blocking.run {
             guard let keyUpdatedAt = try vault.entries(for: .user(user))[.zotero] else { return nil }
-            return try store.stoppedZoteroSend(of: subject, sentWithKeyOf: keyUpdatedAt, for: user, at: now).map(ZoteroStopped.init)
+            return try store.stoppedZoteroSend(of: subject, in: user, sentWithKeyOf: keyUpdatedAt, for: user, at: now).map(ZoteroStopped.init)
         }
     }
 
@@ -442,7 +442,7 @@ enum ZoteroRoutes {
         // The key's account now known, the stopped sends to it are offered for this key, and this subject's is finished.
         let earlier = try await Blocking.run {
             try store.markZoteroSends(to: account.userID, keyUpdatedAt: keyUpdatedAt, for: user)
-            return try store.stoppedZoteroSend(of: work.subject, to: account.userID, for: user, at: now)
+            return try store.stoppedZoteroSend(of: work.subject, in: user, to: account.userID, for: user, at: now)
         }
         // How many of the documents sent before the history counts already: a finish records the rest. A document's
         // send records no history.
@@ -471,7 +471,7 @@ enum ZoteroRoutes {
                         // Kept before each write leaves and after each answer, so that a send the server does not live to
                         // see end can be finished too; and only while the user keeps a Zotero key.
                         _ = try? store.keepZoteroSend(StoppedZoteroSend(progress: progress, reason: nil, recordedItemCount: recorded),
-                                                      of: subject, keyUpdatedAt: keyUpdatedAt, for: user)
+                                                      of: subject, in: user, keyUpdatedAt: keyUpdatedAt, for: user)
                     }
                 )
             }
@@ -501,7 +501,7 @@ enum ZoteroRoutes {
         let keyGone = await keyTakenAway(of: user, services: services)
         switch outcome {
         case .success(let result):
-            try? await Blocking.run { try store.removeZoteroSend(of: subject, to: account.userID, for: user) }
+            try? await Blocking.run { try store.removeZoteroSend(of: subject, in: user, to: account.userID, for: user) }
             if let collection = work.collection, !keyGone {
                 // The app's only memory that the send happened: its history row. A finish records what the stopped send's
                 // rows did not count.
@@ -526,7 +526,7 @@ enum ZoteroRoutes {
             } else {
                 record = StoppedZoteroSend(progress: stopped.progress, reason: reason, recordedItemCount: 0)
             }
-            _ = try? await Blocking.run { try store.keepZoteroSend(record, of: subject, keyUpdatedAt: keyUpdatedAt, for: user) }
+            _ = try? await Blocking.run { try store.keepZoteroSend(record, of: subject, in: user, keyUpdatedAt: keyUpdatedAt, for: user) }
             if cancelledInJobs { throw JobCancelled() }
             throw await failed(failure)
         case .failure(let error):

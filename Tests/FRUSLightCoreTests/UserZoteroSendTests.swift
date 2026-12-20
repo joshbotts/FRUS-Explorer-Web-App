@@ -59,20 +59,20 @@ import Testing
         defer { withExtendedLifetime(test) {} }
         let first = StoppedZoteroSend(progress: try Self.progress(account: 4210, written: Self.documents(50, notes: 3)),
                                       reason: "Zotero is having trouble right now (error 503). Try again later.", recordedItemCount: 50)
-        try store.keepZoteroSend(first, of: Self.collection, keyUpdatedAt: Self.key, for: "erin")
-        #expect(try store.stoppedZoteroSend(of: Self.collection, to: 4210, for: "erin", at: Self.now) == first)
-        #expect(try store.stoppedZoteroSend(of: Self.collection, sentWithKeyOf: Self.key, for: "erin", at: Self.now) == first)
-        #expect(try store.stoppedZoteroSend(of: Self.collection, to: 4210, for: "frank", at: Self.now) == nil, "another user's")
-        #expect(try store.stoppedZoteroSend(of: Self.document, to: 4210, for: "erin", at: Self.now) == nil, "another subject's")
-        #expect(try store.stoppedZoteroSend(of: Self.collection, to: 4211, for: "erin", at: Self.now) == nil, "another account's")
-        #expect(try store.stoppedZoteroSend(of: Self.collection, to: 4210, for: "erin", at: Self.now) == first,
+        try store.keepZoteroSend(first, of: Self.collection, in: "erin", keyUpdatedAt: Self.key, for: "erin")
+        #expect(try store.stoppedZoteroSend(of: Self.collection, in: "erin", to: 4210, for: "erin", at: Self.now) == first)
+        #expect(try store.stoppedZoteroSend(of: Self.collection, in: "erin", sentWithKeyOf: Self.key, for: "erin", at: Self.now) == first)
+        #expect(try store.stoppedZoteroSend(of: Self.collection, in: "frank", to: 4210, for: "frank", at: Self.now) == nil, "another user's")
+        #expect(try store.stoppedZoteroSend(of: Self.document, in: "erin", to: 4210, for: "erin", at: Self.now) == nil, "another subject's")
+        #expect(try store.stoppedZoteroSend(of: Self.collection, in: "erin", to: 4211, for: "erin", at: Self.now) == nil, "another account's")
+        #expect(try store.stoppedZoteroSend(of: Self.collection, in: "erin", to: 4210, for: "erin", at: Self.now) == first,
                 "and reading another account's drops nothing of this one")
 
         let later = StoppedZoteroSend(progress: try Self.progress(account: 4210, written: Self.documents(75, notes: 3),
                                                                   inFlight: "items", at: Self.now.addingTimeInterval(60)),
                                       reason: nil, recordedItemCount: 50)
-        try store.keepZoteroSend(later, of: Self.collection, keyUpdatedAt: Self.key, for: "erin")
-        #expect(try store.stoppedZoteroSend(of: Self.collection, to: 4210, for: "erin", at: Self.now) == later, "in place of the first")
+        try store.keepZoteroSend(later, of: Self.collection, in: "erin", keyUpdatedAt: Self.key, for: "erin")
+        #expect(try store.stoppedZoteroSend(of: Self.collection, in: "erin", to: 4210, for: "erin", at: Self.now) == later, "in place of the first")
         #expect(try rows.stored("SELECT count(*) FROM zotero_sends WHERE user_id = 'erin'") == [[.integer(1)]])
         #expect(later.progress.writtenItemCount == 75 && later.progress.writtenNoteCount == 3 && later.progress.writeInFlight == .items)
         #expect(try rows.stored("SELECT expires_at FROM zotero_sends") == [[.text("2026-12-09T12:01:00.000Z")]],
@@ -86,11 +86,11 @@ import Testing
         defer { withExtendedLifetime(test) {} }
         let record = StoppedZoteroSend(progress: try Self.progress(account: 4210, written: Self.documents(2)), reason: nil,
                                        recordedItemCount: 0)
-        let keyed = try store.keepZoteroSend(record, of: Self.collection, keyUpdatedAt: Self.key, for: "erin")
+        let keyed = try store.keepZoteroSend(record, of: Self.collection, in: "erin", keyUpdatedAt: Self.key, for: "erin")
         #expect(keyed)
         #expect(try store.removeSecret(named: SecretName.zotero.rawValue, of: .user("erin")))
         #expect(try store.removeZoteroSends(of: "erin") == 1)
-        let unkeyed = try store.keepZoteroSend(record, of: Self.collection, keyUpdatedAt: Self.key, for: "erin")
+        let unkeyed = try store.keepZoteroSend(record, of: Self.collection, in: "erin", keyUpdatedAt: Self.key, for: "erin")
         #expect(!unkeyed)
         #expect(try rows.stored("SELECT count(*) FROM zotero_sends") == [[.integer(0)]])
     }
@@ -102,11 +102,11 @@ import Testing
         defer { withExtendedLifetime(test) {} }
         let kept = StoppedZoteroSend(progress: try Self.progress(account: 4210, collectionKey: nil, written: Self.documents(1)),
                                      reason: nil, recordedItemCount: 0)
-        try store.keepZoteroSend(kept, of: Self.document, keyUpdatedAt: Self.key, for: "erin")
+        try store.keepZoteroSend(kept, of: Self.document, in: "erin", keyUpdatedAt: Self.key, for: "erin")
         let empty = StoppedZoteroSend(progress: try Self.progress(account: 4210, collectionKey: nil), reason: nil, recordedItemCount: 0)
         #expect(empty.progress.isEmpty)
-        try store.keepZoteroSend(empty, of: Self.document, keyUpdatedAt: Self.key, for: "erin")
-        #expect(try store.stoppedZoteroSend(of: Self.document, to: 4210, for: "erin", at: Self.now) == nil)
+        try store.keepZoteroSend(empty, of: Self.document, in: "erin", keyUpdatedAt: Self.key, for: "erin")
+        #expect(try store.stoppedZoteroSend(of: Self.document, in: "erin", to: 4210, for: "erin", at: Self.now) == nil)
         #expect(try rows.stored("SELECT count(*) FROM zotero_sends") == [[.integer(0)]])
     }
 
@@ -118,17 +118,17 @@ import Testing
         let lifetime = ZoteroSendProgress.lifetime
         let old = StoppedZoteroSend(progress: try Self.progress(account: 4210, written: Self.documents(2), at: Self.now),
                                     reason: nil, recordedItemCount: 2)
-        try store.keepZoteroSend(old, of: Self.collection, keyUpdatedAt: Self.key, for: "erin")
-        try store.keepZoteroSend(old, of: Self.collection, keyUpdatedAt: Self.key, for: "frank")
+        try store.keepZoteroSend(old, of: Self.collection, in: "erin", keyUpdatedAt: Self.key, for: "erin")
+        try store.keepZoteroSend(old, of: Self.collection, in: "frank", keyUpdatedAt: Self.key, for: "frank")
         let fresh = StoppedZoteroSend(progress: try Self.progress(account: 4210, written: Self.documents(2),
                                                                   at: Self.now.addingTimeInterval(lifetime)),
                                       reason: nil, recordedItemCount: 2)
-        try store.keepZoteroSend(fresh, of: Self.document, keyUpdatedAt: Self.key, for: "frank")
+        try store.keepZoteroSend(fresh, of: Self.document, in: "frank", keyUpdatedAt: Self.key, for: "frank")
         let past = Self.now.addingTimeInterval(lifetime)
 
-        #expect(try store.stoppedZoteroSend(of: Self.collection, to: 4210, for: "erin", at: past.addingTimeInterval(-1)) == old,
+        #expect(try store.stoppedZoteroSend(of: Self.collection, in: "erin", to: 4210, for: "erin", at: past.addingTimeInterval(-1)) == old,
                 "a second before its time")
-        #expect(try store.stoppedZoteroSend(of: Self.collection, to: 4210, for: "erin", at: past) == nil, "at its time")
+        #expect(try store.stoppedZoteroSend(of: Self.collection, in: "erin", to: 4210, for: "erin", at: past) == nil, "at its time")
         #expect(try rows.stored("SELECT user_id FROM zotero_sends ORDER BY user_id, subject") == [[.text("frank")], [.text("frank")]],
                 "erin's dropped as it was read")
         #expect(try store.pruneZoteroSends(at: past) == 1)
@@ -143,10 +143,10 @@ import Testing
         defer { withExtendedLifetime(test) {} }
         let kept = StoppedZoteroSend(progress: try Self.progress(account: 4210, written: Self.documents(3)), reason: nil,
                                      recordedItemCount: 3)
-        try store.keepZoteroSend(kept, of: Self.collection, keyUpdatedAt: Self.key, for: "erin")
-        try store.keepZoteroSend(kept, of: Self.document, keyUpdatedAt: Self.key, for: "erin")
+        try store.keepZoteroSend(kept, of: Self.collection, in: "erin", keyUpdatedAt: Self.key, for: "erin")
+        try store.keepZoteroSend(kept, of: Self.document, in: "erin", keyUpdatedAt: Self.key, for: "erin")
         try rows.run("UPDATE zotero_sends SET progress = '{\"userID\": 4210}' WHERE subject = ?", [.text(Self.collection.key)])
-        #expect(try store.stoppedZoteroSend(of: Self.collection, to: 4210, for: "erin", at: Self.now) == nil)
+        #expect(try store.stoppedZoteroSend(of: Self.collection, in: "erin", to: 4210, for: "erin", at: Self.now) == nil)
         #expect(try rows.stored("SELECT subject FROM zotero_sends") == [[.text(Self.document.key)]])
     }
 
@@ -159,19 +159,19 @@ import Testing
                                         recordedItemCount: 4)
         let toSecond = StoppedZoteroSend(progress: try Self.progress(account: 5300, written: Self.documents(5)), reason: nil,
                                          recordedItemCount: 5)
-        try store.keepZoteroSend(toFirst, of: Self.collection, keyUpdatedAt: Self.key, for: "erin")
-        try store.keepZoteroSend(toSecond, of: Self.document, keyUpdatedAt: Self.key, for: "erin")
-        try store.keepZoteroSend(toFirst, of: Self.collection, keyUpdatedAt: Self.key, for: "frank")
+        try store.keepZoteroSend(toFirst, of: Self.collection, in: "erin", keyUpdatedAt: Self.key, for: "erin")
+        try store.keepZoteroSend(toSecond, of: Self.document, in: "erin", keyUpdatedAt: Self.key, for: "erin")
+        try store.keepZoteroSend(toFirst, of: Self.collection, in: "frank", keyUpdatedAt: Self.key, for: "frank")
         let replaced = Self.key.addingTimeInterval(3_600)
-        #expect(try store.stoppedZoteroSend(of: Self.collection, sentWithKeyOf: replaced, for: "erin", at: Self.now) == nil,
+        #expect(try store.stoppedZoteroSend(of: Self.collection, in: "erin", sentWithKeyOf: replaced, for: "erin", at: Self.now) == nil,
                 "not for a key whose account no send has found")
 
         try store.markZoteroSends(to: 4210, keyUpdatedAt: replaced, for: "erin")
-        #expect(try store.stoppedZoteroSend(of: Self.collection, sentWithKeyOf: replaced, for: "erin", at: Self.now) == toFirst)
-        #expect(try store.stoppedZoteroSend(of: Self.document, sentWithKeyOf: replaced, for: "erin", at: Self.now) == nil,
+        #expect(try store.stoppedZoteroSend(of: Self.collection, in: "erin", sentWithKeyOf: replaced, for: "erin", at: Self.now) == toFirst)
+        #expect(try store.stoppedZoteroSend(of: Self.document, in: "erin", sentWithKeyOf: replaced, for: "erin", at: Self.now) == nil,
                 "another account's is not")
-        #expect(try store.stoppedZoteroSend(of: Self.document, sentWithKeyOf: Self.key, for: "erin", at: Self.now) == toSecond)
-        #expect(try store.stoppedZoteroSend(of: Self.collection, sentWithKeyOf: Self.key, for: "frank", at: Self.now) == toFirst,
+        #expect(try store.stoppedZoteroSend(of: Self.document, in: "erin", sentWithKeyOf: Self.key, for: "erin", at: Self.now) == toSecond)
+        #expect(try store.stoppedZoteroSend(of: Self.collection, in: "frank", sentWithKeyOf: Self.key, for: "frank", at: Self.now) == toFirst,
                 "and another user's is as it was")
     }
 
@@ -183,15 +183,15 @@ import Testing
         let record = StoppedZoteroSend(progress: try Self.progress(account: 4210, written: Self.documents(6)), reason: nil,
                                        recordedItemCount: 6)
         for user in ["erin", "frank"] {
-            try store.keepZoteroSend(record, of: Self.collection, keyUpdatedAt: Self.key, for: user)
-            try store.keepZoteroSend(record, of: Self.document, keyUpdatedAt: Self.key, for: user)
+            try store.keepZoteroSend(record, of: Self.collection, in: user, keyUpdatedAt: Self.key, for: user)
+            try store.keepZoteroSend(record, of: Self.document, in: user, keyUpdatedAt: Self.key, for: user)
         }
-        try store.removeZoteroSend(of: Self.document, to: 4210, for: "erin")
-        #expect(try store.stoppedZoteroSend(of: Self.document, to: 4210, for: "erin", at: Self.now) == nil)
+        try store.removeZoteroSend(of: Self.document, in: "erin", to: 4210, for: "erin")
+        #expect(try store.stoppedZoteroSend(of: Self.document, in: "erin", to: 4210, for: "erin", at: Self.now) == nil)
         #expect(try store.removeZoteroSends(of: "erin") == 1)
         #expect(try store.removeZoteroSends(of: "erin") == 0)
         #expect(try rows.stored("SELECT DISTINCT user_id FROM zotero_sends") == [[.text("frank")]])
-        #expect(try store.stoppedZoteroSend(of: Self.document, to: 4210, for: "frank", at: Self.now) == record)
+        #expect(try store.stoppedZoteroSend(of: Self.document, in: "frank", to: 4210, for: "frank", at: Self.now) == record)
     }
 
     /// The export history's two rules, as the app's `StoppedZoteroSend` counts a collection's send: a stop records the

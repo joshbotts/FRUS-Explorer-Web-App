@@ -35,6 +35,13 @@ public struct RequestUser: Sendable, Equatable {
 /// 3's local accounts change. Every route under /api/v1/me reads the user from its context.
 protocol UserResolver: Sendable {
     func user(for request: Request, context: APIRequestContext) async throws -> RequestUser
+    /// Lets go of what the resolver holds of `userID`, so that their next request reads the store again:
+    /// the name they show changed (PLAN's S38b).
+    func forget(_ userID: String)
+}
+
+extension UserResolver {
+    func forget(_ userID: String) {}
 }
 
 /// `FRUS_AUTH=none`: every request acts for the store's single user, who holds all three roles
@@ -51,18 +58,29 @@ struct SingleUserResolver: UserResolver {
     }
 
     func user(for request: Request, context: APIRequestContext) async throws -> RequestUser {
-        if let user = known.value.withLock({ $0 }) { return user }
+        let (cached, epoch) = known.value.withLock { ($0.user, $0.epoch) }
+        if let cached { return cached }
         let store = store
         let user = try await Blocking.run {
             let id = try store.singleUserID()
             return RequestUser(id: id, displayName: try store.user(id)?.displayName ?? id, roles: [.reader, .curator, .admin])
         }
-        known.value.withLock { $0 = user }
+        // Kept unless the name changed while it was read, as LocalAccounts keeps a session's read.
+        known.value.withLock { if $0.epoch == epoch { $0.user = user } }
         return user
     }
 
+    func forget(_ userID: String) {
+        known.value.withLock { known in
+            known.epoch += 1
+            known.user = nil
+        }
+    }
+
     private final class KnownUser: Sendable {
-        let value = Mutex<RequestUser?>(nil)
+        /// The user once read, and how many times the name has changed since the server started, so that a read under
+        /// way when it changed keeps nothing.
+        let value = Mutex<(user: RequestUser?, epoch: Int)>((nil, 0))
     }
 }
 
@@ -71,7 +89,8 @@ struct SingleUserResolver: UserResolver {
 /// place of any a client sent. A request from any other peer is refused, whatever it names, so that
 /// no one names themselves. A user is made the first time the header names them, with their id as
 /// their name; the users `FRUS_ADMIN_USERS` names hold the three roles, and everyone else is a
-/// reader (SPEC, Tenancy and roles).
+/// reader (SPEC, Tenancy and roles). A team's id, or a name of its form, is refused (S38b): no one
+/// signs in as a team.
 struct ProxyHeaderResolver: UserResolver {
     let store: any UserStore
     let header: HTTPFields.Element.Name
@@ -97,26 +116,46 @@ struct ProxyHeaderResolver: UserResolver {
     func user(for request: Request, context: APIRequestContext) async throws -> RequestUser {
         try proxies.check(context)
         let id = try userID(request.headers[values: header])
-        if let user = known.users.withLock({ $0[id] }) { return user }
+        let (cached, epoch) = known.state.withLock { ($0.users[id], $0.epoch) }
+        if let cached { return cached }
         let (store, time) = (store, now())
-        let account = try await Blocking.run { try store.signedInUser(id, at: time) }
+        let account: UserAccount
+        do {
+            account = try await Blocking.run { try store.signedInUser(id, at: time) }
+        } catch AccountStoreError.notAPerson {
+            throw refusal(Self.teamRefusal)
+        }
         let user = RequestUser(id: account.id, displayName: account.displayName,
                                roles: admins.contains(account.id) ? [.reader, .curator, .admin] : [.reader])
-        known.users.withLock { users in
+        known.state.withLock { known in
+            // Kept unless a name changed while it was read, as LocalAccounts keeps a session's read.
+            guard known.epoch == epoch else { return }
             // A bound on what a proxy's names can make it hold; the store keeps every one.
-            if users.count >= 10_000 { users.removeAll() }
-            users[id] = user
+            if known.users.count >= 10_000 { known.users.removeAll() }
+            known.users[id] = user
         }
         return user
     }
 
-    /// The user the header's values name: one value, which is a name of `longestName` bytes at most,
-    /// with no control characters and nothing that was not UTF-8.
-    func userID(_ values: [String]) throws -> String {
-        func refused(_ why: String) -> APIProblem {
-            APIProblem(.forbidden, code: "NOT_SIGNED_IN",
-                       detail: "This server takes its user from \(header), which the proxy in front of it sets once it has signed you in, and \(why).")
+    func forget(_ userID: String) {
+        known.state.withLock { known in
+            known.epoch += 1
+            known.users[userID] = nil
         }
+    }
+
+    /// Why a request whose header names a team is refused.
+    static let teamRefusal = "the name this request carried is a team's id, which no one signs in as"
+
+    private func refusal(_ why: String) -> APIProblem {
+        APIProblem(.forbidden, code: "NOT_SIGNED_IN",
+                   detail: "This server takes its user from \(header), which the proxy in front of it sets once it has signed you in, and \(why).")
+    }
+
+    /// The user the header's values name: one value, which is a name of `longestName` bytes at most,
+    /// with no control characters and nothing that was not UTF-8, and not of a team's id's form.
+    func userID(_ values: [String]) throws -> String {
+        func refused(_ why: String) -> APIProblem { refusal(why) }
         guard values.count <= 1 else { throw refused("this request carried it more than once") }
         guard let value = values.first?.trimmingCharacters(in: .whitespaces), !value.isEmpty else {
             throw refused("this request named no one")
@@ -125,11 +164,14 @@ struct ProxyHeaderResolver: UserResolver {
               !value.unicodeScalars.contains(where: { $0.properties.generalCategory == .control || $0 == "\u{FFFD}" }) else {
             throw refused("the name this request carried is not one: a user's name is at most \(Self.longestName) bytes of UTF-8, with no control characters")
         }
+        guard !SpaceIDs.isSpace(value) else { throw refused(Self.teamRefusal) }
         return value
     }
 
     private final class KnownUsers: Sendable {
-        let users = Mutex<[String: RequestUser]>([:])
+        /// The users once read, by id, and how many times a name has changed since the server started, so that a read
+        /// under way when one changed keeps nothing.
+        let state = Mutex<(users: [String: RequestUser], epoch: Int)>(([:], 0))
     }
 }
 
@@ -213,6 +255,7 @@ typealias UserDataStore = UserStore & TagStore & HighlightStore & NoteStore & Su
     & ResearchExportStore & UserSearchStore & SearchSetStore & ResearchRowStore & TrailStore & PreferenceStore & CollectionStore
     & AccountStore & SessionStore & ResearchErasureStore & SecretStore
     & VisitPlanStore
+    & TeamStore
 
 /// What the routes under /api/v1/me need.
 struct UserDataServices: Sendable {
@@ -467,6 +510,11 @@ public struct Me: Codable, Equatable, Sendable, ResponseEncodable {
     public var csrfToken: String
 }
 
+/// `PATCH /api/v1/me`: the name the person shows (PLAN's S38b).
+struct MeChange: Decodable {
+    let displayName: String
+}
+
 enum UserDataRoutes {
     static func add(to router: Router<APIRequestContext>, services: UserDataServices, resources: ServerResources,
                     reader: ReaderService, provider: ServedIndexProvider, leads: ProjectLeadsQueue? = nil,
@@ -483,6 +531,28 @@ enum UserDataRoutes {
             try FormQuery(request.uri.query).refuseUnknown([])
             let user = try context.requireUser()
             let body = Me(userId: user.id, displayName: user.displayName, auth: services.auth.rawValue, roles: user.roles,
+                          userData: services.enabled, csrfToken: services.tokens.token(for: user.id))
+            return EditedResponse(headers: [.cacheControl: "no-store"], response: body)
+        }
+        // A name of one's own to show (PLAN's S38b): behind a proxy, a person's id until they give one.
+        me.patch { request, context -> EditedResponse<Me> in
+            try FormQuery(request.uri.query).refuseUnknown([])
+            let user = try context.requireUser()
+            guard services.enabled else {
+                throw APIProblem(.forbidden, code: "USER_DATA_OFF",
+                                 detail: "This server keeps no tags, notes or other user data: FRUS_USER_DATA is off.")
+            }
+            let change = try await JSONBody.decode(MeChange.self, from: request, fields: ["displayName"])
+            let name: String
+            switch AccountNames.checked(change.displayName) {
+            case .success(let checked): name = checked
+            case .failure(let problem): throw APIProblem(.badRequest, code: "INVALID_FIELD", detail: "displayName: \(problem)")
+            }
+            let store = services.store
+            let account = try await Blocking.run { try store.setDisplayName(name, of: user.id) }
+            // Each request of theirs reads it from now on, behind a proxy as with accounts.
+            services.resolver.forget(user.id)
+            let body = Me(userId: user.id, displayName: account.displayName, auth: services.auth.rawValue, roles: user.roles,
                           userData: services.enabled, csrfToken: services.tokens.token(for: user.id))
             return EditedResponse(headers: [.cacheControl: "no-store"], response: body)
         }

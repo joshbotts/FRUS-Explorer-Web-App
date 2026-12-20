@@ -588,6 +588,75 @@ test('states: the accounts of a server with sign-in', async ({ page }) => {
   await axeCheck(page);
 });
 
+test('states: the teams of a server with sign-in (S38b)', async ({ page }) => {
+  const cuba = 'team-0c9b2a51-6f0e-4c8b-9d7a-3e2f1a0b9c8d';
+  const member = (id: string, role: string, displayName = id) => ({ id, displayName, role });
+  let teams = [{ id: cuba, name: 'Cuba Desk', createdAt: '2026-12-01T12:00:00Z', members: [member('erin', 'manager', 'Erin Ames'), member('frank', 'viewer')] }];
+  await changed<object>(page, /\/api\/v1\/admin\/teams$/, () => ({ auth: 'header', teams }));
+  await answered(page, /\/api\/v1\/admin\/teams$/, 'POST', (route) => {
+    const { name, manager } = route.request().postDataJSON() as { name: string; manager: string };
+    const made = { id: 'team-1d8c3b62-7a1f-4d9c-8e6b-4f3a2b1c0d9e', name, createdAt: '2026-12-15T12:00:00Z', members: [member(manager, 'manager')] };
+    teams = [made, ...teams];
+    return made;
+  });
+  await answered(page, /\/api\/v1\/admin\/teams\/team-[0-9a-f-]+$/, 'PATCH', (route) => {
+    const id = route.request().url().split('/').pop()!;
+    const { name } = route.request().postDataJSON() as { name: string };
+    teams = teams.map((team) => (team.id === id ? { ...team, name } : team));
+    return teams.find((team) => team.id === id);
+  });
+  const holdings = { userId: cuba, holdings: [{ type: 'ResearchNote', table: 'notes', count: 2 }], total: 2 };
+  await page.route(/\/api\/v1\/admin\/teams\/team-[0-9a-f-]+\/research$/, (route) =>
+    route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(holdings) }),
+  );
+  await answered(page, /\/api\/v1\/admin\/teams\/team-[0-9a-f-]+$/, 'DELETE', (route) => {
+    const id = route.request().url().split('/').pop()!;
+    teams = teams.filter((team) => team.id !== id);
+    return { ...holdings, userId: id };
+  });
+  await page.goto('admin/teams');
+  const outcome = page.locator('.admin-feedback [role="status"]');
+  await expect(page.getByRole('rowheader', { name: 'Cuba Desk' })).toBeVisible();
+  await expect(textIn(page, 'Erin Ames (erin), Manager')).toBeVisible();
+  await axeCheck(page);
+
+  // Make a Team, by its labels.
+  const form = page.getByRole('region', { name: 'Make a Team' });
+  await tabTo(page, form.getByLabel('Name', { exact: true }), 120);
+  await page.keyboard.type('Berlin Desk');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('grace');
+  await page.keyboard.press('Enter');
+  await expect(outcome).toHaveText('Made the team Berlin Desk.');
+  await expect(form.getByLabel('Name', { exact: true })).toBeFocused();
+  await expect(page.getByRole('rowheader', { name: 'Berlin Desk' })).toBeVisible();
+
+  // Rename…, the focus back on its button.
+  const rename = page.getByRole('button', { name: 'Rename Cuba Desk' });
+  const renaming = page.getByRole('dialog', { name: 'Rename Cuba Desk' });
+  await opened(page, renaming, rename, () => press(page, rename));
+  await expect(renaming.getByLabel('New name')).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('Havana Desk');
+  await page.keyboard.press('Enter');
+  await expect(renaming).toHaveCount(0);
+  await expect(outcome).toHaveText('Renamed Cuba Desk to Havana Desk.');
+  await expect(page.getByRole('button', { name: 'Rename Havana Desk' })).toBeFocused();
+
+  // Delete…, what the team holds named first, and the focus on the list once its row has gone.
+  const remove = page.getByRole('button', { name: 'Delete Havana Desk' });
+  const deleting = page.getByRole('alertdialog', { name: 'Delete the team Havana Desk?' });
+  await opened(page, deleting, remove, () => press(page, remove));
+  await expect(textIn(deleting, '2 Research Notes')).toBeVisible();
+  await expect(deleting.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await press(page, deleting.getByRole('button', { name: 'Delete Team' }));
+  await expect(deleting).toHaveCount(0);
+  await expect(outcome).toHaveText('Deleted the team Havana Desk, with 2 records of its research.');
+  await expect(page.getByRole('rowheader', { name: 'Havana Desk' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'The teams on this server, by name' })).toBeFocused();
+  await axeCheck(page);
+});
+
 // ─── What a page says when it has nothing to show ─────────────────────────────
 
 /** Once nothing more is on its way. */
@@ -652,6 +721,7 @@ const asking = [
   'admin/corrections',
   'admin/semantic',
   'admin/users',
+  'admin/teams',
   'admin/backups',
   'admin/keys',
 ];

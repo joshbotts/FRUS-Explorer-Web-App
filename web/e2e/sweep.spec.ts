@@ -167,6 +167,7 @@ const routes: [string, (made: Made) => string][] = [
   ['/about, the Administrations', () => 'about?page=administrations'],
   // ─── Settings ───────────────────────────────────────────────────────────────
   ['/settings/tags', () => 'settings/tags'],
+  ['/settings/account', () => 'settings/account'],
   ['/settings/data', () => 'settings/data'],
   ['/settings/keys', () => 'settings/keys'],
   ['/settings/projects', () => 'settings/projects'],
@@ -181,6 +182,7 @@ const routes: [string, (made: Made) => string][] = [
   ['/admin/corrections', () => 'admin/corrections'],
   ['/admin/semantic', () => 'admin/semantic'],
   ['/admin/users', () => 'admin/users'],
+  ['/admin/teams', () => 'admin/teams'],
   ['/admin/backups', () => 'admin/backups'],
   ['/admin/keys', () => 'admin/keys'],
 ];

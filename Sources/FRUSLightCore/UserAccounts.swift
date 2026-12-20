@@ -1,7 +1,9 @@
 // Local accounts and their sessions (PLAN's S20b), `FRUS_AUTH=local`: what migration 4 keeps of a
 // user, their password's hash, their role, when they were disabled and their last sign-in, and the
 // `sessions` table. Each method is written once, on `RelationalUserStore`, in SQL both stores read, and
-// each write is one that changes nothing the kit's search reads, so none moves the search mark.
+// each write is one that changes nothing the kit's search reads, so none moves the search mark. Since S38b an
+// account is a person's alone: a team is a row of `users` too (UserTeams.swift), which no method here lists,
+// changes or signs in, and a name of a team's id's form is no person's.
 
 import Foundation
 
@@ -41,6 +43,8 @@ public enum AccountStoreError: Error, Equatable, CustomStringConvertible {
     case changed(String)
     /// The change would leave no admin who can sign in (PLAN's S20d): the user is the last.
     case lastAdmin(String)
+    /// The name is a team's id, or has its form (`SpaceIDs`): no one signs in as a team, and no account is one (S38b).
+    case notAPerson(String)
 
     public var description: String {
         switch self {
@@ -48,6 +52,7 @@ public enum AccountStoreError: Error, Equatable, CustomStringConvertible {
         case .notFound(let id): "There is no user named \(id)."
         case .changed(let id): "\(id)'s password or account changed while they signed in."
         case .lastAdmin(let id): "\(id) is the last admin who can sign in: make another account an admin first."
+        case .notAPerson(let id): "\(id) is a team's id, or has its form, and no one signs in as a team."
         }
     }
 }
@@ -55,12 +60,12 @@ public enum AccountStoreError: Error, Equatable, CustomStringConvertible {
 /// Where local accounts are kept: the user store's `users` (PLAN's S20b).
 public protocol AccountStore: Sendable {
     /// Makes an account at `time`, with its password's hash; a name the store holds already is
-    /// `AccountStoreError.exists`.
+    /// `AccountStoreError.exists`, and one of a team's id's form `notAPerson`.
     @discardableResult
     func addAccount(_ id: String, displayName: String, role: AccountRole, passwordHash: String, at time: Date) throws -> Account
-    /// The user with this name, or nil.
+    /// The person with this name, or nil, as for a team's.
     func account(_ id: String) throws -> Account?
-    /// Every user the store holds, by name.
+    /// Every person the store holds, by name: no team.
     func accounts() throws -> [Account]
     /// Gives a user a new password, ending each of their sessions.
     func setPasswordHash(_ hash: String, of id: String) throws
@@ -73,6 +78,10 @@ public protocol AccountStore: Sendable {
     /// `AccountStoreError.lastAdmin`, when it would leave no admin who can sign in. Gives the account.
     @discardableResult
     func changeAccount(_ id: String, role: AccountRole?, disabled: Bool?, at time: Date) throws -> Account
+    /// Gives a person the name they show, which they choose themselves (PLAN's S38b): behind a proxy, their id until
+    /// they do. Gives the account.
+    @discardableResult
+    func setDisplayName(_ name: String, of id: String) throws -> Account
 }
 
 /// What a name or a display name may be: the rule a proxy's header is held to (S14e), at most 256
@@ -93,6 +102,16 @@ public enum AccountNames {
         }
         return .success(trimmed)
     }
+
+    /// `name` checked as `checked` checks it, and refused when it has the form of a team's id (`SpaceIDs`), which no
+    /// person's name may take (S38b).
+    public static func person(_ name: String) -> Result<String, AccountNameProblem> {
+        checked(name).flatMap { name in
+            SpaceIDs.isSpace(name)
+                ? .failure(AccountNameProblem(reason: "A name may not take the form of a team's id, team- and a UUID."))
+                : .success(name)
+        }
+    }
 }
 
 public struct AccountNameProblem: Error, Equatable, CustomStringConvertible {
@@ -112,13 +131,18 @@ extension RelationalUserStore: AccountStore, SessionStore {
     }
 
     private static func account(_ id: String, in db: UserStoreTransaction) throws -> Account? {
-        try db.query("SELECT \(accountColumns) FROM users WHERE user_id = ?", [.text(id)]).first.map { account($0) }
+        try db.query("SELECT \(accountColumns) FROM users WHERE user_id = ? AND kind = 'person'", [.text(id)]).first.map { account($0) }
     }
 
-    /// Throws `notFound` unless the store holds `id`.
-    private static func requireUser(_ id: String, in db: UserStoreTransaction) throws {
-        guard try db.scalar("SELECT 1 FROM users WHERE user_id = ?", [.text(id)]) != nil else {
-            throw AccountStoreError.notFound(id)
+    /// Throws `notFound` unless the store holds `id`, and `notAPerson` when it is a team's, or has a team's id's form: a
+    /// person made before migration 12 under such a name, which nothing then refused, starts no session and is changed by
+    /// no one, so that no one signed in has an id `SpaceIDs.isSpace` takes for a space's.
+    private static func requirePerson(_ id: String, in db: UserStoreTransaction) throws {
+        guard !SpaceIDs.isSpace(id) else { throw AccountStoreError.notAPerson(id) }
+        switch try kind(of: id, in: db) {
+        case nil: throw AccountStoreError.notFound(id)
+        case .person?: return
+        default: throw AccountStoreError.notAPerson(id)
         }
     }
 
@@ -129,7 +153,8 @@ extension RelationalUserStore: AccountStore, SessionStore {
     @discardableResult
     public func addAccount(_ id: String, displayName: String, role: AccountRole, passwordHash: String,
                            at time: Date) throws -> Account {
-        try writing(outsideSearch: true) { db in
+        guard !SpaceIDs.isSpace(id) else { throw AccountStoreError.notAPerson(id) }
+        return try writing(outsideSearch: true) { db in
             guard try db.scalar("SELECT 1 FROM users WHERE user_id = ?", [.text(id)]) == nil else {
                 throw AccountStoreError.exists(id)
             }
@@ -146,13 +171,13 @@ extension RelationalUserStore: AccountStore, SessionStore {
 
     public func accounts() throws -> [Account] {
         try reading { db in
-            try db.query("SELECT \(Self.accountColumns) FROM users ORDER BY user_id", []).map { Self.account($0) }
+            try db.query("SELECT \(Self.accountColumns) FROM users WHERE kind = 'person' ORDER BY user_id", []).map { Self.account($0) }
         }
     }
 
     public func setPasswordHash(_ hash: String, of id: String) throws {
         try writing(outsideSearch: true) { db in
-            try Self.requireUser(id, in: db)
+            try Self.requirePerson(id, in: db)
             _ = try db.query("UPDATE users SET password_hash = ? WHERE user_id = ?", [.text(hash), .text(id)])
             _ = try db.query("DELETE FROM sessions WHERE user_id = ?", [.text(id)])
         }
@@ -160,14 +185,14 @@ extension RelationalUserStore: AccountStore, SessionStore {
 
     public func setRole(_ role: AccountRole, of id: String) throws {
         try writing(outsideSearch: true) { db in
-            try Self.requireUser(id, in: db)
+            try Self.requirePerson(id, in: db)
             _ = try db.query("UPDATE users SET role = ? WHERE user_id = ?", [.text(role.rawValue), .text(id)])
         }
     }
 
     public func setDisabled(_ disabled: Bool, of id: String, at time: Date) throws {
         try writing(outsideSearch: true) { db in
-            try Self.requireUser(id, in: db)
+            try Self.requirePerson(id, in: db)
             try Self.setDisabled(disabled, of: id, at: time, in: db)
         }
     }
@@ -184,14 +209,24 @@ extension RelationalUserStore: AccountStore, SessionStore {
     @discardableResult
     public func changeAccount(_ id: String, role: AccountRole?, disabled: Bool?, at time: Date) throws -> Account {
         try writing(outsideSearch: true) { db in
-            try Self.requireUser(id, in: db)
-            let admins = "SELECT count(*) FROM users WHERE role = 'admin' AND password_hash IS NOT NULL AND disabled_at IS NULL"
+            try Self.requirePerson(id, in: db)
+            let admins = "SELECT count(*) FROM users WHERE kind = 'person' AND role = 'admin' AND password_hash IS NOT NULL AND disabled_at IS NULL"
             let before = try db.scalar(admins, [])?.integer ?? 0
             if let role { _ = try db.query("UPDATE users SET role = ? WHERE user_id = ?", [.text(role.rawValue), .text(id)]) }
             if let disabled { try Self.setDisabled(disabled, of: id, at: time, in: db) }
             // Checked after the change, in its transaction, so two admins who change each other at once
             // cannot both pass: the second waits for the first, and counts what it left.
             if before > 0, try db.scalar(admins, [])?.integer ?? 0 == 0 { throw AccountStoreError.lastAdmin(id) }
+            guard let account = try Self.account(id, in: db) else { throw AccountStoreError.notFound(id) }
+            return account
+        }
+    }
+
+    @discardableResult
+    public func setDisplayName(_ name: String, of id: String) throws -> Account {
+        try writing(outsideSearch: true) { db in
+            try Self.requirePerson(id, in: db)
+            _ = try db.query("UPDATE users SET display_name = ? WHERE user_id = ?", [.text(name), .text(id)])
             guard let account = try Self.account(id, in: db) else { throw AccountStoreError.notFound(id) }
             return account
         }
@@ -207,7 +242,7 @@ extension RelationalUserStore: AccountStore, SessionStore {
 
     public func startSession(_ session: Session, passwordHash: String?) throws {
         try writing(outsideSearch: true) { db in
-            try Self.requireUser(session.userID, in: db)
+            try Self.requirePerson(session.userID, in: db)
             if let passwordHash {
                 guard try db.scalar("SELECT 1 FROM users WHERE user_id = ? AND password_hash = ? AND disabled_at IS NULL",
                                     [.text(session.userID), .text(passwordHash)]) != nil else {
@@ -234,8 +269,10 @@ extension RelationalUserStore: AccountStore, SessionStore {
                 SELECT \(Self.sessionColumns), u.user_id, u.display_name, u.role, u.password_hash, u.disabled_at,
                        u.last_sign_in_at, u.created_at
                     FROM sessions s JOIN users u ON u.user_id = s.user_id
-                    WHERE s.session_id = ? AND s.expires_at > ?
-                """, [.text(id), Self.date(time)]).first.map { row in
+                    WHERE s.session_id = ? AND s.expires_at > ? AND u.kind = 'person'
+                """, [.text(id), Self.date(time)]).first.flatMap { row -> SignedInSession? in
+                    // A session from before migration 12 of a person whose name has a team's id's form signs no one in.
+                    guard !SpaceIDs.isSpace(row[1].text ?? "") else { return nil }
                     let epoch = Date(timeIntervalSince1970: 0)
                     let session = Session(id: row[0].text ?? "", userID: row[1].text ?? "",
                                           createdAt: row[2].text.flatMap(UserStoreDate.date) ?? epoch,

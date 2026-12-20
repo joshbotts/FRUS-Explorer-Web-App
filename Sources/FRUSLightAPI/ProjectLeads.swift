@@ -181,17 +181,17 @@ actor ProjectLeadsQueue {
     }
 
     /// Queues one computation of every project of `user`'s, as the server does after their import, while an
-    /// index is served, which none can be computed without; or of every user's who can sign in, once an
-    /// export is about to be the served index. One job, so that the computations an import asks for take
-    /// one row of the admin's Jobs list, not one a project.
+    /// index is served, which none can be computed without; or of every user's who can sign in, and every
+    /// team's (S38b), once an export is about to be the served index. One job, so that the computations an
+    /// import asks for take one row of the admin's Jobs list, not one a project.
     func refreshAfterImport(of user: String?) async {
         if user != nil, (try? await provider.servedIfReady()) == nil { return }
         let users: [String]
         if let user {
             users = [user]
         } else {
-            guard let accounts = try? await Blocking.run({ [store] in try store.accounts() }) else { return }
-            users = accounts.filter { $0.disabledAt == nil }.map(\.id)
+            guard let spaces = try? await Blocking.run({ [store] in try store.spaces() }) else { return }
+            users = spaces.filter { $0.kind != .person || $0.disabledAt == nil }.map(\.id)
         }
         var concerned: [Key] = []
         for user in users {

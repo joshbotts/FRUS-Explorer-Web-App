@@ -1030,7 +1030,7 @@ Phase 3's rules stand, as phases 4 and 5 amended them. What changes:
 
 #### Where phase 6's rows stand
 
-S38b has not started.
+S38b was done on 19 December, in wave 1 beside S38e, on the owner's word that day, at the pin `a07411b7` with no upstream pull request. Its pull request is [#229](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/229). Migration 12, in both dialects, gives `users` a `kind`: a person, a team or the shelf. It adds `members`, with each member's role and the project they work in there, and `member_search_runs`, when each last ran each of the team's saved searches. A stopped send to Zotero is kept by its space too. A team's id is `team-` and a UUID, which `SpaceIDs.isSpace` tells from any person's name, and nothing signs in as one: the proxy's header, a sign-in, the command line and Administration ▸ Users each refuse it, and every list of users names people alone. Administration ▸ Teams makes a team with its first manager, renames it and deletes it, and a deletion leaves nothing of the team on either store; with no sign-in there are no teams. Settings ▸ Account sets the name a person shows. A team's projects get their leads with everyone's, and a corrected document waits for the team's review, once. SPEC's Teams has what the store made. The log's entry has what S38c needs: the id's one test, what reading a role costs, what migration 12 holds for its guard, and what a member's removal or a team's deletion leaves behind.
 
 S38e has not started.
 

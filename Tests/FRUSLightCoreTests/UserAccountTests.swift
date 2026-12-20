@@ -55,6 +55,7 @@ import Testing
         #expect(try columns("users") == [
             "user_id TEXT NULL  1", "display_name TEXT NOT NULL  0", "created_at TEXT NOT NULL  0", "active_project_id TEXT NULL  0",
             "password_hash TEXT NULL  0", "role TEXT NOT NULL 'reader' 0", "disabled_at TEXT NULL  0", "last_sign_in_at TEXT NULL  0",
+            "kind TEXT NOT NULL 'person' 0",
         ].map { kind == .postgreSQL ? $0.replacingOccurrences(of: "user_id TEXT NULL", with: "user_id TEXT NOT NULL") : $0 },
                 "SQLite leaves a TEXT key nullable, as it has since migration 1")
         #expect(try columns("sessions") == [
@@ -82,7 +83,9 @@ import Testing
         let directory = try TemporaryDirectory()
         let old = try await UserStoreTests.store(at: 3, in: directory)
         #expect(try old.schemaVersion() == 3)
-        _ = try old.signedInUser("reader@example.org", at: Self.created)
+        let rows = try UserStoreRows(directory.url.appendingPathComponent("app.db"))
+        defer { rows.closeConnections() }
+        try Self.addUserAsAProxyMadeOne("reader@example.org", rows)
         let tag = try old.createTag(named: "Kept", for: "reader@example.org", at: Self.created)
 
         let store = try await UserStoreTests.open(directory, migrations: Array(UserStoreMigrations.all.prefix(4)))
@@ -90,13 +93,26 @@ import Testing
         let backup = try #require(store.migration?.backup)
         #expect(store.migration == UserStoreMigration(from: 3, to: 4, backup: backup))
         #expect(backup.lastPathComponent == "app-20261024T000000Z-before-migration-4.db")
-        #expect(try store.accounts().map { "\($0.id) \($0.role.rawValue) \($0.passwordHash == nil) \($0.disabledAt == nil)" } == [
-            "owner admin true true", "reader@example.org reader true true",
-        ])
+        #expect(try rows.column(Self.accountsAtFour) == ["owner admin true true", "reader@example.org reader true true"])
         #expect(try store.tags(of: "reader@example.org") == [tag])
-        #expect(try store.account("reader@example.org")?.createdAt == Self.created)
+        #expect(try rows.column("SELECT created_at FROM users WHERE user_id = 'reader@example.org'") == [UserStoreDate.text(Self.created)])
         #expect(try store.enforcesForeignKeys())
     }
+
+    /// A user a proxy made, as a store before migration 12 made one, whose methods read the kind that migration gives
+    /// each user (S38b).
+    static func addUserAsAProxyMadeOne(_ id: String, _ rows: UserStoreRows) throws {
+        try rows.run("INSERT INTO users (user_id, display_name, created_at) VALUES (?, ?, ?)",
+                     [.text(id), .text(id), .text(UserStoreDate.text(created))])
+    }
+
+    /// Each user's name, role, and whether they have no password and are not disabled, as migration 4 leaves them, read
+    /// in SQL both stores take, since the accounts' methods read migration 12's kind.
+    static let accountsAtFour = """
+        SELECT user_id || ' ' || role || ' ' || CASE WHEN password_hash IS NULL THEN 'true' ELSE 'false' END || ' '
+               || CASE WHEN disabled_at IS NULL THEN 'true' ELSE 'false' END
+            FROM users ORDER BY user_id
+        """
 
     /// The account methods: a name made once, found by name, and listed by it; each change refused for a
     /// name the store does not hold; the role, the password and the disabled time as set.
@@ -284,22 +300,25 @@ struct PostgreSQLAccountMigrationTests {
             let old = try await PostgreSQLUserStoreTests.open(configuration, in: directory,
                                                                migrations: Array(PostgreSQLMigrations.all.prefix(3)))
             #expect(try old.schemaVersion() == 3)
-            _ = try old.signedInUser("reader@example.org", at: UserAccountTests.created)
+            let rows = try UserStoreRows(postgreSQL: configuration, searchCopy: directory.url.appendingPathComponent("user-search.db"))
+            defer { rows.closeConnections() }
+            try UserAccountTests.addUserAsAProxyMadeOne("reader@example.org", rows)
             let tag = try old.createTag(named: "Kept", for: "reader@example.org", at: UserAccountTests.created)
             old.close()
 
             let store = try await PostgreSQLUserStoreTests.open(configuration, in: directory,
                                                                  migrations: Array(PostgreSQLMigrations.all.prefix(4)))
-            defer { store.close() }
             #expect(store.migration == UserStoreMigration(from: 3, to: 4, backup: nil))
             #expect(try store.schemaVersion() == 4)
-            #expect(try store.accounts().map { "\($0.id) \($0.role.rawValue) \($0.passwordHash == nil) \($0.disabledAt == nil)" } == [
-                "owner admin true true", "reader@example.org reader true true",
-            ])
+            #expect(try rows.column(UserAccountTests.accountsAtFour) == ["owner admin true true", "reader@example.org reader true true"])
             #expect(try store.tags(of: "reader@example.org") == [tag])
+            store.close()
+            // A session starts for them at the latest migration, whose methods read the kind migration 12 gives each user.
+            let latest = try await PostgreSQLUserStoreTests.open(configuration, in: directory)
+            defer { latest.close() }
             let session = UserAccountTests.session(for: "reader@example.org")
-            try store.startSession(session)
-            #expect(try store.session(session.id, at: UserAccountTests.created)?.account.id == "reader@example.org")
+            try latest.startSession(session)
+            #expect(try latest.session(session.id, at: UserAccountTests.created)?.account.id == "reader@example.org")
         }
     }
 }

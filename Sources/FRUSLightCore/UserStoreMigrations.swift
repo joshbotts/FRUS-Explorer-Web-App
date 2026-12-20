@@ -4,7 +4,7 @@
 /// starting at 1. Never edit one that has shipped: add another, and with it any change to
 /// `UserStoreSchema`.
 public enum UserStoreMigrations {
-    public static let all: [String] = [one, two, three, four, five, six, seven, eight, nine, ten, eleven]
+    public static let all: [String] = [one, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve]
 
     /// S2: the single user, and corrections as override rows.
     static let one = """
@@ -752,6 +752,57 @@ public enum UserStoreMigrations {
             expires_at TEXT NOT NULL,
             PRIMARY KEY (user_id, subject, zotero_user_id)
         );
+        CREATE INDEX zotero_sends_by_expiry ON zotero_sends (expires_at);
+        """
+
+    /// S38b's: teams (PLAN's phase 6). A user is a person, a team or the shared shelf, its `kind`, and every user made
+    /// before is a person. A team's id has a form no person's name may take (`SpaceIDs`), so that no one signs in as one.
+    /// A row of `members` is a person in a team, with their role, viewer, editor or manager, and what they keep there for
+    /// themselves: the project they work in, as `users.active_project_id` keeps the one they work in in their own space,
+    /// and in `member_search_runs` when they last ran each of the team's saved searches and what it found then, the
+    /// kit's `SavedSearchFreshness` as a saved search's `freshness_data` holds it, which in a person's own space the
+    /// search keeps itself. Each goes with the team and with the person. A stopped send to Zotero gains the space whose
+    /// collection or document it sent, `space_id`, since an import keeps each record's id, so that one collection's id
+    /// can be in two spaces: every send kept so far was of its sender's own. SQLite changes no table's key, so
+    /// `zotero_sends` is made again with the space last, where PostgreSQL adds it, its rows copied with their `rowid`.
+    static let twelve = """
+        ALTER TABLE users ADD COLUMN kind TEXT NOT NULL DEFAULT 'person' CHECK (kind IN ('person', 'team', 'shelf'));
+        CREATE TABLE members (
+            space_id TEXT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            member_id TEXT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            role TEXT NOT NULL CHECK (role IN ('viewer', 'editor', 'manager')),
+            active_project_id TEXT,
+            added_at TEXT NOT NULL,
+            PRIMARY KEY (space_id, member_id)
+        );
+        CREATE INDEX members_by_member ON members (member_id);
+        CREATE TABLE member_search_runs (
+            space_id TEXT NOT NULL,
+            member_id TEXT NOT NULL,
+            search_id TEXT NOT NULL,
+            freshness_data TEXT NOT NULL,
+            PRIMARY KEY (space_id, member_id, search_id),
+            FOREIGN KEY (space_id, member_id) REFERENCES members (space_id, member_id) ON DELETE CASCADE
+        );
+        CREATE TABLE zotero_sends_12 (
+            user_id TEXT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            subject TEXT NOT NULL,
+            zotero_user_id INTEGER NOT NULL,
+            progress TEXT NOT NULL,
+            reason TEXT,
+            recorded_item_count INTEGER NOT NULL,
+            key_updated_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            space_id TEXT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            PRIMARY KEY (user_id, space_id, subject, zotero_user_id)
+        );
+        INSERT INTO zotero_sends_12 (
+            rowid, user_id, subject, zotero_user_id, progress, reason, recorded_item_count, key_updated_at, expires_at, space_id
+        )
+        SELECT rowid, user_id, subject, zotero_user_id, progress, reason, recorded_item_count, key_updated_at, expires_at, user_id
+        FROM zotero_sends;
+        DROP TABLE zotero_sends;
+        ALTER TABLE zotero_sends_12 RENAME TO zotero_sends;
         CREATE INDEX zotero_sends_by_expiry ON zotero_sends (expires_at);
         """
 }

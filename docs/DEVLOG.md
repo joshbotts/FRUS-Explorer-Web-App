@@ -128,7 +128,92 @@ Not started: `PLAN.md`'s row S38e. The session that does it replaces this line, 
 
 ## Session 38b: teams in the store
 
-Not started: `PLAN.md`'s row S38b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+19 December 2026 · branch `claude/s38b-teams-store-e0cbc2` · [#229](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/229) · upstream `a07411b7`, S37a's, unchanged
+
+Phase 6's first row of the chain, in wave 1 beside S38e, on the owner's word of 19 December: teams in the store. There was no upstream pull request and no pin move. The worktree was cut from `main` at `1cb02db`, S38g's #227's merge. Every user it made was made up, on servers of its own.
+
+**Migration 12,** the same on app.db and PostgreSQL:
+- **`users.kind`:** `person`, the default, so every row made before is one; `team`; or `shelf`. The shelf is S40d's, here now so that S40d needs no migration.
+- **`members`:**
+  - `space_id` and `member_id`, each going with its row of `users` (`ON DELETE CASCADE`);
+  - `role`: `viewer`, `editor` or `manager`;
+  - `active_project_id`: the project the member works in there, as `users.active_project_id` is the one a person works in in their own space;
+  - `added_at`.
+
+  The key is the two ids, and `members_by_member` finds a person's teams.
+- **`member_search_runs`:** when a member last ran one of the team's saved searches, and what it found then. `freshness_data` holds the kit's `SavedSearchFreshness`, as a person's own saved search keeps it in its row. The key is the team, the member and the search, and it goes with the membership.
+- **`zotero_sends.space_id`:** the space whose collection or document a stopped send sent, part of the key (`user_id`, `space_id`, `subject`, `zotero_user_id`). An import keeps each record's id, so one collection's id can be in two spaces. Every send kept before was its person's own, and is now kept with the person's own id as its space. app.db makes the table again, its rows copied with their `rowid`, since SQLite changes no table's key. PostgreSQL adds the column, fills it, and changes the key in place, its constraints named as a new table's would be.
+- **Why, for the rows after:**
+  - S38c's guard reads `users.kind` and `members.role`, so S38c needs no migration.
+  - The project and the runs are what a person keeps of their own in a team's space, by the plan's decisions: S38c's routes and S39a's switcher read and write them through the store's methods.
+  - The send's space is for a send from a team's collection.
+
+**A team's id** is `team-` and a lowercase UUID (`SpaceIDs.newTeam()`); the shelf's will be `shelf-` and one. Neither has a full stop. `SpaceIDs.isSpace(_:)` is the one test that tells either from a person's name, in any letter case. Nothing signs in as one:
+- **The proxy's header:** `ProxyHeaderResolver.userID` refuses the form before the store is asked, 403 `NOT_SIGNED_IN`, saying why. `signedInUser` refuses any row that is no person's, whatever its id (`AccountStoreError.notAPerson`), and the resolver answers that the same way. No user is made.
+- **A sign-in:** `account(_:)` reads people alone, so a team's id fails as an unknown name does, 403 `SIGN_IN_FAILED`, after the decoy hash.
+- **The command line:** each `user` command holds its name to `AccountNames.person` before it asks for a password.
+- **Administration ▸ Users:** the POST makes no account of that form (400 `INVALID_FIELD`). The role's PATCH, the password's PUT, the research's GET and its erasure answer 404 `USER_NOT_FOUND` for a team, as the store's `requirePerson` refuses one. `addAccount` refuses the form too.
+- **The lists:** `accounts()`, `account(_:)` and the count of admins who can sign in read people alone. No list of users names a team, and a team made an admin behind the server's back never keeps the last admin.
+
+**Administration ▸ Teams** (`AdminTeams.swift` and `TeamsPane.tsx`, new):
+- **The routes:** `GET /api/v1/admin/teams`; `POST` with `name` and `manager`; `PATCH …/teams/:teamId` with `name`; `GET …/teams/:teamId/research`, the erasure's count; and `DELETE …/teams/:teamId` with `expected`. An id that is no team's is 404 `TEAM_NOT_FOUND`.
+- **The first manager:** with accounts, an account the server holds. Behind a proxy, any name the proxy may send: the server makes a user of one it doesn't hold, as their first request would, by the owner's answer of 13 December. A team's id is refused as a manager, 400 `INVALID_FIELD`.
+- **A team's name** no other team may have, in any letter case, 409 `TEAM_EXISTS`. It is compared in Swift, since SQL's `lower` folds ASCII alone on both stores.
+- **The deletion** asks first, naming what the team holds by the erasure's count. Nothing is deleted if that changed (409 `RESEARCH_CHANGED`), or while an import into the team waits or runs (409 `IMPORT_IN_PROGRESS`, by the erasure's own hold).
+- **With `FRUS_AUTH=none`** the pane says there are no teams, and the POST is 409 `TEAMS_NEED_SIGN_IN`.
+- **What an admin sees:** a team's name and its members. Its records are read only as a member, by S38c's check.
+- **The pane** follows S36c's rules: the list is a region that is always on the page, with its empty line; a made team is said and the focus stays in the form; Rename… and Delete… are dialogs that give the focus back to their button, or to the list once a team's row has gone; and the outcome and the refusal lines are always on the page.
+
+**A name of one's own to show.** `PATCH /api/v1/me` with `displayName`, held to a name's rule, sets it, and Settings ▸ Account offers it on a server that signs people in. Behind a proxy a person's name is their id until they do. `UserResolver.forget(_:)` drops the old name at once: from `KnownUsers` behind a proxy, from the sessions' cache with accounts (`forgetSessions(of:)`), and the single user's. The next request carries the new one.
+
+**What goes through everyone's research.**
+- **Leads:** once an export is about to be served, `refreshAfterImport(of: nil)` takes every team's projects with those of every person who isn't disabled.
+- **Reviews:** `ReviewRoutes.annotators` reads every row of `users` (`spaces()`). A team whose research is on a corrected document is concerned once. Its review is recorded under its id, by any of its editors or managers, while one of them isn't disabled. A member's review of their own is not the team's, and a team none of whose editors can act holds nothing up, as a disabled account doesn't.
+
+**Deleting and erasing.**
+- **A team's deletion** is one transaction. It deletes the team's row of `users`, and each table that names a user follows by `ON DELETE CASCADE`: the 24 the Mac's models fill, the web's own, and the members and their runs. app.db's search text follows by its trigger. The PostgreSQL store's search copy has none, so the deletion clears it itself, with the tags' copy, as an erasure does.
+- **Erasing a team's research** is `eraseResearch`, a person's erasure. It also takes what the members keep there: their place in its projects, and their runs of its saved searches.
+- **A person's erasure** takes what they keep in each team, and leaves their memberships.
+- **A project deleted or merged** takes the members' place in it with it, as it takes a person's. A saved search deleted takes its runs.
+- **The holdings** count `member_search_runs` beside the stored keys, the verdicts and the stopped sends, as Team Search Runs in Erase Research…'s question.
+- **A test holds every table that names a user,** from the schema, to both the deletion and the erasure on both stores (`everyTableThatNamesAUserFollowsItsDeletionAndItsErasure`). A table a later row adds is in both, or that test fails.
+
+**Tests:**
+- **The store:** `UserTeamTests`, ten tests, seven of them over `UserStoreKind.available`: a team's id's form; migration 12's tables on each store; a store at 11 brought to 12 on app.db, and on PostgreSQL by `PostgreSQLTeamMigrationTests`; a team made, renamed and deleted with everything that names it; no one signing in as a team; what a member keeps through a project's deletion and merge and a saved search's; the two erasures; the tables held to both; and a backup with teams restored.
+- **The routes:** `TeamRouteTests`, seven tests: the proxy's header, a sign-in, Administration ▸ Users and the list; Administration ▸ Teams, its refusals, behind a proxy and with no sign-in; the name one shows behind a proxy and with accounts; a team's leads; and the review a corrected document waits for.
+- **The rest:** `UserCommandTests.noCommandTakesATeamsID`; Administration's five new routes in `AdminRouteTests`' table, which every admin route must be in; and the held lines of a stopped send's key.
+- **The browser app:** `Teams.test.tsx` (5) and `AccountSettings.test.tsx` (2). The states' spec runs the teams of a server with sign-in, keyboard alone, with axe before and after, and the sweep visits both new pages.
+
+**The runs,** on the owner's Mac under the heavy lock, beside S38e's session:
+- **Swift:** `scripts/swift --postgres test`, CI's swift job with its PostgreSQL, at the final code: 6,567 tests in 21 targets, all passing, with the three named skips, #2198's two and `FTS5StoreTests`' `backupExclusion()`. FRUSCoreKitTests 3,802 in 468 suites, FRUSLightServerTests 562 in 85 (8 of them new), FRUSParityTests 509 in 101, SourceNoteKitTests 364, FRUSLightCoreTests 354 in 53 (11 new), FTS5StoreTests 219, CentralFilesIndexGeneratorTests 182, CollectionAuthorityGeneratorTests 88, CloudVectorsGeneratorTests and ManifestGeneratorTests 68 each, FRUSLanguageTests 67, SemanticVectorsKitTests 58, WordCloudKitTests 55, FRUSRichTextTests and VolumeSourcesIndexGeneratorTests 42 each, SourceProvenanceIndexGeneratorTests 31, SourceExplorerExportGeneratorTests 25, LotClaimantsIndexGeneratorTests 11, CrossRefKitTests 10, GeneratorKitTests 7 and FTS5CheckTests 3. The one compiler warning is S35a's, the redundant `#require` in `ReaderLinkParityTests`, in a line this row leaves alone.
+- **The first full run failed six tests,** all broken by migration 12 and all fixed:
+  - Four tests of migrations 4 and 5, one per migration on each store, made their user through `signedInUser` and read the accounts through `accounts()`, on a store held at 3 or 4. Both now read migration 12's `kind`. The tests now write and read those rows in SQL the old store takes.
+  - Two of `UserStoreTests` still held the latest migration at 11.
+  - `noCommandTakesATeamsID` opened the store before any command had made its folder.
+- **The browser app:** `scripts/npm run typecheck`, `run lint`, `test` and `run build`, clean: 1,173 tests in 116 files.
+- **The images and the smoke test:** the row's own image and its parity stage, with the release's build arguments, on port 18382: `scripts/compose-smoke --e2e`, with `FRUS_IMAGE` and `FRUS_PARITY_IMAGE` naming them, passed every step. Check 9's kernel half passed at full scale, 600 rows over all 553 shards, and its encoder half, 100 queries at a least cosine of 0.999801. The browser suite gave 254 passing and 17 skipped at the root, and 143 passing and 128 skipped under the path. The accounts spec with local accounts and the sign-in spec through the proxy passed. The images were removed after.
+
+**For S38c,** one check for every space:
+- **A team's id and its test.** `team-` and a lowercase UUID, and the shelf's `shelf-` and one, as `SpaceIDs` writes them. `SpaceIDs.isSpace(_:)` is the one function that tells a space from a person's name, in any case. A space's own id needs no encoding in a path. Its kind is in `users.kind`, read by the internal `RelationalUserStore.kind(of:in:)`.
+- **Membership and role.** `role(of:in:)` is one statement on `members`' key, in a read of its own: on app.db the one connection's read, on PostgreSQL one round trip. Nothing caches it, so a request that checks a space pays one such read. `memberships(of:)` is one statement over `members_by_member`, for the switcher. `spaces()` reads every row of `users` with a count of each team's editors who can act. It is for what goes through everyone's research, never a request.
+- **What migration 12 holds for the guard:** `users.kind`; `members.role`, `active_project_id` and `added_at`; `member_search_runs`; and `zotero_sends.space_id`. S38c needs no migration. The store already has `activeProjectId(of:in:)`, `setActiveProject(_:of:in:)`, `memberSearchRun(of:by:in:)` and `keepMemberSearchRun(_:of:by:in:)`. The Zotero sends' methods take `in space:`, which every call passes as the person's own today.
+- **What a removal or a deletion leaves behind.** No session or cache holds a team role: a session and `KnownUsers` hold the person, their name and their server roles alone. A member's removal (S39c) or a team's deletion therefore takes effect at the next check, if the guard reads the role each request. If S38c caches roles, it must drop them there. In flight:
+  - A write into a team deleted meanwhile fails on its foreign key, and the route answers 500, unless the guard's read and the write share a transaction or the failure is mapped.
+  - A leads job finds the team's project gone, and says so.
+  - The deletion is refused while an import keyed by the team's id waits or runs. An import into a team's space must take `beginErasure`'s hold by that id.
+  - The deletion doesn't yet ask whether a send to Zotero from the team's space waits or runs. Today's check is by `requestedBy`, a person; once sends come from a team's space, refuse the deletion while one does, as a person's erasure is refused.
+- **Reviews.** A team's review is recorded under its id, and no route records one yet: Mark Reviewed records the person's own. Once a team holds research, Mark Reviewed must record in the space the reader acts in, or a corrected document a team's research is on waits for good.
+
+**A cold review,** by a fresh reader given the diff and the brief, and none of the session's reasoning, before the push.
+It read and ran nothing, and found nothing serious. Three of its four small points are fixed:
+- **A stale name.** Behind a proxy, a request that read the store while the name changed could put the old name back in the cache, where it stayed until a restart. Both resolvers now keep a read only if no name changed meanwhile, as `LocalAccounts` keeps a session's.
+- **The focus after a refused rename.** It went to the name field from wherever the admin had gone. Now it goes there only from where they left it, with a test that fails without the fix.
+- **An old name of a team's id's form.** A person made before migration 12 under such a name, which nothing then refused, could still sign in with an account. Such a person now starts no session, and an old session of theirs signs no one in. So no one signed in has an id that `SpaceIDs.isSpace` takes for a space's. Their research stays, for an admin to erase.
+- **Kept as it is:** `PATCH /api/v1/me` leaves two of the store's refusals unmapped, a user it doesn't hold and a team, and no path reaches either.
+
+**Delivered here:** the code and tests above; this entry; S38b's paragraph in PLAN's Where phase 6's rows stand; SPEC's Teams, what the store made; and INSTALL's Settings ▸ Account, Administration ▸ Teams, a team's id that is no one's name behind a proxy and with accounts, and Erase Research…'s words.
+
+**Next:** wave 2, S38c (one check for every space) beside S38f (the scope menus' search field), on the owner's word.
 
 ## Phase 6's plan: teams, and the product's new name
 

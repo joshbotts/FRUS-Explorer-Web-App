@@ -99,6 +99,29 @@ import Testing
         #expect(blank.complaints == ["frus-light: A name cannot be empty."])
     }
 
+    /// No command takes a team's id, or a name of its form, as an account's name, and `list` names people alone (S38b): no
+    /// one signs in as a team.
+    @Test func noCommandTakesATeamsID() async throws {
+        let directory = try TemporaryDirectory()
+        let configuration = Self.configuration(directory)
+        // The first command makes the store, where the team is then made.
+        #expect(await Self.run(["list"], configuration, Script([])) == 0)
+        let team = try await Self.store(configuration).makeTeam(named: "Cuba Desk", manager: "owner", makingManager: false,
+                                                                  at: UserDataFixture.now).id
+        for arguments in [["add", team], ["add", "TEAM-0C9B2A51-6F0E-4C8B-9D7A-3E2F1A0B9C8D"], ["set-password", team],
+                          ["set-role", team, "admin"], ["disable", team], ["enable", team]] {
+            let script = Script(["correct horse battery staple"])
+            #expect(await Self.run(arguments, configuration, script) == 1, "\(arguments)")
+            #expect(script.prompts.isEmpty, "\(arguments)")
+            #expect(script.complaints.count == 1
+                    && script.complaints[0].hasSuffix("A name may not take the form of a team's id, team- and a UUID."), "\(script.complaints)")
+        }
+        let list = Script([])
+        #expect(await Self.run(["list"], configuration, list) == 0)
+        #expect(list.said == ["owner (Owner)  admin    no password"], "people alone")
+        #expect(try await Self.store(configuration).team(team)?.members.map(\.id) == ["owner"], "the team as it was")
+    }
+
     /// `set-password`, `set-role`, `disable` and `enable` change an account by its name, and `list`
     /// names each; a name the store does not hold is refused before a password is asked for.
     @Test func eachAccountIsChangedByItsName() async throws {

@@ -57,11 +57,11 @@ import Testing
         ], file: "ZoteroSendProgressStore.swift")
         NoteViewParityTests.expect(server, holds: [
             "if let record = Self.stoppedSend(row), record.progress.canFinish(for: Int(account), at: now) { return record }",
-            "guard !record.progress.isEmpty else { try removeZoteroSend(of: subject, to: record.progress.userID, for: user) return false }",
+            "guard !record.progress.isEmpty else { try removeZoteroSend(of: subject, in: space, to: record.progress.userID, for: user) return false }",
             #"_ = try db.query("DELETE FROM zotero_sends WHERE user_id = ?", [.text(user)])"#,
         ], file: "UserZoteroSends.swift")
         let migrations = try ProjectHistoryParityTests.server("Sources/FRUSLightCore/UserStoreMigrations.swift")
-        NoteViewParityTests.expect(migrations, holds: ["PRIMARY KEY (user_id, subject, zotero_user_id)"], file: "UserStoreMigrations.swift")
+        NoteViewParityTests.expect(migrations, holds: ["PRIMARY KEY (user_id, space_id, subject, zotero_user_id)"], file: "UserStoreMigrations.swift")
         // Disconnect drops every stopped send: the app's, and the server's when the Zotero key is removed.
         NoteViewParityTests.expect(try sources.app("Zotero/ZoteroAccountStore.swift"), holds: [
             "UserDefaults.standard.removeObject(forKey: usernameKey) ZoteroSendProgressStore.removeAll() }",
@@ -98,13 +98,13 @@ import Testing
         ], file: "SupportingViews.swift")
         let server = try ProjectHistoryParityTests.server("Sources/FRUSLightAPI/ZoteroSend.swift")
         NoteViewParityTests.expect(server, holds: [
-            "return try store.stoppedZoteroSend(of: work.subject, to: account.userID, for: user, at: now)",
+            "return try store.stoppedZoteroSend(of: work.subject, in: user, to: account.userID, for: user, at: now)",
             "let recorded = work.collection == nil ? 0 : earlier?.recordedItemCount ?? 0",
             "resuming: earlier?.progress,",
             "try? store.keepZoteroSend(StoppedZoteroSend(progress: progress, reason: nil, recordedItemCount: recorded),",
-            "try? await Blocking.run { try store.removeZoteroSend(of: subject, to: account.userID, for: user) }",
+            "try? await Blocking.run { try store.removeZoteroSend(of: subject, in: user, to: account.userID, for: user) }",
             "record = StoppedZoteroSend(progress: stopped.progress, reason: reason, recordedItemCount: 0)",
-            "try? await Blocking.run { try store.keepZoteroSend(record, of: subject, keyUpdatedAt: keyUpdatedAt, for: user) }",
+            "try? await Blocking.run { try store.keepZoteroSend(record, of: subject, in: user, keyUpdatedAt: keyUpdatedAt, for: user) }",
         ], file: "ZoteroSend.swift")
         // The browser's: the file offered after a send that failed before Zotero took any of it, never after a stop; and
         // a document's alert, a stop's error and then its sentence.

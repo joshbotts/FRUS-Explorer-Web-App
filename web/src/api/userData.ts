@@ -115,6 +115,14 @@ function tagsChanged(client: QueryClient) {
   searchesChanged(client);
 }
 
+/** Sets the name the user shows (S38b); every list that names them is read again. */
+export async function setDisplayName(client: QueryClient, displayName: string): Promise<Me | null> {
+  const me = await change<Me>(client, 'PATCH', '/api/v1/me', { displayName });
+  if (me) client.setQueryData(meQuery.queryKey, me);
+  void client.invalidateQueries({ queryKey: ['admin'] });
+  return me;
+}
+
 export async function createTag(client: QueryClient, name: string): Promise<UserTag> {
   const tag = (await change<UserTag>(client, 'POST', '/api/v1/me/tags', { name }))!;
   void client.invalidateQueries({ queryKey: ['tags'] });

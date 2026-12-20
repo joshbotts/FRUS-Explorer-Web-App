@@ -1,7 +1,8 @@
 // An admin's routes, under /api/v1/admin (PLAN's S20d): Status, the server's jobs and a cancel, the
-// users and an admin's changes to their accounts, a user's research and its erasure, the backups, the
-// index's reset, and the instance's NARA key (S20c's `/api/v1/admin/secrets`). Every one needs the admin
-// role, which the server checks; a change carries the user's token, as every change does.
+// users and an admin's changes to their accounts, a user's research and its erasure, the teams, their
+// names, first managers and deletion (S38b), the backups, the index's reset, and the instance's NARA key
+// (S20c's `/api/v1/admin/secrets`). Every one needs the admin role, which the server checks; a change
+// carries the user's token, as every change does.
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { getJSON } from './client';
 import type { SecretList, SecretName, SecretStatus } from './secrets';
@@ -121,6 +122,29 @@ export interface AdminUserList {
   users: AdminUser[];
 }
 
+export type TeamRole = 'viewer' | 'editor' | 'manager';
+
+/** A member of a team, as the Teams list shows them (S38b). */
+export interface AdminTeamMember {
+  id: string;
+  displayName: string;
+  role: TeamRole;
+}
+
+/** A team, as the Teams list shows it: its id, `team-` and a UUID, its name and its members, by name. */
+export interface AdminTeam {
+  id: string;
+  name: string;
+  createdAt?: string;
+  members: AdminTeamMember[];
+}
+
+/** `GET /api/v1/admin/teams`: a server with no sign-in, `none`, has no teams. */
+export interface AdminTeamList {
+  auth: string;
+  teams: AdminTeam[];
+}
+
 /** One table's rows of a user's that an erasure removes. */
 export interface ResearchHolding {
   /** The app's model type, such as `ResearchNote`, or `StoredKey`. */
@@ -175,6 +199,13 @@ export const usersQuery = queryOptions({
   retry: false,
 });
 
+export const teamsQuery = queryOptions({
+  queryKey: ['admin', 'teams'],
+  queryFn: ({ signal }) => getJSON<AdminTeamList>('/api/v1/admin/teams', undefined, signal),
+  staleTime: 0,
+  retry: false,
+});
+
 export const backupsQuery = queryOptions({
   queryKey: ['admin', 'backups'],
   queryFn: ({ signal }) => getJSON<AdminBackups>('/api/v1/admin/backups', undefined, signal),
@@ -192,6 +223,11 @@ export const instanceSecretsQuery = queryOptions({
 /** What `name` holds, read when an erasure is asked for, never kept. */
 export function researchHoldings(name: string, signal?: AbortSignal): Promise<ResearchHoldings> {
   return getJSON<ResearchHoldings>(`/api/v1/admin/users/${userSegment(name)}/research`, undefined, signal);
+}
+
+/** What the team `id` holds, read when its deletion is asked for, never kept. */
+export function teamHoldings(id: string, signal?: AbortSignal): Promise<ResearchHoldings> {
+  return getJSON<ResearchHoldings>(`/api/v1/admin/teams/${userSegment(id)}/research`, undefined, signal);
 }
 
 /** Every admin list is read again after a change. */
@@ -283,6 +319,27 @@ export async function eraseResearch(client: QueryClient, counted: ResearchHoldin
   });
   changed(client);
   return erased;
+}
+
+/** Makes a team named `name`, with `manager` its first manager (S38b). */
+export async function makeTeam(client: QueryClient, team: { name: string; manager: string }): Promise<AdminTeam | null> {
+  const made = await change<AdminTeam>(client, 'POST', '/api/v1/admin/teams', team);
+  changed(client);
+  return made;
+}
+
+export async function renameTeam(client: QueryClient, id: string, name: string): Promise<AdminTeam | null> {
+  const renamed = await change<AdminTeam>(client, 'PATCH', `/api/v1/admin/teams/${userSegment(id)}`, { name });
+  changed(client);
+  return renamed;
+}
+
+/** Deletes the team if it still holds what `counted` says; the answer is what it held. */
+export async function deleteTeam(client: QueryClient, counted: ResearchHoldings): Promise<ResearchHoldings | null> {
+  const expected = Object.fromEntries(counted.holdings.map((holding) => [holding.table, holding.count]));
+  const deleted = await change<ResearchHoldings>(client, 'DELETE', `/api/v1/admin/teams/${userSegment(counted.userId)}`, { expected });
+  changed(client);
+  return deleted;
 }
 
 /** Keeps `value` as the instance's key `name`; the answer names it as set. */
