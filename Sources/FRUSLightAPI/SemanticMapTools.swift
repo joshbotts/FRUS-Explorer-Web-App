@@ -663,38 +663,40 @@ enum SemanticMapToolsRoutes {
         }
 
         guard let services = userData else { return }
-        let me = router.group("/api/v1/me").add(middleware: UserDataGuard(services: services))
-        me.post("working-corpora/lasso") { request, context -> EditedResponse<WorkingCorpus> in
-            let query = try FormQuery(request.uri.query)
-            try query.refuseUnknown(scopeParameters.union(sliceParameters))
-            let user = try context.requireUser()
-            let body = try await JSONBody.decode(LassoSave.self, from: request, fields: ["polygon", "timeZone"], limit: bodyLimit)
-            let timeZone = try CollectionExportRoutes.zone(body.timeZone, field: "timeZone")
-            let (capture, scope) = try await tools.lasso(try polygon(body.polygon), query: query,
-                                                         for: SemanticMapSets.Reader(user: user.id, services: services))
-            let (corpus, served) = try await tools.corpus(capture, scope: scope, at: UserStoreDate.rounded(services.now()), in: timeZone)
-            return try await saved(corpus, served: served, for: user, services: services, context: context)
-        }
-        me.post("working-corpora/region") { request, context -> EditedResponse<WorkingCorpus> in
-            let query = try FormQuery(request.uri.query)
-            try query.refuseUnknown(scopeParameters)
-            let user = try context.requireUser()
-            let body = try await JSONBody.decode(RegionSave.self, from: request, fields: ["region", "layout", "timeZone"])
-            let timeZone = try CollectionExportRoutes.zone(body.timeZone, field: "timeZone")
-            let (capture, scope) = try await tools.region(body.region, layout: body.layout, query: query,
-                                                          for: SemanticMapSets.Reader(user: user.id, services: services))
-            let (corpus, served) = try await tools.corpus(capture, scope: scope, at: UserStoreDate.rounded(services.now()), in: timeZone)
-            return try await saved(corpus, served: served, for: user, services: services, context: context)
+        // Under the person's own space and a team's (PLAN's S38c).
+        for me in SpaceGroups.groups(router, services: services) {
+            me.post("working-corpora/lasso") { request, context -> EditedResponse<WorkingCorpus> in
+                let query = try FormQuery(request.uri.query)
+                try query.refuseUnknown(scopeParameters.union(sliceParameters))
+                let access = try context.requireAccess()
+                let body = try await JSONBody.decode(LassoSave.self, from: request, fields: ["polygon", "timeZone"], limit: bodyLimit)
+                let timeZone = try CollectionExportRoutes.zone(body.timeZone, field: "timeZone")
+                let (capture, scope) = try await tools.lasso(try polygon(body.polygon), query: query,
+                                                             for: SemanticMapSets.Reader(space: access.space, services: services))
+                let (corpus, served) = try await tools.corpus(capture, scope: scope, at: UserStoreDate.rounded(services.now()), in: timeZone)
+                return try await saved(corpus, served: served, for: access, services: services, context: context)
+            }
+            me.post("working-corpora/region") { request, context -> EditedResponse<WorkingCorpus> in
+                let query = try FormQuery(request.uri.query)
+                try query.refuseUnknown(scopeParameters)
+                let access = try context.requireAccess()
+                let body = try await JSONBody.decode(RegionSave.self, from: request, fields: ["region", "layout", "timeZone"])
+                let timeZone = try CollectionExportRoutes.zone(body.timeZone, field: "timeZone")
+                let (capture, scope) = try await tools.region(body.region, layout: body.layout, query: query,
+                                                              for: SemanticMapSets.Reader(space: access.space, services: services))
+                let (corpus, served) = try await tools.corpus(capture, scope: scope, at: UserStoreDate.rounded(services.now()), in: timeZone)
+                return try await saved(corpus, served: served, for: access, services: services, context: context)
+            }
         }
     }
 
     /// A corpus written as the import writes a Mac's (`MacImport.corpus`), as Browse's clusters save one, and answered
     /// with 201 and its address.
-    static func saved(_ corpus: WorkingCorpusExport, served: ServedIndex?, for user: RequestUser, services: UserDataServices,
+    static func saved(_ corpus: WorkingCorpusExport, served: ServedIndex?, for access: SpaceAccess, services: UserDataServices,
                       context: APIRequestContext) async throws -> EditedResponse<WorkingCorpus> {
         defer { withExtendedLifetime(served) {} }
-        try await Blocking.run { try services.store.addSearchSet(.workingCorpora, MacImport.corpus(corpus).values, for: user.id) }
-        let location = context.basePath.prefixing("/api/v1/me/working-corpora/\(corpus.id.uuidString)")
+        try await Blocking.run { try services.store.addSearchSet(.workingCorpora, MacImport.corpus(corpus).values, for: access.space.id) }
+        let location = access.location("working-corpora/\(corpus.id.uuidString)", context)
         return EditedResponse(status: .created, headers: [.location: location], response: WorkingCorpus(corpus, served: served))
     }
 

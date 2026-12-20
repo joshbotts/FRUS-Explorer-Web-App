@@ -198,8 +198,9 @@ enum HistoryRoutes {
     static let defaultPageLimit = 500
     static let pageIncrement = 500
 
-    static func add(to me: RouterGroup<APIRequestContext>, services: UserDataServices, provider: ServedIndexProvider,
-                    resources: ServerResources, reader: ReaderService, meaning: MeaningSearchRoutes.MeaningEngine) {
+    /// The person's own history, under /api/v1/me alone, wherever they read and searched (PLAN's S38c): the History
+    /// screen, its deletes, its Session Log and its method appendix.
+    static func add(to me: RouterGroup<APIRequestContext>, services: UserDataServices, resources: ServerResources) {
         let store = services.store
         let now = services.now
 
@@ -223,88 +224,6 @@ enum HistoryRoutes {
                 totalDocuments: pages[0].total, totalSearches: pages[1].total, totalExports: pages[2].total,
                 projects: projects.map { .init(id: NoteRoutes.wire($0.id), name: $0.name) },
                 loggingEnabled: try logging.map { try PreferenceRoutes.read($0).researchLoggingEnabled } ?? true)
-        }
-        // A document the reader opened, as `DocumentViewModel.recordReadingHistory` records it after a
-        // load, under its title as the reader titles it.
-        me.post("history/documents") { request, context -> RecordedVisit in
-            try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let body = try await JSONBody.decode(Visit.self, from: request, fields: ["volumeId", "documentId"])
-            guard resources.volume(body.volumeId) != nil else { throw APIProblem.volumeNotFound(body.volumeId) }
-            guard body.documentId.utf8.count <= 256, FRUSURLScheme.isSafeComponent(body.documentId) else {
-                throw APIProblem(.badRequest, code: "INVALID_FIELD", detail: "documentId: \(body.documentId) is not a document's id.")
-            }
-            guard try await PreferenceRoutes.isLogging(user.id, in: store) else { return RecordedVisit(outcome: "suppressed") }
-            let title = await visitTitle(volumeId: body.volumeId, documentId: body.documentId, provider: provider, reader: reader,
-                                         resources: resources)
-            let project = try await Blocking.run { try store.activeProjectId(of: user.id) }.flatMap(UUID.init(uuidString:))
-            let visit = ReadingHistoryEntryExport(id: UUID(), documentId: body.documentId, volumeId: body.volumeId,
-                                                  displayTitle: title, projectId: project, accessedAt: UserStoreDate.rounded(now()))
-            try await Blocking.run {
-                try store.addResearchRow(TrailTable.reading.table, MacImport.reading(visit).values, for: user.id, outsideSearch: true)
-            }
-            return RecordedVisit(outcome: "inserted", visit: DocumentVisit(visit, resources: resources))
-        }
-        // A search the browser ran, recorded with what the server's run of it gives, as the Mac's
-        // window records its executed state: its count, the rows it keeps, their ceiling, the volumes
-        // indexed, its scope's signature, the corpus it ran inside and the expression it compiled to. A
-        // search by meaning (PLAN's S27d) records its list whole, under the Meaning route's signature.
-        me.post("history/searches") { request, context -> RecordedSearchRun in
-            try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let body = try await JSONBody.decode(Search.self, from: request, fields: ["search", "anchor", "mode", "within"])
-            let asked = try SearchRequest(formEncoded: body.search)
-            let byMeaning = try isMeaning(body.mode)
-            let within = try body.within.map { try HeldListRequest($0) }
-            guard try await PreferenceRoutes.isLogging(user.id, in: store) else {
-                return RecordedSearchRun(outcome: "suppressed", anchor: body.anchor)
-            }
-            let queryText = (asked.parameters.keywords ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let ran: Run?
-            if queryText.isEmpty {
-                ran = nil
-            } else if let within {
-                ran = try? await ranLayer(asked, within: within, for: user.id, in: store, provider: provider, resources: resources,
-                                          engine: meaning)
-            } else if byMeaning {
-                ran = try? await ranMeaning(asked, for: user.id, in: store, provider: provider, resources: resources, engine: meaning)
-            } else {
-                ran = try? await ranSearch(asked, queryText: queryText, for: user.id, in: store, provider: provider)
-            }
-            guard let run = ran else {
-                return RecordedSearchRun(outcome: "skipped", anchor: body.anchor)
-            }
-            let project = try await Blocking.run { try store.activeProjectId(of: user.id) }.flatMap(UUID.init(uuidString:))
-            var entry = SearchHistoryEntryExport(
-                id: UUID(), queryText: queryText, resultCount: run.count, projectId: project,
-                executedAt: UserStoreDate.rounded(now()), loadedCount: run.loaded, matchCount: run.count,
-                fetchLimit: run.fetchLimit, indexedVolumeCount: run.indexedVolumeCount,
-                scopeSignature: run.signature, appliedCorpusId: run.corpus, renderedExpression: run.expression)
-            let table = TrailTable.searches.table
-            var outcome = "inserted"
-            // A re-run of the anchored query refreshes the row it wrote, its spelling, scope, counts and
-            // time this run's, unless the row has gone, as the History screen can delete it, even as the
-            // run is recorded: then the run is a row of its own, as the app's writer inserts one.
-            if let anchor = body.anchor, isSameQuery(anchor.queryText, queryText), let anchoredId = UUID(uuidString: anchor.entryId) {
-                var anchored = entry
-                anchored.id = anchoredId
-                let values = MacImport.search(anchored).values
-                    .filter { $0.key != "id" }
-                let refreshed = try await Blocking.run {
-                    try store.updateResearchRow(table, id: anchor.entryId, values, for: user.id, outsideSearch: true)
-                }
-                if refreshed != nil {
-                    entry = anchored
-                    outcome = "refreshed"
-                }
-            }
-            if outcome == "inserted" {
-                let values = MacImport.search(entry).values
-                try await Blocking.run { try store.addResearchRow(table, values, for: user.id, outsideSearch: true) }
-            }
-            let names = try corpusNames(try await Blocking.run { try store.researchRows(for: user.id, tables: ["working_corpora"]) })
-            return RecordedSearchRun(outcome: outcome, anchor: SearchAnchor(entryId: entry.id.uuidString, queryText: queryText),
-                                     search: SearchRun(entry, corpusNames: names, resources: resources))
         }
         for (kind, table) in [("documents", TrailTable.reading), ("searches", .searches), ("exports", .exports)] {
             // A row's Delete, which removes it at once, as a history list does.
@@ -330,7 +249,7 @@ enum HistoryRoutes {
             try query.refuseUnknown(["limit"])
             let user = try context.requireUser()
             let limit = try query.integer("limit", in: 1...1_000_000, default: SessionLogSnapshot.defaultPageLimit)
-            return try await sessionLog(of: user.id, limit: limit, in: store, now: now())
+            return try await sessionLog(of: user.person, limit: limit, in: store, now: now())
         }
         me.get("history/appendix") { request, context -> Response in
             let query = try FormQuery(request.uri.query)
@@ -344,7 +263,7 @@ enum HistoryRoutes {
             guard let timeZone = TimeZone(identifier: zone) else {
                 throw APIProblem.invalidParameter("timeZone", "\(zone) is not a time zone this server knows.")
             }
-            let appendix = try await methodAppendix(of: user.id, in: store, generatedAt: now())
+            let appendix = try await methodAppendix(of: user.person, in: store, generatedAt: now())
             let host = appendixHost(resources: resources, timeZone: timeZone)
             let (text, type, name) = format == "csv"
                 ? (appendix.csv(for: host), "text/csv; charset=utf-8", "frus-query-log.csv")
@@ -355,6 +274,108 @@ enum HistoryRoutes {
             headers[.cacheControl] = "no-store"
             return Response(status: .ok, headers: headers, body: .init(byteBuffer: ByteBuffer(string: text)))
         }
+    }
+
+    /// A visit and a search, recorded in the person's own history as they read in a space, the person's own or a team's
+    /// (PLAN's S38c): a search runs in the space, with its notes, summaries, tags and corpora, and the row it leaves is
+    /// the person's, which names nothing of a team's, neither the project they work in there nor a corpus of its, so
+    /// that nothing of the team's shows what one of its members read or searched.
+    static func addRecording(to me: RouterGroup<APIRequestContext>, services: UserDataServices, provider: ServedIndexProvider,
+                             resources: ServerResources, reader: ReaderService, meaning: MeaningSearchRoutes.MeaningEngine) {
+        let store = services.store
+        let now = services.now
+
+        // A document the reader opened, as `DocumentViewModel.recordReadingHistory` records it after a
+        // load, under its title as the reader titles it.
+        me.post("history/documents") { request, context -> RecordedVisit in
+            try FormQuery(request.uri.query).refuseUnknown([])
+            let access = try context.requireAccess()
+            let body = try await JSONBody.decode(Visit.self, from: request, fields: ["volumeId", "documentId"])
+            guard resources.volume(body.volumeId) != nil else { throw APIProblem.volumeNotFound(body.volumeId) }
+            guard body.documentId.utf8.count <= 256, FRUSURLScheme.isSafeComponent(body.documentId) else {
+                throw APIProblem(.badRequest, code: "INVALID_FIELD", detail: "documentId: \(body.documentId) is not a document's id.")
+            }
+            guard try await PreferenceRoutes.isLogging(access.personID, in: store) else { return RecordedVisit(outcome: "suppressed") }
+            let title = await visitTitle(volumeId: body.volumeId, documentId: body.documentId, provider: provider, reader: reader,
+                                         resources: resources)
+            let project = try await recordedProject(for: access, in: store)
+            let visit = ReadingHistoryEntryExport(id: UUID(), documentId: body.documentId, volumeId: body.volumeId,
+                                                  displayTitle: title, projectId: project, accessedAt: UserStoreDate.rounded(now()))
+            try await Blocking.run {
+                try store.addResearchRow(TrailTable.reading.table, MacImport.reading(visit).values, for: access.person.id, outsideSearch: true)
+            }
+            return RecordedVisit(outcome: "inserted", visit: DocumentVisit(visit, resources: resources))
+        }
+        // A search the browser ran, recorded with what the server's run of it gives, as the Mac's
+        // window records its executed state: its count, the rows it keeps, their ceiling, the volumes
+        // indexed, its scope's signature, the corpus it ran inside and the expression it compiled to. A
+        // search by meaning (PLAN's S27d) records its list whole, under the Meaning route's signature.
+        me.post("history/searches") { request, context -> RecordedSearchRun in
+            try FormQuery(request.uri.query).refuseUnknown([])
+            let access = try context.requireAccess()
+            let body = try await JSONBody.decode(Search.self, from: request, fields: ["search", "anchor", "mode", "within"])
+            let asked = try SearchRequest(formEncoded: body.search)
+            let byMeaning = try isMeaning(body.mode)
+            let within = try body.within.map { try HeldListRequest($0) }
+            guard try await PreferenceRoutes.isLogging(access.personID, in: store) else {
+                return RecordedSearchRun(outcome: "suppressed", anchor: body.anchor)
+            }
+            let queryText = (asked.parameters.keywords ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let ran: Run?
+            if queryText.isEmpty {
+                ran = nil
+            } else if let within {
+                ran = try? await ranLayer(asked, within: within, for: access.space, in: store, provider: provider, resources: resources,
+                                          engine: meaning)
+            } else if byMeaning {
+                ran = try? await ranMeaning(asked, for: access.space, in: store, provider: provider, resources: resources, engine: meaning)
+            } else {
+                ran = try? await ranSearch(asked, queryText: queryText, for: access.space, in: store, provider: provider)
+            }
+            guard let run = ran else {
+                return RecordedSearchRun(outcome: "skipped", anchor: body.anchor)
+            }
+            let project = try await recordedProject(for: access, in: store)
+            var entry = SearchHistoryEntryExport(
+                id: UUID(), queryText: queryText, resultCount: run.count, projectId: project,
+                executedAt: UserStoreDate.rounded(now()), loadedCount: run.loaded, matchCount: run.count,
+                fetchLimit: run.fetchLimit, indexedVolumeCount: run.indexedVolumeCount,
+                scopeSignature: run.signature, appliedCorpusId: access.isOwn ? run.corpus : nil,
+                renderedExpression: run.expression)
+            let table = TrailTable.searches.table
+            var outcome = "inserted"
+            // A re-run of the anchored query refreshes the row it wrote, its spelling, scope, counts and
+            // time this run's, unless the row has gone, as the History screen can delete it, even as the
+            // run is recorded: then the run is a row of its own, as the app's writer inserts one.
+            if let anchor = body.anchor, isSameQuery(anchor.queryText, queryText), let anchoredId = UUID(uuidString: anchor.entryId) {
+                var anchored = entry
+                anchored.id = anchoredId
+                let values = MacImport.search(anchored).values
+                    .filter { $0.key != "id" }
+                let refreshed = try await Blocking.run {
+                    try store.updateResearchRow(table, id: anchor.entryId, values, for: access.person.id, outsideSearch: true)
+                }
+                if refreshed != nil {
+                    entry = anchored
+                    outcome = "refreshed"
+                }
+            }
+            if outcome == "inserted" {
+                let values = MacImport.search(entry).values
+                try await Blocking.run { try store.addResearchRow(table, values, for: access.person.id, outsideSearch: true) }
+            }
+            let names = try corpusNames(try await Blocking.run { try store.researchRows(for: access.person.id, tables: ["working_corpora"]) })
+            return RecordedSearchRun(outcome: outcome, anchor: SearchAnchor(entryId: entry.id.uuidString, queryText: queryText),
+                                     search: SearchRun(entry, corpusNames: names, resources: resources))
+        }
+    }
+
+    /// The project a visit or a search is recorded under: the one the person works in in their own space, and none in a
+    /// team's, whose projects the person's own history never names.
+    static func recordedProject(for access: SpaceAccess, in store: any UserDataStore) async throws -> UUID? {
+        guard access.isOwn else { return nil }
+        let person = access.person.id
+        return try await Blocking.run { try store.activeProjectId(of: person) }.flatMap(UUID.init(uuidString:))
     }
 
     /// The scope a page reads: `all`, `unfiled`, or a project's id.
@@ -426,9 +447,9 @@ enum HistoryRoutes {
     /// (`SemanticSearchBackend.hitLimit`); the Meaning route's signature, with the documents it ranked inside a working
     /// corpus (`SearchScopeSignature.semanticSignature(for:)`); and the kit's rendered expression, which names the
     /// bundled generation's model. A search the server refuses throws.
-    static func ranMeaning(_ asked: SearchRequest, for user: String, in store: any UserDataStore, provider: ServedIndexProvider,
+    static func ranMeaning(_ asked: SearchRequest, for space: SpaceID, in store: any UserDataStore, provider: ServedIndexProvider,
                            resources: ServerResources, engine: MeaningSearchRoutes.MeaningEngine) async throws -> Run {
-        let run = try await MeaningSearchRoutes.run(asked, for: user, in: store, provider: provider, resources: resources,
+        let run = try await MeaningSearchRoutes.run(asked, for: space, in: store, provider: provider, resources: resources,
                                                     engine: engine)
         let served = try await provider.served()
         let count = run.outcome.results.count
@@ -442,10 +463,10 @@ enum HistoryRoutes {
     /// ceiling its rows ran under; the kit's layered signature, the route's own with the list's `base=` part
     /// (`SearchScopeSignature.layered(_:parameters:basePart:)`); and its expression with the list's part. A layer the server
     /// refuses throws.
-    static func ranLayer(_ asked: SearchRequest, within: HeldListRequest, for user: String, in store: any UserDataStore,
+    static func ranLayer(_ asked: SearchRequest, within: HeldListRequest, for space: SpaceID, in store: any UserDataStore,
                          provider: ServedIndexProvider, resources: ServerResources,
                          engine: MeaningSearchRoutes.MeaningEngine) async throws -> Run {
-        let run = try await SearchWithinRoutes.run(asked, within: within, searcher: .of(user, in: store), provider: provider,
+        let run = try await SearchWithinRoutes.run(asked, within: within, searcher: .of(space, in: store), provider: provider,
                                                    resources: resources, engine: engine)
         let served = try await provider.served()
         let count = run.rows.count
@@ -459,12 +480,12 @@ enum HistoryRoutes {
     /// Checklist Mode alone; the parameters it ran with, a corpus's documents in their gate, whose
     /// signature is the scope's (`SearchScopeSignature.signature(for:)`); and the expression it
     /// compiled to (`SearchService.matchExpressions(for:)`). A search the server refuses throws.
-    static func ranSearch(_ asked: SearchRequest, queryText: String, for user: String, in store: any UserDataStore,
+    static func ranSearch(_ asked: SearchRequest, queryText: String, for space: SpaceID, in store: any UserDataStore,
                           provider: ServedIndexProvider) async throws -> Run {
         let served = try await provider.served()
-        let searcher = try await SearchUsers.user(user, searching: asked.parameters, in: store)
-        let parameters = try await SearchUsers.inside(asked.workingCorpusId, asked.parameters, for: user, in: store, served: served)
-        let count = try await SavedSearchRoutes.count(parameters, for: user, in: store, served: served, context: nil)
+        let searcher = try await SearchUsers.user(space, searching: asked.parameters, in: store)
+        let parameters = try await SearchUsers.inside(asked.workingCorpusId, asked.parameters, for: space, in: store, served: served)
+        let count = try await SavedSearchRoutes.count(parameters, for: space, in: store, served: served, context: nil)
         let expression = try? await served.search(for: searcher).service.matchExpressions(for: parameters).corpus
         return Run(count: count, loaded: min(count, SearchRequest.retainedLimit), indexedVolumeCount: served.indexedVolumeIds.count,
                    signature: SearchScopeSignature.signature(for: parameters),
@@ -482,12 +503,12 @@ enum HistoryRoutes {
     /// (in:limit:)` reads them, each table's newest `limit` rows, those with no time passed over, and
     /// grouped by the kit; and the Research Sessions pane's summary, over the window of
     /// `ResearchSessionsSummary.activityScanLimit`.
-    static func sessionLog(of user: String, limit: Int, in store: any UserDataStore, now: Date) async throws -> SessionLog {
+    static func sessionLog(of person: PersonID, limit: Int, in store: any UserDataStore, now: Date) async throws -> SessionLog {
         let scan = SessionLogSnapshot.defaultPageLimit
         let (pages, scanned, dated) = try await Blocking.run {
-            (try TrailTable.allCases.map { try store.trailPage($0, of: user, scope: .all, limit: limit) },
-             limit == scan ? nil : try TrailTable.allCases.map { try store.trailPage($0, of: user, scope: .all, limit: scan) },
-             try store.datedTrailCount(of: user))
+            (try TrailTable.allCases.map { try store.trailPage($0, of: person.id, scope: .all, limit: limit) },
+             limit == scan ? nil : try TrailTable.allCases.map { try store.trailPage($0, of: person.id, scope: .all, limit: scan) },
+             try store.datedTrailCount(of: person.id))
         }
         let window = ResearchTrailSessions.newestFirst(try activities(pages), limit: limit)
         let snapshot = SessionLogSnapshot.page(of: window, datedActivityCount: dated, limit: limit)
@@ -562,11 +583,11 @@ enum HistoryRoutes {
     /// The method appendix of the whole trail, as `ResearchDataExporter.methodAppendix` makes it: every
     /// recorded search, the corpora's names, the project the user works in heading it, and the coverage
     /// of each corpus its searches ran inside, or every search's in Global Context.
-    static func methodAppendix(of user: String, in store: any UserDataStore, generatedAt: Date) async throws -> QueryMethodAppendix {
+    static func methodAppendix(of person: PersonID, in store: any UserDataStore, generatedAt: Date) async throws -> QueryMethodAppendix {
         let tables: Set<String> = ["trail_search", "working_corpora", "projects", "trail_reading", "notes", "highlights", "collections",
                                    "collection_entries"]
         let (rows, active, logging) = try await Blocking.run {
-            (try store.researchRows(for: user, tables: tables), try store.activeProjectId(of: user), try store.preferences(of: user))
+            (try store.researchRows(for: person.id, tables: tables), try store.activeProjectId(of: person.id), try store.preferences(of: person.id))
         }
         do {
             let searches = try ResearchExport.records(rows, "trail_search", ResearchExport.search)

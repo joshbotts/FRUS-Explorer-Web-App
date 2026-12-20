@@ -1045,7 +1045,7 @@ import Testing
             #"let chosen = entry.headnoteSummaryId.map(chosenWithWords.contains) ?? false return chosen || summarized.contains("\(entry.volumeId)/\(entry.documentId)") ? .appleIntelligence : nil }.hasSomethingToSay"#,
         ], file: "CollectionEditing.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
-            "CollectionEditing.wantsNoteOnTheText(collection, summarized: summarized) { id in try await Blocking.run { try store.summary(id.uuidString, of: user).map { !$0.responseText.isEmpty } ?? false } }",
+            "CollectionEditing.wantsNoteOnTheText(collection, summarized: summarized) { id in try await Blocking.run { try store.summary(id.uuidString, of: space.id).map { !$0.responseText.isEmpty } ?? false } }",
         ], file: "Collections.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
             "case \"all\": return CollectionApparatusShortcut.all.applied(to: current)",
@@ -1712,7 +1712,7 @@ import Testing
             "guard let style = CitationStyle(rawValue: raw) else { return .historyAtState } return style",
         ], file: "CollectionEditing.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
-            "let display = try await PreferenceRoutes.preferences(of: user.id, in: store).citationStyle CollectionEditing.applyNewCollectionDefaults(citationStyle: CollectionEditing.currentCitationStyle(display), to: &made)",
+            "let display = try await PreferenceRoutes.preferences(of: access.personID, in: store).citationStyle CollectionEditing.applyNewCollectionDefaults(citationStyle: CollectionEditing.currentCitationStyle(display), to: &made)",
         ], file: "Collections.swift")
         #expect(CitationStyle.allCases.map(\.rawValue) == ["historyAtState", "chicago", "turabian"], "the web's citationStyles are the kit's")
         #expect(CollectionWording.Label.allCases.count == 13, "Wording's thirteen labels (L43, L51 to L53), each a field")
@@ -1938,7 +1938,7 @@ import Testing
             "let matcher = CitationLookupRoutes.matcher(provider: provider, resources: resources)",
             "try Task.checkCancellation() results.append(CollectionCitationLineResolver.LineResult(line: line, outcome: await resolver.resolve(line: line)))",
             "noteTags = notes.filter { !$0.volumeId.isEmpty && !$0.documentId.isEmpty }.map { (volumeId: $0.volumeId, documentId: $0.documentId, tagIds: $0.userTagIds.compactMap(UUID.init(uuidString:))) }",
-            "TagUnion(notes: try store.notes(for: user), assignments: try store.tagAssignments(of: user))",
+            "TagUnion(notes: try store.notes(for: space.id), assignments: try store.tagAssignments(of: space.id))",
             "CollectionGeneratedBlocks.tagDocumentRefs(tagId: tag, noteTags: own.notes, assignments: own.assignments)",
             // The tally over a paste's lines, the kit's sentences by the sheet's rule (Copy-6m, FRUS-Explorer#2202).
             #"let resolved = items.count(where: { $0.outcome == "resolved" }) let ambiguous = items.count(where: { $0.outcome == "ambiguous" })"#,

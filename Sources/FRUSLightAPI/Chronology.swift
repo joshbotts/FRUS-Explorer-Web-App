@@ -195,37 +195,39 @@ enum ChronologyRoutes {
         // The range saved as a working corpus (PLAN's S34c, FRUS-Explorer#2051), where the server keeps user data: the
         // question, named at the request's time in the reader's zone, or the kit's sentence in its place, and the save.
         guard let services = userData else { return }
-        let me = router.group("/api/v1/me").add(middleware: UserDataGuard(services: services))
-        me.get("working-corpora/chronology") { request, context -> CorpusDerivation in
-            let query = try FormQuery(request.uri.query)
-            try query.refuseUnknown(["from", "to", "legendFiltered", "timeZone"])
-            _ = try context.requireUser()
-            let timeZone = try AnalyticsFigures.timeZone(query)
-            let legendFiltered = try query.bool("legendFiltered") ?? false
-            let range = try savedRange(query, resources: resources)
-            let served = try await provider.served()
-            defer { withExtendedLifetime(served) {} }
-            let plan = try await rangeSavePlan(range, pipeline: served.pipeline)
-            guard case .saves(let save) = plan else { return CorpusDerivation(refusal: refusal(of: plan)) }
-            return WorkingCorpusRoutes.question(capture(save, at: UserStoreDate.rounded(services.now()), in: timeZone),
-                                                notes: save.notes(legendFiltered: legendFiltered, locale: SearchItem.locale),
-                                                served: served)
-        }
-        me.post("working-corpora/chronology") { request, context -> EditedResponse<WorkingCorpus> in
-            let query = try FormQuery(request.uri.query)
-            try query.refuseUnknown(["from", "to"])
-            let user = try context.requireUser()
-            let body = try await JSONBody.decode(WorkingCorpusRoutes.CaptureSave.self, from: request, fields: ["timeZone"])
-            let timeZone = try CollectionExportRoutes.zone(body.timeZone, field: "timeZone")
-            let range = try savedRange(query, resources: resources)
-            let served = try await provider.served()
-            // The plan made again at the save, as the app's is made at its menu item: an index changed since the question
-            // may cut the range elsewhere, or leave it nothing to save.
-            let plan = try await rangeSavePlan(range, pipeline: served.pipeline)
-            guard case .saves(let save) = plan else { throw WorkingCorpusRoutes.refused(refusal(of: plan) ?? "") }
-            let time = UserStoreDate.rounded(services.now())
-            let corpus = WorkingCorpusRoutes.record(capture(save, at: time, in: timeZone), at: time, served: served)
-            return try await SemanticMapToolsRoutes.saved(corpus, served: served, for: user, services: services, context: context)
+        // Under the person's own space and a team's (PLAN's S38c).
+        for me in SpaceGroups.groups(router, services: services) {
+            me.get("working-corpora/chronology") { request, context -> CorpusDerivation in
+                let query = try FormQuery(request.uri.query)
+                try query.refuseUnknown(["from", "to", "legendFiltered", "timeZone"])
+                _ = try context.requireAccess()
+                let timeZone = try AnalyticsFigures.timeZone(query)
+                let legendFiltered = try query.bool("legendFiltered") ?? false
+                let range = try savedRange(query, resources: resources)
+                let served = try await provider.served()
+                defer { withExtendedLifetime(served) {} }
+                let plan = try await rangeSavePlan(range, pipeline: served.pipeline)
+                guard case .saves(let save) = plan else { return CorpusDerivation(refusal: refusal(of: plan)) }
+                return WorkingCorpusRoutes.question(capture(save, at: UserStoreDate.rounded(services.now()), in: timeZone),
+                                                    notes: save.notes(legendFiltered: legendFiltered, locale: SearchItem.locale),
+                                                    served: served)
+            }
+            me.post("working-corpora/chronology") { request, context -> EditedResponse<WorkingCorpus> in
+                let query = try FormQuery(request.uri.query)
+                try query.refuseUnknown(["from", "to"])
+                let access = try context.requireAccess()
+                let body = try await JSONBody.decode(WorkingCorpusRoutes.CaptureSave.self, from: request, fields: ["timeZone"])
+                let timeZone = try CollectionExportRoutes.zone(body.timeZone, field: "timeZone")
+                let range = try savedRange(query, resources: resources)
+                let served = try await provider.served()
+                // The plan made again at the save, as the app's is made at its menu item: an index changed since the question
+                // may cut the range elsewhere, or leave it nothing to save.
+                let plan = try await rangeSavePlan(range, pipeline: served.pipeline)
+                guard case .saves(let save) = plan else { throw WorkingCorpusRoutes.refused(refusal(of: plan) ?? "") }
+                let time = UserStoreDate.rounded(services.now())
+                let corpus = WorkingCorpusRoutes.record(capture(save, at: time, in: timeZone), at: time, served: served)
+                return try await SemanticMapToolsRoutes.saved(corpus, served: served, for: access, services: services, context: context)
+            }
         }
     }
 

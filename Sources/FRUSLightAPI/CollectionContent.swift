@@ -55,16 +55,20 @@ struct CollectionResearch: Sendable {
     var summariesById: [UUID: GeneratedSummaryExport]
     var tags: [UserTagExport]
     var assignments: [DocumentTagAssignmentExport]
-    /// The project the user works in, which an export's title page names where the collection asks
-    /// and whose searches its method appendix lists: none in Global Context, or for an id that names
-    /// no project, as the app's `activeProject` is none then.
+    /// The project the person works in, in the space, which an export's title page names where the
+    /// collection asks and whose searches its method appendix lists in their own space: none in Global
+    /// Context, or for an id that names no project, as the app's `activeProject` is none then.
     var activeProject: ProjectExport?
 
-    static func read(for user: String, in store: any UserDataStore) throws -> CollectionResearch {
-        let (notes, rows, active) = try (
-            store.notes(for: user),
-            store.researchRows(for: user, tables: ["highlights", "summaries", "tags", "tag_assignments", "projects"]),
-            store.activeProjectId(of: user))
+    /// What a resolve reads in `access`'s space, with the project its person works in there.
+    static func read(for access: SpaceAccess, in store: any UserDataStore) async throws -> CollectionResearch {
+        try await Blocking.run { try read(for: access.space, in: store, activeProject: try access.activeProjectId(in: store)) }
+    }
+
+    static func read(for space: SpaceID, in store: any UserDataStore, activeProject active: String?) throws -> CollectionResearch {
+        let (notes, rows) = try (
+            store.notes(for: space.id),
+            store.researchRows(for: space.id, tables: ["highlights", "summaries", "tags", "tag_assignments", "projects"]))
         do {
             var research = CollectionResearch(
                 notes: notes.compactMap { note in
@@ -291,18 +295,18 @@ enum CollectionSmartSearch {
     /// search. The kit's sentences while no index is served, which the app says before its search
     /// service opens, and for a saved search the user no longer has; an index being installed is the
     /// 503 a search answers then.
-    static func refs(of collection: CollectionExport, for user: String, in store: any UserDataStore,
+    static func refs(of collection: CollectionExport, for space: SpaceID, in store: any UserDataStore,
                      provider: ServedIndexProvider) async throws -> [SmartCollectionDocumentRef] {
         guard let searchId = collection.savedSearchId else { return [] }
         guard let served = try await provider.servedIfReady() else { throw CollectionResolveError.searchServiceUnavailable }
         let saved: SavedSearchExport
         do {
-            saved = try await SavedSearchRoutes.savedSearch(searchId.uuidString, of: user, in: store)
+            saved = try await SavedSearchRoutes.savedSearch(searchId.uuidString, of: space, in: store)
         } catch let problem as APIProblem where problem.code == "SAVED_SEARCH_NOT_FOUND" {
             throw CollectionResolveError.savedSearchMissing
         }
         let mark = try await Blocking.run { try store.searchMark() }
-        let search = try served.search(for: SearchUser(id: user, mark: mark))
+        let search = try served.search(for: SearchUser(space: space, mark: mark))
         do {
             return try await SmartCollectionSnapshot.documentRefs(parameters: saved.parameters, searchService: search.service)
         } catch let error as FTS5Error {

@@ -165,7 +165,7 @@ enum PreferenceRoutes {
         me.get("preferences") { request, context -> Preferences in
             try FormQuery(request.uri.query).refuseUnknown([])
             let user = try context.requireUser()
-            return try await preferences(of: user.id, in: store)
+            return try await preferences(of: user.person, in: store)
         }
         // A change to the fields given, each written as the Mac's settings write it: a list's order
         // replacing that list's alone (`ListOrderPreferences.setOrder`).
@@ -194,7 +194,7 @@ enum PreferenceRoutes {
             let tags = try body.tagOrder.map { try ordered($0, "tagOrder") }
             let projects = try body.projectOrder.map { try ordered($0, "projectOrder") }
             let reorders = tags != nil || projects != nil
-            guard !values.isEmpty || reorders else { return try await preferences(of: user.id, in: store) }
+            guard !values.isEmpty || reorders else { return try await preferences(of: user.person, in: store) }
             // A list's order replaces that list in the payload as the write finds it, so a change to the
             // other list made meanwhile, from another tab, is kept.
             let merge: @Sendable (ExportRow?) throws -> [String: SQLiteValue] = { held in
@@ -215,21 +215,21 @@ enum PreferenceRoutes {
 
     /// The user's synced preferences as the export reads them: the row's, or the app's initial values while they have
     /// none (S24i's word cloud reads its criteria so).
-    static func syncedPreferences(of user: String, in store: any UserDataStore) async throws -> SyncedPreferencesExport {
-        try await Blocking.run { try store.preferences(of: user) }.map(read) ?? initial(at: Date(timeIntervalSince1970: 0))
+    static func syncedPreferences(of person: PersonID, in store: any UserDataStore) async throws -> SyncedPreferencesExport {
+        try await Blocking.run { try store.preferences(of: person.id) }.map(read) ?? initial(at: Date(timeIntervalSince1970: 0))
     }
 
     /// The user's preferences: the row's, or the app's initial values while they have none.
-    static func preferences(of user: String, in store: any UserDataStore) async throws -> Preferences {
-        guard let row = try await Blocking.run({ try store.preferences(of: user) }) else {
+    static func preferences(of person: PersonID, in store: any UserDataStore) async throws -> Preferences {
+        guard let row = try await Blocking.run({ try store.preferences(of: person.id) }) else {
             return Preferences(initial(at: Date(timeIntervalSince1970: 0)), stored: false)
         }
         return Preferences(try read(row), stored: true)
     }
 
     /// Whether the user's trail records what they do: Log Research Sessions, on until it is turned off.
-    static func isLogging(_ user: String, in store: any UserDataStore) async throws -> Bool {
-        try await Blocking.run { try store.preferences(of: user) }.map { try read($0).researchLoggingEnabled } ?? true
+    static func isLogging(_ person: PersonID, in store: any UserDataStore) async throws -> Bool {
+        try await Blocking.run { try store.preferences(of: person.id) }.map { try read($0).researchLoggingEnabled } ?? true
     }
 
     /// A list's order as the store keeps it: each id an uppercase `uuidString`, once, where given first.

@@ -311,8 +311,8 @@ actor KeptValues<Value: Sendable> {
     var count: Int { kept.count }
 }
 
-/// Who a request's searches are made as: the user each runs as, its tags checked, and its parameters inside the corpus it
-/// names. A route's comes from the request; the trail's, a capture's and My Tags' from the user's id and store.
+/// Who a request's searches are made as: the space each runs in, its tags checked, and its parameters inside the corpus it
+/// names. A route's comes from the request; the trail's, a capture's and My Tags' from the space's id and store.
 struct LayerUser: Sendable {
     let user: @Sendable (SearchParameters) async throws -> SearchUser?
     let inside: @Sendable (String?, SearchParameters, SearchUser?, ServedIndex) async throws -> SearchParameters
@@ -322,10 +322,10 @@ struct LayerUser: Sendable {
                   inside: { try await users.inside($0, $1, for: $2, served: $3) })
     }
 
-    static func of(_ id: String, in store: any UserDataStore) -> LayerUser {
-        LayerUser(user: { try await SearchUsers.user(id, searching: $0, in: store) },
+    static func of(_ space: SpaceID, in store: any UserDataStore) -> LayerUser {
+        LayerUser(user: { try await SearchUsers.user(space, searching: $0, in: store) },
                   inside: { corpus, parameters, _, served in
-                      try await SearchUsers.inside(corpus, parameters, for: id, in: store, served: served)
+                      try await SearchUsers.inside(corpus, parameters, for: space, in: store, served: served)
                   })
     }
 }

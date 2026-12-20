@@ -263,49 +263,51 @@ enum CrossReferenceGraphRoutes {
         // graph holds as the same query draws it, as a working corpus, with the question before it, or as the seeds of an
         // Archives Visit, which the browser adds through the plan picker's routes.
         guard let services = userData else { return }
-        let me = router.group("/api/v1/me").add(middleware: UserDataGuard(services: services))
-        me.get("volumes/:volumeId/documents/:documentId/graph/working-corpus") { request, context -> CorpusDerivation in
-            let query = try FormQuery(request.uri.query)
-            try query.refuseUnknown(parameters.union(["timeZone"]))
-            _ = try context.requireUser()
-            let timeZone = try AnalyticsFigures.timeZone(query)
-            let (saved, served) = try await savable(context, query, provider: provider, resources: resources)
-            defer { withExtendedLifetime(served) {} }
-            guard let saved else { return CorpusDerivation(refusal: CrossReferenceGraphCapture.nothingToSave) }
-            // The pages left out are said before the save (`saveAsWorkingCorpus()`).
-            return WorkingCorpusRoutes.question(
-                corpus(saved.capture, label: saved.label, at: UserStoreDate.rounded(services.now()), in: timeZone),
-                notes: saved.capture.pagesNote(locale: SearchItem.locale).map { [$0] } ?? [], served: served)
-        }
-        me.post("volumes/:volumeId/documents/:documentId/graph/working-corpus") { request, context -> EditedResponse<WorkingCorpus> in
-            let query = try FormQuery(request.uri.query)
-            try query.refuseUnknown(parameters)
-            let user = try context.requireUser()
-            let body = try await JSONBody.decode(WorkingCorpusRoutes.CaptureSave.self, from: request, fields: ["timeZone"])
-            let timeZone = try CollectionExportRoutes.zone(body.timeZone, field: "timeZone")
-            let (saved, served) = try await savable(context, query, provider: provider, resources: resources)
-            guard let saved else { throw WorkingCorpusRoutes.refused(CrossReferenceGraphCapture.nothingToSave) }
-            let time = UserStoreDate.rounded(services.now())
-            let record = WorkingCorpusRoutes.record(corpus(saved.capture, label: saved.label, at: time, in: timeZone),
-                                                    at: time, served: served)
-            return try await SemanticMapToolsRoutes.saved(record, served: served, for: user, services: services, context: context)
-        }
-        me.get("volumes/:volumeId/documents/:documentId/graph/visit-documents") { request, context -> GraphVisitDocuments in
-            let query = try FormQuery(request.uri.query)
-            try query.refuseUnknown(parameters)
-            _ = try context.requireUser()
-            let (saved, served) = try await savable(context, query, provider: provider, resources: resources)
-            defer { withExtendedLifetime(served) {} }
-            guard let saved else { return GraphVisitDocuments(refusal: CrossReferenceGraphCapture.nothingToSave) }
-            // Decoded off the main actor, where the packet's build runs, as a plan's derivation reads them.
-            let (indexes, manifest) = try await Blocking.run {
-                (ArchiveVisitRoutes.packetIndexes(resources), ArchiveVisitRoutes.manifestMap(resources))
+        // Under the person's own space and a team's (PLAN's S38c).
+        for me in SpaceGroups.groups(router, services: services) {
+            me.get("volumes/:volumeId/documents/:documentId/graph/working-corpus") { request, context -> CorpusDerivation in
+                let query = try FormQuery(request.uri.query)
+                try query.refuseUnknown(parameters.union(["timeZone"]))
+                _ = try context.requireAccess()
+                let timeZone = try AnalyticsFigures.timeZone(query)
+                let (saved, served) = try await savable(context, query, provider: provider, resources: resources)
+                defer { withExtendedLifetime(served) {} }
+                guard let saved else { return CorpusDerivation(refusal: CrossReferenceGraphCapture.nothingToSave) }
+                // The pages left out are said before the save (`saveAsWorkingCorpus()`).
+                return WorkingCorpusRoutes.question(
+                    corpus(saved.capture, label: saved.label, at: UserStoreDate.rounded(services.now()), in: timeZone),
+                    notes: saved.capture.pagesNote(locale: SearchItem.locale).map { [$0] } ?? [], served: served)
             }
-            let preview = await visitPreview(of: saved.capture, served: served, indexes: indexes, manifest: manifest)
-            return GraphVisitDocuments(
-                documents: saved.capture.seeds.map { .init(volumeId: $0.volumeId, documentId: $0.documentId) },
-                basis: basis(saved.capture, label: saved.label, preview: preview),
-                suggestedName: CrossReferenceGraphCapture.visitName(documentLabel: saved.label))
+            me.post("volumes/:volumeId/documents/:documentId/graph/working-corpus") { request, context -> EditedResponse<WorkingCorpus> in
+                let query = try FormQuery(request.uri.query)
+                try query.refuseUnknown(parameters)
+                let access = try context.requireAccess()
+                let body = try await JSONBody.decode(WorkingCorpusRoutes.CaptureSave.self, from: request, fields: ["timeZone"])
+                let timeZone = try CollectionExportRoutes.zone(body.timeZone, field: "timeZone")
+                let (saved, served) = try await savable(context, query, provider: provider, resources: resources)
+                guard let saved else { throw WorkingCorpusRoutes.refused(CrossReferenceGraphCapture.nothingToSave) }
+                let time = UserStoreDate.rounded(services.now())
+                let record = WorkingCorpusRoutes.record(corpus(saved.capture, label: saved.label, at: time, in: timeZone),
+                                                        at: time, served: served)
+                return try await SemanticMapToolsRoutes.saved(record, served: served, for: access, services: services, context: context)
+            }
+            me.get("volumes/:volumeId/documents/:documentId/graph/visit-documents") { request, context -> GraphVisitDocuments in
+                let query = try FormQuery(request.uri.query)
+                try query.refuseUnknown(parameters)
+                _ = try context.requireAccess()
+                let (saved, served) = try await savable(context, query, provider: provider, resources: resources)
+                defer { withExtendedLifetime(served) {} }
+                guard let saved else { return GraphVisitDocuments(refusal: CrossReferenceGraphCapture.nothingToSave) }
+                // Decoded off the main actor, where the packet's build runs, as a plan's derivation reads them.
+                let (indexes, manifest) = try await Blocking.run {
+                    (ArchiveVisitRoutes.packetIndexes(resources), ArchiveVisitRoutes.manifestMap(resources))
+                }
+                let preview = await visitPreview(of: saved.capture, served: served, indexes: indexes, manifest: manifest)
+                return GraphVisitDocuments(
+                    documents: saved.capture.seeds.map { .init(volumeId: $0.volumeId, documentId: $0.documentId) },
+                    basis: basis(saved.capture, label: saved.label, preview: preview),
+                    suggestedName: CrossReferenceGraphCapture.visitName(documentLabel: saved.label))
+            }
         }
     }
 

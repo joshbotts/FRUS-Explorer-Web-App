@@ -156,7 +156,7 @@ enum CollocatesRoutes {
     /// Whether the working corpus a search runs inside was itself a capture cut short (`appliedCorpusTruncation`).
     static func truncatedCorpus(_ id: String?, of user: SearchUser?, users: SearchUsers) async throws -> Bool {
         guard let id, let user, let services = users.services else { return false }
-        let corpus = try await WorkingCorpusRoutes.corpus(id, of: user.id, in: services.store)
+        let corpus = try await WorkingCorpusRoutes.corpus(id, of: user.space, in: services.store)
         if case .truncated = CorpusCaptureTruncation(wasTruncated: corpus.wasTruncatedAtCapture,
                                                       totalMatchCount: corpus.totalMatchCountAtCapture) {
             return true

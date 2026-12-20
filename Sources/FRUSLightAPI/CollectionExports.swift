@@ -172,14 +172,14 @@ enum CollectionExportRoutes {
             do {
                 let query = try FormQuery(request.uri.query)
                 try query.refuseUnknown(["renderAll", "timeZone"])
-                let user = try context.requireUser()
+                let access = try context.requireAccess()
                 let renderAll = try query.bool("renderAll") ?? false
                 let timeZone = try zone(try query.single("timeZone"), field: "timeZone")
                 let collection = try await CollectionRoutes.collection(try context.parameters.require("collectionId"),
-                                                                       of: user.id, in: store)
+                                                                       of: access.space, in: store)
                 let time = now()
-                let research = try await Blocking.run { try CollectionResearch.read(for: user.id, in: store) }
-                let metadata = try await metadata(of: collection, research: research, for: user.id, in: store,
+                let research = try await CollectionResearch.read(for: access, in: store)
+                let metadata = try await metadata(of: collection, research: research, for: access, in: store,
                                                   resources: resources, at: time, timeZone: timeZone)
                 // None while no index is installed; one being installed is a 503, as for a search.
                 let served = try await provider.servedIfReady()
@@ -190,7 +190,7 @@ enum CollectionExportRoutes {
                     // The smart path: the results first, an FTS5 query, capped before any is parsed, the whole set
                     // the membership the apparatus counts; no volume named as missing, as the app names none.
                     items = try await context.whileClientConnected {
-                        let refs = try await smartRefs(of: collection, for: user.id, in: store, provider: provider)
+                        let refs = try await smartRefs(of: collection, for: access.space, in: store, provider: provider)
                         let shown = renderAll || refs.count <= initialDocumentCap ? refs : Array(refs.prefix(initialDocumentCap))
                         return try await resolve(collection, smartRefs: shown, fullRefs: refs, research: research, served: served,
                                                  resources: resources, parses: parses, purpose: .preview)
@@ -232,7 +232,7 @@ enum CollectionExportRoutes {
         // saves, kept in the history.
         me.post("collections/:collectionId/export") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let body = try await JSONBody.decode(Export.self, from: request, fields: ["format", "timeZone", "includeNotes", "paperSize"])
             let offered = CollectionExportFormat.offered(pdf: pdf)
             guard let format = CollectionExportFormat(rawValue: body.format), offered.contains(format) else {
@@ -244,7 +244,7 @@ enum CollectionExportRoutes {
             }
             let timeZone = try zone(body.timeZone, field: "timeZone")
             let paperSize = try paper(body.paperSize)
-            let collection = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: user.id, in: store)
+            let collection = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: access.space, in: store)
             // The sheet's Export is disabled for a collection with no entry that is not smart, as its button is.
             guard !collection.entries.isEmpty || collection.savedSearchId != nil else {
                 throw APIProblem(.conflict, code: "COLLECTION_EMPTY", detail: "This collection has nothing in it to export yet.")
@@ -255,12 +255,12 @@ enum CollectionExportRoutes {
             if format == .fruscollection {
                 // `runNativeExport()`: the collection's source, which resolves nothing and needs no index.
                 file = try await CollectionFileRoutes.nativeFile(collection, includeNotes: body.includeNotes ?? false,
-                                                                 for: user.id, in: store)
-                try await recordKept(format, documents: file.documents, of: collection, for: user.id, in: store, at: now(), context: context)
+                                                                 for: access.space, in: store)
+                try await recordKept(format, documents: file.documents, of: collection, for: access, in: store, at: now(), context: context)
                 return download(file.data, named: file.name, as: format)
             }
             let time = now()
-            let research = try await Blocking.run { try CollectionResearch.read(for: user.id, in: store) }
+            let research = try await CollectionResearch.read(for: access, in: store)
             let served = try await provider.servedIfReady()
             try await warm(collection, resources: resources)
             let options = format.exportOptions(for: collection, paperSize: paperSize)
@@ -269,7 +269,7 @@ enum CollectionExportRoutes {
                 // note, which names the file; none to send is the sheet's refusal.
                 let documents = try await context.whileClientConnected {
                     let refs = collection.savedSearchId == nil ? nil
-                        : try await smartRefs(of: collection, for: user.id, in: store, provider: provider)
+                        : try await smartRefs(of: collection, for: access.space, in: store, provider: provider)
                     return try await resolveDocuments(collection, smartRefs: refs, research: research, served: served, resources: resources,
                                                       parses: parses)
                 }
@@ -280,11 +280,11 @@ enum CollectionExportRoutes {
                 let text = ZoteroCollectionExporter().ris(for: documents.map { .document($0) }, options: options)
                 file = (Data(text.utf8), documents.count, CollectionExportNaming.fileName(savedName: metadata.name, suffix: format.suffix))
             } else {
-                let metadata = try await metadata(of: collection, research: research, for: user.id, in: store,
+                let metadata = try await metadata(of: collection, research: research, for: access, in: store,
                                                   resources: resources, at: time, timeZone: timeZone)
                 file = try await context.whileClientConnected {
                     let refs = collection.savedSearchId == nil ? nil
-                        : try await smartRefs(of: collection, for: user.id, in: store, provider: provider)
+                        : try await smartRefs(of: collection, for: access.space, in: store, provider: provider)
                     // `runRenderedExport()`: BibTeX prints each document's citation and notes and nothing of its body, so
                     // it resolves the documents alone, as RIS does, and asks for no summary (FRUS-Explorer#2049, L35).
                     let items: [CollectionExportItem] = format == .bibtex
@@ -301,7 +301,7 @@ enum CollectionExportRoutes {
                     return (data, items.documents.count, CollectionExportNaming.fileName(savedName: metadata.name, suffix: format.suffix))
                 }
             }
-            try await recordKept(format, documents: file.documents, of: collection, for: user.id, in: store, at: now(), context: context)
+            try await recordKept(format, documents: file.documents, of: collection, for: access, in: store, at: now(), context: context)
             return download(file.data, named: file.name, as: format)
         }
 
@@ -309,14 +309,14 @@ enum CollectionExportRoutes {
         // as the app's preview counts the results it fetched.
         me.get("collections/:collectionId/results") { request, context -> Results in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let collection = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: user.id, in: store)
+            let access = try context.requireAccess()
+            let collection = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: access.space, in: store)
             guard collection.savedSearchId != nil else {
                 throw APIProblem(.conflict, code: "COLLECTION_NOT_SMART",
                                  detail: "This collection is not linked to a saved search, so it has no results to count.")
             }
             let refs = try await context.whileClientConnected {
-                try await smartRefs(of: collection, for: user.id, in: store, provider: provider)
+                try await smartRefs(of: collection, for: access.space, in: store, provider: provider)
             }
             return Results(total: refs.count, items: refs.map { Result(volumeId: $0.volumeId, documentId: $0.documentId) })
         }
@@ -324,8 +324,8 @@ enum CollectionExportRoutes {
         // The quotation check the export sheet runs as it opens (`verifyExcerpts()`), which never blocks.
         me.get("collections/:collectionId/excerpt-check") { request, context -> ExcerptCheck in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let collection = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: user.id, in: store)
+            let access = try context.requireAccess()
+            let collection = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: access.space, in: store)
             return try await excerptCheck(collection.entries, provider: provider)
         }
     }
@@ -382,10 +382,10 @@ enum CollectionExportRoutes {
     }
 
     /// A smart collection's results (`CollectionSmartSearch`), its refusals as the sheet shows them.
-    static func smartRefs(of collection: CollectionExport, for user: String, in store: any UserDataStore,
+    static func smartRefs(of collection: CollectionExport, for space: SpaceID, in store: any UserDataStore,
                           provider: ServedIndexProvider) async throws -> [SmartCollectionDocumentRef] {
         do {
-            return try await CollectionSmartSearch.refs(of: collection, for: user, in: store, provider: provider)
+            return try await CollectionSmartSearch.refs(of: collection, for: space, in: store, provider: provider)
         } catch {
             throw refusal(error)
         }
@@ -516,10 +516,12 @@ enum CollectionExportRoutes {
     }
 
     /// The metadata an export of `collection` carries, which the preview shows too:
-    /// `CollectionExportMetadata.forExport`, the project the user works in as its provenance where the
+    /// `CollectionExportMetadata.forExport`, the project the person works in as its provenance where the
     /// collection asks, and the method appendix of its searches where it asks; dated now, in the app's
-    /// `en_US` and the browser's time zone.
-    static func metadata(of collection: CollectionExport, research: CollectionResearch, for user: String,
+    /// `en_US` and the browser's time zone. The appendix is the person's own searches in their own space
+    /// alone: a team's collection prints none, so that no file of a team's shows what one of its members
+    /// searched (PLAN's S38c).
+    static func metadata(of collection: CollectionExport, research: CollectionResearch, for access: SpaceAccess,
                          in store: any UserDataStore, resources: ServerResources, at time: Date,
                          timeZone: TimeZone) async throws -> CollectionExportMetadata {
         let project = research.activeProject
@@ -527,9 +529,9 @@ enum CollectionExportRoutes {
             enabled: collection.includeProjectProvenance ?? false, projectName: project?.name,
             researchQuestion: project?.researchQuestion)
         var appendixLines: [String] = []
-        if collection.includeMethodAppendix ?? false {
+        if collection.includeMethodAppendix ?? false, access.isOwn {
             // `CollectionExportMetadata.methodAppendix(enabled:appendix:)`: none for an appendix of no search.
-            let appendix = try await HistoryRoutes.methodAppendix(of: user, in: store, generatedAt: time)
+            let appendix = try await HistoryRoutes.methodAppendix(of: access.personID, in: store, generatedAt: time)
                 .scoped(toProject: project?.id)
             if !appendix.rows.isEmpty {
                 appendixLines = appendix.plainTextLines(for: HistoryRoutes.appendixHost(resources: resources, timeZone: timeZone))
@@ -580,19 +582,20 @@ enum CollectionExportRoutes {
         }
     }
 
-    /// Keeps the export in the history once its file is made, as the app keeps it then; a row that cannot be
+    /// Keeps the export in the person's own history once its file is made, as the app keeps it then; a row that cannot be
     /// written is said in the log, as the file is the export.
-    static func recordKept(_ format: CollectionExportFormat, documents: Int, of collection: CollectionExport, for user: String,
+    static func recordKept(_ format: CollectionExportFormat, documents: Int, of collection: CollectionExport, for access: SpaceAccess,
                            in store: any UserDataStore, at time: Date, context: APIRequestContext) async throws {
-        try await recordKept(format: format.rawValue, documents: documents, of: collection, for: user, in: store, at: time, context: context)
+        try await recordKept(format: format.rawValue, documents: documents, of: collection, for: access, in: store, at: time,
+                             context: context)
     }
 
     /// The same for a format's raw value: one of `CollectionExportFormat`'s, or `zotero-api` for Send to Zotero
     /// Library (PLAN's S22e), as the app's sheet records its send.
-    static func recordKept(format: String, documents: Int, of collection: CollectionExport, for user: String,
+    static func recordKept(format: String, documents: Int, of collection: CollectionExport, for access: SpaceAccess,
                            in store: any UserDataStore, at time: Date, context: APIRequestContext) async throws {
         do {
-            try await record(format: format, documents: documents, of: collection, for: user, in: store, at: time)
+            try await record(format: format, documents: documents, of: collection, for: access, in: store, at: time)
         } catch {
             context.logger.error("A collection's export could not be kept in the history: \(error)")
         }
@@ -610,22 +613,24 @@ enum CollectionExportRoutes {
 
     /// `recordExport(format:documentCount:)`, through `ExportHistoryRecorder.record`: the format's raw
     /// value, the documents that went out, the collection's name trimmed or none, and the project the
-    /// user works in, unless Log Research Sessions is off.
-    static func record(_ format: CollectionExportFormat, documents: Int, of collection: CollectionExport, for user: String,
+    /// person works in, unless Log Research Sessions is off; kept in the person's own history, which names
+    /// no project of a team's (PLAN's S38c).
+    static func record(_ format: CollectionExportFormat, documents: Int, of collection: CollectionExport, for access: SpaceAccess,
                        in store: any UserDataStore, at time: Date) async throws {
-        try await record(format: format.rawValue, documents: documents, of: collection, for: user, in: store, at: time)
+        try await record(format: format.rawValue, documents: documents, of: collection, for: access, in: store, at: time)
     }
 
-    static func record(format: String, documents: Int, of collection: CollectionExport, for user: String,
+    static func record(format: String, documents: Int, of collection: CollectionExport, for access: SpaceAccess,
                        in store: any UserDataStore, at time: Date) async throws {
-        guard try await PreferenceRoutes.isLogging(user, in: store) else { return }
+        guard try await PreferenceRoutes.isLogging(access.personID, in: store) else { return }
         let name = collection.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let project = try await Blocking.run { try store.activeProjectId(of: user) }.flatMap(UUID.init(uuidString:))
+        let project = try await HistoryRoutes.recordedProject(for: access, in: store)
         let entry = ExportHistoryEntryExport(id: UUID(), format: format, documentCount: documents,
                                              collectionName: name.isEmpty ? nil : name, projectId: project,
                                              exportedAt: UserStoreDate.rounded(time))
+        let person = access.person.id
         try await Blocking.run {
-            try store.addResearchRow(TrailTable.exports.table, MacImport.exported(entry).values, for: user, outsideSearch: true)
+            try store.addResearchRow(TrailTable.exports.table, MacImport.exported(entry).values, for: person, outsideSearch: true)
         }
     }
 

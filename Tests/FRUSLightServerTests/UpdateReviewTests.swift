@@ -201,10 +201,10 @@ import Testing
         // Another user's review is their own: one who annotated the document still has the change to review.
         _ = try fixture.users.store.signedInUser("bob", at: UserDataFixture.now)
         _ = try Self.highlightThePassage(on: try await fixture.page(), store: fixture.users.store, for: "bob")
-        let bobs = try await ResearchRoutes.unreviewedChanges(for: "bob", store: fixture.users.store, provider: fixture.provider,
+        let bobs = try await ResearchRoutes.unreviewedChanges(for: SpaceID(id: "bob"), store: fixture.users.store, provider: fixture.provider,
                                                              reviews: UpdateReviewSources(indexer: fixture.indexer, teiCheck: nil))
         #expect(bobs.unreviewed.keys.sorted() == ["frus1894Nicaragua/d2"])
-        let owners = try await ResearchRoutes.unreviewedChanges(for: "owner", store: fixture.users.store, provider: fixture.provider,
+        let owners = try await ResearchRoutes.unreviewedChanges(for: SpaceID(id: "owner"), store: fixture.users.store, provider: fixture.provider,
                                                                reviews: UpdateReviewSources(indexer: fixture.indexer, teiCheck: nil))
         #expect(owners.unreviewed.isEmpty)
         // The index's stamp keeps it out of the tallies, as the kit's `VolumeUpdateReview` counts it, while bob sees it.
@@ -434,7 +434,7 @@ import Testing
                 .post, "/api/v1/me/volumes/\(Self.volume)/documents/d2/review",
                 #"{"contentHash":"\#(banner.contentHash ?? "")","changeKind":"body"}"#))
             #expect(!reviewed.canMarkReviewed && reviewed.changeKind == nil)
-            let bobs = try await ResearchRoutes.unreviewedChanges(for: "bob", store: users.store, provider: provider,
+            let bobs = try await ResearchRoutes.unreviewedChanges(for: SpaceID(id: "bob"), store: users.store, provider: provider,
                                                                  reviews: UpdateReviewSources(indexer: nil, teiCheck: nil))
             #expect(bobs.unreviewed.keys.sorted() == ["frus1894Nicaragua/d2"])
             let still = try decode(AdminUpdates.self, try await owner.get("/api/v1/admin/library/updates"))

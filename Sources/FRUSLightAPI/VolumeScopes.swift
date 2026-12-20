@@ -81,53 +81,53 @@ enum VolumeScopeRoutes {
 
         me.get("volume-scopes") { request, context -> VolumeScopeList in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let served = try await provider.servedIfReady()
-            let scopes = try await scopes(of: user.id, in: store)
+            let scopes = try await scopes(of: access.space, in: store)
             return VolumeScopeList(total: scopes.count, items: scopes.map { VolumeScope($0, served: served, resources: resources) })
         }
         // New Scope: `ScopeAxis.create(named:volumeIds:in:)`, unnamed and empty unless the body names
         // some, as the Save as Scope of a volume list would.
         me.post("volume-scopes") { request, context -> EditedResponse<VolumeScope> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let body = try await JSONBody.decode(Create.self, from: request, fields: ["name", "volumeIds"])
             let time = UserStoreDate.rounded(now())
             let scope = CustomVolumeScopeExport(id: UUID(), name: body.name ?? "", volumeIds: try members(body.volumeIds ?? []),
                                                 createdAt: time, lastModified: time)
-            try await Blocking.run { try store.addSearchSet(.volumeScopes, MacImport.scope(scope).values, for: user.id) }
-            let location = context.basePath.prefixing("/api/v1/me/volume-scopes/\(scope.id.uuidString)")
+            try await Blocking.run { try store.addSearchSet(.volumeScopes, MacImport.scope(scope).values, for: access.space.id) }
+            let location = access.location("volume-scopes/\(scope.id.uuidString)", context)
             return EditedResponse(status: .created, headers: [.location: location],
                                   response: VolumeScope(scope, served: try await provider.servedIfReady(), resources: resources))
         }
         me.get("volume-scopes/:scopeId") { request, context -> VolumeScope in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let scope = try await scope(try context.parameters.require("scopeId"), of: user.id, in: store)
+            let access = try context.requireAccess()
+            let scope = try await scope(try context.parameters.require("scopeId"), of: access.space, in: store)
             return VolumeScope(scope, served: try await provider.servedIfReady(), resources: resources)
         }
         // The editor: its name as typed, and its members as one sorted reassignment, each stamping the
         // time it changed, as the editor's bindings and its picker's Done do.
         me.patch("volume-scopes/:scopeId") { request, context -> VolumeScope in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("scopeId")
             let body = try await JSONBody.decode(Edit.self, from: request, fields: ["name", "volumeIds"])
-            var scope = try await scope(id, of: user.id, in: store)
+            var scope = try await scope(id, of: access.space, in: store)
             if let name = body.name { scope.name = name }
             if let volumeIds = body.volumeIds { scope.volumeIds = try members(volumeIds) }
             scope.lastModified = UserStoreDate.rounded(now())
             let values = MacImport.scope(scope).values.filter { ["name", "volume_ids", "last_modified"].contains($0.key) }
-            guard let row = try await Blocking.run({ try store.updateSearchSet(.volumeScopes, id: id, values, for: user.id) }) else {
+            guard let row = try await Blocking.run({ try store.updateSearchSet(.volumeScopes, id: id, values, for: access.space.id) }) else {
                 throw notFound(id)
             }
             return VolumeScope(try read(row), served: try await provider.servedIfReady(), resources: resources)
         }
         me.delete("volume-scopes/:scopeId") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("scopeId")
-            guard try await Blocking.run({ try store.deleteSearchSet(.volumeScopes, id: id, for: user.id) }) else { throw notFound(id) }
+            guard try await Blocking.run({ try store.deleteSearchSet(.volumeScopes, id: id, for: access.space.id) }) else { throw notFound(id) }
             return Response(status: .noContent)
         }
     }
@@ -146,8 +146,8 @@ enum VolumeScopeRoutes {
 
     /// The user's scopes, the most recently edited first, as `@Query(sort: \CustomVolumeScope.lastModified,
     /// order: .reverse)` lists them, one never edited last; a tie in the store's order.
-    static func scopes(of user: String, in store: any UserDataStore) async throws -> [CustomVolumeScopeExport] {
-        let rows = try await Blocking.run { try store.searchSets(.volumeScopes, of: user) }
+    static func scopes(of space: SpaceID, in store: any UserDataStore) async throws -> [CustomVolumeScopeExport] {
+        let rows = try await Blocking.run { try store.searchSets(.volumeScopes, of: space.id) }
         let scopes = try rows.map(read)
         return scopes.enumerated().sorted { a, b in
             let (x, y) = (a.element.lastModified ?? .distantPast, b.element.lastModified ?? .distantPast)
@@ -155,8 +155,8 @@ enum VolumeScopeRoutes {
         }.map(\.element)
     }
 
-    static func scope(_ id: String, of user: String, in store: any UserDataStore) async throws -> CustomVolumeScopeExport {
-        guard let row = try await Blocking.run({ try store.searchSet(.volumeScopes, id: id, of: user) }) else { throw notFound(id) }
+    static func scope(_ id: String, of space: SpaceID, in store: any UserDataStore) async throws -> CustomVolumeScopeExport {
+        guard let row = try await Blocking.run({ try store.searchSet(.volumeScopes, id: id, of: space.id) }) else { throw notFound(id) }
         return try read(row)
     }
 

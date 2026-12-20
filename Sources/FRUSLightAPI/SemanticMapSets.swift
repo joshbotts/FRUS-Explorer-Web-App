@@ -58,13 +58,14 @@ enum SemanticMapSets {
     /// `read(_:id:)` passes, the kit's `SmartCollectionSnapshot.resultLimit`.
     static let searchLimit = SmartCollectionSnapshot.resultLimit
 
-    /// Who a request reads its sets as: the user it acts for, with their store, or no one.
+    /// Whose sets a request reads: the space it acts in, the team `X-FRUS-Space` names or the person's own, with its store,
+    /// or no one's.
     struct Reader: Sendable {
-        let user: String?
+        let space: SpaceID?
         let services: UserDataServices?
 
         /// No one: every set reads as gone, and the menu lists none.
-        static let none = Reader(user: nil, services: nil)
+        static let none = Reader(space: nil, services: nil)
     }
 
     /// The reader a request acts for, as the Word Cloud reads theirs; no one for a request that names no set and asks
@@ -72,9 +73,8 @@ enum SemanticMapSets {
     static func reader(for request: Request, context: APIRequestContext, users: SearchUsers,
                        naming query: FormQuery? = nil) async throws -> Reader {
         if let query, query.values(parameter).isEmpty { return .none }
-        guard let services = users.services, let user = try await users.requestUser(request, context: context, services: services)
-        else { return .none }
-        return Reader(user: user.id, services: services)
+        guard let services = users.services, let access = try await users.access(for: request, context: context) else { return .none }
+        return Reader(space: access.space, services: services)
     }
 
     /// The set `query` names, or nil. A set is a scope of its own, so it is refused beside a scope of volumes, a
@@ -97,18 +97,18 @@ enum SemanticMapSets {
     static func read(_ kind: SemanticMapScopeRecord.Kind, id: UUID, for reader: Reader, provider: ServedIndexProvider,
                      reading: SemanticMapReading) async throws -> (reading: SemanticMapScopeReading, name: String?) {
         let gone = (SemanticMapScopeReading(kind: kind, documentKeys: [], source: .gone), nil as String?)
-        guard let user = reader.user, let store = reader.services?.store else { return gone }
+        guard let space = reader.space, let store = reader.services?.store else { return gone }
         let recordId = id.uuidString
         switch kind {
         case .tag:
             // Its assignments, each document once, by the tag's id in any case, as a search reads a tag's.
             let wanted = SearchUsers.caseFolded(recordId)
-            let (tags, assignments) = try await Blocking.run { (try store.tags(of: user), try store.tagAssignments(of: user)) }
+            let (tags, assignments) = try await Blocking.run { (try store.tags(of: space.id), try store.tagAssignments(of: space.id)) }
             guard let tag = tags.first(where: { SearchUsers.caseFolded($0.id) == wanted }) else { return gone }
             let keys = Set(assignments.filter { SearchUsers.caseFolded($0.tagId) == wanted }.map { "\($0.volumeId)/\($0.documentId)" })
             return (SemanticMapScopeReading(kind: kind, documentKeys: keys.sorted(), source: .record), tag.name)
         case .collection:
-            guard let rows = try await Blocking.run({ try store.collectionRows(recordId, of: user) }) else { return gone }
+            guard let rows = try await Blocking.run({ try store.collectionRows(recordId, of: space.id) }) else { return gone }
             let collection = try CollectionRoutes.values(rows)
             let name = CollectionEditorNaming.listName(savedName: collection.name)
             guard let searchId = collection.savedSearchId else {
@@ -121,25 +121,25 @@ enum SemanticMapSets {
                 return (SemanticMapScopeReading(kind: kind, documentKeys: keys.sorted(), source: .record), name)
             }
             // Linked to a saved search, it is that search's results, which are what it prints (`SmartCollectionRule`).
-            let saved = try await Blocking.run { try store.searchSet(.savedSearches, id: searchId.uuidString, of: user) }
+            let saved = try await Blocking.run { try store.searchSet(.savedSearches, id: searchId.uuidString, of: space.id) }
                 .map(SavedSearchRoutes.read)
-            return (await searched(saved, kind: kind, user: user, store: store, provider: provider, reading: reading), name)
+            return (await searched(saved, kind: kind, in: space, store: store, provider: provider, reading: reading), name)
         case .workingCorpus:
-            guard let row = try await Blocking.run({ try store.searchSet(.workingCorpora, id: recordId, of: user) }) else { return gone }
+            guard let row = try await Blocking.run({ try store.searchSet(.workingCorpora, id: recordId, of: space.id) }) else { return gone }
             let corpus = try WorkingCorpusRoutes.read(row)
             return (SemanticMapScopeReading(kind: kind, documentKeys: corpus.documentKeys, source: .record),
                     WorkingCorpusRoutes.displayName(corpus))
         case .savedSearch:
-            guard let row = try await Blocking.run({ try store.searchSet(.savedSearches, id: recordId, of: user) }) else { return gone }
+            guard let row = try await Blocking.run({ try store.searchSet(.savedSearches, id: recordId, of: space.id) }) else { return gone }
             let saved = try SavedSearchRoutes.read(row)
-            return (await searched(saved, kind: kind, user: user, store: store, provider: provider, reading: reading), name(of: saved))
+            return (await searched(saved, kind: kind, in: space, store: store, provider: provider, reading: reading), name(of: saved))
         }
     }
 
     /// A set read by its saved search, as the app's reader runs one: none left for a collection's link is the link's
     /// own sentence, none served, or a search that cannot run, is the sentence that it could not; and the search's
     /// results otherwise, with the volumes it ran over and whether it stopped at the limit.
-    static func searched(_ saved: SavedSearchExport?, kind: SemanticMapScopeRecord.Kind, user: String, store: any UserDataStore,
+    static func searched(_ saved: SavedSearchExport?, kind: SemanticMapScopeRecord.Kind, in space: SpaceID, store: any UserDataStore,
                          provider: ServedIndexProvider, reading: SemanticMapReading) async -> SemanticMapScopeReading {
         guard let saved else {
             return SemanticMapScopeReading(kind: kind, documentKeys: [], source: kind == .collection ? .linkedSearchGone : .gone)
@@ -148,7 +148,7 @@ enum SemanticMapSets {
         guard let served = try? await provider.servedIfReady() else { return failed }
         defer { withExtendedLifetime(served) {} }
         do {
-            let keys = try await reading.searched(saved.parameters, for: user, in: store, served: served)
+            let keys = try await reading.searched(saved.parameters, for: space, in: store, served: served)
             return SemanticMapScopeReading(
                 kind: kind, documentKeys: keys,
                 source: .search(searchedVolumes: served.indexedVolumeIds.count, keptFirst: keys.count >= searchLimit ? searchLimit : nil))
@@ -190,13 +190,15 @@ enum SemanticMapSets {
 
     // MARK: The menu
 
-    /// The reader's sets, each list named and ordered as the app's menu names and orders it; none for no one.
+    /// The sets of the space the reader acts in, each list named and ordered as the app's menu names and orders it; none for
+    /// no one.
     static func sets(for reader: Reader) async throws -> SemanticMapSetsAnswer {
-        guard let user = reader.user, let store = reader.services?.store else { return .empty }
+        guard let space = reader.space, let store = reader.services?.store else { return .empty }
         let (tags, collections, corpora) = try await Blocking.run {
-            (try store.tags(of: user), try store.collectionRows(of: user).collections, try store.searchSets(.workingCorpora, of: user))
+            (try store.tags(of: space.id), try store.collectionRows(of: space.id).collections,
+             try store.searchSets(.workingCorpora, of: space.id))
         }
-        let savedSearches = try await SavedSearchRoutes.savedSearches(of: user, in: store)
+        let savedSearches = try await SavedSearchRoutes.savedSearches(of: space, in: store)
         let named = try collections.map { row -> SemanticMapSetsAnswer.Item in
             let fields = ResearchExport.Fields("collections", row)
             return .init(id: try fields.uuid("id").uuidString, name: try fields.text("name"))

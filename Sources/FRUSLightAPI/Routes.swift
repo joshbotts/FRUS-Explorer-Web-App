@@ -42,6 +42,8 @@ func buildRouter(state: ServerState, resources: ServerResources, reader: ReaderS
     // Behind a proxy that signs people in (S14e), everything after the health endpoints, the paths no
     // route answers and the browser app included, comes through the proxy.
     if let proxies = userData?.proxies { router.add(middleware: TrustedProxyGuard(proxies: proxies)) }
+    // A team's records through the public routes that read their reader's own words, for its members alone (PLAN's S38c).
+    router.add(middleware: SpaceHeaderGuard(services: userData))
     router.get("/api/v1/status") { request, _ in
         try FormQuery(request.uri.query).refuseUnknown([])
         var status = await state.status()

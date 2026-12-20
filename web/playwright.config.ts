@@ -52,6 +52,10 @@ const naming = !!process.env.FRUS_E2E_NAMES;
 // from its sources and the plan's packet opened and saved.
 const visits = /visits\.spec\.ts$/;
 const planning = !!process.env.FRUS_E2E_VISITS;
+// The cast (PLAN's S38c): its spec alone, on the smoke test's server with accounts, once the smoke test has made the cast and
+// its two teams.
+const teams = /teams\.spec\.ts$/;
+const teaming = !!process.env.FRUS_E2E_TEAMS;
 
 // Firefox or WebKit in place of Chromium (PLAN's S36c), both in the Playwright image, for a run by hand: CI runs Chromium
 // alone, which SPEC's check 11 names. Only Chromium grants the clipboard by name. Playwright's Firefox has no WebGL, so the
@@ -88,7 +92,9 @@ export default defineConfig({
                         ? { testMatch: names }
                         : planning
                           ? { testMatch: visits }
-                          : { testIgnore: [signIn, accounts, updateReview, ...drawnByWebGL] }),
+                          : teaming
+                            ? { testMatch: teams }
+                            : { testIgnore: [signIn, accounts, teams, updateReview, ...drawnByWebGL] }),
   timeout: 30_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

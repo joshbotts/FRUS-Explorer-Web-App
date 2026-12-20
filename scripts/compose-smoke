@@ -22,7 +22,8 @@
 # reads the same research back (S14b). docs/INSTALL.md's nginx recipes, for the root and for a path,
 # run in nginx on the Compose network in each phase. Then the server signs people in with accounts of
 # its own (S20b), FRUS_AUTH=local, two made with frus-teams user, whose sessions, refusals and slowing
-# it checks. Last, the server signs people in through the
+# it checks, and then check 14's cast (S38c), five more, in two teams whose spaces answer each member by
+# their role and anyone else as for a team that doesn't exist. Last, the server signs people in through the
 # proxy (S14e), with FRUS_AUTH=header and nginx's address alone in FRUS_TRUSTED_PROXIES: the install
 # guide's recipe for it runs with a stand-in for its session check, a header from outside the list
 # is refused, and two users' tags stay apart. Its TEI folder holds fixtures/tei's volumes and the
@@ -2318,6 +2319,79 @@ held() { as_session "$1" "$under/api/v1/me/export/contents" | python3 -c 'import
 [ "$(total_of erin)" = "$erin_held" ] || fail "erin's own research changed with frank's erasure: $erin_held before, $(total_of erin) after"
 [ "$(total_of frank)" = 0 ] || fail "frank still holds research after the erasure"
 echo "   frank refused every admin route; erin lists the accounts, gives frank a role at once, and cannot demote herself; the import's job listed still, after the restarts; frank's research erased, his export empty and erin's not"
+
+echo "== teams: one check for every space, with the cast (PLAN's S38c)"
+# The cast, whose names are no one's, as check 14's tests and the teams spec have it: maren manages Cuba Desk, where eli
+# edits and vida views; otis manages Berlin Desk; and nell, an admin, is in no team. Each is made with frus-teams user, and
+# erin makes the two teams. A member reads and changes the team's space by their role, at its own address; someone
+# outside the team is answered as for a team that doesn't exist, in its words, and no one as someone not signed in; and
+# a search that names the team in X-FRUS-Space reads it for its members alone: by the team's tag, which eli's own
+# search, without the header, doesn't find.
+for person in maren eli vida otis; do
+  printf '%s\n' "$password" | docker compose exec -T frus frus-teams user add "$person" >/dev/null || fail "frus-teams user add $person failed"
+done
+printf '%s\n' "$password" | docker compose exec -T frus frus-teams user add nell --role admin >/dev/null || fail "frus-teams user add nell failed"
+team_id() {  # $1: the name; $2: its manager. Erin makes the team; prints its id.
+  local made
+  made=$(as_change "$erin" "$erin_token" --data "{\"name\":\"$1\",\"manager\":\"$2\"}" "$under/api/v1/admin/teams")
+  python3 -c 'import json, sys; print(json.loads(sys.argv[1])["id"])' "$made" || fail "erin could not make $1: $made"
+}
+cuba=$(team_id "Cuba Desk" maren)
+berlin=$(team_id "Berlin Desk" otis)
+maren=$(sign_in_again maren); maren_token=$(token_of "$maren")
+eli=$(sign_in_again eli); eli_token=$(token_of "$eli")
+vida=$(sign_in_again vida); vida_token=$(token_of "$vida")
+otis=$(sign_in_again otis)
+nell=$(sign_in_again nell)
+team="$under/api/v1/spaces/$cuba"
+for member in 'eli editor' 'vida viewer'; do
+  added=$(as_change "$maren" "$maren_token" --data "{\"member\":\"${member% *}\",\"role\":\"${member#* }\"}" -w ' %{http_code}' "$team/members")
+  case "$added" in *' 200') ;; *) fail "maren could not make ${member% *} a member: $added" ;; esac
+done
+python3 -c 'import json, sys
+roles = [(s["id"], s["name"], s["role"]) for s in json.loads(sys.argv[1])["spaces"]]
+sys.exit(0 if roles == [(sys.argv[2], "Cuba Desk", "viewer")] and json.loads(sys.argv[3])["spaces"] == [] else 1)' \
+  "$(as_session "$vida" "$under/api/v1/me/spaces")" "$cuba" "$(as_session "$nell" "$under/api/v1/me/spaces")" \
+  || fail "vida's teams are not Cuba Desk alone, as a viewer, or nell is in one"
+made=$(as_change "$eli" "$eli_token" --data '{"name":"Missiles"}' -D "$work/team.headers" -w ' %{http_code}' "$team/tags")
+case "$made" in *'"name":"Missiles"'*' 201') ;; *) fail "eli, an editor, could not make Cuba Desk's tag: $made" ;; esac
+grep -qiE "^location: /frus-explorer/api/v1/spaces/$cuba/tags/" "$work/team.headers" \
+  || fail "the tag is not addressed in Cuba Desk's space: $(grep -i '^location' "$work/team.headers")"
+python3 -c 'import json, sys
+d = json.loads(sys.argv[1])
+sys.exit(0 if d["total"] == 1 and d["items"][0]["name"] == "Missiles" and json.loads(sys.argv[2])["total"] == 0 else 1)' \
+  "$(as_session "$vida" "$team/tags")" "$(as_session "$eli" "$under/api/v1/me/tags")" \
+  || fail "vida does not read Cuba Desk's tag, or it is in eli's own space"
+refused=$(as_change "$vida" "$vida_token" --data '{"name":"Hers"}' -w ' %{http_code}' "$team/tags")
+case "$refused" in *'"code":"ROLE_REQUIRED"'*' 403') ;; *) fail "vida, a viewer, was answered for a new tag: $refused" ;; esac
+unused=team-0c9b2a51-6f0e-4c8b-9d7a-3e2f1a0b9c8d
+absent=$(as_session "$otis" -w ' %{http_code}' "$under/api/v1/spaces/$unused/tags")
+case "$absent" in *'"code":"SPACE_NOT_FOUND"'*' 404') ;; *) fail "a team that doesn't exist answered $absent" ;; esac
+for outsider in otis nell; do
+  if [ "$outsider" = otis ]; then theirs=$otis; else theirs=$nell; fi
+  answer=$(as_session "$theirs" -w ' %{http_code}' "$team/tags")
+  [ "$answer" = "${absent//$unused/$cuba}" ] || fail "$outsider, outside Cuba Desk, was answered otherwise than for a team that doesn't exist: $answer"
+done
+none=$(curl -s --max-time 5 -H "Host: localhost:8080" -w ' %{http_code}' "$team/tags" || true)
+case "$none" in *'"code":"NOT_SIGNED_IN"'*' 403') ;; *) fail "no one was answered for Cuba Desk's tags: $none" ;; esac
+missiles=$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["id"])' "${made% *}") || fail "the tag's answer has no id: $made"
+by_tag="$under/api/v1/search?keywords=treaties&userTagIds=$missiles"
+searched=$(as_session "$eli" -H "X-FRUS-Space: $cuba" -w ' %{http_code}' "$by_tag")
+case "$searched" in *'"total":'*' 200') ;; *) fail "eli's search in Cuba Desk by its tag answered $searched" ;; esac
+own=$(as_session "$eli" -w ' %{http_code}' "$by_tag")
+case "$own" in *'"code":"TAG_NOT_FOUND"'*' 404') ;; *) fail "eli's own search, by Cuba Desk's tag, answered $own" ;; esac
+outside=$(as_session "$otis" -H "X-FRUS-Space: $cuba" -w ' %{http_code}' "$by_tag")
+case "$outside" in *'"code":"SPACE_NOT_FOUND"'*' 404') ;; *) fail "otis's search in Cuba Desk answered $outside" ;; esac
+case "$(as_session "$otis" "$under/api/v1/spaces/$berlin")" in *'"name":"Berlin Desk"'*) ;; *) fail "otis does not read Berlin Desk" ;; esac
+echo "   maren, eli, vida, otis and nell made with frus-teams user; erin makes Cuba Desk and Berlin Desk; maren makes eli an editor and vida a viewer; eli's tag addressed in the team's space, which vida reads and may not change; otis and nell answered as for a team that doesn't exist, and no one as not signed in; a search by the team's tag names the team for its members alone, and eli's own finds no such tag"
+
+if [ -n "$e2e" ]; then
+  echo "== teams: the cast's spec in Playwright on Chromium"
+  # In the server's network namespace, under the path, as each of the cast in turn.
+  FRUS_E2E_TEAMS=1 FRUS_E2E_PASSWORD="$password" FRUS_E2E_NETWORK="container:$(docker compose ps -q frus)" \
+    FRUS_E2E_BASE_URL=http://localhost:8080/frus-explorer/ scripts/npm --playwright \
+    || fail "the teams spec failed; web/playwright-report has its report"
+fi
 
 echo "== install: signing in through the proxy, FRUS_AUTH=header behind docs/INSTALL.md's recipe"
 # nginx runs the recipe with a stand-in for oauth2-proxy on 127.0.0.1:4180 in its own container:

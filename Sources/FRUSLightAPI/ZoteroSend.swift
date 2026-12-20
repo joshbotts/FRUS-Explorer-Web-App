@@ -118,9 +118,10 @@ public struct ZoteroSendState: Codable, Equatable, Sendable, ResponseEncodable {
     public var stopped: ZoteroStopped?
 }
 
-/// The sends' jobs this server holds (PLAN's S35b): each one's user and subject, and, once it has ended, what it added
-/// or why it did not, which the page reads by its id. A user's request for a subject whose send waits or runs is
-/// that send, and two requests at once queue one.
+/// The sends' jobs this server holds (PLAN's S35b): each one's subject, and, once it has ended, what it added or why it
+/// did not, which the page reads by its id. A person's request for a subject of a space whose send waits or runs is that
+/// send, and two requests at once queue one. One holds the sends of every space, the person's own and a team's
+/// (PLAN's S38c), so that a send asked for in one is followed under its own space's address alone.
 actor ZoteroSendJobs {
     /// How a send ended.
     enum Outcome: Sendable, Equatable {
@@ -129,7 +130,6 @@ actor ZoteroSendJobs {
     }
 
     struct Entry: Sendable {
-        let user: String
         let subject: ZoteroSendSubject
         var outcome: Outcome?
     }
@@ -142,44 +142,45 @@ actor ZoteroSendJobs {
     /// How many sends are remembered, the oldest forgotten first: as many as the queue keeps finished jobs.
     static let kept = InProcessJobQueue.kept
 
-    /// The send of `subject` that `user` asked for and that has not ended, the one being queued meanwhile, or the one
-    /// `submit` queues now.
-    func job(of user: String, subject: ZoteroSendSubject, in queue: any JobQueue,
+    /// The send of `subject` that `access`'s person asked for in its space and that has not ended, the one being queued
+    /// meanwhile, or the one `submit` queues now.
+    func job(of access: SpaceAccess, subject: ZoteroSendSubject, in queue: any JobQueue,
              submit: @escaping @Sendable () async throws -> Job) async throws -> Job {
-        let key = user + "\n" + subject.key
+        let key = access.person.id + "\n" + ZoteroRoutes.jobSubject(subject, in: access)
         if let pending = submitting[key] { return try await pending.value }
-        if let job = await unfinished(of: user, subject: subject, in: queue) { return job }
+        if let job = await unfinished(of: access, subject: subject, in: queue) { return job }
         // Asked again while the queue answered: that request's job is this one.
         if let pending = submitting[key] { return try await pending.value }
         let task = Task { try await submit() }
         submitting[key] = task
         defer { submitting[key] = nil }
         let job = try await task.value
-        remember(job.id, user: user, subject: subject)
+        remember(job.id, subject: subject)
         return job
     }
 
-    /// The send of `subject` that `user` asked for and that waits or runs, or nil: read from the queue, which holds each
-    /// job until it ends, by the user and the subject its row names, however many sends the server has remembered since.
-    nonisolated func unfinished(of user: String, subject: ZoteroSendSubject, in queue: any JobQueue) async -> Job? {
-        let named = ZoteroRoutes.jobSubject(subject)
+    /// The send of `subject` that `access`'s person asked for in its space and that waits or runs, or nil: read from the
+    /// queue, which holds each job until it ends, by the person and the subject its row names, with its space, however
+    /// many sends the server has remembered since.
+    nonisolated func unfinished(of access: SpaceAccess, subject: ZoteroSendSubject, in queue: any JobQueue) async -> Job? {
+        let named = ZoteroRoutes.jobSubject(subject, in: access)
         return await queue.jobs().first {
-            $0.kind == .zoteroSend && $0.requestedBy == user && $0.subject == named && !$0.state.isFinished
+            $0.kind == .zoteroSend && $0.requestedBy == access.person.id && $0.subject == named && !$0.state.isFinished
         }
     }
 
     /// The send of this id, if it is one this server remembers.
     func entry(_ id: String) -> Entry? { entries[id] }
 
-    /// Keeps how `user`'s send of `subject` under the job `id` ended.
-    func keep(_ outcome: Outcome, for id: String, user: String, subject: ZoteroSendSubject) {
-        remember(id, user: user, subject: subject)
+    /// Keeps how the send of `subject` under the job `id` ended.
+    func keep(_ outcome: Outcome, for id: String, subject: ZoteroSendSubject) {
+        remember(id, subject: subject)
         entries[id]?.outcome = outcome
     }
 
-    private func remember(_ id: String, user: String, subject: ZoteroSendSubject) {
+    private func remember(_ id: String, subject: ZoteroSendSubject) {
         guard entries[id] == nil else { return }
-        entries[id] = Entry(user: user, subject: subject)
+        entries[id] = Entry(subject: subject)
         order.append(id)
         while order.count > Self.kept { entries[order.removeFirst()] = nil }
     }
@@ -195,51 +196,51 @@ struct ZoteroSendWork: Sendable {
 }
 
 enum ZoteroRoutes {
+    /// `sends`, the router's memory of its sends, one for the routes of every space.
     static func add(to me: RouterGroup<APIRequestContext>, services: UserDataServices, resources: ServerResources,
-                    reader: ReaderService, provider: ServedIndexProvider) {
+                    reader: ReaderService, provider: ServedIndexProvider, sends: ZoteroSendJobs) {
         let store = services.store
         let parses = CollectionDocumentParses(reader: reader, resources: resources)
-        let sends = ZoteroSendJobs()
 
-        // Cite's: the document, with no collection, into the user's library.
+        // Cite's: the document, with no collection, into the person's library.
         me.post("volumes/:volumeId/documents/:documentId/zotero") { request, context -> EditedResponse<ZoteroSendState> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            _ = try await zoteroKey(of: user.id, services: services)
+            let access = try context.requireAccess()
+            _ = try await zoteroKey(of: access.personID, services: services)
             let subject = ZoteroSendSubject.document(volumeId: try context.parameters.require("volumeId"),
                                                      documentId: try context.parameters.require("documentId"))
-            if let pending = try await pending(subject, for: user.id, services: services, sends: sends) { return pending }
+            if let pending = try await pending(subject, for: access, services: services, sends: sends) { return pending }
             let cited = try await CitationRoutes.cite(context: context, reader: reader, provider: provider, resources: resources)
             let document = DocumentKey(volumeId: cited.volumeId, documentId: cited.documentId)
-            let (tags, notes) = try await tagsAndNotes(of: document, for: user.id, in: store)
+            let (tags, notes) = try await tagsAndNotes(of: document, for: access.space, in: store)
             let item = ZoteroJSONExporter.makeItem(document: cited.document, volume: cited.volume, year: cited.year,
                                                    url: cited.canonicalURL, isEditorialNote: cited.isEditorialNote,
                                                    tags: tags, notes: notes)
             let work = ZoteroSendWork(subject: subject, items: [item], collectionName: nil, collection: nil)
-            return try await queued(work, for: user.id, services: services, sends: sends, logger: context.logger)
+            return try await queued(work, for: access, services: services, sends: sends, logger: context.logger)
         }
         me.get("volumes/:volumeId/documents/:documentId/zotero") { request, context -> EditedResponse<ZoteroSendState> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let subject = ZoteroSendSubject.document(volumeId: try context.parameters.require("volumeId"),
                                                      documentId: try context.parameters.require("documentId"))
-            return try await standing(subject, for: user.id, services: services, sends: sends)
+            return try await standing(subject, for: access, services: services, sends: sends)
         }
 
         // The export sheet's: the collection's documents, in their order, into a new Zotero collection of its name.
         me.post("collections/:collectionId/zotero") { request, context -> EditedResponse<ZoteroSendState> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let collection = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: user.id, in: store)
-            _ = try await zoteroKey(of: user.id, services: services)
-            if let pending = try await pending(.collection(collection.id), for: user.id, services: services, sends: sends) { return pending }
-            let research = try await Blocking.run { try CollectionResearch.read(for: user.id, in: store) }
+            let access = try context.requireAccess()
+            let collection = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: access.space, in: store)
+            _ = try await zoteroKey(of: access.personID, services: services)
+            if let pending = try await pending(.collection(collection.id), for: access, services: services, sends: sends) { return pending }
+            let research = try await CollectionResearch.read(for: access, in: store)
             let served = try await provider.servedIfReady()
             try await CollectionExportRoutes.warm(collection, resources: resources)
             // As the RIS file's: the documents alone, with no summary phase (`resolvedZoteroDocuments()`).
             let documents = try await context.whileClientConnected {
                 let refs = collection.savedSearchId == nil ? nil
-                    : try await CollectionExportRoutes.smartRefs(of: collection, for: user.id, in: store, provider: provider)
+                    : try await CollectionExportRoutes.smartRefs(of: collection, for: access.space, in: store, provider: provider)
                 return try await CollectionExportRoutes.resolveDocuments(collection, smartRefs: refs, research: research, served: served,
                                                                          resources: resources, parses: parses)
             }
@@ -253,21 +254,23 @@ enum ZoteroRoutes {
             let work = ZoteroSendWork(subject: .collection(collection.id), items: items,
                                       collectionName: CollectionExportNaming.zoteroCollectionName(savedName: collection.name),
                                       collection: collection)
-            return try await queued(work, for: user.id, services: services, sends: sends, logger: context.logger)
+            return try await queued(work, for: access, services: services, sends: sends, logger: context.logger)
         }
         me.get("collections/:collectionId/zotero") { request, context -> EditedResponse<ZoteroSendState> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let collection = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: user.id, in: store)
-            return try await standing(.collection(collection.id), for: user.id, services: services, sends: sends)
+            let access = try context.requireAccess()
+            let collection = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: access.space, in: store)
+            return try await standing(.collection(collection.id), for: access, services: services, sends: sends)
         }
 
-        // A send's job, which the page follows until it ends: the user's own alone, by its id.
+        // A send's job, which the page follows until it ends: the person's own alone, by its id, under the space it was
+        // asked for in.
         me.get("zotero/sends/:jobId") { request, context -> EditedResponse<ZoteroSendState> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("jobId")
-            guard let job = await services.jobs.job(id), job.kind == .zoteroSend, job.requestedBy == user.id else {
+            guard let job = await services.jobs.job(id), job.kind == .zoteroSend, job.requestedBy == access.person.id,
+                  space(ofJob: job.subject) == (access.isOwn ? nil : access.space.id) else {
                 throw APIProblem(.notFound, code: "JOB_NOT_FOUND", detail: "No send to Zotero of yours is a job with the id \(id).")
             }
             let entry = await sends.entry(id)
@@ -283,8 +286,8 @@ enum ZoteroRoutes {
             // the server remembers of its sends does not outlive a restart, and the job's row does: its subject read
             // back, so that a send a restart stopped is still offered to finish.
             if job.state.isFinished, let subject = entry?.subject ?? ZoteroRoutes.subject(ofJob: job.subject),
-               await sends.unfinished(of: user.id, subject: subject, in: services.jobs) == nil {
-                state.stopped = try await stopped(subject, for: user.id, services: services)
+               await sends.unfinished(of: access, subject: subject, in: services.jobs) == nil {
+                state.stopped = try await stopped(subject, for: access, services: services)
             }
             return EditedResponse(headers: [.cacheControl: "no-store"], response: state)
         }
@@ -292,83 +295,103 @@ enum ZoteroRoutes {
 
     // MARK: The routes' answers
 
-    /// Queues `work` as `user`'s send, or gives their send of its subject that waits or runs: 202, with the job. A send a
-    /// cancel stops, before it began or between its steps, ends with the sentence that says why: an admin's cancel in
-    /// Jobs, or the user's Zotero key taken away.
-    private static func queued(_ work: ZoteroSendWork, for user: String, services: UserDataServices, sends: ZoteroSendJobs,
+    /// Queues `work` as the send of `access`'s person from its space, or gives their send of its subject there that waits
+    /// or runs: 202, with the job. A send a cancel stops, before it began or between its steps, ends with the sentence
+    /// that says why: an admin's cancel in Jobs, or the person's Zotero key taken away.
+    private static func queued(_ work: ZoteroSendWork, for access: SpaceAccess, services: UserDataServices, sends: ZoteroSendJobs,
                                logger: Logger) async throws -> EditedResponse<ZoteroSendState> {
-        let job = try await sends.job(of: user, subject: work.subject, in: services.jobs) {
+        let person = access.personID
+        let job = try await sends.job(of: access, subject: work.subject, in: services.jobs) {
             let id = UUID().uuidString
             let subject = work.subject
-            return try await services.jobs.submit(.zoteroSend, subject: jobSubject(subject), requestedBy: user, id: id, onCancel: {
-                let failure = await cancelFailure(of: user, services: services)
-                await sends.keep(.failed(failure), for: id, user: user, subject: subject)
+            return try await services.jobs.submit(.zoteroSend, subject: jobSubject(subject, in: access), requestedBy: person.id, id: id,
+                                                  onCancel: {
+                let failure = await cancelFailure(of: person, services: services)
+                await sends.keep(.failed(failure), for: id, subject: subject)
             }) { job in
                 do {
-                    return try await send(work, job: job, user: user, services: services, sends: sends, logger: logger)
+                    return try await send(work, job: job, access: access, services: services, sends: sends, logger: logger)
                 } catch let stop as JobCancelled {
-                    let failure = await cancelFailure(of: user, services: services)
-                    await sends.keep(.failed(failure), for: job.id, user: user, subject: subject)
+                    let failure = await cancelFailure(of: person, services: services)
+                    await sends.keep(.failed(failure), for: job.id, subject: subject)
                     throw stop
                 }
             }
         }
-        return try await answer(job, of: work.subject, for: user, services: services)
+        return try await answer(job, of: work.subject, for: access, services: services)
     }
 
-    /// `user`'s send of `subject` that waits or runs, as a request for another gives it, or nil.
-    private static func pending(_ subject: ZoteroSendSubject, for user: String, services: UserDataServices,
+    /// The send of `subject` that `access`'s person asked for in its space and that waits or runs, as a request for another
+    /// gives it, or nil.
+    private static func pending(_ subject: ZoteroSendSubject, for access: SpaceAccess, services: UserDataServices,
                                 sends: ZoteroSendJobs) async throws -> EditedResponse<ZoteroSendState>? {
-        guard let job = await sends.unfinished(of: user, subject: subject, in: services.jobs) else { return nil }
-        return try await answer(job, of: subject, for: user, services: services)
+        guard let job = await sends.unfinished(of: access, subject: subject, in: services.jobs) else { return nil }
+        return try await answer(job, of: subject, for: access, services: services)
     }
 
     /// 202, naming the send's job. No stopped send is given while it waits or runs: what a send keeps as it goes is its own
     /// progress, which is no send that stopped, and the page keeps until the job ends the stopped send it set out to
     /// finish, as the app's sheet keeps it.
-    private static func answer(_ job: Job, of subject: ZoteroSendSubject, for user: String,
+    private static func answer(_ job: Job, of subject: ZoteroSendSubject, for access: SpaceAccess,
                                services: UserDataServices) async throws -> EditedResponse<ZoteroSendState> {
-        let kept = job.state.isFinished ? try await stopped(subject, for: user, services: services) : nil
+        let kept = job.state.isFinished ? try await stopped(subject, for: access, services: services) : nil
         let state = ZoteroSendState(job: ZoteroJob(job), stopped: kept)
         return EditedResponse(status: .accepted, headers: [.cacheControl: "no-store"], response: state)
     }
 
     /// The subject's send as it stands: its job while it waits or runs, or else its stopped send.
-    private static func standing(_ subject: ZoteroSendSubject, for user: String, services: UserDataServices,
+    private static func standing(_ subject: ZoteroSendSubject, for access: SpaceAccess, services: UserDataServices,
                                  sends: ZoteroSendJobs) async throws -> EditedResponse<ZoteroSendState> {
-        let job = await sends.unfinished(of: user, subject: subject, in: services.jobs)
-        let kept = job == nil ? try await stopped(subject, for: user, services: services) : nil
+        let job = await sends.unfinished(of: access, subject: subject, in: services.jobs)
+        let kept = job == nil ? try await stopped(subject, for: access, services: services) : nil
         let state = ZoteroSendState(job: job.map(ZoteroJob.init), stopped: kept)
         return EditedResponse(headers: [.cacheControl: "no-store"], response: state)
     }
 
-    /// The send of `subject` that `user` keeps for their stored Zotero key, which a finish may start from now; none
-    /// while they keep no key, as the app's row offers none while no account is connected (`finishableZoteroSend`).
-    private static func stopped(_ subject: ZoteroSendSubject, for user: String,
+    /// The send of `subject` of `access`'s space that its person keeps for their stored Zotero key, which a finish may
+    /// start from now; none while they keep no key, as the app's row offers none while no account is connected
+    /// (`finishableZoteroSend`).
+    private static func stopped(_ subject: ZoteroSendSubject, for access: SpaceAccess,
                                 services: UserDataServices) async throws -> ZoteroStopped? {
         let store = services.store
         let vault = services.secrets
         let now = services.now()
+        let (person, space) = (access.person.id, access.space.id)
         return try await Blocking.run {
-            guard let keyUpdatedAt = try vault.entries(for: .user(user))[.zotero] else { return nil }
-            return try store.stoppedZoteroSend(of: subject, in: user, sentWithKeyOf: keyUpdatedAt, for: user, at: now).map(ZoteroStopped.init)
+            guard let keyUpdatedAt = try vault.entries(for: .user(person))[.zotero] else { return nil }
+            return try store.stoppedZoteroSend(of: subject, in: space, sentWithKeyOf: keyUpdatedAt, for: person, at: now)
+                .map(ZoteroStopped.init)
         }
     }
 
     // MARK: The send's job
 
     /// What a send's row in the admin's Jobs list says it sends, holding nothing of a reader's research, as a job's subject
-    /// never does: a collection by its id, as Suggested Next's job names its project, and a document by its own.
-    static func jobSubject(_ subject: ZoteroSendSubject) -> String {
-        switch subject {
+    /// never does: a collection by its id, as Suggested Next's job names its project, and a document by its own; and from
+    /// a team's space, the team's id after it (PLAN's S38c), since an import keeps each record's id, so that one
+    /// collection's id can be in two spaces, and a team is not deleted while a send from it waits or runs.
+    static func jobSubject(_ subject: ZoteroSendSubject, in access: SpaceAccess) -> String {
+        let named = switch subject {
         case .collection(let id): "Collection \(id.uuidString)"
         case .document(let volumeId, let documentId): "\(volumeId)/\(documentId)"
         }
+        return access.isOwn ? named : named + teamPart + access.space.id
     }
 
-    /// The subject a send's job names, read back from its row (`jobSubject(_:)`), or nil for a row that names none.
-    static func subject(ofJob text: String?) -> ZoteroSendSubject? {
-        guard let text else { return nil }
+    /// What separates a send's subject from the team it was sent from.
+    static let teamPart = " from "
+
+    /// The team a send's job was sent from, read back from its row (`jobSubject(_:in:)`), or nil for one of a person's own.
+    static func space(ofJob text: String?) -> String? {
+        guard let text, let range = text.range(of: teamPart, options: .backwards) else { return nil }
+        let space = String(text[range.upperBound...])
+        return SpaceIDs.isSpace(space) ? space : nil
+    }
+
+    /// The subject a send's job names, read back from its row (`jobSubject(_:in:)`), or nil for a row that names none.
+    static func subject(ofJob named: String?) -> ZoteroSendSubject? {
+        guard var text = named else { return nil }
+        if let space = space(ofJob: text) { text = String(text.dropLast(teamPart.count + space.count)) }
         let collection = "Collection "
         if text.hasPrefix(collection) { return UUID(uuidString: String(text.dropFirst(collection.count))).map { .collection($0) } }
         let parts = text.split(separator: "/", omittingEmptySubsequences: false)
@@ -382,23 +405,23 @@ enum ZoteroRoutes {
     /// The sentence of a send an admin cancelled in Jobs.
     static let cancelled = ZoteroFailure(code: "ZOTERO_SEND_CANCELLED", detail: "The send was cancelled in Jobs before it finished.")
 
-    /// The sentence of a send a cancel stopped: the key's, as for a send asked for with none, once the user's Zotero key
+    /// The sentence of a send a cancel stopped: the key's, as for a send asked for with none, once the person's Zotero key
     /// has been taken away, by them or with their research, which cancels their sends; and otherwise the cancel in Jobs.
-    static func cancelFailure(of user: String, services: UserDataServices) async -> ZoteroFailure {
-        await keyTakenAway(of: user, services: services) ? ZoteroFailure(problem(.missingCredentials)) : cancelled
+    static func cancelFailure(of person: PersonID, services: UserDataServices) async -> ZoteroFailure {
+        await keyTakenAway(of: person, services: services) ? ZoteroFailure(problem(.missingCredentials)) : cancelled
     }
 
-    /// Whether `user` keeps no Zotero key now; false while the store cannot say.
-    static func keyTakenAway(of user: String, services: UserDataServices) async -> Bool {
-        guard let keys = try? await Blocking.run({ try services.secrets.entries(for: .user(user)) }) else { return false }
+    /// Whether `person` keeps no Zotero key now; false while the store cannot say.
+    static func keyTakenAway(of person: PersonID, services: UserDataServices) async -> Bool {
+        guard let keys = try? await Blocking.run({ try services.secrets.entries(for: .user(person.id)) }) else { return false }
         return keys[.zotero] == nil
     }
 
-    /// Stops each send of `user`'s that waits or runs, as `by` asked, once the key it sends with is taken away, by its
-    /// removal or with the user's research: one that waits ends at once, and one that runs before its next write. The
-    /// store keeps nothing of either after, as it keeps no stopped send for a user who keeps no key.
-    static func stopSends(of user: String, by: String?, in queue: any JobQueue) async {
-        for job in await queue.jobs() where job.kind == .zoteroSend && job.requestedBy == user && !job.state.isFinished {
+    /// Stops each send of `person`'s that waits or runs, from any space, as `by` asked, once the key it sends with is taken
+    /// away, by its removal or with the person's research: one that waits ends at once, and one that runs before its next
+    /// write. The store keeps nothing of either after, as it keeps no stopped send for a person who keeps no key.
+    static func stopSends(of person: PersonID, by: String?, in queue: any JobQueue) async {
+        for job in await queue.jobs() where job.kind == .zoteroSend && job.requestedBy == person.id && !job.state.isFinished {
             _ = try? await queue.cancel(job.id, by: by)
         }
     }
@@ -409,11 +432,13 @@ enum ZoteroRoutes {
     /// sheet counts them. Each line of the send is the job's, and an admin's cancel stops the send, which keeps how far
     /// it got; the key's removal stops it too, and then it keeps nothing. The job's own lines and its error hold no key
     /// and nothing of the user's research.
-    private static func send(_ work: ZoteroSendWork, job: JobContext, user: String, services: UserDataServices,
+    private static func send(_ work: ZoteroSendWork, job: JobContext, access: SpaceAccess, services: UserDataServices,
                              sends: ZoteroSendJobs, logger: Logger) async throws -> String? {
         let store = services.store
+        // The person's key and their kept sends; the space's collection or document.
+        let (person, space) = (access.personID, access.space.id)
         func failed(_ failure: ZoteroFailure) async -> JobFailed {
-            await sends.keep(.failed(failure), for: job.id, user: user, subject: work.subject)
+            await sends.keep(.failed(failure), for: job.id, subject: work.subject)
             return JobFailed(failure.detail)
         }
         try await job.step(checkingKey)
@@ -421,8 +446,8 @@ enum ZoteroRoutes {
         let key: String
         let keyUpdatedAt: Date
         do {
-            key = try await zoteroKey(of: user, services: services)
-            guard let stamp = try await Blocking.run({ try services.secrets.entries(for: .user(user))[.zotero] }) else {
+            key = try await zoteroKey(of: person, services: services)
+            guard let stamp = try await Blocking.run({ try services.secrets.entries(for: .user(person.id))[.zotero] }) else {
                 throw problem(.missingCredentials)
             }
             keyUpdatedAt = stamp
@@ -441,8 +466,8 @@ enum ZoteroRoutes {
         }
         // The key's account now known, the stopped sends to it are offered for this key, and this subject's is finished.
         let earlier = try await Blocking.run {
-            try store.markZoteroSends(to: account.userID, keyUpdatedAt: keyUpdatedAt, for: user)
-            return try store.stoppedZoteroSend(of: work.subject, in: user, to: account.userID, for: user, at: now)
+            try store.markZoteroSends(to: account.userID, keyUpdatedAt: keyUpdatedAt, for: person.id)
+            return try store.stoppedZoteroSend(of: work.subject, in: space, to: account.userID, for: person.id, at: now)
         }
         // How many of the documents sent before the history counts already: a finish records the rest. A document's
         // send records no history.
@@ -471,7 +496,7 @@ enum ZoteroRoutes {
                         // Kept before each write leaves and after each answer, so that a send the server does not live to
                         // see end can be finished too; and only while the user keeps a Zotero key.
                         _ = try? store.keepZoteroSend(StoppedZoteroSend(progress: progress, reason: nil, recordedItemCount: recorded),
-                                                      of: subject, in: user, keyUpdatedAt: keyUpdatedAt, for: user)
+                                                      of: subject, in: space, keyUpdatedAt: keyUpdatedAt, for: person.id)
                     }
                 )
             }
@@ -498,18 +523,18 @@ enum ZoteroRoutes {
         let cancelledInJobs = await job.cancelRequested
         // A key taken away while the send ran, by its user or with their research, cancelled it: nothing more is recorded
         // (the store keeps no stopped send for a user who keeps no key), and it ends cancelled, in the key's sentence.
-        let keyGone = await keyTakenAway(of: user, services: services)
+        let keyGone = await keyTakenAway(of: person, services: services)
         switch outcome {
         case .success(let result):
-            try? await Blocking.run { try store.removeZoteroSend(of: subject, in: user, to: account.userID, for: user) }
+            try? await Blocking.run { try store.removeZoteroSend(of: subject, in: space, to: account.userID, for: person.id) }
             if let collection = work.collection, !keyGone {
                 // The app's only memory that the send happened: its history row. A finish records what the stopped send's
                 // rows did not count.
                 await recordKept(StoppedZoteroSend.historyCount(finishing: earlier, addedItems: result.addedItems), of: collection,
-                                 for: user, services: services, logger: logger)
+                                 for: access, services: services, logger: logger)
             }
             let sent = ZoteroSent(result)
-            await sends.keep(.sent(sent), for: job.id, user: user, subject: subject)
+            await sends.keep(.sent(sent), for: job.id, subject: subject)
             return resultLine(sent, collection: work.collection != nil)
         case .failure where keyGone:
             throw JobCancelled()
@@ -521,12 +546,12 @@ enum ZoteroRoutes {
             let record: StoppedZoteroSend
             if let collection = work.collection {
                 let (count, kept) = StoppedZoteroSend.afterStop(stopped, reason: reason, earlier: earlier)
-                if count > 0 { await recordKept(count, of: collection, for: user, services: services, logger: logger) }
+                if count > 0 { await recordKept(count, of: collection, for: access, services: services, logger: logger) }
                 record = kept
             } else {
                 record = StoppedZoteroSend(progress: stopped.progress, reason: reason, recordedItemCount: 0)
             }
-            _ = try? await Blocking.run { try store.keepZoteroSend(record, of: subject, in: user, keyUpdatedAt: keyUpdatedAt, for: user) }
+            _ = try? await Blocking.run { try store.keepZoteroSend(record, of: subject, in: space, keyUpdatedAt: keyUpdatedAt, for: person.id) }
             if cancelledInJobs { throw JobCancelled() }
             throw await failed(failure)
         case .failure(let error):
@@ -535,12 +560,24 @@ enum ZoteroRoutes {
         }
     }
 
+    /// Stops each send from the team `space` that waits or runs, as `by` asked, once the team is deleted (PLAN's S38c).
+    static func stopSends(from space: String, by: String?, in queue: any JobQueue) async {
+        for job in await queue.jobs() where job.kind == .zoteroSend && !job.state.isFinished && self.space(ofJob: job.subject) == space {
+            _ = try? await queue.cancel(job.id, by: by)
+        }
+    }
+
+    /// Whether a send from the team `space` waits or runs, which its deletion waits for (PLAN's S38c).
+    static func sending(from space: String, in queue: any JobQueue) async -> Bool {
+        await queue.jobs().contains { $0.kind == .zoteroSend && !$0.state.isFinished && self.space(ofJob: $0.subject) == space }
+    }
+
     /// Keeps a collection's send in its history, `zotero-api` with `count` documents, as the app's sheet records it; a
     /// row that cannot be written is said in the log, as the send is in Zotero.
-    private static func recordKept(_ count: Int, of collection: CollectionExport, for user: String, services: UserDataServices,
+    private static func recordKept(_ count: Int, of collection: CollectionExport, for access: SpaceAccess, services: UserDataServices,
                                    logger: Logger) async {
         do {
-            try await CollectionExportRoutes.record(format: "zotero-api", documents: count, of: collection, for: user,
+            try await CollectionExportRoutes.record(format: "zotero-api", documents: count, of: collection, for: access,
                                                     in: services.store, at: services.now())
         } catch {
             logger.error("A collection's send to Zotero could not be kept in the history: \(error)")
@@ -583,12 +620,12 @@ enum ZoteroRoutes {
 
     // MARK: The key, the items and Zotero's errors
 
-    /// The user's own Zotero key, the only one a send takes; `ZoteroAPIError.missingCredentials`, in the web's
-    /// words, for none. Refused first under `FRUS_OFFLINE`.
-    static func zoteroKey(of user: String, services: UserDataServices) async throws -> String {
+    /// The person's own Zotero key, the only one a send takes, from whichever space they send; `ZoteroAPIError.missingCredentials`,
+    /// in the web's words, for none. Refused first under `FRUS_OFFLINE`.
+    static func zoteroKey(of person: PersonID, services: UserDataServices) async throws -> String {
         if services.outside.offline { throw OutsideServices.offlineProblem("Zotero") }
         guard let key = try await OutsideServices.storedKey(
-            .zotero, of: .user(user), in: services.secrets,
+            .zotero, of: .user(person.id), in: services.secrets,
             unreadable: "Your stored Zotero key cannot be opened with this server’s key file. Add it again in \(OutsideServices.keysPlace).")
         else { throw problem(.missingCredentials) }
         return key
@@ -596,10 +633,10 @@ enum ZoteroRoutes {
 
     /// `ZoteroJSONExporter.fetchTagsAndNotes`: the names of the tags the document carries and of its notes' tags,
     /// each once, sorted; and its notes' bodies that are not empty.
-    static func tagsAndNotes(of document: DocumentKey, for user: String,
+    static func tagsAndNotes(of document: DocumentKey, for space: SpaceID,
                              in store: any UserDataStore) async throws -> (tags: [String], notes: [String]) {
         let (notes, assigned, tags) = try await Blocking.run {
-            (try store.notes(of: document, for: user), try store.tags(of: document, for: user), try store.tags(of: user))
+            (try store.notes(of: document, for: space.id), try store.tags(of: document, for: space.id), try store.tags(of: space.id))
         }
         let names = Dictionary(tags.map { (UserSearchText.uuidString($0.id), $0.name) }, uniquingKeysWith: { first, _ in first })
         var tagNames = Set(assigned.map(\.name))

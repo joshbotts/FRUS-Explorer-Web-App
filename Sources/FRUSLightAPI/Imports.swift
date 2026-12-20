@@ -29,8 +29,11 @@ public struct ImportStatus: Codable, Equatable, Sendable, ResponseEncodable {
     public var report: ResearchImportReport?
     /// Why the import failed, as a problem's `code` and `detail`.
     public var problem: ImportProblem?
+    /// What an import into a team's space left out of the file (PLAN's S38c), once it has read it; none, and no key, for
+    /// an import into one's own space.
+    public var leftOut: ImportLeftOut?
 
-    /// Each field, a report and a problem with none as null.
+    /// Each field, a report and a problem with none as null; what a team's import left out where it is one.
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
@@ -38,6 +41,48 @@ public struct ImportStatus: Codable, Equatable, Sendable, ResponseEncodable {
         try container.encode(formatVersion, forKey: .formatVersion)
         try container.encode(report, forKey: .report)
         try container.encode(problem, forKey: .problem)
+        try container.encodeIfPresent(leftOut, forKey: .leftOut)
+    }
+}
+
+/// What an import into a team's space leaves out of a file (PLAN's S38c): what is each person's own, their history and
+/// their preferences, and each saved search's last run, which a member keeps for themselves; and the corrections of the
+/// index, which are the whole server's. Each count is of the file's records, and `detail` says it in a sentence.
+public struct ImportLeftOut: Codable, Equatable, Sendable {
+    /// The documents the file says were read, its searches and its exports.
+    public var readingHistory: Int
+    public var searchHistory: Int
+    public var exportHistory: Int
+    /// Its sets of synced preferences.
+    public var preferences: Int
+    /// The saved searches whose last run it carries.
+    public var savedSearchRuns: Int
+    /// Its corrections of a classification or of the people.
+    public var corrections: Int
+    public var detail: String
+
+    init(_ envelope: ResearchDataEnvelope) {
+        readingHistory = envelope.readingHistory.count
+        searchHistory = envelope.searchHistory.count
+        exportHistory = envelope.exportHistory.count
+        preferences = envelope.syncedPreferences.count
+        savedSearchRuns = envelope.savedSearches.filter {
+            $0.lastRunAt != nil || $0.matchCountAtLastRun != nil || $0.indexedVolumeCountAtLastRun != nil
+        }.count
+        corrections = envelope.classificationOverrides.count + envelope.personClusterOverrides.count
+        func count(_ n: Int, _ one: String, _ many: String) -> String? { n == 0 ? nil : n == 1 ? "1 \(one)" : "\(n) \(many)" }
+        let parts = [count(readingHistory, "document read", "documents read"), count(searchHistory, "search", "searches"),
+                     count(exportHistory, "export", "exports"), preferences > 0 ? "the preferences" : nil,
+                     count(savedSearchRuns, "saved search's last run", "saved searches' last runs"),
+                     count(corrections, "correction of the index", "corrections of the index")].compactMap { $0 }
+        let rule = "An import into a team's space takes the research in the file, and leaves out what is each person's own, the history, the preferences and each saved search's last run, and the corrections of the index, which are the whole server's."
+        detail = parts.isEmpty ? rule + " This file held none of them."
+            : rule + " From this file it left out " + Self.joined(parts) + "."
+    }
+
+    /// "a", "a and b", "a, b and c", as the web writes a list.
+    static func joined(_ parts: [String]) -> String {
+        parts.count < 2 ? parts.joined() : parts.dropLast().joined(separator: ", ") + " and " + parts[parts.count - 1]
     }
 }
 
@@ -47,9 +92,10 @@ public struct ImportProblem: Codable, Equatable, Sendable {
     public var detail: String
 }
 
-/// Each import's status while the server runs, by its id, each the user's who made it.
+/// Each import's status while the server runs, by its id, each the space's it imports into, and read by the person who
+/// made it alone: in a team's space, what the import left out counts what was each person's own in its file (PLAN's S38c).
 actor ResearchImports {
-    private var imports: [String: (user: String, status: ImportStatus)] = [:]
+    private var imports: [String: (user: String, by: String, status: ImportStatus)] = [:]
     /// The ids in the order the imports began.
     private var order: [String] = []
     /// How many finished imports are kept, the oldest forgotten first.
@@ -57,12 +103,12 @@ actor ResearchImports {
     /// The users whose research an admin is erasing (PLAN's S20d), whom no import begins for meanwhile.
     private var erasing: Set<String> = []
 
-    /// A new import of `user`'s, queued; nil while another of theirs is queued or running, or while an
-    /// admin erases their research.
-    func begin(for user: String, formatVersion: Int) -> ImportStatus? {
+    /// A new import into the space `user`, queued; nil while another into it is queued or running, or while an admin
+    /// erases its research or deletes its team: a team's imports are kept by the team's id (PLAN's S38c).
+    func begin(for user: String, by person: String, formatVersion: Int) -> ImportStatus? {
         guard !erasing.contains(user), !isImporting(user) else { return nil }
         let status = ImportStatus(id: UUID().uuidString, state: .queued, formatVersion: formatVersion, report: nil, problem: nil)
-        imports[status.id] = (user, status)
+        imports[status.id] = (user, person, status)
         order.append(status.id)
         let finished = order.filter { [.succeeded, .failed].contains(imports[$0]?.status.state) }
         for id in finished.dropLast(kept) { imports[id] = nil }
@@ -91,14 +137,16 @@ actor ResearchImports {
         imports[id]?.status.report = report
     }
 
+    func leftOut(_ id: String, _ leftOut: ImportLeftOut) { imports[id]?.status.leftOut = leftOut }
+
     func fail(_ id: String, with problem: ImportProblem) {
         imports[id]?.status.state = .failed
         imports[id]?.status.problem = problem
     }
 
-    /// The import, if it is the user's; an id in any case names it.
-    func status(_ id: String, of user: String) -> ImportStatus? {
-        guard let entry = imports[TagReferences.normalized(id) ?? id], entry.user == user else { return nil }
+    /// The import, if it is into the space `user` and `person` made it; an id in any case names it.
+    func status(_ id: String, of user: String, by person: String) -> ImportStatus? {
+        guard let entry = imports[TagReferences.normalized(id) ?? id], entry.user == user, entry.by == person else { return nil }
         return entry.status
     }
 }
@@ -113,7 +161,7 @@ enum ImportRoutes {
 
         me.post("import") { request, context -> EditedResponse<ImportStatus> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let data = try await body(of: request, limit: limit)
             // Read off the cooperative pool, as the parse reads the whole file.
             let version: Int
@@ -122,39 +170,47 @@ enum ImportRoutes {
             } catch let error as MacImportError {
                 throw error.problem
             }
-            guard let status = await imports.begin(for: user.id, formatVersion: version) else {
+            guard let status = await imports.begin(for: access.space.id, by: access.person.id, formatVersion: version) else {
                 throw APIProblem(.conflict, code: "IMPORT_IN_PROGRESS",
-                                 detail: "An import of yours is under way: its report comes before another can start.")
+                                 detail: access.isOwn ? "An import of yours is under way: its report comes before another can start."
+                                     : "An import into the team's research is under way: its report comes before another can start.")
             }
-            // An instance's corrections change the index every user shares: a curator imports them.
-            let curator = user.roles.contains(.curator)
+            // An instance's corrections change the index every user shares: a curator imports them, into their own space.
+            let curator = access.person.roles.contains(.curator) && access.isOwn
+            let (space, inTeam) = (access.space.id, !access.isOwn)
             do {
-                _ = try await jobs.submit(.researchImport, subject: "A Mac JSON export, format \(version)", requestedBy: user.id,
+                _ = try await jobs.submit(.researchImport, subject: "A Mac JSON export, format \(version)", requestedBy: access.person.id,
                                           id: status.id, onCancel: {
                     await imports.fail(status.id, with: ImportProblem(code: "IMPORT_CANCELLED", detail: cancelledDetail))
                 }) { job in
                     await imports.run(status.id)
                     do {
                         try await job.step("Reading the export")
-                        let file = try await Blocking.run { try MacImport.file(of: data, formatVersion: version) }
+                        var file = try await Blocking.run { try MacImport.file(of: data, formatVersion: version) }
+                        // Into a team's space, the research alone (PLAN's S38c), and the status says what was left out.
+                        if inTeam {
+                            await imports.leftOut(status.id, ImportLeftOut(file.envelope))
+                            file = try MacImport.teamsPart(of: file)
+                        }
                         // One transaction writes it all, so from here it runs to its end.
                         try await job.commit()
-                        await job.progress("Writing its records into \(user.id)'s research")
+                        await job.progress("Writing its records into \(space)'s research")
+                        let imported = file
                         let report = try await Blocking.run {
-                            try MacImport.run(file, into: store, for: user.id, includingInstanceWide: curator)
+                            try MacImport.run(imported, into: store, for: space, includingInstanceWide: curator)
                         }
                         await imports.succeed(status.id, with: report)
                         // Suggested Next from what came in (PLAN's S23d): each project's, queued behind this job.
-                        await leads.refreshAfterImport(of: user.id)
+                        await leads.refreshAfterImport(of: space)
                         // The Mac's corrections a curator brought, given to a Standalone server's index (PLAN's S21g).
                         if curator, report.types.contains(where: {
                             ["PersonClusterOverride", "DocumentClassificationOverride"].contains($0.type) && $0.added + $0.replaced > 0
                         }) {
                             if let indexer, FileManager.default.fileExists(atPath: await indexer.liveIndex.path) {
-                                _ = try? await indexer.applyCorrections(requestedBy: user.id, all: true)
+                                _ = try? await indexer.applyCorrections(requestedBy: access.person.id, all: true)
                             }
                         }
-                        return jobLine(report, for: user.id)
+                        return jobLine(report, for: space)
                     } catch is JobCancelled {
                         await imports.fail(status.id, with: ImportProblem(code: "IMPORT_CANCELLED", detail: cancelledDetail))
                         throw JobCancelled()
@@ -168,15 +224,15 @@ enum ImportRoutes {
                 throw APIProblem(.serviceUnavailable, code: "IMPORT_NOT_QUEUED",
                                  detail: "The import could not be queued, since the server could not keep its job: try again in a moment.")
             }
-            let location = context.basePath.prefixing("/api/v1/me/import/\(status.id)")
+            let location = access.location("import/\(status.id)", context)
             return EditedResponse(status: .accepted, headers: [.location: location, .cacheControl: "no-store"], response: status)
         }
 
         me.get("import/:importId") { request, context -> EditedResponse<ImportStatus> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("importId")
-            guard let status = await imports.status(id, of: user.id) else {
+            guard let status = await imports.status(id, of: access.space.id, by: access.person.id) else {
                 throw APIProblem(.notFound, code: "IMPORT_NOT_FOUND", detail: "You have no import with the id \(id).")
             }
             return EditedResponse(headers: [.cacheControl: "no-store"], response: status)

@@ -176,13 +176,13 @@ import Testing
             (Self.searchModel, #"static let searchHardLimit: Int = 1_000"#,
              "kit:FRUSCoreKit/Collections/SmartCollectionSnapshot.swift", #"public static let resultLimit = 1_000"#),
             (Self.resolver, #"for volumeId in record?.volumeIds ?? [] {"#,
-             Self.server, #"documents: .volumes(record.volumeIds), owner: user,"#),
+             Self.server, #"documents: .volumes(record.volumeIds), owner: space.id,"#),
             // A working corpus (L65, S34a): its record by its id, named as its rows name it, and its documents those whose
             // volume the index holds, by the resolver its coverage line is worded from, split at their first slash. A
             // record that has gone is refused as not found on this server, as a collection's is, where the app counts
             // nothing under the scope's own name.
             (Self.resolver, #"return Resolved(scope: scope, title: CorporaAxis.displayName(record), keys: Self.documentKeys(coverage.indexedKeys), isCorpus: false, coverage: coverage)"#,
-             Self.server, #"return CloudResolution(scope: scope, title: WorkingCorpusRoutes.displayName(corpus), documents: .workingCorpus(corpus.documentKeys), owner: user, members: nil)"#),
+             Self.server, #"return CloudResolution(scope: scope, title: WorkingCorpusRoutes.displayName(corpus), documents: .workingCorpus(corpus.documentKeys), owner: space.id, members: nil)"#),
             (Self.resolver, #"let coverage = WorkingCorpusResolver(indexedVolumeIds: indexedVolumeIds).resolve(record)"#,
              Self.live, #"return documentKeys(WorkingCorpusResolver(indexedVolumeIds: served.indexedVolumeIds).resolve(documentKeys: keys).indexedKeys)"#),
             (Self.resolver, #"composite.compactMap { key in let parts = key.split(separator: "/", maxSplits: 1) guard parts.count == 2 else { return nil } return WordCloudDocumentKey(volumeId: String(parts[0]), documentId: String(parts[1])) }"#,

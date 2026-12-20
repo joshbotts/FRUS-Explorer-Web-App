@@ -438,15 +438,15 @@ enum MeaningSearchRoutes {
             missingShards: run.missingShards, renderedExpression: run.renderedExpression, signature: run.signature)
     }
 
-    /// The run of the search `asked` says for the user `id`, as the trail records it and a capture saves it: the one the
-    /// served index keeps, or one made now, inside the user's corpus.
-    static func run(_ asked: SearchRequest, for id: String, in store: any UserDataStore, provider: ServedIndexProvider,
+    /// The run of the search `asked` says in `space`, as the trail records it and a capture saves it: the one the served
+    /// index keeps, or one made now, inside the space's corpus.
+    static func run(_ asked: SearchRequest, for space: SpaceID, in store: any UserDataStore, provider: ServedIndexProvider,
                     resources: ServerResources, engine: MeaningEngine) async throws -> MeaningRun {
         let question = try question(of: asked, engine: engine)
         let bundle = try await bundle(engine.vectors)
-        let user = try await SearchUsers.user(id, searching: asked.parameters, in: store)
+        let user = try await SearchUsers.user(space, searching: asked.parameters, in: store)
         let served = try await provider.served()
-        let parameters = try await SearchUsers.inside(asked.workingCorpusId, asked.parameters, for: id, in: store, served: served)
+        let parameters = try await SearchUsers.inside(asked.workingCorpusId, asked.parameters, for: space, in: store, served: served)
         return try await ran(question, parameters: parameters, scoped: try served.search(for: user), served: served,
                              bundle: bundle, engine: engine, resources: resources)
     }

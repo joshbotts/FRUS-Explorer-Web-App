@@ -310,23 +310,23 @@ enum NoteRoutes {
 
         me.get("notes") { request, context -> NoteList in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let notes = try await Blocking.run { try store.notes(for: user.id) }
+            let access = try context.requireAccess()
+            let notes = try await Blocking.run { try store.notes(for: access.space.id) }
             return NoteList(total: notes.count, items: notes.map(NoteSummary.init))
         }
         // Export Notes as Markdown: before notes/:noteId, which it would otherwise be.
         me.get("notes/export") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let (notes, tags) = try await Blocking.run { (try store.notes(for: user.id), try store.tags(of: user.id)) }
+            let access = try context.requireAccess()
+            let (notes, tags) = try await Blocking.run { (try store.notes(for: access.space.id), try store.tags(of: access.space.id)) }
             return try await NotesExport.response(notes: notes, tags: tags, provider: provider, resources: resources)
         }
         me.get("notes/:noteId") { request, context -> Note in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("noteId")
             // The answer reads the note's RTF, so it is made off the cooperative pool too.
-            guard let note = try await Blocking.run({ try store.note(id, of: user.id).map(Note.init) }) else {
+            guard let note = try await Blocking.run({ try store.note(id, of: access.space.id).map(Note.init) }) else {
                 throw problem(.noteNotFound(id))
             }
             return note
@@ -335,7 +335,7 @@ enum NoteRoutes {
         // of what the editor holds, every list replaced, and the body too when it was edited.
         me.put("notes/:noteId") { request, context -> Note in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("noteId")
             let edit = try await JSONBody.decode(NoteEdit.self, from: request, fields: NoteEdit.fields, limit: limit)
             // The body is held to its rules in the save's transaction, against the note it changes;
@@ -343,15 +343,15 @@ enum NoteRoutes {
             return try await stored {
                 Note(try store.updateNote(id, body: edit.body.map { NoteFormatting.edit($0.text, runs: $0.runs) },
                                           projectIds: edit.projectIds, userTagIds: edit.userTagIds,
-                                          selectedSummaryIds: edit.selectedSummaryIds, for: user.id, at: now()))
+                                          selectedSummaryIds: edit.selectedSummaryIds, for: access.space.id, at: now()))
             }
         }
         // The editor's Delete, and All Notes' Delete….
         me.delete("notes/:noteId") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("noteId")
-            try await stored { try store.deleteNote(id, for: user.id) }
+            try await stored { try store.deleteNote(id, for: access.space.id) }
             return Response(status: .noContent)
         }
 
@@ -360,16 +360,16 @@ enum NoteRoutes {
         let documentNotes: RouterPath = "volumes/:volumeId/documents/:documentId/notes"
         me.get(documentNotes) { request, context -> DocumentNotes in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let document = try UserDataRoutes.document(context, resources: resources)
-            let notes = try await Blocking.run { try store.notes(of: document, for: user.id) }
+            let notes = try await Blocking.run { try store.notes(of: document, for: access.space.id) }
             return DocumentNotes(volumeId: document.volumeId, documentId: document.documentId, items: notes.map(NoteSummary.init))
         }
         // A new note's Save: the selection bar's Note, the rail's Add Note, or its Add Note to
         // Highlight, which names the highlight.
         me.post(documentNotes) { request, context -> EditedResponse<Note> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let document = try UserDataRoutes.document(context, resources: resources)
             let new = try await JSONBody.decode(NewNote.self, from: request, fields: NewNote.fields, limit: limit)
             if let highlight = new.linkedHighlightId, TagReferences.normalized(highlight) == nil {
@@ -379,9 +379,9 @@ enum NoteRoutes {
             let response = try await stored {
                 Note(try store.createNote(in: document, bodyText: body.text, richText: body.richText, projectIds: new.projectIds,
                                           userTagIds: new.userTagIds, selectedSummaryIds: new.selectedSummaryIds,
-                                          linkedHighlightId: new.linkedHighlightId, for: user.id, at: now()))
+                                          linkedHighlightId: new.linkedHighlightId, for: access.space.id, at: now()))
             }
-            let location = context.basePath.prefixing("/api/v1/me/notes/\(response.id)")
+            let location = access.location("notes/\(response.id)", context)
             return EditedResponse(status: .created, headers: [.location: location], response: response)
         }
     }

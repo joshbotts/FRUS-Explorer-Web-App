@@ -141,13 +141,13 @@ enum CollectionSameSettingsRoutes {
 
         me.get("collections/:collectionId/entries/:entryId/same-settings") { request, context -> SameSettingsSheet in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
-            let collection = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: user.id, in: store)
+            let access = try context.requireAccess()
+            let collection = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: access.space, in: store)
             let index = try sourceIndex(try context.parameters.require("entryId"), in: collection)
             let entry = collection.entries[index]
             let targets = CollectionSameSettings.targets(for: entry.id, in: collection.entries)
             let headers = try await self.headers(of: [entry] + targets, provider: provider)
-            let prompts = try await Blocking.run { try store.prompts(for: user.id) }
+            let prompts = try await Blocking.run { try store.prompts(for: access.space.id) }
             let promptName: (UUID) -> String = { prompts[$0.uuidString] ?? CollectionEditing.promptNone }
             return SameSettingsSheet(
                 entryId: entry.id.uuidString, sourceName: CollectionEditing.rowName(entry, headers: headers),
@@ -165,7 +165,7 @@ enum CollectionSameSettingsRoutes {
         // left, nothing is written; nor where the source's own Summary only would go to a document with no summary stored.
         me.post("collections/:collectionId/entries/:entryId/same-settings") { request, context -> CollectionSameSettingsEdit in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("collectionId")
             let entryId = try context.parameters.require("entryId")
             let body = try await JSONBody.decode(Give.self, from: request, fields: ["targets"])
@@ -176,12 +176,12 @@ enum CollectionSameSettingsRoutes {
             guard !chosen.isEmpty else { throw CollectionRoutes.invalidField("targets", "choose at least one document.") }
             // The source's heading and the chosen documents', read before the write, which name them in the line and in a
             // refusal; and the documents with a summary stored, which Summary only needs here.
-            let held = try await CollectionRoutes.collection(id, of: user.id, in: store)
+            let held = try await CollectionRoutes.collection(id, of: access.space, in: store)
             let named = [held.entries[try sourceIndex(entryId, in: held)]] + held.entries.filter { chosen.contains($0.id) }
             let headers = try await self.headers(of: named, provider: provider)
-            let summarized = try await CollectionRoutes.summarizedDocuments(of: user.id, in: store)
+            let summarized = try await CollectionRoutes.summarizedDocuments(of: access.space, in: store)
             let made = Mutex<(sentence: String, undo: CollectionSameSettingsUndo)?>(nil)
-            let rows = try await CollectionRoutes.changed(id, for: user.id, in: store, at: UserStoreDate.rounded(now())) { collection in
+            let rows = try await CollectionRoutes.changed(id, for: access.space, in: store, at: UserStoreDate.rounded(now())) { collection in
                 let index = try sourceIndex(entryId, in: collection)
                 let source = collection.entries[index]
                 let targets = CollectionSameSettings.targets(for: source.id, in: collection.entries).filter { chosen.contains($0.id) }
@@ -202,7 +202,7 @@ enum CollectionSameSettingsRoutes {
             }
             guard let copy = made.withLock({ $0 }) else { throw CollectionRoutes.notFound(id) }
             return CollectionSameSettingsEdit(
-                collection: try await CollectionRoutes.detail(CollectionRoutes.values(rows), for: user.id, in: store, resources: resources,
+                collection: try await CollectionRoutes.detail(CollectionRoutes.values(rows), for: access.space, in: store, resources: resources,
                                                               provider: provider),
                 sentence: copy.sentence, undo: copy.undo)
         }
@@ -210,7 +210,7 @@ enum CollectionSameSettingsRoutes {
         // those the collection still holds.
         me.post("collections/:collectionId/same-settings/undo") { request, context -> CollectionDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("collectionId")
             let body = try await JSONBody.decode(Undo.self, from: request, fields: ["undo"])
             var before: [UUID: CollectionEntryChoices] = [:]
@@ -221,10 +221,10 @@ enum CollectionSameSettingsRoutes {
                 before[entry] = try item.choices.choices()
             }
             let held = before
-            let rows = try await CollectionRoutes.changed(id, for: user.id, in: store, at: UserStoreDate.rounded(now())) { collection in
+            let rows = try await CollectionRoutes.changed(id, for: access.space, in: store, at: UserStoreDate.rounded(now())) { collection in
                 undo(held, in: &collection.entries)
             }
-            return try await CollectionRoutes.detail(CollectionRoutes.values(rows), for: user.id, in: store, resources: resources,
+            return try await CollectionRoutes.detail(CollectionRoutes.values(rows), for: access.space, in: store, resources: resources,
                                                      provider: provider)
         }
     }

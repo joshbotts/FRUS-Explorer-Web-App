@@ -654,10 +654,18 @@ struct ZoteroSendFixture {
             #expect(followed.stopped != nil && followed.stopped == standing.stopped)
         }
         let collection = UUID()
-        #expect(ZoteroRoutes.subject(ofJob: ZoteroRoutes.jobSubject(.collection(collection))) == .collection(collection))
         let cited = ZoteroSendSubject.document(volumeId: "frus1961-63v06", documentId: "d3")
-        #expect(ZoteroRoutes.subject(ofJob: ZoteroRoutes.jobSubject(cited)) == cited)
+        // A send from a team's space names the team after its subject (PLAN's S38c); one from the person's own, none.
+        let own = SpaceAccess(own: RequestUser(id: "owner", displayName: "owner", roles: []))
+        let team = SpaceAccess(person: own.person, team: "team-5f000000-0000-4000-8000-0000000000aa", role: .viewer)
+        for access in [own, team] {
+            #expect(ZoteroRoutes.subject(ofJob: ZoteroRoutes.jobSubject(.collection(collection), in: access)) == .collection(collection))
+            #expect(ZoteroRoutes.subject(ofJob: ZoteroRoutes.jobSubject(cited, in: access)) == cited)
+            #expect(ZoteroRoutes.space(ofJob: ZoteroRoutes.jobSubject(cited, in: access)) == (access.isOwn ? nil : team.space.id))
+        }
+        #expect(ZoteroRoutes.jobSubject(cited, in: team) == "frus1961-63v06/d3 from team-5f000000-0000-4000-8000-0000000000aa")
         #expect(["Collection 12", "frus1961-63v06", "a/b/c", "/d3", nil].allSatisfy { ZoteroRoutes.subject(ofJob: $0) == nil })
+        #expect(ZoteroRoutes.space(ofJob: "frus1961-63v06/d3 from team-12") == nil)
     }
 
     /// A stopped send is offered for the stored key it was sent with: a replaced key offers it once a send with the new

@@ -523,10 +523,10 @@ actor SemanticMapReading {
     /// `SearchViewModel.searchHardLimit`: run once while the served index and the store stand as they were, and kept
     /// for the last few sets asked, which every view of a scoped map asks for again. Two asks at once share one run, and
     /// a run that fails is not kept.
-    func searched(_ parameters: SearchParameters, for user: String, in store: any UserDataStore,
+    func searched(_ parameters: SearchParameters, for space: SpaceID, in store: any UserDataStore,
                   served: ServedIndex) async throws -> [String] {
         let mark = try await Blocking.run { try store.searchMark() }
-        let search = try served.search(for: SearchUser(id: user, mark: mark))
+        let search = try served.search(for: SearchUser(space: space, mark: mark))
         let key = search.key + SearchRequest.signature(parameters)
         runs.removeAll { $0.served == nil }
         let task: Task<Result<[String], any Error>, Never>

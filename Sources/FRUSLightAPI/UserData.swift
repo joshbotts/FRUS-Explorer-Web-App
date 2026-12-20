@@ -373,6 +373,11 @@ struct UserDataServices: Sendable {
 ///    `application/json`, of `bodyLimit` at most: `UserDataServices.bodyLimit`, or for the group of
 ///    a note's routes `noteBodyLimit`, and of an import's `importLimit`; a side-loaded volume's group
 ///    (PLAN's S21e) takes XML, `mediaTypes`, of `VolumeLibrary.sideloadLimit`.
+///
+/// Since PLAN's S38c, before step 4, a group whose routes keep a space's records finds the space, `space`: under
+/// /api/v1/me the person's own, and under /api/v1/spaces/{spaceId} a team they are a member of, someone outside it
+/// answered as for a team that doesn't exist; and the role the census gives the route the router matched, which a
+/// member must hold, a route the census doesn't name answering nothing (`SpaceCensus`).
 struct UserDataGuard: RouterMiddleware {
     typealias Context = APIRequestContext
     let services: UserDataServices
@@ -382,6 +387,9 @@ struct UserDataGuard: RouterMiddleware {
     /// Whether the group answers with `FRUS_USER_DATA=off` too: the NARA Catalog's (PLAN's S22e), which keeps
     /// nothing of the user's and serves the instance's key.
     var answersWithoutUserData = false
+    /// Where the group's routes find the space they act in (PLAN's S38c): none for Administration's and the NARA
+    /// Catalog's.
+    var space = SpaceSource.none
 
     static let json: Set<String> = ["application/json"]
     /// A side-loaded volume's file (PLAN's S21e).
@@ -396,6 +404,11 @@ struct UserDataGuard: RouterMiddleware {
             throw APIProblem(.forbidden, code: "USER_DATA_OFF",
                              detail: "This server keeps no tags, notes or other user data: FRUS_USER_DATA is off.")
         }
+        // The route's place in the census before anything is read of the space, so that a route it doesn't name answers
+        // nothing; then the space, someone outside a team answered as for one that doesn't exist.
+        let route = space == .none ? nil : try SpaceCensus.route(request.method, context.endpointPath, under: space)
+        let access = try await SpaceGuard.access(user, source: space, context: context, store: services.store)
+        context.access = access
         if ![.get, .head, .options].contains(request.method) {
             try Self.checkOrigin(request, services.address)
             guard services.tokens.accepts(request.headers[CSRFTokens.header], for: user.id) else {
@@ -404,7 +417,16 @@ struct UserDataGuard: RouterMiddleware {
             }
             try Self.checkBody(request, limit: bodyLimit, mediaTypes: mediaTypes)
         }
-        return try await next(request, context)
+        if let access, let route { try route.check(access) }
+        guard let access, !access.isOwn else { return try await next(request, context) }
+        do {
+            return try await next(request, context)
+        } catch {
+            // A write into a team deleted meanwhile fails on the store's key, or finds nothing: either way, a request
+            // that a deletion, or the person's removal, overtook is answered as for a team that doesn't exist.
+            if await !SpaceGuard.stillMember(access, store: services.store) { throw SpaceGuard.notFound(access.space.id) }
+            throw error
+        }
     }
 
     /// Step 1: the request's `Host` names `address`. Sign-in's guard (S20b) takes it too.
@@ -526,7 +548,9 @@ enum UserDataRoutes {
         // Suggested Next's computations (PLAN's S23d): the server's, or one over these routes' stores.
         let leads = leads ?? ProjectLeadsQueue(store: services.store, jobs: services.jobs, provider: provider, resources: resources,
                                                vectors: vectors, now: services.now)
-        let me = router.group("/api/v1/me").add(middleware: UserDataGuard(services: services))
+        // The person's own, under /api/v1/me alone: who they are, their account, the teams they are a member of, their
+        // history, preferences, keys and feedback on a match, and a curator's corrections of the index everyone shares.
+        let me = SpaceGroups.group(.own, router: router, services: services)
         me.get { request, context -> EditedResponse<Me> in
             try FormQuery(request.uri.query).refuseUnknown([])
             let user = try context.requireUser()
@@ -556,48 +580,62 @@ enum UserDataRoutes {
                           userData: services.enabled, csrfToken: services.tokens.token(for: user.id))
             return EditedResponse(headers: [.cacheControl: "no-store"], response: body)
         }
+        SpaceRoutes.addList(to: me, services: services)
+        // A curator's corrections of the index everyone shares, a classification and the people (PLAN's S21g).
+        CorrectionRoutes.add(to: me, services: services, resources: resources, reader: reader, provider: provider, indexer: reviews?.indexer)
+        // The verdicts on Related Documents' semantic matches (PLAN's S26d).
+        SemanticFeedbackRoutes.add(to: me, services: services, resources: resources, provider: provider, vectors: vectors)
+        HistoryRoutes.add(to: me, services: services, resources: resources)
+        PreferenceRoutes.add(to: me, services: services)
+        // The word cloud's hidden words and its settings bench (PLAN's S24i).
+        WordCloudSettingsRoutes.add(to: me, services: services, resources: resources)
+        SecretRoutes.add(to: me, services: services)
+        // A team's own, under /api/v1/spaces/{spaceId} alone (PLAN's S38c).
+        SpaceRoutes.addTeam(to: SpaceGroups.group(.path, router: router, services: services), services: services)
+        // A space's research, the person's own under /api/v1/me and a team's under /api/v1/spaces/{spaceId}, registered
+        // under both by the same code, each route with its role in the census (`SpaceCensus.space`).
+        // One memory of the sends to Zotero for both, so that a send is one whichever space's address follows it.
+        let sends = ZoteroSendJobs()
+        for space in SpaceGroups.both(router, services: services) {
+            add(space, services: services, resources: resources, reader: reader, provider: provider, leads: leads, reviews: reviews,
+                vectors: vectors, meaning: meaning, sends: sends)
+        }
+    }
+
+    /// A space's research, under one root.
+    private static func add(_ space: SpaceGroups, services: UserDataServices, resources: ServerResources, reader: ReaderService,
+                            provider: ServedIndexProvider, leads: ProjectLeadsQueue, reviews: UpdateReviewSources?,
+                            vectors: SemanticVectors, meaning: MeaningSearchRoutes.MeaningEngine, sends: ZoteroSendJobs) {
+        let me = space.me
         TagRoutes.add(to: me, services: services, resources: resources)
         HighlightRoutes.add(to: me, services: services, resources: resources, reader: reader, provider: provider)
         // The review of what an update changed in a document (PLAN's S21f): the banner, the sheet, Mark Reviewed.
         ReviewRoutes.add(to: me, services: services, resources: resources, reader: reader, provider: provider,
                          reviews: reviews ?? UpdateReviewSources(indexer: nil, teiCheck: nil))
-        // A curator's corrections of the index everyone shares, a classification and the people (PLAN's S21g).
-        CorrectionRoutes.add(to: me, services: services, resources: resources, reader: reader, provider: provider, indexer: reviews?.indexer)
         SummaryRoutes.add(to: me, services: services, resources: resources)
-        // The verdicts on Related Documents' semantic matches (PLAN's S26d).
-        SemanticFeedbackRoutes.add(to: me, services: services, resources: resources, provider: provider, vectors: vectors)
         ProjectRoutes.add(to: me, services: services, resources: resources, provider: provider, leads: leads)
-        HistoryRoutes.add(to: me, services: services, provider: provider, resources: resources, reader: reader, meaning: meaning)
+        // A visit and a search, recorded in the person's own history (PLAN's S38c).
+        HistoryRoutes.addRecording(to: me, services: services, provider: provider, resources: resources, reader: reader,
+                                   meaning: meaning)
         ResearchRoutes.add(to: me, services: services, resources: resources, provider: provider,
                            reviews: reviews ?? UpdateReviewSources(indexer: nil, teiCheck: nil))
-        PreferenceRoutes.add(to: me, services: services)
-        // The word cloud's hidden words and its settings bench (PLAN's S24i).
-        WordCloudSettingsRoutes.add(to: me, services: services, resources: resources)
-        SecretRoutes.add(to: me, services: services)
         ExportRoutes.add(to: me, services: services)
         SearchTagRoutes.add(to: me, services: services, provider: provider, resources: resources, meaning: meaning)
         SavedSearchRoutes.add(to: me, services: services, provider: provider)
         VolumeScopeRoutes.add(to: me, services: services, provider: provider, resources: resources)
         // The Archives Visits, their list and their editor (PLAN's S30c), with the ways in's adds of documents in a group of
         // their own, whose limit takes 20,000 documents' ids, and the packet (S30d).
-        let visitSeeds = router.group("/api/v1/me")
-            .add(middleware: UserDataGuard(services: services, bodyLimit: ArchiveVisitRoutes.seedsBodyLimit))
-        ArchiveVisitRoutes.add(to: me, seeds: visitSeeds, services: services, resources: resources, provider: provider)
+        ArchiveVisitRoutes.add(to: me, seeds: space.visitSeeds, services: services, resources: resources, provider: provider)
         ArchivePacketRoutes.add(to: me, services: services, resources: resources, provider: provider)
         // A working corpus's capture carries the results Checklist Mode hides, so its two routes have
         // a group of their own, with its larger limit (S17e).
-        let captures = router.group("/api/v1/me")
-            .add(middleware: UserDataGuard(services: services, bodyLimit: WorkingCorpusRoutes.bodyLimit))
-        WorkingCorpusRoutes.add(to: me, captures: captures, services: services, provider: provider, resources: resources,
+        WorkingCorpusRoutes.add(to: me, captures: space.captures, services: services, provider: provider, resources: resources,
                                 meaning: meaning)
         // The same guard with a note's larger limit, over a group of its own, so that the limit is
         // the route's.
-        let notes = router.group("/api/v1/me")
-            .add(middleware: UserDataGuard(services: services, bodyLimit: UserDataServices.noteBodyLimit))
-        NoteRoutes.add(to: notes, services: services, resources: resources, provider: provider)
+        NoteRoutes.add(to: space.notes, services: services, resources: resources, provider: provider)
         // Collections take a note block's text and an introduction, as long as a note's (S18d).
-        let collections = router.group("/api/v1/me")
-            .add(middleware: UserDataGuard(services: services, bodyLimit: UserDataServices.noteBodyLimit))
+        let collections = space.collections
         CollectionRoutes.add(to: collections, services: services, resources: resources, provider: provider)
         // The templates a user saves of step 1's seven, listed for every collection (PLAN's S33f).
         CollectionTemplateRoutes.add(to: collections, services: services, resources: resources, provider: provider)
@@ -607,15 +645,12 @@ enum UserDataRoutes {
         AddDocumentsRoutes.add(to: collections, services: services, resources: resources, provider: provider)
         CollectionExportRoutes.add(to: collections, services: services, resources: resources, reader: reader, provider: provider)
         // Send to Zotero Library, a collection's and Cite's document's (PLAN's S22e).
-        ZoteroRoutes.add(to: collections, services: services, resources: resources, reader: reader, provider: provider)
+        ZoteroRoutes.add(to: collections, services: services, resources: resources, reader: reader, provider: provider, sends: sends)
         // A `.fruscollection` file's import takes the file whole, with its notes, in a group of its own (S18f).
-        let collectionFiles = router.group("/api/v1/me")
-            .add(middleware: UserDataGuard(services: services, bodyLimit: CollectionFileRoutes.fileLimit))
-        CollectionFileRoutes.add(to: collections, imports: collectionFiles, services: services, resources: resources, provider: provider)
+        CollectionFileRoutes.add(to: collections, imports: space.collectionFiles, services: services, resources: resources,
+                                 provider: provider)
         // And an import's, the export itself.
-        let imports = router.group("/api/v1/me")
-            .add(middleware: UserDataGuard(services: services, bodyLimit: services.importLimit))
-        ImportRoutes.add(to: imports, services: services, leads: leads, indexer: reviews?.indexer)
+        ImportRoutes.add(to: space.imports, services: services, leads: leads, indexer: reviews?.indexer)
     }
 
     /// The document a route names. Its volume must be in the catalogue; the document is named and

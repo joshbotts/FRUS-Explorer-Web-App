@@ -1,6 +1,6 @@
 // Teams in the store (PLAN's S38b), on every store `UserStoreKind.available` names: migration 12's kind, members, runs
 // and the space of a stopped send, and a store at 11 brought to 12 on each; a team made with its first manager, renamed,
-// and deleted with everything that names it; no one signs in as a team, and no list of accounts names one; what each
+// given members with their roles (S38c), and deleted with everything that names it; no one signs in as a team, and no list of accounts names one; what each
 // member keeps in a team, through a project's deletion and merge and a saved search's; an erasure of a team's research
 // and of a member's; the tables that name a user, each followed by a deletion and an erasure, held to the schema; and a
 // backup with teams restored.
@@ -229,6 +229,55 @@ import Testing
         #expect(try store.memberships(of: "frank") == [Membership(spaceID: berlin.id, name: "Berlin Desk", kind: .team, role: .manager)])
         #expect(try store.memberships(of: "owner").isEmpty)
         #expect(try store.spaces().filter { $0.kind == .team }.map(\.id).sorted() == [berlin.id, cuba.id, geneva.id].sorted())
+    }
+
+    /// A manager makes a person a member with a role, or gives a member another (PLAN's S38c): a person the store doesn't
+    /// hold is made only when asked, as behind a proxy, and never one of a team's id's form; a member keeps the time they
+    /// were added; a team's last manager keeps the role until another is made one; and a name of no team is refused.
+    @Test(arguments: UserStoreKind.available) func aPersonIsMadeAMemberAndGivenARole(_ kind: UserStoreKind) async throws {
+        let (store, _, test) = try await Self.open(kind)
+        defer { withExtendedLifetime(test) {} }
+        let cuba = try store.makeTeam(named: "Cuba Desk", manager: "erin", makingManager: false, at: Self.created)
+        let berlin = try store.makeTeam(named: "Berlin Desk", manager: "frank", makingManager: false, at: Self.created)
+        let added = try store.setMember("frank", role: .viewer, in: cuba.id, makingPerson: false, at: Self.later)
+        #expect(added.members == [TeamMember(id: "erin", displayName: "Erin", role: .manager, addedAt: Self.created),
+                                  TeamMember(id: "frank", displayName: "Frank", role: .viewer, addedAt: Self.later)])
+        #expect(try store.role(of: "frank", in: cuba.id) == .viewer && store.role(of: "frank", in: berlin.id) == .manager)
+        let raised = try store.setMember("frank", role: .editor, in: cuba.id, makingPerson: false, at: Self.later.addingTimeInterval(60))
+        #expect(raised.members.last == TeamMember(id: "frank", displayName: "Frank", role: .editor, addedAt: Self.later),
+                "added when first made one")
+        #expect(try store.team(cuba.id) == raised)
+
+        #expect(throws: TeamStoreError.noSuchMember("grace")) {
+            try store.setMember("grace", role: .viewer, in: cuba.id, makingPerson: false, at: Self.later)
+        }
+        #expect(try store.user("grace") == nil, "no one made")
+        let made = try store.setMember("grace", role: .viewer, in: cuba.id, makingPerson: true, at: Self.later)
+        #expect(made.members.map(\.id) == ["erin", "frank", "grace"])
+        #expect(try store.account("grace").map { "\($0.displayName) \($0.role.rawValue) \($0.passwordHash == nil)" } == "grace reader true",
+                "made as a proxy's first sign-in makes a user")
+        let nobody = SpaceIDs.newTeam()
+        for name in [berlin.id, berlin.id.uppercased(), nobody] {
+            #expect(throws: TeamStoreError.noSuchMember(name), "\(name)") {
+                try store.setMember(name, role: .viewer, in: cuba.id, makingPerson: true, at: Self.later)
+            }
+        }
+        #expect(throws: TeamStoreError.notFound("erin")) {
+            try store.setMember("frank", role: .viewer, in: "erin", makingPerson: false, at: Self.later)
+        }
+        #expect(throws: TeamStoreError.notFound(nobody)) {
+            try store.setMember("frank", role: .viewer, in: nobody, makingPerson: false, at: Self.later)
+        }
+
+        #expect(throws: TeamStoreError.lastManager("erin")) {
+            try store.setMember("erin", role: .editor, in: cuba.id, makingPerson: false, at: Self.later)
+        }
+        #expect(try store.role(of: "erin", in: cuba.id) == .manager, "as it was")
+        _ = try store.setMember("frank", role: .manager, in: cuba.id, makingPerson: false, at: Self.later)
+        let handed = try store.setMember("erin", role: .viewer, in: cuba.id, makingPerson: false, at: Self.later)
+        #expect(handed.members.map { "\($0.id) \($0.role.rawValue)" } == ["erin viewer", "frank manager", "grace viewer"])
+        #expect(try store.memberships(of: "frank").map(\.role) == [.manager, .manager])
+        #expect(try store.teams().map(\.id).sorted() == [berlin.id, cuba.id].sorted(), "no team made")
     }
 
     /// No one signs in as a team: a proxy's name of a team's id's form, in any case, or a row that is not a person's, is

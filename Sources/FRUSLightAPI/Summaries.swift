@@ -166,10 +166,10 @@ enum SummaryRoutes {
         let documentSummaries: RouterPath = "volumes/:volumeId/documents/:documentId/summaries"
         me.get(documentSummaries) { request, context -> DocumentSummaries in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let document = try UserDataRoutes.document(context, resources: resources)
             let (summaries, names) = try await Blocking.run {
-                (try store.summaries(of: document, for: user.id), try store.prompts(for: user.id))
+                (try store.summaries(of: document, for: access.space.id), try store.prompts(for: access.space.id))
             }
             // A headnote draft is a collection's own, as the app's carousel leaves it out.
             return DocumentSummaries(volumeId: document.volumeId, documentId: document.documentId,
@@ -178,25 +178,25 @@ enum SummaryRoutes {
         // Write a Summary, the web's own: the reader's own summary of the document.
         me.post(documentSummaries) { request, context -> EditedResponse<Summary> in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let document = try UserDataRoutes.document(context, resources: resources)
             let body = try await JSONBody.decode(Text.self, from: request, fields: ["responseText"])
             try checkText(body.responseText)
             let (summary, names) = try await stored {
                 (try store.createOwnSummary(in: document, text: body.responseText, responseFormat: Summary.generalFormat,
-                                            for: user.id, at: now()),
-                 try store.prompts(for: user.id))
+                                            for: access.space.id, at: now()),
+                 try store.prompts(for: access.space.id))
             }
             let response = Summary(summary, promptNames: names)
-            let location = context.basePath.prefixing("/api/v1/me/summaries/\(response.id)")
+            let location = access.location("summaries/\(response.id)", context)
             return EditedResponse(status: .created, headers: [.location: location], response: response)
         }
         // Any of the user's summaries by its id, a headnote draft too, which says it is one.
         me.get("summaries/:summaryId") { request, context -> Summary in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("summaryId")
-            let (summary, names) = try await Blocking.run { (try store.summary(id, of: user.id), try store.prompts(for: user.id)) }
+            let (summary, names) = try await Blocking.run { (try store.summary(id, of: access.space.id), try store.prompts(for: access.space.id)) }
             guard let summary else { throw problem(.summaryNotFound(id)) }
             return Summary(summary, promptNames: names)
         }
@@ -204,21 +204,21 @@ enum SummaryRoutes {
         // whole text is replaced.
         me.put("summaries/:summaryId") { request, context -> Summary in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("summaryId")
             let body = try await JSONBody.decode(Text.self, from: request, fields: ["responseText"])
             try checkText(body.responseText)
             let (summary, names) = try await stored {
-                (try store.updateOwnSummary(id, text: body.responseText, for: user.id, at: now()), try store.prompts(for: user.id))
+                (try store.updateOwnSummary(id, text: body.responseText, for: access.space.id, at: now()), try store.prompts(for: access.space.id))
             }
             return Summary(summary, promptNames: names)
         }
         // Delete… on one of the reader's own, or on one from a research database.
         me.delete("summaries/:summaryId") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("summaryId")
-            try await stored { try store.deleteOwnSummary(id, for: user.id) }
+            try await stored { try store.deleteOwnSummary(id, for: access.space.id) }
             return Response(status: .noContent)
         }
     }

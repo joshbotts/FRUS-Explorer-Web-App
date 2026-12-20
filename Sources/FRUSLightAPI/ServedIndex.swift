@@ -138,7 +138,7 @@ public final class ServedIndex: Sendable {
         guard attachesUserStore else {
             throw APIProblem(.internalServerError, code: "INTERNAL_ERROR", detail: "The served index has no user store attached.")
         }
-        return ServedSearch(service: SearchService(fts5Store: fts5, pipeline: pipeline, userSource: .attachedStore(userId: user.id)),
+        return ServedSearch(service: SearchService(fts5Store: fts5, pipeline: pipeline, userSource: .attachedStore(userId: user.space.id)),
                             key: user.key)
     }
 

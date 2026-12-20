@@ -280,7 +280,7 @@ struct AddDocumentsFixture {
         try test.rows.addAssignment("EARLIER", documentId: "d2", tagId: other.id, createdAt: "2020-01-01T00:00:00.000Z")
         try test.rows.addAssignment("AGAIN", documentId: "d9", tagId: tag.id)
 
-        let union = try TagUnion.read(for: "owner", in: store)
+        let union = try TagUnion.read(for: SpaceID(id: "owner"), in: store)
         let keys = { (refs: [(documentId: String, volumeId: String)]) in refs.map { "\($0.volumeId)/\($0.documentId)" } }
         #expect(keys(union.documents(of: tag.id)) == ["d8", "d9", "d3", "d1"].map { "\(Self.v06)/\($0)" },
                 "the newer note's first; the assignments as the store took them, each document once")

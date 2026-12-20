@@ -30,7 +30,7 @@ import Testing
         let directory = try TemporaryDirectory()
         let envelope = ImportFixtures.everyType(formatVersion: 7)
         let (store, _) = try await ExportParityTests.imported(try ImportFixtures.file(envelope), directory, "store")
-        let groups = ResearchGroups(sources: try await ResearchSources.read(for: "owner", in: store))
+        let groups = ResearchGroups(sources: try await ResearchSources.read(for: SpaceID(id: "owner"), in: store))
         let entries = { (collection: CollectionExport) in
             collection.entries.map { ResearchDocumentAggregation.Entry(kind: $0.kind ?? "document", volumeId: $0.volumeId,
                                                                        documentId: $0.documentId) }

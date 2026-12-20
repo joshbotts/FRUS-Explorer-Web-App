@@ -137,7 +137,7 @@ import WordCloudKit
         settings.globalStopwords = Array(hidden)
         for volume in ParityFixtures.volumes {
             let rows = try await Self.rows(volume, in: fixture.served.pipeline)
-            let resolution = try await WordCloudRoutes.resolve(.volume(volumeId: volume), reader: .init(settings: settings, user: nil),
+            let resolution = try await WordCloudRoutes.resolve(.volume(volumeId: volume), reader: .init(settings: settings, space: nil, person: nil),
                                                                services: nil, resources: fixture.resources)
             let keys = try await WordCloudLive.keys(resolution, served: fixture.served, services: nil)
             #expect(keys == rows, "\(volume): the resolver reads the volume's rows, as the app's `keys(forVolume:)`")

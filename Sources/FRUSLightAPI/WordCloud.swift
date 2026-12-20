@@ -897,18 +897,24 @@ enum WordCloudRoutes {
         return Set(words.map { $0.lowercased() })
     }
 
-    /// Whom a cloud is asked for: their settings, and their id where the request acts for one.
+    /// Whom a cloud is asked for: their settings, the space whose records its scopes name, and the person, where the request
+    /// acts for one.
     struct Reader: Sendable {
         let settings: CloudSettings
-        let user: String?
+        /// The space the request acts in: the team `X-FRUS-Space` names, or the person's own (PLAN's S38c).
+        let space: SpaceID?
+        /// The person who asks, whose settings these are, and whom a count's job is run for.
+        let person: PersonID?
+
+        static let none = Reader(settings: .standard, space: nil, person: nil)
     }
 
-    /// The reader `request` acts for, with their Word Cloud settings as their synced preferences hold them; no one, with
-    /// the app's own settings, for a request that acts for no one.
+    /// The reader `request` acts for, with their Word Cloud settings as their synced preferences hold them, which are the
+    /// person's own in every space; no one, with the app's own settings, for a request that acts for no one.
     static func reader(for request: Request, context: APIRequestContext, users: SearchUsers) async throws -> Reader {
-        guard let services = users.services, let user = try await users.requestUser(request, context: context, services: services)
-        else { return Reader(settings: .standard, user: nil) }
-        return Reader(settings: try await CloudSettings(PreferenceRoutes.syncedPreferences(of: user.id, in: services.store)), user: user.id)
+        guard let services = users.services, let access = try await users.access(for: request, context: context) else { return .none }
+        return Reader(settings: try await CloudSettings(PreferenceRoutes.syncedPreferences(of: access.personID, in: services.store)),
+                      space: access.space, person: access.personID)
     }
 
     /// The Word Cloud settings of the user `request` acts for, as their synced preferences hold them, or the app's own
@@ -928,9 +934,9 @@ enum WordCloudRoutes {
             CloudResolution(scope: scope, title: title, documents: documents, owner: nil, members: nil)
         }
         /// The reader whose record a scope names, and their store, or the record's refusal.
-        func owner(_ notFound: APIProblem) throws -> (String, any UserDataStore) {
-            guard let user = reader.user, let services else { throw notFound }
-            return (user, services.store)
+        func owner(_ notFound: APIProblem) throws -> (SpaceID, any UserDataStore) {
+            guard let space = reader.space, let services else { throw notFound }
+            return (space, services.store)
         }
         switch scope {
         case .corpus:
@@ -951,16 +957,16 @@ enum WordCloudRoutes {
             let title = resources.volume(volumeId)?.displayTitle ?? volumeId
             return plain(title, .keys([WordCloudDocumentKey(volumeId: volumeId, documentId: documentId)]))
         case .collection(let id):
-            let (user, store) = try owner(CollectionRoutes.notFound(id.uuidString))
-            let collection = try await CollectionRoutes.collection(id.uuidString, of: user, in: store)
+            let (space, store) = try owner(CollectionRoutes.notFound(id.uuidString))
+            let collection = try await CollectionRoutes.collection(id.uuidString, of: space, in: store)
             let keys = collection.entries.map { WordCloudDocumentKey(volumeId: $0.volumeId, documentId: $0.documentId) }
             return CloudResolution(scope: scope, title: CollectionEditorNaming.listName(savedName: collection.name),
-                                   documents: .keys(keys), owner: user, members: nil)
+                                   documents: .keys(keys), owner: space.id, members: nil)
         case .userTag(let id):
             let notFound = APIProblem(.notFound, code: "TAG_NOT_FOUND", detail: "You have no tag with the id \(id.uuidString).")
-            let (user, store) = try owner(notFound)
+            let (space, store) = try owner(notFound)
             let wanted = SearchUsers.caseFolded(id.uuidString)
-            let (tags, assignments) = try await Blocking.run { (try store.tags(of: user), try store.tagAssignments(of: user)) }
+            let (tags, assignments) = try await Blocking.run { (try store.tags(of: space.id), try store.tagAssignments(of: space.id)) }
             guard let tag = tags.first(where: { SearchUsers.caseFolded($0.id) == wanted }) else { throw notFound }
             // The documents the reader's assignments of the tag are on, each once, as `documentKeys(forUserTagId:)` reads the
             // index's rows that an attached store's assignments name.
@@ -968,25 +974,26 @@ enum WordCloudRoutes {
             let keys = assignments.filter { SearchUsers.caseFolded($0.tagId) == wanted }
                 .map { WordCloudDocumentKey(volumeId: $0.volumeId, documentId: $0.documentId) }
                 .filter { seen.insert($0).inserted }
-            return CloudResolution(scope: scope, title: tag.name, documents: .keys(keys), owner: user, members: nil)
+            return CloudResolution(scope: scope, title: tag.name, documents: .keys(keys), owner: space.id, members: nil)
         case .savedSearch(let id):
-            let (user, store) = try owner(SavedSearchRoutes.notFound(id.uuidString))
-            let saved = try await SavedSearchRoutes.savedSearch(id.uuidString, of: user, in: store)
-            return CloudResolution(scope: scope, title: saved.name, documents: .search(saved.parameters, user: user), owner: user, members: nil)
+            let (space, store) = try owner(SavedSearchRoutes.notFound(id.uuidString))
+            let saved = try await SavedSearchRoutes.savedSearch(id.uuidString, of: space, in: store)
+            return CloudResolution(scope: scope, title: saved.name, documents: .search(saved.parameters, user: space.id), owner: space.id,
+                                   members: nil)
         case .customScope(let id):
-            let (user, store) = try owner(VolumeScopeRoutes.notFound(id.uuidString))
-            let record = try await VolumeScopeRoutes.scope(id.uuidString, of: user, in: store)
-            return CloudResolution(scope: scope, title: record.name, documents: .volumes(record.volumeIds), owner: user,
+            let (space, store) = try owner(VolumeScopeRoutes.notFound(id.uuidString))
+            let record = try await VolumeScopeRoutes.scope(id.uuidString, of: space, in: store)
+            return CloudResolution(scope: scope, title: record.name, documents: .volumes(record.volumeIds), owner: space.id,
                                    members: record.volumeIds)
         case .workingCorpus(let id):
             // L65 (#2095), since PLAN's S34a: the record by its id, never a copy of its keys, named as its rows name it
             // (`CorporaAxis.displayName`); its documents are those whose volume the served index holds, read when the
             // cloud is counted (`WordCloudLive.keys`), by `WorkingCorpusResolver`'s rule, the set the coverage line beside
             // the count is worded from. A record that has gone is refused as not found, as a collection's is.
-            let (user, store) = try owner(WorkingCorpusRoutes.notFound(id.uuidString))
-            let corpus = try await WorkingCorpusRoutes.corpus(id.uuidString, of: user, in: store)
+            let (space, store) = try owner(WorkingCorpusRoutes.notFound(id.uuidString))
+            let corpus = try await WorkingCorpusRoutes.corpus(id.uuidString, of: space, in: store)
             return CloudResolution(scope: scope, title: WorkingCorpusRoutes.displayName(corpus),
-                                   documents: .workingCorpus(corpus.documentKeys), owner: user, members: nil)
+                                   documents: .workingCorpus(corpus.documentKeys), owner: space.id, members: nil)
         case .subjectCategory(let category, let subcategory):
             // The subjects by volume the scope bars read; none without the subject data, an explicitly empty cloud.
             let resolved = try await Blocking.run { CorpusAnalyticsRoutes.detectedTopics(resources) ?? [:] }
@@ -1087,7 +1094,7 @@ enum WordCloudRoutes {
         answer.analyzeWithin = CloudRules.analyzeWithin(resolution, indexed: served.indexedVolumeIds, resources: resources)
         answer.coverage = coverage(resolution, indexed: served.indexedVolumeIds)
         let lexicons = try await Blocking.run { resources.familyClouds.lexicons(in: resources.directory) }
-        let hasReader = reader.user != nil
+        let hasReader = reader.space != nil
         // Under Distinctive, the family's references as the kit reads them, decoded once (PLAN's S29f).
         let references = measure == .keyness
             ? try await Blocking.run { resources.familyClouds.references(language: resources.languageDirectory, lists: resources.directory) }
@@ -1113,7 +1120,7 @@ enum WordCloudRoutes {
         }
         if let services, heavy || (keys?.count ?? 0) > WordCloudLive.requestLimit {
             let job = try await WordCloudLive.job(resolution, key: key, lens: lens, settings: reader.settings, keeper: keeper,
-                                                  provider: provider, resources: resources, services: services, requestedBy: reader.user)
+                                                  provider: provider, resources: resources, services: services, requestedBy: reader.person?.id)
             // A job that ended between the two reads has kept its count.
             if let kept = await keeper.result(for: key) {
                 return counted(kept, settings: reader.settings)
@@ -1228,7 +1235,7 @@ enum WordCloudSettingsRoutes {
             guard word.count <= wordLimit else {
                 throw APIProblem(.badRequest, code: "INVALID_FIELD", detail: "word: at most \(wordLimit) characters.")
             }
-            return try await change(of: user.id, in: store, at: now()) { adding(word, lens: lens, to: $0) }
+            return try await change(of: user.person, in: store, at: now()) { adding(word, lens: lens, to: $0) }
         }
         // `WordCloudSettings.removeGlobalStopword(_:)`, or `removeLensStopword(_:lens:)` for a lens.
         me.delete("preferences/hidden-words") { request, context -> Preferences in
@@ -1239,7 +1246,7 @@ enum WordCloudSettingsRoutes {
                 throw APIProblem.invalidParameter("word", "required: the word to show again")
             }
             let lens = try settingsLens(try query.single("lens"), inQuery: true)
-            return try await change(of: user.id, in: store, at: now()) { removing(word, lens: lens, from: $0) }
+            return try await change(of: user.person, in: store, at: now()) { removing(word, lens: lens, from: $0) }
         }
         // The settings bench (`WordCloudBench`): the stand-in sample, under the lens the editor shows, or every cloud's.
         me.get("preferences/word-cloud-sample") { request, context -> CloudSample in
@@ -1247,7 +1254,7 @@ enum WordCloudSettingsRoutes {
             try query.refuseUnknown(["lens"])
             let user = try context.requireUser()
             let lens = try settingsLens(try query.single("lens"), inQuery: true) ?? .allTerms
-            let settings = try await CloudSettings(PreferenceRoutes.syncedPreferences(of: user.id, in: store))
+            let settings = try await CloudSettings(PreferenceRoutes.syncedPreferences(of: user.person, in: store))
             return try await Blocking.run {
                 let bundle = resources.familyClouds
                 let kept = settings.kept(CloudRules.canonicalSample, lens: lens, stopwords: bundle.stopwords(in: resources.directory),
@@ -1313,12 +1320,12 @@ enum WordCloudSettingsRoutes {
     /// The user's preferences after `change`, which is given the row as the write finds it, so a change made meanwhile,
     /// from another tab, is kept; a change that alters nothing writes nothing, as the app's settings write only a
     /// difference.
-    static func change(of user: String, in store: any UserDataStore, at time: Date,
+    static func change(of person: PersonID, in store: any UserDataStore, at time: Date,
                        _ change: @escaping @Sendable (SyncedPreferencesExport) -> [String: SQLiteValue]) async throws -> Preferences {
-        let current = try await PreferenceRoutes.syncedPreferences(of: user, in: store)
-        guard !change(current).isEmpty else { return try await PreferenceRoutes.preferences(of: user, in: store) }
+        let current = try await PreferenceRoutes.syncedPreferences(of: person, in: store)
+        guard !change(current).isEmpty else { return try await PreferenceRoutes.preferences(of: person, in: store) }
         let row = try await Blocking.run {
-            try store.setPreferences([:], initial: MacImport.preferences(PreferenceRoutes.initial(at: time)).values, for: user, at: time,
+            try store.setPreferences([:], initial: MacImport.preferences(PreferenceRoutes.initial(at: time)).values, for: person.id, at: time,
                                      merging: { held in change(try held.map(PreferenceRoutes.read) ?? PreferenceRoutes.initial(at: time)) })
         }
         return Preferences(try PreferenceRoutes.read(row), stored: true)

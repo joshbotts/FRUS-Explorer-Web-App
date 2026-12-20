@@ -54,13 +54,13 @@ enum ProjectReachRoutes {
             // The browser's tuning of Related Documents, which the project's own replaces, as a Refresh brings it.
             let browserWeights = try query.single("weights")
             if let browserWeights { _ = try RelatedDocumentsRoutes.requestedWeights(browserWeights) }
-            let user = try context.requireUser()
-            let project = try await ProjectRoutes.project(try context.parameters.require("projectId"), of: user.id, in: store)
+            let access = try context.requireAccess()
+            let project = try await ProjectRoutes.project(try context.parameters.require("projectId"), of: access.space, in: store)
             // Beyond the index served, of which there must be one.
             let served = try await provider.served()
             let seed: [String]
             do {
-                seed = try await ProjectLeadsSeed.gather(project.id.uuidString, of: user.id, in: store)?.seed ?? []
+                seed = try await ProjectLeadsSeed.gather(project.id.uuidString, of: access.space, in: store)?.seed ?? []
             } catch let error as ResearchExportError {
                 throw APIProblem(.internalServerError, code: "STORE_DAMAGED", detail: "The project could not be read: \(error.description)")
             }

@@ -101,7 +101,7 @@ enum ProjectFocusRoutes {
         // The subjects a project's focus is chosen from, for the editor's All subjects and its search.
         me.get("focus-subjects") { request, context -> FocusSubjectList in
             try FormQuery(request.uri.query).refuseUnknown([])
-            _ = try context.requireUser()
+            _ = try context.requireAccess()
             let items = try vocabulary(resources).allSubjects.map(FocusSubject.init)
             return FocusSubjectList(total: items.count, items: items)
         }

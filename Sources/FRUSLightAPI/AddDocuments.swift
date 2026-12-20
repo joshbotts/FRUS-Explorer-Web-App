@@ -128,8 +128,8 @@ struct TagUnion: Sendable {
     }
 
     /// The user's, read from the store at one go each.
-    static func read(for user: String, in store: any UserDataStore) throws -> TagUnion {
-        TagUnion(notes: try store.notes(for: user), assignments: try store.tagAssignments(of: user))
+    static func read(for space: SpaceID, in store: any UserDataStore) throws -> TagUnion {
+        TagUnion(notes: try store.notes(for: space.id), assignments: try store.tagAssignments(of: space.id))
     }
 
     /// The documents carrying the tag `id` names, the kit's union, which answers `(documentId, volumeId)`.
@@ -158,7 +158,7 @@ enum AddDocumentsRoutes {
         // heads of the documents they name, all stopped when the client goes.
         me.post("add-documents/citations") { request, context -> AddDocumentsCitations in
             try FormQuery(request.uri.query).refuseUnknown([])
-            _ = try context.requireUser()
+            _ = try context.requireAccess()
             let body = try await JSONBody.decode(Paste.self, from: request, fields: ["text"], limit: CitationLookupRoutes.bodyLimit)
             let lines = CollectionCitationLineResolver.lines(from: body.text)
             guard lines.count <= CitationLookupRoutes.batchLimit else {
@@ -196,9 +196,9 @@ enum AddDocumentsRoutes {
         // the app's sheet takes them, whatever project they are filed under.
         me.get("add-documents/tags") { request, context -> AddDocumentsTags in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             return try await Blocking.run {
-                let (tags, union) = (try store.tags(of: user.id), try TagUnion.read(for: user.id, in: store))
+                let (tags, union) = (try store.tags(of: access.space.id), try TagUnion.read(for: access.space, in: store))
                 return AddDocumentsTags(total: tags.count, items: tags.map {
                     AddDocumentsTags.Tag(id: $0.id, name: $0.name, count: union.documents(of: $0.id).count)
                 })
@@ -207,11 +207,11 @@ enum AddDocumentsRoutes {
         // A tag's documents, the union in its order.
         me.get("add-documents/tags/:tagId") { request, context -> AddDocumentsTag in
             try FormQuery(request.uri.query).refuseUnknown([])
-            let user = try context.requireUser()
+            let access = try context.requireAccess()
             let id = try context.parameters.require("tagId")
             let (tag, refs) = try await Blocking.run {
-                let tag = try store.tag(id, of: user.id)
-                return (tag, try tag.map { try TagUnion.read(for: user.id, in: store).documents(of: $0.id) } ?? [])
+                let tag = try store.tag(id, of: access.space.id)
+                return (tag, try tag.map { try TagUnion.read(for: access.space, in: store).documents(of: $0.id) } ?? [])
             }
             guard let tag else { throw TagRoutes.problem(TagStoreError.tagNotFound(id)) }
             let facts = await heads(of: refs.map { DocumentKey(volumeId: $0.volumeId, documentId: $0.documentId) }, provider: provider)
