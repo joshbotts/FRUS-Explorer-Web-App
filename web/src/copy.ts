@@ -3759,6 +3759,21 @@ export const copy = {
     cancel: 'Cancel',
     confirm: 'Merge',
   },
+  /**
+   * Settings ▸ Account (PLAN's S38b), the web's own: the name a person shows, which behind a proxy is their name on the
+   * server until they give one.
+   */
+  account: {
+    title: 'Account',
+    nameHeading: 'Your Name',
+    signsInAs: (id: string) => `You sign in as ${id}.`,
+    shown: 'Your name appears at the top of each page, and in the members of each team you’re in.',
+    field: 'Name to show',
+    save: 'Save Name',
+    saved: (name: string) => `Others now see you as ${name}.`,
+    none: 'This server has no sign-in: you’re its one user, and no one else sees your name.',
+    userDataOff: 'This server keeps no user data, so it keeps no name of yours to show.',
+  },
   /** Settings ▸ Data, the web's own pane, with the app's Markdown export in its words. */
   dataSettings: {
     title: 'Data',
@@ -4586,7 +4601,57 @@ export const copy = {
       semanticFeedback: 'Semantic Match Verdicts',
       /** The sends to Zotero that stopped part-way (S35b), which an erasure removes with the research. */
       stoppedZoteroSends: 'Stopped Zotero Sends',
+      /** When each member of a team last ran each of its saved searches (S38b), which an erasure removes too. */
+      teamSearchRuns: 'Team Search Runs',
       holding: (count: number, name: string) => `${count.toLocaleString('en-US')} ${name}`,
+    },
+    /**
+     * Administration ▸ Teams (PLAN's S38b), the web's own: the teams, each with its members, a new team with its first
+     * manager, a team renamed, and a team deleted after a question that names what it holds, as Erase Research… names it.
+     */
+    teams: {
+      title: 'Teams',
+      leads: {
+        local: 'A team keeps research that its members share. You make each team with its first manager, who needs an account on this server.',
+        header:
+          'A team keeps research that its members share. You make each team with its first manager. If the server doesn’t hold that person yet, it makes their user under the name you give.',
+        none: 'This server has no sign-in, so it has no teams. A team needs people who sign in, through a proxy or with accounts of the server’s own.',
+      } as Record<string, string>,
+      reads: 'You see each team’s name and members here. You can read a team’s research only as one of its members.',
+      caption: 'The teams on this server, by name',
+      empty: 'There are no teams on this server yet.',
+      name: 'Name',
+      members: 'Members',
+      actions: 'Actions',
+      roles: { viewer: 'Viewer', editor: 'Editor', manager: 'Manager' },
+      /** A member as the list names them: their display name, with their name on the server where the two differ. */
+      named: (displayName: string, id: string) => (displayName === id ? id : `${displayName} (${id})`),
+      member: (name: string, role: string) => `${name}, ${role}`,
+      rename: 'Rename…',
+      renameA11y: (name: string) => `Rename ${name}`,
+      delete: 'Delete…',
+      deleteA11y: (name: string) => `Delete ${name}`,
+      make: 'Make a Team',
+      makeName: 'Name',
+      makeManager: 'First manager',
+      managerLocal: 'The name of their account.',
+      managerHeader: 'The name the proxy signs them in by.',
+      makeAction: 'Make Team',
+      made: (name: string) => `Made the team ${name}.`,
+      renameTitle: (name: string) => `Rename ${name}`,
+      renameField: 'New name',
+      renameSave: 'Rename',
+      renamed: (from: string, to: string) => `Renamed ${from} to ${to}.`,
+      deleteTitle: (name: string) => `Delete the team ${name}?`,
+      deleteLoading: 'Counting what the team holds…',
+      deleteHolds: (name: string) => `${name} holds, on this server:`,
+      deleteNothing: (name: string) => `${name} holds no research on this server.`,
+      deleteMessage:
+        'The team and all of its research are deleted, and can’t be brought back but from a backup. Its members keep their own research and their accounts.',
+      deleteChanged: 'What the team holds changed since it was counted, so nothing was deleted. Here is what it holds now.',
+      deleteConfirm: 'Delete Team',
+      deleted: (name: string, count: number) =>
+        `Deleted the team ${name}, with ${count.toLocaleString('en-US')} ${count === 1 ? 'record' : 'records'} of its research.`,
     },
     backups: {
       title: 'Backups',

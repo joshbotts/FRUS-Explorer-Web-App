@@ -101,6 +101,9 @@ extension RelationalUserStore: ProjectStore {
             guard let project = try Self.project(id, of: user, in: db) else { return false }
             _ = try db.query("UPDATE users SET active_project_id = NULL WHERE user_id = ? AND upper(active_project_id) = ?",
                              [.text(user), .text(project.uppercased())])
+            // A team's project is one each of its members may work in (migration 12).
+            _ = try db.query("UPDATE members SET active_project_id = NULL WHERE space_id = ? AND upper(active_project_id) = ?",
+                             [.text(user), .text(project.uppercased())])
             _ = try db.query("DELETE FROM projects WHERE user_id = ? AND id = ?", [.text(user), .text(project)])
             return true
         }
@@ -131,13 +134,15 @@ extension RelationalUserStore: ProjectStore {
             }
             _ = try db.query("UPDATE users SET active_project_id = ? WHERE user_id = ? AND upper(active_project_id) = ?",
                              [.text(survivor), .text(user), .text(from)])
+            _ = try db.query("UPDATE members SET active_project_id = ? WHERE space_id = ? AND upper(active_project_id) = ?",
+                             [.text(survivor), .text(user), .text(from)])
             _ = try db.query("DELETE FROM projects WHERE user_id = ? AND id = ?", [.text(user), .text(source)])
         }
     }
 
     /// The id of the user's project whose id is `id` in any letter case, as it is held, the first in
     /// the order of the ids where two differ only in case.
-    private static func project(_ id: String, of user: String, in db: UserStoreTransaction) throws -> String? {
+    static func project(_ id: String, of user: String, in db: UserStoreTransaction) throws -> String? {
         try db.query("SELECT id FROM projects WHERE user_id = ? AND upper(id) = ? ORDER BY id LIMIT 1",
                      [.text(user), .text(UserSearchText.uuidString(id))]).first?[0].text
     }

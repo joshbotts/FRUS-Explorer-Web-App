@@ -46,7 +46,8 @@ public protocol SearchSetStore: Sendable {
     /// row as it then stands, or nil when the user has none, writing nothing.
     @discardableResult
     func updateSearchSet(_ table: SearchSetTable, id: String, _ values: [String: SQLiteValue], for user: String) throws -> ExportRow?
-    /// Deletes the user's row with this id, and answers whether there was one.
+    /// Deletes the user's row with this id, and answers whether there was one; a saved search's, with the runs of it
+    /// that a team's members keep (S38b).
     @discardableResult
     func deleteSearchSet(_ table: SearchSetTable, id: String, for user: String) throws -> Bool
 }
@@ -71,6 +72,13 @@ extension RelationalUserStore: SearchSetStore {
 
     @discardableResult
     public func deleteSearchSet(_ table: SearchSetTable, id: String, for user: String) throws -> Bool {
-        try deleteResearchRow(table.table, id: id, for: user, outsideSearch: false)
+        guard table == .savedSearches else { return try deleteResearchRow(table.table, id: id, for: user, outsideSearch: false) }
+        // A team's saved search takes with it the runs its members keep of it (migration 12).
+        return try writing { db in
+            guard let held = try Self.row(table.table, id: id, of: user, in: db), let id = held.values["id"] else { return false }
+            _ = try db.query("DELETE FROM saved_searches WHERE user_id = ? AND id = ?", [.text(user), id])
+            _ = try db.query("DELETE FROM member_search_runs WHERE space_id = ? AND upper(search_id) = upper(?)", [.text(user), id])
+            return true
+        }
     }
 }

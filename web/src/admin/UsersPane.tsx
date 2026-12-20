@@ -1,13 +1,14 @@
 // Administration ▸ Users (PLAN's S20d): the users the server holds, each with their role, their last
-// sign-in and whether the account can sign in. Under local accounts an admin adds an account, chooses a
-// role and sets it, disables or enables one after a question, and sets a new password, which signs the
-// person out; the server refuses any change that would leave no admin who can sign in, and the pane
-// says so. Behind a proxy, or with no sign-in, the list alone. In every mode, Erase Research…, the
-// recovery action SPEC names, after a question that names what the user holds, in the export sheet's
-// words: the server erases it only while that is still what they hold, and the question counts again
-// when it changed. What each change did is said in a status line, and a refusal in an alert, both always
-// on the page, so that a screen reader hears each as it comes. Focus goes back after a request only
-// while the admin has left it in the place the request came from, or nowhere.
+// sign-in and whether the account can sign in; people alone, since Teams lists the teams (S38b). Under
+// local accounts an admin adds an account, chooses a role and sets it, disables or enables one after a
+// question, and sets a new password, which signs the person out; the server refuses any change that
+// would leave no admin who can sign in, and the pane says so. Behind a proxy, or with no sign-in, the
+// list alone. In every mode, Erase Research…, the recovery action SPEC names, after a question that
+// names what the user holds, in the export sheet's words: the server erases it only while that is still
+// what they hold, and the question counts again when it changed. What each change did is said in a
+// status line, and a refusal in an alert, both always on the page, so that a screen reader hears each as
+// it comes. Focus goes back after a request only while the admin has left it in the place the request
+// came from, or nowhere.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useId, useRef, useState } from 'react';
 import {
@@ -34,8 +35,8 @@ const roles: Role[] = ['reader', 'curator', 'admin'];
 
 type Feedback = { kind: 'done' | 'failed'; message: string } | null;
 
-/** Moves focus to `target` after a request, only while focus is within `area` or nowhere. */
-function focusAfterRequest(area: HTMLElement | null, target: HTMLElement | null | undefined) {
+/** Moves focus to `target` after a request, only while focus is within `area` or nowhere. Teams' too (S38b). */
+export function focusAfterRequest(area: HTMLElement | null, target: HTMLElement | null | undefined) {
   const active = document.activeElement;
   if (!active || active === document.body || area?.contains(active)) target?.focus();
 }
@@ -433,13 +434,14 @@ function PasswordDialog({ user, onDone, onCancel }: { user: AdminUser; onDone: (
   );
 }
 
-/** The non-empty holdings, in the export sheet's words. */
-function holdingLines(holdings: ResearchHoldings): string[] {
+/** The non-empty holdings, in the export sheet's words; a team's deletion (S38b) names them so too. */
+export function holdingLines(holdings: ResearchHoldings): string[] {
   const names: Record<string, string> = {
     ...copy.dataSettings.types,
     StoredKey: words.storedKeys,
     SemanticFeedbackEntry: words.semanticFeedback,
     StoppedZoteroSend: words.stoppedZoteroSends,
+    TeamSearchRun: words.teamSearchRuns,
   };
   return holdings.holdings.filter((holding) => holding.count > 0).map((holding) => words.holding(holding.count, names[holding.type] ?? holding.type));
 }

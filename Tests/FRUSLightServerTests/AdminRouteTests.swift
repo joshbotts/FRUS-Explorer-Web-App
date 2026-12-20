@@ -18,6 +18,7 @@ import Testing
 @Suite struct AdminRouteTests {
     static let password = LocalAccountTests.password
     static let anyJob = "5E20D000-0000-4000-8000-000000000001"
+    static let anyTeam = "team-5e20d000-0000-4000-8000-000000000002"
 
     /// Every route under /api/v1/admin, with a body where it takes one.
     static let routes: [(HTTPRequest.Method, String, String?)] = [
@@ -31,6 +32,11 @@ import Testing
         (.put, "/api/v1/admin/users/bob/password", #"{"password":"\#(password)"}"#),
         (.get, "/api/v1/admin/users/bob/research", nil),
         (.post, "/api/v1/admin/users/alice/research/erase", #"{"expected":{}}"#),
+        (.get, "/api/v1/admin/teams", nil),
+        (.post, "/api/v1/admin/teams", #"{"name":"Cuba Desk","manager":"bob"}"#),
+        (.patch, "/api/v1/admin/teams/\(anyTeam)", #"{"name":"Havana Desk"}"#),
+        (.get, "/api/v1/admin/teams/\(anyTeam)/research", nil),
+        (.delete, "/api/v1/admin/teams/\(anyTeam)", #"{"expected":{}}"#),
         (.get, "/api/v1/admin/backups", nil),
         (.get, "/api/v1/admin/backup", nil),
         (.post, "/api/v1/admin/index/reset", nil),
@@ -67,6 +73,7 @@ import Testing
         let tested = Set(Self.routes.map { method, path, _ in
             "\(method.rawValue) " + String(path.dropFirst("/api/v1/admin/".count))
                 .replacingOccurrences(of: Self.anyJob, with: ":jobId")
+                .replacingOccurrences(of: Self.anyTeam, with: ":teamId")
                 .replacing(#/users/(bob|alice)/#, with: "users/:userName")
                 .replacingOccurrences(of: "library/volumes/frus1894Nicaragua", with: "library/volumes/:volumeId")
                 .replacingOccurrences(of: "?file=frusX.xml", with: "")
@@ -91,7 +98,8 @@ import Testing
                     #expect(problemCode(try await alice.get(path)) != "ROLE_REQUIRED", "\(path) answers an admin")
                 }
             }
-            #expect(try fixture.store.account("bob")?.role == .reader && fixture.store.account("carol") == nil, "nothing changed")
+            #expect(try fixture.store.account("bob")?.role == .reader && fixture.store.account("carol") == nil && fixture.store.teams().isEmpty,
+                    "nothing changed")
             let nobody = AccountBrowser(client: client)
             #expect(problemCode(try await nobody.get("/api/v1/admin/status")) == "NOT_SIGNED_IN")
         }
@@ -245,10 +253,10 @@ import Testing
                 #expect(try await browser.send(.post, "/api/v1/me/tags", #"{"name":"Cuba"}"#).status == .created)
             }
             let counted = try decode(ResearchHoldings.self, try await alice.get("/api/v1/admin/users/bob/research"))
-            // The stored keys, since S26d the verdicts on semantic matches, and since S35b the sends to Zotero that stopped
-            // part-way, after the 21 tables.
+            // The stored keys, since S26d the verdicts on semantic matches, since S35b the sends to Zotero that stopped
+            // part-way, and since S38b the runs of teams' saved searches, after the 21 tables.
             #expect(counted.userId == "bob" && counted.total == 1
-                && counted.holdings.suffix(3).map(\.type) == ["StoredKey", "SemanticFeedbackEntry", "StoppedZoteroSend"])
+                && counted.holdings.suffix(4).map(\.type) == ["StoredKey", "SemanticFeedbackEntry", "StoppedZoteroSend", "TeamSearchRun"])
             #expect(counted.holdings.first { $0.table == "tags" } == ResearchHolding(type: "UserTag", table: "tags", count: 1))
             func confirmation(_ holdings: ResearchHoldings) -> String {
                 "{\"expected\":{" + holdings.holdings.map { "\"\($0.table)\":\($0.count)" }.joined(separator: ",") + "}}"

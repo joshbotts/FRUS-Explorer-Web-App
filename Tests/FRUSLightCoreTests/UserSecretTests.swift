@@ -76,7 +76,9 @@ private func holds(_ bytes: [UInt8], _ part: [UInt8]) -> Bool {
         let directory = try TemporaryDirectory()
         let old = try await UserStoreTests.store(at: 4, in: directory)
         #expect(try old.schemaVersion() == 4)
-        _ = try old.signedInUser("reader@example.org", at: Self.created)
+        let rows = try UserStoreRows(directory.url.appendingPathComponent("app.db"))
+        defer { rows.closeConnections() }
+        try UserAccountTests.addUserAsAProxyMadeOne("reader@example.org", rows)
         let tag = try old.createTag(named: "Kept", for: "reader@example.org", at: Self.created)
 
         let store = try await UserStoreTests.open(directory)
@@ -179,7 +181,9 @@ struct PostgreSQLSecretMigrationTests {
             let old = try await PostgreSQLUserStoreTests.open(configuration, in: directory,
                                                                migrations: Array(PostgreSQLMigrations.all.prefix(4)))
             #expect(try old.schemaVersion() == 4)
-            _ = try old.signedInUser("reader@example.org", at: UserSecretTests.created)
+            let rows = try UserStoreRows(postgreSQL: configuration, searchCopy: directory.url.appendingPathComponent("user-search.db"))
+            defer { rows.closeConnections() }
+            try UserAccountTests.addUserAsAProxyMadeOne("reader@example.org", rows)
             let tag = try old.createTag(named: "Kept", for: "reader@example.org", at: UserSecretTests.created)
             old.close()
 

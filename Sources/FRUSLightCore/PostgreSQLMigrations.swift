@@ -13,7 +13,7 @@
 /// reads as the order the store took its rows in. `user_search` is not here: search reads FTS5, in
 /// the store's local SQLite copy (`PostgreSQLUserStore`).
 enum PostgreSQLMigrations {
-    static let all: [[String]] = [one, two, three, four, five, six, seven, eight, nine, ten, eleven]
+    static let all: [[String]] = [one, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve]
 
     /// S2's: the single user, and corrections as override rows.
     static let one = [
@@ -819,6 +819,39 @@ enum PostgreSQLMigrations {
         )
         """,
         "CREATE INDEX zotero_sends_by_expiry ON zotero_sends (expires_at)",
+    ]
+
+    /// S38b's: app.db's twelve, teams: a user's kind, the members and what each keeps in a team for themselves, and the
+    /// space a stopped send to Zotero sent from. PostgreSQL adds a column at a table's end, as app.db's rebuild puts
+    /// `space_id`, and changes `zotero_sends`' key in place, its constraints taking the names a new table's would.
+    static let twelve = [
+        #"ALTER TABLE users ADD COLUMN kind TEXT COLLATE "C" NOT NULL DEFAULT 'person' CHECK (kind IN ('person', 'team', 'shelf'))"#,
+        """
+        CREATE TABLE members (
+            space_id TEXT COLLATE "C" NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            member_id TEXT COLLATE "C" NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            role TEXT COLLATE "C" NOT NULL CHECK (role IN ('viewer', 'editor', 'manager')),
+            active_project_id TEXT COLLATE "C",
+            added_at TEXT COLLATE "C" NOT NULL,
+            PRIMARY KEY (space_id, member_id)
+        )
+        """,
+        "CREATE INDEX members_by_member ON members (member_id)",
+        """
+        CREATE TABLE member_search_runs (
+            space_id TEXT COLLATE "C" NOT NULL,
+            member_id TEXT COLLATE "C" NOT NULL,
+            search_id TEXT COLLATE "C" NOT NULL,
+            freshness_data TEXT COLLATE "C" NOT NULL,
+            PRIMARY KEY (space_id, member_id, search_id),
+            FOREIGN KEY (space_id, member_id) REFERENCES members (space_id, member_id) ON DELETE CASCADE
+        )
+        """,
+        #"ALTER TABLE zotero_sends ADD COLUMN space_id TEXT COLLATE "C" REFERENCES users (user_id) ON DELETE CASCADE"#,
+        "UPDATE zotero_sends SET space_id = user_id",
+        "ALTER TABLE zotero_sends ALTER COLUMN space_id SET NOT NULL",
+        "ALTER TABLE zotero_sends DROP CONSTRAINT zotero_sends_pkey",
+        "ALTER TABLE zotero_sends ADD PRIMARY KEY (user_id, space_id, subject, zotero_user_id)",
     ]
 
     /// Gives each constraint of `table` still named for the rebuild's table, `<table>_10_…`, the name it would have

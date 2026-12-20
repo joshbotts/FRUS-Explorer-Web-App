@@ -266,6 +266,10 @@ struct LocalSessionResolver: UserResolver {
         }
         return user
     }
+
+    func forget(_ userID: String) {
+        accounts.forgetSessions(of: userID)
+    }
 }
 
 /// The session's cookie: `frus_session`, a token of 32 random bytes, scoped to the path the server

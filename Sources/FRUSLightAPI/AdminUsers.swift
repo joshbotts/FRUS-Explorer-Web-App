@@ -5,6 +5,8 @@
 // Behind a proxy that signs people in the list alone, its admins `FRUS_ADMIN_USERS`'s. And the recovery
 // action SPEC names, in every mode: erase one user's research, after a confirmation that names what
 // they hold, which the erasure is refused unless they still hold. An admin's, behind `AdminRoutes`' guard.
+// Since S38b every user here is a person: no route lists a team, counts or erases its research, or makes
+// an account of a team's id's form (Administration ▸ Teams, AdminTeams.swift, keeps the teams).
 //   GET   /api/v1/admin/users                          every user
 //   POST  /api/v1/admin/users                          {"name", "displayName"?, "role"?, "password"}
 //   PATCH /api/v1/admin/users/{name}                   {"role"?, "disabled"?}
@@ -83,6 +85,8 @@ enum AdminUserRoutes {
     static let semanticFeedbackType = "SemanticFeedbackEntry"
     /// The type a holding of the sends to Zotero that stopped part-way names, the app's record (S35b).
     static let stoppedZoteroSendType = "StoppedZoteroSend"
+    /// The type a holding of the runs of teams' saved searches names, the web's own (S38b).
+    static let teamSearchRunType = "TeamSearchRun"
 
     static func add(to admin: RouterGroup<APIRequestContext>, services: UserDataServices) {
         let store = services.store
@@ -99,7 +103,7 @@ enum AdminUserRoutes {
             try FormQuery(request.uri.query).refuseUnknown([])
             let accounts = try local(services)
             let body = try await JSONBody.decode(NewAccount.self, from: request, fields: ["name", "displayName", "role", "password"])
-            let id = try checkedName(body.name, field: "name")
+            let id = try checkedName(body.name, field: "name", person: true)
             let shown = try checkedName(body.displayName ?? id, field: "displayName")
             let role = try body.role.map { try checkedRole($0) } ?? .reader
             try checkPassword(body.password)
@@ -163,6 +167,7 @@ enum AdminUserRoutes {
         admin.get("users/:userName/research") { request, context -> EditedResponse<ResearchHoldings> in
             try FormQuery(request.uri.query).refuseUnknown([])
             let id = try userName(context)
+            try await requirePerson(id, in: store)
             do {
                 let held = try await Blocking.run { try store.researchHoldings(of: id) }
                 return EditedResponse(headers: [.cacheControl: "no-store"], response: holdings(held, of: id))
@@ -175,6 +180,7 @@ enum AdminUserRoutes {
             try FormQuery(request.uri.query).refuseUnknown([])
             let id = try userName(context)
             let body = try await JSONBody.decode(Erasure.self, from: request, fields: ["expected"])
+            try await requirePerson(id, in: store)
             // An import of theirs under way would write after the erasure: the erasure waits for none, and
             // is refused while one is queued or running, the JSON import's or, for the store's single
             // user, an index import's, which may bring the owner's writing; and no JSON import begins
@@ -253,8 +259,9 @@ enum AdminUserRoutes {
             "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? name
     }
 
-    private static func checkedName(_ name: String, field: String) throws -> String {
-        switch AccountNames.checked(name) {
+    /// `name` held to the rule for a name, and with `person` to a person's, which no team's id's form is (S38b).
+    private static func checkedName(_ name: String, field: String, person: Bool = false) throws -> String {
+        switch person ? AccountNames.person(name) : AccountNames.checked(name) {
         case .success(let checked): return checked
         case .failure(let problem): throw APIProblem(.badRequest, code: "INVALID_FIELD", detail: "\(field): \(problem)")
         }
@@ -281,12 +288,17 @@ enum AdminUserRoutes {
         return hash
     }
 
-    private static func holdings(_ held: [String: Int], of user: String) -> ResearchHoldings {
+    /// Refuses a name that is no person's: a team's, whose research no route here counts or erases (S38b).
+    private static func requirePerson(_ id: String, in store: any UserDataStore) async throws {
+        guard try await Blocking.run({ try store.account(id) }) != nil else { throw notFound(id) }
+    }
+
+    static func holdings(_ held: [String: Int], of user: String) -> ResearchHoldings {
         let types = Dictionary(MacImport.types.map { ($0.table, $0.model) }, uniquingKeysWith: { first, _ in first })
         let kept = [RelationalUserStore.secretsTable: storedKeyType, RelationalUserStore.semanticFeedbackTable: semanticFeedbackType,
-                    RelationalUserStore.zoteroSendsTable: stoppedZoteroSendType]
-        let tables = UserStoreSchema.erased.map(\.name)
-            + [RelationalUserStore.secretsTable, RelationalUserStore.semanticFeedbackTable, RelationalUserStore.zoteroSendsTable]
+                    RelationalUserStore.zoteroSendsTable: stoppedZoteroSendType,
+                    RelationalUserStore.memberSearchRunsTable: teamSearchRunType]
+        let tables = UserStoreSchema.erased.map(\.name) + RelationalUserStore.erasedBeside
         let rows = tables.map { table in
             ResearchHolding(type: kept[table] ?? types[table] ?? table, table: table, count: held[table] ?? 0)
         }
@@ -307,6 +319,7 @@ enum AdminUserRoutes {
         case .notFound(let id): notFound(id)
         case .lastAdmin: APIProblem(.conflict, code: "LAST_ADMIN", detail: error.description)
         case .changed: APIProblem(.conflict, code: "USER_CHANGED", detail: error.description)
+        case .notAPerson(let id): notFound(id)
         }
     }
 }

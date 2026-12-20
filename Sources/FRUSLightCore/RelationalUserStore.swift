@@ -126,12 +126,24 @@ public class RelationalUserStore: UserStore, CorrectionStore, UserSearchStore, @
     }
 
     public func signedInUser(_ id: String, at time: Date) throws -> UserAccount {
-        if let user = try user(id) { return user }
+        // No one signs in as a team (S38b): a name of a team's id's form is refused, and so is any row that is not a
+        // person's.
+        guard !SpaceIDs.isSpace(id) else { throw AccountStoreError.notAPerson(id) }
+        if let user = try reading({ db in try Self.person(id, in: db) }) { return user }
         return try writing { db in
             _ = try db.query("INSERT INTO users (user_id, display_name, created_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO NOTHING",
                              [.text(id), .text(id), .text(UserStoreDate.text(time))])
-            return try Self.user(id, in: db) ?? UserAccount(id: id, displayName: id)
+            return try Self.person(id, in: db) ?? UserAccount(id: id, displayName: id)
         }
+    }
+
+    /// The person `id` names, or nil for a name the store doesn't hold; `AccountStoreError.notAPerson` for a team's.
+    private static func person(_ id: String, in db: UserStoreTransaction) throws -> UserAccount? {
+        guard let row = try db.query("SELECT user_id, display_name, kind FROM users WHERE user_id = ?", [.text(id)]).first else {
+            return nil
+        }
+        guard row[2].text == UserKind.person.rawValue else { throw AccountStoreError.notAPerson(id) }
+        return UserAccount(id: row[0].text ?? id, displayName: row[1].text ?? "")
     }
 
     private static func user(_ id: String, in db: UserStoreTransaction) throws -> UserAccount? {

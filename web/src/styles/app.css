@@ -5416,6 +5416,13 @@ button.highlight-color[aria-pressed='true'] {
   margin: 0.25rem 0 0.75rem;
 }
 
+/* A team's members, one a line, in Administration ▸ Teams (S38b). */
+.team-members {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* ─── Notes and summaries (PLAN's S15d) ──────────────────────────────────── */
 
 /* Tiptap's own rules (@tiptap/core's style.ts), here because the page's policy refuses the <style>

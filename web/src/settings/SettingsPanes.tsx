@@ -1,14 +1,18 @@
 // Settings' panes (SPEC, Settings and administration), listed beside each one: Tags, from S14c; from
 // S17f Projects and Research Sessions, the app's, and Reading, the web's own pane for two of the app's
 // synced settings; Word Cloud, from S24i, the app's; Data, from S15d, the web's own pane for the app's
-// Markdown export; and Keys, from S20c, the web's own pane for the app's Connections, the user's stored
-// NARA and Zotero keys. They are
-// grouped by the area each pane serves, under a line each and in the order they are listed (PLAN's
-// S20a): a new pane goes beside its area's kin, never at the end.
+// Markdown export; Keys, from S20c, the web's own pane for the app's Connections, the user's stored
+// NARA and Zotero keys; and Account, from S38b, the web's own, the name a person shows, on a server
+// where people sign in. They are grouped by the area each pane serves, under a line each and in the
+// order they are listed (PLAN's S20a): a new pane goes beside its area's kin, never at the end.
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
+import { meQuery } from '../api/userData';
 import { copy } from '../copy';
 
 export function SettingsPanes() {
+  const me = useQuery(meQuery);
+  const signsIn = me.data !== undefined && me.data.auth !== 'none';
   return (
     <nav className="settings-panes" aria-label={copy.settings.panes}>
       <ul>
@@ -41,6 +45,13 @@ export function SettingsPanes() {
           </Link>
         </li>
         {/* ─── Settings ────────────────────────────────────────────────── */}
+        {signsIn && (
+          <li>
+            <Link to="/settings/account" activeProps={{ 'aria-current': 'page' }}>
+              {copy.account.title}
+            </Link>
+          </li>
+        )}
         <li>
           <Link to="/settings/data" activeProps={{ 'aria-current': 'page' }}>
             {copy.dataSettings.title}

@@ -1,5 +1,5 @@
-// Administration's panes (PLAN's S20d), as Settings' are laid out: Status, Jobs, Users, Backups and the
-// instance's Keys, each a page of its own under /admin, for an admin; and the frame every pane is drawn
+// Administration's panes (PLAN's S20d), as Settings' are laid out: Status, Jobs, Users, Teams (S38b),
+// Backups and the instance's Keys, each a page of its own under /admin, for an admin; and the frame every pane is drawn
 // in, which says why there is nothing to show to anyone else, or on a server that keeps no user data.
 // The panes are grouped by area under a line each, as Settings' are (PLAN's S20a): a later row's pane
 // goes beside its area's kin, never at the end, as the library's (S21c) does, and Semantic (S27b).
@@ -47,6 +47,11 @@ export function AdminPanes() {
         <li>
           <Link to="/admin/users" activeProps={{ 'aria-current': 'page' }}>
             {copy.admin.users.title}
+          </Link>
+        </li>
+        <li>
+          <Link to="/admin/teams" activeProps={{ 'aria-current': 'page' }}>
+            {copy.admin.teams.title}
           </Link>
         </li>
         {/* ─── The store ─────────────────────────────────────────────────── */}

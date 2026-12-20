@@ -31,7 +31,7 @@ import Testing
                                                                era: "2", sameVolume: true, provenanceDigest: nil), for: user)
         let progress = try UserZoteroSendTests.progress(account: 4210, written: UserZoteroSendTests.documents(2))
         try store.keepZoteroSend(StoppedZoteroSend(progress: progress, reason: nil, recordedItemCount: 2), of: UserZoteroSendTests.collection,
-                                 keyUpdatedAt: Self.created, for: user)
+                                 in: user, keyUpdatedAt: Self.created, for: user)
     }
 
     /// What `user` holds, table by table, but the tables they hold nothing in.
@@ -53,7 +53,8 @@ import Testing
                               lastUsedAt: Self.created, expiresAt: Self.created.addingTimeInterval(3_600))
         try store.startSession(session)
         let holdings = try store.researchHoldings(of: "erin")
-        #expect(Set(holdings.keys) == Set(UserStoreSchema.erased.map(\.name) + ["secrets", "semantic_feedback", "zotero_sends"]))
+        #expect(Set(holdings.keys) == Set(UserStoreSchema.erased.map(\.name) + ["secrets", "semantic_feedback", "zotero_sends",
+                                                                                 "member_search_runs"]))
         let expected = ["tags": 1, "tag_assignments": 1, "notes": 1, "projects": 1, "preferences": 1, "secrets": 1, "semantic_feedback": 1,
                         "zotero_sends": 1]
         #expect(try Self.held(store, "erin") == expected)

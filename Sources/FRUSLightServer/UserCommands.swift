@@ -97,7 +97,7 @@ enum UserCommands {
             try await withStore(configuration) { store in try list(store, console: console) }
             return
         }
-        let id = try checkedName(words[0])
+        let id = try checkedName(words[0], person: true)
         switch command {
         case "add":
             let shown = try checkedName(displayName ?? id)
@@ -139,8 +139,9 @@ enum UserCommands {
         return role
     }
 
-    private static func checkedName(_ name: String) throws -> String {
-        switch AccountNames.checked(name) {
+    /// `name` held to the rule for a name, and with `person` to a person's, which no team's id's form is (S38b).
+    private static func checkedName(_ name: String, person: Bool = false) throws -> String {
+        switch person ? AccountNames.person(name) : AccountNames.checked(name) {
         case .success(let name): return name
         case .failure(let problem): throw Failure(message: problem.reason)
         }

@@ -12,7 +12,8 @@ public protocol UserStore: Sendable {
     /// The user with this id, or nil when the store has none.
     func user(_ id: String) throws -> UserAccount?
     /// The user a sign-in through a proxy names (PLAN's S14e), made at `time` the first time, with
-    /// their id as their name.
+    /// their id as their name. A team's id, or a name of its form, is `AccountStoreError.notAPerson`
+    /// (S38b): no one signs in as a team.
     func signedInUser(_ id: String, at time: Date) throws -> UserAccount
 }
 

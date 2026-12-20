@@ -52,6 +52,8 @@ enum AdminRoutes {
         // Search Model: the model in the image and the encoder's state, and one query embedded (S27b); and Vectors (S26c).
         AdminSemanticRoutes.add(to: admin, encoder: encoder, vectors: vectors)
         AdminUserRoutes.add(to: admin, services: services)
+        // The teams, their first managers, their names and their deletion (S38b).
+        AdminTeamRoutes.add(to: admin, services: services)
 
         admin.get("backup") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])

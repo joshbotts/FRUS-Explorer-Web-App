@@ -67,6 +67,7 @@ import { ChronologyScreen } from './analytics/ChronologyScreen';
 import { CorpusAnalyticsScreen } from './analytics/CorpusAnalyticsScreen';
 import { LookupScreen } from './lookup/LookupScreen';
 // ─── Settings ───────────────────────────────────────────────────────────────
+import { AccountSettingsScreen } from './settings/AccountSettings';
 import { DataSettingsScreen } from './settings/DataSettings';
 import { KeysSettingsScreen } from './settings/KeysSettings';
 import { ProjectsSettingsScreen } from './settings/ProjectsSettings';
@@ -82,6 +83,7 @@ import { JobsScreen } from './admin/JobsPane';
 import { LibraryScreen } from './admin/LibraryPane';
 import { SemanticScreen } from './admin/SemanticPane';
 import { StatusScreen } from './admin/StatusPane';
+import { TeamsScreen } from './admin/TeamsPane';
 import { UsersScreen } from './admin/UsersPane';
 
 /** A query string's fields: a name given once is a string, a repeated one a list. */
@@ -487,6 +489,13 @@ const settingsTagsRoute = createRoute({
   component: TagsSettingsScreen,
 });
 
+// From S38b: Account, the name a person shows.
+const settingsAccountRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/settings/account',
+  component: AccountSettingsScreen,
+});
+
 const settingsDataRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/settings/data',
@@ -581,6 +590,13 @@ const adminUsersRoute = createRoute({
   component: UsersScreen,
 });
 
+// From S38b: the teams, their first managers, their names and their deletion.
+const adminTeamsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/admin/teams',
+  component: TeamsScreen,
+});
+
 const adminBackupsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/admin/backups',
@@ -643,6 +659,7 @@ export const routeTree = rootRoute.addChildren([
   // ─── Settings ─────────────────────────────────────────────────────────────
   settingsRoute,
   settingsTagsRoute,
+  settingsAccountRoute,
   settingsDataRoute,
   settingsKeysRoute,
   settingsProjectsRoute,
@@ -658,6 +675,7 @@ export const routeTree = rootRoute.addChildren([
   adminCorrectionsRoute,
   adminSemanticRoute,
   adminUsersRoute,
+  adminTeamsRoute,
   adminBackupsRoute,
   adminKeysRoute,
 ]);
