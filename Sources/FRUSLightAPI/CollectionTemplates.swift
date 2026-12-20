@@ -64,8 +64,11 @@ public struct CollectionTemplateItem: Codable, Equatable, Sendable, ResponseEnco
     public var documents: CollectionTemplateDocuments
     public var createdAt: String?
     public var lastModified: String?
+    /// The template's version, which a rename or a deletion names, and who made it and changed it last (S38d).
+    public var version: RecordStamp
 
-    init(_ record: CollectionTemplateExport) {
+    init(_ record: CollectionTemplateExport, version: RecordVersion) {
+        self.version = RecordStamp(version)
         let template = record.savedTemplate
         id = record.id.uuidString
         name = record.name
@@ -122,7 +125,7 @@ enum CollectionTemplateRoutes {
         me.get("collection-templates") { request, context -> CollectionTemplateList in
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
-            let items = try await records(of: access.space, in: store).map(CollectionTemplateItem.init)
+            let items = try await versionedRecords(of: access.space, in: store).map { CollectionTemplateItem($0.record, version: $0.version) }
             return CollectionTemplateList(total: items.count, items: items)
         }
         // *Save Template* (`CollectionDocumentsStep.commitName(_:)`): the collection's seven as it holds them, under the
@@ -132,21 +135,23 @@ enum CollectionTemplateRoutes {
             let access = try context.requireAccess()
             let body = try await JSONBody.decode(Save.self, from: request, fields: ["name", "collection"])
             let name = try validName(body.name)
-            let collection = try await CollectionRoutes.collection(body.collection, of: access.space, in: store)
+            let rows = try await CollectionRoutes.rows(body.collection, of: access.space, in: store)
+            let collection = try CollectionRoutes.values(rows)
             let settings = CollectionEditing.documentSettings(collection)
             let saved = try await savedTemplates(of: access.space, in: store)
             if let refusal = CollectionSavedTemplates.saveRefusal(for: settings, saved: saved) {
                 throw APIProblem(.conflict, code: "TEMPLATE_REFUSED", detail: refusal)
             }
-            let record = made(name: name, documents: settings, at: UserStoreDate.rounded(now()))
-            try await Blocking.run {
-                try store.addResearchRow(table, MacImport.template(record).values, for: access.space.id, outsideSearch: true)
+            let time = now()
+            let record = made(name: name, documents: settings, at: UserStoreDate.rounded(time))
+            let version = try await Blocking.run {
+                try store.addResearchRow(table, MacImport.template(record).values, for: access.space.id, outsideSearch: true,
+                                         by: access.making(at: time))
             }
             let location = access.location("collection-templates/\(record.id.uuidString)", context)
-            let detail = try await CollectionRoutes.detail(collection, for: access.space, in: store, resources: resources,
-                                                           provider: provider)
+            let detail = try await CollectionRoutes.detail(rows, for: access.space, in: store, resources: resources, provider: provider)
             return EditedResponse(status: .created, headers: [.location: location], response: CollectionTemplateSave(
-                template: CollectionTemplateItem(record), sentence: CollectionWords.templateSaved(name: name), collection: detail))
+                template: CollectionTemplateItem(record, version: version), sentence: CollectionWords.templateSaved(name: name), collection: detail))
         }
         // *Rename* (`CollectionTemplate.rename(_:to:in:)`): the name typed, trimmed, stamped now. Every collection keeps the
         // settings it has.
@@ -156,11 +161,13 @@ enum CollectionTemplateRoutes {
             let id = try context.parameters.require("templateId")
             let body = try await JSONBody.decode(Rename.self, from: request, fields: ["name"])
             let name = try validName(body.name)
-            let values: [String: SQLiteValue] = ["name": .text(name), "last_modified": MacImport.date(UserStoreDate.rounded(now()))]
+            let time = now()
+            let edit = try access.edit(request, at: time)
+            let values: [String: SQLiteValue] = ["name": .text(name), "last_modified": MacImport.date(UserStoreDate.rounded(time))]
             guard let row = try await Blocking.run({
-                try store.updateResearchRow(table, id: id, values, for: access.space.id, outsideSearch: true)
+                try store.updateResearchRow(table, id: id, values, for: access.space.id, outsideSearch: true, by: edit)
             }) else { throw notFound() }
-            return CollectionTemplateItem(try record(row))
+            return CollectionTemplateItem(try record(row), version: row.version)
         }
         // *Delete Template* (`CollectionDocumentsStep.delete(_:)`): the template gone, with the kit's line and what its
         // *Undo* saves again. Every collection keeps the settings it has.
@@ -168,9 +175,12 @@ enum CollectionTemplateRoutes {
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
             let id = try context.parameters.require("templateId")
+            let edit = try access.edit(request, at: now())
             guard let row = try await Blocking.run({ try store.researchRow(table, id: id, of: access.space.id) }) else { throw notFound() }
             let held = try record(row)
-            guard try await Blocking.run({ try store.deleteResearchRow(table, id: id, for: access.space.id, outsideSearch: true) }) else {
+            guard try await Blocking.run({
+                try store.deleteResearchRow(table, id: id, for: access.space.id, outsideSearch: true, by: edit)
+            }) else {
                 throw notFound()
             }
             return CollectionTemplateDeletion(
@@ -195,19 +205,23 @@ enum CollectionTemplateRoutes {
                 }
                 return date
             }
-            var record = made(name: name, documents: body.documents.settings, at: UserStoreDate.rounded(now()))
+            let time = now()
+            var record = made(name: name, documents: body.documents.settings, at: UserStoreDate.rounded(time))
             record.id = id
             record.createdAt = createdAt ?? record.createdAt
             let restored = record
+            let version: RecordVersion
             do {
-                try await Blocking.run {
-                    try store.addResearchRow(table, MacImport.template(restored).values, for: access.space.id, outsideSearch: true)
+                version = try await Blocking.run {
+                    try store.addResearchRow(table, MacImport.template(restored).values, for: access.space.id, outsideSearch: true,
+                                             by: access.making(at: time))
                 }
             } catch ResearchRowStoreError.invalidId {
                 throw APIProblem(.conflict, code: "TEMPLATE_EXISTS", detail: "That template is saved already.")
             }
             let location = access.location("collection-templates/\(id.uuidString)", context)
-            return EditedResponse(status: .created, headers: [.location: location], response: CollectionTemplateItem(restored))
+            return EditedResponse(status: .created, headers: [.location: location],
+                                  response: CollectionTemplateItem(restored, version: version))
         }
     }
 
@@ -223,10 +237,16 @@ enum CollectionTemplateRoutes {
 
     /// The user's templates as the export's records, in step 1's order (`CollectionSavedTemplates.sorted`).
     static func records(of space: SpaceID, in store: any UserDataStore) async throws -> [CollectionTemplateExport] {
+        try await versionedRecords(of: space, in: store).map(\.record)
+    }
+
+    /// The same, each with its version.
+    static func versionedRecords(of space: SpaceID,
+                                 in store: any UserDataStore) async throws -> [(record: CollectionTemplateExport, version: RecordVersion)] {
         let rows = try await Blocking.run { try store.researchRows(table, of: space.id) }
-        let records = try rows.map(record)
-        let order = CollectionSavedTemplates.sorted(records.map(\.savedTemplate)).map(\.id)
-        let byId = Dictionary(records.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let records = try rows.map { (record: try record($0), version: $0.version) }
+        let order = CollectionSavedTemplates.sorted(records.map(\.record.savedTemplate)).map(\.id)
+        let byId = Dictionary(records.map { ($0.record.id, $0) }, uniquingKeysWith: { first, _ in first })
         return order.compactMap { byId[$0] }
     }
 

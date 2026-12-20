@@ -17,6 +17,7 @@ import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useNotePage } from '../shell/notePage';
+import { useVersionRead } from '../shell/recordChanged';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { BrowseAxes } from './BrowseAxes';
 import { Breadcrumb } from './Breadcrumb';
@@ -196,15 +197,24 @@ export function ScopeEditorScreen() {
   const catalogue = new Map((volumes.data?.items ?? []).map((volume) => [volume.volumeId, volume]));
   const shownName = name ?? scope?.name ?? '';
   const shownMembers = members ?? scope?.volumeIds ?? [];
+  // The version of the scope the editor's name and members were read from, which each change names (S38d): the scope's
+  // while the editor shows what it holds, kept while it shows a name or members of its own, so that a change made over
+  // another window's is refused; then the refusal's.
+  const [read, refused] = useVersionRead(
+    scope?.version?.number,
+    shownName === (scope?.name ?? '') && [...shownMembers].sort().join('\n') === [...(scope?.volumeIds ?? [])].sort().join('\n'),
+  );
 
   function edit(fields: { name?: string; volumeIds?: string[] }) {
     if (!scope) return;
     setFailure(null);
     const id = scope.id;
+    const version = read;
     sending.current = sending.current.then(async () => {
       try {
-        await editScope(client, id, fields);
+        await editScope(client, id, fields, version);
       } catch (error) {
+        refused(error);
         setFailure(errorMessage(error));
         // What the server holds stands again.
         setMembers(null);
@@ -442,16 +452,18 @@ function DeleteScopeDialog({ scope, onClose }: { scope: VolumeScope; onClose: (d
   const cancel = useRef<HTMLButtonElement>(null);
   const deleted = useRef(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [version, refused] = useVersionRead(scope.version?.number);
   function close() {
     cancel.current?.closest('dialog')?.close();
   }
   async function remove() {
     try {
-      await deleteScope(client, scope.id);
+      await deleteScope(client, scope.id, version);
       deleted.current = true;
       closeAtOnce(close);
       announce(copy.said.deleted(scopeName(scope)));
     } catch (error) {
+      refused(error);
       setFailure(error instanceof ApiError ? error.message : String(error));
     }
   }

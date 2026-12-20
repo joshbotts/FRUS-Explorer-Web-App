@@ -6,16 +6,18 @@ import Hummingbird
 import Logging
 
 /// An error the API answers with a problem details body:
-/// `{type, title, status, detail, instance, code, searchError?}`.
+/// `{type, title, status, detail, instance, code, searchError?, record?}`.
 ///
 /// `type` is `about:blank`, so `title` is the status's reason phrase, as RFC 9457 asks. The
 /// machine-readable identity is `code`, in the draft's SCREAMING_SNAKE_CASE, and `searchError`
 /// carries a refusal from the kit's search, such as `emptyQuery`, as `String(describing:)` gives it.
+/// `record` is the record a stale change was refused for, as it is now (`RECORD_CHANGED`, S38d).
 public struct APIProblem: HTTPResponseError, Equatable, CustomStringConvertible {
     public let status: HTTPResponse.Status
     public let code: String
     public let detail: String
     public var searchError: String?
+    public var record: ChangedRecord?
 
     public init(_ status: HTTPResponse.Status, code: String, detail: String, searchError: String? = nil) {
         self.status = status
@@ -37,11 +39,12 @@ public struct APIProblem: HTTPResponseError, Equatable, CustomStringConvertible 
         public var instance: String
         public var code: String
         public var searchError: String?
+        public var record: ChangedRecord?
     }
 
     public func body(instance: String) -> Body {
         Body(type: "about:blank", title: status.reasonPhrase, status: Int(status.code), detail: detail,
-             instance: instance, code: code, searchError: searchError)
+             instance: instance, code: code, searchError: searchError, record: record)
     }
 
     public func response(from request: Request, context: some RequestContext) throws -> Response {
@@ -80,6 +83,9 @@ struct ProblemMiddleware<Context: RequestContext>: RouterMiddleware {
             return try await next(request, context)
         } catch let problem as APIProblem {
             throw problem
+        } catch let changed as RecordChanged {
+            // A stale change, refused by the store wherever a route asked it (S38d).
+            throw RecordVersions.problem(changed)
         } catch let error as HTTPError {
             throw APIProblem(error.status, code: Self.code(error.status),
                              detail: error.body ?? Self.detail(error.status, path: context.clientPath(of: request)))

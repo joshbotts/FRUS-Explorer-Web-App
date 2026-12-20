@@ -4,7 +4,9 @@
 // list and a collection authority's record's citing documents; and the packet's sheet, its writes and its files.
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { getFile, getJSON } from './client';
-import { change } from './userData';
+import { fromVersion, inTurnOf, versionToSend } from './recordVersions';
+import type { RecordStamp } from './types';
+import { change, recordChanged } from './userData';
 
 const segment = encodeURIComponent;
 
@@ -18,6 +20,8 @@ export interface VisitPlanItem {
   indexedDocumentCount: number;
   /** "6 targets · 3 repositories", the kit's, for a plan with documents over a served index. */
   summary?: string | null;
+  /** Its version, which a change of it names (S38d), and who made it and changed it last; absent only in a test's stand-in. */
+  version?: RecordStamp;
 }
 
 export interface VisitPlanList {
@@ -127,6 +131,8 @@ export interface VisitPlan {
   storedTargets: VisitStoredTarget[];
   documents: VisitSeed[];
   sparsity?: { withReferences: number; indexed: number } | null;
+  /** Its version, which each of the editor's changes names (S38d): its seeds and targets are its parts. */
+  version?: RecordStamp;
 }
 
 export interface VisitReseed {
@@ -172,6 +178,47 @@ function seedsChanged(client: QueryClient) {
 
 const path = (id: string, tail = '') => `/api/v1/me/visits/${segment(id)}${tail}`;
 
+/**
+ * A change of a plan (S38d), sent in the plan's turn, naming the version its editor showed when the change was made, or
+ * `read` where the caller holds it (a list's row), or none (`null`, an add from a screen that shows no plan); carried
+ * past the page's own changes answered since. One refused because the plan changed since reads it again, so the editor
+ * shows it as it stands.
+ */
+function planChange<T>(
+  client: QueryClient,
+  id: string,
+  method: 'POST' | 'PATCH' | 'DELETE',
+  tail: string,
+  body: unknown,
+  planOf: (answer: T) => VisitPlan,
+  read?: number | null,
+): Promise<T> {
+  const shown = read === null ? undefined : (read ?? client.getQueryData<VisitPlan>(visitQuery(id).queryKey)?.version?.number);
+  return inTurnOf('visitPlan', id, async () => {
+    try {
+      const answer = await fromVersion(
+        'visitPlan',
+        id,
+        shown,
+        async (version) => (await change<T>(client, method, path(id, tail), body, version))!,
+        (made) => planOf(made).version?.number,
+      );
+      changed(client, planOf(answer));
+      return answer;
+    } catch (error) {
+      if (recordChanged(error)) {
+        void client.invalidateQueries({ queryKey: visitQuery(id).queryKey });
+        void client.invalidateQueries({ queryKey: ['visits'] });
+      }
+      throw error;
+    }
+  });
+}
+
+/** A change whose answer is the plan as it then stands. */
+const planWrite = (client: QueryClient, id: string, method: 'POST' | 'PATCH' | 'DELETE', tail: string, body?: unknown) =>
+  planChange<VisitPlan>(client, id, method, tail, body, (plan) => plan);
+
 /** New Archives Visit: under the active project, its research question the topic. */
 export async function createVisit(client: QueryClient, name?: string): Promise<VisitPlan> {
   return changed(client, (await change<VisitPlan>(client, 'POST', '/api/v1/me/visits', name === undefined ? {} : { name }))!);
@@ -184,8 +231,9 @@ export async function editVisit(
   client: QueryClient,
   id: string,
   fields: { name?: string; inquiryText?: string; deliverables?: Partial<VisitDeliverables> },
+  version?: number,
 ): Promise<VisitPlan> {
-  return changed(client, (await change<VisitPlan>(client, 'PATCH', path(id), fields))!);
+  return planChange<VisitPlan>(client, id, 'PATCH', '', fields, (plan) => plan, version);
 }
 
 /** A document one of the ways in adds. */
@@ -203,7 +251,8 @@ export interface SeedRequest {
 
 /** The picker's row: the documents added to a plan by the kit's one add, a seed's halves turned on and never off. */
 export async function addSeeds(client: QueryClient, id: string, request: SeedRequest): Promise<VisitPlan> {
-  const plan = changed(client, (await change<VisitPlan>(client, 'POST', path(id, '/documents'), request))!);
+  // An add from a screen that names the plan alone, in its picker, names no version of it (S38d).
+  const plan = await planChange<VisitPlan>(client, id, 'POST', '/documents', request, (made) => made, null);
   seedsChanged(client);
   return plan;
 }
@@ -316,17 +365,25 @@ export async function duplicateVisit(client: QueryClient, id: string): Promise<V
   return changed(client, (await change<VisitPlan>(client, 'POST', path(id, '/duplicate')))!);
 }
 
-export async function deleteVisit(client: QueryClient, id: string): Promise<void> {
-  await change(client, 'DELETE', path(id));
+/** Deletes a plan, from `version`, its row's, or the version its editor shows. */
+export async function deleteVisit(client: QueryClient, id: string, version?: number): Promise<void> {
+  const read = version ?? client.getQueryData<VisitPlan>(visitQuery(id).queryKey)?.version?.number;
+  try {
+    await change(client, 'DELETE', path(id), undefined, versionToSend('visitPlan', id, read));
+  } catch (error) {
+    if (recordChanged(error)) {
+      void client.invalidateQueries({ queryKey: visitQuery(id).queryKey });
+      void client.invalidateQueries({ queryKey: ['visits'] });
+    }
+    throw error;
+  }
   client.removeQueries({ queryKey: visitQuery(id).queryKey });
   void client.invalidateQueries({ queryKey: ['visits'] });
   seedsChanged(client);
 }
 
 export async function reseedVisit(client: QueryClient, id: string): Promise<VisitReseed> {
-  const answer = (await change<VisitReseed>(client, 'POST', path(id, '/reseed')))!;
-  changed(client, answer.plan);
-  return answer;
+  return planChange<VisitReseed>(client, id, 'POST', '/reseed', undefined, (answer) => answer.plan);
 }
 
 /** A target's tier (null for Unprioritized), exclusion or note: one of the three. */
@@ -336,11 +393,11 @@ export async function writeTarget(
   key: string,
   write: { tierId: string | null } | { included: boolean } | { note: string },
 ): Promise<VisitPlan> {
-  return changed(client, (await change<VisitPlan>(client, 'PATCH', path(id, '/targets'), { key, ...write }))!);
+  return planWrite(client, id, 'PATCH', '/targets', { key, ...write });
 }
 
 export async function removeStoredTarget(client: QueryClient, id: string, key: string): Promise<VisitPlan> {
-  return changed(client, (await change<VisitPlan>(client, 'DELETE', path(id, `/targets?key=${segment(key)}`)))!);
+  return planWrite(client, id, 'DELETE', `/targets?key=${segment(key)}`);
 }
 
 export async function writeSeed(
@@ -349,27 +406,27 @@ export async function writeSeed(
   key: string,
   write: { includeSource: boolean } | { includeExternalRefs: boolean },
 ): Promise<VisitPlan> {
-  return changed(client, (await change<VisitPlan>(client, 'PATCH', path(id, '/documents'), { key, ...write }))!);
+  return planWrite(client, id, 'PATCH', '/documents', { key, ...write });
 }
 
 export async function removeSeed(client: QueryClient, id: string, key: string): Promise<VisitPlan> {
-  const plan = changed(client, (await change<VisitPlan>(client, 'DELETE', path(id, `/documents?key=${segment(key)}`)))!);
+  const plan = await planWrite(client, id, 'DELETE', `/documents?key=${segment(key)}`);
   seedsChanged(client);
   return plan;
 }
 
 export async function addTier(client: QueryClient, id: string): Promise<VisitPlan> {
-  return changed(client, (await change<VisitPlan>(client, 'POST', path(id, '/tiers')))!);
+  return planWrite(client, id, 'POST', '/tiers');
 }
 
 export async function relabelTier(client: QueryClient, id: string, tierId: string, label: string): Promise<VisitPlan> {
-  return changed(client, (await change<VisitPlan>(client, 'PATCH', path(id, `/tiers/${segment(tierId)}`), { label }))!);
+  return planWrite(client, id, 'PATCH', `/tiers/${segment(tierId)}`, { label });
 }
 
 export async function moveTier(client: QueryClient, id: string, tierId: string, by: number): Promise<VisitPlan> {
-  return changed(client, (await change<VisitPlan>(client, 'POST', path(id, `/tiers/${segment(tierId)}/move`), { by }))!);
+  return planWrite(client, id, 'POST', `/tiers/${segment(tierId)}/move`, { by });
 }
 
 export async function deleteTier(client: QueryClient, id: string, tierId: string): Promise<VisitPlan> {
-  return changed(client, (await change<VisitPlan>(client, 'DELETE', path(id, `/tiers/${segment(tierId)}`)))!);
+  return planWrite(client, id, 'DELETE', `/tiers/${segment(tierId)}`);
 }

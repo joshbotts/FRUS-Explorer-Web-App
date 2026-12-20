@@ -15,6 +15,9 @@ public struct ExportRow: Sendable, Equatable {
     /// Its rowid: where it stands among its table's rows, in the order the store took them. SQLite
     /// numbers a table's rows so; the PostgreSQL store's tables carry the number as a column.
     public var position: Int64
+    /// The record's version, read beside the row for a route's answer, for a table whose rows are records of their own
+    /// (S38d); `RecordVersion.none` where it was not read, as no export reads it.
+    public var version: RecordVersion = .none
 
     public init(values: [String: SQLiteValue], position: Int64) {
         self.values = values

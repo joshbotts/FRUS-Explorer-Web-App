@@ -13,7 +13,7 @@
 /// reads as the order the store took its rows in. `user_search` is not here: search reads FTS5, in
 /// the store's local SQLite copy (`PostgreSQLUserStore`).
 enum PostgreSQLMigrations {
-    static let all: [[String]] = [one, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve]
+    static let all: [[String]] = [one, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve, thirteen]
 
     /// S2's: the single user, and corrections as override rows.
     static let one = [
@@ -852,6 +852,23 @@ enum PostgreSQLMigrations {
         "ALTER TABLE zotero_sends ALTER COLUMN space_id SET NOT NULL",
         "ALTER TABLE zotero_sends DROP CONSTRAINT zotero_sends_pkey",
         "ALTER TABLE zotero_sends ADD PRIMARY KEY (user_id, space_id, subject, zotero_user_id)",
+    ]
+
+    /// S38d's: app.db's thirteen, each record's version and authorship.
+    static let thirteen = [
+        """
+        CREATE TABLE record_versions (
+            space_id TEXT COLLATE "C" NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            kind TEXT COLLATE "C" NOT NULL,
+            record_id TEXT COLLATE "C" NOT NULL,
+            version BIGINT NOT NULL,
+            made_by TEXT COLLATE "C",
+            made_at TEXT COLLATE "C",
+            changed_by TEXT COLLATE "C",
+            changed_at TEXT COLLATE "C",
+            PRIMARY KEY (space_id, kind, record_id)
+        )
+        """,
     ]
 
     /// Gives each constraint of `table` still named for the rebuild's table, `<table>_10_…`, the name it would have

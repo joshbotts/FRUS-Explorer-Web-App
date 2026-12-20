@@ -40,6 +40,7 @@ import { useHeadingReady } from '../shell/headingFocus';
 import { HeldButton } from '../shell/HeldButton';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { useVersionRead } from '../shell/recordChanged';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { PacketSheet } from './PacketSheet';
 import { DeleteVisitDialog } from './VisitsScreen';
@@ -115,12 +116,13 @@ export function VisitEditorScreen() {
   }
 
   /** Runs one of the editor's writes, saying why when it fails. */
-  async function run(write: () => Promise<unknown>) {
+  async function run(write: () => Promise<unknown>, refused?: (error: unknown) => void) {
     setFailure(null);
     try {
       await write();
     } catch (error) {
       restore.current = null;
+      refused?.(error);
       setFailure(errorMessage(error));
     }
   }
@@ -195,7 +197,7 @@ export function VisitEditorScreen() {
         <p role="status">{copy.visits.deriving}</p>
       ) : (
         <>
-          <NameField plan={plan} onRename={(name) => run(() => editVisit(client, plan.id, { name }))} />
+          <NameField plan={plan} onRename={(name, version, refused) => run(() => editVisit(client, plan.id, { name }, version), refused)} />
           <div className="visit-toolbar">
             {/* Every Export packet control reads one rule: a plan with no documents has nothing to export. */}
             <HeldButton type="button" title={copy.visits.exportPacketHelp} off={plan.documents.length === 0} onClick={() => open({ kind: 'packet' })}>
@@ -345,7 +347,13 @@ function BackToList() {
 }
 
 /** The name, edited as a draft: committed on Return or on leaving the field; an empty one puts the name back. */
-function NameField({ plan, onRename }: { plan: VisitPlan; onRename: (name: string) => Promise<void> }) {
+function NameField({
+  plan,
+  onRename,
+}: {
+  plan: VisitPlan;
+  onRename: (name: string, version: number | undefined, refused: (error: unknown) => void) => Promise<void>;
+}) {
   const [draft, setDraft] = useState(plan.name);
   const [seed, setSeed] = useState(plan.name);
   // A name changed elsewhere (a rename's answer) takes the field, unless a draft is being typed over it.
@@ -353,12 +361,16 @@ function NameField({ plan, onRename }: { plan: VisitPlan; onRename: (name: strin
     if (draft === seed) setDraft(plan.name);
     setSeed(plan.name);
   }
+  // The version of the plan the name was read from, which a rename names (S38d): the plan's while the field shows its
+  // name, kept while a draft is typed over it, so that a draft typed over another window's name is refused; then the
+  // refusal's.
+  const [read, refused] = useVersionRead(plan.version?.number, draft === plan.name);
   function commit() {
     const trimmed = draft.trim();
     if (trimmed === '') {
       setDraft(plan.name);
     } else if (trimmed !== plan.name) {
-      void onRename(draft);
+      void onRename(draft, read, refused);
     }
   }
   return (

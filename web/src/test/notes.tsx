@@ -98,7 +98,12 @@ export function summary(fields: Partial<Summary> & Pick<Summary, 'id'>): Summary
 /** What a change sent: its body as JSON, and its token. */
 export function sent(init?: RequestInit) {
   const headers = (init?.headers ?? {}) as Record<string, string>;
-  return { body: init?.body ? JSON.parse(String(init.body)) : undefined, token: headers['X-CSRF-Token'] };
+  return {
+    body: init?.body ? JSON.parse(String(init.body)) : undefined,
+    token: headers['X-CSRF-Token'],
+    // The version of the record the change was made from, which it names (S38d).
+    version: headers['X-FRUS-Record-Version'],
+  };
 }
 
 /**

@@ -86,7 +86,7 @@ import Testing
         let rows = try UserStoreRows(directory.url.appendingPathComponent("app.db"))
         defer { rows.closeConnections() }
         try Self.addUserAsAProxyMadeOne("reader@example.org", rows)
-        let tag = try old.createTag(named: "Kept", for: "reader@example.org", at: Self.created)
+        let tag = try Self.addTagAsAnOldStoreMadeOne("Kept", for: "reader@example.org", rows)
 
         let store = try await UserStoreTests.open(directory, migrations: Array(UserStoreMigrations.all.prefix(4)))
         #expect(try store.schemaVersion() == 4)
@@ -94,7 +94,7 @@ import Testing
         #expect(store.migration == UserStoreMigration(from: 3, to: 4, backup: backup))
         #expect(backup.lastPathComponent == "app-20261024T000000Z-before-migration-4.db")
         #expect(try rows.column(Self.accountsAtFour) == ["owner admin true true", "reader@example.org reader true true"])
-        #expect(try store.tags(of: "reader@example.org") == [tag])
+        #expect(try rows.column(Self.tagsAtFour, [.text("reader@example.org")]) == [tag])
         #expect(try rows.column("SELECT created_at FROM users WHERE user_id = 'reader@example.org'") == [UserStoreDate.text(Self.created)])
         #expect(try store.enforcesForeignKeys())
     }
@@ -105,6 +105,20 @@ import Testing
         try rows.run("INSERT INTO users (user_id, display_name, created_at) VALUES (?, ?, ?)",
                      [.text(id), .text(id), .text(UserStoreDate.text(created))])
     }
+
+    /// A tag, as a store before migration 13 made one, whose methods write and read the versions that migration keeps
+    /// (S38d): its id and name, as `tagsAtFour` reads them.
+    static func addTagAsAnOldStoreMadeOne(_ name: String, for user: String, _ rows: UserStoreRows) throws -> String {
+        let id = UUID().uuidString
+        let time = SQLiteValue.text(UserStoreDate.text(created))
+        try rows.run("INSERT INTO tags (user_id, id, name, created_at, last_modified) VALUES (?, ?, ?, ?, ?)",
+                     [.text(user), .text(id), .text(name), time, time])
+        return "\(id) \(name)"
+    }
+
+    /// A user's tags, each its id and name, read in SQL both stores take, since the tags' methods read migration 13's
+    /// versions.
+    static let tagsAtFour = "SELECT id || ' ' || name FROM tags WHERE user_id = ? ORDER BY id"
 
     /// Each user's name, role, and whether they have no password and are not disabled, as migration 4 leaves them, read
     /// in SQL both stores take, since the accounts' methods read migration 12's kind.
@@ -303,7 +317,7 @@ struct PostgreSQLAccountMigrationTests {
             let rows = try UserStoreRows(postgreSQL: configuration, searchCopy: directory.url.appendingPathComponent("user-search.db"))
             defer { rows.closeConnections() }
             try UserAccountTests.addUserAsAProxyMadeOne("reader@example.org", rows)
-            let tag = try old.createTag(named: "Kept", for: "reader@example.org", at: UserAccountTests.created)
+            let tag = try UserAccountTests.addTagAsAnOldStoreMadeOne("Kept", for: "reader@example.org", rows)
             old.close()
 
             let store = try await PostgreSQLUserStoreTests.open(configuration, in: directory,
@@ -311,7 +325,7 @@ struct PostgreSQLAccountMigrationTests {
             #expect(store.migration == UserStoreMigration(from: 3, to: 4, backup: nil))
             #expect(try store.schemaVersion() == 4)
             #expect(try rows.column(UserAccountTests.accountsAtFour) == ["owner admin true true", "reader@example.org reader true true"])
-            #expect(try store.tags(of: "reader@example.org") == [tag])
+            #expect(try rows.column(UserAccountTests.tagsAtFour, [.text("reader@example.org")]) == [tag])
             store.close()
             // A session starts for them at the latest migration, whose methods read the kind migration 12 gives each user.
             let latest = try await PostgreSQLUserStoreTests.open(configuration, in: directory)

@@ -259,7 +259,14 @@ export function ResearchRail({
         </h3>
         {tagsOpen === 'open' && (
           <div id="research-tags">
-            <TagsSection volumeId={volumeId} documentId={documentId} documentNumber={documentNumber} tags={tags.data?.items} error={tags.error} />
+            <TagsSection
+              volumeId={volumeId}
+              documentId={documentId}
+              documentNumber={documentNumber}
+              tags={tags.data?.items}
+              version={tags.data?.version?.number}
+              error={tags.error}
+            />
           </div>
         )}
       </section>
@@ -383,12 +390,15 @@ function TagsSection({
   documentId,
   documentNumber,
   tags,
+  version,
   error,
 }: {
   volumeId: string;
   documentId: string;
   documentNumber?: string;
   tags?: UserTag[];
+  /** The version of the document's tags, which a change of them names (S38d). */
+  version?: number;
   error: unknown;
 }) {
   const client = useQueryClient();
@@ -399,7 +409,7 @@ function TagsSection({
   async function remove(tag: UserTag) {
     setFailure(null);
     try {
-      await removeDocumentTag(client, volumeId, documentId, tag.id);
+      await removeDocumentTag(client, volumeId, documentId, tag.id, version);
       // The chip is gone; focus goes to Add Tag, which stays.
       restoreFocus(() => addButton.current);
       announce(copy.said.tagRemoved(tag.name));
@@ -441,6 +451,7 @@ function TagsSection({
           documentId={documentId}
           documentNumber={documentNumber}
           applied={tags}
+          version={version}
           onClose={() => {
             setPicking(false);
             handBack(() => addButton.current);

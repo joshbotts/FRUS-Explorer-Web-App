@@ -434,7 +434,10 @@ function PasswordDialog({ user, onDone, onCancel }: { user: AdminUser; onDone: (
   );
 }
 
-/** The non-empty holdings, in the export sheet's words; a team's deletion (S38b) names them so too. */
+/**
+ * The non-empty holdings, in the export sheet's words; a team's deletion (S38b) names them so too. The records'
+ * versions (S38d) go with them unnamed, since each is a record's, not one of its own.
+ */
 export function holdingLines(holdings: ResearchHoldings): string[] {
   const names: Record<string, string> = {
     ...copy.dataSettings.types,
@@ -443,7 +446,7 @@ export function holdingLines(holdings: ResearchHoldings): string[] {
     StoppedZoteroSend: words.stoppedZoteroSends,
     TeamSearchRun: words.teamSearchRuns,
   };
-  return holdings.holdings.filter((holding) => holding.count > 0).map((holding) => words.holding(holding.count, names[holding.type] ?? holding.type));
+  return holdings.holdings.filter((holding) => holding.count > 0 && holding.type !== 'RecordVersion').map((holding) => words.holding(holding.count, names[holding.type] ?? holding.type));
 }
 
 /**

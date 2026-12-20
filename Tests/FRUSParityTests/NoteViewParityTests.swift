@@ -605,7 +605,7 @@ import Testing
             "if (held.current || busy || question?.kind === 'delete') return true; if (!changed) { letGo(samePage); return false; }",
             "const projectIds = activeProjectId ? [activeProjectId] : [];",
             "setDraft((earlier) => earlier && { ...earlier, projectIds }); setOpening((earlier) => earlier && { ...earlier, projectIds });",
-            "<DeleteNote key={question.key} note={note} onClose={(deleted) => (deleted ? leave('deleted') : keep())} />",
+            "<DeleteNote key={question.key} note={note} version={base} onClose={(deleted) => (deleted ? leave('deleted') : keep())} />",
             "<p id={messageId}>{isNewNote ? copy.noteEditor.discardMessageNew : copy.noteEditor.discardMessageEdit}</p>",
             "closeAtOnce(() => leave('saved'));",
         ], file: "NoteEditor.tsx")

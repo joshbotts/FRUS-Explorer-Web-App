@@ -29,7 +29,7 @@ import Testing
     /// `data` imported into a new store in `directory`, as the route's job imports it, for a curator.
     static func imported(_ data: Data, _ directory: TemporaryDirectory, _ name: String) async throws -> (SQLiteUserStore, URL) {
         let (store, url) = try await Self.store(directory, name)
-        _ = try MacImport.run(try MacImport.envelope(of: data), into: store, for: "owner", includingInstanceWide: true)
+        _ = try MacImport.run(try MacImport.envelope(of: data), into: store, for: "owner", includingInstanceWide: true, by: RecordEdit(by: nil, at: Date()))
         return (store, url)
     }
 
@@ -148,7 +148,7 @@ import Testing
             #expect(try !Self.withoutAuthorship(firstURL), "\(name): a summary that names no author added as AI-generated")
             #expect(try ResearchExport.file(from: second, for: "owner", Self.options) == export, "\(name)")
 
-            let again = try MacImport.run(try MacImport.envelope(of: export), into: first, for: "owner", includingInstanceWide: true)
+            let again = try MacImport.run(try MacImport.envelope(of: export), into: first, for: "owner", includingInstanceWide: true, by: RecordEdit(by: nil, at: Date()))
             for type in again.types {
                 #expect(type.added == 0 && type.replaced == 0 && type.kept == type.inFile && type.repeated == 0, "\(name): \(type)")
             }
@@ -184,7 +184,7 @@ import Testing
         #expect(try Self.held(secondURL) == Self.atWholeSeconds(Self.held(firstURL)))
 
         let before = try Self.held(firstURL)
-        let again = try MacImport.run(try MacImport.envelope(of: export), into: first, for: "owner", includingInstanceWide: true)
+        let again = try MacImport.run(try MacImport.envelope(of: export), into: first, for: "owner", includingInstanceWide: true, by: RecordEdit(by: nil, at: Date()))
         #expect(again.types.allSatisfy { $0.added == 0 && $0.replaced == 0 }, "\(again.types.filter { $0.added + $0.replaced > 0 })")
         #expect(try Self.held(firstURL) == before)
         let note = try #require(try MacImport.envelope(of: export).notes.first { $0.bodyText == "A note written here." })
@@ -221,6 +221,7 @@ import Testing
         "zotero_sends": "each user's sends to Zotero that stopped part-way (S35b), which the app keeps in files of the device's own, ZoteroSends/, as its export carries none of them (FRUS-Explorer#2056)",
         "members": "who is in each team and with what role (S38b), with the project each works in there, the web's own",
         "member_search_runs": "when each member of a team last ran each of its saved searches (S38b), which in a person's own space the search keeps itself, the web's own",
+        "record_versions": "each record's version, who made it and who changed it last (S38d), the web's own, which no export carries, since the app has nowhere to keep them",
         "user_search": "made again from the notes and summaries by every write and import (S15d, S16c), with FTS5's own tables",
     ]
 

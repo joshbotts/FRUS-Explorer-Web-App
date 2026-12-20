@@ -35,6 +35,8 @@ export class ProblemAnswer {
     readonly status: number,
     readonly code: string,
     readonly detail: string,
+    /** The problem's own members beside these, such as a refused stale change's `record` (S38d). */
+    readonly members: Record<string, unknown> = {},
   ) {}
 }
 
@@ -63,7 +65,15 @@ export function stubServer(answers: Record<string, Answer>) {
     // A file, with its headers, as a collection's export answers (S18e).
     if (given instanceof Response) return given;
     if (given instanceof ProblemAnswer) {
-      const problem = { type: 'about:blank', title: 'Problem', status: given.status, detail: given.detail, instance: url.pathname, code: given.code };
+      const problem = {
+        type: 'about:blank',
+        title: 'Problem',
+        status: given.status,
+        detail: given.detail,
+        instance: url.pathname,
+        code: given.code,
+        ...given.members,
+      };
       return new Response(JSON.stringify(problem), { status: given.status, headers: { 'content-type': 'application/problem+json' } });
     }
     if (given === null) return new Response(null, { status: 204 });

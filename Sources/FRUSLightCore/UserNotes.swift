@@ -27,6 +27,8 @@ public struct NoteRecord: Sendable, Equatable {
     /// The user's highlights whose `noteId` names this note, as `ResearchNoteExport.linkedHighlightIds`
     /// derives them, in the order the reader draws highlights.
     public var linkedHighlightIds: [String]
+    /// Its version and who made and changed it (S38d), read with it.
+    public var version: RecordVersion = .none
 
     public init(id: String, volumeId: String, documentId: String, bodyText: String, richText: [UInt8]?,
                 projectIds: [String], userTagIds: [String], selectedSummaryIds: [String], createdAt: Date?,
@@ -116,19 +118,21 @@ public protocol NoteStore: Sendable {
     /// the app saves the note unlinked when the highlight has gone.
     @discardableResult func createNote(in document: DocumentKey, bodyText: String, richText: [UInt8]?, projectIds: [String],
                                        userTagIds: [String], selectedSummaryIds: [String], linkedHighlightId: String?,
-                                       for user: String, at now: Date) throws -> NoteRecord
+                                       for user: String, at now: Date, by edit: RecordEdit) throws -> NoteRecord
     /// Saves a note as the editor's Save does: its three lists, and its body when it was edited, nil
     /// keeping `bodyText` and `richText` byte for byte. `body` makes the edited body from the note as
     /// the save's transaction finds it, so that a rule that depends on what the note holds, such as
     /// the links a save may send back, is held to the row it changes, however many saves race; what
     /// it throws is passed on, and nothing is written. An id the note already carries is kept,
     /// whether or not the user still has what it names, as the app's picker keeps one; any other is
-    /// held to the rule of `createNote`. Stamps `lastModified`, as the app's save does.
+    /// held to the rule of `createNote`. Stamps `lastModified`, as the app's save does. A save made from a version the
+    /// note has moved past is `RecordChanged`, and nothing is written.
     @discardableResult func updateNote(_ id: String, body: ((NoteRecord) throws -> NoteBody)?, projectIds: [String],
                                        userTagIds: [String], selectedSummaryIds: [String], for user: String,
-                                       at now: Date) throws -> NoteRecord
-    /// Deletes a note. A highlight linked to it keeps its `noteId`, as the app leaves one dangling.
-    func deleteNote(_ id: String, for user: String) throws
+                                       at now: Date, by edit: RecordEdit) throws -> NoteRecord
+    /// Deletes a note, unless it has moved past the version the deletion was made from (`RecordChanged`). A
+    /// highlight linked to it keeps its `noteId`, as the app leaves one dangling.
+    func deleteNote(_ id: String, for user: String, by edit: RecordEdit) throws
 }
 
 extension RelationalUserStore: NoteStore {
@@ -146,8 +150,9 @@ extension RelationalUserStore: NoteStore {
     public func notes(for user: String) throws -> [NoteRecord] {
         try reading { db in
             let links = try Self.highlightLinks(for: user, in: db)
+            let versions = try Self.recordVersions(.note, of: user, in: db)
             return try db.query("SELECT \(Self.noteColumns) FROM notes WHERE user_id = ? ORDER BY \(Self.listOrder)", [.text(user)])
-                .map { Self.note($0, links: links) }
+                .map { Self.note($0, links: links, versions: versions) }
         }
     }
 
@@ -159,7 +164,7 @@ extension RelationalUserStore: NoteStore {
     @discardableResult
     public func createNote(in document: DocumentKey, bodyText: String, richText: [UInt8]?, projectIds: [String],
                            userTagIds: [String], selectedSummaryIds: [String], linkedHighlightId: String?,
-                           for user: String, at now: Date) throws -> NoteRecord {
+                           for user: String, at now: Date, by edit: RecordEdit) throws -> NoteRecord {
         let time = UserStoreDate.rounded(now)
         return try writing { db in
             let tags = try Self.resolved(userTagIds, .userTagIds, carried: [], for: user, in: db)
@@ -175,9 +180,12 @@ extension RelationalUserStore: NoteStore {
                try db.scalar("SELECT 1 FROM highlights WHERE user_id = ? AND upper(id) = ?", [.text(user), .text(highlight)]) != nil {
                 _ = try db.query("UPDATE highlights SET note_id = ? WHERE user_id = ? AND upper(id) = ?",
                                  [.text(note.id), .text(user), .text(highlight)])
+                try Self.recordChanged(.highlight, highlight, of: user, by: edit, in: db)
             }
             note.linkedHighlightIds = try Self.highlightLinks(for: user, ofNote: note.id, in: db)[note.id] ?? []
             try Self.refreshSearch(of: document, for: user, in: db)
+            try Self.recordMade(.note, note.id, of: user, by: edit, in: db)
+            note.version = try Self.recordVersion(.note, note.id, of: user, in: db)
             return note
         }
     }
@@ -185,11 +193,12 @@ extension RelationalUserStore: NoteStore {
     @discardableResult
     public func updateNote(_ id: String, body: ((NoteRecord) throws -> NoteBody)?, projectIds: [String],
                            userTagIds: [String], selectedSummaryIds: [String], for user: String,
-                           at now: Date) throws -> NoteRecord {
+                           at now: Date, by edit: RecordEdit) throws -> NoteRecord {
         try writing { db in
             guard let key = TagReferences.normalized(id), var note = try Self.note(key, of: user, in: db) else {
                 throw NoteStoreError.noteNotFound(id)
             }
+            try Self.checkVersion(.note, key, of: user, against: edit, in: db)
             // The body first, as the route refused one before the lists, and from this row as it is.
             let body = try body?(note)
             note.userTagIds = try Self.resolved(userTagIds, .userTagIds, carried: note.userTagIds, for: user, in: db)
@@ -213,16 +222,20 @@ extension RelationalUserStore: NoteStore {
                 "UPDATE notes SET \(assignments.map { "\($0.0) = ?" }.joined(separator: ", ")) WHERE user_id = ? AND upper(id) = ?",
                 assignments.map(\.1) + [.text(user), .text(key)])
             try Self.refreshSearch(of: note.document, for: user, in: db)
+            try Self.recordChanged(.note, key, of: user, by: edit, in: db)
+            note.version = try Self.recordVersion(.note, key, of: user, in: db)
             return note
         }
     }
 
-    public func deleteNote(_ id: String, for user: String) throws {
+    public func deleteNote(_ id: String, for user: String, by edit: RecordEdit) throws {
         try writing { db in
             guard let key = TagReferences.normalized(id), let note = try Self.note(key, of: user, in: db) else {
                 throw NoteStoreError.noteNotFound(id)
             }
+            try Self.checkVersion(.note, key, of: user, against: edit, in: db)
             _ = try db.query("DELETE FROM notes WHERE user_id = ? AND upper(id) = ?", [.text(user), .text(key)])
+            try Self.recordDeleted(.note, key, of: user, in: db)
             try Self.refreshSearch(of: note.document, for: user, in: db)
         }
     }
@@ -245,30 +258,33 @@ extension RelationalUserStore: NoteStore {
         let documentNotes = "SELECT upper(id) FROM notes WHERE user_id = ? AND volume_id = ? AND document_id = ?"
         let keys: [SQLiteValue] = [.text(user), .text(document.volumeId), .text(document.documentId)]
         let links = try highlightLinks(for: user, narrowedBy: "AND upper(note_id) IN (\(documentNotes))", keys, in: db)
-        return try db.query(
+        let rows = try db.query(
             "SELECT \(noteColumns) FROM notes WHERE user_id = ? AND volume_id = ? AND document_id = ? ORDER BY \(listOrder)", keys)
-            .map { note($0, links: links) }
+        let versions = try recordVersions(.note, of: user, ids: rows.compactMap { $0[0].text }, in: db)
+        return rows.map { note($0, links: links, versions: versions) }
     }
 
     private static func note(_ id: String, of user: String, in db: UserStoreTransaction) throws -> NoteRecord? {
         // An id in any case, as an import may write one.
         guard let row = try db.query("SELECT \(noteColumns) FROM notes WHERE user_id = ? AND upper(id) = ?",
                                      [.text(user), .text(id)]).first else { return nil }
-        return note(row, links: try highlightLinks(for: user, ofNote: id, in: db))
+        return note(row, links: try highlightLinks(for: user, ofNote: id, in: db), versions: try recordVersions(.note, of: user, ids: [id], in: db))
     }
 
-    private static func note(_ row: [SQLiteValue], links: [String: [String]]) -> NoteRecord {
+    private static func note(_ row: [SQLiteValue], links: [String: [String]], versions: [String: RecordVersion]) -> NoteRecord {
         let id = row[0].text ?? ""
         let richText: [UInt8]? = switch row[4] {
         case .blob(let bytes): bytes
         case .text(let text): Array(text.utf8)
         case .null, .integer, .real: nil
         }
-        return NoteRecord(id: id, volumeId: row[1].text ?? "", documentId: row[2].text ?? "", bodyText: row[3].text ?? "",
-                          richText: richText, projectIds: ids(row[5]), userTagIds: ids(row[6]),
-                          selectedSummaryIds: ids(row[7]), createdAt: row[8].text.flatMap(UserStoreDate.date),
-                          lastModified: row[9].text.flatMap(UserStoreDate.date),
-                          linkedHighlightIds: links[TagReferences.normalized(id) ?? id.uppercased()] ?? [])
+        var note = NoteRecord(id: id, volumeId: row[1].text ?? "", documentId: row[2].text ?? "", bodyText: row[3].text ?? "",
+                              richText: richText, projectIds: ids(row[5]), userTagIds: ids(row[6]),
+                              selectedSummaryIds: ids(row[7]), createdAt: row[8].text.flatMap(UserStoreDate.date),
+                              lastModified: row[9].text.flatMap(UserStoreDate.date),
+                              linkedHighlightIds: links[TagReferences.normalized(id) ?? id.uppercased()] ?? [])
+        note.version = versions[RecordKind.note.key(id)] ?? .none
+        return note
     }
 
     /// A stored list of ids; a list that will not decode reads as none, as the tag rewrites leave it.

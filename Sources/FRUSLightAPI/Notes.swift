@@ -29,6 +29,8 @@ public struct NoteSummary: Codable, Equatable, Sendable, ResponseEncodable {
     /// A document's note block from a research database, an export made with the owner's writing,
     /// which joins its notes into one (`ResearchDatabaseMark.isNoteBlock`, S16e).
     public var fromResearchDatabase: Bool
+    /// The note's version, which a change names, and who made it and changed it last (S38d).
+    public var version: RecordStamp
 
     init(_ record: NoteRecord) {
         id = NoteRoutes.wire(record.id)
@@ -42,6 +44,7 @@ public struct NoteSummary: Codable, Equatable, Sendable, ResponseEncodable {
         createdAt = record.createdAt.map(UserStoreDate.text)
         lastModified = record.lastModified.map(UserStoreDate.text)
         fromResearchDatabase = ResearchDatabaseMark.isNoteBlock(record)
+        version = RecordStamp(record.version)
     }
 
     /// Each field, a date with none as null.
@@ -58,6 +61,7 @@ public struct NoteSummary: Codable, Equatable, Sendable, ResponseEncodable {
         try container.encode(createdAt, forKey: .createdAt)
         try container.encode(lastModified, forKey: .lastModified)
         try container.encode(fromResearchDatabase, forKey: .fromResearchDatabase)
+        try container.encode(version, forKey: .version)
     }
 }
 
@@ -74,6 +78,7 @@ public struct Note: Codable, Equatable, Sendable, ResponseEncodable {
     public var createdAt: String?
     public var lastModified: String?
     public var fromResearchDatabase: Bool
+    public var version: RecordStamp
     /// The formatting, as the codec reads the stored RTF, in canonical form: a line break formatted
     /// as the text before it, neighbours of one formatting joined, none empty. Null for a plain note,
     /// and when `formattingKept`.
@@ -98,6 +103,7 @@ public struct Note: Codable, Equatable, Sendable, ResponseEncodable {
         createdAt = list.createdAt
         lastModified = list.lastModified
         fromResearchDatabase = list.fromResearchDatabase
+        version = list.version
         let formatting = NoteFormatting.runs(of: record)
         runs = formatting.runs
         formattingKept = formatting.kept
@@ -117,6 +123,7 @@ public struct Note: Codable, Equatable, Sendable, ResponseEncodable {
         try container.encode(createdAt, forKey: .createdAt)
         try container.encode(lastModified, forKey: .lastModified)
         try container.encode(fromResearchDatabase, forKey: .fromResearchDatabase)
+        try container.encode(version, forKey: .version)
         try container.encode(runs, forKey: .runs)
         try container.encode(formattingKept, forKey: .formattingKept)
     }
@@ -340,10 +347,12 @@ enum NoteRoutes {
             let edit = try await JSONBody.decode(NoteEdit.self, from: request, fields: NoteEdit.fields, limit: limit)
             // The body is held to its rules in the save's transaction, against the note it changes;
             // its refusals are problems already, which `stored` passes on.
+            let time = now()
+            let change = try access.edit(request, at: time)
             return try await stored {
                 Note(try store.updateNote(id, body: edit.body.map { NoteFormatting.edit($0.text, runs: $0.runs) },
                                           projectIds: edit.projectIds, userTagIds: edit.userTagIds,
-                                          selectedSummaryIds: edit.selectedSummaryIds, for: access.space.id, at: now()))
+                                          selectedSummaryIds: edit.selectedSummaryIds, for: access.space.id, at: time, by: change))
             }
         }
         // The editor's Delete, and All Notes' Delete….
@@ -351,7 +360,8 @@ enum NoteRoutes {
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
             let id = try context.parameters.require("noteId")
-            try await stored { try store.deleteNote(id, for: access.space.id) }
+            let change = try access.edit(request, at: now())
+            try await stored { try store.deleteNote(id, for: access.space.id, by: change) }
             return Response(status: .noContent)
         }
 
@@ -376,10 +386,12 @@ enum NoteRoutes {
                 throw invalidField("linkedHighlightId", "\(highlight) is not a UUID.")
             }
             let body = try NoteFormatting.body(new.bodyText, runs: new.runs, stored: { [] }, isNew: true)
+            let time = now()
             let response = try await stored {
                 Note(try store.createNote(in: document, bodyText: body.text, richText: body.richText, projectIds: new.projectIds,
                                           userTagIds: new.userTagIds, selectedSummaryIds: new.selectedSummaryIds,
-                                          linkedHighlightId: new.linkedHighlightId, for: access.space.id, at: now()))
+                                          linkedHighlightId: new.linkedHighlightId, for: access.space.id, at: time,
+                                          by: access.making(at: time)))
             }
             let location = access.location("notes/\(response.id)", context)
             return EditedResponse(status: .created, headers: [.location: location], response: response)

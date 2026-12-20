@@ -68,9 +68,13 @@ import Testing
                                              renderingVersion: "0000000000000001", for: "owner", at: Self.at)
         // Confirm: the version alone.
         let confirmed = try store.anchorHighlight(made.id, renderingVersion: "0000000000000002", span: nil, for: "owner")
-        #expect(confirmed == HighlightRecord(id: made.id, volumeId: "frus1894Nicaragua", documentId: "d2", startOffset: 120, endOffset: 183,
-                                             colorTag: "green", noteId: nil, selectedText: "the words",
-                                             renderingVersion: "0000000000000002", createdAt: made.createdAt))
+        var anchored = HighlightRecord(id: made.id, volumeId: "frus1894Nicaragua", documentId: "d2", startOffset: 120, endOffset: 183,
+                                       colorTag: "green", noteId: nil, selectedText: "the words",
+                                       renderingVersion: "0000000000000002", createdAt: made.createdAt)
+        // A change of the highlight, which moves its version on (S38d).
+        #expect(made.version.number == 1 && confirmed.version.number == 2 && confirmed.version.madeAt == made.version.madeAt)
+        anchored.version = confirmed.version
+        #expect(confirmed == anchored)
         #expect(try store.highlight(made.id, of: "owner") == confirmed)
         // Move Here: the offsets and the version, its words, colour and time kept.
         let moved = try store.anchorHighlight(made.id.lowercased(), renderingVersion: "0000000000000003", span: (122, 185), for: "owner")

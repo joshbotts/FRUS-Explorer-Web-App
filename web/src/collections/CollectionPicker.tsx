@@ -77,7 +77,8 @@ export function CollectionPicker({
     setFailure(null);
     try {
       let held = false;
-      if (excerpt) await addExcerpts(client, id, excerpt);
+      // An add from a screen that shows the collection no more than by its name names no version of it (S38d).
+      if (excerpt) await addExcerpts(client, id, excerpt, null);
       else held = !(await addDocumentToCollection(client, id, document)).added;
       // An add answered after Cancel or Escape stands, and leaves the screen alone: a close set once the
       // picker had gone would never be cleared, and would close a picker opened since.

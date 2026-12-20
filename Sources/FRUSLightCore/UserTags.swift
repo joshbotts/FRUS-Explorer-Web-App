@@ -12,12 +12,26 @@ public struct UserTagRecord: Sendable, Equatable {
     public var name: String
     public var createdAt: Date?
     public var lastModified: Date?
+    /// Its version and who made and changed it (S38d), read with it.
+    public var version: RecordVersion = .none
 
     public init(id: String, name: String, createdAt: Date?, lastModified: Date?) {
         self.id = id
         self.name = name
         self.createdAt = createdAt
         self.lastModified = lastModified
+    }
+}
+
+/// A document's tags, with the version of the set, which the reader changes as one record (S38d).
+public struct DocumentTagSet: Sendable, Equatable {
+    /// In the order `tags(of:)` gives them, each with its own version.
+    public var tags: [UserTagRecord]
+    public var version: RecordVersion
+
+    public init(tags: [UserTagRecord], version: RecordVersion) {
+        self.tags = tags
+        self.version = version
     }
 }
 
@@ -79,21 +93,27 @@ public protocol TagStore: Sendable {
     func tag(_ id: String, of user: String) throws -> UserTagRecord?
     /// Makes a tag, its name trimmed of white space and new lines, as the app's picker and editor
     /// trim it. Throws `TagStoreError.emptyName` for a name with nothing left.
-    @discardableResult func createTag(named name: String, for user: String, at now: Date) throws -> UserTagRecord
+    @discardableResult func createTag(named name: String, for user: String, at now: Date, by edit: RecordEdit) throws -> UserTagRecord
     /// Renames a tag, trimmed as a new one is. A name that is the tag's already changes nothing,
-    /// as the editor's Save leaves it.
-    @discardableResult func renameTag(_ id: String, to name: String, for user: String, at now: Date) throws -> UserTagRecord
+    /// as the editor's Save leaves it. Here, and in the deletion and the merge, a change made from a version
+    /// the tag has moved past is `RecordChanged`, and nothing is written.
+    @discardableResult func renameTag(_ id: String, to name: String, for user: String, at now: Date,
+                                      by edit: RecordEdit) throws -> UserTagRecord
     /// Deletes a tag as `UserTagAdmin.deleteCascading` does: its id leaves every note's
     /// `userTagIds` and every project's `defaultUserTagIds`, which each changed one records as
-    /// modified, and its assignments go with it.
-    @discardableResult func deleteTag(_ id: String, for user: String, at now: Date) throws -> TagChange
+    /// modified, and its assignments go with it. Each note, project and document it was on moves to its next
+    /// version.
+    @discardableResult func deleteTag(_ id: String, for user: String, at now: Date, by edit: RecordEdit) throws -> TagChange
     /// Merges a tag into another as `UserTagAdmin.merge` does: every note and project that names it
     /// names the other once instead, and every assignment of it is the other's; then it is deleted.
     /// A document that carried both keeps the other's assignment, one per document and tag.
-    @discardableResult func mergeTag(_ id: String, into target: String, for user: String, at now: Date) throws -> TagChange
+    @discardableResult func mergeTag(_ id: String, into target: String, for user: String, at now: Date,
+                                     by edit: RecordEdit) throws -> TagChange
     /// The tags a document carries, in the order `tags(of:)` gives them. An assignment of a tag the
     /// user no longer has names nothing, as the Research rail shows nothing for one.
     func tags(of document: DocumentKey, for user: String) throws -> [UserTagRecord]
+    /// The same, with the version of the set.
+    func tagSet(of document: DocumentKey, for user: String) throws -> DocumentTagSet
     /// Every assignment of the user's, each as it was written, in the order the store took them, as an
     /// export reads them (`researchRows`), which stands for the app's fetch of its assignments with no
     /// sort (`@Query`): what Add Documents' Tags tab hands the kit's tag union, as the app's sheet does,
@@ -101,10 +121,13 @@ public protocol TagStore: Sendable {
     func tagAssignments(of user: String) throws -> [TagAssignmentRecord]
     /// Gives a document exactly these tags, as the tag picker's Done replaces a document's set:
     /// one assignment per tag, a tag it carries already keeping the one it has. Throws
-    /// `TagStoreError.tagNotFound` for an id the user has no tag for, changing nothing.
-    @discardableResult func setTags(_ ids: [String], of document: DocumentKey, for user: String, at now: Date) throws -> [UserTagRecord]
+    /// `TagStoreError.tagNotFound` for an id the user has no tag for, changing nothing. Here and in `removeTag`, a
+    /// change made from a version of the document's tags it has moved past is `RecordChanged`.
+    @discardableResult func setTags(_ ids: [String], of document: DocumentKey, for user: String, at now: Date,
+                                    by edit: RecordEdit) throws -> DocumentTagSet
     /// Takes one tag off a document, as the Research rail's × does: every assignment of it there.
-    @discardableResult func removeTag(_ id: String, from document: DocumentKey, for user: String) throws -> [UserTagRecord]
+    @discardableResult func removeTag(_ id: String, from document: DocumentKey, for user: String,
+                                      by edit: RecordEdit) throws -> DocumentTagSet
 }
 
 extension RelationalUserStore: TagStore {
@@ -112,7 +135,8 @@ extension RelationalUserStore: TagStore {
 
     public func tags(of user: String) throws -> [UserTagRecord] {
         try reading { db in
-            Self.ordered(try db.query("SELECT \(Self.tagColumns) FROM tags WHERE user_id = ?", [.text(user)]).map(Self.tag))
+            try Self.versioned(Self.ordered(try db.query("SELECT \(Self.tagColumns) FROM tags WHERE user_id = ?", [.text(user)])
+                .map(Self.tag)), of: user, in: db)
         }
     }
 
@@ -133,57 +157,68 @@ extension RelationalUserStore: TagStore {
     }
 
     @discardableResult
-    public func createTag(named name: String, for user: String, at now: Date) throws -> UserTagRecord {
+    public func createTag(named name: String, for user: String, at now: Date, by edit: RecordEdit) throws -> UserTagRecord {
         let trimmed = try Self.trimmed(name)
         let time = UserStoreDate.rounded(now)
-        let tag = UserTagRecord(id: UUID().uuidString, name: trimmed, createdAt: time, lastModified: time)
+        var tag = UserTagRecord(id: UUID().uuidString, name: trimmed, createdAt: time, lastModified: time)
         try writing { db in
             _ = try db.query("INSERT INTO tags (user_id, \(Self.tagColumns)) VALUES (?, ?, ?, ?, ?)",
                              [.text(user), .text(tag.id), .text(tag.name), .text(UserStoreDate.text(time)),
                               .text(UserStoreDate.text(time))])
+            try Self.recordMade(.tag, tag.id, of: user, by: edit, in: db)
+            tag.version = try Self.recordVersion(.tag, tag.id, of: user, in: db)
         }
         return tag
     }
 
     @discardableResult
-    public func renameTag(_ id: String, to name: String, for user: String, at now: Date) throws -> UserTagRecord {
+    public func renameTag(_ id: String, to name: String, for user: String, at now: Date,
+                          by edit: RecordEdit) throws -> UserTagRecord {
         let trimmed = try Self.trimmed(name)
         return try writing { db in
             guard let key = TagReferences.normalized(id), var tag = try Self.tag(key, of: user, in: db) else {
                 throw TagStoreError.tagNotFound(id)
             }
+            try Self.checkVersion(.tag, key, of: user, against: edit, in: db)
             guard tag.name != trimmed else { return tag }
             tag.name = trimmed
             tag.lastModified = UserStoreDate.rounded(now)
             _ = try db.query("UPDATE tags SET name = ?, last_modified = ? WHERE user_id = ? AND id = ?",
                              [.text(trimmed), .text(UserStoreDate.text(now)), .text(user), .text(key)])
+            try Self.recordChanged(.tag, key, of: user, by: edit, in: db)
+            tag.version = try Self.recordVersion(.tag, key, of: user, in: db)
             return tag
         }
     }
 
     @discardableResult
-    public func deleteTag(_ id: String, for user: String, at now: Date) throws -> TagChange {
+    public func deleteTag(_ id: String, for user: String, at now: Date, by edit: RecordEdit) throws -> TagChange {
         try writing { db in
             guard let key = TagReferences.normalized(id), try Self.tag(key, of: user, in: db) != nil else {
                 throw TagStoreError.tagNotFound(id)
             }
-            let notes = try Self.rewriteReferences(in: "notes", column: "user_tag_ids", naming: key, for: user, at: now, db) {
+            try Self.checkVersion(.tag, key, of: user, against: edit, in: db)
+            let notes = try Self.rewriteReferences(in: "notes", column: "user_tag_ids", naming: key, for: user, at: now,
+                                                   by: edit, db) {
                 TagReferences.removing(key, from: $0)
             }
             let documents = try Self.documents(carrying: key, for: user, db)
             _ = try db.query("DELETE FROM tag_assignments WHERE user_id = ? AND upper(tag_id) = ?", [.text(user), .text(key)])
             try Self.copyTagAssignments(of: documents, for: user, in: db)
+            try Self.recordsChanged(.documentTags, documents.map(\.recordId), of: user, by: edit, in: db)
             let projects = try Self.rewriteReferences(in: "projects", column: "default_user_tag_ids", naming: key, for: user,
-                                                      at: now, db) {
+                                                      at: now, by: edit, db) {
                 TagReferences.removing(key, from: $0)
             }
             _ = try db.query("DELETE FROM tags WHERE user_id = ? AND id = ?", [.text(user), .text(key)])
+            try Self.recordDeleted(.tag, key, of: user, in: db)
             return TagChange(documents: documents, notes: notes, projects: projects)
         }
     }
 
     @discardableResult
-    public func mergeTag(_ id: String, into target: String, for user: String, at now: Date) throws -> TagChange {
+    public func mergeTag(_ id: String, into target: String, for user: String, at now: Date,
+                         by edit: RecordEdit) throws -> TagChange {
         try writing { db in
             guard let source = TagReferences.normalized(id), try Self.tag(source, of: user, in: db) != nil else {
                 throw TagStoreError.tagNotFound(id)
@@ -192,7 +227,9 @@ extension RelationalUserStore: TagStore {
                 throw TagStoreError.tagNotFound(target)
             }
             guard source != survivor else { throw TagStoreError.mergeIntoItself }
-            let notes = try Self.rewriteReferences(in: "notes", column: "user_tag_ids", naming: source, for: user, at: now, db) {
+            try Self.checkVersion(.tag, source, of: user, against: edit, in: db)
+            let notes = try Self.rewriteReferences(in: "notes", column: "user_tag_ids", naming: source, for: user, at: now,
+                                                   by: edit, db) {
                 TagReferences.repointing(source, to: survivor, in: $0)
             }
             // Each assignment of the source becomes the survivor's, unless the document carries the
@@ -225,17 +262,23 @@ extension RelationalUserStore: TagStore {
                 }
             }
             try Self.copyTagAssignments(of: documents, for: user, in: db)
+            try Self.recordsChanged(.documentTags, documents.map(\.recordId), of: user, by: edit, in: db)
             let projects = try Self.rewriteReferences(in: "projects", column: "default_user_tag_ids", naming: source,
-                                                      for: user, at: now, db) {
+                                                      for: user, at: now, by: edit, db) {
                 TagReferences.repointing(source, to: survivor, in: $0)
             }
             _ = try db.query("DELETE FROM tags WHERE user_id = ? AND id = ?", [.text(user), .text(source)])
+            try Self.recordDeleted(.tag, source, of: user, in: db)
             return TagChange(documents: documents, notes: notes, projects: projects)
         }
     }
 
     public func tags(of document: DocumentKey, for user: String) throws -> [UserTagRecord] {
         try reading { try Self.tags(of: document, for: user, in: $0) }
+    }
+
+    public func tagSet(of document: DocumentKey, for user: String) throws -> DocumentTagSet {
+        try reading { try Self.tagSet(of: document, for: user, in: $0) }
     }
 
     public func tagAssignments(of user: String) throws -> [TagAssignmentRecord] {
@@ -249,7 +292,8 @@ extension RelationalUserStore: TagStore {
     }
 
     @discardableResult
-    public func setTags(_ ids: [String], of document: DocumentKey, for user: String, at now: Date) throws -> [UserTagRecord] {
+    public func setTags(_ ids: [String], of document: DocumentKey, for user: String, at now: Date,
+                        by edit: RecordEdit) throws -> DocumentTagSet {
         try writing { db in
             var wanted: [String] = []
             for id in ids {
@@ -258,6 +302,8 @@ extension RelationalUserStore: TagStore {
                 }
                 if !wanted.contains(key) { wanted.append(key) }
             }
+            try Self.checkVersion(.documentTags, document.recordId, of: user, against: edit, in: db)
+            var changed = false
             let rows = try db.query(
                 """
                 SELECT id, tag_id FROM tag_assignments WHERE user_id = ? AND volume_id = ? AND document_id = ?
@@ -269,8 +315,10 @@ extension RelationalUserStore: TagStore {
                 // The oldest assignment of a tag the document keeps stays; any other goes.
                 if wanted.contains(tag), kept.insert(tag).inserted { continue }
                 _ = try db.query("DELETE FROM tag_assignments WHERE user_id = ? AND id = ?", [.text(user), row[0]])
+                changed = true
             }
             for tag in wanted where !kept.contains(tag) {
+                changed = true
                 _ = try db.query(
                     """
                     INSERT INTO tag_assignments (user_id, id, volume_id, document_id, tag_id, created_at)
@@ -279,21 +327,28 @@ extension RelationalUserStore: TagStore {
                           .text(tag), .text(UserStoreDate.text(now))])
             }
             try Self.copyTagAssignments(of: [document], for: user, in: db)
-            return try Self.tags(of: document, for: user, in: db)
+            if changed { try Self.recordChanged(.documentTags, document.recordId, of: user, by: edit, in: db) }
+            return try Self.tagSet(of: document, for: user, in: db)
         }
     }
 
     @discardableResult
-    public func removeTag(_ id: String, from document: DocumentKey, for user: String) throws -> [UserTagRecord] {
+    public func removeTag(_ id: String, from document: DocumentKey, for user: String,
+                          by edit: RecordEdit) throws -> DocumentTagSet {
         try writing { db in
             guard let key = TagReferences.normalized(id), try Self.tag(key, of: user, in: db) != nil else {
                 throw TagStoreError.tagNotFound(id)
             }
+            try Self.checkVersion(.documentTags, document.recordId, of: user, against: edit, in: db)
+            let held = try db.scalar(
+                "SELECT count(*) FROM tag_assignments WHERE user_id = ? AND volume_id = ? AND document_id = ? AND upper(tag_id) = ?",
+                [.text(user), .text(document.volumeId), .text(document.documentId), .text(key)])?.integer ?? 0
             _ = try db.query(
                 "DELETE FROM tag_assignments WHERE user_id = ? AND volume_id = ? AND document_id = ? AND upper(tag_id) = ?",
                 [.text(user), .text(document.volumeId), .text(document.documentId), .text(key)])
             try Self.copyTagAssignments(of: [document], for: user, in: db)
-            return try Self.tags(of: document, for: user, in: db)
+            if held > 0 { try Self.recordChanged(.documentTags, document.recordId, of: user, by: edit, in: db) }
+            return try Self.tagSet(of: document, for: user, in: db)
         }
     }
 
@@ -305,15 +360,31 @@ extension RelationalUserStore: TagStore {
     }
 
     private static func tag(_ id: String, of user: String, in db: UserStoreTransaction) throws -> UserTagRecord? {
-        try db.query("SELECT \(tagColumns) FROM tags WHERE user_id = ? AND id = ?", [.text(user), .text(id)]).first.map(tag)
+        try versioned(db.query("SELECT \(tagColumns) FROM tags WHERE user_id = ? AND id = ?", [.text(user), .text(id)]).map(tag),
+                      of: user, in: db).first
     }
 
     private static func tags(of document: DocumentKey, for user: String, in db: UserStoreTransaction) throws -> [UserTagRecord] {
-        ordered(try db.query(
+        try versioned(ordered(try db.query(
             """
             SELECT \(tagColumns) FROM tags WHERE user_id = ? AND id IN (
                 SELECT upper(tag_id) FROM tag_assignments WHERE user_id = ? AND volume_id = ? AND document_id = ?)
-            """, [.text(user), .text(user), .text(document.volumeId), .text(document.documentId)]).map(tag))
+            """, [.text(user), .text(user), .text(document.volumeId), .text(document.documentId)]).map(tag)), of: user, in: db)
+    }
+
+    private static func tagSet(of document: DocumentKey, for user: String, in db: UserStoreTransaction) throws -> DocumentTagSet {
+        DocumentTagSet(tags: try tags(of: document, for: user, in: db),
+                       version: try recordVersion(.documentTags, document.recordId, of: user, in: db))
+    }
+
+    /// `tags`, each with its version.
+    private static func versioned(_ tags: [UserTagRecord], of user: String, in db: UserStoreTransaction) throws -> [UserTagRecord] {
+        let versions = try recordVersions(.tag, of: user, ids: tags.map(\.id), in: db)
+        return tags.map { tag in
+            var tag = tag
+            tag.version = versions[RecordKind.tag.key(tag.id)] ?? .none
+            return tag
+        }
     }
 
     /// The documents an assignment of `tag` is on, each once, oldest assignment first.
@@ -333,10 +404,10 @@ extension RelationalUserStore: TagStore {
 
     /// Rewrites the id list in `column` of each of the user's rows in `table` that names `tag`, as
     /// `rewrite` gives it, and records the row as modified at `now`, as the app's save stamps a
-    /// changed note or project. A list that does not decode is left as it is. Returns how many rows
-    /// changed.
+    /// changed note or project, and as changed by `edit`, its record moving to its next version. A list that does
+    /// not decode is left as it is. Returns how many rows changed.
     static func rewriteReferences(in table: String, column: String, naming tag: String, for user: String,
-                                          at now: Date, _ db: UserStoreTransaction,
+                                          at now: Date, by edit: RecordEdit, _ db: UserStoreTransaction,
                                           _ rewrite: ([String]) -> [String]?) throws -> Int {
         let rows = try db.query(
             "SELECT id, \(column) FROM \(table) WHERE user_id = ? AND \(db.dialect.position(of: "?", in: "upper(\(column))")) > 0",
@@ -346,6 +417,9 @@ extension RelationalUserStore: TagStore {
             guard let ids = row[1].text.flatMap(TagReferences.decode), let rewritten = rewrite(ids) else { continue }
             _ = try db.query("UPDATE \(table) SET \(column) = ?, last_modified = ? WHERE user_id = ? AND id = ?",
                              [.text(TagReferences.encode(rewritten)), .text(UserStoreDate.text(now)), .text(user), row[0]])
+            if let record = RecordKind.record(of: table, ["id": row[0]]) {
+                try recordChanged(record.kind, record.id, of: user, by: edit, in: db)
+            }
             changed += 1
         }
         return changed

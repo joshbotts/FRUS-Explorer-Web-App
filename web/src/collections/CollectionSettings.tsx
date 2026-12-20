@@ -68,11 +68,13 @@ class EditorBoundary extends Component<{ children: ReactNode }, { failed: boolea
 
 /**
  * A text field that saves as it is typed: what the server holds while it is not being typed in, and
- * each edit sent a moment after the typing stops, or when it is left.
+ * each edit sent a moment after the typing stops, or when it is left, naming the version of the record its text was
+ * read from (S38d).
  */
 export function SavedText({
   label,
   value,
+  version,
   placeholder,
   multiline = false,
   hideLabel = false,
@@ -82,6 +84,8 @@ export function SavedText({
 }: {
   label: string;
   value: string;
+  /** The version of the record `value` is, as the page holds it. */
+  version: number | undefined;
   placeholder?: string;
   multiline?: boolean;
   /** Whether the label is read rather than shown, as a field the app names by its prompt alone. */
@@ -90,7 +94,7 @@ export function SavedText({
   focusOnShow?: boolean;
   /** Told each text as it is typed, before it is saved, for what the page shows by it at once. */
   onType?: (value: string) => void;
-  onSave: (value: string) => Promise<unknown>;
+  onSave: (value: string, version: number | undefined) => Promise<unknown>;
 }) {
   const id = useId();
   const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
@@ -99,13 +103,16 @@ export function SavedText({
   }, [focusOnShow]);
   const [text, setText] = useState(value);
   const [focused, setFocused] = useState(false);
-  const saver = useSaver(onSave);
+  const saver = useSaver(onSave, { version, shown: text === value });
   if (!focused && !saver.pending && value !== text) setText(value);
+  // What the record now holds, said with the field while a change of it waits, refused (S38d).
+  const nowReads = saver.stale && value !== text;
   const shared = {
     ref: field,
     id,
     value: text,
     placeholder,
+    'aria-describedby': nowReads ? `${id}-now` : undefined,
     onFocus: () => setFocused(true),
     onBlur: () => {
       setFocused(false);
@@ -141,6 +148,11 @@ export function SavedText({
       {saver.failure && (
         <p className="error" role="alert">
           {saver.failure}
+        </p>
+      )}
+      {nowReads && (
+        <p id={`${id}-now`} className="note">
+          {copy.recordChanged.nowReads(value)}
         </p>
       )}
     </div>
@@ -204,8 +216,14 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
   // An introduction the formatting editor cannot show as its text reads is edited plain.
   const [plainIntroduction, setPlainIntroduction] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const introduction = useSaver((body: { text: string; runs: NoteRun[] | null }) =>
-    updateCollection(client, detail.id, { introductionText: body.text, introductionRuns: body.runs }),
+  // What the introduction's editor shows, which takes the text once, as the sheet opens: what it opened with, or what has
+  // been typed in it since; its saves name the version of the collection it was read from (S38d).
+  const [introductionOpened] = useState(detail.introductionText ?? '');
+  const [introductionTyped, setIntroductionTyped] = useState<string | null>(null);
+  const introduction = useSaver(
+    (body: { text: string; runs: NoteRun[] | null }, version: number | undefined) =>
+      updateCollection(client, detail.id, { introductionText: body.text, introductionRuns: body.runs }, version),
+    { version: detail.version?.number, shown: (introductionTyped ?? introductionOpened) === (detail.introductionText ?? '') },
   );
   // The step open under the rows, one at a time, as the Mac's popover opens a step in place; none, as the app's starts.
   const [openStep, setOpenStep] = useState<'documents' | 'apparatus' | null>(null);
@@ -302,8 +320,9 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
           label={words.nameLabel}
           hideLabel
           value={detail.name}
+          version={detail.version?.number}
           placeholder={words.namePlaceholder}
-          onSave={(name) => updateCollection(client, detail.id, { name })}
+          onSave={(name, version) => updateCollection(client, detail.id, { name }, version)}
         />
       </section>
       <section ref={steps} aria-labelledby={`${headingId}-steps`}>
@@ -387,8 +406,9 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
             multiline
             focusOnShow={noteShown === 'added'}
             value={detail.note ?? ''}
+            version={detail.version?.number}
             placeholder={words.notePlaceholder}
-            onSave={(note) => updateCollection(client, detail.id, { note })}
+            onSave={(note, version) => updateCollection(client, detail.id, { note }, version)}
           />
         ) : (
           // Named by the words it shows; the app's longer name is its hint.
@@ -403,16 +423,18 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
           label={words.subtitleLabel}
           hideLabel
           value={detail.subtitle ?? ''}
+          version={detail.version?.number}
           placeholder={words.subtitlePlaceholder}
-          onSave={(subtitle) => updateCollection(client, detail.id, { subtitle })}
+          onSave={(subtitle, version) => updateCollection(client, detail.id, { subtitle }, version)}
         />
         {/* The project's name as a suggestion only, never saved unless typed. */}
         <SavedText
           label={words.authorLabel}
           hideLabel
           value={detail.authorLine ?? ''}
+          version={detail.version?.number}
           placeholder={project && project.name !== '' ? project.name : words.authorPlaceholder}
-          onSave={(authorLine) => updateCollection(client, detail.id, { authorLine })}
+          onSave={(authorLine, version) => updateCollection(client, detail.id, { authorLine }, version)}
         />
         <div className="field">
           <p id={introductionId} className="field-label">
@@ -431,6 +453,7 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
                 onChange={(event) => {
                   const value = event.target.value.replace(/\0/g, ' ');
                   setPlainIntroduction(value);
+                  setIntroductionTyped(value);
                   introduction.change({ text: value, runs: null });
                 }}
               />
@@ -446,7 +469,10 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
                     runs={detail.introductionRuns ?? null}
                     text={detail.introductionText ?? ''}
                     autoFocus={false}
-                    onChange={(runs) => introduction.change({ text: runsText(runs), runs })}
+                    onChange={(runs) => {
+                      setIntroductionTyped(runsText(runs));
+                      introduction.change({ text: runsText(runs), runs });
+                    }}
                     onDiscard={close}
                     onUnreadable={() => setPlainIntroduction(detail.introductionText ?? '')}
                   />
@@ -459,6 +485,7 @@ export function CollectionSettings({ detail, onClose }: { detail: CollectionDeta
               {introduction.failure}
             </p>
           )}
+          {introduction.stale && <p className="note">{copy.recordChanged.nowReads(detail.introductionText ?? '')}</p>}
         </div>
         {/* L44 (decision 170): the colophon, the project stamp and the query log are step 2's, under its blocks. */}
         <p className="note">{words.frontMatterFooter}</p>
@@ -1439,7 +1466,7 @@ function CitationsRows({ detail }: { detail: CollectionDetail }) {
       {wordingOpen && (
         <div className="wording-fields">
           {detail.wording.map((label) => (
-            <WordingField key={label.label} collectionId={detail.id} label={label} />
+            <WordingField key={label.label} collectionId={detail.id} version={detail.version?.number} label={label} />
           ))}
         </div>
       )}
@@ -1511,12 +1538,23 @@ function PageRows({ detail }: { detail: CollectionDetail }) {
  * One label's field (`CollectionWordingFields`): the app's word beside it, which it shows while empty, named "Contents,
  * printed as"; the collection's own word saved as it is typed, an empty one printing the app's.
  */
-function WordingField({ collectionId, label }: { collectionId: string; label: CollectionDetail['wording'][number] }) {
+function WordingField({
+  collectionId,
+  version,
+  label,
+}: {
+  collectionId: string;
+  version: number | undefined;
+  label: CollectionDetail['wording'][number];
+}) {
   const client = useQueryClient();
   const id = useId();
   const [text, setText] = useState(label.ownWord ?? '');
   const [focused, setFocused] = useState(false);
-  const saver = useSaver((value: string) => updateCollection(client, collectionId, { wording: { [label.label]: value } }));
+  const saver = useSaver(
+    (value: string, read: number | undefined) => updateCollection(client, collectionId, { wording: { [label.label]: value } }, read),
+    { version, shown: text === (label.ownWord ?? '') },
+  );
   if (!focused && !saver.pending && (label.ownWord ?? '') !== text) setText(label.ownWord ?? '');
   const words = copy.collectionSettings;
   return (
@@ -1528,6 +1566,7 @@ function WordingField({ collectionId, label }: { collectionId: string; label: Co
         value={text}
         placeholder={label.appWord}
         aria-label={words.wordingField(label.appWord)}
+        aria-describedby={saver.stale && (label.ownWord ?? '') !== text ? `${id}-now` : undefined}
         onFocus={() => setFocused(true)}
         onBlur={() => {
           setFocused(false);
@@ -1541,6 +1580,11 @@ function WordingField({ collectionId, label }: { collectionId: string; label: Co
       {saver.failure && (
         <p className="error" role="alert">
           {saver.failure}
+        </p>
+      )}
+      {saver.stale && (label.ownWord ?? '') !== text && (
+        <p id={`${id}-now`} className="note">
+          {copy.recordChanged.nowReads(label.ownWord ?? '')}
         </p>
       )}
     </div>

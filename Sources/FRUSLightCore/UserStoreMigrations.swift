@@ -4,7 +4,7 @@
 /// starting at 1. Never edit one that has shipped: add another, and with it any change to
 /// `UserStoreSchema`.
 public enum UserStoreMigrations {
-    public static let all: [String] = [one, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve]
+    public static let all: [String] = [one, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve, thirteen]
 
     /// S2: the single user, and corrections as override rows.
     static let one = """
@@ -804,5 +804,24 @@ public enum UserStoreMigrations {
         DROP TABLE zotero_sends;
         ALTER TABLE zotero_sends_12 RENAME TO zotero_sends;
         CREATE INDEX zotero_sends_by_expiry ON zotero_sends (expires_at);
+        """
+
+    /// S38d's: versions and authorship. A row of `record_versions` is one record of a space's, a person's or a team's:
+    /// its kind (`RecordKind`), its id, a UUID in uppercase or a document's `volumeId/documentId`, its version, which
+    /// moves on one with each change, and who made it and changed it last, each a person's id, with when. It goes with
+    /// its space. Its authors name people with no key, so that what a member made stays theirs when they leave. A
+    /// record made before has no row, and is at version 0.
+    static let thirteen = """
+        CREATE TABLE record_versions (
+            space_id TEXT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            record_id TEXT NOT NULL,
+            version INTEGER NOT NULL,
+            made_by TEXT,
+            made_at TEXT,
+            changed_by TEXT,
+            changed_at TEXT,
+            PRIMARY KEY (space_id, kind, record_id)
+        );
         """
 }

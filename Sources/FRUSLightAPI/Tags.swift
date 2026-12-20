@@ -15,12 +15,15 @@ public struct UserTag: Codable, Equatable, Sendable, ResponseEncodable {
     /// When it was made and last renamed, as the store keeps dates.
     public var createdAt: String?
     public var lastModified: String?
+    /// The tag's version, which a rename, a deletion or a merge names, and who made it and changed it last (S38d).
+    public var version: RecordStamp
 
     init(_ record: UserTagRecord) {
         id = record.id
         name = record.name
         createdAt = record.createdAt.map(UserStoreDate.text)
         lastModified = record.lastModified.map(UserStoreDate.text)
+        version = RecordStamp(record.version)
     }
 }
 
@@ -30,11 +33,13 @@ public struct TagList: Codable, Equatable, Sendable, ResponseEncodable {
     public var items: [UserTag]
 }
 
-/// The tags one document carries, in the tag list's order.
+/// The tags one document carries, in the tag list's order, with the version of the set, which the tag picker's Done
+/// and the rail's × name (S38d).
 public struct DocumentTags: Codable, Equatable, Sendable, ResponseEncodable {
     public var volumeId: String
     public var documentId: String
     public var items: [UserTag]
+    public var version: RecordStamp
 }
 
 enum TagRoutes {
@@ -56,7 +61,8 @@ enum TagRoutes {
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
             let body = try await JSONBody.decode(Named.self, from: request, fields: ["name"])
-            let tag = try await stored { try store.createTag(named: body.name, for: access.space.id, at: now()) }
+            let time = now()
+            let tag = try await stored { try store.createTag(named: body.name, for: access.space.id, at: time, by: access.making(at: time)) }
             let location = access.location("tags/\(tag.id)", context)
             return EditedResponse(status: .created, headers: [.location: location], response: UserTag(tag))
         }
@@ -74,13 +80,17 @@ enum TagRoutes {
             let access = try context.requireAccess()
             let id = try context.parameters.require("tagId")
             let body = try await JSONBody.decode(Named.self, from: request, fields: ["name"])
-            return UserTag(try await stored { try store.renameTag(id, to: body.name, for: access.space.id, at: now()) })
+            let time = now()
+            let edit = try access.edit(request, at: time)
+            return UserTag(try await stored { try store.renameTag(id, to: body.name, for: access.space.id, at: time, by: edit) })
         }
         me.delete("tags/:tagId") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
             let id = try context.parameters.require("tagId")
-            _ = try await stored { try store.deleteTag(id, for: access.space.id, at: now()) }
+            let time = now()
+            let edit = try access.edit(request, at: time)
+            _ = try await stored { try store.deleteTag(id, for: access.space.id, at: time, by: edit) }
             return Response(status: .noContent)
         }
         // Merge Tag: this tag's notes, projects and documents take the tag it is merged into, and
@@ -90,8 +100,10 @@ enum TagRoutes {
             let access = try context.requireAccess()
             let id = try context.parameters.require("tagId")
             let body = try await JSONBody.decode(Merge.self, from: request, fields: ["into"])
+            let time = now()
+            let edit = try access.edit(request, at: time)
             return try await stored { () -> UserTag in
-                try store.mergeTag(id, into: body.into, for: access.space.id, at: now())
+                try store.mergeTag(id, into: body.into, for: access.space.id, at: time, by: edit)
                 guard let survivor = try store.tag(body.into, of: access.space.id) else { throw TagStoreError.tagNotFound(body.into) }
                 return UserTag(survivor)
             }
@@ -102,8 +114,7 @@ enum TagRoutes {
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
             let document = try UserDataRoutes.document(context, resources: resources)
-            let tags = try await Blocking.run { try store.tags(of: document, for: access.space.id) }
-            return DocumentTags(document, tags)
+            return DocumentTags(document, try await Blocking.run { try store.tagSet(of: document, for: access.space.id) })
         }
         // The tag picker's Done: the document carries exactly these tags.
         me.put(documentTags) { request, context -> DocumentTags in
@@ -111,7 +122,9 @@ enum TagRoutes {
             let access = try context.requireAccess()
             let document = try UserDataRoutes.document(context, resources: resources)
             let body = try await JSONBody.decode(TagSet.self, from: request, fields: ["tagIds"])
-            return DocumentTags(document, try await stored { try store.setTags(body.tagIds, of: document, for: access.space.id, at: now()) })
+            let time = now()
+            let edit = try access.edit(request, at: time)
+            return DocumentTags(document, try await stored { try store.setTags(body.tagIds, of: document, for: access.space.id, at: time, by: edit) })
         }
         // The Research rail's ×: one tag off the document.
         me.delete("volumes/:volumeId/documents/:documentId/tags/:tagId") { request, context -> DocumentTags in
@@ -119,7 +132,8 @@ enum TagRoutes {
             let access = try context.requireAccess()
             let document = try UserDataRoutes.document(context, resources: resources)
             let id = try context.parameters.require("tagId")
-            return DocumentTags(document, try await stored { try store.removeTag(id, from: document, for: access.space.id) })
+            let edit = try access.edit(request, at: now())
+            return DocumentTags(document, try await stored { try store.removeTag(id, from: document, for: access.space.id, by: edit) })
         }
     }
 
@@ -145,7 +159,8 @@ enum TagRoutes {
 }
 
 extension DocumentTags {
-    init(_ document: DocumentKey, _ tags: [UserTagRecord]) {
-        self.init(volumeId: document.volumeId, documentId: document.documentId, items: tags.map(UserTag.init))
+    init(_ document: DocumentKey, _ set: DocumentTagSet) {
+        self.init(volumeId: document.volumeId, documentId: document.documentId, items: set.tags.map(UserTag.init),
+                  version: RecordStamp(set.version))
     }
 }

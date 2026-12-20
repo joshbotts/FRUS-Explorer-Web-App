@@ -88,6 +88,8 @@ public struct Summary: Codable, Equatable, Sendable, ResponseEncodable {
     /// A document's newest summary from a research database, an export made with the owner's writing,
     /// which keeps no other (`ResearchDatabaseMark.isFromResearchDatabase`, S16e).
     public var fromResearchDatabase: Bool
+    /// The summary's version, which an edit or a deletion names, and who made it and changed it last (S38d).
+    public var version: RecordStamp
 
     init(_ record: SummaryRecord, promptNames: [String: String]) {
         id = NoteRoutes.wire(record.id)
@@ -107,6 +109,7 @@ public struct Summary: Codable, Equatable, Sendable, ResponseEncodable {
         editable = record.isEditable
         deletable = record.isDeletable
         fromResearchDatabase = ResearchDatabaseMark.isFromResearchDatabase(record)
+        version = RecordStamp(record.version)
     }
 
     /// The kit's `ResponseFormat` of a stored value, by its case's name.
@@ -145,6 +148,7 @@ public struct Summary: Codable, Equatable, Sendable, ResponseEncodable {
         try container.encode(editable, forKey: .editable)
         try container.encode(deletable, forKey: .deletable)
         try container.encode(fromResearchDatabase, forKey: .fromResearchDatabase)
+        try container.encode(version, forKey: .version)
     }
 }
 
@@ -182,9 +186,10 @@ enum SummaryRoutes {
             let document = try UserDataRoutes.document(context, resources: resources)
             let body = try await JSONBody.decode(Text.self, from: request, fields: ["responseText"])
             try checkText(body.responseText)
+            let time = now()
             let (summary, names) = try await stored {
                 (try store.createOwnSummary(in: document, text: body.responseText, responseFormat: Summary.generalFormat,
-                                            for: access.space.id, at: now()),
+                                            for: access.space.id, at: time, by: access.making(at: time)),
                  try store.prompts(for: access.space.id))
             }
             let response = Summary(summary, promptNames: names)
@@ -208,8 +213,11 @@ enum SummaryRoutes {
             let id = try context.parameters.require("summaryId")
             let body = try await JSONBody.decode(Text.self, from: request, fields: ["responseText"])
             try checkText(body.responseText)
+            let time = now()
+            let edit = try access.edit(request, at: time)
             let (summary, names) = try await stored {
-                (try store.updateOwnSummary(id, text: body.responseText, for: access.space.id, at: now()), try store.prompts(for: access.space.id))
+                (try store.updateOwnSummary(id, text: body.responseText, for: access.space.id, at: time, by: edit),
+                 try store.prompts(for: access.space.id))
             }
             return Summary(summary, promptNames: names)
         }
@@ -218,7 +226,8 @@ enum SummaryRoutes {
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
             let id = try context.parameters.require("summaryId")
-            try await stored { try store.deleteOwnSummary(id, for: access.space.id) }
+            let edit = try access.edit(request, at: now())
+            try await stored { try store.deleteOwnSummary(id, for: access.space.id, by: edit) }
             return Response(status: .noContent)
         }
     }

@@ -261,9 +261,13 @@ enum ClustersRoutes {
                 let timeZone = try CollectionExportRoutes.zone(body.timeZone, field: "timeZone")
                 let (corpus, served) = try await clusters.capture(body.cluster, layout: body.layout,
                                                                   at: UserStoreDate.rounded(services.now()), in: timeZone)
-                try await Blocking.run { try services.store.addSearchSet(.workingCorpora, MacImport.corpus(corpus).values, for: access.space.id) }
+                let edit = access.making(at: services.now())
+                let version = try await Blocking.run {
+                    try services.store.addSearchSet(.workingCorpora, MacImport.corpus(corpus).values, for: access.space.id, by: edit)
+                }
                 let location = access.location("working-corpora/\(corpus.id.uuidString)", context)
-                return EditedResponse(status: .created, headers: [.location: location], response: WorkingCorpus(corpus, served: served))
+                return EditedResponse(status: .created, headers: [.location: location],
+                                      response: WorkingCorpus(corpus, served: served, version: version))
             }
         }
     }

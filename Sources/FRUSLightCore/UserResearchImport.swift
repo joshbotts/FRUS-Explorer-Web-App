@@ -167,32 +167,39 @@ public protocol ResearchImportStore: Sendable {
     /// `plan`, which says what to write; writes it, each addition a new row under the user and each replacement the
     /// columns it names of the row it names; then makes the user's rows of `user_search` again from all their notes
     /// and summaries. Throws what `plan` throws, and `ResearchImportError` for writes that do not fit the tables,
-    /// writing nothing.
-    func importResearch(for user: String, _ plan: (ResearchRows) throws -> [ImportWrite]) throws -> ResearchImportResult
+    /// writing nothing. Each record it adds was made by `edit`'s author, and each it changes, a part of one among them,
+    /// was changed by them last, moving to its next version (S38d).
+    func importResearch(for user: String, by edit: RecordEdit, _ plan: (ResearchRows) throws -> [ImportWrite]) throws -> ResearchImportResult
 }
 
 extension RelationalUserStore: ResearchImportStore {
-    public func importResearch(for user: String, _ plan: (ResearchRows) throws -> [ImportWrite]) throws -> ResearchImportResult {
+    public func importResearch(for user: String, by edit: RecordEdit,
+                               _ plan: (ResearchRows) throws -> [ImportWrite]) throws -> ResearchImportResult {
         try writing { db in
-            let writes = try plan(try Self.held(by: user, in: db))
+            let held = try Self.held(by: user, in: db)
+            let writes = try plan(held)
             let tables = try Self.check(writes)
             var byTable: [String: [ImportWrite]] = [:]
             for write in writes { byTable[write.table, default: []].append(write) }
             var counts: [String: ImportCount] = [:]
+            var records = RecordWrites(held: held)
             for table in tables {
                 var count = ImportCount()
                 for write in byTable[table.name] ?? [] {
                     switch write.action {
                     case .add:
                         try Self.add(write.row, to: table, for: user, in: db)
+                        records.added(write.row.values.merging(write.row.defaults) { given, _ in given }, to: table.name)
                         count.added += 1
                     case .replace:
                         try Self.replace(write.id, in: table, with: write.row.values, for: user, in: db)
+                        records.replaced(write.id, with: write.row.values, in: table.name)
                         count.replaced += 1
                     }
                 }
                 counts[table.name] = count
             }
+            try records.record(in: user, by: edit, in: db)
             return ResearchImportResult(counts: counts, searchableDocuments: try Self.rebuildSearch(for: user, in: db))
         }
     }
@@ -276,12 +283,13 @@ extension RelationalUserStore: ResearchImportStore {
 
     /// Writes `batch` under `user` in a transaction of its own by the newer-copy rule (`write(_:tables:for:in:)`), then
     /// makes the user's rows of `user_search` again, as a research database's writing does: the tests seed a store so.
-    /// Throws `ResearchImportError`, writing nothing, for a batch that does not fit the tables.
+    /// Throws `ResearchImportError`, writing nothing, for a batch that does not fit the tables. Its records are made and
+    /// changed by no one named.
     @discardableResult
     public func importResearch(_ batch: ResearchImportBatch, for user: String) throws -> ResearchImportResult {
         let tables = try Self.check(batch)
         return try writing { db in
-            let counts = try Self.write(batch, tables: tables, for: user, in: db)
+            let counts = try Self.write(batch, tables: tables, for: user, by: RecordEdit(by: nil, at: Date()), in: db)
             return ResearchImportResult(counts: counts, searchableDocuments: try Self.rebuildSearch(for: user, in: db))
         }
     }
@@ -290,22 +298,30 @@ extension RelationalUserStore: ResearchImportStore {
     /// of each table's: a row the store holds by its key is replaced, in the columns the row's `values` give, only when
     /// its copy is newer by `ImportStamp`; any other is added, with its `defaults` for the rest; an instance-wide
     /// table's rows are the instance's, keyed by id alone. The import of an export made with the owner's writing
-    /// writes its rows so (S16e).
-    static func write(_ batch: ResearchImportBatch, tables: [UserStoreSchema.Table], for user: String,
+    /// writes its rows so (S16e). Each record added or replaced moves to its next version by `edit`, as an import's.
+    static func write(_ batch: ResearchImportBatch, tables: [UserStoreSchema.Table], for user: String, by edit: RecordEdit,
                       in db: UserStoreTransaction) throws -> [String: ImportCount] {
         var counts: [String: ImportCount] = [:]
+        var records = RecordWrites(held: ResearchRows())
         for table in tables {
             var held = try Self.held(in: table, for: user, in: db)
             var count = ImportCount()
             for row in batch.rows[table.name] ?? [] {
+                // A row of the batch gives every column, so it names its record whether it is added or replaces one.
+                let values = row.values.merging(row.defaults) { given, _ in given }
                 switch try Self.write(row, into: table, for: user, held: &held, in: db) {
-                case .added: count.added += 1
-                case .replaced: count.replaced += 1
+                case .added:
+                    count.added += 1
+                    records.added(values, to: table.name)
+                case .replaced:
+                    count.replaced += 1
+                    records.replaced(values["id"]?.text, with: values, in: table.name)
                 case .kept: count.kept += 1
                 }
             }
             counts[table.name] = count
         }
+        if tables.contains(where: { $0.scope == .user }) { try records.record(in: user, by: edit, in: db) }
         return counts
     }
 

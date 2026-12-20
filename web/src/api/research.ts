@@ -7,7 +7,8 @@ import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { getJSON } from './client';
 import { storedWeights } from './related';
 import type { Project, ProjectList } from './types';
-import { change, projectsQuery } from './userData';
+import { fromVersion, versionToSend } from './recordVersions';
+import { change, projectsQuery, recordChanged } from './userData';
 
 const segment = encodeURIComponent;
 
@@ -293,13 +294,34 @@ export async function createProject(client: QueryClient, name: string, researchQ
   return project;
 }
 
-/** The editor's Save, Project Home's question, the focus subjects or the focus tags. */
+/**
+ * A change of a project made from `version`, the project's version the page read (S38d), after whose refusal because
+ * it changed since every list of projects, and Project Home, is read again, to show it as it stands.
+ */
+async function projectChange<T>(work: Promise<T>, client: QueryClient): Promise<T> {
+  try {
+    return await work;
+  } catch (error) {
+    if (recordChanged(error)) {
+      projectsChanged(client);
+      void client.invalidateQueries({ queryKey: ['projectHome'] });
+    }
+    throw error;
+  }
+}
+
+/** The editor's Save, Project Home's question, the focus subjects or the focus tags, from the project's `version`. */
 export async function updateProject(
   client: QueryClient,
   id: string,
   fields: { name?: string; researchQuestion?: string; defaultSubjectTagIds?: string[]; defaultUserTagIds?: string[] },
+  version?: number,
 ): Promise<Project> {
-  const project = (await change<Project>(client, 'PATCH', `/api/v1/me/projects/${segment(id)}`, fields))!;
+  const path = `/api/v1/me/projects/${segment(id)}`;
+  const project = await projectChange(
+    fromVersion('project', id, version, async (sent) => (await change<Project>(client, 'PATCH', path, fields, sent))!, (made) => made.version?.number),
+    client,
+  );
   // Project Home's project is the server's answer at once; what follows from it comes when it is read again.
   client.setQueriesData<ProjectHome>({ queryKey: ['projectHome'] }, (home) =>
     home && home.project.id.toUpperCase() === project.id.toUpperCase() ? { ...home, project } : home,
@@ -308,15 +330,21 @@ export async function updateProject(
   return project;
 }
 
-export async function deleteProject(client: QueryClient, id: string): Promise<void> {
-  await change(client, 'DELETE', `/api/v1/me/projects/${segment(id)}`);
+export async function deleteProject(client: QueryClient, id: string, version?: number): Promise<void> {
+  await projectChange(change(client, 'DELETE', `/api/v1/me/projects/${segment(id)}`, undefined, versionToSend('project', id, version)), client);
   projectsChanged(client);
 }
 
 /** Merge into…: answers the project that takes what was filed under this one. */
-export async function mergeProject(client: QueryClient, id: string, into: string): Promise<Project> {
-  const project = (await change<Project>(client, 'POST', `/api/v1/me/projects/${segment(id)}/merge`, { into }))!;
+export async function mergeProject(client: QueryClient, id: string, into: string, version?: number): Promise<Project> {
+  const path = `/api/v1/me/projects/${segment(id)}/merge`;
+  const project = (await projectChange(change<Project>(client, 'POST', path, { into }, versionToSend('project', id, version)), client))!;
   projectsChanged(client);
+  // What was filed under it moves to its next version, filed under the other (S38d): the collections, plans and
+  // summaries the page holds are read again, so that a change made from them is not refused as another window's.
+  for (const key of ['collection', 'collections', 'visit', 'visits', 'documentSummaries', 'summary']) {
+    void client.invalidateQueries({ queryKey: [key] });
+  }
   return project;
 }
 

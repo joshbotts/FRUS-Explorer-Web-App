@@ -8,6 +8,8 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { ApiError, getFile, getJSON, sendFile, sendJSON } from './client';
 import { formEncode } from './form';
+import { fromVersion, versionToSend } from './recordVersions';
+import { rememberSignedIn } from '../shell/recordChanged';
 import { filterFields, type SearchState } from '../search/searchState';
 import type {
   DocumentHighlights,
@@ -34,7 +36,12 @@ const segment = encodeURIComponent;
 
 export const meQuery = queryOptions({
   queryKey: ['me'],
-  queryFn: ({ signal }) => getJSON<Me>('/api/v1/me', undefined, signal),
+  queryFn: async ({ signal }) => {
+    const me = await getJSON<Me>('/api/v1/me', undefined, signal);
+    // Who a refusal because a record changed names as "you" (S38d).
+    rememberSignedIn(me.userId);
+    return me;
+  },
   staleTime: Infinity,
   retry: false,
 });
@@ -90,17 +97,29 @@ export function searchesChanged(client: QueryClient) {
   }
 }
 
-/** Sends a change with the user's token, and once more with a new one if the server no longer knows it. */
-export async function change<T>(client: QueryClient, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown) {
+/**
+ * Sends a change with the user's token, and once more with a new one if the server no longer knows it; with `version`,
+ * the version of the record the page read, which the server holds the change to (S38d).
+ */
+export async function change<T>(
+  client: QueryClient,
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  path: string,
+  body?: unknown,
+  version?: number,
+) {
   const me = await client.ensureQueryData(meQuery);
   try {
-    return await sendJSON<T>(method, path, me.csrfToken, body);
+    return await sendJSON<T>(method, path, me.csrfToken, body, version);
   } catch (error) {
     if (!(error instanceof ApiError && error.code === 'CSRF_TOKEN_INVALID')) throw error;
     const fresh = await client.fetchQuery({ ...meQuery, staleTime: 0 });
-    return await sendJSON<T>(method, path, fresh.csrfToken, body);
+    return await sendJSON<T>(method, path, fresh.csrfToken, body, version);
   }
 }
+
+/** Whether the server refused a change because its record changed after the page read it (S38d). */
+export const recordChanged = (error: unknown) => error instanceof ApiError && error.code === 'RECORD_CHANGED';
 
 /**
  * After a change to a tag itself, every list of tags may name it: the user's and each document's;
@@ -110,8 +129,9 @@ function tagsChanged(client: QueryClient) {
   void client.invalidateQueries({ queryKey: ['tags'] });
   void client.invalidateQueries({ queryKey: ['documentTags'] });
   for (const key of ['notes', 'documentNotes', 'note']) void client.invalidateQueries({ queryKey: [key] });
-  // Project Home names its focus tags, and shows them once the reader has a tag (S17f).
-  void client.invalidateQueries({ queryKey: ['projectHome'] });
+  // Project Home names its focus tags, and shows them once the reader has a tag (S17f); a deleted or merged tag moves each
+  // project that carried it on to its next version (S38d), which the projects' lists then show.
+  for (const key of ['projectHome', 'projects']) void client.invalidateQueries({ queryKey: [key] });
   searchesChanged(client);
 }
 
@@ -131,37 +151,69 @@ export async function createTag(client: QueryClient, name: string): Promise<User
   return tag;
 }
 
-export async function renameTag(client: QueryClient, id: string, name: string): Promise<UserTag> {
-  const tag = (await change<UserTag>(client, 'PATCH', `/api/v1/me/tags/${segment(id)}`, { name }))!;
+/**
+ * A change that the server may refuse because its record changed after the page read it (S38d): `refresh` reads again
+ * what the page shows of the record, so that it shows what is there now, and the refusal is thrown on for the page to say.
+ */
+async function refreshedOnChange<T>(work: Promise<T>, refresh: () => unknown): Promise<T> {
+  try {
+    return await work;
+  } catch (error) {
+    if (recordChanged(error)) await refresh();
+    throw error;
+  }
+}
+
+/** A tag renamed, from `version`, the tag's version the page read, where it holds one. */
+export async function renameTag(client: QueryClient, id: string, name: string, version?: number): Promise<UserTag> {
+  const tag = await refreshedOnChange(
+    fromVersion('tag', id, version, async (sent) => (await change<UserTag>(client, 'PATCH', `/api/v1/me/tags/${segment(id)}`, { name }, sent))!, (made) => made.version?.number),
+    () => tagsChanged(client),
+  );
   tagsChanged(client);
   return tag;
 }
 
 /** Deletes a tag, and with it its assignments and its id in every note and project. */
-export async function deleteTag(client: QueryClient, id: string): Promise<void> {
-  await change(client, 'DELETE', `/api/v1/me/tags/${segment(id)}`);
+export async function deleteTag(client: QueryClient, id: string, version?: number): Promise<void> {
+  await refreshedOnChange(change(client, 'DELETE', `/api/v1/me/tags/${segment(id)}`, undefined, versionToSend('tag', id, version)), () =>
+    tagsChanged(client),
+  );
   tagsChanged(client);
 }
 
 /** Merges a tag into another, which takes its documents, notes and projects; answers the other. */
-export async function mergeTag(client: QueryClient, id: string, into: string): Promise<UserTag> {
-  const tag = (await change<UserTag>(client, 'POST', `/api/v1/me/tags/${segment(id)}/merge`, { into }))!;
+export async function mergeTag(client: QueryClient, id: string, into: string, version?: number): Promise<UserTag> {
+  const tag = (await refreshedOnChange(
+    change<UserTag>(client, 'POST', `/api/v1/me/tags/${segment(id)}/merge`, { into }, versionToSend('tag', id, version)),
+    () => tagsChanged(client),
+  ))!;
   tagsChanged(client);
   return tag;
 }
 
-/** The tag picker's Done: the document carries exactly these tags. */
-export async function setDocumentTags(client: QueryClient, volumeId: string, documentId: string, tagIds: string[]) {
-  const tags = (await change<DocumentTags>(client, 'PUT', documentTagsPath(volumeId, documentId), { tagIds }))!;
-  client.setQueryData(documentTagsQuery(volumeId, documentId).queryKey, tags);
+/** The tag picker's Done: the document carries exactly these tags, from `version`, the set's version the picker read. */
+export async function setDocumentTags(client: QueryClient, volumeId: string, documentId: string, tagIds: string[], version?: number) {
+  const query = documentTagsQuery(volumeId, documentId).queryKey;
+  const key = `${volumeId}/${documentId}`;
+  const tags = await refreshedOnChange(
+    fromVersion('documentTags', key, version, async (sent) => (await change<DocumentTags>(client, 'PUT', documentTagsPath(volumeId, documentId), { tagIds }, sent))!, (made) => made.version?.number),
+    () => client.invalidateQueries({ queryKey: query }),
+  );
+  client.setQueryData(query, tags);
   searchesChanged(client);
   return tags;
 }
 
 /** The Research rail's ×: one tag off the document. */
-export async function removeDocumentTag(client: QueryClient, volumeId: string, documentId: string, tagId: string) {
-  const tags = (await change<DocumentTags>(client, 'DELETE', `${documentTagsPath(volumeId, documentId)}/${segment(tagId)}`))!;
-  client.setQueryData(documentTagsQuery(volumeId, documentId).queryKey, tags);
+export async function removeDocumentTag(client: QueryClient, volumeId: string, documentId: string, tagId: string, version?: number) {
+  const query = documentTagsQuery(volumeId, documentId).queryKey;
+  const path = `${documentTagsPath(volumeId, documentId)}/${segment(tagId)}`;
+  const tags = await refreshedOnChange(
+    fromVersion('documentTags', `${volumeId}/${documentId}`, version, async (sent) => (await change<DocumentTags>(client, 'DELETE', path, undefined, sent))!, (made) => made.version?.number),
+    () => client.invalidateQueries({ queryKey: query }),
+  );
+  client.setQueryData(query, tags);
   searchesChanged(client);
   return tags;
 }
@@ -206,15 +258,22 @@ export async function createHighlight(
 /** Whether the server has no such highlight: removed elsewhere, in another tab or browser. */
 const gone = (error: unknown) => error instanceof ApiError && error.code === 'HIGHLIGHT_NOT_FOUND';
 
-/** Another colour for a highlight, keeping its text, offsets and version. */
+/** Another colour for a highlight, keeping its text, offsets and rendering version, from the record's version the page read. */
 export async function recolorHighlight(client: QueryClient, highlight: Highlight, colorTag: HighlightColor): Promise<Highlight> {
   try {
-    const recoloured = (await change<Highlight>(client, 'PATCH', `/api/v1/me/highlights/${segment(highlight.id)}`, { colorTag }))!;
+    const path = `/api/v1/me/highlights/${segment(highlight.id)}`;
+    const recoloured = await fromVersion(
+      'highlight',
+      highlight.id,
+      highlight.version?.number,
+      async (sent) => (await change<Highlight>(client, 'PATCH', path, { colorTag }, sent))!,
+      (made) => made.version?.number,
+    );
     await highlightsChanged(client, highlight.volumeId, highlight.documentId);
     return recoloured;
   } catch (error) {
-    // One removed elsewhere leaves the list, and the refusal is said.
-    if (gone(error)) await highlightsChanged(client, highlight.volumeId, highlight.documentId);
+    // One removed elsewhere leaves the list, one changed elsewhere is shown as it stands, and the refusal is said.
+    if (gone(error) || recordChanged(error)) await highlightsChanged(client, highlight.volumeId, highlight.documentId);
     throw error;
   }
 }
@@ -222,8 +281,10 @@ export async function recolorHighlight(client: QueryClient, highlight: Highlight
 /** Removes a highlight, as the app's Remove Highlight does; one already removed elsewhere is removed. */
 export async function deleteHighlight(client: QueryClient, highlight: Highlight): Promise<void> {
   try {
-    await change(client, 'DELETE', `/api/v1/me/highlights/${segment(highlight.id)}`);
+    const sent = versionToSend('highlight', highlight.id, highlight.version?.number);
+    await change(client, 'DELETE', `/api/v1/me/highlights/${segment(highlight.id)}`, undefined, sent);
   } catch (error) {
+    if (recordChanged(error)) await highlightsChanged(client, highlight.volumeId, highlight.documentId);
     if (!gone(error)) throw error;
   }
   await highlightsChanged(client, highlight.volumeId, highlight.documentId);
@@ -314,10 +375,20 @@ export async function createNote(client: QueryClient, volumeId: string, document
   return made;
 }
 
-/** A note saved again; one deleted elsewhere leaves the lists, and the refusal is said. */
-export async function updateNote(client: QueryClient, note: Pick<NoteSummary, 'id' | 'volumeId' | 'documentId'>, changes: NoteChanges): Promise<Note> {
+/**
+ * A note saved again, from `version`, the note's version the editor opened, where it holds one (S38d). One deleted
+ * elsewhere leaves the lists; one changed elsewhere since is read again, so the editor can show what it now says; and
+ * the refusal is said.
+ */
+export async function updateNote(
+  client: QueryClient,
+  note: Pick<NoteSummary, 'id' | 'volumeId' | 'documentId'>,
+  changes: NoteChanges,
+  version?: number,
+): Promise<Note> {
   try {
-    const saved = (await change<Note>(client, 'PUT', `/api/v1/me/notes/${segment(note.id)}`, changes))!;
+    const path = `/api/v1/me/notes/${segment(note.id)}`;
+    const saved = await fromVersion('note', note.id, version, async (sent) => (await change<Note>(client, 'PUT', path, changes, sent))!, (made) => made.version?.number);
     client.setQueryData(noteQuery(saved.id).queryKey, saved);
     await notesChanged(client, note.volumeId, note.documentId);
     return saved;
@@ -326,15 +397,23 @@ export async function updateNote(client: QueryClient, note: Pick<NoteSummary, 'i
       client.removeQueries({ queryKey: noteQuery(note.id).queryKey });
       await notesChanged(client, note.volumeId, note.documentId);
     }
+    if (recordChanged(error)) {
+      await client.invalidateQueries({ queryKey: noteQuery(note.id).queryKey });
+      await notesChanged(client, note.volumeId, note.documentId);
+    }
     throw error;
   }
 }
 
-/** Deletes a note, as the app's editor and All Notes do; one already deleted elsewhere is deleted. */
-export async function deleteNote(client: QueryClient, note: Pick<NoteSummary, 'id' | 'volumeId' | 'documentId'>): Promise<void> {
+/** Deletes a note, as the app's editor and All Notes do, from `version`; one already deleted elsewhere is deleted. */
+export async function deleteNote(client: QueryClient, note: Pick<NoteSummary, 'id' | 'volumeId' | 'documentId'>, version?: number): Promise<void> {
   try {
-    await change(client, 'DELETE', `/api/v1/me/notes/${segment(note.id)}`);
+    await change(client, 'DELETE', `/api/v1/me/notes/${segment(note.id)}`, undefined, versionToSend('note', note.id, version));
   } catch (error) {
+    if (recordChanged(error)) {
+      await client.invalidateQueries({ queryKey: noteQuery(note.id).queryKey });
+      await notesChanged(client, note.volumeId, note.documentId);
+    }
     if (!noteGone(error)) throw error;
   }
   client.removeQueries({ queryKey: noteQuery(note.id).queryKey });
@@ -380,14 +459,21 @@ export async function createSummary(client: QueryClient, volumeId: string, docum
   return made;
 }
 
-/** The researcher's own summary, its whole text replaced. */
+/** The researcher's own summary, its whole text replaced, from the summary's version the page read (S38d). */
 export async function updateSummary(client: QueryClient, summary: Summary, responseText: string): Promise<Summary> {
   try {
-    const saved = (await change<Summary>(client, 'PUT', `/api/v1/me/summaries/${segment(summary.id)}`, { responseText }))!;
+    const path = `/api/v1/me/summaries/${segment(summary.id)}`;
+    const saved = await fromVersion(
+      'summary',
+      summary.id,
+      summary.version?.number,
+      async (sent) => (await change<Summary>(client, 'PUT', path, { responseText }, sent))!,
+      (made) => made.version?.number,
+    );
     await summariesChanged(client, summary.volumeId, summary.documentId);
     return saved;
   } catch (error) {
-    if (summaryGone(error)) await summariesChanged(client, summary.volumeId, summary.documentId);
+    if (summaryGone(error) || recordChanged(error)) await summariesChanged(client, summary.volumeId, summary.documentId);
     throw error;
   }
 }
@@ -395,8 +481,10 @@ export async function updateSummary(client: QueryClient, summary: Summary, respo
 /** Deletes the researcher's own summary; one already deleted elsewhere is deleted. */
 export async function deleteSummary(client: QueryClient, summary: Summary): Promise<void> {
   try {
-    await change(client, 'DELETE', `/api/v1/me/summaries/${segment(summary.id)}`);
+    const sent = versionToSend('summary', summary.id, summary.version?.number);
+    await change(client, 'DELETE', `/api/v1/me/summaries/${segment(summary.id)}`, undefined, sent);
   } catch (error) {
+    if (recordChanged(error)) await summariesChanged(client, summary.volumeId, summary.documentId);
     if (!summaryGone(error)) throw error;
   }
   await summariesChanged(client, summary.volumeId, summary.documentId);

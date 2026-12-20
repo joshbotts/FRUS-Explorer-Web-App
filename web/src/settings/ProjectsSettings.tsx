@@ -20,6 +20,7 @@ import { useHeadingReady } from '../shell/headingFocus';
 import { HeldButton } from '../shell/HeldButton';
 import { Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
+import { useVersionRead } from '../shell/recordChanged';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { SettingsPanes } from './SettingsPanes';
 import { useListOrder } from './syncedPreferences';
@@ -283,9 +284,13 @@ function ProjectEditor({
   const field = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(project?.name ?? '');
   const [question, setQuestion] = useState(project?.researchQuestion ?? '');
+  // The name and question as the editor opened: Save sends only what was changed of them (S38d), so that Save again, after
+  // another window's change refused it, puts in place what was written here and leaves the rest as that window left it.
+  const [opened] = useState({ name: project?.name ?? '', question: project?.researchQuestion ?? '' });
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [version, refused] = useVersionRead(project?.version?.number);
   const deleteButton = useRef<HTMLButtonElement>(null);
   const outcome = useRef<{ gone: boolean; merge: boolean; made?: string }>({ gone: false, merge: false });
   const body = useRef<HTMLDivElement>(null);
@@ -311,11 +316,14 @@ function ProjectEditor({
     setBusy(true);
     setFailure(null);
     try {
-      if (project) await updateProject(client, project.id, { name, researchQuestion: question });
-      else await createProject(client, name, question);
+      if (project) {
+        const fields = { ...(name !== opened.name && { name }), ...(question !== opened.question && { researchQuestion: question }) };
+        if (Object.keys(fields).length > 0) await updateProject(client, project.id, fields, version);
+      } else await createProject(client, name, question);
       close({ gone: false, merge: false, made: project ? undefined : name.trim() });
     } catch (error) {
       setBusy(false);
+      refused(error);
       setFailure(errorMessage(error));
     }
   }
@@ -325,10 +333,11 @@ function ProjectEditor({
     setBusy(true);
     setFailure(null);
     try {
-      await deleteProject(client, project.id);
+      await deleteProject(client, project.id, version);
       afterConfirmation.current = 'close';
     } catch (error) {
       setBusy(false);
+      refused(error);
       setFailure(errorMessage(error));
       afterConfirmation.current = 'return';
     }
@@ -463,6 +472,7 @@ function MergeProjectDialog({ source, others, onClose }: { source: Project; othe
   const [target, setTarget] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [version, refused] = useVersionRead(source.version?.number);
   const into = useRef<Project | undefined>(undefined);
   const body = useRef<HTMLDivElement>(null);
   const close = () => body.current?.closest('dialog')?.close();
@@ -472,11 +482,12 @@ function MergeProjectDialog({ source, others, onClose }: { source: Project; othe
     setBusy(true);
     setFailure(null);
     try {
-      await mergeProject(client, source.id, target);
+      await mergeProject(client, source.id, target, version);
       into.current = others.find((project) => project.id === target);
       close();
     } catch (error) {
       setBusy(false);
+      refused(error);
       setFailure(errorMessage(error));
     }
   }

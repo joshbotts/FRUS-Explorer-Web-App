@@ -150,7 +150,8 @@ import Testing
     }
 
     /// The done-when's migration, on app.db: a store at migration 11, with a user a proxy made and their stopped send,
-    /// reaches 12 after a copy of itself, every user a person and the send their own space's, its place kept.
+    /// reaches 12, and the latest after it, after a copy of itself, every user a person and the send their own space's, its
+    /// place kept.
     @Test func aStoreAtMigrationElevenReachesTwelveOnAppDB() async throws {
         let directory = try TemporaryDirectory()
         let old = try await UserStoreTests.store(at: 11, in: directory)
@@ -159,8 +160,8 @@ import Testing
         try Self.elevensRows(rows)
 
         let store = try await UserStoreTests.open(directory)
-        #expect(try store.schemaVersion() == 12)
-        #expect(store.migration?.from == 11 && store.migration?.to == 12 && store.migration?.backup != nil)
+        #expect(try store.schemaVersion() == UserStoreMigrations.all.count)
+        #expect(store.migration?.from == 11 && store.migration?.to == UserStoreMigrations.all.count && store.migration?.backup != nil)
         try Self.expectTwelvesRows(rows, store)
         #expect(try store.enforcesForeignKeys())
     }
@@ -487,8 +488,10 @@ import Testing
         #expect(try store.activeProjectId(of: "frank", in: team) == nil && store.activeProjectId(of: "erin", in: team) == project)
         #expect(try store.memberSearchRun(of: search, by: "erin", in: team) == "{}")
 
-        // The team's: its records, and erin's run and project there; its members stay.
-        #expect(try UserErasureTests.held(store, team) == ["notes": 1, "projects": 1, "saved_searches": 1, "member_search_runs": 1])
+        // The team's: its records and their versions, the note's and the saved search's (S38d), and erin's run and project
+        // there; its members stay.
+        #expect(try UserErasureTests.held(store, team) == ["notes": 1, "projects": 1, "saved_searches": 1, "member_search_runs": 1,
+                                                           "record_versions": 2])
         try store.eraseResearch(of: team, expected: try store.researchHoldings(of: team))
         #expect(try UserErasureTests.held(store, team).isEmpty)
         #expect(try store.team(team)?.members.map(\.id) == ["erin", "frank"])
@@ -574,7 +577,7 @@ import Testing
 /// The PostgreSQL store's half of the done-when's migration.
 @Suite(.enabled(if: TestPostgreSQL.isConfigured, "the PostgreSQL store's own tests need a database: FRUS_TEST_POSTGRES_URL, as scripts/swift --postgres sets"))
 struct PostgreSQLTeamMigrationTests {
-    /// A store at migration 11, with a user a proxy made and their stopped sends, reaches 12, as app.db does.
+    /// A store at migration 11, with a user a proxy made and their stopped sends, reaches 12 and the latest, as app.db does.
     @Test func aStoreAtMigrationElevenReachesTwelve() async throws {
         try await PostgreSQLUserStoreTests.inSchema { configuration, directory in
             let old = try await PostgreSQLUserStoreTests.open(configuration, in: directory,
@@ -587,7 +590,7 @@ struct PostgreSQLTeamMigrationTests {
 
             let store = try await PostgreSQLUserStoreTests.open(configuration, in: directory)
             defer { store.close() }
-            #expect(store.migration == UserStoreMigration(from: 11, to: 12, backup: nil))
+            #expect(store.migration == UserStoreMigration(from: 11, to: PostgreSQLMigrations.all.count, backup: nil))
             try UserTeamTests.expectTwelvesRows(rows, store)
             let names = try rows.column(
                 "SELECT conname::text FROM pg_constraint WHERE conrelid = 'zotero_sends'::regclass AND contype IN ('p', 'f') ORDER BY conname")

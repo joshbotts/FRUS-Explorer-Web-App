@@ -4,8 +4,9 @@
 import { queryOptions, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { getJSON } from './client';
 import { formEncode } from './form';
-import type { Coverage } from './types';
-import { change } from './userData';
+import type { Coverage, RecordStamp } from './types';
+import { fromVersion, versionToSend } from './recordVersions';
+import { change, recordChanged } from './userData';
 import { filterFields, type SearchState } from '../search/searchState';
 
 const segment = encodeURIComponent;
@@ -26,6 +27,8 @@ export interface SavedSearch {
   indexedVolumeCountAtLastRun?: number;
   createdAt?: string;
   lastModified?: string;
+  /** Its version, which a change of it names (S38d), and who made it and changed it last; absent only in a test's stand-in. */
+  version?: RecordStamp;
 }
 
 export interface SavedSearchList {
@@ -70,6 +73,8 @@ export interface WorkingCorpus {
   truncationWarns: boolean;
   /** Absent while the server serves no index. */
   coverage?: CorpusCoverage;
+  /** Its version, which a change of it names (S38d), and who made it and changed it last; absent only in a test's stand-in. */
+  version?: RecordStamp;
 }
 
 export interface WorkingCorpusList {
@@ -117,6 +122,8 @@ export interface VolumeScope {
   indexedResolution?: 'resolved' | 'noIndexedMembers';
   /** How many of its members the catalogue lists. */
   cataloguedCount: number;
+  /** Its version, which a change of it names (S38d), and who made it and changed it last; absent only in a test's stand-in. */
+  version?: RecordStamp;
 }
 
 export interface VolumeScopeList {
@@ -142,14 +149,32 @@ export async function saveSearch(client: QueryClient, name: string, state: Searc
   return saved;
 }
 
-export async function renameSavedSearch(client: QueryClient, id: string, name: string): Promise<SavedSearch> {
-  const saved = (await change<SavedSearch>(client, 'PATCH', `/api/v1/me/saved-searches/${segment(id)}`, { name }))!;
+/**
+ * A change made from a record's version the page read (S38d), after whose refusal because the record changed since
+ * `refresh` reads again what shows it, so that the page shows it as it stands.
+ */
+async function versioned<T>(work: Promise<T>, refresh: () => void): Promise<T> {
+  try {
+    return await work;
+  } catch (error) {
+    if (recordChanged(error)) refresh();
+    throw error;
+  }
+}
+
+export async function renameSavedSearch(client: QueryClient, id: string, name: string, version?: number): Promise<SavedSearch> {
+  const path = `/api/v1/me/saved-searches/${segment(id)}`;
+  const saved = await versioned(
+    fromVersion('savedSearch', id, version, async (sent) => (await change<SavedSearch>(client, 'PATCH', path, { name }, sent))!, (made) => made.version?.number),
+    () => savedSearchesChanged(client),
+  );
   savedSearchesChanged(client);
   return saved;
 }
 
-export async function deleteSavedSearch(client: QueryClient, id: string): Promise<void> {
-  await change(client, 'DELETE', `/api/v1/me/saved-searches/${segment(id)}`);
+export async function deleteSavedSearch(client: QueryClient, id: string, version?: number): Promise<void> {
+  const path = `/api/v1/me/saved-searches/${segment(id)}`;
+  await versioned(change(client, 'DELETE', path, undefined, versionToSend('savedSearch', id, version)), () => savedSearchesChanged(client));
   savedSearchesChanged(client);
 }
 
@@ -277,15 +302,25 @@ export async function saveDerivedCorpus(client: QueryClient, request: CorpusDeri
   return corpus;
 }
 
-export async function renameCorpus(client: QueryClient, id: string, name: string): Promise<WorkingCorpus> {
-  const corpus = (await change<WorkingCorpus>(client, 'PATCH', `/api/v1/me/working-corpora/${segment(id)}`, { name }))!;
-  void client.invalidateQueries({ queryKey: ['workingCorpora'] });
-  void client.invalidateQueries({ queryKey: workingCorpusQuery(id).queryKey });
+export async function renameCorpus(client: QueryClient, id: string, name: string, version?: number): Promise<WorkingCorpus> {
+  const refresh = () => {
+    void client.invalidateQueries({ queryKey: ['workingCorpora'] });
+    void client.invalidateQueries({ queryKey: workingCorpusQuery(id).queryKey });
+  };
+  const path = `/api/v1/me/working-corpora/${segment(id)}`;
+  const corpus = await versioned(
+    fromVersion('workingCorpus', id, version, async (sent) => (await change<WorkingCorpus>(client, 'PATCH', path, { name }, sent))!, (made) => made.version?.number),
+    refresh,
+  );
+  refresh();
   return corpus;
 }
 
-export async function deleteCorpus(client: QueryClient, id: string): Promise<void> {
-  await change(client, 'DELETE', `/api/v1/me/working-corpora/${segment(id)}`);
+export async function deleteCorpus(client: QueryClient, id: string, version?: number): Promise<void> {
+  await versioned(change(client, 'DELETE', `/api/v1/me/working-corpora/${segment(id)}`, undefined, versionToSend('workingCorpus', id, version)), () => {
+    void client.invalidateQueries({ queryKey: ['workingCorpora'] });
+    void client.invalidateQueries({ queryKey: workingCorpusQuery(id).queryKey });
+  });
   void client.invalidateQueries({ queryKey: ['workingCorpora'] });
   forget(client, workingCorpusQuery(id).queryKey);
 }
@@ -339,14 +374,30 @@ export async function createScope(client: QueryClient, fields: { name?: string; 
   return scope;
 }
 
-export async function editScope(client: QueryClient, id: string, fields: { name?: string; volumeIds?: string[] }): Promise<VolumeScope> {
-  const scope = (await change<VolumeScope>(client, 'PATCH', `/api/v1/me/volume-scopes/${segment(id)}`, fields))!;
+export async function editScope(
+  client: QueryClient,
+  id: string,
+  fields: { name?: string; volumeIds?: string[] },
+  version?: number,
+): Promise<VolumeScope> {
+  const refresh = () => {
+    void client.invalidateQueries({ queryKey: ['volumeScopes'] });
+    void client.invalidateQueries({ queryKey: volumeScopeQuery(id).queryKey });
+  };
+  const path = `/api/v1/me/volume-scopes/${segment(id)}`;
+  const scope = await versioned(
+    fromVersion('volumeScope', id, version, async (sent) => (await change<VolumeScope>(client, 'PATCH', path, fields, sent))!, (made) => made.version?.number),
+    refresh,
+  );
   scopeChanged(client, scope);
   return scope;
 }
 
-export async function deleteScope(client: QueryClient, id: string): Promise<void> {
-  await change(client, 'DELETE', `/api/v1/me/volume-scopes/${segment(id)}`);
+export async function deleteScope(client: QueryClient, id: string, version?: number): Promise<void> {
+  await versioned(change(client, 'DELETE', `/api/v1/me/volume-scopes/${segment(id)}`, undefined, versionToSend('volumeScope', id, version)), () => {
+    void client.invalidateQueries({ queryKey: ['volumeScopes'] });
+    void client.invalidateQueries({ queryKey: volumeScopeQuery(id).queryKey });
+  });
   forget(client, volumeScopeQuery(id).queryKey);
   void client.invalidateQueries({ queryKey: ['volumeScopes'] });
 }

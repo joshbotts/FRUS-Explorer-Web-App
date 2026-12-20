@@ -1,0 +1,74 @@
+// The version a page's change names (S38d, SPEC's Teams): the version of the record the page showed when the change was
+// made, which the server holds the change to, refusing one made from before another window's or another member's
+// change. A page's own changes do not make what it shows stale: a change made before the page's earlier changes were
+// answered was made from the version they moved the record from, and is sent naming the version they moved it to.
+// A version another window or another member made is never noted here, so a change made from before theirs is refused.
+
+/** The versions each record's own changes moved it from and to, as their answers gave them, by kind and id. */
+const ownVersions = new Map<string, Map<number, number>>();
+
+const keyOf = (kind: string, id: string) => `${kind}/${id.toUpperCase()}`;
+
+/** `read`, carried over the versions the page's own answered changes made, which a change made from it names. */
+export function versionToSend(kind: string, id: string, read: number | undefined): number | undefined {
+  if (read === undefined) return undefined;
+  const moves = ownVersions.get(keyOf(kind, id));
+  let version = read;
+  for (let next = moves?.get(version); next !== undefined && next > version; next = moves?.get(version)) version = next;
+  return version;
+}
+
+/** Notes that a change sent from `sent` was answered at `answered`: the page's own move of the record. */
+export function noteOwnVersion(kind: string, id: string, sent: number | undefined, answered: number | undefined) {
+  if (sent === undefined || answered === undefined || answered <= sent) return;
+  const key = keyOf(kind, id);
+  const moves = ownVersions.get(key) ?? new Map<number, number>();
+  moves.set(sent, answered);
+  ownVersions.set(key, moves);
+}
+
+/**
+ * A refusal's record as it now stands, at `current`: a move of the page's own to past it cannot be the record's, whose
+ * versions began again (as an erasure and an import begin them), and is forgotten, so that the version the refusal
+ * named is sent as it is.
+ */
+export function noteRecordAt(kind: string, id: string, current: number) {
+  const moves = ownVersions.get(keyOf(kind, id));
+  if (!moves) return;
+  for (const [sent, answered] of moves) if (answered > current) moves.delete(sent);
+}
+
+/**
+ * A change of the record from `read`, sent naming the version that carries it to, its answer's version noted as the
+ * page's own; `version` reads the answer's.
+ */
+export async function fromVersion<T>(
+  kind: string,
+  id: string,
+  read: number | undefined,
+  send: (version: number | undefined) => Promise<T>,
+  version: (answer: T) => number | undefined,
+): Promise<T> {
+  const sent = versionToSend(kind, id, read);
+  const answer = await send(sent);
+  noteOwnVersion(kind, id, sent, version(answer));
+  return answer;
+}
+
+/** Each record's changes in turn: one is sent once the one before it is answered, so that it names what that one made. */
+const queues = new Map<string, Promise<unknown>>();
+
+export function inTurnOf<T>(kind: string, id: string, send: () => Promise<T>): Promise<T> {
+  const key = keyOf(kind, id);
+  const before = queues.get(key) ?? Promise.resolve();
+  const next = before.then(send, send);
+  const settled = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  queues.set(key, settled);
+  void settled.then(() => {
+    if (queues.get(key) === settled) queues.delete(key);
+  });
+  return next;
+}

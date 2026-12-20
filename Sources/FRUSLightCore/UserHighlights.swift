@@ -22,6 +22,8 @@ public struct HighlightRecord: Sendable, Equatable {
     public var selectedText: String
     public var renderingVersion: String
     public var createdAt: Date?
+    /// Its version and who made and changed it (S38d), read with it.
+    public var version: RecordVersion = .none
 
     public init(id: String, volumeId: String, documentId: String, startOffset: Int, endOffset: Int, colorTag: String,
                 noteId: String?, selectedText: String, renderingVersion: String, createdAt: Date?) {
@@ -67,19 +69,21 @@ public protocol HighlightStore: Sendable {
     /// no note.
     @discardableResult func createHighlight(in document: DocumentKey, start: Int, end: Int, colorTag: String,
                                             selectedText: String, renderingVersion: String, for user: String,
-                                            at now: Date) throws -> HighlightRecord
+                                            at now: Date, by edit: RecordEdit) throws -> HighlightRecord
     /// Gives a highlight another colour, keeping its id, offsets, text, version and time. Throws
-    /// `HighlightStoreError.highlightNotFound` for an id the user has no highlight for.
-    @discardableResult func recolorHighlight(_ id: String, to colorTag: String, for user: String) throws -> HighlightRecord
+    /// `HighlightStoreError.highlightNotFound` for an id the user has no highlight for. Each change here is refused
+    /// when the highlight has moved past the version it was made from (`RecordChanged`), and nothing is written.
+    @discardableResult func recolorHighlight(_ id: String, to colorTag: String, for user: String,
+                                             by edit: RecordEdit) throws -> HighlightRecord
     /// Anchors a highlight to the text as it reads now (PLAN's S21f), as the app's review sheet does: its rendering
     /// version, and with `span` its offsets, the review's Move Here (`HighlightReview.move`), or without its
     /// Confirm (`HighlightReview.confirm`), which keeps them. Its text, colour, note and time are kept. Throws
     /// `HighlightStoreError.highlightNotFound` for an id the user has no highlight for.
     @discardableResult func anchorHighlight(_ id: String, renderingVersion: String, span: (start: Int, end: Int)?,
-                                            for user: String) throws -> HighlightRecord
+                                            for user: String, by edit: RecordEdit) throws -> HighlightRecord
     /// Deletes a highlight. A note linked to it stays, as the app keeps one. Throws
     /// `HighlightStoreError.highlightNotFound` for an id the user has no highlight for.
-    func deleteHighlight(_ id: String, for user: String) throws
+    func deleteHighlight(_ id: String, for user: String, by edit: RecordEdit) throws
 }
 
 extension RelationalUserStore: HighlightStore {
@@ -92,19 +96,19 @@ extension RelationalUserStore: HighlightStore {
 
     public func highlights(of document: DocumentKey, for user: String) throws -> [HighlightRecord] {
         try reading { db in
-            try db.query(
+            try Self.versioned(db.query(
                 """
                 SELECT \(Self.highlightColumns) FROM highlights WHERE user_id = ? AND volume_id = ? AND document_id = ?
                     ORDER BY \(Self.drawingOrder)
-                """, [.text(user), .text(document.volumeId), .text(document.documentId)]).map(Self.highlight)
+                """, [.text(user), .text(document.volumeId), .text(document.documentId)]).map(Self.highlight), of: user, in: db)
         }
     }
 
     public func highlights(for user: String) throws -> [HighlightRecord] {
         try reading { db in
-            try db.query(
+            try Self.versioned(db.query(
                 "SELECT \(Self.highlightColumns) FROM highlights WHERE user_id = ? ORDER BY volume_id, document_id, \(Self.drawingOrder)",
-                [.text(user)]).map(Self.highlight)
+                [.text(user)]).map(Self.highlight), of: user, in: db)
         }
     }
 
@@ -115,8 +119,9 @@ extension RelationalUserStore: HighlightStore {
 
     @discardableResult
     public func createHighlight(in document: DocumentKey, start: Int, end: Int, colorTag: String, selectedText: String,
-                                renderingVersion: String, for user: String, at now: Date) throws -> HighlightRecord {
-        let highlight = HighlightRecord(id: UUID().uuidString, volumeId: document.volumeId, documentId: document.documentId,
+                                renderingVersion: String, for user: String, at now: Date,
+                                by edit: RecordEdit) throws -> HighlightRecord {
+        var highlight = HighlightRecord(id: UUID().uuidString, volumeId: document.volumeId, documentId: document.documentId,
                                         startOffset: start, endOffset: end, colorTag: colorTag, noteId: nil,
                                         selectedText: selectedText, renderingVersion: renderingVersion,
                                         createdAt: UserStoreDate.rounded(now))
@@ -126,31 +131,38 @@ extension RelationalUserStore: HighlightStore {
                 [.text(user), .text(highlight.id), .text(highlight.volumeId), .text(highlight.documentId),
                  .integer(Int64(start)), .integer(Int64(end)), .text(colorTag), .null, .text(selectedText),
                  .text(renderingVersion), .text(UserStoreDate.text(now))])
+            try Self.recordMade(.highlight, highlight.id, of: user, by: edit, in: db)
+            highlight.version = try Self.recordVersion(.highlight, highlight.id, of: user, in: db)
         }
         return highlight
     }
 
     @discardableResult
-    public func recolorHighlight(_ id: String, to colorTag: String, for user: String) throws -> HighlightRecord {
+    public func recolorHighlight(_ id: String, to colorTag: String, for user: String,
+                                 by edit: RecordEdit) throws -> HighlightRecord {
         try writing { db in
             guard let key = TagReferences.normalized(id), var highlight = try Self.highlight(key, of: user, in: db) else {
                 throw HighlightStoreError.highlightNotFound(id)
             }
+            try Self.checkVersion(.highlight, key, of: user, against: edit, in: db)
             guard highlight.colorTag != colorTag else { return highlight }
             highlight.colorTag = colorTag
             _ = try db.query("UPDATE highlights SET color_tag = ? WHERE user_id = ? AND upper(id) = ?",
                              [.text(colorTag), .text(user), .text(key)])
+            try Self.recordChanged(.highlight, key, of: user, by: edit, in: db)
+            highlight.version = try Self.recordVersion(.highlight, key, of: user, in: db)
             return highlight
         }
     }
 
     @discardableResult
     public func anchorHighlight(_ id: String, renderingVersion: String, span: (start: Int, end: Int)?,
-                                for user: String) throws -> HighlightRecord {
+                                for user: String, by edit: RecordEdit) throws -> HighlightRecord {
         try writing { db in
             guard let key = TagReferences.normalized(id), var highlight = try Self.highlight(key, of: user, in: db) else {
                 throw HighlightStoreError.highlightNotFound(id)
             }
+            try Self.checkVersion(.highlight, key, of: user, against: edit, in: db)
             highlight.renderingVersion = renderingVersion
             if let span {
                 highlight.startOffset = span.start
@@ -159,16 +171,20 @@ extension RelationalUserStore: HighlightStore {
             _ = try db.query("UPDATE highlights SET start_offset = ?, end_offset = ?, rendering_version = ? WHERE user_id = ? AND upper(id) = ?",
                              [.integer(Int64(highlight.startOffset)), .integer(Int64(highlight.endOffset)), .text(renderingVersion),
                               .text(user), .text(key)])
+            try Self.recordChanged(.highlight, key, of: user, by: edit, in: db)
+            highlight.version = try Self.recordVersion(.highlight, key, of: user, in: db)
             return highlight
         }
     }
 
-    public func deleteHighlight(_ id: String, for user: String) throws {
+    public func deleteHighlight(_ id: String, for user: String, by edit: RecordEdit) throws {
         try writing { db in
             guard let key = TagReferences.normalized(id), try Self.highlight(key, of: user, in: db) != nil else {
                 throw HighlightStoreError.highlightNotFound(id)
             }
+            try Self.checkVersion(.highlight, key, of: user, against: edit, in: db)
             _ = try db.query("DELETE FROM highlights WHERE user_id = ? AND upper(id) = ?", [.text(user), .text(key)])
+            try Self.recordDeleted(.highlight, key, of: user, in: db)
         }
     }
 
@@ -183,7 +199,17 @@ extension RelationalUserStore: HighlightStore {
 
     private static func highlight(_ id: String, of user: String, in db: UserStoreTransaction) throws -> HighlightRecord? {
         // An id in any case, as an import may write one.
-        try db.query("SELECT \(highlightColumns) FROM highlights WHERE user_id = ? AND upper(id) = ?", [.text(user), .text(id)])
-            .first.map(highlight)
+        try versioned(db.query("SELECT \(highlightColumns) FROM highlights WHERE user_id = ? AND upper(id) = ?", [.text(user), .text(id)])
+            .first.map(highlight).map { [$0] } ?? [], of: user, in: db).first
+    }
+
+    /// `highlights`, each with its version.
+    private static func versioned(_ highlights: [HighlightRecord], of user: String, in db: UserStoreTransaction) throws -> [HighlightRecord] {
+        let versions = try recordVersions(.highlight, of: user, ids: highlights.map(\.id), in: db)
+        return highlights.map { highlight in
+            var highlight = highlight
+            highlight.version = versions[RecordKind.highlight.key(highlight.id)] ?? .none
+            return highlight
+        }
     }
 }

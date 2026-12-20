@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
+import type { RecordStamp } from '../api/types';
 import { createVisit, deleteVisit, duplicateVisit, editVisit, visitsQuery, type VisitPlanItem } from '../api/visits';
 import { shortDate } from '../browse/CorporaScreen';
 import { copy } from '../copy';
@@ -17,6 +18,7 @@ import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton } from '../shell/MenuButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useNotePage } from '../shell/notePage';
+import { useVersionRead } from '../shell/recordChanged';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 
 /** A row's line (`summaryLine`): the kit's count once derived, its documents' until then, and the day it changed. */
@@ -169,14 +171,16 @@ function RenameVisitDialog({ plan, onClose }: { plan: VisitPlanItem; onClose: ()
   const field = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(plan.name);
   const [failure, setFailure] = useState<string | null>(null);
+  const [version, refused] = useVersionRead(plan.version?.number);
   function close() {
     field.current?.closest('dialog')?.close();
   }
   async function save() {
     try {
-      await editVisit(client, plan.id, { name: draft });
+      await editVisit(client, plan.id, { name: draft }, version);
       closeAtOnce(close);
     } catch (error) {
+      refused(error);
       setFailure(errorMessage(error));
     }
   }
@@ -212,22 +216,24 @@ function RenameVisitDialog({ plan, onClose }: { plan: VisitPlanItem; onClose: ()
 }
 
 /** The question before a delete, which names what goes with the plan. */
-export function DeleteVisitDialog({ plan, onClose }: { plan: { id: string }; onClose: (deleted: boolean) => void }) {
+export function DeleteVisitDialog({ plan, onClose }: { plan: { id: string; version?: RecordStamp }; onClose: (deleted: boolean) => void }) {
   const client = useQueryClient();
   const headingId = useId();
   const messageId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
   const deleted = useRef(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [version, refused] = useVersionRead(plan.version?.number);
   function close() {
     cancel.current?.closest('dialog')?.close();
   }
   async function remove() {
     try {
-      await deleteVisit(client, plan.id);
+      await deleteVisit(client, plan.id, version);
       deleted.current = true;
       closeAtOnce(close);
     } catch (error) {
+      refused(error);
       setFailure(errorMessage(error));
     }
   }

@@ -128,6 +128,7 @@ import Testing
             #expect(recolouring.status == .ok)
             var green = made
             green.colorTag = "green"
+            green.version.number = 2  // by the same reader, at the fixture's same time (S38d)
             #expect(try decode(Highlight.self, recolouring) == green)
             #expect(try decode(DocumentHighlights.self, try await browser.get(Self.d1)).items.map(\.colorTag) == ["green"])
             let removed = try await browser.send(.delete, "/api/v1/me/highlights/\(made.id)")

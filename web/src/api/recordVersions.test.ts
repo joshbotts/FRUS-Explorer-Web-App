@@ -1,0 +1,112 @@
+// The version a page's change names (S38d): the version the page read, carried past the page's own changes answered
+// since, and never past another window's; and each record's changes sent in turn, so that one names what the one
+// before it made. The maps are the module's own, so each test takes records of its own.
+import { describe, expect, it } from 'vitest';
+import { fromVersion, inTurnOf, noteOwnVersion, noteRecordAt, versionToSend } from './recordVersions';
+
+describe('the version a change names', () => {
+  it('is the one the page read, where the page has made no change of the record since', () => {
+    expect(versionToSend('note', 'N1', 4)).toBe(4);
+    expect(versionToSend('note', 'N1', undefined)).toBeUndefined();
+  });
+
+  it('is carried past the page’s own changes, one after another, whatever the id’s case', () => {
+    noteOwnVersion('collection', 'C2', 1, 2);
+    noteOwnVersion('collection', 'C2', 2, 3);
+    expect(versionToSend('collection', 'c2', 1)).toBe(3);
+    expect(versionToSend('collection', 'C2', 2)).toBe(3);
+    // Another record, and another kind of record by the same id, are not carried.
+    expect(versionToSend('collection', 'C3', 1)).toBe(1);
+    expect(versionToSend('note', 'C2', 1)).toBe(1);
+  });
+
+  it('is never carried by a change that named none, or an answer that did not move the record on', () => {
+    noteOwnVersion('tag', 'T4', undefined, 2);
+    noteOwnVersion('tag', 'T4', 2, 2);
+    noteOwnVersion('tag', 'T4', 3, undefined);
+    expect(versionToSend('tag', 'T4', 2)).toBe(2);
+    expect(versionToSend('tag', 'T4', 3)).toBe(3);
+  });
+
+  it('is never carried past a version another window made: the page’s change from before it is refused', () => {
+    // The page moved the note from 1 to 2; another window moved it from 2 to 3; the page, showing 2, names 2, and
+    // showing 3 names 3: nothing carries either on, so the change from 2 is refused.
+    noteOwnVersion('note', 'N5', 1, 2);
+    expect(versionToSend('note', 'N5', 1)).toBe(2);
+    expect(versionToSend('note', 'N5', 2)).toBe(2);
+    expect(versionToSend('note', 'N5', 3)).toBe(3);
+  });
+
+  it('forgets a move of its own past a refusal’s version, the record’s versions having begun again', () => {
+    noteOwnVersion('note', 'N6', 1, 2);
+    noteOwnVersion('note', 'N6', 2, 3);
+    noteOwnVersion('note', 'N6', 5, 6);
+    // Erased and imported again, the note is at 1, which a refusal names: the page sends 1 as it is.
+    noteRecordAt('note', 'n6', 1);
+    expect(versionToSend('note', 'N6', 1)).toBe(1);
+    // A refusal at 6 keeps the moves to it, which are the page's own.
+    noteOwnVersion('note', 'N7', 4, 5);
+    noteOwnVersion('note', 'N7', 5, 6);
+    noteRecordAt('note', 'N7', 6);
+    expect(versionToSend('note', 'N7', 4)).toBe(6);
+  });
+
+  it('names the carried version as it is sent, and notes the answer’s', async () => {
+    const named: (number | undefined)[] = [];
+    const answer = await fromVersion(
+      'savedSearch',
+      'S6',
+      1,
+      async (version) => {
+        named.push(version);
+        return { version: { number: 2 } };
+      },
+      (made) => made.version.number,
+    );
+    expect(answer.version.number).toBe(2);
+    await fromVersion(
+      'savedSearch',
+      'S6',
+      1,
+      async (version) => {
+        named.push(version);
+        return { version: { number: 3 } };
+      },
+      (made) => made.version.number,
+    );
+    expect(named).toEqual([1, 2]);
+    expect(versionToSend('savedSearch', 'S6', 1)).toBe(3);
+  });
+});
+
+describe('a record’s changes', () => {
+  it('are sent in turn, each once the one before it is answered or refused', async () => {
+    const order: string[] = [];
+    let answerFirst: () => void = () => {};
+    const first = inTurnOf('visitPlan', 'P7', () => {
+      order.push('first sent');
+      return new Promise<void>((resolve) => {
+        answerFirst = () => {
+          order.push('first answered');
+          resolve();
+        };
+      });
+    });
+    const second = inTurnOf('visitPlan', 'p7', async () => {
+      order.push('second sent');
+    });
+    // Another record's change goes at once.
+    await inTurnOf('visitPlan', 'P8', async () => {
+      order.push('other sent');
+    });
+    expect(order).toEqual(['first sent', 'other sent']);
+    answerFirst();
+    await Promise.all([first, second]);
+    expect(order).toEqual(['first sent', 'other sent', 'first answered', 'second sent']);
+
+    const refused = inTurnOf('visitPlan', 'P7', () => Promise.reject(new Error('refused')));
+    const after = inTurnOf('visitPlan', 'P7', async () => 'sent after a refusal');
+    await expect(refused).rejects.toThrow('refused');
+    await expect(after).resolves.toBe('sent after a refusal');
+  });
+});

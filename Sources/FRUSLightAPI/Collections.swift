@@ -39,8 +39,11 @@ public struct CollectionListItem: Codable, Equatable, Sendable {
     public var projectIds: [String]
     public var createdAt: String?
     public var lastModified: String?
+    /// The collection's version, which the list's Rename and Delete name, and who made it and changed it last (S38d).
+    public var version: RecordStamp
 
-    init(_ collection: CollectionExport) {
+    init(_ collection: CollectionExport, version: RecordVersion) {
+        self.version = RecordStamp(version)
         id = collection.id.uuidString
         name = collection.name
         listName = CollectionEditorNaming.listName(savedName: collection.name)
@@ -178,6 +181,9 @@ public struct CollectionDetail: Codable, Equatable, Sendable, ResponseEncodable 
     public var entries: [Entry]
     public var createdAt: String?
     public var lastModified: String?
+    /// The collection's version, which each of the editor's changes names, and who made it and changed it last (S38d):
+    /// its entries and their headnote drafts are its parts, so that a change to any of them moves it on.
+    public var version: RecordStamp
 
     public struct Preset: Codable, Equatable, Sendable {
         /// A `CollectionPreset` raw value.
@@ -598,8 +604,8 @@ enum CollectionRoutes {
         me.get("collections") { request, context -> CollectionList in
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
-            let collections = try await self.collections(of: access.space, in: store)
-            return CollectionList(total: collections.count, items: collections.map(CollectionListItem.init))
+            let collections = try await heldCollections(of: access.space, in: store)
+            return CollectionList(total: collections.count, items: collections.map { CollectionListItem($0.collection, version: $0.version) })
         }
         // The Mac's New Collection sheet: a name, trimmed and never empty, in the project the user works in; and what a
         // new collection starts with, the volume's heading leading, in the style chosen in Settings ▸ Display (L43).
@@ -617,17 +623,18 @@ enum CollectionRoutes {
             let display = try await PreferenceRoutes.preferences(of: access.personID, in: store).citationStyle
             CollectionEditing.applyNewCollectionDefaults(citationStyle: CollectionEditing.currentCitationStyle(display), to: &made)
             let collection = made
-            let rows = try await Blocking.run { try store.addCollection(change(collection), for: access.space.id) }
+            let rows = try await Blocking.run {
+                try store.addCollection(change(collection), for: access.space.id, by: access.making(at: time))
+            }
             let location = access.location("collections/\(collection.id.uuidString)", context)
             return EditedResponse(status: .created, headers: [.location: location],
-                                  response: try await detail(values(rows), for: access.space, in: store, resources: resources,
-                                                             provider: provider))
+                                  response: try await detail(rows, for: access.space, in: store, resources: resources, provider: provider))
         }
         me.get("collections/:collectionId") { request, context -> CollectionDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
-            let collection = try await self.collection(try context.parameters.require("collectionId"), of: access.space, in: store)
-            return try await detail(collection, for: access.space, in: store, resources: resources, provider: provider)
+            let rows = try await self.rows(try context.parameters.require("collectionId"), of: access.space, in: store)
+            return try await detail(rows, for: access.space, in: store, resources: resources, provider: provider)
         }
         // Each field as the editor commits it: a text trimmed, an empty one none, and written only when
         // it changes what is saved (`CollectionEditorCommit`); an edit of the name, the description or the
@@ -667,7 +674,7 @@ enum CollectionRoutes {
             }
             let active = try await Blocking.run { try access.activeProjectId(in: store) }.flatMap(UUID.init(uuidString:))
             let time = UserStoreDate.rounded(now())
-            let rows = try await changed(id, for: access.space, in: store, at: time) { collection in
+            let rows = try await changed(id, for: access.space, in: store, at: time, by: try access.edit(request, at: time)) { collection in
                 var committed = false
                 if let name = body.name, CollectionEditing.name(name, to: &collection) { committed = true }
                 for (text, keyPath) in [(body.note, \CollectionExport.note), (body.subtitle, \.subtitle),
@@ -743,7 +750,7 @@ enum CollectionRoutes {
                 if let documentBreak { collection.documentBreak = documentBreak?.rawValue }
                 if let flag = body.pageNumbersInWord { collection.pageNumbersInWord = flag }
             }
-            return try await detail(values(rows), for: access.space, in: store, resources: resources, provider: provider)
+            return try await detail(rows, for: access.space, in: store, resources: resources, provider: provider)
         }
         // The list's Rename, the app's Rename Collection alert (FRUS-Explorer#1831): its Save commits the name
         // through `CollectionEditorCommit.rename`, trimmed and written where it differs, a name left empty
@@ -756,17 +763,18 @@ enum CollectionRoutes {
             // PATCH's limit, so that any name the editor's Name keeps can be sent back as the alert holds it.
             let body = try await JSONBody.decode(Rename.self, from: request, fields: ["name"], limit: UserDataServices.noteBodyLimit)
             let name = try checked(body.name, "name")
-            let rows = try await changed(id, for: access.space, in: store, at: UserStoreDate.rounded(now())) { collection in
+            let rows = try await changed(id, for: access.space, in: store, at: UserStoreDate.rounded(now()), by: try access.edit(request, at: now())) { collection in
                 _ = CollectionEditing.rename(name, to: &collection)
             }
-            return try await detail(values(rows), for: access.space, in: store, resources: resources, provider: provider)
+            return try await detail(rows, for: access.space, in: store, resources: resources, provider: provider)
         }
         // The Collections list's delete: the collection, its entries and their headnote drafts.
         me.delete("collections/:collectionId") { request, context -> Response in
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
             let id = try context.parameters.require("collectionId")
-            guard try await Blocking.run({ try store.deleteCollection(id, for: access.space.id) }) else { throw notFound(id) }
+            let edit = try access.edit(request, at: now())
+            guard try await Blocking.run({ try store.deleteCollection(id, for: access.space.id, by: edit) }) else { throw notFound(id) }
             return Response(status: .noContent)
         }
         // The list's Duplicate, `Collection.duplicate(in:)`.
@@ -775,12 +783,14 @@ enum CollectionRoutes {
             let access = try context.requireAccess()
             let source = try await collection(try context.parameters.require("collectionId"), of: access.space, in: store)
             let (drafts, unreadable) = try await headnoteDrafts(of: access.space, in: store)
-            let (copy, copied) = CollectionEditing.duplicate(source, drafts: drafts, unreadable: unreadable, at: UserStoreDate.rounded(now()))
-            let rows = try await Blocking.run { try store.addCollection(change(copy, addedSummaries: copied), for: access.space.id) }
+            let time = now()
+            let (copy, copied) = CollectionEditing.duplicate(source, drafts: drafts, unreadable: unreadable, at: UserStoreDate.rounded(time))
+            let rows = try await Blocking.run {
+                try store.addCollection(change(copy, addedSummaries: copied), for: access.space.id, by: access.making(at: time))
+            }
             let location = access.location("collections/\(copy.id.uuidString)", context)
             return EditedResponse(status: .created, headers: [.location: location],
-                                  response: try await detail(values(rows), for: access.space, in: store, resources: resources,
-                                                             provider: provider))
+                                  response: try await detail(rows, for: access.space, in: store, resources: resources, provider: provider))
         }
         // A template's card in step 1 (`CollectionDocumentsStep.choose(_:as:)`, L44): its seven written, and nothing else,
         // with the line that says what changed and the fields as they were, for its Undo; one of the six, or since S33f a
@@ -818,13 +828,13 @@ enum CollectionRoutes {
             }
             // Read inside its write, so that the fields kept for Undo are the ones the choice wrote over.
             let made = Mutex<(before: CollectionDocumentFields, sentence: String)?>(nil)
-            let rows = try await changed(id, for: access.space, in: store, at: UserStoreDate.rounded(now())) { collection in
+            let rows = try await changed(id, for: access.space, in: store, at: UserStoreDate.rounded(now()), by: try access.edit(request, at: now())) { collection in
                 let choice = CollectionEditing.choose(chosen.documents, in: &collection)
                 made.withLock { $0 = choice }
             }
             guard let choice = made.withLock({ $0 }) else { throw notFound(id) }
             return CollectionTemplateChoice(
-                collection: try await detail(values(rows), for: access.space, in: store, resources: resources, provider: provider),
+                collection: try await detail(rows, for: access.space, in: store, resources: resources, provider: provider),
                 sentence: choice.sentence, before: choice.before)
         }
         // The choice's *Undo* (`CollectionDocumentsStep.changeLine(_:)`): the fields written back as they were stored,
@@ -834,10 +844,10 @@ enum CollectionRoutes {
             let access = try context.requireAccess()
             let id = try context.parameters.require("collectionId")
             let body = try await JSONBody.decode(PresetUndo.self, from: request, fields: ["before"])
-            let rows = try await changed(id, for: access.space, in: store, at: UserStoreDate.rounded(now())) { collection in
+            let rows = try await changed(id, for: access.space, in: store, at: UserStoreDate.rounded(now()), by: try access.edit(request, at: now())) { collection in
                 CollectionEditing.setDocumentFields(body.before, to: &collection)
             }
-            return try await detail(values(rows), for: access.space, in: store, resources: resources, provider: provider)
+            return try await detail(rows, for: access.space, in: store, resources: resources, provider: provider)
         }
         // Step 2's changes (L44): a shortcut, *Suggested for…* a template, *All* or *None* (`CollectionApparatusStep.apply`),
         // a block's tick, and the one tap under its row, each applied as the editor's `applyApparatus(_:)` applies one
@@ -852,7 +862,7 @@ enum CollectionRoutes {
             // Read inside its write, so that the target is made from the apparatus the change writes over.
             let time = UserStoreDate.rounded(now())
             let made = Mutex<(undo: CollectionApparatusUndo, change: CollectionApparatusChange)?>(nil)
-            let rows = try await changed(id, for: access.space, in: store, at: time) { collection in
+            let rows = try await changed(id, for: access.space, in: store, at: time, by: try access.edit(request, at: time)) { collection in
                 let target = try Self.target(of: body, from: CollectionEditing.apparatus(collection),
                                              documents: CollectionEditing.documentSettings(collection))
                 let applied = CollectionEditing.applyApparatus(target, to: &collection, at: time)
@@ -860,7 +870,7 @@ enum CollectionRoutes {
             }
             guard let applied = made.withLock({ $0 }) else { throw notFound(id) }
             return CollectionApparatusEdit(
-                collection: try await detail(values(rows), for: access.space, in: store, resources: resources, provider: provider),
+                collection: try await detail(rows, for: access.space, in: store, resources: resources, provider: provider),
                 sentence: applied.change.sentence, undo: applied.undo)
         }
         // A change's *Undo* (`CollectionApparatusRows.undo`): the rows it inserted removed, those it removed put back in
@@ -871,10 +881,10 @@ enum CollectionRoutes {
             let id = try context.parameters.require("collectionId")
             let body = try await JSONBody.decode(ApparatusUndo.self, from: request, fields: ["undo"])
             let time = UserStoreDate.rounded(now())
-            let rows = try await changed(id, for: access.space, in: store, at: time) { collection in
+            let rows = try await changed(id, for: access.space, in: store, at: time, by: try access.edit(request, at: time)) { collection in
                 CollectionEditing.undoApparatus(body.undo, to: &collection, at: time)
             }
-            return try await detail(values(rows), for: access.space, in: store, resources: resources, provider: provider)
+            return try await detail(rows, for: access.space, in: store, resources: resources, provider: provider)
         }
         // The Research rail's Collections section: those that hold the document among their documents,
         // by the name each row prints, a tie by id (`ResearchRailView.distinctCollections(from:)`).
@@ -902,6 +912,12 @@ enum CollectionRoutes {
     /// The user's collections, the most recently changed first, as `@Query(sort: \Collection.lastModified,
     /// order: .reverse)` lists them, one with no time last; a tie in the store's order.
     static func collections(of space: SpaceID, in store: any UserDataStore) async throws -> [CollectionExport] {
+        try await heldCollections(of: space, in: store).map(\.collection)
+    }
+
+    /// The same, each with its version.
+    static func heldCollections(of space: SpaceID,
+                                in store: any UserDataStore) async throws -> [(collection: CollectionExport, version: RecordVersion)] {
         let (rows, entries) = try await Blocking.run { try store.collectionRows(of: space.id) }
         var byCollection: [String: [ExportRow]] = [:]
         for entry in entries {
@@ -909,17 +925,24 @@ enum CollectionRoutes {
             byCollection[UserSearchText.uuidString(id), default: []].append(entry)
         }
         let collections = try rows.map { row in
-            try values(CollectionRows(collection: row, entries: byCollection[UserSearchText.uuidString(row.values["id"]?.text ?? "")] ?? []))
+            (collection: try values(CollectionRows(collection: row,
+                                                   entries: byCollection[UserSearchText.uuidString(row.values["id"]?.text ?? "")] ?? [])),
+             version: row.version)
         }
         return collections.enumerated().sorted { a, b in
-            let (x, y) = (a.element.lastModified ?? .distantPast, b.element.lastModified ?? .distantPast)
+            let (x, y) = (a.element.collection.lastModified ?? .distantPast, b.element.collection.lastModified ?? .distantPast)
             return x != y ? x > y : a.offset < b.offset
         }.map(\.element)
     }
 
     static func collection(_ id: String, of space: SpaceID, in store: any UserDataStore) async throws -> CollectionExport {
+        try values(try await rows(id, of: space, in: store))
+    }
+
+    /// The collection's rows, its own with its version (S38d).
+    static func rows(_ id: String, of space: SpaceID, in store: any UserDataStore) async throws -> CollectionRows {
         guard let rows = try await Blocking.run({ try store.collectionRows(id, of: space.id) }) else { throw notFound(id) }
-        return try values(rows)
+        return rows
     }
 
     /// A collection's values as the export reads them, its entries in the order they sit
@@ -948,15 +971,16 @@ enum CollectionRoutes {
     /// write finds them, and each entry it changes is stamped now, and the collection when its own
     /// fields change or an entry joins or leaves it, as the app's save stamps each model it changed
     /// (`ModelModificationStamper`), with the headnote drafts the write adds and those it deletes. Throws
-    /// what `edit` throws, writing nothing.
+    /// what `edit` throws, writing nothing. `writer` names the version the page read, which the store holds the
+    /// collection to before `edit` is asked, and who makes the change (S38d).
     @discardableResult
-    static func changed(_ id: String, for space: SpaceID, in store: any UserDataStore, at time: Date,
+    static func changed(_ id: String, for space: SpaceID, in store: any UserDataStore, at time: Date, by writer: RecordEdit,
                         addingSummaries added: [GeneratedSummaryExport] = [], deletingSummaries deleted: [UUID] = [],
                         _ edit: @escaping @Sendable (inout CollectionExport) throws -> Void) async throws -> CollectionRows {
         let rows: CollectionRows?
         do {
             rows = try await Blocking.run {
-                try store.changeCollection(id, for: space.id) { held in
+                try store.changeCollection(id, for: space.id, by: writer) { held in
                     let before = try values(held)
                     var after = before
                     try edit(&after)
@@ -1013,8 +1037,15 @@ enum CollectionRoutes {
 
     // MARK: - The editor's view
 
+    /// What the editor shows of the collection its rows hold, with its version.
+    static func detail(_ rows: CollectionRows, for space: SpaceID, in store: any UserDataStore,
+                       resources: ServerResources, provider: ServedIndexProvider) async throws -> CollectionDetail {
+        try await detail(try values(rows), version: rows.collection.version, for: space, in: store, resources: resources,
+                         provider: provider)
+    }
+
     /// What the editor shows of a collection.
-    static func detail(_ collection: CollectionExport, for space: SpaceID, in store: any UserDataStore,
+    static func detail(_ collection: CollectionExport, version: RecordVersion, for space: SpaceID, in store: any UserDataStore,
                        resources: ServerResources, provider: ServedIndexProvider) async throws -> CollectionDetail {
         // The headnote drafts only where a document entry names a headnote, which only then can be one.
         let namesHeadnote = collection.entries.contains { $0.entryKind == .document && $0.headnoteSummaryId != nil }
@@ -1171,7 +1202,8 @@ enum CollectionRoutes {
                     passages: passageEntries.contains(index)
                         ? .init(CollectionEditing.offeredResolution(of: entry, highlights: highlights[key] ?? [])) : nil)
             },
-            createdAt: collection.createdAt.map(UserStoreDate.text), lastModified: collection.lastModified.map(UserStoreDate.text))
+            createdAt: collection.createdAt.map(UserStoreDate.text), lastModified: collection.lastModified.map(UserStoreDate.text),
+            version: RecordStamp(version))
     }
 
     /// The presets a collection is offered, the app's templates, in the kit's order: Summaries, which

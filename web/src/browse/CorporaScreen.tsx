@@ -29,6 +29,7 @@ import { useHeadingReady } from '../shell/headingFocus';
 import { HeldButton } from '../shell/HeldButton';
 import type { MenuEntry } from '../shell/MenuButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { useVersionRead } from '../shell/recordChanged';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { corpusName } from '../search/WorkingCorpora';
 import { BrowseAxes } from './BrowseAxes';
@@ -374,6 +375,7 @@ function RenameCorpusDialog({ corpus, onClose }: { corpus: WorkingCorpus; onClos
   const [name, setName] = useState(corpus.name);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [version, refused] = useVersionRead(corpus.version?.number);
   function close() {
     body.current?.closest('dialog')?.close();
   }
@@ -381,11 +383,12 @@ function RenameCorpusDialog({ corpus, onClose }: { corpus: WorkingCorpus; onClos
     if (name.trim() === '' || busy) return;
     setBusy(true);
     try {
-      await renameCorpus(client, corpus.id, name);
+      await renameCorpus(client, corpus.id, name, version);
       closeAtOnce(close);
       announce(copy.said.renamed(name.trim()));
     } catch (error) {
       setBusy(false);
+      refused(error);
       setFailure(errorMessage(error));
     }
   }
@@ -435,16 +438,18 @@ function DeleteCorpusDialog({ corpus, onClose }: { corpus: WorkingCorpus; onClos
   const cancel = useRef<HTMLButtonElement>(null);
   const deleted = useRef(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [version, refused] = useVersionRead(corpus.version?.number);
   function close() {
     cancel.current?.closest('dialog')?.close();
   }
   async function remove() {
     try {
-      await deleteCorpus(client, corpus.id);
+      await deleteCorpus(client, corpus.id, version);
       deleted.current = true;
       closeAtOnce(close);
       announce(copy.said.deleted(corpusName(corpus)));
     } catch (error) {
+      refused(error);
       setFailure(errorMessage(error));
     }
   }

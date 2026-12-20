@@ -231,7 +231,11 @@ enum HistoryRoutes {
                 try FormQuery(request.uri.query).refuseUnknown([])
                 let user = try context.requireUser()
                 let id = try context.parameters.require("entryId")
-                guard try await Blocking.run({ try store.deleteResearchRow(table.table, id: id, for: user.id, outsideSearch: true) }) else {
+                // A person's own trail, which keeps no versions.
+                let stamp = RecordEdit.stamp(by: user.id, at: now())
+                guard try await Blocking.run({
+                    try store.deleteResearchRow(table.table, id: id, for: user.id, outsideSearch: true, by: stamp)
+                }) else {
                     throw APIProblem(.notFound, code: "HISTORY_ENTRY_NOT_FOUND", detail: "Your history has no entry with the id \(id).")
                 }
                 return Response(status: .noContent)
@@ -299,10 +303,12 @@ enum HistoryRoutes {
             let title = await visitTitle(volumeId: body.volumeId, documentId: body.documentId, provider: provider, reader: reader,
                                          resources: resources)
             let project = try await recordedProject(for: access, in: store)
+            let time = now()
             let visit = ReadingHistoryEntryExport(id: UUID(), documentId: body.documentId, volumeId: body.volumeId,
-                                                  displayTitle: title, projectId: project, accessedAt: UserStoreDate.rounded(now()))
+                                                  displayTitle: title, projectId: project, accessedAt: UserStoreDate.rounded(time))
             try await Blocking.run {
-                try store.addResearchRow(TrailTable.reading.table, MacImport.reading(visit).values, for: access.person.id, outsideSearch: true)
+                try store.addResearchRow(TrailTable.reading.table, MacImport.reading(visit).values, for: access.person.id, outsideSearch: true,
+                                         by: .stamp(by: access.person.id, at: time))
             }
             return RecordedVisit(outcome: "inserted", visit: DocumentVisit(visit, resources: resources))
         }
@@ -353,7 +359,8 @@ enum HistoryRoutes {
                 let values = MacImport.search(anchored).values
                     .filter { $0.key != "id" }
                 let refreshed = try await Blocking.run {
-                    try store.updateResearchRow(table, id: anchor.entryId, values, for: access.person.id, outsideSearch: true)
+                    try store.updateResearchRow(table, id: anchor.entryId, values, for: access.person.id, outsideSearch: true,
+                                                by: .stamp(by: access.person.id, at: now()))
                 }
                 if refreshed != nil {
                     entry = anchored
@@ -362,7 +369,9 @@ enum HistoryRoutes {
             }
             if outcome == "inserted" {
                 let values = MacImport.search(entry).values
-                try await Blocking.run { try store.addResearchRow(table, values, for: access.person.id, outsideSearch: true) }
+                try await Blocking.run {
+                    try store.addResearchRow(table, values, for: access.person.id, outsideSearch: true, by: .stamp(by: access.person.id, at: now()))
+                }
             }
             let names = try corpusNames(try await Blocking.run { try store.researchRows(for: access.person.id, tables: ["working_corpora"]) })
             return RecordedSearchRun(outcome: outcome, anchor: SearchAnchor(entryId: entry.id.uuidString, queryText: queryText),

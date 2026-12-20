@@ -26,7 +26,7 @@ public enum ImportCheck {
         let url = directory.appendingPathComponent("app.db")
         let store = try await SQLiteUserStore(url: url, backupsDirectory: directory.appendingPathComponent("backups"))
         let file = try MacImport.file(of: data)
-        let report = try MacImport.run(file, into: store, for: user, includingInstanceWide: true)
+        let report = try MacImport.run(file, into: store, for: user, includingInstanceWide: true, by: RecordEdit(by: nil, at: Date()))
         let envelope = file.envelope
         let stored = try StoredResearch.envelope(at: url, user: user, formatVersion: envelope.formatVersion, header: envelope)
         return Outcome(report: report, comparison: .compare(file: envelope, stored: stored), store: url)

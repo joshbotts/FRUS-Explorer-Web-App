@@ -90,15 +90,17 @@ struct CastFixture {
     var app: some ApplicationProtocol { Application(router: router) }
 
     /// Asks `path` as `person`, or as no one for nil, as the browser app asks: from its page, with the person's token on a
-    /// change, `body` as its body or `{}` for one that takes one, and `space`, if any, in `X-FRUS-Space`.
+    /// change, `body` as its body or `{}` for one that takes one, `space`, if any, in `X-FRUS-Space`, and `version`, if
+    /// any, in `X-FRUS-Record-Version` (S38d).
     func ask(_ client: any TestClientProtocol, _ person: String?, _ method: HTTPRequest.Method, _ path: String,
-             _ body: String? = nil, space: String? = nil) async throws -> TestResponse {
+             _ body: String? = nil, space: String? = nil, version: String? = nil) async throws -> TestResponse {
         var headers: HTTPFields = [.origin: "http://localhost:8080"]
         if let person {
             headers[Browser.userHeader] = person
             headers[CSRFTokens.header] = services.tokens.token(for: person)
         }
         if let space { headers[SpaceGuard.header] = space }
+        if let version { headers[RecordVersions.header] = version }
         let sent = body ?? ([.post, .put, .patch].contains(method) ? "{}" : nil)
         if sent != nil { headers[.contentType] = "application/json" }
         return try await client.execute(uri: path, method: method, headers: headers, body: sent.map { ByteBuffer(string: $0) })

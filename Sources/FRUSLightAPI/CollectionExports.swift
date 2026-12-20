@@ -630,7 +630,8 @@ enum CollectionExportRoutes {
                                              exportedAt: UserStoreDate.rounded(time))
         let person = access.person.id
         try await Blocking.run {
-            try store.addResearchRow(TrailTable.exports.table, MacImport.exported(entry).values, for: person, outsideSearch: true)
+            try store.addResearchRow(TrailTable.exports.table, MacImport.exported(entry).values, for: person, outsideSearch: true,
+                                     by: .stamp(by: person, at: time))
         }
     }
 

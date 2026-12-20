@@ -48,7 +48,7 @@ public enum ExportCheck {
         let file = try MacImport.envelope(of: data)
         let clock = ContinuousClock()
         let importStart = clock.now
-        let report = try MacImport.run(file, into: store, for: user, includingInstanceWide: true)
+        let report = try MacImport.run(file, into: store, for: user, includingInstanceWide: true, by: RecordEdit(by: nil, at: Date()))
         let exportStart = clock.now
         let export = try ResearchExport.file(from: store, for: user, options(for: file))
         let exportEnd = clock.now

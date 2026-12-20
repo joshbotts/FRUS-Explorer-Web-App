@@ -11,8 +11,9 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { servedPath } from './base';
 import { ApiError, getJSON, sendFile, sendForFile } from './client';
-import type { CitationStyleName, NoteRun, SummaryReading } from './types';
-import { change, meQuery, searchesChanged } from './userData';
+import type { CitationStyleName, NoteRun, RecordStamp, SummaryReading } from './types';
+import { noteOwnVersion, versionToSend } from './recordVersions';
+import { change, meQuery, recordChanged, searchesChanged } from './userData';
 
 const segment = encodeURIComponent;
 
@@ -31,6 +32,8 @@ export interface CollectionListItem {
   projectIds: string[];
   createdAt?: string;
   lastModified?: string;
+  /** Its version, which a change of it names (S38d), and who made it and changed it last; absent only in a test's stand-in. */
+  version?: RecordStamp;
 }
 
 export interface CollectionList {
@@ -256,6 +259,11 @@ export interface CollectionDetail {
   entries: CollectionEntry[];
   createdAt?: string;
   lastModified?: string;
+  /**
+   * Its version, which each of the editor's changes names (S38d), and who made it and changed it last: its entries are
+   * its parts. Absent only in a test's stand-in.
+   */
+  version?: RecordStamp;
 }
 
 /** A template the user saved, as step 1's card shows it (L47). */
@@ -286,6 +294,8 @@ export interface CollectionTemplate {
   documents: TemplateDocuments;
   createdAt?: string;
   lastModified?: string;
+  /** Its version, which a change of it names (S38d), and who made it and changed it last; absent only in a test's stand-in. */
+  version?: RecordStamp;
 }
 
 /** What Save Template did: the template, the kit's line, and the collection it was saved from as it then stands. */
@@ -802,7 +812,28 @@ function shown(id: string, detail: CollectionDetail): CollectionDetail {
   return (unanswered.get(keyOf(id)) ?? []).reduce((held, patch) => patch(held), detail);
 }
 
-/** Sends a collection's change, its answer taking the held one's place; one deleted elsewhere leaves. */
+/**
+ * The version of the collection the page shows, which a change made now was made from (S38d), carried past the page's
+ * own changes answered since as it is sent (`api/recordVersions.ts`); none where the page holds none.
+ */
+function versionShown(client: QueryClient, id: string): number | undefined {
+  return client.getQueryData<CollectionDetail>(collectionQuery(id).queryKey)?.version?.number;
+}
+
+/**
+ * The version a change names: `explicit` where the caller held the collection's version itself (a list's row), none
+ * where it holds none to name (`null`, an add from a screen that shows no collection), else the version the page shows.
+ */
+type VersionRead = number | null | undefined;
+
+function versionRead(client: QueryClient, id: string, explicit: VersionRead): number | undefined {
+  return explicit === null ? undefined : (explicit ?? versionShown(client, id));
+}
+
+/**
+ * Sends a collection's change, its answer taking the held one's place; one deleted elsewhere leaves; one refused because
+ * the collection changed after the version it names (S38d) is read again, so the page shows it as it stands.
+ */
 async function send<T extends CollectionDetail | CollectionEdit | TemplateChoice | ApparatusEdit | TemplateSave | SameSettingsEdit>(
   client: QueryClient,
   id: string,
@@ -810,11 +841,16 @@ async function send<T extends CollectionDetail | CollectionEdit | TemplateChoice
   path: string,
   body?: unknown,
   settle?: () => void,
+  read?: number,
 ): Promise<T> {
+  const version = versionToSend('collection', id, read);
   try {
-    const answer = (await change<T>(client, method, path, body))!;
+    const answer = (await change<T>(client, method, path, body, version))!;
     settle?.();
-    collectionChanged(client, 'collection' in answer ? answer.collection : answer);
+    const made: CollectionDetail | { collection: CollectionDetail } = answer;
+    const detail = 'collection' in made ? made.collection : made;
+    noteOwnVersion('collection', id, version, detail.version?.number);
+    collectionChanged(client, detail);
     return answer;
   } catch (error) {
     settle?.();
@@ -822,24 +858,31 @@ async function send<T extends CollectionDetail | CollectionEdit | TemplateChoice
       client.removeQueries({ queryKey: collectionQuery(id).queryKey });
       collectionChanged(client);
     }
+    if (recordChanged(error)) {
+      void client.invalidateQueries({ queryKey: collectionQuery(id).queryKey });
+      collectionChanged(client);
+    }
     throw error;
   }
 }
 
-/** A collection's change, sent in its turn. */
+/** A collection's change, sent in its turn, from the version the page shows as it is made, or `version`. */
 function changed<T extends CollectionDetail | CollectionEdit | TemplateChoice | ApparatusEdit | TemplateSave | SameSettingsEdit>(
   client: QueryClient,
   id: string,
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   body?: unknown,
+  version?: VersionRead,
 ): Promise<T> {
-  return inTurn(id, () => send<T>(client, id, method, path, body));
+  const read = versionRead(client, id, version);
+  return inTurn(id, () => send<T>(client, id, method, path, body, undefined, read));
 }
 
 /**
  * A change shown at once, `patch` over the copy held until its answer comes; a refusal reads the
- * collection again, as the server holds it.
+ * collection again, as the server holds it. It names `version`, the one a field's text was read from, or else the
+ * version the page shows as it is made.
  */
 function showing<T extends CollectionDetail | ApparatusEdit = CollectionDetail>(
   client: QueryClient,
@@ -848,8 +891,10 @@ function showing<T extends CollectionDetail | ApparatusEdit = CollectionDetail>(
   method: 'POST' | 'PATCH',
   path: string,
   body: unknown,
+  version?: number,
 ): Promise<T> {
   const key = keyOf(id);
+  const read = versionRead(client, id, version);
   unanswered.set(key, [...(unanswered.get(key) ?? []), patch]);
   const query = collectionQuery(id).queryKey;
   const held = client.getQueryData<CollectionDetail>(query);
@@ -859,7 +904,7 @@ function showing<T extends CollectionDetail | ApparatusEdit = CollectionDetail>(
     if (rest.length > 0) unanswered.set(key, rest);
     else unanswered.delete(key);
   };
-  return inTurn(id, () => send<T>(client, id, method, path, body, settle)).catch((error: unknown) => {
+  return inTurn(id, () => send<T>(client, id, method, path, body, settle, read)).catch((error: unknown) => {
     void client.invalidateQueries({ queryKey: query });
     throw error;
   });
@@ -906,7 +951,7 @@ export async function createCollection(client: QueryClient, name: string): Promi
   return made;
 }
 
-export function updateCollection(client: QueryClient, id: string, changes: CollectionChanges): Promise<CollectionDetail> {
+export function updateCollection(client: QueryClient, id: string, changes: CollectionChanges, version?: number): Promise<CollectionDetail> {
   const patch = (detail: CollectionDetail): CollectionDetail => {
     const next: Record<string, unknown> = { ...detail };
     for (const field of shownCollectionFields) {
@@ -914,22 +959,27 @@ export function updateCollection(client: QueryClient, id: string, changes: Colle
     }
     return next as unknown as CollectionDetail;
   };
-  return showing(client, id, patch, 'PATCH', `${base}/${segment(id)}`, changes);
+  return showing(client, id, patch, 'PATCH', `${base}/${segment(id)}`, changes, version);
 }
 
 /**
  * The list's Rename, the app's Rename Collection alert (FRUS-Explorer#1831), sent in its turn: the server
- * commits the name as the alert's Save does, and a name left empty keeps the old one.
+ * commits the name as the alert's Save does, and a name left empty keeps the old one. From `version`, the
+ * row's, which the list read.
  */
-export function renameCollection(client: QueryClient, id: string, name: string): Promise<CollectionDetail> {
-  return changed(client, id, 'POST', `${base}/${segment(id)}/rename`, { name });
+export function renameCollection(client: QueryClient, id: string, name: string, version?: number): Promise<CollectionDetail> {
+  return changed(client, id, 'POST', `${base}/${segment(id)}/rename`, { name }, version);
 }
 
-/** Deletes a collection, its entries and their headnote drafts; one deleted elsewhere is deleted. */
-export async function deleteCollection(client: QueryClient, id: string): Promise<void> {
+/**
+ * Deletes a collection, its entries and their headnote drafts, from `version`, the row's; one deleted elsewhere is
+ * deleted, and one changed since its row was read is not (S38d), and the list is read again.
+ */
+export async function deleteCollection(client: QueryClient, id: string, version?: number): Promise<void> {
   try {
-    await change(client, 'DELETE', `${base}/${segment(id)}`);
+    await change(client, 'DELETE', `${base}/${segment(id)}`, undefined, versionToSend('collection', id, version));
   } catch (error) {
+    if (recordChanged(error)) collectionChanged(client);
     if (!collectionGone(error)) throw error;
   }
   client.removeQueries({ queryKey: collectionQuery(id).queryKey });
@@ -1124,15 +1174,19 @@ export function addBlock(
   return changed(client, id, 'POST', `${base}/${segment(id)}/blocks`, block);
 }
 
-/** A selection's excerpt, frozen from the page the frame holds, or highlights' excerpts. */
+/**
+ * A selection's excerpt, frozen from the page the frame holds, or highlights' excerpts; `version` null from a screen that
+ * shows no collection, the Add to Collection picker's, whose add names none (S38d).
+ */
 export function addExcerpts(
   client: QueryClient,
   id: string,
   excerpt:
     | { volumeId: string; documentId: string; startOffset: number; endOffset: number; renderingVersion: string }
     | { highlightIds: string[] },
+  version?: VersionRead,
 ): Promise<CollectionEdit> {
-  return changed(client, id, 'POST', `${base}/${segment(id)}/excerpts`, excerpt);
+  return changed(client, id, 'POST', `${base}/${segment(id)}/excerpts`, excerpt, version);
 }
 
 /**
@@ -1146,10 +1200,12 @@ export function moveEntryBy(
   id: string,
   request: (detail: CollectionDetail) => { entryId: string; before: string | null } | null,
 ): Promise<CollectionDetail | undefined> {
+  // From the order the page showed when it was pressed: another window's move since refuses it (S38d).
+  const read = versionShown(client, id);
   return inTurn(id, async () => {
     const held = client.getQueryData<CollectionDetail>(collectionQuery(id).queryKey);
     const asked = held ? request(held) : null;
-    return asked ? send<CollectionDetail>(client, id, 'POST', `${base}/${segment(id)}/move`, asked) : undefined;
+    return asked ? send<CollectionDetail>(client, id, 'POST', `${base}/${segment(id)}/move`, asked, undefined, read) : undefined;
   });
 }
 
@@ -1157,7 +1213,13 @@ export function sortByDate(client: QueryClient, id: string, scope: 'wholeCollect
   return changed(client, id, 'POST', `${base}/${segment(id)}/sort`, { scope });
 }
 
-export function updateEntry(client: QueryClient, id: string, entryId: string, changes: EntryChanges): Promise<CollectionDetail> {
+export function updateEntry(
+  client: QueryClient,
+  id: string,
+  entryId: string,
+  changes: EntryChanges,
+  version?: number,
+): Promise<CollectionDetail> {
   const patch = (detail: CollectionDetail): CollectionDetail => ({
     ...detail,
     entries: detail.entries.map((entry) => {
@@ -1179,7 +1241,7 @@ export function updateEntry(client: QueryClient, id: string, entryId: string, ch
         : held,
     );
   }
-  return showing(client, id, patch, 'PATCH', `${base}/${segment(id)}/entries/${segment(entryId)}`, changes);
+  return showing(client, id, patch, 'PATCH', `${base}/${segment(id)}/entries/${segment(entryId)}`, changes, version);
 }
 
 /** A smart collection's Remove These Entries: those added before its link, which it leaves out. */

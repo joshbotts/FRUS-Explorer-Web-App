@@ -140,8 +140,10 @@ enum ProjectHomeRoutes {
             let refresh = await leads.latestJob(id, of: access.space).map(LeadsRefresh.init)
             // The space's records, which in a team's hold no one's history, since each member's is their own (PLAN's
             // S38c), and the reader's own preferences.
-            let (rows, tags, active, preferences) = try await Blocking.run {
-                (try store.researchRows(for: access.space.id, tables: tables), try store.tags(of: access.space.id),
+            // The project's version first, so that the project read after it is never older (S38d).
+            let (version, rows, tags, active, preferences) = try await Blocking.run {
+                (try store.recordVersion(.project, id, of: access.space.id),
+                 try store.researchRows(for: access.space.id, tables: tables), try store.tags(of: access.space.id),
                  try access.activeProjectId(in: store), try store.preferences(of: access.person.id))
             }
             let projects = try ResearchExport.records(rows, "projects", ResearchExport.project)
@@ -151,7 +153,7 @@ enum ProjectHomeRoutes {
             let logging = try preferences.map { try PreferenceRoutes.read($0).researchLoggingEnabled } ?? true
             var answer: ProjectHome
             do {
-                answer = try home(project, rows: rows, tags: tags, logging: logging, now: now(),
+                answer = try home(project, version: version, rows: rows, tags: tags, logging: logging, now: now(),
                                   resources: resources,
                                   isActive: active.map(UserSearchText.uuidString) == project.id.uuidString)
             } catch let error as ResearchExportError {
@@ -174,7 +176,9 @@ enum ProjectHomeRoutes {
                 throw APIProblem(.notFound, code: "LEAD_NOT_FOUND", detail: "The project has no lead with the id \(leadId).")
             }
             _ = try await Blocking.run {
-                try store.updateResearchRow(table, id: leadId, ["dismissed": .integer(1)], for: access.space.id, outsideSearch: true)
+                // A lead is the server's ranking, with no version of its own.
+                try store.updateResearchRow(table, id: leadId, ["dismissed": .integer(1)], for: access.space.id, outsideSearch: true,
+                                            by: .stamp(by: access.person.id, at: now()))
             }
             return Response(status: .noContent)
         }
@@ -205,7 +209,7 @@ enum ProjectHomeRoutes {
     }
 
     /// Project Home for `project` over the user's `rows`, as the app's view computes it.
-    static func home(_ project: ProjectExport, rows: ResearchRows, tags: [UserTagRecord],
+    static func home(_ project: ProjectExport, version: RecordVersion, rows: ResearchRows, tags: [UserTagRecord],
                      logging: Bool, now: Date, resources: ServerResources, isActive: Bool) throws -> ProjectHome {
         let id = project.id
         // The instance's corrections, in the order they hold, so the last for a document is its own.
@@ -296,7 +300,7 @@ enum ProjectHomeRoutes {
         }
 
         return ProjectHome(
-            project: Project(project), isActive: isActive,
+            project: Project(project, version: version), isActive: isActive,
             counts: .init(collections: summary.collections.count, notes: summary.notes.count,
                           documentsVisited: summary.documentsVisitedCount, searches: summary.searches.count),
             coverage: coverage, focusSubjects: focusSubjects, focusSuggestions: focusSuggestions,

@@ -39,6 +39,7 @@ import { handBack, noteFocus, restoreFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { MenuButton } from '../shell/MenuButton';
+import { changedRecordOf } from '../shell/recordChanged';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { collectionSeeds } from '../api/visits';
 import { AddToVisitFailure, PlanPicker, type PlanPickerRequest } from '../visits/PlanPicker';
@@ -162,13 +163,16 @@ function Editor({ detail }: { detail: CollectionDetail }) {
     }
   }
 
-  /** A change the editor makes, its refusal said above the outline. */
+  /**
+   * A change the editor makes, its refusal said above the outline; one refused because the collection changed after the
+   * page read it (S38d) says who changed it and when, and that the page, reading it again, shows it as it now stands.
+   */
   async function run<T>(work: () => Promise<T>): Promise<T | undefined> {
     setFailure(null);
     try {
       return await work();
     } catch (error) {
-      setFailure(errorMessage(error));
+      setFailure(changedRecordOf(error) ? `${errorMessage(error)} ${copy.recordChanged.shown}` : errorMessage(error));
       return undefined;
     }
   }
@@ -318,7 +322,8 @@ function Editor({ detail }: { detail: CollectionDetail }) {
       onMoveUp: unrecognized || !moveUp(rows, pos, entries.length) ? undefined : () => move(id, 'up'),
       onMoveDown: unrecognized || !canMoveDown(rows, entries, pos) ? undefined : () => move(id, 'down'),
       onRemove: unrecognized ? undefined : (typed) => void requestRemove(id, typed),
-      onChange: (changes) => updateEntry(client, detail.id, row.entry.id, changes),
+      version: detail.version?.number,
+      onChange: (changes, version) => updateEntry(client, detail.id, row.entry.id, changes, version),
     };
   }
 

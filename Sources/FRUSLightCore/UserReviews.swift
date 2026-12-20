@@ -100,9 +100,9 @@ public protocol AnnotationReviewStore: Sendable {
     func everyDocumentReview() throws -> [String: [AnnotationReviewRecord]]
     /// Records that the user reviewed a document's change, the content hash and change kind the index stamped,
     /// as the app's `AnnotationReviewStore.record` does: a row with the app's derived id, or the row of that id
-    /// the user has already, kept as it is.
+    /// the user has already, kept as it is. A new row was made by `edit`'s author (S38d).
     @discardableResult func recordDocumentReview(of document: DocumentKey, contentHash: String, changeKind: String?,
-                                                 for user: String, at now: Date) throws -> AnnotationReviewRecord
+                                                 for user: String, at now: Date, by edit: RecordEdit) throws -> AnnotationReviewRecord
 }
 
 extension RelationalUserStore: AnnotationReviewStore {
@@ -148,7 +148,7 @@ extension RelationalUserStore: AnnotationReviewStore {
 
     @discardableResult
     public func recordDocumentReview(of document: DocumentKey, contentHash: String, changeKind: String?,
-                                     for user: String, at now: Date) throws -> AnnotationReviewRecord {
+                                     for user: String, at now: Date, by edit: RecordEdit) throws -> AnnotationReviewRecord {
         let id = AnnotationReviewLedger.derivedId(kind: AnnotationReviewLedger.documentKind, annotationId: nil,
                                                   volumeId: document.volumeId, documentId: document.documentId,
                                                   contentHash: contentHash, changeKind: changeKind)
@@ -163,6 +163,7 @@ extension RelationalUserStore: AnnotationReviewStore {
                 [.text(user), .text(id), .text(AnnotationReviewLedger.documentKind), .null, .text(document.volumeId),
                  .text(document.documentId), .text(contentHash), changeKind.map { SQLiteValue.text($0) } ?? SQLiteValue.null,
                  .text(UserStoreDate.text(now))])
+            try Self.recordMade(.review, id, of: user, by: edit, in: db)
             return AnnotationReviewRecord(id: id, annotationType: AnnotationReviewLedger.documentKind, annotationId: nil,
                                           volumeId: document.volumeId, documentId: document.documentId, contentHash: contentHash,
                                           changeKind: changeKind, reviewedAt: UserStoreDate.rounded(now))

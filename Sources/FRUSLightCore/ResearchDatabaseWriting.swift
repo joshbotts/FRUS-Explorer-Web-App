@@ -345,7 +345,8 @@ extension RelationalUserStore: ResearchDatabaseWritingStore {
                     }
                 }
             }
-            let counts = try Self.write(batch, tables: try Self.check(batch), for: user, in: db)
+            // The writing moved in is the single user's own, made by them as the index's import keeps it (S38d).
+            let counts = try Self.write(batch, tables: try Self.check(batch), for: user, by: RecordEdit(by: user, at: Date()), in: db)
             func count(_ table: String, held: Int) -> ImportCount {
                 var count = counts[table] ?? ImportCount()
                 count.kept += held

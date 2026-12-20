@@ -229,7 +229,7 @@ import Testing
         defer { withExtendedLifetime(fixture) {} }
         var envelope = try MacImport.envelope(of: Data(try Self.export().utf8))
         envelope.classificationOverrides += envelope.classificationOverrides
-        let report = try MacImport.run(envelope, into: fixture.store, for: "owner", includingInstanceWide: false)
+        let report = try MacImport.run(envelope, into: fixture.store, for: "owner", includingInstanceWide: false, by: RecordEdit(by: nil, at: Date()))
         let correction = try #require(report.types.first { $0.type == "DocumentClassificationOverride" })
         #expect(correction.inFile == 2 && correction.setAside == 2 && correction.added == 0 && correction.repeated == 0)
         #expect(try fixture.store.classificationOverrides().isEmpty)
@@ -238,10 +238,10 @@ import Testing
             INSERT INTO classification_overrides (id, volume_id, document_id, is_editorial_note, parsed_is_editorial_note, created_at)
                 VALUES ('5E16C000-0000-4000-8000-0000000000F1', 'frus1961-63v06', 'd5', 1, 0, 'not a time')
             """)
-        let again = try MacImport.run(envelope, into: fixture.store, for: "owner", includingInstanceWide: false)
+        let again = try MacImport.run(envelope, into: fixture.store, for: "owner", includingInstanceWide: false, by: RecordEdit(by: nil, at: Date()))
         #expect(again.types.first { $0.type == "ResearchNote" }?.kept == 1, "imported, the unreadable row not read")
         #expect(throws: ResearchExportError.self, "a curator's import reads it") {
-            try MacImport.run(envelope, into: fixture.store, for: "owner", includingInstanceWide: true)
+            try MacImport.run(envelope, into: fixture.store, for: "owner", includingInstanceWide: true, by: RecordEdit(by: nil, at: Date()))
         }
     }
 }

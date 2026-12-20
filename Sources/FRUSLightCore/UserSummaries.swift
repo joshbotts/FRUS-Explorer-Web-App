@@ -31,6 +31,8 @@ public struct SummaryRecord: Sendable, Equatable {
     /// A headnote's writer's name, `GeneratedSummary.writerName` (format 8; L43): the collection's author line when the
     /// reader wrote or edited it, `CollectionHeadnoteWriter.unnamed` where its file named nobody, else nil.
     public var writerName: String?
+    /// Its version and who made and changed it (S38d), read with it.
+    public var version: RecordVersion = .none
 
     public init(id: String, volumeId: String, documentId: String, promptId: String, responseText: String,
                 responseFormat: String, wasChunked: Bool, authorship: String?, isHeadnoteDraft: Bool,
@@ -132,13 +134,15 @@ public protocol SummaryStore: Sendable {
     /// no headnote draft, not chunked, in no project, with `responseFormat` as given and `now` as both
     /// its times. Throws `SummaryStoreError.emptyText` for a text that is only white space.
     @discardableResult func createOwnSummary(in document: DocumentKey, text: String, responseFormat: String, for user: String,
-                                             at now: Date) throws -> SummaryRecord
-    /// Replaces the text of one of the reader's own summaries, stamping `lastModified`.
-    @discardableResult func updateOwnSummary(_ id: String, text: String, for user: String, at now: Date) throws -> SummaryRecord
+                                             at now: Date, by edit: RecordEdit) throws -> SummaryRecord
+    /// Replaces the text of one of the reader's own summaries, stamping `lastModified`. Here and in a deletion, a
+    /// change made from a version the summary has moved past is `RecordChanged`, and nothing is written.
+    @discardableResult func updateOwnSummary(_ id: String, text: String, for user: String, at now: Date,
+                                             by edit: RecordEdit) throws -> SummaryRecord
     /// Deletes one of the reader's own summaries, or one from a research database
     /// (`SummaryRecord.isDeletable`). A note that selected it keeps its id, as the app leaves a
     /// dangling one.
-    func deleteOwnSummary(_ id: String, for user: String) throws
+    func deleteOwnSummary(_ id: String, for user: String, by edit: RecordEdit) throws
 }
 
 extension RelationalUserStore: SummaryStore {
@@ -171,10 +175,10 @@ extension RelationalUserStore: SummaryStore {
 
     @discardableResult
     public func createOwnSummary(in document: DocumentKey, text: String, responseFormat: String, for user: String,
-                                 at now: Date) throws -> SummaryRecord {
+                                 at now: Date, by edit: RecordEdit) throws -> SummaryRecord {
         try Self.checkText(text)
         let time = UserStoreDate.rounded(now)
-        let summary = SummaryRecord(id: UUID().uuidString, volumeId: document.volumeId, documentId: document.documentId,
+        var summary = SummaryRecord(id: UUID().uuidString, volumeId: document.volumeId, documentId: document.documentId,
                                     promptId: OwnSummary.promptId, responseText: text, responseFormat: responseFormat,
                                     wasChunked: false, authorship: OwnSummary.authorship, isHeadnoteDraft: false,
                                     sourceContentHash: nil, projectId: nil, createdAt: time, lastModified: time)
@@ -185,45 +189,63 @@ extension RelationalUserStore: SummaryStore {
                  .text(text), .text(responseFormat), .integer(0), .text(OwnSummary.authorship), .integer(0), .null, .null,
                  .text(UserStoreDate.text(time)), .text(UserStoreDate.text(time)), .null])
             try Self.refreshSearch(of: document, for: user, in: db)
+            try Self.recordMade(.summary, summary.id, of: user, by: edit, in: db)
+            summary.version = try Self.recordVersion(.summary, summary.id, of: user, in: db)
         }
         return summary
     }
 
     @discardableResult
-    public func updateOwnSummary(_ id: String, text: String, for user: String, at now: Date) throws -> SummaryRecord {
+    public func updateOwnSummary(_ id: String, text: String, for user: String, at now: Date,
+                                 by edit: RecordEdit) throws -> SummaryRecord {
         try writing { db in
             var summary = try Self.ownSummary(id, of: user, in: db)
+            try Self.checkVersion(.summary, summary.id, of: user, against: edit, in: db)
             try Self.checkText(text)
             summary.responseText = text
             summary.lastModified = UserStoreDate.rounded(now)
             _ = try db.query("UPDATE summaries SET response_text = ?, last_modified = ? WHERE user_id = ? AND upper(id) = ?",
                              [.text(text), .text(UserStoreDate.text(now)), .text(user), .text(UserSearchText.uuidString(summary.id))])
             try Self.refreshSearch(of: summary.document, for: user, in: db)
+            try Self.recordChanged(.summary, summary.id, of: user, by: edit, in: db)
+            summary.version = try Self.recordVersion(.summary, summary.id, of: user, in: db)
             return summary
         }
     }
 
-    public func deleteOwnSummary(_ id: String, for user: String) throws {
+    public func deleteOwnSummary(_ id: String, for user: String, by edit: RecordEdit) throws {
         try writing { db in
             let summary = try Self.ownSummary(id, of: user, in: db, toDelete: true)
+            try Self.checkVersion(.summary, summary.id, of: user, against: edit, in: db)
             _ = try db.query("DELETE FROM summaries WHERE user_id = ? AND upper(id) = ?",
                              [.text(user), .text(UserSearchText.uuidString(summary.id))])
             try Self.refreshSearch(of: summary.document, for: user, in: db)
+            try Self.recordDeleted(.summary, summary.id, of: user, in: db)
         }
     }
 
     // MARK: Within a transaction
 
     static func summaries(of document: DocumentKey, for user: String, in db: UserStoreTransaction) throws -> [SummaryRecord] {
-        try db.query("SELECT \(summaryColumns) FROM summaries WHERE user_id = ? AND volume_id = ? AND document_id = ?",
-                     [.text(user), .text(document.volumeId), .text(document.documentId)])
-            .map(summary).sorted(by: SummaryOrder.ranksAbove)
+        try versioned(db.query("SELECT \(summaryColumns) FROM summaries WHERE user_id = ? AND volume_id = ? AND document_id = ?",
+                               [.text(user), .text(document.volumeId), .text(document.documentId)])
+            .map(summary).sorted(by: SummaryOrder.ranksAbove), of: user, in: db)
     }
 
     private static func summary(_ id: String, of user: String, in db: UserStoreTransaction) throws -> SummaryRecord? {
         // An id in any case, as an import may write one.
-        try db.query("SELECT \(summaryColumns) FROM summaries WHERE user_id = ? AND upper(id) = ?", [.text(user), .text(id)])
-            .first.map(summary)
+        try versioned(db.query("SELECT \(summaryColumns) FROM summaries WHERE user_id = ? AND upper(id) = ?", [.text(user), .text(id)])
+            .map(summary), of: user, in: db).first
+    }
+
+    /// `summaries`, each with its version.
+    private static func versioned(_ summaries: [SummaryRecord], of user: String, in db: UserStoreTransaction) throws -> [SummaryRecord] {
+        let versions = try recordVersions(.summary, of: user, ids: summaries.map(\.id), in: db)
+        return summaries.map { summary in
+            var summary = summary
+            summary.version = versions[RecordKind.summary.key(summary.id)] ?? .none
+            return summary
+        }
     }
 
     /// One of the reader's own summaries, or for a deletion one from a research database too, or the

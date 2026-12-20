@@ -671,6 +671,51 @@ describe('the note editor', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('keeps what was written when the note changed after it opened, shows the note as it is now, and saves it at the next Save (S38d)', async () => {
+    plainMode();
+    const frank = { id: 'frank', name: 'Frank' };
+    const opened = { number: 1, madeBy: { id: 'owner', name: 'Owner' }, madeAt: '2026-12-19T09:00:00.000Z', changedBy: null, changedAt: null };
+    const theirs = { ...opened, number: 2, changedBy: frank, changedAt: '2026-12-20T15:04:00.000Z' };
+    let changedElsewhere = false;
+    let puts = 0;
+    const fetch = server({
+      [notePath]: () => note({ id: noteId, bodyText: changedElsewhere ? 'Frank’s text.' : 'The first draft.', version: changedElsewhere ? theirs : opened }),
+      [`PUT ${notePath}`]: (_url: URL, init?: RequestInit) => {
+        puts += 1;
+        if (puts === 1) {
+          changedElsewhere = true;
+          return new ProblemAnswer(409, 'RECORD_CHANGED', 'Frank changed this note on December 20, 2026, at 15:04 UTC.', {
+            record: { kind: 'note', id: noteId, version: theirs },
+          });
+        }
+        return note({ id: noteId, bodyText: sent(init).body.bodyText, version: { ...theirs, number: 3, changedBy: { id: 'owner', name: 'Owner' } } });
+      },
+    });
+    const onClose = editNote();
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Note' });
+    const body = await within(dialog).findByRole('textbox', { name: 'Research note body' });
+    await userEvent.type(body, ' Mine.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    const time = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(new Date(theirs.changedAt));
+    const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(theirs.changedAt));
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(
+      `Frank changed this note at ${time} on ${day}, after this page read it, so your change wasn’t saved. ` +
+        'What you wrote is kept here. Save again to put it in place of what is there now.',
+    );
+    expect((body as HTMLTextAreaElement).value).toBe('The first draft. Mine.');
+    const now = await within(dialog).findByRole('region', { name: 'What the note says now' });
+    await waitFor(() => expect(now.textContent).toContain('Frank’s text.'));
+    expect(onClose).not.toHaveBeenCalled();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith('saved'));
+    const versions = fetch.mock.calls.filter(([, init]) => init?.method === 'PUT').map(([, init]) => [sent(init).version, sent(init).body.bodyText]);
+    expect(versions).toEqual([
+      ['1', 'The first draft. Mine.'],
+      ['2', 'The first draft. Mine.'],
+    ]);
+  });
+
   it('says a note deleted elsewhere is gone', async () => {
     server({ [notePath]: new ProblemAnswer(404, 'NOTE_NOT_FOUND', 'You have no note with the id N0000000.') });
     editNote();

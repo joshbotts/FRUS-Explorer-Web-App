@@ -181,7 +181,8 @@ enum CollectionSameSettingsRoutes {
             let headers = try await self.headers(of: named, provider: provider)
             let summarized = try await CollectionRoutes.summarizedDocuments(of: access.space, in: store)
             let made = Mutex<(sentence: String, undo: CollectionSameSettingsUndo)?>(nil)
-            let rows = try await CollectionRoutes.changed(id, for: access.space, in: store, at: UserStoreDate.rounded(now())) { collection in
+            let rows = try await CollectionRoutes.changed(id, for: access.space, in: store, at: UserStoreDate.rounded(now()),
+                                                          by: try access.edit(request, at: now())) { collection in
                 let index = try sourceIndex(entryId, in: collection)
                 let source = collection.entries[index]
                 let targets = CollectionSameSettings.targets(for: source.id, in: collection.entries).filter { chosen.contains($0.id) }
@@ -202,7 +203,7 @@ enum CollectionSameSettingsRoutes {
             }
             guard let copy = made.withLock({ $0 }) else { throw CollectionRoutes.notFound(id) }
             return CollectionSameSettingsEdit(
-                collection: try await CollectionRoutes.detail(CollectionRoutes.values(rows), for: access.space, in: store, resources: resources,
+                collection: try await CollectionRoutes.detail(rows, for: access.space, in: store, resources: resources,
                                                               provider: provider),
                 sentence: copy.sentence, undo: copy.undo)
         }
@@ -221,10 +222,11 @@ enum CollectionSameSettingsRoutes {
                 before[entry] = try item.choices.choices()
             }
             let held = before
-            let rows = try await CollectionRoutes.changed(id, for: access.space, in: store, at: UserStoreDate.rounded(now())) { collection in
+            let rows = try await CollectionRoutes.changed(id, for: access.space, in: store, at: UserStoreDate.rounded(now()),
+                                                          by: try access.edit(request, at: now())) { collection in
                 undo(held, in: &collection.entries)
             }
-            return try await CollectionRoutes.detail(CollectionRoutes.values(rows), for: access.space, in: store, resources: resources,
+            return try await CollectionRoutes.detail(rows, for: access.space, in: store, resources: resources,
                                                      provider: provider)
         }
     }

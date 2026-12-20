@@ -209,9 +209,9 @@ import Testing
         let server = try Self.server("Sources/FRUSLightAPI/SavedSearches.swift")
             + (try Self.server("Sources/FRUSLightAPI/WorkingCorpora.swift")) + (try Self.server("Sources/FRUSLightAPI/VolumeScopes.swift"))
         NoteViewParityTests.expect(server, holds: [
-            "let (x, y) = (a.element.createdAt ?? .distantPast, b.element.createdAt ?? .distantPast) return x != y ? x > y : a.offset < b.offset",
-            "let (x, y) = (a.element.capturedAt ?? .distantPast, b.element.capturedAt ?? .distantPast) return x != y ? x > y : a.offset < b.offset",
-            "let (x, y) = (a.element.lastModified ?? .distantPast, b.element.lastModified ?? .distantPast) return x != y ? x > y : a.offset < b.offset",
+            "let (x, y) = (a.element.search.createdAt ?? .distantPast, b.element.search.createdAt ?? .distantPast) return x != y ? x > y : a.offset < b.offset",
+            "let (x, y) = (a.element.corpus.capturedAt ?? .distantPast, b.element.corpus.capturedAt ?? .distantPast) return x != y ? x > y : a.offset < b.offset",
+            "let (x, y) = (a.element.scope.lastModified ?? .distantPast, b.element.scope.lastModified ?? .distantPast) return x != y ? x > y : a.offset < b.offset",
         ], file: "the server's routes")
         let filters = try Self.web("search/WorkingCorpora.tsx")
         NoteViewParityTests.expect(filters, holds: [

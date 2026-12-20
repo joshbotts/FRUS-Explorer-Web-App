@@ -61,9 +61,12 @@ private final class StatementRows {
         let body = "A bold word.\n\nAnd a second paragraph, café — “quoted”."
         let note = try Self.make(store, body, richText: Self.rtf)
         #expect(UUID(uuidString: note.id)?.uuidString == note.id, "an uppercase uuidString, as the Mac's ids are")
-        #expect(note == NoteRecord(id: note.id, volumeId: "frus1961-63v06", documentId: "d1", bodyText: body, richText: Self.rtf,
-                                   projectIds: [], userTagIds: [], selectedSummaryIds: [],
-                                   createdAt: UserStoreDate.rounded(Self.created), lastModified: UserStoreDate.rounded(Self.created)))
+        var kept = NoteRecord(id: note.id, volumeId: "frus1961-63v06", documentId: "d1", bodyText: body, richText: Self.rtf,
+                              projectIds: [], userTagIds: [], selectedSummaryIds: [],
+                              createdAt: UserStoreDate.rounded(Self.created), lastModified: UserStoreDate.rounded(Self.created))
+        // Made at version 1, by no one named here (S38d).
+        kept.version = RecordVersion(number: 1, madeAt: UserStoreDate.rounded(Self.created), changedAt: UserStoreDate.rounded(Self.created))
+        #expect(note == kept)
         #expect(try store.note(note.id, of: "owner") == note, "read back as it was written")
         #expect(try store.note(note.id.lowercased(), of: "owner") == note, "an id in any case")
         #expect(try store.note("not-a-uuid", of: "owner") == nil)

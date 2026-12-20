@@ -211,6 +211,7 @@ export function AllNotesScreen() {
       {deleting && (
         <DeleteNote
           note={deleting.note}
+          version={deleting.note.version?.number}
           onClose={(deleted) => {
             const { note, index } = deleting;
             setDeleting(null);

@@ -254,9 +254,12 @@ import Testing
             }
             let counted = try decode(ResearchHoldings.self, try await alice.get("/api/v1/admin/users/bob/research"))
             // The stored keys, since S26d the verdicts on semantic matches, since S35b the sends to Zotero that stopped
-            // part-way, and since S38b the runs of teams' saved searches, after the 21 tables.
+            // part-way, since S38b the runs of teams' saved searches, and since S38d the records' versions, after the 21
+            // tables; a version is its record's, and the total leaves it out.
             #expect(counted.userId == "bob" && counted.total == 1
-                && counted.holdings.suffix(4).map(\.type) == ["StoredKey", "SemanticFeedbackEntry", "StoppedZoteroSend", "TeamSearchRun"])
+                && counted.holdings.suffix(5).map(\.type) == ["StoredKey", "SemanticFeedbackEntry", "StoppedZoteroSend", "TeamSearchRun",
+                                                              "RecordVersion"])
+            #expect(counted.holdings.last == ResearchHolding(type: "RecordVersion", table: "record_versions", count: 1))
             #expect(counted.holdings.first { $0.table == "tags" } == ResearchHolding(type: "UserTag", table: "tags", count: 1))
             func confirmation(_ holdings: ResearchHoldings) -> String {
                 "{\"expected\":{" + holdings.holdings.map { "\"\($0.table)\":\($0.count)" }.joined(separator: ",") + "}}"

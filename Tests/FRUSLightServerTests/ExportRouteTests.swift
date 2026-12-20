@@ -30,7 +30,7 @@ import Testing
     static func imported() async throws -> UserDataFixture {
         let fixture = try await UserDataFixture()
         let envelope = try MacImport.envelope(of: Data(try ImportRouteTests.export().utf8))
-        _ = try MacImport.run(envelope, into: fixture.store, for: "owner", includingInstanceWide: true)
+        _ = try MacImport.run(envelope, into: fixture.store, for: "owner", includingInstanceWide: true, by: RecordEdit(by: nil, at: Date()))
         return fixture
     }
 

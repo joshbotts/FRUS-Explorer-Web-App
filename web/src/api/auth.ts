@@ -8,6 +8,7 @@ import { servedPath } from './base';
 import { ApiError, getJSON } from './client';
 import type { AuthSession, Me } from './types';
 import { meQuery } from './userData';
+import { rememberSignedIn } from '../shell/recordChanged';
 
 export const sessionQuery = queryOptions({
   queryKey: ['authSession'],
@@ -52,6 +53,7 @@ function forgetTheUser(client: QueryClient, keeping: string[] = []) {
 export function signedIn(client: QueryClient, me: Me) {
   forgetTheUser(client, ['me']);
   client.setQueryData(meQuery.queryKey, me);
+  rememberSignedIn(me.userId);
   client.setQueryData(sessionQuery.queryKey, { auth: me.auth, signedIn: true });
 }
 

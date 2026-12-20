@@ -84,8 +84,10 @@ import Testing
     /// `Derived`, with the facts and sparsity the server read, so that every derived value is the kit's.
     static func expected(_ plan: ArchiveVisitPlanExport, _ derived: ArchiveVisitDerivation.Derived, read answer: VisitPlanDetail)
         -> VisitPlanDetail {
-        var expected = ArchiveVisitRoutes.detail(plan, derivation: VisitDerivation(derived: derived, facts: [:], sparsity: answer.sparsity),
+        var expected = ArchiveVisitRoutes.detail(plan, version: .none,
+                                                 derivation: VisitDerivation(derived: derived, facts: [:], sparsity: answer.sparsity),
                                                  projects: [])
+        expected.version = answer.version
         expected.documents = answer.documents
         expected.project = answer.project
         expected.createdAt = answer.createdAt

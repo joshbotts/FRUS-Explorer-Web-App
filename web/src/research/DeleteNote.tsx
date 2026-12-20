@@ -8,24 +8,38 @@ import type { NoteSummary } from '../api/types';
 import { deleteNote } from '../api/userData';
 import { copy } from '../copy';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { useVersionRead } from '../shell/recordChanged';
 
-/** Asks, then deletes `note`; `onClose` says whether it was deleted. */
-export function DeleteNote({ note, onClose }: { note: Pick<NoteSummary, 'id' | 'volumeId' | 'documentId'>; onClose: (deleted: boolean) => void }) {
+/**
+ * Asks, then deletes `note`, from `version`, the note's version the page read (S38d); `onClose` says whether it was
+ * deleted. One changed since is not deleted, and the question says who changed it and when.
+ */
+export function DeleteNote({
+  note,
+  version,
+  onClose,
+}: {
+  note: Pick<NoteSummary, 'id' | 'volumeId' | 'documentId'>;
+  version?: number;
+  onClose: (deleted: boolean) => void;
+}) {
   const client = useQueryClient();
   const headingId = useId();
   const messageId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [read, refused] = useVersionRead(version);
 
   async function remove() {
     if (busy) return;
     setBusy(true);
     setFailure(null);
     try {
-      await deleteNote(client, note);
+      await deleteNote(client, note, read);
       closeAtOnce(() => onClose(true));
     } catch (problem) {
+      refused(problem);
       setFailure(errorMessage(problem));
       setBusy(false);
     }

@@ -114,7 +114,7 @@ import Testing
             // What it holds, counted, then changed, then confirmed.
             _ = try fixture.store.createTag(named: "Sugar", for: cuba.id, at: Self.now)
             let counted = try decode(ResearchHoldings.self, try await alice.get("/api/v1/admin/teams/\(cuba.id)/research"))
-            #expect(counted.userId == cuba.id && counted.total == 1 && counted.holdings.last?.type == "TeamSearchRun")
+            #expect(counted.userId == cuba.id && counted.total == 1 && counted.holdings.last?.type == "RecordVersion")
             _ = try fixture.store.createTag(named: "Tobacco", for: cuba.id, at: Self.now)
             let stale = try await alice.send(.delete, "/api/v1/admin/teams/\(cuba.id)", Self.confirmation(counted))
             #expect(stale.status == .conflict && problemCode(stale) == "RESEARCH_CHANGED")
