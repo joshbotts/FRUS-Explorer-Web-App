@@ -3,7 +3,7 @@
 // a change that waits for a pause in the typing, and one sent and not yet answered. The way out sends the first, waits for
 // both, and stays when the server refuses one, which the field it came from says. The browser's own ways out, Back, Forward,
 // a reload and a closed tab, wait for nothing: what waits is sent as the page goes, for the browser to see through. And the
-// way back in, to a page the browser kept whole, which asks who is reading before it says anything more.
+// way back in, to a page the browser kept whole, which shows nothing until it has asked who is reading.
 import type { QueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent } from 'react';
 import { sessionQuery } from '../api/auth';
@@ -40,16 +40,32 @@ async function whoReads(client: QueryClient): Promise<string | null> {
   return (await client.fetchQuery({ ...meQuery, staleTime: 0 })).userId;
 }
 
+/** Draws the page, or nothing of it, with the focus, the scroll and what is written on it kept. */
+function drawn(shown: boolean): void {
+  document.documentElement.style.opacity = shown ? '' : '0';
+}
+
 /**
- * A page the browser kept whole as it was left, and brings back by Back or Forward, shows what it did then, and someone may
- * have signed out since in another space's, or someone else signed in: everything on it is read again if the same person is
- * reading, and if not it is loaded anew, since nothing on it is theirs. A server that can't say leaves it as it is.
+ * A page the browser kept whole as it was left, and brings back by Back or Forward, holds what it did then, and someone may
+ * have signed out since in another space's, or someone else signed in. So it was left undrawn, and is drawn once the same
+ * person is known to be reading, everything on it then read again; for anyone else it is loaded anew, since nothing on it is
+ * theirs. A server that can't say leaves it as it was.
  */
 async function broughtBack(client: QueryClient): Promise<void> {
   const before = client.getQueryData(meQuery.queryKey)?.userId ?? null;
-  const now = await whoReads(client);
-  if (now === before) await client.invalidateQueries();
-  else browser.reload();
+  let now: string | null;
+  try {
+    now = await whoReads(client);
+  } catch {
+    drawn(true);
+    return;
+  }
+  if (now !== before) {
+    browser.reload();
+    return;
+  }
+  drawn(true);
+  await client.invalidateQueries();
 }
 
 /**
@@ -60,10 +76,11 @@ export function watchThePageGo(client: QueryClient): () => void {
   const goes = () => {
     noteGoing(true);
     sendWhatWaits();
+    drawn(false);
   };
   const comes = (event: PageTransitionEvent) => {
     noteGoing(false);
-    if (event.persisted) broughtBack(client).catch(() => {});
+    if (event.persisted) void broughtBack(client);
   };
   window.addEventListener('pagehide', goes);
   window.addEventListener('pageshow', comes);

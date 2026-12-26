@@ -13,7 +13,7 @@ import { axeCheck } from './axe';
 import { as, deleteTeam, makeTeam, password, signIn, signOut, visitor } from './cast';
 import { expect, test, textIn } from './fixtures';
 import { backTabTo, tabTo } from './keyboard';
-import { type Kept, kept, removeNew } from './leftovers';
+import { type Kept, kept, lists, removeNew } from './leftovers';
 import { getJSON, send, settle } from './notes';
 import { type Made, makeResearch, routes, settled, volume } from './routes';
 
@@ -77,8 +77,16 @@ test.describe('every route, as an editor of a team', () => {
       session = await page.context().cookies();
     }),
   );
-  // The research goes with the team; what the walk opened is in Erin's own history.
-  test.afterAll(({ browser, baseURL }) => as(browser, baseURL, 'erin', (page) => send(page, 'DELETE', 'api/v1/me/history')));
+  // What the walk opened is in Erin's own history. Its research goes too, since the next tests look for the same words.
+  test.afterAll(({ browser, baseURL }) =>
+    as(browser, baseURL, 'erin', async (page) => {
+      for (const path of Object.values(lists).map((path) => path.replace('api/v1/me', team()))) {
+        const { items } = await getJSON<{ items: { id: string }[] }>(page, path);
+        for (const { id } of items) await send(page, 'DELETE', `${path}/${id}`);
+      }
+      await send(page, 'DELETE', 'api/v1/me/history');
+    }),
+  );
 
   test.beforeEach(({ context }) => context.addCookies(session));
 
@@ -130,7 +138,24 @@ test.describe('records of one id in a person’s own space and in a team’s, wi
   });
   test.afterAll(({ browser, baseURL }) => as(browser, baseURL, 'eli', async (page) => before && removeNew(page, before)));
 
-  test.beforeEach(({ context }) => context.addCookies(session));
+  test.beforeEach(async ({ context, page }) => {
+    await context.addCookies(session);
+    // Each page's load event waits for `loaded`. Until that event, a browser gone back to a page answers what the page asks
+    // for from what it kept of it, however old; after it, the server answers. An app's first requests are made on either
+    // side of it, as it happens, and here all of them before.
+    await page.addInitScript(() => {
+      if (window !== window.top) return;
+      document.addEventListener('DOMContentLoaded', () => {
+        const frame = document.createElement('iframe');
+        frame.id = 'held';
+        frame.hidden = true;
+        document.body.append(frame);
+        frame.contentDocument!.open();
+      });
+    });
+  });
+  const unloaded = { waitUntil: 'commit' } as const;
+  const loaded = (page: Page) => page.evaluate(() => (document.getElementById('held') as HTMLIFrameElement).contentDocument!.close());
 
   /** Each page that shows them, with words it shows of one's own space's, and the same of the team's. */
   const pages: [string, (made: Made) => string, string, string][] = [
@@ -145,6 +170,9 @@ test.describe('records of one id in a person’s own space and in a team’s, wi
     ['an Archives Visit', (made) => `visits/${made.visit}`, 'Sweep: College Park', 'Desk: College Park'],
     ['a document’s notes and tags', () => `doc/${volume}/d1?rail=research`, 'whose tone the second keeps', 'whose tone the desk hears otherwise'],
     ['a search by a tag', (made) => `search?keywords=letter&userTagIds=${made.tag}`, 'Sweep: letters', 'Desk: letters'],
+    // Each of these is asked for at one address in both spaces, which the header alone tells apart.
+    ['a search for a word of the team’s note', () => 'search?keywords=otherwise', 'No Results', '1 document matches'],
+    ['Series Maps, by a tag', (made) => `analytics/semantic?scopeRecord=tag:${made.tag}`, 'Sweep: letters', 'Desk: letters'],
   ];
 
   for (const [name, address, own, theirs] of pages) {
@@ -167,37 +195,41 @@ test.describe('records of one id in a person’s own space and in a team’s, wi
           page.evaluate(() => [document.body.innerText, ...[...document.querySelectorAll('input, textarea')].map((field) => (field as HTMLInputElement).value)].join('\n'));
         await expect.poll(text, { message: at }).toContain(words);
         expect(await page.evaluate(() => (window as unknown as { frusSeen: string[] }).frusSeen), at).toEqual([]);
+        await loaded(page);
       };
       const path = address(made);
-      await page.goto(path);
+      await page.goto(path, unloaded);
       await shows(own, 'one’s own');
-      await page.goto(inTeam(path));
+      await page.goto(inTeam(path), unloaded);
       await shows(theirs, 'the team’s');
-      await page.goBack();
+      await page.goBack(unloaded);
       await shows(own, 'Back, to one’s own');
-      await page.goForward();
+      await page.goForward(unloaded);
       await shows(theirs, 'Forward, to the team’s');
-      await page.reload();
+      await page.reload(unloaded);
       await shows(theirs, 'the team’s, read again');
     });
   }
 
   test('to someone else who signs in at the same browser, none of the last reader’s', async ({ page }) => {
-    await page.goto('settings/tags');
+    await page.goto('settings/tags', unloaded);
     await expect(textIn(page.locator('main'), 'Sweep: letters')).toBeVisible();
-    await page.goto(inTeam('settings/tags'));
+    await loaded(page);
+    await page.goto(inTeam('settings/tags'), unloaded);
     await expect(textIn(page.locator('main'), 'Desk: letters')).toBeVisible();
+    await loaded(page);
     await signOut(page);
     // Otis is in no team of Eli's.
     await page.getByLabel('Name').fill('otis');
     await page.getByLabel('Password').fill(password);
     await page.getByLabel('Password').press('Enter');
     await expect(page.getByRole('heading', { level: 1, name: 'You aren’t in this team' })).toBeVisible();
-    await page.goBack();
+    await page.goBack(unloaded);
     await settled(page);
     await expect(textIn(page.getByRole('banner'), 'Signed in as otis')).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Tags' })).toBeVisible();
     await expect(textIn(page.locator('body'), /Sweep: |Desk: /)).toHaveCount(0);
+    await loaded(page);
     await signOut(page);
   });
 });

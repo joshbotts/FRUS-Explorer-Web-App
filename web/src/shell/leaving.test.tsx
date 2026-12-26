@@ -1,6 +1,6 @@
 // The way out of a page, and back into one (PLAN's S39a): the browser's own ways out send what a field has yet to save, for
-// it to see through without the page; and a page the browser kept whole, which Back brings again as it was, asks who is
-// reading, reads itself again for the same person, and is loaded anew for anyone else.
+// it to see through without the page; and a page the browser kept whole, which Back brings again as it was, shows nothing
+// until it has asked who is reading, reads itself again for the same person, and is loaded anew for anyone else.
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { changesSoFar, counted, everyChangeAnswered } from '../api/changes';
@@ -49,6 +49,8 @@ async function question() {
   renderAt(`/projects/${projectId}`, { askSession: true });
   return (await screen.findByRole('textbox', { name: 'Research question' })) as HTMLTextAreaElement;
 }
+/** Whether anything of the page is drawn. */
+const drawn = () => getComputedStyle(document.documentElement).opacity !== '0';
 const patches = (fetch: ReturnType<typeof stubServer>) => fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => init!);
 
 beforeEach(() => {
@@ -58,6 +60,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  document.documentElement.removeAttribute('style');
 });
 
 describe('a page the browser takes away', () => {
@@ -98,8 +101,10 @@ describe('a page the browser kept, and brings back', () => {
     await settle();
     asked = { ...home, counts: { ...home.counts, notes: 41 } };
     const before = fetch.mock.calls.length;
+    expect(drawn()).toBe(false);
     await page('pageshow', true);
     expect(await screen.findByText('41')).toBeTruthy();
+    expect(drawn()).toBe(true);
     const again = fetch.mock.calls.slice(before).map(([url]) => String(url));
     // Who is reading, before anything of theirs.
     expect(again.slice(0, 2)).toEqual(['/api/v1/auth/session', '/api/v1/me']);
@@ -122,6 +127,8 @@ describe('a page the browser kept, and brings back', () => {
       await page('pageshow', true);
       await waitFor(() => expect(browser.reload).toHaveBeenCalledTimes(1));
       await settle();
+      // Not for a moment, from when it was left.
+      expect(drawn()).toBe(false);
       expect(fetch.mock.calls.slice(before).filter(([url]) => /\/me\/(tags|projects)/.test(String(url)))).toEqual([]);
       vi.mocked(browser.reload).mockClear();
       cleanup();
@@ -142,7 +149,7 @@ describe('a page the browser kept, and brings back', () => {
     await page('pageshow', true);
     await settle();
     expect(browser.reload).not.toHaveBeenCalled();
-    expect(field.isConnected).toBe(true);
+    expect(field.isConnected && drawn()).toBe(true);
     expect(fetch.mock.calls.slice(before).map(([url]) => String(url))).toEqual(['/api/v1/auth/session']);
   });
 });
