@@ -22,6 +22,8 @@
 # - Swift Testing runs at most twice the CPUs' test cases of a target at once, the width CI's Test step
 #   names, where 6.4.3 would start them all together (the log's "CI follow-up: the swift job under load").
 #   A width set in the caller's environment is passed on as it is, 0 for no bound.
+# - test leaves out the kit's tests that scripts/kit-tests-left-out names, as CI does: they can't hold on the
+#   image's SQLite. --exec swift test runs them.
 set -euo pipefail
 
 postgres=""
@@ -117,8 +119,13 @@ if [ "${1:-}" = "--exec" ]; then
   if [ $# -eq 0 ]; then echo "usage: scripts/swift --exec <command> ..." >&2; exit 2; fi
   cmd=("$@")
 else
+  # The kit's tests that can't hold on the image's SQLite, each with its reason, which CI's Test step leaves out too.
+  left_out=()
+  if [ "${1:-}" = test ] && [ "${2:-}" != list ]; then
+    while IFS= read -r name; do left_out+=(--skip "$name"); done < <(grep -v '^ *\(#\|$\)' "$root/scripts/kit-tests-left-out")
+  fi
   case "${1:-}" in
-    build | test | run | package) cmd=(swift "$1" --scratch-path .build/linux "${@:2}") ;;
+    build | test | run | package) cmd=(swift "$1" --scratch-path .build/linux ${left_out[@]+"${left_out[@]}"} "${@:2}") ;;
     *) cmd=(swift "$@") ;;
   esac
 fi

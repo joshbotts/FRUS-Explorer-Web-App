@@ -1423,7 +1423,7 @@ The web edition is accepted when it reproduces the Mac app's results on the same
 
 | # | Check | Method | Pass |
 | --- | --- | --- | --- |
-| 1 | Kits on Linux | `swift test` for FTS5Store, SourceNoteKit, TEIHeaderKit, SemanticVectorsKit, CrossRefKit, GeneratorKit and the new FRUSCoreKit | All green; any Linux-only skip is named |
+| 1 | Kits on Linux | `swift test` for FTS5Store, SourceNoteKit, TEIHeaderKit, SemanticVectorsKit, CrossRefKit, GeneratorKit and the new FRUSCoreKit | All green. Any Linux-only skip is named, and so is any kit test that can't hold on the image's SQLite (`scripts/kit-tests-left-out`), each held by a test of this repository's own |
 | 2 | Index parity | Index the same fixture volumes on the Mac and in the container. Compare each table's row count and a content hash ordered by natural key, excluding `rowid` and the other ids that depend on indexing order. Also compare the order of rows within each volume for the tables the app reads in that order | Identical |
 | 3 | Search parity | Run 200 or more queries covering every rule in manual §7.2. Compare the compiled expression, the total count and the top 50 `(volume_id, document_id)` | Identical, in order. Documents whose Mac scores are exactly equal may come in any order among themselves; each such group is reported |
 | 4 | Renderer parity | Serialize 500 or more documents from every era with both builds | Byte-identical HTML |

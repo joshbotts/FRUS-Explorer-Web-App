@@ -1,0 +1,12 @@
+# The kit's tests that can't hold on the image's SQLite, 3.45.1, though the code they test does. `scripts/swift test` and
+# CI's Test step leave out each test named here, a regular expression to a line as `swift test --skip` takes one, and run
+# every other. CI then runs these alone and expects each to fail, so a name goes once a pin move or a newer SQLite makes
+# its test pass. SPEC's check 1 names them too, and docs/prep/upstream-linux-sqlite-tests.md says what each would need.
+
+# It asks for "FOR LAST 2 TERMS OF ORDER BY", newer versions' words for the query plan that 3.45.1 says is "FOR RIGHT
+# PART OF ORDER BY". FRUSLightCoreTests' ChronologyPlanTests holds the same plans in either's words.
+FRUSCoreKitTests\.ChronologyQueryTests/theDatesAreReadInTheirOwnOrder\(\)
+
+# One of its ten cases asks for a quick check of an index whose full-text table can't be opened, which 3.45.1 refuses
+# to prepare. FRUSLightCoreTests' IndexDamageTests holds all ten through the server's reset.
+FRUSCoreKitTests\.DamagedIndexTests/theWipeMendsTheIndex\(ruined:\)
