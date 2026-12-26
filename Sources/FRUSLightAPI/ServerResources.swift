@@ -146,13 +146,14 @@ public final class ServerResources: Sendable {
     /// the served index says it covers (row L118, PLAN's S32a), as `AppState.indexedVolumes` sets the device's.
     ///
     /// The volumes offered are `AppState.catalogedVolumeIds`' rule: the catalogue's volumes the listing named, or
-    /// every one until it is read, each of 20,000 bytes or more, which excludes none of the 553.
+    /// every one until it is read, each of 20,000 bytes or more, which excludes none of the 553. The statement names
+    /// them as this server's (FRUS-Explorer#2197).
     func indexedVolumes(_ indexedVolumeIds: Set<String>) -> AnalyticsProvenance.IndexedVolumes {
         let read = listing.read()
         let source = read.map { read in manifest.filter { read.knownVolumeIds.contains($0.volumeId) } } ?? manifest
         let catalog = AnalyticsProvenance.SeriesCatalog(
             offeredVolumeIds: Set(source.filter { $0.sizeBytes >= 20_000 }.map(\.volumeId)), listing: read?.listing)
-        return AnalyticsProvenance.IndexedVolumes(indexedVolumeIds: indexedVolumeIds, catalog: catalog)
+        return AnalyticsProvenance.IndexedVolumes(indexedVolumeIds: indexedVolumeIds, catalog: catalog, place: .server)
     }
 
     /// Reads the catalogue overlay again from a Standalone server's volumes folder, through the kit's
@@ -194,6 +195,12 @@ public final class ServerResources: Sendable {
     /// read (PLAN's S24f), decoded once by the kit's `AdministrationProfilesIndex(contentsOf:)`; nil for a file
     /// missing or malformed, and the presets are then absent, as the app's chip is until its index loads.
     var administrationProfiles: AdministrationProfilesIndex? { administrations.index(in: directory) }
+
+    /// `PresidentialHandoversStore.shared`, app code: when the presidency changed on each of its days, which the map's
+    /// scopes to an administration and a collection's administration headings place a document of such a day by (PLAN's
+    /// S38a), decoded once by the kit's `PresidentialHandovers(contentsOf:)`; nil for a file missing or malformed, and
+    /// each such day is then the incoming president's, as the app's is.
+    var presidentialHandovers: PresidentialHandovers? { bundledAnalytics.handovers.value(in: directory) }
 
     /// `ResolvedEdgeIndexStore.shared`, app code: the bundled corpus-wide citation index, which the
     /// cross-reference store reads where a graph is built, decoded once by the kit's

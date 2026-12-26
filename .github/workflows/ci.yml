@@ -166,11 +166,12 @@ jobs:
         run: swift build --build-tests --scratch-path .build/linux
 
       # Every test at the pin must run, and a skip fails the job. SPEC's check 1 allows a Linux-only
-      # skip only if it is named, and there are three, allowed here by their suites and functions, each
+      # skip only if it is named, and there are two, allowed here by their suites and functions, each
       # of which upstream disables where Darwin is missing, with a reason that begins "Linux: ":
       # FTS5StoreTests' backup-exclusion test; and since S32a's pin, ManifestFetchFailureTests' truncated
-      # header, which Linux's XMLParser.parse() passes, and ThreeBlocksGapTests' Chronology heading, whose
-      # date the container's en_001 locale writes day first (FRUS-Explorer#2198).
+      # header, which Linux's XMLParser.parse() passes (FRUS-Explorer#2198). That pin's third, a Chronology
+      # heading whose date the container's en_001 locale writes day first, runs here again since S38a's: the
+      # Chronology heads no day of its own any more (FRUS-Explorer#2334).
       # Swift Testing's skips are counted in the results it writes to a file of its own (--xunit-output),
       # where each is a <skipped> element under its test's suite and function, a disabled suite's once
       # for each of its tests. The log can lose lines: on 13 October a run on main lost about 240, the
@@ -215,7 +216,6 @@ jobs:
           named=(
             '<testcase classname="FTS5StoreTests.FTS5StoreTests" name="backupExclusion()">'
             '<testcase classname="ManifestGeneratorTests.ManifestFetchFailureTests" name="anUnparseableHeaderWritesNothing()">'
-            '<testcase classname="FRUSCoreKitTests.ThreeBlocksGapTests" name="chronologyByAdministration()">'
           )
           skipped=$(grep -ac '<skipped' "$results" || true)
           allowed=0
@@ -231,7 +231,6 @@ jobs:
           logged=(
             -e 'Test "Database file has isExcludedFromBackupKey set after creation" skipped: "Linux: '
             -e 'Test "A header that does not parse leaves the previous file and names the volume" skipped: "Linux: '
-            -e "Test \"The Chronology heads each president's documents, and gives 12 April 1945 a heading of its own\" skipped: \"Linux: "
           )
           skips='(Test|Suite) (".*"|[^ "]+) (skipped([.:]|$)|was cancelled)|Test Case .* skipped \('
           if grep -aE "$skips" test.log | grep -avF "${logged[@]}"; then

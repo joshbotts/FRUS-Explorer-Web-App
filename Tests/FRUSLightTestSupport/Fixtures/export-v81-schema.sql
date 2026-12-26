@@ -1,6 +1,8 @@
--- Schema of a FRUS Explorer research export: index version 78, FTS schema 4, app 1.1 build 1864, from
--- FRUS-Explorer's v2 at 8795fd3c, S32a's pin. Taken from the owner's three-volume export of 8 December 2026
--- (sqlite_master, in creation order).
+-- Schema of a FRUS Explorer research export: index version 81, FTS schema 4, app 1.1.1 build 1867, the app's tag
+-- 1.1.1-release, FRUS-Explorer's 4313ab3a, S38a's pin. Taken from the owner's three-volume export of 26 December
+-- 2026 (sqlite_master, in creation order).
+-- It is, statement for statement and in the same order, the schema of 8 December's export at index version 78, which
+-- this file held until then: versions 79 to 81 changed what the rows say and no table.
 -- Its library was emptied with Erase Everything…, which keeps the database file, so it was upgraded in place:
 -- the columns index versions 76 to 78 added are where the upgrade's ALTER TABLE ... ADD COLUMN statements put
 -- them (FRUSCoreKit/Search/IndexingPipeline.swift, setupDatabase(_:)), cross_references' cited_page_id and
@@ -11,9 +13,8 @@
 -- new database makes each beside its kin. The partial index idx_document_cache_user_tag_ids comes last of
 -- the others, as at 75.
 -- Schema only: no rows. SQLite internals and FTS5 shadow tables are left out; FTS5 creates those.
--- Index version 75 (build 1861, the fixture this one replaces) had the same statements in the same order
--- but those columns, tables and indexes: the export's views, its provenance table and the full-text tables'
--- statements are the same text.
+-- Index version 75 (build 1861) had the same statements in the same order but those columns, tables and indexes:
+-- the export's views, its provenance table and the full-text tables' statements are the same text.
 
 CREATE TABLE cross_references (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
