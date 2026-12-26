@@ -2,8 +2,8 @@
 // The image's own encoder embeds one query through the server's path first, so that the pane finds the real
 // llama-server loaded over the model in the image: Administration's panes' Semantic link, reached by keyboard
 // from Status, opens on Search Model, with the model in the image, verified, its file, size and digest, the
-// engine at the pinned commit and the encoder loaded. S26c's: the same pane's Vectors, read by keyboard, the
-// bundled generation and the image's 553 shards, each held to the bundled manifest, none refused. It changes
+// engine at the pinned commit and the encoder loaded. S26c's: the same pane's Match Files, read by keyboard, the
+// bundled generation and the image's 553 match files, each held to the bundled manifest, none refused. It changes
 // nothing a later spec reads. It runs at the root and again under the path.
 import { axeCheck } from './axe';
 import { expect, test, textIn } from './fixtures';
@@ -47,7 +47,7 @@ test('reads Search Model by keyboard: the model in the image and its encoder, lo
   await axeCheck(page);
 });
 
-test('reads Vectors by keyboard: the bundled generation and the 553 shards in the image, each checked', async ({ page }) => {
+test('reads Match Files by keyboard: the bundled generation and the 553 match files in the image, each checked', async ({ page }) => {
   await page.goto('admin/status');
   await expect(page.getByRole('heading', { level: 1, name: 'Status', exact: true })).toBeVisible();
   const panes = page.getByRole('navigation', { name: 'Administration' });
@@ -57,17 +57,17 @@ test('reads Vectors by keyboard: the bundled generation and the 553 shards in th
   await expect(page).toHaveURL(/admin\/semantic$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Semantic', exact: true })).toBeFocused();
 
-  // The server checks every shard before it answers, so the section comes with its whole count.
-  const vectors = page.getByRole('region', { name: 'Semantic Vectors' });
-  await expect(vectors.getByRole('heading', { level: 2, name: 'Semantic Vectors' })).toBeVisible();
+  // The server checks every match file before it answers, so the section comes with its whole count.
+  const vectors = page.getByRole('region', { name: 'Match Files' });
+  await expect(vectors.getByRole('heading', { level: 2, name: 'Match Files' })).toBeVisible();
   await expect(textIn(vectors, '89481b1869da1880c599a6923df9a90bef19fc402c3db5a370ead2809b7e6101', { exact: true })).toBeVisible();
   await expect(textIn(vectors, 'embeddinggemma-2-Q8_0, its 768 dimensions cut to 512', { exact: true })).toBeVisible();
   await expect(textIn(vectors, '314,616 in 553 volumes', { exact: true })).toBeVisible();
   await expect(textIn(vectors, '553 of 553 — 162.4 MB of 162.4 MB on this server.', { exact: true })).toBeVisible();
   await expect(
-    textIn(vectors, 'Nothing has gone wrong. The server checked all 553 files in its image against the bundled manifest.', { exact: true }),
+    textIn(vectors, 'The server found no problems. It checked all 553 match files in its image against the bundled manifest.', { exact: true }),
   ).toBeVisible();
-  // Nothing refused, nothing missing, and nothing to download or remove: every shard is the image's.
+  // Nothing refused, nothing missing, and nothing to download or remove: every match file is the image's.
   await expect(vectors.getByRole('table')).toHaveCount(0);
   await expect(vectors.getByRole('button')).toHaveCount(0);
   await axeCheck(page);

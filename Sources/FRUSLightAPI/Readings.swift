@@ -1,6 +1,6 @@
 // GET /api/v1/search/timeline and /api/v1/search/concordance: the search window's two readings of a
-// search, each over the set the Mac's reads. The timeline counts by year the results the app keeps
-// of a search, 7,500 at most, as the Mac's window plots them (`DocumentTimelineView` over its
+// search, each over the set the Mac's reads. The timeline counts by year the results kept of a
+// search, 7,500 at most, as the Mac's window plots its own (`DocumentTimelineView` over its
 // `displayedResults`); the concordance lines up every occurrence of the search's terms in one page
 // of those results, as the Mac's window builds it for the page on screen
 // (`SearchService.concordance(for:parameters:radius:)`). The fourth, Collocates, over the results kept
@@ -12,14 +12,15 @@ import FTS5Store
 import Foundation
 import Hummingbird
 
-/// A search's timeline: how many of the results the app keeps of it fall in each year.
+/// A search's timeline: how many of the results kept of it fall in each year.
 ///
 /// The Mac's window plots the results it keeps by year, and leaves out, and counts, those with no
 /// date. The years and counts here are the kit's: its Years facet over the keys of the results kept
 /// (`SearchService.resultSetFacets(parameters:request:documentKeys:)`, its route for a list it
 /// describes by its keys), which keys a document by the first four characters of its date, as the
 /// kit's year filter does. A match of more than `retainedLimit` is counted only so far: the Mac's
-/// window says then that the shape is the ranking's, when `retainedCount` reaches `retainedLimit`.
+/// window says then that the shape is the ranking's (`ResultSetScope.timelineBiasCaption`), where the
+/// match holds more documents than were kept, and not of a match of exactly that many, which is whole.
 public struct SearchTimeline: Codable, Equatable, Sendable {
     /// One year, by the kit's key for it, with how many of the results kept fall in it.
     public struct Year: Codable, Equatable, Sendable {
@@ -31,9 +32,9 @@ public struct SearchTimeline: Codable, Equatable, Sendable {
         public var documents: [TimelineDocument]?
     }
 
-    /// How many results the app keeps of a search.
+    /// How many results are kept of a search.
     public var retainedLimit: Int
-    /// The results the timeline counts: those the app keeps of the search, its whole match up to
+    /// The results the timeline counts: those kept of the search, its whole match up to
     /// `retainedLimit`. `/search` counts the match.
     public var retainedCount: Int
     /// The order of each year's documents: a `SearchSortOrder` raw value.
@@ -197,7 +198,7 @@ enum ReadingRoutes {
                     try await served.retained.results(of: parameters, in: scoped).filter { !search.hides($0) }
                 }
             } catch let error as FTS5Error {
-                throw SearchRoutes.refusal(error)
+                throw SearchRoutes.refusal(error, for: parameters)
             }
         }
     }
@@ -218,12 +219,12 @@ enum ReadingRoutes {
             do {
                 return try await concordance(search, served: served, scoped: scoped, resources: resources)
             } catch let error as FTS5Error {
-                throw SearchRoutes.refusal(error)
+                throw SearchRoutes.refusal(error, for: search.parameters)
             }
         }
     }
 
-    /// The timeline of the search `parameters` say, over the `limit` results the app keeps of it,
+    /// The timeline of the search `parameters` say, over the `limit` results kept of it,
     /// which `kept` gives, best first, as the date order keeps them.
     ///
     /// Its years are the Years facet over the keys of those results, the kit's route for a list it

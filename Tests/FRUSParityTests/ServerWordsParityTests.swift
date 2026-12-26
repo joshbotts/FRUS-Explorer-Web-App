@@ -28,11 +28,39 @@ import Testing
         (SourceNames.seriesCopy, "series.admin.empty.message",
          "The app couldn’t read its data on administrations. Quit the app and open it again. If this page still doesn’t load, check for an update to the app.",
          "Sources/FRUSLightAPI/AboutSeries.swift", #"serverCouldNotRead("its data on administrations")"#),
+        (SourceNames.archival, "archival.network.unavailable",
+         "The app couldn’t read its data on archival collections. Quit the app and open it again. If this page still doesn’t load, check for an update to the app.",
+         "Sources/FRUSLightAPI/ArchivalAnalytics.swift", #"serverCouldNotRead("its data on archival collections")"#),
+        (SourceNames.archival, "archival.network.unavailable",
+         "The app couldn’t read its data on archival collections. Quit the app and open it again. If this page still doesn’t load, check for an update to the app.",
+         "Sources/FRUSLightAPI/ArchivalNetwork.swift", #"serverCouldNotRead("its data on archival collections")"#),
+        (SourceNames.archival, "archival.flows.unavailable",
+         "The app couldn’t read its data on references between collections. Quit the app and open it again. If this page still doesn’t load, check for an update to the app.",
+         "Sources/FRUSLightAPI/ArchivalAnalytics.swift", #"serverCouldNotRead("its data on references between collections")"#),
+        (SourceNames.archival, "archival.flows.unavailable",
+         "The app couldn’t read its data on references between collections. Quit the app and open it again. If this page still doesn’t load, check for an update to the app.",
+         "Sources/FRUSLightAPI/ArchivalFlows.swift", #"serverCouldNotRead("its data on references between collections")"#),
+        (SourceNames.archival, "archival.caveats.noUsageIndex", "The app couldn’t read its document counts, so you can’t count by documents.",
+         "Sources/FRUSLightAPI/ArchivalAnalytics.swift", #"serverCouldNotRead("its document counts", so: "you can’t count by documents")"#),
+        (SourceNames.archival, "archival.caveats.noExternalIndex", "The app couldn’t read its data on unprinted material, so you can’t count unprinted pointers.",
+         "Sources/FRUSLightAPI/ArchivalAnalytics.swift", #"serverCouldNotRead("its data on unprinted material", so: "you can’t count unprinted pointers")"#),
+        (SourceNames.mapCopy, "semanticMap.unreadable",
+         "The app couldn’t read its data for this map. Quit the app and open it again. If the map still doesn’t load, check for an update to the app.",
+         "Sources/FRUSLightAPI/SemanticMap.swift", #"serverCouldNotRead("its data for this map")"#),
+        (SourceNames.mapCopy, "semanticMap.unreadable",
+         "The app couldn’t read its data for this map. Quit the app and open it again. If the map still doesn’t load, check for an update to the app.",
+         "Sources/FRUSLightAPI/SeriesMaps.swift", #"serverCouldNotRead("its data for this map")"#),
+        (SourceNames.mapCopy, "browser.clusters.missing",
+         "The app couldn’t read its data on semantic clusters. Quit the app and open it again. If this page still doesn’t load, check for an update to the app.",
+         "Sources/FRUSLightAPI/Clusters.swift", #"serverCouldNotRead("its data on semantic clusters")"#),
     ]
 
     /// The app's files these sentences are in.
     enum SourceNames {
         static let seriesCopy = "SeriesAnalytics/SeriesAnalyticsCopy.swift"
+        static let archival = "Analytics/ArchivalAnalyticsView.swift"
+        /// The semantic map's sentences and Browse's clusters'.
+        static let mapCopy = "Semantic/Map/SemanticMapCopy.swift"
     }
 
     @Test func dataTheServerCouldNotReadIsSaidInItsOwnWords() throws {

@@ -7,9 +7,9 @@
 //   nodes by (`connectionCounts`) and the unprinted units and central-file classes the graph's documents
 //   point at (`loadUnprintedUnits`: the pipeline's `externalCitations`, the kit's `unitNodes` over the
 //   bundled collection authority);
-// - `rebuildDisplay`: the display build with its volume clusters, the units attached to the documents it
-//   kept, the date labels and values, and the default layout, the timeline whenever the graph can be
-//   drawn as one;
+// - `rebuildDisplay`: the display build with its volume clusters, each volume named as the reader names one
+//   ("FRUS, 1969–1976, vol. I"), the units attached to the documents it kept, the date labels and values, and
+//   the default layout, the timeline whenever the graph can be drawn as one;
 // - `rerunLayout`: the timeline's date clusters and layout, at the canvas size the browser names.
 // Every computation is the kit's, compiled from the submodule; that order, and the view's few rules the
 // answer carries (a node's label, `makeEntry`'s test of what opens), are mirrored and held to the app's
@@ -46,7 +46,7 @@ public struct DocumentGraph: Codable, Equatable, Sendable, ResponseEncodable {
     public var chosenDegree: Int?
     /// The hops the graph was loaded at: the reader's choice, else one, or two when a sparse graph was widened.
     public var degree: Int
-    /// Whether a sparse graph was widened to two hops, the app's "Few direct references — showing 2 hops".
+    /// Whether a sparse graph was widened to two hops, the app's "Few direct references, so this shows 2 hops".
     public var widened: Bool
     /// The layout the reader chose, `timeline` or `network`, or nil while they have chosen none.
     public var chosenLayout: String?
@@ -254,7 +254,8 @@ enum CrossReferenceGraphRoutes {
             let authority = try await Blocking.run { resources.collectionAuthority }
             // The stack is held until the graph is built, so that a job waits for it before it writes (PLAN's S21d).
             let graph = try await graph(volumeId: volumeId, documentId: documentId, request: asked, store: served.crossReferences,
-                                        pipeline: served.pipeline, downloaded: served.indexedVolumeIds, authority: authority)
+                                        pipeline: served.pipeline, downloaded: served.indexedVolumeIds, authority: authority,
+                                        volumeName: { volumeName(of: $0, resources: resources) })
             withExtendedLifetime(served) {}
             return graph
         }
@@ -311,6 +312,12 @@ enum CrossReferenceGraphRoutes {
         }
     }
 
+    /// A volume as the reader names one, "FRUS, 1969–1976, vol. I", in the clusters' words and in the name both saves give
+    /// the central document, or nil where the catalogue doesn't list it (the view model's `volumeName(of:)`).
+    static func volumeName(of volumeId: String, resources: ServerResources) -> String? {
+        resources.volume(volumeId).map { ReaderCopy.volumeName(volumeId, entry: $0) }
+    }
+
     // MARK: Saving the graph (PLAN's S34c)
 
     /// The capture the graph's saves take, of the document a route names and the graph its query asks for, over the
@@ -333,7 +340,8 @@ enum CrossReferenceGraphRoutes {
         let authority = try await Blocking.run { resources.collectionAuthority }
         guard let saved = try await capture(volumeId: document.volumeId, documentId: document.documentId, request: asked,
                                             store: served.crossReferences, pipeline: served.pipeline,
-                                            downloaded: served.indexedVolumeIds, authority: authority) else {
+                                            downloaded: served.indexedVolumeIds, authority: authority,
+                                            volumeName: { volumeName(of: $0, resources: resources) }) else {
             throw APIProblem(.badRequest, code: "NOTHING_TO_CAPTURE", detail: "The graph holds no document to save.")
         }
         return (saved.capture.documentCount > 0 ? saved : nil, served)
@@ -432,10 +440,11 @@ enum CrossReferenceGraphRoutes {
     }
 
     /// The graph of one document, as the app's view model loads, builds and lays it out, over the served index's
-    /// cross-reference store and pipeline, the volumes it serves standing for the downloaded ones.
+    /// cross-reference store and pipeline, the volumes it serves standing for the downloaded ones and each named by
+    /// `volumeName`.
     static func graph(volumeId: String, documentId: String, request: GraphRequest, store: CrossReferenceStore,
-                      pipeline: IndexingPipeline, downloaded: Set<String>,
-                      authority: CollectionAuthorityIndex?) async throws -> DocumentGraph {
+                      pipeline: IndexingPipeline, downloaded: Set<String>, authority: CollectionAuthorityIndex?,
+                      volumeName: (String) -> String?) async throws -> DocumentGraph {
         let centralKey = "\(volumeId)/\(documentId)"
         let (loaded, widened) = try await loadGraph(volumeId: volumeId, documentId: documentId, request: request,
                                                     store: store, downloaded: downloaded)
@@ -447,7 +456,7 @@ enum CrossReferenceGraphRoutes {
         let keys = loaded.nodeMetadata.values.map { (volumeId: $0.volumeId, documentId: $0.documentId) }
         let counts = (try? await store.connectionCounts(forKeys: keys)) ?? [:]
         let (nodes, edges) = await displayed(loaded, centralKey: centralKey, request: request, pipeline: pipeline,
-                                             downloaded: downloaded, authority: authority)
+                                             downloaded: downloaded, authority: authority, volumeName: volumeName)
         let dateLabels = CrossReferenceGraphDisplay.buildDateLabels(for: nodes)
         let dateValues = CrossReferenceGraphDisplay.buildDateValues(for: nodes)
         // Over the display build's nodes, before the timeline folds any into date clusters, as the app's view model asks
@@ -507,16 +516,16 @@ enum CrossReferenceGraphRoutes {
     }
 
     /// `rebuildDisplay`'s nodes and edges, the view model's `baseDisplayNodes` and `baseDisplayEdges`: the display build
-    /// with its volume clusters, opened as the request asks, and the unprinted units and central-file classes the graph's
-    /// documents point at attached to the documents it kept.
+    /// with its volume clusters, each volume by its name and opened as the request asks, and the unprinted units and
+    /// central-file classes the graph's documents point at attached to the documents it kept.
     static func displayed(_ loaded: CrossReferenceGraph, centralKey: String, request: GraphRequest, pipeline: IndexingPipeline,
-                          downloaded: Set<String>,
-                          authority: CollectionAuthorityIndex?) async -> (nodes: [DisplayNode], edges: [DisplayEdge]) {
+                          downloaded: Set<String>, authority: CollectionAuthorityIndex?,
+                          volumeName: (String) -> String?) async -> (nodes: [DisplayNode], edges: [DisplayEdge]) {
         let keys = loaded.nodeMetadata.values.map { (volumeId: $0.volumeId, documentId: $0.documentId) }
         let units = await unitNodes(keys: keys, pipeline: pipeline, authority: authority)
         let built = CrossReferenceGraphDisplay.buildDisplayNodesAndEdges(
             graph: loaded, centralKey: centralKey, expandedClusterKeys: Set(request.expandedClusters),
-            downloadedVolumeIds: downloaded)
+            downloadedVolumeIds: downloaded, volumeName: volumeName)
         let (nodes, edges) = CrossReferenceGraphDisplay.attachingUnits(units, to: built.nodes, edges: built.edges)
         return (nodes, edges)
     }
@@ -525,15 +534,16 @@ enum CrossReferenceGraphRoutes {
     /// `saveCapture()` reads it: the kit's `CrossReferenceGraphDisplay.capture(nodes:edges:graph:dateValues:dateWindow:)`
     /// over the graph as built, with the dates the layout places its nodes by and the range the timeline draws within
     /// (`drawnDateWindow`: the brushed range while the timeline is drawn, none on the network); and the central document
-    /// as both saves name it (`saveDocumentLabel`). Nil before a graph has a node to save, as the app offers no save then.
+    /// as both saves name it, "FRUS, 1952–1954, vol. II, pt. 1, Doc. 16" (`saveDocumentLabel`). Nil before a graph has a
+    /// node to save, as the app offers no save then.
     static func capture(volumeId: String, documentId: String, request: GraphRequest, store: CrossReferenceStore,
-                        pipeline: IndexingPipeline, downloaded: Set<String>,
-                        authority: CollectionAuthorityIndex?) async throws -> (capture: CrossReferenceGraphCapture, label: String)? {
+                        pipeline: IndexingPipeline, downloaded: Set<String>, authority: CollectionAuthorityIndex?,
+                        volumeName: (String) -> String?) async throws -> (capture: CrossReferenceGraphCapture, label: String)? {
         let centralKey = "\(volumeId)/\(documentId)"
         let (loaded, _) = try await loadGraph(volumeId: volumeId, documentId: documentId, request: request, store: store,
                                               downloaded: downloaded)
         let (nodes, edges) = await displayed(loaded, centralKey: centralKey, request: request, pipeline: pipeline,
-                                             downloaded: downloaded, authority: authority)
+                                             downloaded: downloaded, authority: authority, volumeName: volumeName)
         guard !nodes.isEmpty else { return nil }
         let dateValues = CrossReferenceGraphDisplay.buildDateValues(for: nodes)
         let eligible = CrossReferenceGraphDisplay.isTimelineEligible(centralKey: centralKey, dateValues: dateValues,
@@ -542,7 +552,8 @@ enum CrossReferenceGraphRoutes {
         let window = layout == .timeline && eligible ? request.domain : nil
         let capture = CrossReferenceGraphDisplay.capture(nodes: nodes, edges: edges, graph: loaded, dateValues: dateValues,
                                                          dateWindow: window)
-        let label = CrossReferenceGraphCapture.documentLabel(volumeId: volumeId, documentId: documentId,
+        let label = CrossReferenceGraphCapture.documentLabel(volumeId: volumeId, volumeName: volumeName(volumeId),
+                                                             documentId: documentId,
                                                              documentNumber: loaded.nodeMetadata[centralKey]?.documentNumber)
         return (capture, label)
     }
@@ -675,9 +686,15 @@ enum CrossReferenceGraphRoutes {
         let text: String
         switch node.kind {
         case .clusterInbound(_, let count), .clusterOutbound(_, let count):
-            text = "\(count) docs"
+            text = CountCopy.phrase(count,
+                                    one: appWords("graph.node.cluster.docsLabel.one", "%@ doc"),
+                                    many: appWords("graph.node.cluster.docsLabel.many", "%@ docs"),
+                                    locale: SearchItem.locale)
         case .dateCluster(let periodLabel, let count, _):
-            text = "\(count) docs · \(periodLabel)"
+            text = CountCopy.phrase(count,
+                                    one: appWords("graph.node.dateCluster.label.one", "%1$@ doc · %2$@"),
+                                    many: appWords("graph.node.dateCluster.label.many", "%1$@ docs · %2$@"),
+                                    then: [periodLabel], locale: SearchItem.locale)
         default:
             if let page = node.metadata?.citedPage {
                 text = "p. \(page)"

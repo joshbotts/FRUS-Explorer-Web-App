@@ -13,8 +13,8 @@
 // from screen readers, as the app's are: the list box is their map, and the zoom is said in a status line.
 //
 // Since S28e it draws a slice as it draws the map, its points the slice's, with the slice's scale over them, the app's
-// `sliceScaleOverlay`: the years up the side, the poles at the two ends and the undated volumes' row; and no names, as
-// the app hides them there. With Lasso on, a drag draws a lasso, closed as it is drawn and thinned at the app's four
+// `sliceScaleOverlay`: the years up the side, the two volumes at the two ends, by their short citations, and the undated
+// volumes' row; and no names, as the app hides them there. With Lasso on, a drag draws a lasso, closed as it is drawn and thinned at the app's four
 // points, whose path the page is given in the grid's own coordinates when the pointer lifts.
 //
 // Since S34b a small scope's documents are ringed, the markers the page is given drawn over the points at the app's
@@ -84,7 +84,7 @@ export interface DrawnView {
   readonly cssHeight: number;
 }
 
-/** A slice's scale, as the page has it from the server: the years and the gutter on its grid, and its poles. */
+/** A slice's scale, as the page has it from the server: the years and the gutter on its grid, and its two volumes' names. */
 export interface SliceScale {
   readonly from: string;
   readonly to: string;
@@ -133,7 +133,7 @@ export function SemanticMap({
   scope: SemanticMapScopeAsk;
   /** The scope's value, on the frame as `data-scope`. */
   scopeKey: string;
-  /** The regions the keyboard's list names, largest first. */
+  /** The regions the keyboard's list names, every one with a document in the scope, largest first. */
   regions: SemanticMapListedRegion[];
   /** Each region's centre on the grid, where its ring is drawn when it has no name in view. */
   centres: ReadonlyMap<number, readonly [number, number]>;
@@ -731,8 +731,9 @@ export function SemanticMap({
 
 /**
  * The slice's scale over its points (`sliceScaleOverlay`): each year the server names at its row on the slice's grid,
- * through the camera the points are drawn through, at the left edge while it is in view; the poles at the two ends of
- * the axis they define; and the undated volumes' row, when anything is in it.
+ * through the camera the points are drawn through, at the left edge while it is in view; the two volumes at the ends of
+ * the axis they define, side by side along the foot, half the width each, so that a long citation takes a second line
+ * rather than run off the edge; and the undated volumes' row, when anything is in it.
  */
 function SliceOverlay({ slice, camera, size, gridExtent }: { slice: SliceScale; camera: MapCamera; size: { width: number; height: number }; gridExtent: number }) {
   const inView = (y: number) => y > 8 && y < size.height - 8;
@@ -747,11 +748,9 @@ function SliceOverlay({ slice, camera, size, gridExtent }: { slice: SliceScale; 
           </span>
         ) : null;
       })}
-      <span className="semantic-slice-pole" style={{ left: '56px', top: `${size.height - 14}px` }}>
-        {words.axis.low(slice.from)}
-      </span>
-      <span className="semantic-slice-pole" style={{ left: `${size.width - 56}px`, top: `${size.height - 14}px` }}>
-        {words.axis.high(slice.to)}
+      <span className="semantic-slice-poles">
+        <span className="semantic-slice-pole">{words.axis.low(slice.from)}</span>
+        <span className="semantic-slice-pole">{words.axis.high(slice.to)}</span>
       </span>
       {gutter !== undefined && inView(gutter) && (
         <span className="semantic-slice-gutter" style={{ left: '44px', top: `${gutter}px` }}>

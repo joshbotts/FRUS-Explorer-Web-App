@@ -1,11 +1,11 @@
 // About the Series (PLAN's S24h), at /about: the four dashboards the app's Research Guide shows under About the Series,
 // Production & Timeliness, Geographic Emphasis, Archival Sourcing and Administration Profiles, each a page of the guide
 // there and a page of this one here, chosen by the address. Each dashboard's scope bar (`SeriesScopeBar`) and years
-// (`AnalyticsYearRangeBar`), Archival Sourcing's categories and top collections, and Administration Profiles' editorial
-// notes and detail are the app's; every series, word and table is the kit's or the dashboard's, from the server. Each
-// chart is drawn by Vega-Lite with its table beside it, its CSV from the server with the kit's method block, and its
-// figure, PNG or SVG, drawn here with the kit's caption band. The web's own: the pages in the address, and the header's
-// Analytics menu reaching them, since the web has no Research Guide.
+// (`AnalyticsYearRangeBar`), Archival Sourcing's categories and top collections, and Administration Profiles' documents
+// dated to a span and detail are the app's; every series, word and table is the kit's or the dashboard's, from the
+// server. Each chart is drawn by Vega-Lite with its table beside it and the lines about it under it, its CSV from the
+// server with the kit's method block, and its figure, PNG or SVG, drawn here with the kit's caption band. The web's own:
+// the pages in the address, and the header's Analytics menu reaching them, since the web has no Research Guide.
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -36,6 +36,7 @@ import { saveFile } from '../shell/saveFile';
 import { type ScopeList, ScopePicker } from '../shell/ScopePicker';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { figureSpec } from './analyticsRules';
+import { Markdown } from './ArchivalAnalyticsScreen';
 import { type SeriesSearch, seriesLegend, seriesSpec } from './archivalRules';
 import { Empty, YearRange } from './CorpusAnalyticsScreen';
 import { DataTable, ExportMenu } from './PersonAnalyticsScreen';
@@ -141,7 +142,8 @@ function Dashboard({
     JSON.stringify({ ...ask, administration: undefined }),
     series.isPlaceholderData || !answer
       ? undefined
-      : (answer.empty?.title ?? (answer as Partial<AdministrationsAnswer>).narrowedEmpty?.title ?? copy.said.chartsUpdated),
+      : (answer.empty?.title ?? (answer as Partial<SourcingAnswer>).scopeEmpty?.title ??
+          (answer as Partial<AdministrationsAnswer>).narrowedEmpty?.title ?? copy.said.chartsUpdated),
   );
   const [failure, setFailure] = useState<string | undefined>(undefined);
   // The page opens on the most documented administration and keeps it as the years change (`onAppear`).
@@ -183,8 +185,12 @@ function Dashboard({
       </p>
     );
   }
-  const sourcing = dashboard === 'sourcing' && !answer.empty ? (answer as SourcingAnswer) : undefined;
+  // The page's data couldn't be read, so no scope or years would draw anything: the words alone, as in the app.
+  if (answer.empty) return <Empty level={3} title={answer.empty.title} detail={answer.empty.lines.join(' ')} />;
+  const sourcing = dashboard === 'sourcing' ? (answer as SourcingAnswer) : undefined;
   const administrations = dashboard === 'administrations' ? (answer as AdministrationsAnswer) : undefined;
+  // The scope or the years leave nothing to draw: said under the controls, which bring the charts back.
+  const nothing = sourcing?.scopeEmpty ?? administrations?.narrowedEmpty;
   // The years' bar resets the scope too, but on Archival Sourcing (`yearRangeBar`'s `onReset`).
   const resetYears = () => onChange({ from: undefined, to: undefined, ...(dashboard === 'sourcing' ? {} : clearedScope) });
   return (
@@ -203,21 +209,19 @@ function Dashboard({
           context={{ earliestYear: context.earliestYear, floorYear: context.floorYear, corpusMaxYear: defaultEnd } as AnalyticsContext}
           disabled={false}
           isCustom={answer.frame.isCustomRange}
+          resetsVolumes={dashboard !== 'sourcing'}
           onChange={(from, to) => onChange({ from, to })}
           onReset={resetYears}
         />
-        {sourcing && <CategoryFilter answer={sourcing} hidden={ask.hidden ?? []} onHidden={(hidden) => onChange({ hidden: hidden.join(',') || undefined })} />}
+        {sourcing && !nothing && <CategoryFilter answer={sourcing} hidden={ask.hidden ?? []} onHidden={(hidden) => onChange({ hidden: hidden.join(',') || undefined })} />}
       </div>
       {failure && (
         <div className="analytics-alert" role="alert">
           <strong>{corpus.exportFailed}</strong> {failure}
         </div>
       )}
-      {answer.empty ? (
-        // The scope or years drew nothing: the empty state under the controls, which the reader changes from here.
-        <Empty level={3} title={answer.empty.title} detail={answer.empty.lines.join(' ')} />
-      ) : administrations?.narrowedEmpty ? (
-        <Empty level={3} title={administrations.narrowedEmpty.title} detail={administrations.narrowedEmpty.lines.join(' ')} />
+      {nothing ? (
+        <Empty level={3} title={nothing.title} detail={nothing.lines.join(' ')} />
       ) : (
         <>
           {administrations && (
@@ -261,7 +265,7 @@ function Dashboard({
   );
 }
 
-/** A chart's card (`SeriesChartCard`): its title, Export, caption, and the chart with its table beside it. */
+/** A chart's card (`SeriesChartCard`): its title, Export, caption, the chart with its table beside it, and the lines under it. */
 function ChartCard({
   dashboard,
   chart,
@@ -298,6 +302,11 @@ function ChartCard({
         </div>
         {chart.table && <DataTable table={chart.table} />}
       </div>
+      {chart.notes.map((note) => (
+        <p key={note} className="analytics-caption">
+          {note}
+        </p>
+      ))}
     </section>
   );
 }
@@ -544,7 +553,9 @@ function AdministrationDetail({
       <h4>{detail.volumesHeader}</h4>
       <p className="analytics-caption">{detail.volumesCaption}</p>
       {detail.volumesEmpty ? (
-        <p className="analytics-note">{detail.volumesEmpty}</p>
+        <p className="analytics-note">
+          <Markdown body={detail.volumesEmpty} />
+        </p>
       ) : (
         <div className="about-volumes" tabIndex={0} role="region" aria-label={detail.volumesHeader}>
           <ul>

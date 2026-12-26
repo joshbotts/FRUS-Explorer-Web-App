@@ -117,6 +117,13 @@ struct SearchUsers: Sendable {
         return try await Self.inside(corpusId, parameters, for: user.space, in: services.store, served: served)
     }
 
+    /// The name of the working corpus a search ran inside, one ``inside(_:_:for:served:)`` has found, which the line
+    /// under a search that found nothing names (`ZeroResultScope`); nil for a search inside none.
+    func corpusName(_ corpusId: String?, for user: SearchUser?) async throws -> String? {
+        guard let corpusId, let services, let user else { return nil }
+        return try await WorkingCorpusRoutes.corpus(corpusId, of: user.space, in: services.store).name
+    }
+
     /// `parameters` inside the working corpus `corpusId` of `space`, as ``inside(_:_:for:served:)``.
     static func inside(_ corpusId: String?, _ parameters: SearchParameters, for space: SpaceID, in store: any UserDataStore,
                        served: ServedIndex?) async throws -> SearchParameters {
@@ -195,7 +202,7 @@ enum SearchTagRoutes {
                     counts = try await served.search(for: search).service.userTagCounts(parameters: parameters, tagIds: tags.map(\.id))
                 }
             } catch let error as FTS5Error {
-                throw SearchRoutes.refusal(error)
+                throw SearchRoutes.refusal(error, for: request.parameters)
             }
             return SearchTagCounts(items: tags.map { .init(id: $0.id, name: $0.name, count: counts[$0.id] ?? 0) },
                                    coverage: Coverage(index: served.corpus, resources: resources))

@@ -1,7 +1,7 @@
 // The reader's own sets on the semantic map (PLAN's S34b; L77, FRUS-Explorer#2123): a tag, a collection, a working
 // corpus or a saved search as the map's scope, read for the reader a request acts for as the app's
-// `SemanticMapScopeReader` reads one, then masked, counted and said by the kit (`scopeMask(documentKeys:map:index:)`,
-// `scopeSummary(reading:mask:indexedVolumeIDs:locale:)`).
+// `SemanticMapScopeReader` reads one, then masked, counted and said by the kit
+// (`scopeMask(documentKeys:map:index:eraForVolume:)`, `scopeSummary(reading:mask:indexedVolumeIDs:locale:)`).
 //   GET /api/v1/semantic/map/sets        the reader's sets, by kind, each list named and ordered as the app's Your
 //                                        Research menu names and orders it (`SemanticMapReaderSetsMenu`); none for a
 //                                        request that acts for no one

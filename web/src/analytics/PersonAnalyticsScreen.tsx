@@ -105,7 +105,7 @@ export function PersonAnalyticsScreen() {
         {words.title}
       </h1>
       {unavailable ? (
-        <Empty failed title={words.unavailableTitle} detail={words.unavailableDetail} />
+        <Empty failed title={words.preparing} detail={errorMessage(context.error)} />
       ) : context.error ? (
         <Empty failed title={corpus.errorTitle} detail={errorMessage(context.error)} />
       ) : (
@@ -175,7 +175,7 @@ function Filters({
         lists={groups}
         value={chosen}
         unlisted={answer?.scope.label ?? corpus.allIndexed}
-        hint={corpus.scopeHelpIndexed}
+        hint={corpus.scopeHelp}
         onChoose={(value) => {
           const option = options.find((each) => each.value === value);
           if (option && !option.disabled) onChange(scopeFields(option.scope as AnalyticsScope | undefined));
@@ -240,7 +240,7 @@ function Trends({ ask, answer, busy, onChange }: { ask: PersonAsk; answer: Perso
     () =>
       personRankingSpec(
         answer,
-        { person: words.person, mentions: words.mentions, description: words.chartDescription(answer.ranking.heading) },
+        { person: words.person, documents: words.documents, description: words.chartDescription(answer.ranking.heading) },
         dark,
         compared === '' ? [] : compared.split(',').map(Number),
       ),
@@ -267,7 +267,7 @@ function Trends({ ask, answer, busy, onChange }: { ask: PersonAsk; answer: Perso
             canExport={answer.ranking.rows.length > 0}
             canDraw={answer.ranking.rows.length > 0 && !busy}
             onCSV={() => void exports.csv('ranking')}
-            onFigure={(format) => void exports.figure('ranking', personRankingSpec(answer, { person: words.person, mentions: words.mentions, description: '' }, false), [], format)}
+            onFigure={(format) => void exports.figure('ranking', personRankingSpec(answer, { person: words.person, documents: words.documents, description: '' }, false), [], format)}
           />
         </div>
         <p className="analytics-caption">{answer.ranking.subtitle}</p>
@@ -286,6 +286,7 @@ function Trends({ ask, answer, busy, onChange }: { ask: PersonAsk; answer: Perso
                   }}
                 />
               </Suspense>
+              <Notes notes={answer.ranking.notes} />
             </div>
             <DataTable
               table={answer.ranking.table}
@@ -389,6 +390,7 @@ function Trends({ ask, answer, busy, onChange }: { ask: PersonAsk; answer: Perso
                 <VegaChart spec={lines} label={words.chartDescription(answer.comparison.heading)} />
               </Suspense>
               <p className="analytics-caption">{answer.comparison.caption}</p>
+              <Notes notes={answer.comparison.notes} />
             </div>
             <DataTable table={answer.comparison.table} />
           </div>
@@ -406,6 +408,7 @@ function Trends({ ask, answer, busy, onChange }: { ask: PersonAsk; answer: Perso
                     {together && <VegaChart spec={together} label={words.chartDescription(answer.relationship.heading)} />}
                   </Suspense>
                   <p className="analytics-caption">{answer.relationship.caption}</p>
+                  <Notes notes={answer.relationship.notes} />
                 </div>
                 <DataTable table={answer.relationship.table} />
               </div>
@@ -415,6 +418,15 @@ function Trends({ ask, answer, busy, onChange }: { ask: PersonAsk; answer: Perso
       </section>
     </>
   );
+}
+
+/** What the page says under a chart of how its counts were made (`wholeDecadesNote`, `sparseTaggingNote`), a line each. */
+function Notes({ notes }: { notes: string[] }) {
+  return notes.map((note) => (
+    <p key={note} className="analytics-caption">
+      {note}
+    </p>
+  ));
 }
 
 /** A chart's Export menu: its CSV, and its figure as PNG or SVG once the chart asked for is on show. */

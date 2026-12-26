@@ -42,6 +42,8 @@ export interface MeaningDisclosure {
   downloadingVolumes: number;
   filtersApplied: boolean;
   filteredOut: number;
+  /** How many of the closest matches the filters were asked of; absent where none were set. */
+  filtersAskedOf?: number;
   beyondUncheckedByFilters: boolean;
   /** The set a search inside a working corpus ranked, or absent for one of the whole series. */
   rankedWithin?: number;
@@ -65,8 +67,13 @@ export interface MeaningRunSummary {
   question: string;
   /** The strip's sentences, the kit's, in the server's words: the opening, then each thing the run owes the reader. */
   strip: string[];
-  /** The sentence under "No semantic matches yet", for a run that listed no row. */
-  emptyStatement: string;
+  /** What the percentage on the rows means, the kit's sentences: on the first page, where a row or a hit beyond the
+   * library shows one. */
+  scoreNote?: string;
+  /** For a run that listed no row, its heading, "No semantic matches yet" only where match files are missing, and the
+   * sentence under it, absent where the run leaves no reason to give: both the kit's. */
+  emptyTitle: string;
+  emptyStatement?: string;
   disclosure: MeaningDisclosure;
   beyondLibrary: MeaningBeyondHit[];
   /** The heading over the hits beyond the library, when there are any. */

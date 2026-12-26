@@ -1,6 +1,6 @@
 // Browse's clusters (PLAN's S28d): the semantic map's regions as the Mac's Browse lists them (`ClustersIndexView`) and a
 // region's documents as it opens one (`ClusterDocumentsView`), each the kit's `ClustersAxis` (S28a) on the server, over
-// the map's reading (S28c); and Save as Working Corpus, the kit's capture of a region's members, at the app's 7,500.
+// the map's reading (S28c); and Save as Working Corpus, the kit's capture of a region's members, at the app's 15,000.
 import { infiniteQueryOptions, queryOptions, type QueryClient } from '@tanstack/react-query';
 import { getJSON } from './client';
 import type { CorpusCoverage, WorkingCorpus, WorkingCorpusDetail } from './searchSets';
@@ -49,6 +49,8 @@ export interface ClusterDocuments {
   eraRows: { label: string; count: string }[];
   /** Every member, which Save as Working Corpus captures from. */
   total: number;
+  /** For a region of more members than a corpus holds, the volume a saved corpus stops in, by its short citation. */
+  stopsIn?: string;
   /** What the served index holds of the members; absent while no index is served. */
   coverage?: CorpusCoverage;
   /** How many volumes the served index held when the page was listed, absent while none is served. */
@@ -136,7 +138,7 @@ function timeZone(): string | undefined {
 }
 
 /**
- * Save as Working Corpus: the server captures the region's members as the kit does, the first 7,500 with the whole count
+ * Save as Working Corpus: the server captures the region's members as the kit does, the first 15,000 with the whole count
  * beside them, and names the corpus by the map's rule and the time; the corpora's lists are asked again.
  */
 export async function saveClusterCorpus(client: QueryClient, cluster: number, layout: string): Promise<WorkingCorpus> {

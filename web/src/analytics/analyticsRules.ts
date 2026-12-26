@@ -377,14 +377,31 @@ function colorScale(series: { key: string }[]) {
   return { domain: series.map((s) => s.key), range: series.map((s, index) => seriesColor(s.key, index)) };
 }
 
+/** The years a decade's bar is drawn across: eight, about its first year, where its label is (the kit's `WholeDecades.bar`). */
+export function decadeBar(decade: number): [number, number] {
+  return [decade - 4, decade + 4];
+}
+
+/** The number on an axis of shares, in full, to three figures at most (the kit's `AnalyticsChartTables.axisShare`). */
+const shareAxis = { labelExpr: "format(datum.value, '.3~r') + '%'" };
+
 /**
- * By Year's and By Decade's chart (`singleTermDateChart`): each period's segments stacked by volume in the
- * legend's order, a period with no denominator left out as the server leaves it, each bar a year or a decade wide
- * over the range's years, and the fit line through the bars' middles.
+ * A share as the table beside the chart writes it (the kit's `AnalyticsChartTables.formatShare`): to one decimal, and one
+ * under 1% to its first two figures, which one decimal would write as 0.
+ */
+export function shareText(share: number): string {
+  return share.toLocaleString('en-US', share < 1 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 1 });
+}
+
+/**
+ * By Year's and By Decade's chart (`singleTermDateChart`): each period's segments stacked by volume in the legend's order,
+ * a period with no denominator left out as the server leaves it, each bar over its year, or over the eight years about its
+ * decade's first, where the decade's label is, and the curve through the bars' tops. The curve is broken from one run to
+ * the next, and joins its points with no rise over a bar and no dip below zero between them (`.monotone`).
  */
 export function stackedPeriodSpec(answer: CorpusAnswer, options: { fitLine: boolean; dark: boolean }): ChartSpec {
-  const decade = answer.axis === 'byDecade';
-  const width = decade ? 10 : 1;
+  const decades = answer.axis === 'byDecade' ? answer.decadeAxis : undefined;
+  const percent = answer.values.isNormalized;
   const order = new Map(answer.series.map((s, index) => [s.key, index]));
   const sorted = answer.segments
     .filter((s) => s.plotted !== undefined)
@@ -393,51 +410,58 @@ export function stackedPeriodSpec(answer: CorpusAnswer, options: { fitLine: bool
   const titles = new Map(answer.series.map((s) => [s.key, s.title]));
   const bars = sorted.map((segment) => {
     const base = tops.get(segment.period) ?? 0;
-    const top = base + (segment.plotted ?? 0);
+    const plotted = segment.plotted ?? 0;
+    const top = base + plotted;
     tops.set(segment.period, top);
+    const [start, end] = decades ? decadeBar(segment.period) : [segment.period, segment.period + 1];
     return {
-      start: segment.period,
-      end: segment.period + width,
+      period: segment.period,
+      start,
+      end,
       y0: base,
       y1: top,
       series: segment.seriesKey,
       volume: titles.get(segment.seriesKey) ?? segment.seriesKey,
-      value: segment.plotted,
+      value: percent ? shareText(plotted) : plotted.toLocaleString('en-US'),
       count: segment.count,
     };
   });
-  const percent = answer.values.isNormalized;
-  const domainEnd = decade ? Math.floor(answer.years.end / 10) * 10 + 10 : answer.years.end + 1;
-  const domainStart = decade ? Math.floor(answer.years.start / 10) * 10 : answer.years.start;
-  const xAxis = { title: answer.periodLabel, format: 'd', labelFlush: true, tickMinStep: width };
+  const domain = decades ? [decades.start, decades.end] : [answer.years.start, answer.years.end + 1];
+  // Each decade's label is at its first year, and those with no room are left out rather than cut short.
+  const xAxis = {
+    title: answer.periodLabel,
+    format: 'd',
+    ...(decades ? { values: decades.decades, labelOverlap: 'greedy' } : { labelFlush: true, tickMinStep: 1 }),
+  };
   const layers: ChartSpec[] = [
     {
       data: { values: bars },
       mark: { type: 'bar', tooltip: true },
       encoding: {
-        x: { field: 'start', type: 'quantitative', scale: { domain: [domainStart, domainEnd], nice: false }, axis: xAxis },
+        x: { field: 'start', type: 'quantitative', scale: { domain, nice: false }, axis: xAxis },
         x2: { field: 'end' },
-        y: { field: 'y0', type: 'quantitative', title: answer.valueAxisLabel, axis: percent ? { labelExpr: "datum.label + '%'" } : {} },
+        y: { field: 'y0', type: 'quantitative', title: answer.valueAxisLabel, axis: percent ? shareAxis : {} },
         y2: { field: 'y1' },
         color: { field: 'series', type: 'nominal', scale: colorScale(answer.series), legend: null },
         tooltip: [
-          { field: 'start', type: 'quantitative', title: answer.periodLabel, format: 'd' },
+          { field: 'period', type: 'quantitative', title: answer.periodLabel, format: 'd' },
           { field: 'volume', type: 'nominal', title: words.volume },
-          { field: 'value', type: 'quantitative', title: answer.valueAxisLabel, format: percent ? '.1f' : ',d' },
+          { field: 'value', type: 'nominal', title: answer.valueAxisLabel },
         ],
       },
     },
   ];
-  if (options.fitLine && answer.fit.length > 1) {
+  if (options.fitLine && answer.curve.length > 1) {
     layers.push({
-      data: { values: answer.fit.map((point) => ({ x: point.period + width / 2, y: point.value })) },
-      mark: { type: 'line', interpolate: 'catmull-rom', color: options.dark ? '#bbbbbb' : '#6e6e73', strokeWidth: 2 },
-      encoding: { x: { field: 'x', type: 'quantitative' }, y: { field: 'y', type: 'quantitative' } },
+      // Through the middle of each bar: a year's is half a year on, a decade's stands about its first year.
+      data: { values: answer.curve.map((point) => ({ x: point.period + (decades ? 0 : 0.5), y: point.value, run: point.run })) },
+      mark: { type: 'line', interpolate: 'monotone', color: options.dark ? '#bbbbbb' : '#6e6e73', strokeWidth: 2 },
+      encoding: { x: { field: 'x', type: 'quantitative' }, y: { field: 'y', type: 'quantitative' }, detail: { field: 'run', type: 'nominal' } },
     });
   }
   return {
     $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
-    description: words.chartDescription(answer.heading),
+    description: words.chartDescription(answer.figureTitle),
     width: 'container',
     height: 280,
     autosize: { type: 'fit-x', contains: 'padding' },
@@ -464,19 +488,22 @@ function labelDate(label: string): string {
 }
 
 /**
- * By Month's bars and By Day's points (`monthChartSection`, `dayChartSection`), over the range's years, with the
- * fit line through them.
+ * By Month's bars and By Day's points (`monthChartSection`, `dayChartSection`), over the range's years, one for each month
+ * or day with a match, with the curve through them (`datedCurve(xLabel:color:)`), which is at zero in one that held
+ * documents of which none matched, and broken from one run to the next.
  */
 export function timeSpec(answer: CorpusAnswer, options: { fitLine: boolean; dark: boolean }): ChartSpec {
   const month = answer.axis === 'byMonth';
   const unit = month ? 'utcyearmonth' : 'utcyearmonthdate';
-  const values = answer.points.map((point) => ({ date: labelDate(point.label), label: point.label, count: point.count }));
+  const values = answer.points.map((point) => ({ date: labelDate(point.label), label: point.label, count: point.count, run: point.run }));
   // The range's years, 1 January of the first to 31 December of the last (`exportDateDomain`).
   const domain = [dateTime(answer.years.start, 1, 1, false), dateTime(answer.years.end, 12, 31, true)];
   const x = { field: 'date', type: 'temporal', timeUnit: unit, title: answer.periodLabel, scale: { type: 'utc', domain } };
   const ink = options.dark ? '#64a8ff' : '#007AFF';
   const layers: ChartSpec[] = [
     {
+      // A point at zero is the curve's alone: a bar or a dot stands for documents.
+      transform: [{ filter: 'datum.count > 0' }],
       mark: month ? { type: 'bar', color: ink, opacity: 0.65, tooltip: true } : { type: 'point', filled: true, size: 20, color: ink, opacity: 0.55, tooltip: true },
       encoding: {
         x,
@@ -490,13 +517,17 @@ export function timeSpec(answer: CorpusAnswer, options: { fitLine: boolean; dark
   ];
   if (options.fitLine && values.length > 1) {
     layers.push({
-      mark: { type: 'line', interpolate: 'catmull-rom', color: ink, opacity: month ? 1 : 0.8 },
-      encoding: { x: { field: 'date', type: 'temporal', timeUnit: unit }, y: { field: 'count', type: 'quantitative' } },
+      mark: { type: 'line', interpolate: 'monotone', color: ink, opacity: month ? 1 : 0.8 },
+      encoding: {
+        x: { field: 'date', type: 'temporal', timeUnit: unit },
+        y: { field: 'count', type: 'quantitative' },
+        detail: { field: 'run', type: 'nominal' },
+      },
     });
   }
   return {
     $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
-    description: words.chartDescription(answer.heading),
+    description: words.chartDescription(answer.figureTitle),
     width: 'container',
     height: 280,
     autosize: { type: 'fit-x', contains: 'padding' },
@@ -515,7 +546,7 @@ export function breakdownSpec(answer: CorpusAnswer, options: { dark: boolean }):
   const ink = options.dark ? '#64a8ff' : '#007AFF';
   return {
     $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
-    description: words.chartDescription(answer.heading),
+    description: words.chartDescription(answer.figureTitle),
     width: 'container',
     height: Math.max(240, answer.bars.length * 28),
     autosize: { type: 'fit-x', contains: 'padding' },

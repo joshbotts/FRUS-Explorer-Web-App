@@ -1,6 +1,6 @@
 // Series Maps (PLAN's S34d): the bundled series maps beside the semantic map, read on the server through the kits and
 // refused there, every answer alike, when the files are missing, were made for another map, or cannot be read. The
-// headers' lines are the files' and change only with them; the Timeline is drawn under the map's lens and scope, so its
+// headers' lines are the kit's words, which count nothing; the Timeline is drawn under the map's lens and scope, so its
 // answers are asked again with either, and a set's whenever the page shows it, as the map's are, and On This Server's
 // whenever the page is opened again, since it follows the volumes the server serves, as the map's lens does.
 //
@@ -14,7 +14,7 @@ import { servedPath } from './base';
 import { ApiError, getFile, getJSON } from './client';
 import { keptFor, type SemanticMapScopeAsk, scopeParams, zoned } from './semanticMap';
 
-/** `GET /api/v1/semantic/series`: what the Timeline's and the Cross-References' headers say they are drawn from. */
+/** `GET /api/v1/semantic/series`: what the Timeline's and the Cross-References' headers say each map draws. */
 export interface SeriesMapsLines {
   chronologySource: string;
   graphSource: string;
@@ -35,7 +35,7 @@ export interface SeriesTimelineRow {
   firstDay: number;
   dayCount: number;
   documents: number;
-  /** The line over the strip: the densest month and the busiest day, or that the decade places none. */
+  /** The line under the strip: the densest month and the busiest day, or that the decade places none, or none of the scope's. */
   labels: string[];
   /** The decade, its documents and its labels, as a screen reader is told them. */
   accessibilityLabel: string;
@@ -432,15 +432,20 @@ export interface SeriesGraphFigure {
   key: SeriesGraphBox;
 }
 
+/**
+ * The figure of the graph as `view` shows it on screen: its camera, and its height in CSS pixels, whose share a small
+ * scope's markers keep on the plate, which its labels stand clear of.
+ */
 export function seriesGraphFigure(
   scope: SemanticMapScopeAsk,
   lens: string,
-  camera: { x: number; y: number; halfExtent: number },
+  view: Omit<SeriesGraphView, 'width'>,
   measured: SeriesGraphMeasured,
 ): Promise<SeriesGraphFigure> {
   const params = zoned(timelineParams(scope, lens));
-  params.set('x', String(camera.x));
-  params.set('y', String(camera.y));
-  params.set('halfExtent', String(camera.halfExtent));
+  params.set('x', String(view.x));
+  params.set('y', String(view.y));
+  params.set('halfExtent', String(view.halfExtent));
+  params.set('viewHeight', String(view.height));
   return getJSON<SeriesGraphFigure>('/api/v1/semantic/series/graph/plate', measuredParams(params, measured));
 }

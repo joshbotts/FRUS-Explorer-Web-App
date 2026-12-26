@@ -8,8 +8,9 @@
 // iOS view's sections (`SourceExplorerView`), in its order, each built from the kit's readers that view calls
 // while drawing (FRUS-Explorer#1895 made them public, with `SourceExplorerPanels`): the view's few rules that
 // choose a section, a row or a link are mirrored here and held to the app's source by
-// `SourceExplorerParityTests`, and every word the kit writes is the kit's, sent as it writes it. The words the
-// view writes itself are the browser app's (web/src/copy.ts), held to the app's source by the same suite.
+// `SourceExplorerParityTests`. A sentence the kit chooses by what the note gives (`SourceExplorerCopy`,
+// `SourceExplorerPanels`) is the kit's, sent as it writes it. The words that never change, the view's own and the
+// kit's, are the browser app's (web/src/copy.ts), held to the app's source by the same suite.
 //
 // Nothing here calls NARA or any other service: the NARA Catalog section names the query the app would run
 // and the manual search it offers, which PLAN's S22e runs through a proxy of its own. The `offline` block is
@@ -75,13 +76,12 @@ public struct SourceExplorerAnswer: Codable, Equatable, Sendable, ResponseEncoda
         public var archivalNeighborKey: String?
         /// The compact lot key of the lot the note cites (`SourceNoteParser.lotFileNorm`).
         public var lotFileNorm: String?
-        /// The central-file class the note cites (`CollectionKeying.centralFilesClass`), read as the Source Explorer
-        /// export derives it (`ExportClassification.derivedKeys(for:note:)`), with no volume's year, so that check 8
-        /// holds it to the export's: since index version 77 the index's stored class takes the volume's year, by which
-        /// a labelled three-digit class is read from the volumes of 1912 (FRUS-Explorer#2112), and there the two can
-        /// differ. No screen reads this key, and neither of the app's views reads a class, stored or derived: their
-        /// Digitized Scans read the file identifier (`DigitizedRangeIndex.classAndSerial(fromFileIdentifier:)`), as the
-        /// server's do (checked at pin 831a9b96 for PLAN's S35a).
+        /// The central-file class the note cites (`CollectionKeying.centralFilesClass`), read with its volume's year, as
+        /// the index stores it and the Source Explorer export derives it (`ExportClassification.derivedKeys(for:note:
+        /// volumeYear:)`), which check 8 holds it to: `File No. 138/55` is class 138 in a volume of 1915, and a case's
+        /// number in one of 1909. No screen reads this key, and neither of the app's views reads a class, stored or
+        /// derived: their Digitized Scans read the file identifier (`DigitizedRangeIndex.classAndSerial(fromFileIdentifier:)`),
+        /// as the server's do.
         public var decimalClass: String?
         /// The marking the note prints (`SourceNoteParser.classificationMarking(fromSourceNote:)`).
         public var noteMarking: String?
@@ -90,6 +90,10 @@ public struct SourceExplorerAnswer: Codable, Equatable, Sendable, ResponseEncoda
     /// One of the provenance section's panels: its kind, and what it shows.
     public struct Panel: Codable, Equatable, Sendable {
         public var kind: String
+        /// The Type row, where the note decides it (`SourceExplorerCopy`): a central file's by its record group, a lot
+        /// file's by the group the note gives, a library's by whether the National Archives runs it, and the foreign
+        /// policy file's by who holds the document.
+        public var typeValue: String?
         // The Provenance rows' values, each a fact the panel's kind names.
         public var recordGroup: String?
         public var recordGroupSource: String?
@@ -99,14 +103,20 @@ public struct SourceExplorerAnswer: Codable, Equatable, Sendable, ResponseEncoda
         public var lotFile: String?
         public var box: String?
         public var jobNumber: String?
+        /// A library citation's place, and what its row calls it: a library, or a repository.
         public var library: String?
+        public var libraryLabel: String?
         public var libraryCollection: String?
         public var seriesName: String?
         public var description: String?
         public var citation: String?
-        /// A lot file's type: true for a post's lot file (RG 84).
-        public var postRecords: Bool?
-        /// The kit's sentence for a named series with nothing curated (`NamedFileSeriesRouting.explainer`).
+        /// What to give an archivist with a request for the original, in the kit's sentence, which says so where the note
+        /// gives no number.
+        public var request: String?
+        /// The sentence the panel's own answer chooses: over the Numerical File's rolls and the scans, how they hold the
+        /// file; under a filing period's link, what its page has; under the foreign policy file's links, what they hold;
+        /// under a curated finding aid, what it covers (`CuratedLibraryResolution.readerNote`); and for a named series with
+        /// nothing curated, what its name says (`NamedFileSeriesRouting.explainer`).
         public var explainer: String?
         /// A link and its words: NARA's State Department records page, a CREST search, a finding aid.
         public var link: Link?
@@ -121,10 +131,8 @@ public struct SourceExplorerAnswer: Codable, Equatable, Sendable, ResponseEncoda
         public var periods: [FilingPeriodRow]?
         /// The Numerical File's rolls for a file number, or none: the gap's two links.
         public var scans: [Scan]?
-        /// The Numerical File's rolls the scans present, each its catalog identity, which check 8 reads.
-        public var rolls: [Resolution]?
+        /// How NARA's scans hold a decimal file: `resolved`, `multiple` or `classOnly`.
         public var scanState: String?
-        public var rangeCount: Int?
         public var caveat: String?
         /// The kit's words for a section it titles itself, and its notes.
         public var title: String?
@@ -143,7 +151,7 @@ public struct SourceExplorerAnswer: Codable, Equatable, Sendable, ResponseEncoda
         public var guidance: Guidance?
         /// The NARA Catalog query the app would run here, which PLAN's S22e runs, and its manual search.
         public var catalogQuery: CatalogQuery?
-        /// A curated finding aid's rationale, a named series' evidence.
+        /// A named series' evidence: what a volume's own list of sources says of it.
         public var rationale: String?
         /// A previously published citation the grammar recognizes (`PublishedCitationGrammar`): its publication's
         /// case and what to look for in it.
@@ -308,8 +316,9 @@ public struct SourceExplorerAnswer: Codable, Equatable, Sendable, ResponseEncoda
         /// Why it was not checked (`NotCheckedReason`'s case), and the kit's sentence for it.
         public var reason: String?
         public var message: String?
-        /// The era's likely series by the year: `diplomatic` before 1906, `numerical` for 1906–1910.
-        public var predictedSeries: String?
+        /// Where the Department filed a document of its year, the kit's sentence (`SourceExplorerCopy.likelyFiling(year:)`),
+        /// for one of 1910 or earlier.
+        public var likelyFiling: String?
     }
 
     /// The Archival Neighbors section (`relatedDocumentsSection`).
@@ -320,9 +329,14 @@ public struct SourceExplorerAnswer: Codable, Equatable, Sendable, ResponseEncoda
         public var totalCount: Int
         /// The line above the list (`archivalNeighborBasis`), the kit's.
         public var basis: String?
+        /// The kit's line under a list that stops short: how many more documents share the source.
+        public var notShown: String?
         /// Why the list is empty (`relatedEmptyState`): `noNeighbors`, `subjectNumericNoNeighbors`,
-        /// `subjectNumericUnkeyed` or `unmatched`.
+        /// `subjectNumericUnkeyed`, `unmatched` or `noSourceNote`; or `failed`, where the search index didn't answer.
         public var emptyState: String?
+        /// The kit's sentence for that state (`SourceExplorerCopy.noNeighbors`). None for `failed`, which the browser says
+        /// in its own words, since the app's asks the reader to close Source Explorer and open it again.
+        public var emptyMessage: String?
         /// The footer's key (`relatedMatchKey`).
         public var matchKey: String?
     }
@@ -375,8 +389,9 @@ public struct SourceExplorerAnswer: Codable, Equatable, Sendable, ResponseEncoda
         /// it: it skips #1205's refusal of a lot NARA divides across several series, and so names one of them for
         /// such a lot, where the page's lot cards list every claimant. It is check 8's, not a lot's NARA record.
         public var lotBundle: Resolution?
-        /// The Numerical File's rolls that hold the file, when the section shows them, and whether it
-        /// showed none (the coverage gap): the section's own, read from its panel.
+        /// The Numerical File's rolls that hold the file, and whether none does (the coverage gap), for a central file's
+        /// number in a document of 1906 to 1910. That is the export's window, and not the section's, which goes by the
+        /// number's form in 1910 and before 1906 (`NARACatalogClient.isNumericalFile(year:fileIdentifier:)`).
         public var numericalFileRolls: [Resolution]?
         public var numericalFileCoverageGap: Bool?
         /// The authority's record (`SourceExplorerResolution.authorityRecord`).
@@ -514,7 +529,6 @@ enum SourceExplorerRoutes {
         }
 
         let isEditorialNote = entry.isEditorialNote
-        let provenance = hasSourceNote ? panels.provenance(parsed) : []
         return SourceExplorerAnswer(
             volumeId: entry.volumeId, documentId: entry.documentId,
             documentTitle: displayTitle(header: entry.header, documentNumber: entry.documentNumber,
@@ -528,17 +542,18 @@ enum SourceExplorerRoutes {
                 supportsArchivalNeighbors: parsed.supportsArchivalNeighbors,
                 archivalNeighborKey: parsed.archivalNeighborKey,
                 lotFileNorm: Self.rawLot(of: parsed).map { SourceNoteParser.lotFileNorm($0) },
-                decimalClass: CollectionKeying.centralFilesClass(parsed: parsed, note: note),
+                decimalClass: CollectionKeying.centralFilesClass(
+                    parsed: parsed, note: note, volumeYear: SourceNoteParser.volumeYear(ofVolumeId: entry.volumeId)),
                 noteMarking: SourceNoteParser.classificationMarking(fromSourceNote: note)),
-            provenance: provenance,
+            provenance: hasSourceNote ? panels.provenance(parsed) : [],
             countrySeries: countrySeries, noSourceNote: noSourceNote,
             neighbours: panels.neighbours(resolution.relatedDocuments),
             collection: resolution.authorityRecord.map(Self.row),
             unprinted: resolution.unprintedPointers.isEmpty ? nil : SourceExplorerAnswer.Unprinted(
                 rows: resolution.unprintedPointers.map(Self.row),
-                footer: SourceExplorerResolution.UnprintedPointer.sectionFooter,
+                footer: SourceExplorerResolution.UnprintedPointer.sectionFooter(hasSourceNote: hasSourceNote),
                 packetCount: resolution.packetPointers.count),
-            offline: panels.offline(parsed, provenance: provenance))
+            offline: panels.offline(parsed))
     }
 
     /// A parse, as its case and its values by their labels, absent ones left out.
@@ -621,10 +636,7 @@ extension SourceExplorerRoutes {
             case .centralFiles(let rg, let fileId):
                 return centralFilesPanel(recordGroup: rg, fileIdentifier: fileId)
             case .cfpfFile(let fileId):
-                var panel = Panel(kind: "cfpf")
-                panel.fileIdentifier = fileId
-                panel.links = [Link(url: client.cfpfFAQURL.absoluteString), Link(url: client.cfpfAADURL.absoluteString)]
-                return [panel]
+                return [foreignPolicyFilePanel(fileIdentifier: fileId)]
             case .lotFile(let rg, let lotNumber, let fileId):
                 return lotFilePanel(recordGroup: rg, lotNumber: lotNumber, fileIdentifier: fileId)
             case .naraCollection(let rg, let series, let lot, let box):
@@ -634,7 +646,8 @@ extension SourceExplorerRoutes {
                 panel.jobNumber = job
                 panel.box = box
                 panel.description = desc
-                panel.link = Link(url: client.ciaResearchURL(jobNumber: job).absoluteString)
+                panel.link = Link(url: client.ciaResearchURL(jobNumber: job).absoluteString,
+                                  label: SourceExplorerCopy.crestLabel(jobNumber: job))
                 return [panel]
             case .presidentialLibrary(let library, let collection, let fileId):
                 return presidentialLibraryPanel(library: library, collection: collection, fileIdentifier: fileId)
@@ -662,20 +675,41 @@ extension SourceExplorerRoutes {
             var panel = Panel(kind: "subjectNumeric")
             panel.designation = citation.designation
             panel.block = citation.block
+            panel.request = SourceExplorerCopy.subjectNumericRequest(designation: citation.designation)
             panel.handbooks = citation.handbooks.map { Link(url: $0.url.absoluteString, label: $0.label) }
             panel.period = Link(url: citation.pageURL.absoluteString)
             return panel
         }
 
+        /// `cfpfPanel(fileIdentifier:)`: the type, whom to ask for the record, and the National Archives' two resources, by
+        /// who holds the document (`ForeignPolicyFileCustody`). The Department of State still holds what is dated or was
+        /// filmed from 1980 on, and the AAD database stops at 1979.
+        func foreignPolicyFilePanel(fileIdentifier: String?) -> Panel {
+            let text = SourceExplorerCopy.foreignPolicyFile(custody: ForeignPolicyFileCustody(note: note, year: year),
+                                                            fileIdentifier: fileIdentifier)
+            var panel = Panel(kind: "cfpf")
+            panel.typeValue = text.typeValue
+            panel.fileIdentifier = fileIdentifier
+            panel.request = text.request
+            panel.links = [Link(url: client.cfpfFAQURL.absoluteString, label: SourceExplorerCopy.foreignPolicyFileQuestionsLabel)]
+            if text.offersAAD { panel.links?.append(Link(url: client.cfpfAADURL.absoluteString)) }
+            panel.explainer = text.resourcesNote
+            return panel
+        }
+
         /// `centralFilesPanel(recordGroup:fileIdentifier:)`: the Provenance rows, then the Numerical File's rolls
-        /// for a document of 1906–1910, the filing period for RG 59, the Paris Peace Conference's records for its
-        /// record group, and the decimal file's scans.
+        /// for a document filed there, the filing period for RG 59, the Paris Peace Conference's records for its record
+        /// group, and the decimal file's scans. The kit says what was filed there
+        /// (`NARACatalogClient.isNumericalFile(year:fileIdentifier:)`): every document of 1906 to 1909, and one of 1910 or
+        /// of before 1906 whose number is a case's.
         func centralFilesPanel(recordGroup: String, fileIdentifier: String?) -> [Panel] {
             var provenance = Panel(kind: "centralFiles")
+            provenance.typeValue = SourceExplorerCopy.centralFilesTypeValue(recordGroup: recordGroup)
             provenance.recordGroup = recordGroup.replacingOccurrences(of: "RG-", with: "RG ")
             provenance.fileIdentifier = fileIdentifier
+            provenance.request = SourceExplorerCopy.centralFilesRequest(fileIdentifier: fileIdentifier)
             var panels = [provenance]
-            if let fileIdentifier, let year, (1906...1910).contains(year) {
+            if let fileIdentifier, let year, client.isNumericalFile(year: year, fileIdentifier: fileIdentifier) {
                 panels.append(numericalFilePanel(fileIdentifier: fileIdentifier))
             }
             if recordGroup == "RG-59" || recordGroup == "59" {
@@ -690,19 +724,22 @@ extension SourceExplorerRoutes {
             return panels
         }
 
+        /// The Numerical File's rolls that hold `fileIdentifier`'s case, none for a number that names no case.
+        func numericalFileRolls(_ fileIdentifier: String) -> [NumericalFileRoll] {
+            resources.archivalIndexes.centralFiles?.numericalFile.rolls(forFileNumber: fileIdentifier) ?? []
+        }
+
         /// The Numerical File's rolls for a 1906–1910 file number (`numericalFileSection`), or the gap's links.
         func numericalFilePanel(fileIdentifier: String) -> Panel {
-            let rolls = resources.archivalIndexes.centralFiles?.numericalFile.rolls(forFileNumber: fileIdentifier) ?? []
+            let rolls = numericalFileRolls(fileIdentifier)
             var panel = Panel(kind: "numericalFile")
             panel.fileIdentifier = fileIdentifier
-            panel.rolls = rolls.isEmpty ? nil : rolls.map {
-                SourceExplorerAnswer.Resolution(naId: $0.naId, catalogURL: $0.catalogURL, title: $0.title)
-            }
             if rolls.isEmpty {
                 panel.links = [Link(url: NumericalFileIndex.cardIndexURL.absoluteString),
                                Link(url: NumericalFileIndex.numericalFileSeriesURL.absoluteString)]
             } else {
                 let rollScans = resources.sourceExplorer(\.rollScans)
+                panel.explainer = SourceExplorerCopy.numericalFileRolls(fileIdentifier: fileIdentifier, rollCount: rolls.count)
                 panel.scans = rolls.map { roll in
                     var scan = Self.scan(DigitizedScanPresentation(roll: roll, scan: rollScans?.scan(forNaId: roll.naId)))
                     scan.naId = roll.naId
@@ -713,7 +750,7 @@ extension SourceExplorerRoutes {
         }
 
         /// `centralFilesPeriodSection(fileIdentifier:)`: the period the file's year resolves, with its finding
-        /// aids and manual, or the full table of periods with none.
+        /// aids, its manual and what NARA's page for it has, or the full table of periods with none.
         func periodPanel(fileIdentifier: String?) -> Panel {
             var panel = Panel(kind: "filingPeriod")
             if let year = DecimalFileSegment.filingYear(for: fileIdentifier, documentDay: resolution.documentDay,
@@ -721,6 +758,7 @@ extension SourceExplorerRoutes {
                 panel.period = Link(url: client.decimalFilePeriodURL(year: year, fileIdentifier: fileIdentifier).absoluteString,
                                     label: client.decimalFilePeriodLabel(year: year, fileIdentifier: fileIdentifier))
                 panel.manual = client.filingManualURL(year: year, fileIdentifier: fileIdentifier).map { Link(url: $0.absoluteString) }
+                panel.explainer = SourceExplorerCopy.findingAidsNote(for: client.centralFilesPage(year: year, fileIdentifier: fileIdentifier))
             } else {
                 panel.periods = SourceExplorerPanels.allFilingPeriods.map { period in
                     SourceExplorerAnswer.FilingPeriodRow(
@@ -750,7 +788,6 @@ extension SourceExplorerRoutes {
                   let (cls, serial) = DigitizedRangeIndex.classAndSerial(fromFileIdentifier: fileIdentifier) else { return nil }
             var panel = Panel(kind: "digitizedScans")
             panel.fileIdentifier = fileIdentifier
-            panel.series = cls
             switch index.match(decimalClass: cls, serial: serial) {
             case .resolved(let range):
                 panel.scanState = "resolved"
@@ -758,6 +795,7 @@ extension SourceExplorerRoutes {
                 panel.caveat = SourceExplorerPanels.scanCaveat
             case .multipleRanges(let ranges):
                 panel.scanState = "multiple"
+                panel.explainer = SourceExplorerCopy.overlappingScans(fileIdentifier: fileIdentifier, rangeCount: ranges.count)
                 panel.scans = ranges.map { range in
                     var scan = Self.scan(DigitizedScanPresentation(range))
                     scan.candidate = true
@@ -765,43 +803,46 @@ extension SourceExplorerRoutes {
                 }
             case .classDigitizedButSerialNotCovered(let count):
                 panel.scanState = "classOnly"
-                panel.rangeCount = count
+                panel.explainer = SourceExplorerCopy.classOnlyPartlyScanned(fileIdentifier: fileIdentifier, decimalClass: cls,
+                                                                            rangeCount: count)
             case .none:
                 return nil
             }
             return panel
         }
 
-        /// `lotFilePanel(recordGroup:lotNumber:fileIdentifier:)`: the Provenance rows with the curated record group
-        /// over the parser's, the lot cards, and the NARA Catalog section with its manual search.
+        /// `lotFilePanel(recordGroup:lotNumber:fileIdentifier:)`: the Provenance rows, the type by the record group the
+        /// note gives and the group itself the curated one where there is one; the lot cards; and the NARA Catalog
+        /// section, its manual search within that group.
         func lotFilePanel(recordGroup: String?, lotNumber: String, fileIdentifier: String?) -> [Panel] {
             let curatedRG = resources.sourceExplorer(\.curatedLots)?.recordGroup(forRawLot: lotNumber)
             let effectiveRG = curatedRG ?? recordGroup
             var provenance = Panel(kind: "lotFile")
-            provenance.postRecords = (effectiveRG ?? "RG-59") == "RG-84"
+            provenance.typeValue = SourceExplorerCopy.lotFileTypeValue(noteRecordGroup: recordGroup)
             if let rg = effectiveRG {
                 provenance.recordGroup = rg.replacingOccurrences(of: "RG-", with: "RG ")
                 provenance.recordGroupSource = "\(SourceExplorerProvenance.lotRecordGroupSource(curated: curatedRG))"
             }
             provenance.lotNumber = lotNumber
             provenance.fileIdentifier = fileIdentifier
-            let fallback: URL = (effectiveRG ?? "RG-59") == "RG-84"
-                ? client.resolveRG84LotFile(lotNumber: lotNumber)
-                : client.resolveRG59CentralFiles(fileIdentifier: "Lot \(lotNumber)")
+            let fallback = client.manualSearchURL(query: "Lot \(lotNumber)", recordGroup: effectiveRG ?? "RG-59",
+                                                  groups: resources.archivalIndexes.volumeSources)
             return [provenance]
                 + lotCards(for: .lotFile(recordGroup: recordGroup, lotNumber: lotNumber, fileIdentifier: fileIdentifier))
                 + [catalogPanel(route: "lotVariants", fallback: fallback)]
         }
 
         /// `naraCollectionPanel(recordGroup:series:lotFile:box:)`: the Provenance rows, the lot cards a lot cited
-        /// through the National Archives gets (#1589), and the NARA Catalog section.
+        /// through the National Archives gets (#1589), and the NARA Catalog section, its manual search within the
+        /// record group the note gives.
         func naraCollectionPanel(recordGroup: String, series: String?, lotFile: String?, box: String?) -> [Panel] {
             var provenance = Panel(kind: "naraCollection")
             provenance.recordGroup = recordGroup
             provenance.series = series
             provenance.lotFile = lotFile
             provenance.box = box
-            let fallback = client.resolveRG59CentralFiles(fileIdentifier: [series, lotFile].compactMap { $0 }.joined(separator: " "))
+            let fallback = client.manualSearchURL(query: [series, lotFile].compactMap { $0 }.joined(separator: " "),
+                                                  recordGroup: recordGroup, groups: resources.archivalIndexes.volumeSources)
             return [provenance]
                 + lotCards(for: .naraCollection(recordGroup: recordGroup, series: series, lotFile: lotFile, box: box))
                 + [catalogPanel(route: lotFile != nil ? "lotVariants" : "recordGroup", fallback: fallback)]
@@ -921,7 +962,9 @@ extension SourceExplorerRoutes {
         /// or what a repository outside its custody holds.
         func presidentialLibraryPanel(library: String, collection: String, fileIdentifier: String?) -> [Panel] {
             var provenance = Panel(kind: "presidentialLibrary")
+            provenance.typeValue = SourceExplorerCopy.libraryTypeValue(repository: library)
             provenance.library = library
+            provenance.libraryLabel = SourceExplorerCopy.libraryRowLabel(repository: library)
             provenance.libraryCollection = collection.isEmpty ? nil : collection
             provenance.fileIdentifier = fileIdentifier
             var panels = [provenance]
@@ -932,7 +975,7 @@ extension SourceExplorerRoutes {
                 panel.title = curated.title
                 panel.link = curated.findingAid.map { Link(url: $0.absoluteString) }
                 panel.links = curated.catalogURL.map { [Link(url: $0.absoluteString)] }
-                panel.rationale = curated.rationale.flatMap { $0.isEmpty ? nil : $0 }
+                panel.explainer = curated.readerNote
                 panels.append(panel)
             }
             let outcome = resolution.presidentialLibrary
@@ -1031,8 +1074,8 @@ extension SourceExplorerRoutes {
                 })
         }
 
-        /// `noSourceNoteSection`: why the pre-1906 section found no roll, and the era's likely series by the year
-        /// (`predictedSeriesNote`).
+        /// `noSourceNoteSection`: why the pre-1906 section found no roll, and where the Department filed a document of the
+        /// year (`predictedSeriesNote`).
         func noSourceNote(_ outcome: CountrySeriesOutcome) -> SourceExplorerAnswer.NoSourceNote {
             var section = SourceExplorerAnswer.NoSourceNote(state: "noMatch")
             switch outcome {
@@ -1046,18 +1089,12 @@ extension SourceExplorerRoutes {
             case .noMatch, .loading, .resolved:
                 break
             }
-            if let year {
-                switch year {
-                case ..<1906: section.predictedSeries = "diplomatic"
-                case 1906...1910: section.predictedSeries = "numerical"
-                default: break
-                }
-            }
+            section.likelyFiling = SourceExplorerCopy.likelyFiling(year: year)
             return section
         }
 
-        /// `relatedDocumentsSection`: the documents from the same archival source, the line above them, and why
-        /// there are none.
+        /// `relatedDocumentsSection`: the documents from the same archival source, the line above them, how many more
+        /// there are, and why there are none (`relatedEmptyMessage`).
         func neighbours(_ lookup: SourceExplorerResolution.RelatedDocumentsLookup) -> SourceExplorerAnswer.Neighbours {
             let parsed = resolution.parsed
             let documents = lookup.documents.map { document in
@@ -1066,37 +1103,48 @@ extension SourceExplorerRoutes {
                                                       number: row.number, title: row.title.isEmpty ? document.documentId : row.title,
                                                       dateline: document.dateline)
             }
-            var emptyState: String?
-            if documents.isEmpty {
-                switch SourceExplorerPanels.relatedEmptyState(for: parsed, note: note) {
-                case .noNeighbors: emptyState = "noNeighbors"
-                case .subjectNumericNoNeighbors: emptyState = "subjectNumericNoNeighbors"
-                case .subjectNumericUnkeyed: emptyState = "subjectNumericUnkeyed"
-                case .unmatched: emptyState = "unmatched"
-                }
-            }
-            return SourceExplorerAnswer.Neighbours(
+            var section = SourceExplorerAnswer.Neighbours(
                 documents: documents, totalCount: lookup.totalCount,
-                basis: documents.isEmpty ? nil : SourceExplorerPanels.archivalNeighborBasis(
-                    for: parsed, note: note, documentYear: year, documentDay: resolution.documentDay),
-                emptyState: emptyState,
                 matchKey: SourceExplorerPanels.relatedMatchKey(for: parsed, note: note))
+            if !documents.isEmpty {
+                section.basis = SourceExplorerPanels.archivalNeighborBasis(
+                    for: parsed, note: note, documentYear: year, documentDay: resolution.documentDay)
+                if lookup.totalCount > documents.count {
+                    section.notShown = SourceExplorerCopy.neighborsNotShown(lookup.totalCount - documents.count)
+                }
+            } else if lookup.didFail {
+                section.emptyState = "failed"
+            } else {
+                let state = SourceExplorerPanels.relatedEmptyState(for: parsed, note: note)
+                section.emptyState = "\(state)"
+                section.emptyMessage = SourceExplorerCopy.noNeighbors(state)
+            }
+            return section
         }
 
         // MARK: Check 8
 
         /// The resolutions the export generator records for the note, each through the kit: the lot the central files
-        /// resolve with their guards and no other index, the Numerical File section's rolls, read from its panel among
-        /// `provenance`, so that the section's gate is the one gate, and the authority's record.
-        func offline(_ parsed: ParsedSourceNote, provenance: [Panel]) -> SourceExplorerAnswer.Offline {
+        /// resolve with their guards and no other index, the Numerical File's rolls for every central file's number in a
+        /// document of 1906 to 1910, and the authority's record.
+        func offline(_ parsed: ParsedSourceNote) -> SourceExplorerAnswer.Offline {
             var offline = SourceExplorerAnswer.Offline()
             if let lot = SourceExplorerRoutes.rawLot(of: parsed) {
                 offline.lotBundle = ArchivalResolver.documentResolution(
                     lotFile: lot, centralFiles: resources.archivalIndexes.centralFiles, volumeSources: nil, claimants: nil)
                     .map(Self.resolution)
             }
-            if let numerical = provenance.first(where: { $0.kind == "numericalFile" }) {
-                if let rolls = numerical.rolls { offline.numericalFileRolls = rolls } else { offline.numericalFileCoverageGap = true }
+            // The export's own window (`SourceExplorerExportRunner.exportRecord`), and not the section's: it records a
+            // decimal file's number of 1910 as a gap, where the section shows nothing.
+            if case .centralFiles(_, let fileIdentifier?) = parsed, let year, (1906...1910).contains(year) {
+                let rolls = numericalFileRolls(fileIdentifier)
+                if rolls.isEmpty {
+                    offline.numericalFileCoverageGap = true
+                } else {
+                    offline.numericalFileRolls = rolls.map {
+                        SourceExplorerAnswer.Resolution(naId: $0.naId, catalogURL: $0.catalogURL, title: $0.title)
+                    }
+                }
             }
             offline.collectionAuthority = resolution.authorityRecord.map {
                 SourceExplorerAnswer.AuthorityRecord(id: $0.id, name: $0.name, naId: $0.naId, catalogURL: $0.catalogURL)

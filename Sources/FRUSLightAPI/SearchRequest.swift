@@ -36,7 +36,7 @@ import Foundation
 ///   (`SearchParameters.runningInside(workingCorpus:)`). One that is not the user's is refused.
 ///
 /// `limit` is 1 to 100, 20 by default, and `offset` is at least 0; together they stay within the
-/// 7,500 results the app keeps of a search. `sort` is a `SearchSortOrder` raw value, `relevance` by
+/// 7,500 results the server keeps of a search. `sort` is a `SearchSortOrder` raw value, `relevance` by
 /// default. `reviewed`, a list of `volumeId/documentId` keys, is what Checklist Mode hides (S17e): the
 /// page is cut from the results kept less those, as the Mac's window pages what its checklist leaves
 /// (`MacSearchViewModel.displayedResults`), and the count is the match's, unchanged. The draft's `booleanMode` and `personRef` arrive later and are refused until then, as is
@@ -46,7 +46,9 @@ import Foundation
 public struct SearchRequest: Equatable, Sendable {
     public static let maximumLimit = 100
     public static let defaultLimit = 20
-    /// How many of a search's results the app keeps (`MacSearchViewModel`); the count is exact.
+    /// How many of a search's results the server keeps, and so how far its pages reach; the count is exact. The
+    /// app's own list has held 15,000 since 1.1.1 (`MacSearchViewModel.listLimit`, FRUS-Explorer#2339), and 7,500 before
+    /// it.
     public static let retainedLimit = 7_500
     /// The fields that choose a page and its order, beside the search's, and the results Checklist
     /// Mode hides from it.
@@ -55,7 +57,7 @@ public struct SearchRequest: Equatable, Sendable {
     public var parameters: SearchParameters
     public var limit: Int
     public var offset: Int
-    /// The order of the results the app keeps, which the page is cut from.
+    /// The order of the results kept, which the page is cut from.
     public var sort: SearchSortOrder
     /// The working corpus the search runs inside, by its id in upper case, or nil.
     public var workingCorpusId: String?

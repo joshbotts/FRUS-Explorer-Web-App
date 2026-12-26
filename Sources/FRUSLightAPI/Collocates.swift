@@ -148,7 +148,7 @@ enum CollocatesRoutes {
                                                   insideTruncatedCorpus: insideTruncated)
                 return answer(outcome, window: window, facts: facts, coverage: coverage)
             } catch let error as FTS5Error {
-                throw SearchRoutes.refusal(error)
+                throw SearchRoutes.refusal(error, for: parameters)
             }
         }
     }

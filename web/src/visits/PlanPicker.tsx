@@ -1,5 +1,5 @@
 // The plan picker, Add to Archives Visit (PLAN's S30d), the app's `PlanPickerSheet`, which every way in presents: its
-// banner, which says what is added, under which claims and from where, so that the reader approves what is about to be
+// banner, which says what is added, with which annotations and from where, so that the reader approves what is about to be
 // written; the user's plans, the most recently changed first, each its name and how many documents seed it, found by
 // the search by the name its row shows; and New Archives Visit, a plan made under the active project, named as the way
 // in suggests, then seeded like any other row. A choice adds the documents by the kit's one add, a seed's halves turned
@@ -11,13 +11,14 @@ import { addSeeds, createVisitWith, visitsQuery, type SeedRequest } from '../api
 import { addedPause } from '../collections/CollectionPicker';
 import { useStillOpen } from '../collections/CollectionsScreen';
 import { copy } from '../copy';
+import { insideQuotes } from '../quotes';
 import { useMatchesSaid } from '../shell/announce';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { pickerBanner, planMatches } from './visitRules';
 
 /** A way in's request (`PlanPickerRequest`): its documents, the halves it presets, its basis and the name it suggests. */
 export interface PlanPickerRequest extends SeedRequest {
-  /** Where the add came from ("from Source Explorer", "the 12 neighbors shown"), the banner's end. */
+  /** Where the documents come from ("from Source Explorer", "from the 12 neighbors shown"), the banner's end. */
   basis: string;
   /** The name a plan made from this add takes; none for an untitled one. */
   suggestedName?: string;
@@ -103,7 +104,7 @@ export function PlanPicker({
               <input id={searchId} type="search" value={search} placeholder={words.pickerSearch} onChange={(event) => setSearch(event.target.value)} />
             </>
           )}
-          {items.length > 0 && shown.length === 0 && <p>{words.pickerNoResults(search)}</p>}
+          {items.length > 0 && shown.length === 0 && <p>{insideQuotes(words.pickerNoResults(search))}</p>}
           <ul className="picker-list" aria-label={words.title}>
             {shown.map((plan) => (
               <li key={plan.id}>

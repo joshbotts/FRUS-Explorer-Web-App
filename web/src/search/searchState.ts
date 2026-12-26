@@ -87,17 +87,17 @@ export function isPaged(reading: Reading): boolean {
 
 export const pageSizes = [10, 20, 50, 100] as const;
 export const defaultLimit = 20;
-/** How many of a search's results the Mac keeps, and so how far the pages reach. */
+/** How many of a search's results the server keeps, and so how far the pages reach. */
 export const retainedLimit = 7_500;
 
 /**
- * Whether what the app keeps of a search is only part of its match: the Mac's `isPartialEvidence`
- * for a keyword search, true once the match reaches the 7,500 results it keeps. A figure computed
- * over what was kept, rather than over the whole match, is then partly a statement about the
- * ranking that chose it.
+ * Whether what is kept of a search is only part of its match: the Mac's `isPartialEvidence` for a
+ * keyword search, true where the match holds more documents than the 7,500 kept, and not where it
+ * holds exactly that many, which are the whole of it. A figure computed over what was kept, rather
+ * than over the whole match, is then partly a statement about the ranking that chose it.
  */
 export function isPartialEvidence(total: number): boolean {
-  return total >= retainedLimit;
+  return total > retainedLimit;
 }
 export const documentTypes: readonly DocumentType[] = ['all', 'documentsOnly', 'editorialNotesOnly'];
 

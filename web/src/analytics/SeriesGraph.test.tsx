@@ -5,16 +5,16 @@
 // document's card from the list box, its two lists' rows each opening its own, the note for a volume the server does not
 // serve, and Escape and Dismiss; a click's document by the view's tolerance, and a click on empty ground clearing the card;
 // a scope's ghost and the links' states, the kit's, given to the renderer; a set's frame in the graph's own layout, asked
-// for once; the most cited's CSV; and a browser without
-// WebGL2 given the table and a sentence, with nothing fetched to draw. jsdom has no WebGL, so the renderer stands in,
-// keeping what it was given; the frame's size and the lines' are the stubbed observer's.
+// for once; the most cited's CSV, and the figure asked for as the graph is seen, its height among what is sent; and a
+// browser without WebGL2 given the table and a sentence, with nothing fetched to draw. jsdom has no WebGL, so the
+// renderer stands in, keeping what it was given; the frame's size and the lines' are the stubbed observer's.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SemanticMapReadingContext, SemanticMapRegions, SemanticMapScope } from '../api/semanticMap';
 import type { SeriesGraphAnswer, SeriesGraphCard, SeriesGraphLabels } from '../api/seriesMaps';
 import { hearing, said } from '../test/access';
 import { framesPass, gate } from '../test/held';
-import { ready, renderAt, stubServer } from '../test/renderRoute';
+import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 import { pickScope } from '../test/scope';
 import { labelTail, nameLabel } from './seriesGraphRules';
 
@@ -92,7 +92,7 @@ const palette = Array.from({ length: 16 }, (_, slot) => [slot / 16, 0.5, 0.5, 0.
 const reading: SemanticMapReadingContext = {
   layoutIdentity: regions.layoutIdentity,
   lenses: [
-    { id: 'cluster', name: 'Regions', legend: ['Between regions'], caption: 'Color separates neighboring regions rather than naming them; the names are on the map.', namesEveryColour: false, palette },
+    { id: 'cluster', name: 'Regions', legend: ['Between regions'], caption: 'Each color marks several regions, so go by the names on the map.', namesEveryColour: false, palette },
     { id: 'era', name: 'Era', legend: ['Before 1900', '1900–1944', '1945–1990', '1991–present'], namesEveryColour: true, palette },
   ],
   administrations: [{ id: 'kennedy', president: 'John F. Kennedy', mappedVolumes: 31 }],
@@ -134,7 +134,7 @@ const answer: SeriesGraphAnswer = {
   linkCount: 3,
   footnoteCount: 2,
   gridExtent: 30_000,
-  summary: '3 cross-references among 4 documents, 2 of them in footnotes.',
+  summary: 'The graph draws 3 links between 4 documents. Of these links, 2 are in footnotes.',
   mostCited: [
     {
       row: 2,
@@ -221,8 +221,8 @@ function serve(more: Record<string, unknown> = {}) {
     '/api/v1/semantic/map/scope': whole,
     '/api/v1/semantic/map/lens': () => octets(new Uint8Array(10)),
     '/api/v1/semantic/series': {
-      chronologySource: 'Every document the editors dated to a day.',
-      graphSource: 'Every cross-reference the editors printed.',
+      chronologySource: 'Each document is on the day the editors dated it, if that’s a single day from 1860 on.',
+      graphSource: 'Each line joins a document to another that it cites, where the citation is a link in the published volume. A citation printed without a link isn’t drawn.',
     },
     '/api/v1/semantic/series/graph': answer,
     '/api/v1/semantic/series/graph/points': () => octets(places()),
@@ -313,7 +313,7 @@ describe('Series Maps’ Cross-References', () => {
       ['1', 'Kennedy-Khrushchev Exchanges · 1961–63, VI, Document 1', '2'],
       ['2', 'frus1969-76v12, Document 45', '1'],
     ]);
-    expect(screen.getByText('3 cross-references among 4 documents, 2 of them in footnotes.')).toBeTruthy();
+    expect(screen.getByText('The graph draws 3 links between 4 documents. Of these links, 2 are in footnotes.')).toBeTruthy();
     expect(screen.getByText('In a footnote')).toBeTruthy();
     expect(screen.getByText('In an editorial note or other text')).toBeTruthy();
     expect(screen.getByRole('heading', { level: 2, name: 'The entire series’ cross-references' })).toBeTruthy();
@@ -590,7 +590,7 @@ describe('Series Maps’ Cross-References', () => {
       '/api/v1/semantic/series/graph/scope': () => octets(new Uint8Array([9, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), '"scope-1"'),
     });
     renderAt('/analytics/semantic?show=crossReferences&volume=frus1961-63v06');
-    expect(await screen.findByText('The graph’s scope could not be read.')).toBeTruthy();
+    expect(await screen.findByText('The graph’s scope couldn’t be read.')).toBeTruthy();
     expect(screen.queryByRole('listbox', { name: 'Cross-reference graph' })).toBeNull();
   });
 
@@ -619,12 +619,34 @@ describe('Series Maps’ Cross-References', () => {
     expect(csv?.searchParams.get('timeZone')).toBeTruthy();
   });
 
+  it('asks for the figure of the graph as it is seen: its camera, its height, and the lines measured for its labels', async () => {
+    sized(800, 640);
+    const server = serve({
+      '/api/v1/semantic/series/graph/labels': { labels: [], key: { x: 12, y: 12, width: 238, height: 46 } },
+      '/api/v1/semantic/series/graph/plate': new ProblemAnswer(503, 'SERIES_MAPS_UNAVAILABLE', 'This server couldn’t read its data for this map.'),
+    });
+    renderAt('/analytics/semantic?show=crossReferences');
+    await graphFrame();
+    // The labels on screen are asked for once the lines are measured, and laid out in the whole view.
+    await waitFor(() => expect(asked(server, '/api/v1/semantic/series/graph/labels')).toHaveLength(1));
+    const labels = asked(server, '/api/v1/semantic/series/graph/labels')[0]!.searchParams;
+    expect([labels.get('width'), labels.get('height')]).toEqual(['800', '640']);
+    fireEvent.click(screen.getByRole('button', { name: 'Export map data' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Figure (PNG)…' }));
+    await waitFor(() => expect(asked(server, '/api/v1/semantic/series/graph/plate')).toHaveLength(1));
+    const plate = asked(server, '/api/v1/semantic/series/graph/plate')[0]!.searchParams;
+    // A marker keeps on the plate the share of its height that it is of the view's, which the server cannot know.
+    expect(plate.get('viewHeight')).toBe('640');
+    for (const name of ['x', 'y', 'halfExtent', 'rows', 'lines', 'key']) expect(plate.get(name), name).toBe(labels.get(name));
+    expect(await screen.findByText('This server couldn’t read its data for this map.')).toBeTruthy();
+  });
+
   it('gives a browser without WebGL2 the table, the line and a sentence, and fetches nothing to draw', async () => {
     const server = serve();
     renderAt('/analytics/semantic?show=crossReferences');
-    expect(await screen.findByText('This browser cannot draw the graph, which needs WebGL2. Its most-cited documents are in the table.')).toBeTruthy();
+    expect(await screen.findByText('This browser can’t draw the graph, which needs WebGL2. Its most-cited documents are in the table.')).toBeTruthy();
     expect(screen.getByRole('table', { name: 'The series’ most-cited documents' })).toBeTruthy();
-    expect(screen.getByText('3 cross-references among 4 documents, 2 of them in footnotes.')).toBeTruthy();
+    expect(screen.getByText('The graph draws 3 links between 4 documents. Of these links, 2 are in footnotes.')).toBeTruthy();
     expect(screen.queryByRole('listbox', { name: 'Cross-reference graph' })).toBeNull();
     for (const path of ['points', 'links', 'scope', 'labels']) expect(asked(server, `/api/v1/semantic/series/graph/${path}`)).toEqual([]);
   });

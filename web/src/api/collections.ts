@@ -658,6 +658,9 @@ export type ExportFormat = (typeof exportFormats)[number];
  */
 export const printsOnPaper = (format: ExportFormat): boolean => format === 'pdf' || format === 'docx';
 
+/** `ExportFormat.drawsWordCloud`: the app's PDF, web page and Word file draw the collection's word cloud; the other three have no place for one. */
+export const drawsWordCloud = (format: ExportFormat): boolean => format === 'pdf' || format === 'html' || format === 'docx';
+
 /** A smart collection's results, which the preview's bar counts. */
 export interface SmartResults {
   total: number;
@@ -689,6 +692,19 @@ export interface ExcerptCheck {
   verified: number;
 }
 
+/** What each export of a collection prints, one for each format it exports to. */
+export interface ExportSentences {
+  formats: ExportSentence[];
+}
+
+/** What an export in one format prints, in the kit's sentence over what the server counted. */
+export interface ExportSentence {
+  format: ExportFormat;
+  sentence: string;
+  /** What the server lacks for it, in the words the export would stop with, or none when nothing stops it. */
+  lacks?: string;
+}
+
 /** The browser's time zone, which an export's dates are read in, as the app reads them in the device's. */
 export function browserTimeZone(): string {
   try {
@@ -706,6 +722,23 @@ export function browserTimeZone(): string {
 export function previewURL(id: string, renderAll: boolean): string {
   const query = new URLSearchParams({ renderAll: String(renderAll), timeZone: browserTimeZone() });
   return `${servedPath(`${base}/${segment(id)}/preview`)}?${query.toString()}`;
+}
+
+/**
+ * What each export prints, counted each time the export sheet opens, as the app's sheet counts it, over the collection the
+ * server holds once the changes sent are answered.
+ */
+export function exportSentencesQuery(id: string) {
+  return queryOptions({
+    queryKey: ['collectionExportSentences', keyOf(id)],
+    queryFn: async ({ signal }) => {
+      await whenAnswered(id);
+      return getJSON<ExportSentences>(`${base}/${segment(id)}/export-sentences`, undefined, signal);
+    },
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
 }
 
 /** The quotation check, run each time the export sheet opens, as the app's sheet runs its own, over the collection the server holds once the changes sent are answered. */

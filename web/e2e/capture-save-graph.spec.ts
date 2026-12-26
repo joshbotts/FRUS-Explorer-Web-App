@@ -65,7 +65,7 @@ test('saves a graph at three hops, its pages left out, and says what a visit of 
     const picker = page.getByRole('dialog', { name: 'Add to Archives Visit' });
     await expect(picker.locator('.plan-picker-banner')).toHaveText(
       new RegExp(
-        `^Adding ${corpus.documentCount.toLocaleString('en-US')} documents: archival sources \\+ unprinted references — ` +
+        `^Adding ${corpus.documentCount.toLocaleString('en-US')} documents: their archival sources and unprinted references, ` +
           `from the cross-reference graph of ${literal(label)}, at three hops\\. On this server a visit of these documents lists ` +
           '[\\d,]+ targets?(, from the [\\d,]+ documents? indexed here)?\\.( [^.]+\\.)?$',
       ),

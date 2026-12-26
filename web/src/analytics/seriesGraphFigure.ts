@@ -4,8 +4,8 @@
 // weights for the raster's density, as the app's offscreen pass weighs them (`pixelsPerUnit(plate:)` of the raster: the
 // app draws at twice the raster and doubles the weights it halves, `linkScale`, where the web draws at the raster);
 // over it, as the app's `SeriesGraphFigureContent` lays them, the labels the kit placed for the plate on the server,
-// their lines and rings, and the key in the top leading corner; and the kit's caption band around it, its statement
-// naming the ranks the labels name.
+// clear of the markers at the size drawn here, their lines and rings, and the key in the top leading corner; and the
+// kit's caption band around it, its statement naming the ranks the labels name and how much of the graph it shows.
 import type { SeriesGraphFigure, SeriesGraphLabel, SeriesGraphNamed } from '../api/seriesMaps';
 import { copy } from '../copy';
 import { type ChartSpec, figureSpec } from './analyticsRules';

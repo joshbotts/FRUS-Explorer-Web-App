@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VisitPlan, VisitPlanItem, VisitTarget } from '../api/visits';
 import { hearing, said } from '../test/access';
 import { framesPass, gate } from '../test/held';
-import { ready, renderAt, stubServer } from '../test/renderRoute';
+import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 import { sent } from '../test/notes';
 import { visitRowLine } from './VisitsScreen';
 
@@ -29,11 +29,13 @@ function target(fields: Partial<VisitTarget> & Pick<VisitTarget, 'key' | 'label'
         documentId: 'd10',
         citation: '_Foreign Relations of the United States_, 1961–1963, Volume VI, Document 10.',
         sourceNote: 'Source: Department of State, Presidential Correspondence: Lot 66 D 204.',
+        digitized: false,
       },
     ],
     drawnFromCount: 1,
     pointedAt: [],
     pointedAtCount: 0,
+    footnoteCount: 0,
     substitute: false,
     accessLines: [],
     lots: [],
@@ -61,7 +63,7 @@ function plan(fields: Partial<VisitPlan> = {}): VisitPlan {
         heading: 'National Archives at College Park',
         unplaced: false,
         links: [{ label: 'Visit planning', url: 'https://www.archives.gov/college-park' }],
-        targets: [target({ key: 'lot|66D204', label: 'Files, Lot 66 D 204, RG 59, Department of State', recordsLine: 'RG 59 · Lot files · NAID 1' })],
+        targets: [target({ key: 'lot|66D204', label: 'Presidential Correspondence, Lot 66 D 204, RG 59, Department of State', recordsLine: 'RG 59 · Lot files · NAID 1' })],
       },
       {
         heading: 'Confirm before you travel',
@@ -79,13 +81,25 @@ function plan(fields: Partial<VisitPlan> = {}): VisitPlan {
         volumeId: 'frus1961-63v06',
         documentId: 'd1',
         header: '1. Telegram From the Embassy in the Soviet Union',
+        label: 'Document 1',
         volumeTitle: 'Kennedy-Khrushchev Exchanges',
+        indexed: true,
         hasSourceNote: true,
         referenceCount: 0,
         includeSource: true,
         includeExternalRefs: true,
       },
-      { key: 'frus1961-63v06/d10', includeSource: false, includeExternalRefs: false, hasSourceNote: false, referenceCount: 2 },
+      {
+        key: 'frus1961-63v06/d10',
+        volumeId: 'frus1961-63v06',
+        documentId: 'd10',
+        label: 'Document 10',
+        indexed: true,
+        includeSource: false,
+        includeExternalRefs: false,
+        hasSourceNote: false,
+        referenceCount: 2,
+      },
     ],
     sparsity: { withReferences: 12, indexed: 393 },
     ...fields,
@@ -115,7 +129,7 @@ describe('the Archives Visits list', () => {
     const stub = server({ 'POST /api/v1/me/visits': plan({ name: '', displayName: 'Untitled Archives Visit', sections: [], documents: [] }), [`/api/v1/me/visits/${planId}`]: plan() });
     renderAt('/visits');
     await userEvent.click(await screen.findByRole('button', { name: 'New Archives Visit' }));
-    await screen.findByRole('textbox', { name: 'Archive visit name' });
+    await screen.findByRole('textbox', { name: 'Archives Visit name' });
     const posted = stub.mock.calls.find(([url, init]) => String(url).endsWith('/api/v1/me/visits') && init?.method === 'POST');
     expect(sent(posted?.[1]).token).toBe('t');
   });
@@ -153,20 +167,180 @@ describe('an Archives Visit’s editor', () => {
     ]);
     expect(screen.getByRole('link', { name: 'Visit planning' }).getAttribute('href')).toBe('https://www.archives.gov/college-park');
     expect(screen.getByText('2 targets across 1 repository.')).toBeTruthy();
-    expect(screen.getAllByText('drawn from 1 document')).toHaveLength(2);
+    expect(screen.getAllByText('1 document published from this file')).toHaveLength(2);
     expect(screen.getByText('An orphan')).toBeTruthy();
-    expect(screen.getByText(/^Stored target — no longer derives/)).toBeTruthy();
+    expect(screen.getByText(/^None of this plan’s documents leads to this target on this server\./)).toBeTruthy();
     // The way back is to another page than this one, and isn't given as the current page (S36c).
     const back = within(screen.getByRole('navigation', { name: 'Archives Visits' })).getByRole('link', { name: 'Archives Visits' });
     expect(back.getAttribute('href')).toBe('/visits');
     expect(back.getAttribute('aria-current')).toBeNull();
     // A target's seedings open under its label, the citation's series title in italics.
-    const label = screen.getByRole('button', { name: 'Files, Lot 66 D 204, RG 59, Department of State' });
+    const label = screen.getByRole('button', { name: 'Presidential Correspondence, Lot 66 D 204, RG 59, Department of State' });
     expect(label.getAttribute('aria-expanded')).toBe('false');
     await userEvent.click(label);
     expect(label.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByText('Drawn from — 1 documents')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 3, name: 'Published from this file: 1 document' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull();
     expect(screen.getAllByText('Foreign Relations of the United States')[0]?.tagName).toBe('EM');
+  });
+
+  /** A lot with `count` documents and ten citations, in nine footnotes, of which the plan’s answer carries the first eight each. */
+  const seedings = (count: number) => {
+    const drawnFrom = Array.from({ length: count }, (_, place) => ({
+      volumeId: 'frus1961-63v06',
+      documentId: `d${place + 1}`,
+      citation: `Document ${place + 1}.`,
+      sourceNote: 'Source: Lot 66 D 204.',
+      digitized: false,
+    }));
+    const pointedAt = Array.from({ length: 10 }, (_, place) => ({
+      volumeId: 'frus1961-63v06',
+      documentId: 'd20',
+      line: `Document 20, footnote ${place + 1}`,
+      rawText: 'Lot 66 D 204.',
+      inherited: false,
+    }));
+    return { key: 'lot|66D204', drawnFrom, pointedAt };
+  };
+  const withSeedings = (count: number, fields: Partial<VisitPlan> = {}) => {
+    const { drawnFrom, pointedAt } = seedings(count);
+    const held = plan(fields);
+    held.sections[0]!.targets[0] = {
+      ...held.sections[0]!.targets[0]!,
+      drawnFrom: drawnFrom.slice(0, 8),
+      drawnFromCount: count,
+      pointedAt: pointedAt.slice(0, 8),
+      pointedAtCount: 10,
+      footnoteCount: 9,
+    };
+    return held;
+  };
+  const lot = 'Presidential Correspondence, Lot 66 D 204, RG 59, Department of State';
+
+  it('lists every document behind a target once asked, the focus going on from the eighth, and keeps the list whole (S38a)', async () => {
+    const asked: string[] = [];
+    server({
+      [`/api/v1/me/visits/${planId}`]: withSeedings(12),
+      [`/api/v1/me/visits/${planId}/targets`]: (url: URL) => {
+        asked.push(url.search);
+        return seedings(12);
+      },
+    });
+    renderAt(`/visits/${planId}`);
+    expect(await screen.findByText('12 documents published from this file · cited in 9 footnotes')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: lot }));
+    const list = (heading: string) => within(screen.getByRole('heading', { level: 3, name: heading }).nextElementSibling as HTMLElement);
+    const documents = () => list('Published from this file: 12 documents').getAllByRole('link').map((link) => link.textContent);
+    const citations = () => list('Cited in 9 footnotes, not printed').getAllByRole('link').map((link) => link.textContent);
+    expect(documents()).toEqual(['1', '2', '3', '4', '5', '6', '7', '8'].map((place) => `Document ${place}.`));
+    expect(citations()).toHaveLength(8);
+    await userEvent.click(screen.getByRole('button', { name: 'Show all 12 documents' }));
+    await waitFor(() => expect(documents()).toHaveLength(12));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Document 9.' })));
+    expect(screen.queryByRole('button', { name: 'Show all 12 documents' })).toBeNull();
+    // The other list, which came with it, waits for its own button; and neither is asked for twice.
+    expect(citations()).toHaveLength(8);
+    await userEvent.click(screen.getByRole('button', { name: 'Show all 10 citations' }));
+    await waitFor(() => expect(citations()).toHaveLength(10));
+    await userEvent.click(screen.getByRole('button', { name: lot }));
+    await userEvent.click(screen.getByRole('button', { name: lot }));
+    expect(documents()).toHaveLength(12);
+    expect(citations()).toHaveLength(10);
+    expect(asked).toEqual(['?key=lot%7C66D204']);
+  });
+
+  it('reads a list opened whole again once the plan’s documents change, and not for a tier (S38a)', async () => {
+    const answers = [seedings(12), seedings(11)];
+    let asked = 0;
+    const off = withSeedings(11);
+    off.documents[0] = { ...off.documents[0]!, includeSource: false };
+    const tiered = withSeedings(12);
+    tiered.sections[0]!.targets[0]!.tierId = 'T1';
+    server({
+      [`/api/v1/me/visits/${planId}`]: withSeedings(12),
+      [`/api/v1/me/visits/${planId}/targets`]: () => answers[asked++],
+      [`PATCH /api/v1/me/visits/${planId}/targets`]: tiered,
+      [`PATCH /api/v1/me/visits/${planId}/documents`]: off,
+    });
+    renderAt(`/visits/${planId}`);
+    await userEvent.click(await screen.findByRole('button', { name: lot }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show all 12 documents' }));
+    await screen.findByRole('link', { name: 'Document 12.' });
+    await userEvent.click(screen.getByRole('button', { name: `Tier of ${lot}: Set tier` }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Priority 1' }));
+    await screen.findByRole('button', { name: `Tier of ${lot}: Priority 1` });
+    expect(asked).toBe(1);
+    await userEvent.click(screen.getByRole('radio', { name: 'Documents' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Archival source' }));
+    await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Archival source' }) as HTMLInputElement).checked).toBe(false));
+    await userEvent.click(screen.getByRole('radio', { name: 'Targets' }));
+    await userEvent.click(screen.getByRole('button', { name: lot }));
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Document 12.' })).toBeNull());
+    expect(screen.getByRole('link', { name: 'Document 11.' })).toBeTruthy();
+    expect(asked).toBe(2);
+  });
+
+  it('says why a list could not be read whole, and offers it again (S38a)', async () => {
+    const answers: unknown[] = [new ProblemAnswer(503, 'INDEX_NOT_READY', 'This server is still opening its index.'), seedings(12)];
+    server({ [`/api/v1/me/visits/${planId}`]: withSeedings(12), [`/api/v1/me/visits/${planId}/targets`]: () => answers.shift() });
+    renderAt(`/visits/${planId}`);
+    await userEvent.click(await screen.findByRole('button', { name: lot }));
+    const button = screen.getByRole('button', { name: 'Show all 12 documents' });
+    await userEvent.click(button);
+    expect((await screen.findByRole('alert')).textContent).toBe('This server is still opening its index.');
+    expect(document.activeElement).toBe(button);
+    await userEvent.click(button);
+    await screen.findByRole('link', { name: 'Document 12.' });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says how to ask for the records still at the Department of State once, and which file has a copy, the mark for the eye alone (S38a)', async () => {
+    const held = plan();
+    const first = held.sections[0]!.targets[0]!;
+    held.sections[0] = {
+      heading: 'Still at the Department of State',
+      unplaced: false,
+      note: 'The Department has not sent these records to the National Archives.',
+      links: [],
+      targets: [
+        { ...first, substitute: true, drawnFrom: [{ ...first.drawnFrom[0]!, digitized: true }, { ...first.drawnFrom[0]!, documentId: 'd11' }], drawnFromCount: 2 },
+      ],
+    };
+    server({ [`/api/v1/me/visits/${planId}`]: held });
+    renderAt(`/visits/${planId}`);
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Still at the Department of State' });
+    expect(heading.nextElementSibling?.textContent).toBe('The Department has not sent these records to the National Archives.');
+    const line = screen.getByText(/^Some of these records are digitized or on microfilm\./);
+    expect(line.textContent).toMatch(/^⇄ Some of these records/);
+    expect(line.querySelector('[aria-hidden="true"]')?.textContent).toBe('⇄ ');
+    await userEvent.click(screen.getByRole('button', { name: lot }));
+    // Of the two documents, the one whose file has a copy says so.
+    const marked = screen.getAllByText('Digitized or on microfilm');
+    expect(marked).toHaveLength(1);
+    expect(marked[0]!.closest('li')?.querySelector('a')?.getAttribute('href')).toBe('/doc/frus1961-63v06/d10');
+    expect(marked[0]!.querySelector('[aria-hidden="true"]')?.textContent).toBe('⇄ ');
+  });
+
+  it('names the target a stored one is part of, its comma inside the marks, and asks before each kind goes in its own words (S38a)', async () => {
+    const stored = [
+      { key: 'class|740.0011', label: 'Central Decimal File 740.0011', kind: 'orphan' as const, excludedWhenOwn: false },
+      { key: 'class|800.51W', label: 'Central Decimal File 800.51W', kind: 'superseded' as const, partOf: 'Central Decimal File 800.51W89', excludedWhenOwn: true },
+    ];
+    server({ [`/api/v1/me/visits/${planId}`]: plan({ storedTargets: stored }) });
+    renderAt(`/visits/${planId}`);
+    expect(await screen.findByText(/^This target is now part of “Central Decimal File 800\.51W89,” which shows its own tier, note, or exclusion\./)).toBeTruthy();
+    expect(screen.getByText('You excluded it from the packet when it was a target of its own.')).toBeTruthy();
+    for (const [label, message] of [
+      ['Central Decimal File 740.0011', 'This deletes its tier, note, or exclusion.'],
+      ['Central Decimal File 800.51W', 'This deletes its tier, note, or exclusion. “Central Decimal File 800.51W89” keeps its own.'],
+    ]) {
+      await userEvent.click(screen.getByRole('button', { name: `Actions for ${label}` }));
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Remove Stored Target' }));
+      const question = await screen.findByRole('alertdialog', { name: 'Remove this stored target?' });
+      expect(within(question).getByText(message!)).toBeTruthy();
+      await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    }
   });
 
   it('writes a target’s tier, its note and its exclusion, each the server’s answer shown', async () => {
@@ -174,14 +348,14 @@ describe('an Archives Visit’s editor', () => {
     tiered.sections[0]!.targets[0] = { ...tiered.sections[0]!.targets[0]!, tierId: 'T1', note: 'Box 4', excluded: true };
     const stub = server({ [`/api/v1/me/visits/${planId}`]: plan(), [`PATCH /api/v1/me/visits/${planId}/targets`]: tiered });
     renderAt(`/visits/${planId}`);
-    await userEvent.click(await screen.findByRole('button', { name: 'Tier of Files, Lot 66 D 204, RG 59, Department of State: Set tier' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Tier of Presidential Correspondence, Lot 66 D 204, RG 59, Department of State: Set tier' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Priority 1' }));
-    await screen.findByRole('button', { name: 'Tier of Files, Lot 66 D 204, RG 59, Department of State: Priority 1' });
+    await screen.findByRole('button', { name: 'Tier of Presidential Correspondence, Lot 66 D 204, RG 59, Department of State: Priority 1' });
     const writes = () => stub.mock.calls.filter(([url, init]) => String(url).endsWith('/targets') && init?.method === 'PATCH').map(([, init]) => sent(init).body);
     expect(writes()).toEqual([{ key: 'lot|66D204', tierId: 'T1' }]);
     expect(screen.getByText('Excluded from the exported packet')).toBeTruthy();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Actions for Files, Lot 66 D 204, RG 59, Department of State' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Actions for Presidential Correspondence, Lot 66 D 204, RG 59, Department of State' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit Note…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Target Note' });
     const field = within(dialog).getByRole('textbox', { name: 'Note' });
@@ -190,7 +364,7 @@ describe('an Archives Visit’s editor', () => {
     await userEvent.type(field, 'Box 5{Enter}');
     await waitFor(() => expect(writes()).toContainEqual({ key: 'lot|66D204', note: 'Box 5' }));
 
-    await userEvent.click(screen.getByRole('button', { name: 'Actions for Files, Lot 66 D 204, RG 59, Department of State' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Actions for Presidential Correspondence, Lot 66 D 204, RG 59, Department of State' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Include in Packet' }));
     await waitFor(() => expect(writes()).toContainEqual({ key: 'lot|66D204', included: true }));
   });
@@ -198,14 +372,14 @@ describe('an Archives Visit’s editor', () => {
   it('narrows the list by its filters, and says so with a way to clear them', async () => {
     server({ [`/api/v1/me/visits/${planId}`]: plan() });
     renderAt(`/visits/${planId}`);
-    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Claim' }), 'Pointed at');
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Named In' }), 'Footnotes');
     expect(screen.getByText('No targets match the current filters.')).toBeTruthy();
     // Both buttons that clear them go with the filters, the bar's and the empty list's, so the first filter takes the focus (S36c).
     const repository = screen.getByRole('combobox', { name: 'Repository' });
     await userEvent.click(screen.getAllByRole('button', { name: 'Clear Filters' })[0]!);
     expect(screen.getByRole('heading', { level: 2, name: 'Confirm before you travel' })).toBeTruthy();
     expect(document.activeElement).toBe(repository);
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Claim' }), 'Pointed at');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Named In' }), 'Footnotes');
     await userEvent.click(screen.getAllByRole('button', { name: 'Clear Filters' })[1]!);
     expect(document.activeElement).toBe(repository);
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Repository' }), 'Confirm before you travel');
@@ -216,7 +390,7 @@ describe('an Archives Visit’s editor', () => {
     server({ [`/api/v1/me/visits/${planId}`]: plan() });
     const heard = hearing();
     renderAt(`/visits/${planId}`);
-    const claim = async () => userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Claim' }), 'Pointed at');
+    const claim = async () => userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Named In' }), 'Footnotes');
     await claim();
     await waitFor(() => expect(heard).toEqual(['No matches found.']), { timeout: 2_000 });
     await userEvent.click(screen.getAllByRole('button', { name: 'Clear Filters' })[0]!);
@@ -265,7 +439,7 @@ describe('an Archives Visit’s editor', () => {
     await userEvent.click(await screen.findByRole('radio', { name: 'Documents' }));
     const list = screen.getByRole('list', { name: 'Documents' });
     expect(within(list).getByText('1. Telegram From the Embassy in the Soviet Union')).toBeTruthy();
-    expect(within(list).getByText('No unprinted references in this document’s footnotes')).toBeTruthy();
+    expect(within(list).getByText('This document’s footnotes cite no unprinted records that the app can list as targets')).toBeTruthy();
     expect(within(list).getByText('This document carries no source note')).toBeTruthy();
     expect(within(list).getByText('Contributes nothing to this plan')).toBeTruthy();
     await userEvent.click(within(list).getByRole('checkbox', { name: 'Unprinted references · 2' }));
@@ -277,13 +451,42 @@ describe('an Archives Visit’s editor', () => {
     expect(screen.getByText('On this server: 12 of 393 indexed documents carry such references.')).toBeTruthy();
   });
 
+  it('offers both halves of a document this server hasn’t indexed, uncounted, and says its notes can’t be read (S38a)', async () => {
+    const seed = plan().documents[1]!;
+    server({
+      [`/api/v1/me/visits/${planId}`]: plan({
+        indexedDocumentCount: 0,
+        documentCount: 2,
+        documents: [
+          { ...seed, indexed: false, referenceCount: 0, volumeTitle: 'Kennedy-Khrushchev Exchanges' },
+          // While no index is served, nothing is known of it but its id.
+          { key: 'frus1949v05/d2', volumeId: 'frus1949v05', documentId: 'd2', label: 'Document 2', includeSource: true, includeExternalRefs: true },
+        ],
+      }),
+    });
+    renderAt(`/visits/${planId}`);
+    expect(
+      (await screen.findByText('None of the 2 documents this plan is built from are indexed on this server, so their targets may be missing.')).classList.contains('warning'),
+    ).toBe(true);
+    await userEvent.click(screen.getByRole('radio', { name: 'Documents' }));
+    const [unread, unknown] = within(screen.getByRole('list', { name: 'Documents' })).getAllByRole('listitem').map((row) => within(row));
+    expect(unread!.getByText('Document 10')).toBeTruthy();
+    expect(unread!.getByText('Kennedy-Khrushchev Exchanges')).toBeTruthy();
+    expect(unread!.getByText('This volume isn’t indexed on this server, so the app can’t read this document’s notes')).toBeTruthy();
+    expect(unread!.getAllByRole('checkbox').map((box) => box.parentElement?.textContent?.trim())).toEqual(['Archival source', 'Unprinted references']);
+    // Its volume by its short form, since "Document 2" alone names no document.
+    expect(unknown!.getByText('frus1949v05')).toBeTruthy();
+    expect(unknown!.queryByText(/isn’t indexed on this server/)).toBeNull();
+    expect(unknown!.getAllByRole('checkbox')).toHaveLength(2);
+  });
+
   it('keeps the keyboard’s place as documents go, and says each that went (S36c)', async () => {
     const left = [plan({ documents: plan().documents.slice(1) }), plan({ documents: [] })];
     server({ [`/api/v1/me/visits/${planId}`]: plan(), [`DELETE /api/v1/me/visits/${planId}/documents`]: () => left.shift() });
     renderAt(`/visits/${planId}`);
     await userEvent.click(await screen.findByRole('radio', { name: 'Documents' }));
     await userEvent.click(screen.getByRole('button', { name: 'Remove 1. Telegram From the Embassy in the Soviet Union' }));
-    const next = screen.getByRole('button', { name: 'Remove frus1961-63v06/d10' });
+    const next = screen.getByRole('button', { name: 'Remove Document 10' });
     await waitFor(() => expect(document.activeElement).toBe(next));
     await waitFor(() => expect(said()).toBe('Removed 1. Telegram From the Embassy in the Soviet Union.'));
     // The last one leaves no list, so its tab takes the focus.
@@ -299,8 +502,8 @@ describe('an Archives Visit’s editor', () => {
     });
     renderAt(`/visits/${planId}`);
     await userEvent.click(await screen.findByRole('button', { name: 'Actions for B' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Remove Stored State' }));
-    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove Stored State' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Remove Stored Target' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove Stored Target' }));
     await waitFor(() => expect(screen.queryByText('Of B')).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions for C' })));
   });
@@ -309,8 +512,8 @@ describe('an Archives Visit’s editor', () => {
     server({ [`/api/v1/me/visits/${planId}`]: plan(), [`DELETE /api/v1/me/visits/${planId}/targets`]: plan({ storedTargets: [] }) });
     renderAt(`/visits/${planId}`);
     await userEvent.click(await screen.findByRole('button', { name: 'Actions for 737.00/1-161' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Remove Stored State' }));
-    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove Stored State' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Remove Stored Target' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove Stored Target' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(screen.queryByText('An orphan')).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Repository' }));
@@ -344,6 +547,29 @@ describe('an Archives Visit’s editor', () => {
     // Said by the sheet, where the focus stays on the tier's menu.
     await waitFor(() => expect(said()).toBe('Moved to 1 of 2.'));
     expect(document.activeElement).toBe(within(sheet).getByRole('button', { name: 'Actions for Priority 2' }));
+  });
+
+  it('counts each tier’s targets, and says what goes with one, a tier with none in words of its own (S38a)', async () => {
+    const tiers = [0, 1, 1_200].map((members, order) => ({ id: `T${order}`, label: null, displayName: `Priority ${order + 1}`, order, members }));
+    server({ [`/api/v1/me/visits/${planId}`]: plan({ tiers }) });
+    renderAt(`/visits/${planId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'More' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Priority Tiers…' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Priority Tiers' }));
+    expect(sheet.getByText('Targets without a tier stay in Unprioritized, always listed last. An unlabeled tier reads “Priority 1.”')).toBeTruthy();
+    for (const [name, members, message] of [
+      ['Priority 1', '0 targets', 'It has no targets. Nothing is removed from the plan.'],
+      ['Priority 2', '1 target', 'Its 1 target moves to Unprioritized. Nothing is removed from the plan.'],
+      ['Priority 3', '1,200 targets', 'Its 1,200 targets move to Unprioritized. Nothing is removed from the plan.'],
+    ]) {
+      expect(sheet.getByText(members!)).toBeTruthy();
+      await userEvent.click(sheet.getByRole('button', { name: `Actions for ${name}` }));
+      await userEvent.click(sheet.getByRole('menuitem', { name: 'Delete' }));
+      const question = await screen.findByRole('alertdialog', { name: `Delete “${name}”?` });
+      expect(within(question).getByText(message!)).toBeTruthy();
+      await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    }
   });
 
   it('keeps the focus on the menu of a tier moved down, whose row goes with it, and leaves a reader who has gone on (S36c)', async () => {

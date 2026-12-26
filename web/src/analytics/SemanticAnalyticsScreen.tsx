@@ -1,9 +1,10 @@
 // Semantic Analytics (PLAN's S28b, S28c), at /analytics/semantic, which the Mac's Analytics menu lists after Archival
 // Analytics: the bundled semantic map, its 314,616 documents each where the layout put it, drawn by the web's own WebGL2
 // renderer on the app's dark ground, with pan and zoom by pointer and keyboard and a fit to the whole (SemanticMap.tsx);
-// and beside it the map's regions in a table, largest first, as the app's regions table ranks them, with the summary
-// the app's accessibility list opens with. A browser without WebGL2 has the table and a sentence, and fetches no points;
-// one whose WebGL2 fails as the map is made has the table and a sentence of its own, the reason in the console.
+// and beside it the map's regions in a table, largest first, with the summary the app's accessibility list opens with:
+// under a scope, every region with a document in it, counted in it, as the app's list and its regions table are (its
+// L126). A browser without WebGL2 has the table and a sentence, and fetches no points; one whose WebGL2 fails as the map
+// is made has the table and a sentence of its own, the reason in the console.
 //
 // Since S28c the map is read as the app's is: coloured by a lens the picker names (Regions, Era, On This Server, the
 // app's Downloaded, and Provenance), each point's slot the server's, with the lens's key and caption; scoped by the
@@ -16,9 +17,9 @@
 // working corpus; a region's card saves its region the same way; a point's card sets the axis's poles, its volume as the
 // low end or the high, and the two lay the corpus out as a slice, each point by its projection and its volume's year,
 // which the address carries, both poles or neither, as the request does, until Back to the map; a point's card lists its
-// nearest in language; and Export writes the regions' CSV with the kit's method block, or draws the figure as PNG with
+// nearest in meaning; and Export writes the regions' CSV with the kit's method block, or draws the figure as PNG with
 // the kit's caption band, as the analytics' are. On a slice, a pick, a lasso and a document shown find their points
-// among the slice's.
+// among the slice's, and the two volumes it runs between are named by their short citations.
 //
 // Since S34b the map is scoped to one of the reader's own sets too (L77): a tag, a collection, a working corpus or a
 // saved search, which the scope menu lists under Your Research, as the app's menu beside Administration lists them, and
@@ -51,6 +52,7 @@ import {
   type SemanticMapFrame,
   type SemanticMapLassoCapture,
   type SemanticMapLens,
+  type SemanticMapListedRegion,
   type SemanticMapPoint,
   type SemanticMapPoles,
   type SemanticMapReadingContext,
@@ -119,11 +121,31 @@ const kinds = [
   { value: 'crossReferences', label: series.kinds.crossReferences },
 ] as const;
 
-/** The regions' table: largest first, ties by id, as the app's regions table and its labels rank them. */
-export function regionRows(answer: SemanticMapRegions): string[][] {
-  return [...answer.regions]
+/** The regions the table lists and its opening line counts, with the documents they hold and those between regions. */
+export interface CountedRegions {
+  readonly regions: readonly Pick<SemanticMapListedRegion, 'id' | 'documentCount'>[];
+  readonly inRegions: number;
+  readonly betweenRegions: number;
+}
+
+/** The whole map's regions, as the map's own answer counts them. */
+export function wholeMap(answer: SemanticMapRegions): CountedRegions {
+  return {
+    regions: answer.regions,
+    inRegions: answer.documentCount - answer.unclusteredCount,
+    betweenRegions: answer.unclusteredCount,
+  };
+}
+
+/**
+ * The regions' table, as the app's regions table and its list are (`listedClusters`): the regions counted, the scope's
+ * where one is on, by the terms the map names each by, largest first, ties by id.
+ */
+export function regionRows(answer: SemanticMapRegions, counted: CountedRegions): string[][] {
+  const terms = new Map(answer.regions.map((region) => [region.id, region.terms.join(' ')]));
+  return [...counted.regions]
     .sort((a, b) => b.documentCount - a.documentCount || a.id - b.id)
-    .map((region) => [String(region.id), region.terms.join(' '), region.documentCount.toLocaleString('en-US')]);
+    .map((region) => [String(region.id), terms.get(region.id) ?? '', region.documentCount.toLocaleString('en-US')]);
 }
 
 /** The scope the address names: the scope menu's, a presidency's, or one of the reader's sets, by the name it was chosen by. */
@@ -215,7 +237,7 @@ interface OwedFrame {
   layout: string;
 }
 
-/** What the page shows beside the map: a region's card, a point's, and the notice for a document with no place. */
+/** What the page shows beside the map: a region's card, a point's, and the notice for a page with no point, its sentences. */
 interface Cards {
   region?: number;
   /** Which of the reader's openings its card is, each of which is said: none once the card is another scope's, or only stays. */
@@ -232,10 +254,21 @@ interface Lassoed {
   capture: SemanticMapLassoCapture;
 }
 
+/** One end of the axis: its volume, and the short citation its card names it by, which an address's comes without. */
+interface Pole {
+  volume: string;
+  name?: string;
+}
+
 /** The axis's poles as the page holds them: the low end, the high end, either set alone while the reader chooses. */
 interface Poles {
-  negative?: string;
-  positive?: string;
+  negative?: Pole;
+  positive?: Pole;
+}
+
+/** The poles an address's slice sets, both, or none. */
+function polesNamed(named: SemanticMapPoles | undefined): Poles {
+  return named ? { negative: { volume: named.from }, positive: { volume: named.to } } : {};
 }
 
 export function SemanticAnalyticsScreen() {
@@ -292,10 +325,10 @@ export function SemanticAnalyticsScreen() {
   // What is drawn: the slice's points and grid, or the map's.
   const drawnPoints = sliced?.points ?? points.data;
   const layoutKey = sliced ? `slice:${sliced.poles.from}|${sliced.poles.to}` : 'map';
-  const sliceScale: SliceScale | undefined = sliced
+  const sliceEnds = sliced && { from: sliced.answer.fromName, to: sliced.answer.toName };
+  const sliceScale: SliceScale | undefined = sliced && sliceEnds
     ? {
-        from: sliced.poles.from,
-        to: sliced.poles.to,
+        ...sliceEnds,
         ticks: sliced.answer.ticks ?? [],
         gutterY: sliced.answer.gutterY,
         undatedCount: sliced.answer.scale?.undatedCount ?? 0,
@@ -383,19 +416,19 @@ export function SemanticAnalyticsScreen() {
 
   // The axis's poles. The address's slice sets both; a refusal of them lets the high end go and says why, as the app's
   // second `setPole` would.
-  const [poles, setPoles] = useState<Poles>(() => (named ? { negative: named.from, positive: named.to } : {}));
+  const [poles, setPoles] = useState<Poles>(() => polesNamed(named));
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const namedKey = named ? `${named.from}|${named.to}` : '';
   const [namedSeen, setNamedSeen] = useState(namedKey);
   if (namedKey !== namedSeen) {
     setNamedSeen(namedKey);
-    setPoles(named ? { negative: named.from, positive: named.to } : {});
+    setPoles(polesNamed(named));
     setNotice(undefined);
   }
   const [refusalSeen, setRefusalSeen] = useState<string | undefined>(undefined);
   if (named && addressRefusal && refusalSeen !== namedKey) {
     setRefusalSeen(namedKey);
-    setPoles({ negative: named.from });
+    setPoles({ negative: { volume: named.from, name: sliceFor?.fromName } });
     setNotice(addressRefusal.notice);
   }
   const poleSerial = useRef(0);
@@ -526,8 +559,8 @@ export function SemanticAnalyticsScreen() {
         bring(shown.camera);
       } else {
         // A reveal that fails leaves the cards the reader has, as the app's leaves its region's card.
-        const volumeTitle = data.reveal.volumeTitle;
-        setCards((current) => ({ ...current, notOnMap: volumeTitle }));
+        const detail = data.reveal.detail ?? '';
+        setCards((current) => ({ ...current, notOnMap: detail }));
       }
     } else if (data.focus?.focused) {
       openings.current += 1;
@@ -598,7 +631,7 @@ export function SemanticAnalyticsScreen() {
         setCards((current) => ({ region: current.region, point: at.point }));
         bring(at.camera);
       } else if (reveal) {
-        setCards((current) => ({ region: current.region, notOnMap: reveal.volumeTitle }));
+        setCards((current) => ({ region: current.region, notOnMap: reveal.detail ?? '' }));
       }
     } catch (error) {
       if (serial !== askSerial.current || asked !== latestScope.current || askedLayout !== latestLayout.current) return;
@@ -611,22 +644,23 @@ export function SemanticAnalyticsScreen() {
    * lays the slice out, or refuses the pair in the app's words, which lets the end just set go, so that the reader's
    * earlier choice stands; a slice laid out goes in the address, unless the reader has gone to another page meanwhile.
    */
-  async function setPole(volume: string, positive: boolean) {
+  async function setPole(pole: Pole, positive: boolean) {
     const onPage = notePage();
-    const next: Poles = positive ? { ...poles, positive: volume } : { ...poles, negative: volume };
+    const next: Poles = positive ? { ...poles, positive: pole } : { ...poles, negative: pole };
     const serial = ++poleSerial.current;
     setNotice(undefined);
     setPoles(next);
     if (next.negative === undefined || next.positive === undefined) return;
+    const ends: SemanticMapPoles = { from: next.negative.volume, to: next.positive.volume };
     try {
-      const answer = await client.fetchQuery(semanticMapSliceQuery({ from: next.negative, to: next.positive }));
+      const answer = await client.fetchQuery(semanticMapSliceQuery(ends));
       if (serial !== poleSerial.current || !onPage()) return;
       if (answer.refusal) {
-        setPoles(positive ? { negative: next.negative } : { positive: next.positive });
+        setPoles(positive ? { negative: { volume: ends.from, name: answer.fromName } } : { positive: { volume: ends.to, name: answer.toName } });
         setNotice(answer.refusal.notice);
         return;
       }
-      change({ from: next.negative, to: next.positive });
+      change(ends);
     } catch (error) {
       if (serial === poleSerial.current) setNotice(errorMessage(error));
     }
@@ -731,7 +765,10 @@ export function SemanticAnalyticsScreen() {
     try {
       const [{ renderGraphFigure }, figure] = await Promise.all([
         import('./seriesGraphFigure'),
-        seriesGraphFigure(graph.scope, drawn.id, { x: camera.centre[0], y: camera.centre[1], halfExtent: camera.halfExtent }, measured),
+        seriesGraphFigure(
+          graph.scope, drawn.id,
+          { x: camera.centre[0], y: camera.centre[1], halfExtent: camera.halfExtent, height: view.cssHeight }, measured,
+        ),
       ]);
       const blob = await renderGraphFigure({
         points: graphPoints.data, links: graphLinks.data, footnoteCount: shown.footnoteCount, slots: drawn.slots,
@@ -786,6 +823,10 @@ export function SemanticAnalyticsScreen() {
     [answer],
   );
   const listed = facts.data?.regions ?? [];
+  // What the table counts: the scope's regions, the last scope's until its own have come, as the list box's; and the
+  // whole map's, which its own answer counts too, while they come or where they can't. A scope's that hasn't come yet,
+  // with none before it, is no table.
+  const counted = facts.data ?? (answer && scope === undefined ? wholeMap(answer) : undefined);
   // A set's answer on its way: the last scope's line is not said over it, and a saved search's says it is running
   // (`readerSetCaption`), as the app's does while a search reads the set.
   const settingUp = scope?.kind === 'set' && (facts.isPending || facts.isPlaceholderData);
@@ -802,7 +843,7 @@ export function SemanticAnalyticsScreen() {
   // The one pole set, until there is a slice: what the second costs is said as it is set, and what a lasso caught as it comes,
   // each once, and not as the reader comes back to its card from another map.
   const pole = sliced || laying || (named && !addressRefusal) ? undefined : (poles.negative ?? poles.positive);
-  useAnswerSaid(pole ?? '', mapShown ? (pole ? words.axis.needsSecondPole : '') : undefined);
+  useAnswerSaid(pole?.volume ?? '', mapShown ? (pole ? words.axis.needsSecondPole : '') : undefined);
   const caught = lasso && (lasso.capture.total === 0 ? words.lasso.emptyInScope : copy.said.cardOpen(words.lasso.documents(lasso.capture.total)));
   useAnswerSaid(String(lasso?.serial ?? ''), mapShown ? (caught ?? '') : undefined);
   // What the axis's card says while a slice is drawn, laid out or refused.
@@ -1020,9 +1061,9 @@ export function SemanticAnalyticsScreen() {
                   <div className="semantic-cards" ref={cardsRef}>
                     {axisShown && (
                       <AxisCard
-                        slice={sliced?.poles}
+                        slice={sliceEnds}
                         scale={sliced?.answer.scale}
-                        pole={pole}
+                        pole={pole && (pole.name ?? pole.volume)}
                         notice={axisNotice}
                         laying={laying}
                         onClear={clearSlice}
@@ -1040,7 +1081,7 @@ export function SemanticAnalyticsScreen() {
                         }}
                       />
                     )}
-                    {cards.notOnMap !== undefined && !point && <NotOnMap volumeTitle={cards.notOnMap} onDismiss={dismissNotice} />}
+                    {cards.notOnMap !== undefined && !point && <NotOnMap detail={cards.notOnMap} onDismiss={dismissNotice} />}
                     {point && (
                       <PointCard
                         point={point}
@@ -1050,8 +1091,8 @@ export function SemanticAnalyticsScreen() {
                         poles={{
                           sliced: sliced !== undefined,
                           canSetTo: poles.negative !== undefined,
-                          onFrom: () => void setPole(point.volumeId, false),
-                          onTo: () => void setPole(point.volumeId, true),
+                          onFrom: () => void setPole({ volume: point.volumeId, name: point.volumeName }, false),
+                          onTo: () => void setPole({ volume: point.volumeId, name: point.volumeName }, true),
                         }}
                         onShow={(key) => void show(key)}
                         lens={lensLine(drawnLens, drawn?.slots[point.row])}
@@ -1072,21 +1113,26 @@ export function SemanticAnalyticsScreen() {
                     )}
                   </div>
                 )}
-                {drawnLens && <LensKey lens={drawnLens} />}
+                {drawnLens && <LensKey lens={drawnLens} namesRegions={!sliced} />}
                 <p className="semantic-map-caveat">{sliced?.answer.caveat ?? words.caveat}</p>
               </div>
-              <div className="semantic-regions">
-                <p className="semantic-regions-summary">
-                  {words.summary(answer.regions.length, answer.documentCount - answer.unclusteredCount, answer.unclusteredCount, sliced?.poles)}
-                </p>
-                <DataTable
-                  table={{
-                    title: words.table,
-                    columns: [words.columns.region, words.columns.terms, words.columns.documents],
-                    rows: regionRows(answer),
-                  }}
-                />
-              </div>
+              {counted && (
+                <div className="semantic-regions">
+                  {/* The app's list says its three sentences to a screen reader alone. The third is what the caveat under the
+                      map says on screen, so a reader who sees both is not told twice. */}
+                  <p className="semantic-regions-summary">
+                    {words.summary(counted.regions.length, counted.inRegions, counted.betweenRegions)}
+                    <span className="visually-hidden"> {sliced?.answer.position ?? words.caveat}</span>
+                  </p>
+                  <DataTable
+                    table={{
+                      title: words.table,
+                      columns: [words.columns.region, words.columns.terms, words.columns.documents],
+                      rows: regionRows(answer, counted),
+                    }}
+                  />
+                </div>
+              )}
             </div>
           )}
         </>
@@ -1107,10 +1153,12 @@ function lensLine(lens: SemanticMapLens | undefined, slot: number | undefined): 
 
 /**
  * What the colours mean (`legend`), the three maps' together under the controls: the lens's key, every colour named or,
- * for the regions, which cycle through the palette, the first entry alone, and its caption.
+ * for the regions, which cycle through the palette, the first entry alone, and its caption, which sends a reader to the
+ * regions' names only where they are drawn, on the map and not on a slice or another map (`caption(namesRegions:)`).
  */
-function LensKey({ lens }: { lens: SemanticMapLens }) {
+function LensKey({ lens, namesRegions = false }: { lens: SemanticMapLens; namesRegions?: boolean }) {
   const entries = lens.namesEveryColour ? lens.legend : lens.legend.slice(0, 1);
+  const caption = namesRegions ? lens.caption : lens.captionWithoutNames;
   return (
     <div className="semantic-map-legend">
       {entries.map((entry, slot) => (
@@ -1121,7 +1169,7 @@ function LensKey({ lens }: { lens: SemanticMapLens }) {
           {entry}
         </span>
       ))}
-      {lens.caption && <p className="semantic-map-caption">{lens.caption}</p>}
+      {caption && <p className="semantic-map-caption">{caption}</p>}
     </div>
   );
 }

@@ -10,7 +10,7 @@
 //                                              `shown` of its members (`membershipRows`, `documentKeys`), in volume order,
 //                                              a section a volume, each section by date (`CorporaAxis`, app code mirrored)
 //   POST /api/v1/me/working-corpora/cluster    Save as Working Corpus: the region's members as the kit captures them
-//                                              (`capture(keys:cluster:)`), at the app's 7,500 with the whole count beside
+//                                              (`capture(keys:cluster:)`), at the app's 15,000 with the whole count beside
 //                                              them, named by the map's rule at the reader's time (`SemanticMapCapture.
 //                                              corpusName`, `stamp(for:locale:timeZone:)`), and described as the kit
 //                                              describes a browse (`corpusSourceDescription`)
@@ -76,6 +76,8 @@ public struct ClusterDocuments: Codable, Equatable, Sendable, ResponseEncodable 
     public var eraRows: [SemanticMapRegionCard.EraRow]
     /// Every member, as the kit finds them (`membershipRows`): what Save as Working Corpus captures from.
     public var total: Int
+    /// For a region of more members than a corpus holds, the volume a saved corpus stops in, by its short citation.
+    public var stopsIn: String?
     /// What the served index holds of the members, by the kit's resolver; absent while no index is served.
     public var coverage: CorpusCoverage?
     /// How many volumes the served index held when the page was listed, nil while none is served: the count the app's
@@ -190,7 +192,7 @@ actor ClustersReading {
             id: cluster.id, label: ClustersAxis.rowLabel(cluster), name: ClustersAxis.mapStyleName(cluster),
             layoutIdentity: plane.map.index.layoutIdentity, documentCount: cluster.documentCount,
             eraRows: SemanticMapRegionRows.eraRows(cluster, locale: SearchItem.locale).map { .init(label: $0.label, count: $0.count) },
-            total: keys.count,
+            total: keys.count, stopsIn: reading.stopsIn(ClustersAxis.capture(keys: keys, cluster: cluster)),
             coverage: served.map { CorpusCoverage(WorkingCorpusResolver(indexedVolumeIds: $0.indexedVolumeIds).resolve(documentKeys: keys)) },
             indexedVolumes: served?.indexedVolumeIds.count, shown: shown, after: after, sections: sections)
     }
@@ -284,20 +286,18 @@ enum ClustersRoutes {
         APIProblem(.notFound, code: "CLUSTER_NOT_FOUND", detail: "The map has no cluster \(id).")
     }
 
-    /// The map's refusal in the clusters' words, as the app's `ClustersIndexView` says why it has no list: the map's
-    /// files and the bundled vectors from different releases, or the map not read, in a server's words, with the reason.
+    /// The map's refusal in the clusters' words: the app's one sentence, on the list and on a cluster's page, for whichever
+    /// way the files can't be read (`SemanticMapCopy.clustersUnreadable`), in place of the map's, and after it the file and
+    /// the reason the map's refusal gives the person who runs the server.
     static func refusal(_ problem: APIProblem) -> APIProblem {
         guard problem.code == "SEMANTIC_MAP_UNAVAILABLE" else { return problem }
-        if problem.detail.hasPrefix(SemanticMapFiles.mismatchWords) {
-            return APIProblem(problem.status, code: "CLUSTERS_UNAVAILABLE", detail: mismatchWords)
-        }
-        return APIProblem(problem.status, code: "CLUSTERS_UNAVAILABLE", detail: "\(unreadableWords) \(problem.detail)")
+        let maps = SemanticMapFiles.unreadableWords
+        let reason = problem.detail.hasPrefix(maps) ? String(problem.detail.dropFirst(maps.count)) : " " + problem.detail
+        return APIProblem(problem.status, code: "CLUSTERS_UNAVAILABLE", detail: unreadableWords + reason)
     }
 
-    /// The app's `browser.clusters.mismatch`.
-    static let mismatchWords = "The cluster data and the semantic vectors come from different releases, so the list is not shown."
-    /// The app's `browser.clusters.missing`, a server's: "This build’s cluster data could not be read."
-    static let unreadableWords = "This server’s cluster data could not be read."
+    /// The app's `browser.clusters.missing`, a server's.
+    static let unreadableWords = serverCouldNotRead("its data on semantic clusters")
 
     /// A key's volume, or nil for a key that is no `volumeId/documentId`.
     static func volume(of key: String) -> String? {

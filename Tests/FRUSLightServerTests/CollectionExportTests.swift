@@ -3,9 +3,10 @@
 // Render All, a volume the server's folder lacks as its citation card; each export is the file the
 // app's sheet writes, named as it names it, and kept in the history while Log Research Sessions is on;
 // Summary only takes the summaries stored and refuses the rest, naming them (S18f); the check warns and
-// never blocks; a smart collection needs an index to run its search (S18f's CollectionFileTests has the
-// rest); and each user's collections are theirs alone. That each file is the kit's to the byte is
-// FRUSParityTests' CollectionExportParityTests, over the kit's own index.
+// never blocks; what each export prints is said in the kit's sentence, counted with no volume read, with what
+// the server lacks for it (S38a); a smart collection needs an index to run its search (S18f's
+// CollectionFileTests has the rest); and each user's collections are theirs alone. That each file is the
+// kit's to the byte is FRUSParityTests' CollectionExportParityTests, over the kit's own index.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -43,6 +44,22 @@ import Testing
         return parts
     }
 
+    /// What each export of a collection prints, as the export sheet asks it.
+    static func sentences(_ browser: Browser, _ id: String,
+                          sourceLocation: SourceLocation = #_sourceLocation) async throws -> CollectionExportRoutes.Sentences {
+        let response = try await browser.get("\(base)/\(id)/export-sentences")
+        #expect(response.status == .ok, "\(String(buffer: response.body))", sourceLocation: sourceLocation)
+        return try decode(CollectionExportRoutes.Sentences.self, response)
+    }
+
+    /// The answer for a collection whose PDF, web page and Word file print `rendered`, where the server lacks `lacks`; whose
+    /// BibTeX and RIS cite `cited`; and whose file is `copied`.
+    static func said(_ rendered: String, cited: String, copied: String, lacks: String? = nil) -> CollectionExportRoutes.Sentences {
+        .init(formats: ["pdf", "html", "docx"].map { .init(format: $0, sentence: rendered, lacks: lacks) }
+            + ["bibtex", "zoteroJSON"].map { .init(format: $0, sentence: cited, lacks: nil) }
+            + [.init(format: "fruscollection", sentence: copied, lacks: nil)])
+    }
+
     static func count(_ needle: String, in text: String) -> Int {
         text.components(separatedBy: needle).count - 1
     }
@@ -72,7 +89,7 @@ import Testing
             let page = String(buffer: preview.body)
             #expect(page.hasPrefix("<!DOCTYPE html>") && page.contains("<title>Berlin</title>"))
             #expect(Self.count("<section id=\"doc-", in: page) == 3)
-            #expect(Self.count("Volume not downloaded — citation only", in: page) == 1, "Nicaragua's d1, whose TEI is not mounted")
+            #expect(Self.count("Volume not on this server — citation only", in: page) == 1, "Nicaragua's d1, whose TEI is not mounted")
             #expect(page.contains("id=\"doc-frus1961-63v06-d1\"") && page.contains("Allow me to congratulate you"), "d1 parsed from the folder")
 
             // The first 20 documents and every apparatus block, until Render All.
@@ -347,6 +364,111 @@ import Testing
         }
     }
 
+    /// What each export prints, which the export sheet says for the format chosen (L35, FRUS-Explorer#2273): the kit's
+    /// sentence over the documents as the collection composes them, a section's setting reaching its own: how each
+    /// prints, and the headnotes, notes and highlights that print with it. BibTeX and RIS cite each, and the
+    /// collection file is a copy of the whole. No word cloud is promised, since this server draws none; and no volume is
+    /// read to say it.
+    @Test func eachExportsSentenceSaysWhatItPrints() async throws {
+        let fixture = try await UserDataFixture(volumes: [Self.volume])
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let letters = try await CollectionTests.made(owner, "Letters")
+            let path = "\(Self.base)/\(letters.id)"
+            let none = "This collection has no documents."
+            #expect(try await Self.sentences(owner, letters.id) == Self.said(none, cited: none, copied: none))
+
+            _ = try await CollectionTests.edit(owner, "\(path)/documents", try CollectionTests.documents(["d1", "d2"]))
+            _ = try await CollectionTests.detail(owner, .patch, path, #"{"includeNotes": true, "includeWordCloud": true}"#)
+            let copied = "An editable copy of this collection and its 2 documents."
+            #expect(try await Self.sentences(owner, letters.id)
+                == Self.said("The full text of 2 documents.", cited: "A citation for each of 2 documents.", copied: copied),
+                    "nothing the documents have none of, and no word cloud")
+
+            // What the reader's research adds: a note, a stored summary for a headnote, a highlight.
+            try fixture.rows.addNote("6E000000-0000-4000-8000-000000000001")
+            let cited = "A citation for each of 2 documents, with your notes."
+            #expect(try await Self.sentences(owner, letters.id)
+                == Self.said("The full text of 2 documents, with your notes.", cited: cited, copied: copied))
+            try fixture.rows.addSummary("5A000000-0000-4000-8000-000000000001", responseText: "The model's takeaway.")
+            _ = try await CollectionTests.detail(owner, .patch, path, #"{"defaultIncludeHeadnote": true}"#)
+            #expect(try await Self.sentences(owner, letters.id)
+                == Self.said("The full text of 2 documents, with headnotes for 1 of 2 and your notes.", cited: cited, copied: copied))
+            try fixture.rows.addHighlight("6B000000-0000-4000-8000-000000000001")
+            _ = try await CollectionTests.detail(owner, .patch, path, #"{"applyHighlights": true}"#)
+            #expect(try await Self.sentences(owner, letters.id)
+                == Self.said("The full text of 2 documents, with headnotes for 1 of 2, your notes, and your highlights.", cited: cited, copied: copied))
+
+            // A section that lists its documents: the heading's setting reaches the one under it.
+            let section = try await CollectionTests.edit(owner, "\(path)/blocks", #"{"kind": "heading"}"#).entryIds[0]
+            _ = try await CollectionTests.edit(owner, "\(path)/documents", try CollectionTests.documents(["d3"]))
+            _ = try await CollectionTests.detail(owner, .patch, "\(path)/entries/\(section)", #"{"bodyDepthOverride": "index"}"#)
+            _ = try await CollectionTests.detail(owner, .patch, path, #"{"defaultIncludeHeadnote": false, "applyHighlights": false}"#)
+            let sectioned = Self.said("3 documents: 2 in full and 1 as a citation, with your notes.",
+                                      cited: "A citation for each of 3 documents, with your notes.",
+                                      copied: "An editable copy of this collection and its 3 documents.")
+            #expect(try await Self.sentences(owner, letters.id) == sectioned)
+
+            // Counted from the collection and the research alone: no volume is asked for.
+            let own = SpaceAccess(own: RequestUser(id: "owner", displayName: "Owner", roles: []))
+            let parses = CollectionDocumentParses(reader: fixture.server.reader, resources: fixture.server.resources)
+            let counted = try await CollectionExportRoutes.sentences(
+                for: try await CollectionRoutes.collection(letters.id, of: own.space, in: fixture.store),
+                research: try await CollectionResearch.read(for: own, in: fixture.store), resources: fixture.server.resources, parses: parses)
+            #expect(counted == sectioned)
+            let (read, alone) = (await parses.volumeCount, await parses.parseCount)
+            #expect(read == 0 && alone == 0, "no volume is read to say it")
+
+            let unknown = try await owner.get("\(path)/export-sentences?format=html")
+            #expect(unknown.status == .badRequest && problemCode(unknown) == "UNKNOWN_PARAMETER")
+            let gone = try await owner.get("\(Self.base)/\(CollectionTests.stranger)/export-sentences")
+            #expect(gone.status == .notFound && problemCode(gone) == "COLLECTION_NOT_FOUND")
+        }
+    }
+
+    /// What this server lacks for an export that prints summaries is said with its sentence, before Export, in the words
+    /// the export stops with (L35, FRUS-Explorer#2273): that no prompt is chosen, or which documents have no summary
+    /// stored under it; nothing once each has one; and nothing for a format that prints none.
+    @Test func whatTheServerLacksForAnExportIsSaidInTheWordsItStopsWith() async throws {
+        let fixture = try await UserDataFixture(volumes: [Self.volume])
+        defer { withExtendedLifetime(fixture) {} }
+        let prompt = "AA000000-0000-4000-8000-000000000001"
+        try fixture.rows.addPrompt(prompt, name: "Brief")
+        try fixture.rows.addSummary("5A000000-0000-4000-8000-000000000001", promptId: prompt, responseText: "Kennedy writes to Khrushchev.")
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let brief = try await CollectionTests.made(owner, "Brief")
+            let path = "\(Self.base)/\(brief.id)"
+            _ = try await CollectionTests.edit(owner, "\(path)/documents", try CollectionTests.documents(["d1", "d2"]))
+            _ = try await CollectionTests.detail(owner, .patch, path, #"{"defaultBodyDepth": "summaryOnly"}"#)
+            func said(lacking lacks: String?) -> CollectionExportRoutes.Sentences {
+                Self.said("A summary of each of 2 documents.", cited: "A citation for each of 2 documents.",
+                          copied: "An editable copy of this collection and its 2 documents.", lacks: lacks)
+            }
+            /// What the web page's export is refused with.
+            func refusal() async throws -> String {
+                let refused = try await Self.export(owner, brief.id, "html")
+                #expect(refused.status == .conflict, "\(String(buffer: refused.body))")
+                return try decode(APIProblem.Body.self, refused).detail
+            }
+
+            let unchosen = "Choose a summary prompt in the collection’s settings, under Documents, to export summaries."
+            #expect(try await Self.sentences(owner, brief.id) == said(lacking: unchosen))
+            #expect(try await refusal() == unchosen)
+
+            _ = try await CollectionTests.detail(owner, .patch, path, #"{"summaryPromptId": "\#(prompt)"}"#)
+            let unwritten = try await refusal()
+            #expect(unwritten.hasSuffix("” has no summary stored for this prompt. \(SummariesNotStored.appsReason)"), "d2 alone: \(unwritten)")
+            #expect(try await Self.sentences(owner, brief.id) == said(lacking: unwritten))
+            #expect(try await Self.export(owner, brief.id, "bibtex").status == .ok, "a format that prints no summary lacks nothing")
+
+            try fixture.rows.addSummary("5A000000-0000-4000-8000-000000000002", documentId: "d2", promptId: prompt, responseText: "He answers.")
+            #expect(try await Self.sentences(owner, brief.id) == said(lacking: nil))
+            #expect(try await Self.export(owner, brief.id, "html").status == .ok)
+        }
+    }
+
     /// The check of every quotation as the export sheet opens: each excerpt against its document's text
     /// as the served index holds it, found, not found, too short or not indexed, in the report's
     /// sentence; nothing to say for a collection with no excerpt; every one uncheckable while no index
@@ -378,7 +500,7 @@ import Testing
                 try fixture.rows.run("UPDATE collection_entries SET text = ? WHERE upper(id) = ?", [.text(text), .text(added.entryIds[0])])
             }
             let check = try decode(ExcerptCheck.self, try await owner.get("\(path)/excerpt-check"))
-            #expect(check.summary == "One quotation was not found in the document it cites. 1 could not be checked — their volumes are not downloaded. 1 were too short to check.")
+            #expect(check.summary == "One quotation was not found in the document it cites. 1 could not be checked — its volume is not downloaded. 1 was too short to check.")
             #expect(check.hasFailures && check.verified == 1)
             #expect(check.notFound.map(\.documentId) == ["d1"] && check.notFound.first?.text == phrase)
             #expect(check.notIndexed.map(\.documentId) == ["d40"] && check.inconclusive.map(\.text) == ["in May"])
@@ -396,11 +518,11 @@ import Testing
                 "volumeId": Self.volume, "documentId": "d1", "startOffset": start, "endOffset": end, "renderingVersion": version,
             ]))
             let check = try decode(ExcerptCheck.self, try await owner.get("\(Self.base)/\(quotes.id)/excerpt-check"))
-            #expect(check.summary == "1 could not be checked — their volumes are not downloaded." && !check.hasFailures)
+            #expect(check.summary == "1 could not be checked — its volume is not downloaded." && !check.hasFailures)
         }
     }
 
-    /// Another user's collection has no preview, export or check for anyone else, live behind the proxy.
+    /// Another user's collection has no preview, export, sentence or check for anyone else, live behind the proxy.
     @Test func eachUsersCollectionsAreTheirsAlone() async throws {
         let fixture = try await UserDataFixture(volumes: [Self.volume], auth: .header, trustedProxies: SignInTests.loopback)
         defer { withExtendedLifetime(fixture) {} }
@@ -414,8 +536,10 @@ import Testing
             #expect(preview.status == .notFound && String(buffer: preview.body).contains("Preview Unavailable"))
             let export = try await Self.export(bob, mine.id, "html")
             #expect(export.status == .notFound && problemCode(export) == "COLLECTION_NOT_FOUND")
-            let check = try await bob.get("\(Self.base)/\(mine.id)/excerpt-check")
-            #expect(check.status == .notFound && problemCode(check) == "COLLECTION_NOT_FOUND")
+            for route in ["excerpt-check", "export-sentences"] {
+                let asked = try await bob.get("\(Self.base)/\(mine.id)/\(route)")
+                #expect(asked.status == .notFound && problemCode(asked) == "COLLECTION_NOT_FOUND", "\(route)")
+            }
             #expect(try decode(HistoryPage.self, try await bob.get("/api/v1/me/history")).totalExports == 0)
             #expect(try decode(HistoryPage.self, try await alice.get("/api/v1/me/history")).totalExports == 1)
         }

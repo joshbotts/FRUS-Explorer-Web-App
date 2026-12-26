@@ -17,12 +17,15 @@ export const stripHeight = 96;
 /** The kit's slots a day's documents are counted in (`SeriesChronology.slots`). */
 export const slots = 16;
 
-/** The rows' measures, in CSS pixels (`SeriesChronologyRows`): the decade names' column, the space beside it, a strip's
- *  height, the lane between a row's labels and its strip, and the busiest day's mark, its lift and its size. */
+/** The rows' measures, in CSS pixels (`SeriesChronologyRows`): the decade names' column, the space beside it, the lane
+ *  above each strip for its busiest day's mark, a strip's height, the space between a strip and its row's line, which is
+ *  under it, and between that line and the next row's lane, and the mark's lift above the strip and its size. */
 export const labelColumn = 52;
 export const spacing = 8;
+export const markerLane = 10;
 export const rowStripHeight = 48;
-export const labelSpacing = 10;
+export const lineGap = 4;
+export const rowSpacing = 10;
 export const markerLift = 5;
 export const markerSize = 6;
 
@@ -31,9 +34,19 @@ export function stripWidthForRows(width: number): number {
   return Math.max(0, width - labelColumn - spacing);
 }
 
-/** The rows' height, for a figure (`height(rows:)`). */
+/** The rows' height, for a figure (`height(rows:)`): 88 a row, which holds its mark's lane, its strip, the line under it
+ *  and the space before the next. */
 export function rowsHeight(rows: number): number {
-  return rows * (rowStripHeight + labelSpacing + 30) + 8;
+  return rows * (markerLane + rowStripHeight + 30) + 8;
+}
+
+/** How far the strips' frame scrolls to show a decade's row whole, moving as little as that takes, as the app's
+ *  `scrollTo(_:anchor:)` with no anchor moves it: up to the row's top, down to its foot, or not at all where it is in
+ *  view. A row taller than the frame is shown from its top. */
+export function scrollToShow(row: { top: number; bottom: number }, frame: { top: number; bottom: number }): number {
+  if (row.top < frame.top) return row.top - frame.top;
+  if (row.bottom > frame.bottom) return Math.min(row.bottom - frame.bottom, row.top - frame.top);
+  return 0;
 }
 
 /** One day of a decade the counts' answer sends: its offset in the decade, the series' column's height and the

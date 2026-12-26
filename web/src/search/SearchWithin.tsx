@@ -117,7 +117,7 @@ export function MeaningFallback({ state }: { state: SearchState }) {
           {copy.meaningFallback.searching}
         </p>
       ) : fallback.data.hits.length === 0 ? (
-        <p className="caption">{fallback.data.emptyStatement}</p>
+        fallback.data.emptyStatement !== undefined && <p className="caption">{fallback.data.emptyStatement}</p>
       ) : (
         <>
           <p className="caption">{fallback.data.caption}</p>
@@ -147,7 +147,9 @@ export function NothingFoundSaid({ state, byMeaning }: { state: SearchState; byM
   const nearest = useQuery(fallbackQuery(state, byMeaning));
   const found =
     nearest.data &&
-    (nearest.data.hits.length === 0 ? nearest.data.emptyStatement : `${copy.meaningFallback.title}: ${copy.said.matches(nearest.data.hits.length)}`);
+    (nearest.data.hits.length === 0
+      ? (nearest.data.emptyStatement ?? copy.meaningFallback.emptyTitle)
+      : `${copy.meaningFallback.title}: ${copy.said.matches(nearest.data.hits.length)}`);
   const said = [blame.data?.zeroResult?.explanation, nearest.isError ? fallbackFailure(nearest.error) : found].filter(Boolean).join(' ');
   useAnswerSaid(JSON.stringify(fields), blame.isFetching || nearest.isFetching || said === '' ? undefined : said, { fromTheFirst: true });
   return null;

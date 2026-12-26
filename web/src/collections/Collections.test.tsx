@@ -386,6 +386,7 @@ describe('the Collections tab', () => {
       '/api/v1/me/collections': { total: 2, items },
       [`/api/v1/me/collections/${cubaId}`]: cuba,
       [`/api/v1/me/collections/${cubaId}/excerpt-check`]: { hasFailures: false, verified: 0 },
+      [`/api/v1/me/collections/${cubaId}/export-sentences`]: { formats: [{ format: 'bibtex', sentence: 'A citation for 1 document.' }] },
       '/api/v1/pdf': { available: true },
     });
     const { router } = renderAt('/collections');
@@ -394,6 +395,7 @@ describe('the Collections tab', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Export collection' });
     expect(((await within(sheet).findAllByRole('radio')) as HTMLInputElement[]).find((radio) => radio.checked)?.value).toBe('bibtex');
     expect(within(sheet).getByRole('button', { name: 'Export BibTeX' })).toBeTruthy();
+    expect(await within(sheet).findByText('A citation for 1 document.'), 'what Cuba’s export prints').toBeTruthy();
     // The list stays where it was, under the sheet, and Berlin was never read.
     expect(router.state.location.pathname).toBe('/collections');
     expect(fetch.mock.calls.some(([url]) => String(url).endsWith(`/collections/${berlinId}`))).toBe(false);
@@ -468,7 +470,7 @@ describe('a collection’s editor', () => {
     await userEvent.click(screen.getByRole('button', { name: /^Add documents, a section heading/ }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Add to Archives Visit…' }));
     const picker = await screen.findByRole('dialog', { name: 'Add to Archives Visit' });
-    expect(within(picker).getByText('Adding 2 documents: archival sources + unprinted references — from the collection “Berlin”')).toBeTruthy();
+    expect(within(picker).getByText('Adding 2 documents: their archival sources and unprinted references, from the collection “Berlin”')).toBeTruthy();
     await userEvent.click(within(picker).getByRole('button', { name: 'New Archives Visit' }));
     await waitFor(() => expect(fetch.mock.calls.some(([url, init]) => String(url).endsWith('/api/v1/me/visits') && init?.method === 'POST')).toBe(true));
     const made = fetch.mock.calls.find(([url, init]) => String(url).endsWith('/api/v1/me/visits') && init?.method === 'POST');

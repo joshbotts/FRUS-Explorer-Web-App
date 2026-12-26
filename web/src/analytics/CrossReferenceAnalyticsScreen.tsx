@@ -1,7 +1,7 @@
 // Cross-Reference Analytics (PLAN's S24g), at /analytics/cross-references: the app's `CrossReferenceAnalyticsView` as a
-// page. The scope, the year range with the administration presets, the caption with the broken references excluded,
-// and its four sections: Most-Referenced Documents, whose bars and rows open their documents; Citation Degree
-// Distribution with its out-degree overlay; the Volume Citation Heat Matrix, its volumes opening their pages; and the
+// page. The scope, the year range with the administration presets, the caption with what the charts leave out, and its
+// four sections: Most-Referenced Documents, whose bars and rows open their documents; References per Document, with the
+// references made beside those received; the Volume Citation Heat Matrix, its volumes opening their pages; and the
 // PageRank landmarks. Every series, word and table is the kit's or the view's, from the server; each chart is drawn by
 // Vega-Lite with its table beside it, its CSV from the server and its figure, PNG or SVG, drawn here with the kit's
 // caption band. The web's own: the charts and their tables at once; the state in the address; and a row of a volume
@@ -96,7 +96,7 @@ export function CrossReferenceAnalyticsScreen() {
         {words.title}
       </h1>
       {unavailable ? (
-        <Empty failed title={words.unavailableTitle} detail={words.unavailableDetail} />
+        <Empty failed title={words.preparing} detail={errorMessage(context.error)} />
       ) : context.error ? (
         <Empty failed title={corpus.errorTitle} detail={errorMessage(context.error)} />
       ) : (
@@ -151,7 +151,7 @@ function Filters({
         lists={groups}
         value={chosen}
         unlisted={answer?.scope.label ?? corpus.allIndexed}
-        hint={corpus.scopeHelpIndexed}
+        hint={corpus.scopeHelp}
         onChoose={(value) => {
           const option = options.find((each) => each.value === value);
           if (option && !option.disabled) onChange(scopeFields(option.scope as AnalyticsScope | undefined));
@@ -194,7 +194,7 @@ function DocumentLink({ document, children }: { document: ReferencedDocument; ch
 
 /** Each chart's words, which the page and its figure share. */
 function rankingLabels(answer: CrossReferenceAnswer) {
-  return { document: words.document, inDegree: words.inboundCitations, description: words.chartDescription(answer.ranking.heading) };
+  return { document: words.document, inDegree: words.referencesReceived, description: words.chartDescription(answer.ranking.heading) };
 }
 
 function distributionLabels(answer: CrossReferenceAnswer) {
@@ -217,7 +217,7 @@ function Sections({
   onFigure,
 }: {
   answer: CrossReferenceAnswer;
-  /** The overlay the address asks for, which its box shows while the answer with it is computed. */
+  /** Whether the address asks for the references made, as the box shows while the answer with them is computed. */
   outDegree: boolean;
   busy: boolean;
   onChange: (fields: Partial<CrossReferenceSearch>) => void;
@@ -270,7 +270,13 @@ function Sections({
               table={answer.ranking.table}
               cell={(row, column, text) => {
                 const ranked = answer.ranking.rows[row];
-                return column === 1 && ranked ? <DocumentLink document={ranked.document}>{text}</DocumentLink> : text;
+                if (column !== 1 || !ranked) return text;
+                return (
+                  <>
+                    <DocumentLink document={ranked.document}>{text}</DocumentLink>
+                    <span className="ids">{ranked.document.place}</span>
+                  </>
+                );
               }}
             />
           </div>
@@ -389,9 +395,7 @@ function Sections({
                   </span>
                   <span className="body">
                     <DocumentLink document={row.document}>{row.document.label}</DocumentLink>
-                    <span className="ids">
-                      {row.document.volumeId} · {row.document.documentId}
-                    </span>
+                    <span className="ids">{row.document.place}</span>
                     <meter min={0} max={1} value={row.fraction} aria-label={row.scoreLabel} />
                   </span>
                 </li>

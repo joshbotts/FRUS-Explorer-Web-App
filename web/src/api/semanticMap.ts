@@ -78,7 +78,9 @@ export interface SemanticMapLens {
   name: string;
   /** The key's entries, in palette order. */
   legend: string[];
+  /** What the lens measures, under the key of a map that names its regions; and where none is named, as on a slice. */
   caption?: string;
+  captionWithoutNames?: string;
   /** Whether the key names every colour: not the regions', which cycle through the palette. */
   namesEveryColour: boolean;
   /** The sixteen slots' colours, red, green, blue and alpha, each 0 to 1. */
@@ -93,7 +95,7 @@ export interface SemanticMapReadingContext {
   mappedVolumes: number;
 }
 
-/** A region the keyboard's list names (`GET /api/v1/semantic/map/scope`). */
+/** A region the keyboard's list and the regions' table name, counted in the scope (`GET /api/v1/semantic/map/scope`). */
 export interface SemanticMapListedRegion {
   id: number;
   name: string;
@@ -113,8 +115,11 @@ export interface SemanticMapScope {
   summary?: string;
   /** Documents in the scope by region id, under a scope alone. */
   regionCounts?: Record<string, number>;
-  /** The regions the names may name, largest first. */
+  /** Every region with a document in the scope, largest first. */
   regions: SemanticMapListedRegion[];
+  /** Of the scope's documents, or the map's, those the regions hold and those between regions, which no region lists. */
+  inRegions: number;
+  betweenRegions: number;
   /** Since S34b, the set the scope is, `<kind>:<id>`, under one of the reader's own sets. */
   scopeRecord?: string;
   /** Since S34b, the rows a small scope's documents are ringed on, in row order (`SemanticMapMarkers.rows`), under a scope alone. */
@@ -142,6 +147,8 @@ export interface SemanticMapPoint {
   regionName?: string;
   headline: string;
   ids: string;
+  /** Its volume by its short citation, as the axis's card names a pole. */
+  volumeName: string;
   /** The document's own heading, where the server serves it. */
   title?: string;
   served: boolean;
@@ -157,7 +164,8 @@ export interface SemanticMapCameraAnswer {
 export interface SemanticMapRequestAnswer {
   lens: string;
   scopeLabel?: string;
-  reveal?: { key: string; revealed: boolean; point?: SemanticMapPoint; camera?: SemanticMapCameraAnswer; volumeTitle: string };
+  /** A document it reveals; for a page the map has no point for, what the notice says of it. */
+  reveal?: { key: string; revealed: boolean; point?: SemanticMapPoint; camera?: SemanticMapCameraAnswer; detail?: string };
   focus?: { region: number; focused: boolean; camera?: SemanticMapCameraAnswer };
 }
 
@@ -167,8 +175,11 @@ export interface SemanticMapRegionCard {
   name: string;
   countSummary: string;
   eraRows: { label: string; count: string }[];
+  /** Its documents in the scope, and those the card lists and a corpus keeps, 15,000 at most. */
   total: number;
   kept: number;
+  /** Where a corpus leaves some out, the volume it stops in, by its short citation. */
+  stopsIn?: string;
   offset: number;
   documents: { volumeId: string; documentId: string; headline: string; title?: string; served: boolean }[];
 }
@@ -373,7 +384,7 @@ export function semanticMapRegionPages(region: number, layout: string, scope: Se
 }
 
 // ─── The map's tools (PLAN's S28e) ───────────────────────────────────────────
-// The lasso, a region's save, the two-pole axis and its slice, Nearest in language and the export, each the kit's on the
+// The lasso, a region's save, the two-pole axis and its slice, Nearest in meaning and the export, each the kit's on the
 // server (`SemanticMapPicking`, `SemanticMapCapture`, `SemanticAxis`, `SemanticMapPoles`, `SemanticMapSlice`,
 // `SemanticMapExport`) over the same map, and S26d's semantic source for the nearest.
 
@@ -393,6 +404,9 @@ export interface SemanticMapPoleRefusal {
 export interface SemanticMapSlice {
   from: string;
   to: string;
+  /** Each volume by its short citation, as the axis's card and the slice's ends name it. */
+  fromName: string;
+  toName: string;
   refusal?: SemanticMapPoleRefusal;
   /** Half the slice's grid. */
   gridExtent?: number;
@@ -402,7 +416,9 @@ export interface SemanticMapSlice {
   ticks?: { year: number; y: number }[];
   /** The undated volumes' row on the grid, when any document is in it. */
   gutterY?: number;
+  /** What a place on the slice means, under the map, and in the opening line of the regions' list. */
   caveat?: string;
+  position?: string;
 }
 
 /** A slice's poles as a request's parameters, none for the map's own plane. */
@@ -461,9 +477,11 @@ export async function semanticMapSlicePick(x: number, y: number, tolerance: numb
 
 /** What a lasso caught (`POST /api/v1/semantic/map/lasso`), as the app's lasso card shows it. */
 export interface SemanticMapLassoCapture {
-  /** Every document of the scope inside it, and those a corpus keeps, 7,500 at most. */
+  /** Every document of the scope inside it, and those a corpus keeps, 15,000 at most. */
   total: number;
   kept: number;
+  /** Where a corpus would leave some out, the volume it would stop in, by its short citation. */
+  stopsIn?: string;
   /** The regions it caught most of, most first. */
   regionNames: string[];
   /** What the served index holds of the kept documents; absent while none is served. */
@@ -539,12 +557,12 @@ export async function saveRegionCorpus(client: QueryClient, region: number, layo
   return saved;
 }
 
-/** A point's ten nearest in language (`GET /api/v1/semantic/map/nearest`), from the volumes the server serves. */
+/** A point's ten nearest in meaning (`GET /api/v1/semantic/map/nearest`), from the volumes the server serves. */
 export interface SemanticMapNearest {
   document: string;
   neighbours: { volumeId: string; documentId: string; title: string; score: number; percent: number }[];
-  /** Why there are none: no index served, the anchor's vectors missing, or none found. */
-  empty?: 'noIndex' | 'noShard' | 'none';
+  /** Why there are none: no volume indexed, or a match file the list needed missing; absent where neither is so. */
+  empty?: 'noIndex' | 'noShard';
 }
 
 export function semanticMapNearestQuery(key: string) {

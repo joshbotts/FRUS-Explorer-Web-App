@@ -1,4 +1,5 @@
-// The export sheet (PLAN's S18e), the app's `ExportSheetView`: the sentence of what an export carries,
+// The export sheet (PLAN's S18e), the app's `ExportSheetView`: what an export in the format chosen prints, in the
+// kit's sentence over what the server counted, with what the server lacks for it (FRUS-Explorer#2273, PLAN's S38a);
 // the format grid, HTML, Word, BibTeX, RIS and from S18f `.fruscollection`, which a smart collection's
 // grid drops, and Export {Format}, which saves the file the server writes, the kit's; for the native
 // file, the app's switch that includes the reader's notes, off until turned on, and what the file
@@ -19,8 +20,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { ApiError, errorMessage } from '../api/client';
 import {
+  drawsWordCloud,
   excerptCheckQuery,
   exportCollection,
+  exportSentencesQuery,
   paperSizes,
   printsOnPaper,
   type CollectionDetail,
@@ -36,15 +39,7 @@ import { copy } from '../copy';
 import { Modal } from '../shell/Modal';
 import { saveFile } from '../shell/saveFile';
 import { Switch } from './CollectionSettings';
-import {
-  compositionSentence,
-  gridFormats,
-  paperCaption,
-  rememberedFormat,
-  rememberFormat,
-  storedPaperSize,
-  storePaperSize,
-} from './exportRules';
+import { gridFormats, paperCaption, rememberedFormat, rememberFormat, storedPaperSize, storePaperSize } from './exportRules';
 
 const words = copy.collectionExport;
 
@@ -52,6 +47,7 @@ export function CollectionExportSheet({ detail, onClose }: { detail: CollectionD
   const client = useQueryClient();
   const id = useId();
   const check = useQuery(excerptCheckQuery(detail.id));
+  const sentences = useQuery(exportSentencesQuery(detail.id));
   const smart = !detail.takesHandAddedEntries;
   // The grid waits for the server to say whether it makes PDFs, so that it opens as it will stay.
   const pdf = useQuery(pdfServiceQuery);
@@ -119,13 +115,25 @@ export function CollectionExportSheet({ detail, onClose }: { detail: CollectionD
   }
 
   const summary = check.data?.summary;
+  const prints = sentences.data?.formats.find((each) => each.format === format);
   return (
     <Modal className="export-sheet" labelledBy={`${id}-title`} onCancel={onClose} onClose={onClose}>
       <h2 id={`${id}-title`} tabIndex={-1}>
         {words.title}
       </h2>
-      <p>{compositionSentence(detail)}</p>
-      {detail.includeWordCloud && <p className="note">{words.noWordCloud}</p>}
+      {/* `whatWillPrint`: what the export prints, or why it couldn't be counted, then what this server lacks for it. */}
+      <div role="status" aria-busy={sentences.isPending || undefined}>
+        <p className={sentences.isPending ? 'export-sentence counting' : 'export-sentence'}>
+          {sentences.isPending ? words.counting : (prints?.sentence ?? (sentences.error ? errorMessage(sentences.error) : ''))}
+        </p>
+        {prints?.lacks && (
+          <p className="export-lacks">
+            <span aria-hidden="true">⚠︎ </span>
+            {prints.lacks}
+          </p>
+        )}
+      </div>
+      {detail.includeWordCloud && drawsWordCloud(format) && <p className="note">{words.noWordCloud}</p>}
       <fieldset className="format-grid" aria-busy={!known || undefined}>
         <legend className="visually-hidden">{words.formats}</legend>
         {known &&

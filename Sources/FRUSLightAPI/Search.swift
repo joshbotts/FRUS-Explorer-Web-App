@@ -120,7 +120,7 @@ public struct SearchResultList: Codable, Equatable, Sendable {
     public var countBasis: String
     public var limit: Int
     public var offset: Int
-    /// How many results the app keeps of a search, and so how far a page can reach.
+    /// How many results are kept of a search, and so how far a page can reach.
     public var retainedLimit: Int
     /// The order the page is cut from: a `SearchSortOrder` raw value.
     public var sort: String
@@ -329,10 +329,12 @@ public struct SearchInspection: Codable, Equatable, Sendable {
 
     /// What the view of a search that found nothing says under *No Results*: the kit's sentence from what the search's
     /// terms, each searched alone, counted (`ZeroResultCopy.explanation(for:)`, FRUS-Explorer#2204, L122), absent where
-    /// the app gives none, and the line that says what the zero counts, in the server's words.
+    /// the app gives none; and the line that says what the zero counts, by what the search ran over (`ZeroResultScope`,
+    /// FRUS-Explorer#2223), in the server's words, absent where the app gives none: for a search of filters alone, whose
+    /// sentence says it.
     public struct ZeroResult: Codable, Equatable, Sendable {
         public var explanation: String?
-        public var denominator: String
+        public var denominator: String?
     }
 
     public var parse: Parse
@@ -363,10 +365,98 @@ enum SearchScreenWords {
         replacements.reduce(sentence) { $0.replacingOccurrences(of: $1.device, with: $1.server) }
     }
 
-    /// `ZeroResultCopy.denominator(indexedVolumeCount:)` in the server's words.
-    static func zeroResultDenominator(indexedVolumeCount: Int) -> String {
-        let sentence = server(ZeroResultCopy.denominator(indexedVolumeCount: indexedVolumeCount, locale: SearchItem.locale))
-        return sentence.hasSuffix(" on this device.") ? String(sentence.dropLast(" on this device.".count)) + "." : sentence
+    /// `ZeroResultCopy.denominator(for:hasTextTerms:indexedVolumeCount:)` in the server's words, or nil where it gives no line.
+    static func zeroResultDenominator(for scope: ZeroResultScope, hasTextTerms: Bool, indexedVolumeCount: Int) -> String? {
+        guard let line = ZeroResultCopy.denominator(for: scope, hasTextTerms: hasTextTerms, indexedVolumeCount: indexedVolumeCount,
+                                                    locale: SearchItem.locale) else { return nil }
+        switch scope {
+        case .everything:
+            let sentence = server(line)
+            return sentence.hasSuffix(" on this device.") ? String(sentence.dropLast(" on this device.".count)) + "." : sentence
+        case .volumes:
+            return line.replacingOccurrences(of: " on this device.", with: " on this server.")
+        case .workingCorpus, .filters:
+            // Neither names a place, and a corpus's name is the reader's, so none of it is reworded.
+            return line
+        }
+    }
+}
+
+/// Why a search the kit refuses as `emptyQuery` has nothing to search for, and the app's sentence for each reason: its
+/// `SearchQueryRefusal.readable(_:for:)`, mirrored, with the two rules the kit keeps to itself
+/// (`QueryInspector.refusesExclusionsAlone(_:)` and `refusesNesting(_:)`), which `QueryInspectorAPIParityTests` holds to
+/// the kit's (PLAN's S38a).
+enum SearchQueryRefusal: Equatable {
+    /// A `NEAR(…)` that holds what a NEAR can't, as the reader typed it.
+    case malformedProximity(String)
+    /// Terms, every one of them excluded.
+    case exclusionsOnly
+    /// Parentheses nested past the parser's limit, whatever they hold.
+    case nestedTooDeeply
+    /// Nothing to search for: no text, or text such as a lone quotation mark.
+    case nothingToSearch
+    /// Documents, notes and summaries, all left out of the search.
+    case everyScopeOff
+
+    /// Why the kit refuses a search of `parameters`, in the order the app asks, or nil where their text gives an
+    /// expression and something is left to search it in.
+    init?(_ parameters: SearchParameters) {
+        let parsed = FTS5InlineQueryParser.parseDetailed(parameters.keywords ?? "", structured: parameters.structuredQueryParts)
+        if let reason = parsed.malformedProximity {
+            self = .malformedProximity(reason.text)
+        } else if parsed.expression == nil {
+            self = Self.refusesExclusionsAlone(parameters) ? .exclusionsOnly
+                : Self.refusesNesting(parameters) ? .nestedTooDeeply : .nothingToSearch
+        } else if !parameters.includeDocumentText, !parameters.includeSummaries, !parameters.includeNotes {
+            self = .everyScopeOff
+        } else {
+            return nil
+        }
+    }
+
+    /// The app's sentence for the reason; with every scope off, the Mac's, which the browser says before it asks
+    /// (`copy.search.emptyScope`).
+    var sentence: String {
+        switch self {
+        case .malformedProximity(let near):
+            return String(format: appWords("search.error.malformedNear %@", "%@ cannot be searched as written: a NEAR(…) holds only words, phrases and prefixes, with an optional distance. OR, NOT, AND, a minus sign and parentheses cannot go inside one. Nothing was searched, because dropping the NEAR would run a different search."), near)
+        case .exclusionsOnly:
+            return ZeroResultCopy.exclusionsOnly
+        case .nestedTooDeeply:
+            return appWords("search.error.nestedTooDeeply", "A search can’t run with parentheses nested more than \(FTS5InlineQueryParser.maximumGroupDepth) deep. Take some out, and search again.")
+        case .nothingToSearch:
+            return appWords("search.error.refusedQuery", "A search needs a word to find. Add a term to search for.")
+        case .everyScopeOff:
+            return appWords("search.error.emptyScope", "Enable at least one of Documents, Notes, or Summaries to search.")
+        }
+    }
+
+    /// The word the two rules below search for beside the reader's query, so that a parse gives everything in it that a
+    /// search could find or leave out.
+    private static let standIn = "anchor"
+
+    /// The parse of what the reader typed and excluded, beside the stand-in.
+    private static func probe(_ parameters: SearchParameters) -> ParsedQuery {
+        FTS5InlineQueryParser.parseDetailed(
+            parameters.keywords ?? "",
+            structured: StructuredQueryParts(phrase: standIn, prefixWildcard: nil, excludedTerms: parameters.excludedTerms))
+    }
+
+    /// Whether a refused query holds terms and excludes them all.
+    static func refusesExclusionsAlone(_ parameters: SearchParameters) -> Bool {
+        let probe = probe(parameters)
+        let alone = FTS5InlineQueryParser.parseDetailed("", structured: StructuredQueryParts(phrase: standIn))
+        guard let expression = probe.expression, expression != alone.expression else { return false }
+        // The stand-in is the one structured operand searched for: the reader's own structured ones are exclusions.
+        let anchor = probe.operands.firstIndex { $0.source == .structured && !$0.isNegated }
+        return probe.operands.indices.allSatisfy { $0 == anchor || probe.operands[$0].isNegated }
+    }
+
+    /// Whether a refused query's parentheses are what the parser would not take: no parse of it gives an expression, even
+    /// beside a word to search for.
+    static func refusesNesting(_ parameters: SearchParameters) -> Bool {
+        let probe = probe(parameters)
+        return probe.expression == nil && probe.malformedProximity == nil
     }
 }
 
@@ -422,7 +512,7 @@ enum SearchRoutes {
             let form = try FormQuery(request.uri.query)
             return try await context.whileClientConnected {
                 try await inspect(form, provider: provider) { try await users.user(searching: $0, for: request, context: context) }
-                    inside: { try await users.inside($0, $1, for: $2, served: $3) }
+                    inside: { try await users.inside($0, $1, for: $2, served: $3) } corpusName: { try await users.corpusName($0, for: $1) }
             }
         }
         router.post("/api/v1/search/inspect") { request, context -> SearchInspection in
@@ -430,7 +520,7 @@ enum SearchRoutes {
             let form = try FormQuery(body.readableBytes > 0 ? String(buffer: body) : request.uri.query)
             return try await context.whileClientConnected {
                 try await inspect(form, provider: provider) { try await users.user(searching: $0, for: request, context: context) }
-                    inside: { try await users.inside($0, $1, for: $2, served: $3) }
+                    inside: { try await users.inside($0, $1, for: $2, served: $3) } corpusName: { try await users.corpusName($0, for: $1) }
             }
         }
     }
@@ -465,13 +555,13 @@ enum SearchRoutes {
                                         items: page.results.map(SearchItem.init), hidden: page.hidden,
                                         coverage: Coverage(index: served.corpus, resources: resources))
             } catch let error as FTS5Error {
-                throw refusal(error)
+                throw refusal(error, for: search.parameters)
             }
         }
     }
 
     /// The page `search` asks for, as `scoped` searches. By relevance it is the kit's page of the match,
-    /// as kept lately; in an order of the date, it is cut from the results the app keeps of the search,
+    /// as kept lately; in an order of the date, it is cut from the results kept of the search,
     /// all of them in that order, as the Mac's window sorts what it keeps and pages it
     /// (`SearchSortOrder.sorted(_:)`).
     static func page(_ search: SearchRequest, served: ServedIndex, scoped: ServedSearch) async throws -> [SearchResult] {
@@ -480,7 +570,7 @@ enum SearchRoutes {
 
     /// The page `search` asks for, as ``page(_:served:scoped:)`` cuts it, and how many of the results
     /// kept it leaves out as reviewed. Outside Checklist Mode that is nil, and the page is as before.
-    /// In it, the page is cut, in either order, from the results the app keeps of the search less those
+    /// In it, the page is cut, in either order, from the results kept of the search less those
     /// `reviewed` names, as the Mac's window pages its `displayedResults`, and the count is of those.
     static func cutPage(_ search: SearchRequest, served: ServedIndex, scoped: ServedSearch) async throws
         -> (results: [SearchResult], hidden: Int?) {
@@ -504,27 +594,27 @@ enum SearchRoutes {
     /// by thousands.
     static let inspectedTermLimit = 64
 
-    /// A query the kit refuses, such as one with nothing left to search, is the request's fault: a
-    /// 400 carrying the refusal. Any other error is the server's, and the problem middleware hides it.
-    static func refusal(_ error: FTS5Error) -> any Error {
-        switch error {
-        case .emptyQuery:
-            return APIProblem(.badRequest, code: "EMPTY_QUERY",
-                              detail: "Nothing is left to search: the query has no terms in the parts of documents it searches.",
-                              searchError: String(describing: error))
-        default:
-            return error
-        }
+    /// What a search of `parameters` that the kit answered with `error` is answered with. A query the kit refuses, such
+    /// as one with nothing left to search, is the request's fault: a 400 carrying the refusal, and the app's sentence for
+    /// why (`SearchQueryRefusal`). Any other error is the server's, and the problem middleware hides it.
+    static func refusal(_ error: FTS5Error, for parameters: SearchParameters) -> any Error {
+        guard case .emptyQuery = error else { return error }
+        return APIProblem(.badRequest, code: "EMPTY_QUERY",
+                          detail: SearchQueryRefusal(parameters)?.sentence
+                              ?? "Nothing is left to search: the query has no terms in the parts of documents it searches.",
+                          searchError: String(describing: error))
     }
 
     /// What the kit compiles for the search `form` says, and, over the served index, the Query
     /// Inspector's account of it: its cheap pass always, and each expensive pass the form asks for,
     /// `scopedCounts` and `emptyConjuncts`, which need an index and are refused until one is served.
     /// A query of more terms than `inspectedTermLimit` is compiled, and not looked up. The passes
-    /// count as the search does, with the user half of the user `user` gives for the parameters.
+    /// count as the search does, with the user half of the user `user` gives for the parameters, and
+    /// a search that found nothing inside a working corpus is told so by the corpus's name.
     static func inspect(_ form: FormQuery, provider: ServedIndexProvider,
                         user: (SearchParameters) async throws -> SearchUser?,
-                        inside: (String?, SearchParameters, SearchUser?, ServedIndex?) async throws -> SearchParameters)
+                        inside: (String?, SearchParameters, SearchUser?, ServedIndex?) async throws -> SearchParameters,
+                        corpusName: (String?, SearchUser?) async throws -> String?)
         async throws -> SearchInspection {
         let search = try SearchRequest(form: form, alsoTaking: passFields)
         let countsInScope = try form.bool("scopedCounts") ?? false
@@ -568,9 +658,13 @@ enum SearchRoutes {
             // counts (L122).
             let decomposition = await inspector.zeroResultDecomposition(parameters: parameters)
             inspected.emptyConjuncts = decomposition.emptyOperands.map(SearchInspection.Operand.init)
+            // What the search ran over: the working corpus is the only thing here that gates its documents one by one.
+            let scope = ZeroResultScope(parameters: parameters, indexedVolumeIds: served.indexedVolumeIds,
+                                        workingCorpusName: try await corpusName(search.workingCorpusId, searcher))
             inspected.zeroResult = SearchInspection.ZeroResult(
                 explanation: ZeroResultCopy.explanation(for: decomposition, locale: SearchItem.locale),
-                denominator: SearchScreenWords.zeroResultDenominator(indexedVolumeCount: inspection.indexedVolumeCount))
+                denominator: SearchScreenWords.zeroResultDenominator(for: scope, hasTextTerms: parameters.hasTextTerms,
+                                                                     indexedVolumeCount: inspection.indexedVolumeCount))
         }
         return inspected
     }

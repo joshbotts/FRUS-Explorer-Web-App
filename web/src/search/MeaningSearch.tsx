@@ -49,15 +49,24 @@ export function MeaningStrip({ strip }: { strip: readonly string[] }) {
 }
 
 /**
- * What a search by meaning that listed no row shows, as the app's empty state does: the kit's sentence under "No semantic
- * matches yet", unless it found matches beyond the library, which are no zero, and which the section under it lists.
+ * What the percentage on a list's rows means, as the app's list says it above its first row, on its first page: the kit's
+ * sentences, over a search by meaning's rows, a ranking's, or the hits beyond the library where a run listed no row.
+ */
+export function ScoreNote({ children }: { children: string }) {
+  return <p className="caption">{children}</p>;
+}
+
+/**
+ * What a search by meaning that listed no row shows, as the app's empty state does: the kit's heading, "No semantic
+ * matches yet" only where match files are missing, and its sentence, where the run leaves a reason to give; unless it
+ * found matches beyond the library, which are no zero, and which the section under it lists.
  */
 export function MeaningEmpty({ meaning }: { meaning: MeaningRunSummary }) {
-  if (meaning.beyondLibrary.length > 0) return null;
+  if (meaning.beyondLibrary.length > 0) return meaning.scoreNote ? <ScoreNote>{meaning.scoreNote}</ScoreNote> : null;
   return (
     <div className="empty meaning-empty">
-      <h3>{copy.meaningSearch.emptyTitle}</h3>
-      <p>{meaning.emptyStatement}</p>
+      <h3>{meaning.emptyTitle}</h3>
+      {meaning.emptyStatement !== undefined && <p>{meaning.emptyStatement}</p>}
     </div>
   );
 }

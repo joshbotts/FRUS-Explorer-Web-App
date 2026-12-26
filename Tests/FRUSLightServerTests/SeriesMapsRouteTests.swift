@@ -1,9 +1,9 @@
 // Series Maps' routes (PLAN's S34d, S34e), over the bundled files and a server with no index: what each refuses, in the
-// API's words; the series maps refused, every Timeline and Cross-References answer alike and in the app's words, when one
-// of the four files is missing, was made for another map or cannot be read, while the headers' lines are given without
-// the index's counts, as the app's are before it reads them, and a president's term scopes the map by its volumes,
-// whole, as the app's falls back; and the strips' counts and the graph's bytes revalidated by their own bytes. Every
-// answer's agreement with the kit over the bundled files is `SeriesMapsParityTests`'.
+// API's words; the series maps refused, every Timeline and Cross-References answer alike, with what a reader can do and
+// then the reason, when one of the four files is missing, was made for another map or cannot be read, while the headers'
+// lines, which count nothing, stand, and a president's term scopes the map by its volumes, whole, as the app's falls
+// back; and the strips' counts and the graph's bytes revalidated by their own bytes. Every answer's agreement with the
+// kit over the bundled files is `SeriesMapsParityTests`'.
 
 import FRUSLightCore
 import FRUSLightTestSupport
@@ -110,21 +110,22 @@ import Testing
         let series = try String(decoding: Data(contentsOf: RepositoryFiles.resources.appendingPathComponent(SeriesMapFiles.indexFile)),
                                 as: UTF8.self)
         let identity = try #require(series.firstMatch(of: /"mapLayoutIdentity"\s*:\s*"([^"]+)"/)?.1)
+        // The same first words whichever way the files can't be read: what a reader can do is the same.
+        let unread = "This server couldn’t read its data for this map. Ask the person who runs it to restart or update it. "
         let cases: [(String, TemporaryDirectory, String)] = [
             ("the dates are missing", try Self.folder(leaving: SeriesMapFiles.datesFile),
-             "This server does not carry the series maps. series-dates.bin is not among its data files."),
+             unread + "series-dates.bin is not among its data files."),
             ("the index is missing", try Self.folder(leaving: SeriesMapFiles.indexFile),
-             "This server does not carry the series maps. series-maps-index.json is not among its data files."),
+             unread + "series-maps-index.json is not among its data files."),
             ("the layout is missing", try Self.folder(leaving: SeriesMapFiles.layoutFile),
-             "This server does not carry the series maps. series-layout.bin is not among its data files."),
+             unread + "series-layout.bin is not among its data files."),
             ("the links are missing", try Self.folder(leaving: SeriesMapFiles.linksFile),
-             "This server does not carry the series maps. series-links.bin is not among its data files."),
+             unread + "series-links.bin is not among its data files."),
             ("the index was made for another map", try Self.folder(change: Self.index("mapLayoutIdentity", "00000000:2026-01-01:1")),
-             "The series maps were made for another semantic map, so they are not being drawn. series-maps-index.json was made for the map 00000000, this server's is \(identity.prefix(8))."),
+             unread + "series-maps-index.json was made for the map 00000000, and this server’s is \(identity.prefix(8))."),
             ("the index is another schema", try Self.folder(change: Self.index("schema", 99)),
-             "The series maps could not be read. series maps index: schema 99."),
-            ("the dates are cut short", try Self.folder(change: (SeriesMapFiles.datesFile, { $0.removeLast(8) })),
-             "The series maps could not be read."),
+             unread + "series maps index: schema 99."),
+            ("the dates are cut short", try Self.folder(change: (SeriesMapFiles.datesFile, { $0.removeLast(8) })), unread),
         ]
         let paths = [
             "/api/v1/semantic/series/timeline", "/api/v1/semantic/series/timeline/counts?lens=era",
@@ -145,16 +146,19 @@ import Testing
                     let body = try problem(try await client.execute(uri: path, method: .get), .serviceUnavailable)
                     #expect(body.code == "SERIES_MAPS_UNAVAILABLE" && body.detail.hasPrefix(detail), "\(path) when \(what): \(body.detail)")
                 }
-                // The headers' lines say what each map is drawn from without the index's counts.
+                // The headers' lines say what each map draws, and need none of its files.
                 let lines = try decode(SeriesMapsAnswer.self, try await client.execute(uri: "/api/v1/semantic/series", method: .get))
-                #expect(lines.chronologySource == "Every document on the day the editors dated it.", "\(what)")
-                #expect(lines.graphSource == "Every citation the editors printed from one document to another.", "\(what)")
+                #expect(lines.chronologySource == "Each document is on the day the editors dated it, if that’s a single day from 1860 on.",
+                        "\(what)")
+                #expect(lines.graphSource == "Each line joins a document to another that it cites, where the citation is a link in the "
+                    + "published volume. A citation printed without a link isn’t drawn.", "\(what)")
                 // The map is drawn all the same, and a president's term scopes it by its volumes, whole, as before L97.
                 #expect(try await client.execute(uri: "/api/v1/semantic/map/regions", method: .get).status == .ok)
                 let kennedy = try decode(SemanticMapScopeAnswer.self, try await client.execute(
                     uri: "/api/v1/semantic/map/scope?administration=kennedy", method: .get))
-                #expect(kennedy.label == "John F. Kennedy" && kennedy.summary?.contains(" mapped documents — whole volumes, ") == true,
-                        "\(what): \(kennedy.summary ?? "")")
+                #expect(kennedy.label == "John F. Kennedy" && kennedy.summary?.contains("In scope: all ") == true
+                        && kennedy.summary?.contains(" documents on the map from ") == true
+                        && kennedy.summary?.contains(" of the series’ 553 volumes.") == true, "\(what): \(kennedy.summary ?? "")")
             }
         }
     }

@@ -5,18 +5,20 @@
 // A scope is resolved as the app's `WordCloudScopeResolver.resolve` resolves it, with its limits, from the reader's rows
 // and the served index: a document; a volume's documents, a subseries' (the catalogue's volumes of it), a volume
 // scope's members' and a subject's volumes'; a collection's entries; the documents a tag is on; a saved search's
-// results, run as the reader's search at the app's `SearchViewModel.searchHardLimit`, 1,000; the documents of a range
-// of dates, at most the app's 5,000 (`dateRangeKeyLimit`); and the corpus, every document the index holds. The count is
+// results, run as the reader's search, the first 1,000 of them (the kit's `SavedSearchCut.limit`), which the answer says
+// where the search has more; every document dated in a range; and the corpus, every document the index holds. The count is
 // `WordCloudCount.count` over their `body_text`, the tokenizer the kit's assembly (`WordCloudTokenizer.configured`)
 // from the reader's settings and the app's word lists in the tagger's word form, the result its top 1,000, the app's
-// `WordCloudLoader.standardTermLimit`.
+// `WordCloudLoader.standardTermLimit`. It is given the series' list too, the bundled semantic index, so that the same pass
+// tallies the scope's documents of the series apart, which Distinctive ranks (PLAN's S38a, WordCloudDistinctive.swift);
+// Frequency's count is of everything the scope holds, with the list or without it.
 //
 // A count is kept by its scope, its lens, the settings it was counted under and the tagger's identity, on the served
 // index it was counted from (`ServedIndex.wordClouds`), so a new index starts with none; a scope of a reader's own is
 // kept by its owner and its documents too, so that a collection that gains a document is counted again. A count that
 // outlasts a request is a job of the server's queue, which the page follows: the corpus's, a subseries' and a subject's,
-// the scopes whose counts the app keeps on disk and reports progress for (`WordCloudLoader`'s persistent scopes, and the
-// corpus), and, the web's own, any other of more than 5,000 documents. A request for a scope whose job runs is that
+// whose counts the app keeps on disk (`WordCloudLoader.keepsOnDisk`, and the corpus's), and, the web's own, any other of
+// more than 5,000 documents, as a range of several years is. A request for a scope whose job runs is that
 // job, which only the readers it was given to follow (S38h, `CloudJobFollowers`). The app's disk cache, which keeps a
 // count across launches, is not the server's: a count is kept while its index is served, and a restart counts again.
 
@@ -25,6 +27,7 @@ import FRUSLanguage
 import FRUSLightCore
 import FTS5Store
 import Foundation
+import SemanticVectorsKit
 import WordCloudKit
 
 extension JobKind {
@@ -48,9 +51,9 @@ struct CloudResolution: Sendable {
         /// A working corpus's `volumeId/documentId` keys, as its record holds them, of which a count reads those whose
         /// volume the index holds (`WorkingCorpusResolver`'s rule, PLAN's S34a).
         case workingCorpus([String])
-        /// A saved search's results, run as `user`'s search.
+        /// A saved search's results, run as `user`'s search, the first `SavedSearchCut.limit` of them.
         case search(SearchParameters, user: String)
-        /// The documents dated in the range, oldest first, at most `WordCloudLive.dateRangeKeyLimit`.
+        /// Every document dated in the range, oldest first.
         case dateRange(DateRange)
     }
 
@@ -287,12 +290,15 @@ actor WordCloudCounter {
 
     nonisolated var unownedExecutor: UnownedSerialExecutor { executor.asUnownedSerialExecutor() }
 
-    /// The kit's count of `keys`, in the tokenizer's lens and form, with the web's tagger, stamped with the index version.
+    /// The kit's count of `keys`, in the tokenizer's lens and form, with the web's tagger, stamped with the index version,
+    /// and, given the series' list, with its own tally of the documents that are the series' (`WordCloudResult.series`).
     func count(keys: [WordCloudDocumentKey], pipeline: IndexingPipeline, tokenizer: WordCloudTokenizer, tagger: FRUSWordCloudTagger,
-               indexVersion: Int, minimumCount: Int, progress: WordCloudProgress?) async throws -> WordCloudResult {
+               indexVersion: Int, minimumCount: Int, seriesList: SemanticVectorIndex?,
+               progress: WordCloudProgress?) async throws -> WordCloudResult {
         try await WordCloudCount.count(keys: keys, pipeline: pipeline, tokenizer: tokenizer, tagger: tagger,
                                        countedUnder: tagger.health, indexVersion: indexVersion,
-                                       limit: WordCloudLive.termLimit, minimumCount: minimumCount, progress: progress)
+                                       limit: WordCloudLive.termLimit, minimumCount: minimumCount, seriesList: seriesList,
+                                       progress: progress)
     }
 }
 
@@ -320,8 +326,6 @@ private final class CountProgress: @unchecked Sendable {
 enum WordCloudLive {
     /// `WordCloudLoader.standardTermLimit`: the terms a count keeps, the candidate pool Distinctive re-ranks (S29f).
     static let termLimit = 1_000
-    /// `WordCloudScopeResolver.dateRangeKeyLimit`: the documents a range of dates reads, Chronology's load limit.
-    static let dateRangeKeyLimit = 5_000
     /// The documents a count reads within a request, the web's own: one of more is a job.
     static let requestLimit = 5_000
 
@@ -334,9 +338,10 @@ enum WordCloudLive {
     /// Whom the requests that act for no one wait as, together: a reader's id never holds a NUL.
     static let noOne = "\u{0}no one"
 
-    /// Whether a scope's count always runs as a job: the corpus, a subseries and a subject, the scopes whose counts the
-    /// app keeps on disk and whose progress it reports (`WordCloudLoader`'s `isPersistentScope`, and the corpus's
-    /// `corpusTopTerms`).
+    /// Whether a scope's count always runs as a job: the corpus, a subseries and a subject, whose counts the app keeps on
+    /// disk (`WordCloudLoader.keepsOnDisk`, and the corpus's `corpusTopTerms`). The app keeps a range of dates' there too;
+    /// here a range's documents are read within the request, since many ranges hold few, and one of more than
+    /// ``requestLimit`` is a job by its size.
     static func isHeavy(_ scope: WordCloudScope) -> Bool {
         switch scope {
         case .corpus, .subseries, .subjectCategory: true
@@ -367,11 +372,13 @@ enum WordCloudLive {
         return "\(keys.count).\(String(hash, radix: 16))"
     }
 
-    /// The documents `resolution` counts, read from `served` as the app's resolver reads them.
-    static func keys(_ resolution: CloudResolution, served: ServedIndex, services: UserDataServices?) async throws -> [WordCloudDocumentKey] {
+    /// The documents `resolution` counts, read from `served` as the app's resolver reads them, and, for a saved search
+    /// with more results than `searchLimit`, the kit's cut: how many of how many are counted (`SavedSearchCut`).
+    static func documents(_ resolution: CloudResolution, served: ServedIndex, services: UserDataServices?,
+                          searchLimit: Int = SavedSearchCut.limit) async throws -> (keys: [WordCloudDocumentKey], searchCut: SavedSearchCut?) {
         switch resolution.documents {
         case .corpus:
-            return try await served.pipeline.allDocumentKeys()
+            return (try await served.pipeline.allDocumentKeys(), nil)
         case .volumes(let ids):
             var keys: [WordCloudDocumentKey] = []
             for id in ids {
@@ -379,26 +386,31 @@ enum WordCloudLive {
                     WordCloudDocumentKey(volumeId: $0.volumeId, documentId: $0.documentId)
                 }
             }
-            return keys
+            return (keys, nil)
         case .keys(let keys):
-            return keys
+            return (keys, nil)
         case .workingCorpus(let keys):
             // L65 (#2095): the corpus's documents whose volume the index holds, the set its coverage line is worded from.
-            return documentKeys(WorkingCorpusResolver(indexedVolumeIds: served.indexedVolumeIds).resolve(documentKeys: keys).indexedKeys)
+            return (documentKeys(WorkingCorpusResolver(indexedVolumeIds: served.indexedVolumeIds).resolve(documentKeys: keys).indexedKeys), nil)
         case .search(let parameters, let user):
-            guard let services else { return [] }
+            guard let services else { return ([], nil) }
             let store = services.store
             let mark = try await Blocking.run { try store.searchMark() }
             let search = try served.search(for: SearchUser(space: SpaceID(id: user), mark: mark))
             do {
-                return try await search.service.search(parameters: parameters, limit: SmartCollectionSnapshot.resultLimit)
-                    .map { WordCloudDocumentKey(volumeId: $0.volumeId, documentId: $0.documentId) }
+                let results = try await search.service.search(parameters: parameters, limit: searchLimit)
+                // Results short of the limit are all there are, and need no count.
+                var cut: SavedSearchCut?
+                if results.count >= searchLimit {
+                    cut = SavedSearchCut(counted: results.count, total: try await served.recent.count(of: parameters, in: search))
+                }
+                return (results.map { WordCloudDocumentKey(volumeId: $0.volumeId, documentId: $0.documentId) }, cut)
             } catch let error as FTS5Error {
-                throw SearchRoutes.refusal(error)
+                throw SearchRoutes.refusal(error, for: parameters)
             }
         case .dateRange(let range):
-            return try await served.pipeline.documentsInDateRange(range, scopeVolumeIds: nil, ascending: true, limit: dateRangeKeyLimit)
-                .map { WordCloudDocumentKey(volumeId: $0.volumeId, documentId: $0.documentId) }
+            return (try await served.pipeline.documentDatesInDateRange(range)
+                .map { WordCloudDocumentKey(volumeId: $0.volumeId, documentId: $0.documentId) }, nil)
         }
     }
 
@@ -412,6 +424,15 @@ enum WordCloudLive {
         }
     }
 
+    /// Whether a kept count answers a request made with `seriesList`: the kit's rule for a count this process made
+    /// (`WordCloudCount.isReusableInMemory`), which, where the series' list is read, asks for the series' own tally too, so
+    /// that Distinctive never ranks a count made without it. A count of no document has no tally and nothing to rank, and
+    /// stands.
+    static func isReusable(_ kept: WordCloudResult, lens: WordCloudLens, seriesList: SemanticVectorIndex?) -> Bool {
+        kept.documentCount == 0
+            || WordCloudCount.isReusableInMemory(kept, for: lens, countedUnder: tagger.health, countsSeries: seriesList != nil)
+    }
+
     /// The kit's tokenizer for `lens` under `settings`, over the app's lists, in the tagger's form (S29b's notes: the
     /// count holds the tokenizer's form to its verdict's).
     static func tokenizer(for lens: WordCloudLens, settings: CloudSettings, resources: ServerResources) async throws -> WordCloudTokenizer {
@@ -423,14 +444,18 @@ enum WordCloudLive {
                                              stopwords: stopwords, lexicons: lexicons)
     }
 
-    /// The kit's count of `keys` over `served` under `lens` and `settings`, on a counter of its own.
+    /// The kit's count of `keys` over `served` under `lens` and `settings`, on a counter of its own, with its tally of the
+    /// documents on `seriesList`, the bundled semantic index's list of the series' documents (the app's
+    /// `WordFrequencyService.seriesList()`), or without one where this server refused that file.
     static func count(_ keys: [WordCloudDocumentKey], lens: WordCloudLens, settings: CloudSettings, served: ServedIndex,
-                      resources: ServerResources, progress: WordCloudProgress? = nil) async throws -> WordCloudResult {
+                      resources: ServerResources, seriesList: SemanticVectorIndex?,
+                      progress: WordCloudProgress? = nil) async throws -> WordCloudResult {
         guard !keys.isEmpty else { return .empty }
         let tokenizer = try await tokenizer(for: lens, settings: settings, resources: resources)
         return try await WordCloudCounter().count(keys: keys, pipeline: served.pipeline, tokenizer: tokenizer, tagger: tagger,
                                                   indexVersion: served.corpus.summary.indexVersion,
-                                                  minimumCount: settings.tuning.minimumCount, progress: progress)
+                                                  minimumCount: settings.tuning.minimumCount, seriesList: seriesList,
+                                                  progress: progress)
     }
 
     /// What a job's row in the admin's Jobs list says it counts, in the server's words, holding nothing of a reader's
@@ -455,30 +480,30 @@ enum WordCloudLive {
     /// reset or a compaction holds no stack the queue's job before it must let go; its steps say what it reads, a cancel
     /// stops it between two chunks of documents, and its count is kept on that index's keeper when it ends.
     static func job(_ resolution: CloudResolution, key: CloudCountKey, lens: WordCloudLens, settings: CloudSettings,
-                    keeper: WordCloudKeeper, provider: ServedIndexProvider, resources: ServerResources, services: UserDataServices,
-                    requestedBy user: String?) async throws -> Job {
+                    keeper: WordCloudKeeper, provider: ServedIndexProvider, resources: ServerResources, seriesList: SemanticVectorIndex?,
+                    services: UserDataServices, requestedBy user: String?) async throws -> Job {
         try await keeper.job(for: key, reader: user ?? noOne, in: services.jobs, canceller: user) {
             try await submit(resolution, key: key, lens: lens, settings: settings, provider: provider, resources: resources,
-                             services: services, requestedBy: user)
+                             seriesList: seriesList, services: services, requestedBy: user)
         }
     }
 
-    /// Queues the job ``job(_:key:lens:settings:keeper:provider:resources:services:requestedBy:)`` gives.
+    /// Queues the job ``job(_:key:lens:settings:keeper:provider:resources:seriesList:services:requestedBy:)`` gives.
     private static func submit(_ resolution: CloudResolution, key: CloudCountKey, lens: WordCloudLens, settings: CloudSettings,
-                               provider: ServedIndexProvider, resources: ServerResources, services: UserDataServices,
-                               requestedBy user: String?) async throws -> Job {
+                               provider: ServedIndexProvider, resources: ServerResources, seriesList: SemanticVectorIndex?,
+                               services: UserDataServices, requestedBy user: String?) async throws -> Job {
         try await services.jobs.submit(.wordCloud, subject: subject(resolution, lens: lens), requestedBy: user, id: nil) { job in
             try await job.step("Finding the scope’s documents")
             guard let served = try await provider.servedIfReady() else {
                 throw JobFailed("No index is served, so the cloud was not counted.")
             }
-            let keys = try await Self.keys(resolution, served: served, services: services)
+            let keys = try await Self.documents(resolution, served: served, services: services).keys
             try await job.step("Counting the words of \(CountCopy.documents(keys.count, locale: SearchItem.locale))", fraction: 0)
             let progress = CountProgress()
             let result = try await withThrowingTaskGroup(of: WordCloudResult?.self) { group in
                 group.addTask {
                     try await Self.count(keys, lens: lens, settings: settings, served: served, resources: resources,
-                                         progress: { done, total in progress.set(done, total) })
+                                         seriesList: seriesList, progress: { done, total in progress.set(done, total) })
                 }
                 // The watcher: the job's line follows the count, and a cancel asked for stops it at its next chunk.
                 group.addTask {
@@ -551,7 +576,7 @@ extension CloudRules {
     /// lens is not drawn, and the lenses still drawn.
     static func lensUnavailable(_ lens: WordCloudLens, health: NaturalLanguageHealth) -> CloudAnswer.Message {
         let working = listed(lensesStillWorking(under: health).map(label))
-        let lacks = lens.isEntity ? "does not recognize names" : "does not tell nouns, verbs and adjectives apart"
+        let lacks = lens.isEntity ? "doesn’t recognize names" : "doesn’t tell nouns, verbs, and adjectives apart"
         return .init(title: "Lens Unavailable on This Server",
                      detail: "This server’s tagger \(lacks), so the “\(label(lens))” lens can’t be drawn. \(working) still work.")
     }
@@ -567,18 +592,21 @@ extension CloudRules {
     }
 
     /// What the main area says while a count runs as a job: the app's words for a subseries and a working corpus, and for
-    /// the corpus the web's, since the app's say that closing the screen stops a count, where a job runs on.
+    /// the corpus and a range of dates the web's, since the app's say that closing the screen stops a count, where a job
+    /// runs on.
     static func countingMessage(_ scope: WordCloudScope) -> CloudAnswer.Message {
         let detail: String
         switch scope {
         case .corpus:
-            detail = "This server is counting every indexed document as a job, which on a full library takes some minutes. The finished cloud is kept, and leaving this page does not stop it."
+            detail = "This server is counting every indexed document as a job, which on a full library takes some minutes. The finished cloud is kept, and leaving this page doesn’t stop it."
         case .subseries:
             detail = appWords("wordcloud.loading.subseries", "Reading this subseries’ documents. This can take a minute or two.")
         case .workingCorpus:
             detail = appWords("wordcloud.loading.workingCorpus", "Reading this working corpus’s documents. A large corpus can take a few minutes.")
+        case .dateRange:
+            detail = "This server is counting the documents dated in this range as a job. A range of several years can take a few minutes. The finished cloud is kept, and leaving this page doesn’t stop it."
         default:
-            detail = "This server is counting this scope’s documents as a job. The finished cloud is kept, and leaving this page does not stop it."
+            detail = "This server is counting this scope’s documents as a job. The finished cloud is kept, and leaving this page doesn’t stop it."
         }
         return .init(title: appWords("wordcloud.loading", "Building word cloud…"), detail: detail)
     }

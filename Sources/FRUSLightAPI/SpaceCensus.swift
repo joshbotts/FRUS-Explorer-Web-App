@@ -121,6 +121,7 @@ enum SpaceCensus {
         post("/collections/{collectionId}/excerpts", editor, .space),
         // An export is recorded in the person's own history.
         post("/collections/{collectionId}/export", viewer, .spaceAndPerson),
+        get("/collections/{collectionId}/export-sentences", viewer, .space),
         post("/collections/{collectionId}/move", editor, .space),
         post("/collections/{collectionId}/own-settings/clear", editor, .space),
         get("/collections/{collectionId}/passages", viewer, .space),
@@ -198,6 +199,7 @@ enum SpaceCensus {
         get("/visits/{planId}/packet/file", viewer, .space),
         post("/visits/{planId}/reseed", editor, .space),
         delete("/visits/{planId}/targets", editor, .space),
+        get("/visits/{planId}/targets", viewer, .space),
         patch("/visits/{planId}/targets", editor, .space),
         post("/visits/{planId}/tiers", editor, .space),
         delete("/visits/{planId}/tiers/{tierId}", editor, .space),

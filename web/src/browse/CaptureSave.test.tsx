@@ -348,7 +348,7 @@ describe('the graph’s Save As (L42)', () => {
     expect(screen.queryByRole('menu', { name: 'Save As' })).toBeNull();
     settle(seeds);
     const picker = await screen.findByRole('dialog', { name: 'Add to Archives Visit' });
-    expect(within(picker).getByText(`Adding 2 documents: archival sources + unprinted references — ${basis}`)).toBeTruthy();
+    expect(within(picker).getByText(`Adding 2 documents: their archival sources and unprinted references, ${basis}`)).toBeTruthy();
     expect(requests(fetch, 'GET', `${saves}/visit-documents`)[0]!.url.searchParams.get('timeZone')).toBeNull();
     await user.click(await within(picker).findByRole('button', { name: /Berlin/ }));
     await waitFor(() => expect(outcome()).toBe('Added 2 documents to “Berlin”'));

@@ -37,7 +37,7 @@ function endpoint(id: string, count: number, isRemainder = false): FlowEndpoint 
 }
 
 function chart(id: string, marks: SeriesChart['marks'], series: string[] = []): SeriesChart {
-  return { id, title: id, caption: '', xLabel: 'x', yLabel: 'y', legendTitle: series.length > 0 ? 'Legend' : undefined, marks, series, domain: [1861, 2026] };
+  return { id, title: id, caption: '', notes: [], xLabel: 'x', yLabel: 'y', legendTitle: series.length > 0 ? 'Legend' : undefined, marks, series, domain: [1861, 2026] };
 }
 
 describe('the flows diagram', () => {
@@ -99,17 +99,36 @@ describe('the colours', () => {
 });
 
 describe('the dashboards’ charts', () => {
-  it('draw a bar a year wide, a decade’s notes a decade wide, and the step line after each change', () => {
+  it('draw a bar a year wide, a decade’s notes eight years wide about its first, and the step line after each change', () => {
     const perYear = seriesSpec('production', chart('perYear', [{ x: '1990', y: 2, series: '1945–1990' }], ['1945–1990']), false) as {
       data: { values: { year: number; end: number }[] };
     };
     expect(perYear.data.values[0]).toMatchObject({ year: 1990, end: 1991 });
-    const density = seriesSpec('sourcing', chart('density', [{ x: '1940', y: 9 }]), false) as { data: { values: { end: number }[] } };
-    expect(density.data.values[0]?.end).toBe(1950);
+    const density = seriesSpec('sourcing', chart('density', [{ x: '1940', y: 9 }]), false) as { data: { values: { start: number; end: number }[] } };
+    expect(density.data.values[0]).toMatchObject({ start: 1936, end: 1944 });
     const lag = seriesSpec('production', { ...chart('lag', [], ['Before 1900']), steps: [{ x: '1961', y: 15 }] }, false) as {
       layer: { mark: { interpolate?: string } }[];
     };
     expect(lag.layer[1]?.mark.interpolate).toBe('step-after');
+  });
+
+  it('draw one decade alone as a bar with one label under it, since an area of one has no width, and several as an area', async () => {
+    const regions = ['Europe', 'Near East'];
+    const shares = (decades: string[]) => decades.flatMap((x) => regions.map((series, index) => ({ x, y: index === 0 ? 0.75 : 0.25, series })));
+    type Shares = { mark: { type: string }; data: { values: { start: number; end: number }[] }; encoding: { x: { field: string }; x2?: { field: string } } };
+    const years = async (spec: ReturnType<typeof seriesSpec>) => (await drawnAxes(spec, 700)).flatMap((axis) => axis.names.map((name) => name.text)).filter((text) => /^\d{4}$/.test(text));
+    for (const [dashboard, id] of [['geography', 'trend'], ['sourcing', 'mix']] as const) {
+      const one = seriesSpec(dashboard, { ...chart(id, shares(['1950']), regions), domain: [1945, 1955], onlyDecade: 1950 }, false);
+      expect(one as unknown as Shares).toMatchObject({ mark: { type: 'bar' }, encoding: { x: { field: 'start' }, x2: { field: 'end' } } });
+      expect((one as unknown as Shares).data.values[0]).toMatchObject({ start: 1946, end: 1954 });
+      expect(await years(one), id).toEqual(['1950']);
+      const several = seriesSpec(dashboard, { ...chart(id, shares(['1930', '1940']), regions), domain: [1930, 1945] }, false);
+      expect(several as unknown as Shares).toMatchObject({ mark: { type: 'area' }, encoding: { x: { field: 'year' } } });
+      expect((several as unknown as Shares).encoding.x2).toBeUndefined();
+      expect((await years(several)).length, id).toBeGreaterThan(1);
+    }
+    const density = seriesSpec('sourcing', { ...chart('density', [{ x: '1950', y: 9 }]), domain: [1945, 1955], onlyDecade: 1950 }, false);
+    expect(await years(density)).toEqual(['1950']);
   });
 });
 
@@ -208,6 +227,9 @@ describe('every chart’s spec', () => {
       ['geography', { ...chart('countries', [{ x: 'France', y: 12 }]), domain: undefined }],
       ['sourcing', chart('mix', [{ x: '1950', y: 0.5, series: 'State lot files' }], ['State lot files'])],
       ['sourcing', chart('density', [{ x: '1950', y: 9 }])],
+      ['geography', { ...chart('trend', [{ x: '1950', y: 1, series: 'Europe' }], ['Europe']), domain: [1945, 1955], onlyDecade: 1950 }],
+      ['sourcing', { ...chart('mix', [{ x: '1950', y: 1, series: 'State lot files' }], ['State lot files']), domain: [1945, 1955], onlyDecade: 1950 }],
+      ['sourcing', { ...chart('density', [{ x: '1950', y: 9 }]), domain: [1945, 1955], onlyDecade: 1950 }],
       ['sourcing', { ...chart('composition', [{ x: 'State lot files', y: 9, series: 'State lot files' }], ['State lot files']), domain: undefined }],
       ['administrations', { ...chart('documents', [{ x: 'Truman', y: 9, series: 'Democratic' }], ['Democratic']), domain: undefined }],
       ['administrations', { ...chart('perYear', [{ x: 'Truman', y: 9, series: 'Democratic' }], ['Democratic']), domain: undefined }],

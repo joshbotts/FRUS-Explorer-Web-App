@@ -4,7 +4,8 @@
 // scope's bytes, each link's state the kit's; the labels for views of several sizes, a narrow window's among them, placed
 // by the kit's `SeriesGraph.LabelLayout` from measured lines as the app's `SeriesGraphLabels` measures them, and clear of
 // the key (L100); a click's document and a row's card, with the documents it cites and those that cite it; the frame a
-// set's scope is owed (L80); and the graph's CSV and its figure's plate.
+// set's scope is owed (L80); and the graph's CSV and its figure's plate, over the whole graph and over parts of it, a
+// small scope's markers among them.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -32,6 +33,10 @@ extension SeriesMapsParityTests {
             groups = SeriesGraph.groups(links: kit.series.links)
         }
     }
+
+    /// A scope small enough that the graph marks each of its documents: *Foreign Relations*, 1969–1976, volume XXXVIII,
+    /// Part 1, 84 documents of which every one lies above the graph's middle.
+    static var small: Scope { Scope(query: "volume=frus1969-76v38p1", volumes: ["frus1969-76v38p1"]) }
 
     /// A request's status and the API's code for it, as the route tests read a refusal.
     static func refusal(_ client: any TestClientProtocol, _ uri: String) async throws -> (Int, String) {
@@ -89,7 +94,7 @@ extension SeriesMapsParityTests {
             #expect(sent.headers[.contentType] == "application/octet-stream")
             let linked = try await SemanticMapReadingParityTests.get(client, "/api/v1/semantic/series/graph/links")
             #expect(Array(linked.body.readableBytesView) == pairs, "the graph's links are the file's")
-            for scope in try Self.scopes(kit) {
+            for scope in try Self.scopes(kit) + [Self.small] {
                 let mask = SemanticMapReadingParityTests.mask(kit, scope)
                 let context = "the graph under '\(scope.query)'"
                 let answer = try await SemanticMapReadingParityTests.json(
@@ -112,6 +117,7 @@ extension SeriesMapsParityTests {
                 #expect(answer.table.rows == table.rows.map(\.cells), "\(context)'s table")
                 // A small scope's documents ringed as the map's are, in the graph's own layout (L81).
                 #expect(answer.markers == SemanticMapMarkers.rows(scopeFlags: mask?.flags ?? []).map(Int.init), "\(context)'s markers")
+                #expect(answer.markers.count == (scope.query == Self.small.query ? 84 : 0), "\(context)'s markers")
                 guard let mask, let linkMask else {
                     #expect(answer.scopeTag == nil)
                     let (status, code) = try await Self.refusal(client, "/api/v1/semantic/series/graph/scope")
@@ -148,9 +154,10 @@ extension SeriesMapsParityTests {
     static let keyLines: [Double] = [71.4, 13.2, 178.9, 13.2]
 
     /// The labels the app places for a view (`SeriesGraphLabels.labels`), from `lines`, and the key's box
-    /// (`SeriesGraphKey.box`): the app's measures, restated here from its source, over the kit's placement.
+    /// (`SeriesGraphKey.box`): the app's measures, restated here from its source, over the kit's placement, clear of the
+    /// marker around each document where the scope's are drawn, `markerDiameter` points across in this frame.
     static func placements(_ named: [SeriesGraphAnswer.Named], lines: [Double], _ graph: Graph, camera: SemanticMapCamera,
-                           size: CGSize) -> (placements: [SeriesGraph.LabelLayout.Placement], key: CGRect) {
+                           size: CGSize, markerDiameter: CGFloat = 0) -> (placements: [SeriesGraph.LabelLayout.Placement], key: CGRect) {
         func measured(_ at: Int) -> CGSize { CGSize(width: lines[at].rounded(.up), height: lines[at + 1].rounded(.up)) }
         let key = [CGSize(width: keyLines[0].rounded(.up), height: keyLines[1].rounded(.up)),
                    CGSize(width: keyLines[2].rounded(.up), height: keyLines[3].rounded(.up))]
@@ -167,7 +174,7 @@ extension SeriesMapsParityTests {
                 anchor: SemanticMapLabelLayout.project(SIMD2(Float(grid.x), Float(grid.y)), camera: camera, size: size),
                 size: CGSize(width: min(fits, max(name.width, detail.width) + 8), height: name.height + detail.height))
         }
-        return (SeriesGraph.LabelLayout.place(candidates, in: size, avoiding: [box]), box)
+        return (SeriesGraph.LabelLayout.place(candidates, in: size, avoiding: [box], markerDiameter: markerDiameter), box)
     }
 
     /// Whether two numbers that went through JSON are the same: Linux's coder may move a double's last bit.
@@ -199,8 +206,10 @@ extension SeriesMapsParityTests {
         let scopes = try Self.scopes(kit)
         try await ServedFixture.run { client, _ in
             var placedAny = 0
-            for scope in [scopes[0], scopes[1], try #require(scopes.last)] {
+            for scope in [scopes[0], scopes[1], try #require(scopes.last), Self.small] {
                 let mask = SemanticMapReadingParityTests.mask(kit, scope)
+                // The marker's own size on screen, whatever the view's.
+                let marker: CGFloat = SemanticMapMarkers.rows(scopeFlags: mask?.flags ?? []).isEmpty ? 0 : 12
                 let named = Self.named(kit, SeriesGraph.mostCited(citedBy: graph.citedBy, scope: mask?.flags, limit: 10), graph)
                 let lines = Self.lines(named)
                 let first = try #require(named.first, "the graph under '\(scope.query)' names a document")
@@ -225,7 +234,7 @@ extension SeriesMapsParityTests {
                     ].joined(separator: "&"))
                     let answer = try await SemanticMapReadingParityTests.json(
                         SeriesGraphLabelsAnswer.self, client, "/api/v1/semantic/series/graph/labels", query)
-                    let expected = Self.placements(named, lines: lines, graph, camera: camera, size: size)
+                    let expected = Self.placements(named, lines: lines, graph, camera: camera, size: size, markerDiameter: marker)
                     #expect(Self.same(answer.key.x, expected.key.minX) && Self.same(answer.key.y, expected.key.minY)
                             && Self.same(answer.key.width, expected.key.width) && Self.same(answer.key.height, expected.key.height),
                             "\(context): the key's box")
@@ -356,17 +365,34 @@ extension SeriesMapsParityTests {
         let host = SemanticMapToolsParityTests.host(timeZone)
         let scopes = try Self.scopes(kit)
         let extent = Float(kit.series.layout.gridExtent)
+        let plate = CGSize(width: 1_144, height: 900)
+        // The whole graph, and parts of it: most of it, a small scope's most cited close up, and a part below the graph's
+        // middle that holds none of its documents. The graph's height on screen is a window's, a phone's, or one not given,
+        // which is taken for the plate's.
+        let whole = SemanticMapCamera(centre: .zero, halfExtent: extent)
+        let most = SemanticMapCamera(centre: SIMD2(1_250, -830), halfExtent: extent * 0.9)
+        let near = SemanticMapCamera(centre: SIMD2(2_900, 11_900), halfExtent: 2_500)
+        let elsewhere = SemanticMapCamera(centre: SIMD2(0, -20_000), halfExtent: 5_000)
+        let cases: [(scope: Scope, lens: SemanticMapLens, camera: SemanticMapCamera, viewHeight: Double?)] = [
+            (scopes[0], .era, most, nil), (scopes[0], .cluster, whole, 640), (scopes[2], .provenance, most, 640),
+            (try #require(scopes.last), .availability, whole, 640), (Self.small, .era, whole, 378), (Self.small, .availability, near, 640),
+            (Self.small, .provenance, elsewhere, nil),
+        ]
         try await ServedFixture.run { client, _ in
-            for (scope, lens) in [(scopes[0], SemanticMapLens.era), (scopes[2], .provenance), (try #require(scopes.last), .availability)] {
+            for (scope, lens, camera, viewHeight) in cases {
                 let mask = SemanticMapReadingParityTests.mask(kit, scope)
                 let linkMask = SeriesGraph.linkMask(links: kit.series.links, scope: mask?.flags)
                 let label = try await SemanticMapReadingParityTests.json(
                     SemanticMapScopeAnswer.self, client, "/api/v1/semantic/map/scope", scope.query).label
                 let named = Self.named(kit, SeriesGraph.mostCited(citedBy: graph.citedBy, scope: mask?.flags, limit: 10), graph)
                 let lines = Self.lines(named)
-                let camera = SemanticMapCamera(centre: SIMD2(1_250, -830), halfExtent: extent * 0.9)
-                let placed = Self.placements(named, lines: lines, graph, camera: camera, size: CGSize(width: 1_144, height: 900))
                 let markers = SemanticMapMarkers.rows(scopeFlags: mask?.flags ?? []).count
+                // A marker keeps on the plate the share of its height that it is of the graph's on screen, as the browser
+                // draws it, and the labels keep clear of it.
+                let marker = markers > 0 ? CGFloat(12 * 900 / (viewHeight ?? 900)) : 0
+                let placed = Self.placements(named, lines: lines, graph, camera: camera, size: plate, markerDiameter: marker)
+                let frame = SemanticMapExport.FigureFrame(camera: camera, size: plate, positions: graph.positions, scopeFlags: mask?.flags)
+                let explained = frame.inView.scopedDocumentCount == 0 ? 0 : markers
                 let profiles = kit.administrations
                 func provenance(_ moment: Date, figure: Bool = false) -> AnalyticsProvenance {
                     var provenance = SeriesMapsExport.graphProvenance(
@@ -382,12 +408,12 @@ extension SeriesMapsParityTests {
                             scope.term.map { .term($0, successor: SemanticMapPlateScope.successor(of: $0.administrationID, in: profiles)) }
                                 ?? .volumes(name: label, volumeCount: mask.volumeCount)
                         },
-                        locale: SearchItem.locale)
+                        frame: figure ? frame : nil, place: .server, locale: SearchItem.locale)
                     if figure {
-                        if let caveat = SemanticMapMarkers.figureCaveat(markedDocumentCount: markers, locale: SearchItem.locale) {
+                        if let caveat = SemanticMapMarkers.figureCaveat(markedDocumentCount: explained, on: .graph, locale: SearchItem.locale) {
                             provenance.extraCaveats.append(caveat)
                         }
-                        if let sentence = SemanticMapMarkers.plateSentence(markedDocumentCount: markers) {
+                        if let sentence = SemanticMapMarkers.plateSentence(markedDocumentCount: explained) {
                             provenance.plate?.scope.append(sentence)
                         }
                     }
@@ -395,16 +421,16 @@ extension SeriesMapsParityTests {
                     return provenance
                 }
                 let query = SemanticMapReadingParityTests.joined(scope, "lens=\(lens.rawValue)&timeZone=\(zone)")
-                let plate = [
+                let ask = ([
                     query, "x=\(camera.centre.x)", "y=\(camera.centre.y)", "halfExtent=\(camera.halfExtent)",
                     "rows=\(named.map { String($0.row) }.joined(separator: ","))", "lines=\(Self.listed(lines))",
                     "key=\(Self.listed(Self.keyLines))",
-                ].joined(separator: "&")
+                ] + (viewHeight.map { ["viewHeight=\($0)"] } ?? [])).joined(separator: "&")
                 let before = Date()
                 let response = try await SemanticMapReadingParityTests.get(client, "/api/v1/semantic/series/graph/export", query)
-                let figure = try await SemanticMapReadingParityTests.json(SeriesGraphFigure.self, client, "/api/v1/semantic/series/graph/plate", plate)
+                let figure = try await SemanticMapReadingParityTests.json(SeriesGraphFigure.self, client, "/api/v1/semantic/series/graph/plate", ask)
                 let after = Date()
-                let context = "the graph's exports under '\(scope.query)' by \(lens.rawValue)"
+                let context = "the graph's exports under '\(scope.query)' by \(lens.rawValue), through \(camera)"
                 // The CSV: the scope's most cited, a hundred at most (`exportGraphCSV`), under the graph's statement.
                 let table = SeriesMapsExport.mostCitedTable(
                     rows: SeriesGraph.mostCited(citedBy: graph.citedBy, scope: mask?.flags, limit: 100), citedBy: graph.citedBy,
@@ -415,8 +441,12 @@ extension SeriesMapsParityTests {
                 #expect(response.headers[.contentType] == "text/csv; charset=utf-8")
                 #expect((response.headers[.contentDisposition] ?? "").hasPrefix("attachment; filename=\"FRUS-Analytics-The-series-cross-references-"),
                         "\(context): \(response.headers[.contentDisposition] ?? "")")
-                // The figure (`exportGraphFigure`): the plate's rectangle, its labels through the screen's camera, and the
-                // kit's short plate naming the ranks they draw, with a small scope's markers said.
+                // A table is of the whole graph or a scope, whatever the screen shows of it, and marks nothing.
+                #expect(!written.contains("Frame: the figure") && !written.contains("ringed marker"), "\(context): the CSV")
+                #expect(written.contains("They are drawn whether or not a volume is on this server."), "\(context): the CSV")
+                // The figure (`exportGraphFigure`): the plate's rectangle, its labels through the screen's camera, clear of
+                // the markers as the figure draws them, and the kit's short plate naming the ranks they draw, with how much
+                // of the graph it shows, and a small scope's markers said where it shows any.
                 #expect(figure.width == 1_144 && figure.height == 900)
                 #expect(figure.labels.count == placed.placements.count, "\(context): the figure's labels")
                 let rows = Dictionary(uniqueKeysWithValues: named.map { ($0.rank, $0.row) })
@@ -427,7 +457,22 @@ extension SeriesMapsParityTests {
                 #expect(made != nil, "\(context): the figure's plate")
                 #expect(figure.plate.lines.first?.text == "The series’ cross-references")
                 #expect(figure.plate.fileName.hasPrefix("FRUS-Analytics-The-series-cross-references-"))
-                if markers > 0 { #expect(figure.plate.lines.contains { $0.text.contains("ringed marker") }, "\(context): the markers' sentence") }
+                func says(_ words: String) -> Bool { figure.plate.lines.contains { $0.text.contains(words) } }
+                #expect(says("The figure covers all 314,616 documents") == (camera == whole), "\(context): the whole graph")
+                #expect(says("The figure shows part of the graph, with ") == (camera != whole), "\(context): a part of the graph")
+                #expect(says("ringed marker") == (markers > 0 && camera != elsewhere), "\(context): the markers' sentence")
+                #expect(says("This figure does not show the ") == (camera == elsewhere), "\(context): none of the scope's documents")
+                if marker > 12, camera != elsewhere {
+                    // On the plate the markers are larger than on screen, and a label moves off them.
+                    let unmarked = Self.placements(named, lines: lines, graph, camera: camera, size: plate).placements
+                    #expect(!placed.placements.isEmpty && placed.placements != unmarked, "\(context): the labels keep clear of the markers")
+                }
+            }
+            // The graph's height on screen is a view's side, as the labels' route takes one.
+            for height in ["0", "-3", "tall", "16385", "640&viewHeight=640"] {
+                let (status, code) = try await Self.refusal(client, "/api/v1/semantic/series/graph/plate?x=0&y=0&halfExtent=30000&rows=&lines="
+                    + "&key=\(Self.listed(Self.keyLines))&timeZone=\(zone)&viewHeight=\(height)")
+                #expect(status == 400 && code == "INVALID_PARAMETER", "viewHeight=\(height) answered \(status) \(code)")
             }
         }
     }

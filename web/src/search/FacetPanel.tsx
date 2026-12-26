@@ -327,10 +327,11 @@ function SectionBody({
 }) {
   const filterField = useRef<HTMLInputElement>(null);
   const { page, rows } = data;
-  if (page.totalCount === 0) return <p className="caption">{copy.facets.none}</p>;
+  const words = data.words;
+  // A match of nothing but front matter that the volumes' editors wrote is in neither of Document type's rows, and says so.
+  if (page.totalCount === 0) return <p className="caption">{words.editorsFrontMatter ?? copy.facets.none}</p>;
   const label = (row: SearchFacetSection['rows'][number]) =>
     section === 'documentType' ? (copy.facets.documentTypes[row.key] ?? row.label) : row.label;
-  const words = data.words;
   const chosen = [
     selection.included.length > 0 ? copy.facets.included(selection.included.length) : null,
     selection.excluded.length > 0 ? copy.facets.excluded(selection.excluded.length) : null,
@@ -485,6 +486,7 @@ function SectionBody({
       {/* The captions under the rows, each the kit's sentence as the server sends it, by the Mac's
           rules for when it is said: the server leaves out what the panel would not say. */}
       {words.undated !== undefined && <p className="caption">{words.undated}</p>}
+      {words.editorsFrontMatter !== undefined && <p className="caption">{words.editorsFrontMatter}</p>}
       {words.stoppedAt !== undefined && <p className="caption">{words.stoppedAt}</p>}
       {words.provenanceCoverage !== undefined && <p className="caption">{words.provenanceCoverage}</p>}
       {words.provenanceDescriptiveOnly !== undefined && <p className="caption">{words.provenanceDescriptiveOnly}</p>}

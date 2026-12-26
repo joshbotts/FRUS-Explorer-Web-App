@@ -913,12 +913,12 @@ enum CollectionEntryRoutes {
     }
 
     /// What each of the settings a section or a document sets for itself follows at the entry at `index`, its choice's
-    /// first item (`followText(_:)`), by `CollectionSetting` raw value; a prompt named by the user's prompts, *None*
-    /// where they hold none by its id (`promptName(_:)`).
+    /// first item (`followText(_:)`), by `CollectionSetting` raw value; a prompt named by the user's prompts, *Prompt
+    /// not found* where they hold none by its id (`promptName(_:)`).
     static func follows(of index: Int, in collection: CollectionExport, prompts: [String: String]) -> [String: String] {
         Dictionary(uniqueKeysWithValues: CollectionEditing.cascadingSettings.map { setting in
             (setting.rawValue, CollectionEditing.followedWords(setting, of: index, in: collection) { id in
-                prompts[id.uuidString] ?? CollectionEditing.promptNone
+                prompts[id.uuidString] ?? CollectionEditing.promptNotFound
             })
         })
     }

@@ -1,9 +1,10 @@
 // Series Maps (PLAN's S34d) over a stubbed server: the page's name and Show, Meaning's header, which hides to its
 // warning and comes back, remembered; the Timeline in the map's place, its header's line the server's, a decade a
-// button named as the app names its row, the strips drawn from the counts, the line under them and the table; a click's
-// day, asked of the server by its column and reach, and its card, its documents' Open and Not on this server, its steps,
-// the presses made while one is on its way sent together, Open in Chronology, and Escape back to the strip; a decade's
-// Enter, its busiest day; Export, the Timeline's own; the series maps' refusal in the server's words, and the map's
+// button named as the app names its row, the strips drawn from the counts, each over its own line, the line under them
+// all and the table; a click's day, asked of the server by its column and reach, and its card, its documents' Open and
+// Not on this server, its steps, the presses made while one is on its way sent together, Open in Chronology, and Escape
+// back to the strip; the rows scrolled as little as shows a step's decade; a decade's Enter, its busiest day; Export,
+// the Timeline's own; the series maps' refusal in the server's words, and the map's
 // reading's; counts that are not their answer's, asked again; and the Cross-References, which `SeriesGraph.test.tsx`
 // reads, given here to a browser without WebGL2 as their table and a sentence. jsdom draws no canvas, so the strips'
 // context stands in, keeping what was put on each.
@@ -75,7 +76,7 @@ const palette = Array.from({ length: 16 }, (_, slot) => [slot / 16, 0.5, 0.5, 0.
 const reading: SemanticMapReadingContext = {
   layoutIdentity: regions.layoutIdentity,
   lenses: [
-    { id: 'cluster', name: 'Regions', legend: ['Between regions'], caption: 'Color separates neighboring regions rather than naming them; the names are on the map.', namesEveryColour: false, palette },
+    { id: 'cluster', name: 'Regions', legend: ['Between regions'], caption: 'Each color marks several regions, so go by the names on the map.', namesEveryColour: false, palette },
     { id: 'era', name: 'Era', legend: ['Before 1900', '1900–1944', '1945–1990', '1991–present'], namesEveryColour: true, palette },
   ],
   administrations: [{ id: 'kennedy', president: 'John F. Kennedy', mappedVolumes: 31 }],
@@ -87,7 +88,7 @@ const whole: SemanticMapScope = { documentCount: 10, volumeCount: 553, mappedVol
 const timeline: SeriesTimelineAnswer = {
   lens: 'cluster',
   isScoped: false,
-  summary: '3 documents placed by the day they are dated.',
+  summary: 'The timeline draws 3 documents, each on the day it is dated.',
   placed: 3,
   slots: 16,
   stripWidth: 3653,
@@ -149,8 +150,8 @@ function serve(more: Record<string, unknown> = {}) {
     '/api/v1/semantic/map/reading': reading,
     '/api/v1/semantic/map/scope': whole,
     '/api/v1/semantic/series': {
-      chronologySource: 'Every document the editors dated to a day, 3 of the series’ 10, placed on that day.',
-      graphSource: 'Every cross-reference the editors printed.',
+      chronologySource: 'Each document is on the day the editors dated it, if that’s a single day from 1860 on.',
+      graphSource: 'Each line joins a document to another that it cites, where the citation is a link in the published volume. A citation printed without a link isn’t drawn.',
     },
     '/api/v1/semantic/series/timeline': timeline,
     '/api/v1/semantic/series/timeline/counts': () => new Response(counts.slice(), { headers: { 'content-type': 'application/octet-stream' } }),
@@ -161,7 +162,7 @@ function serve(more: Record<string, unknown> = {}) {
       linkCount: 0,
       footnoteCount: 0,
       gridExtent: 30_000,
-      summary: 'No cross-references.',
+      summary: 'The graph draws no link in this scope.',
       mostCited: [],
       table: { title: 'The series’ most-cited documents', columns: ['Rank', 'Document', 'Cited by'], rows: [] },
       markers: [],
@@ -186,12 +187,12 @@ describe('Series Maps', () => {
     fireEvent.click(within(show).getByRole('radio', { name: 'Timeline' }));
     await waitFor(() => expect(router.state.location.search).toEqual({ show: 'chronology' }));
     expect(await screen.findByRole('heading', { level: 2, name: 'A timeline of the entire series' })).toBeTruthy();
-    expect(await screen.findByText('Every document the editors dated to a day, 3 of the series’ 10, placed on that day.')).toBeTruthy();
+    expect(await screen.findByText('Each document is on the day the editors dated it, if that’s a single day from 1860 on.')).toBeTruthy();
     fireEvent.click(within(show).getByRole('radio', { name: 'Cross-References' }));
     await waitFor(() => expect(router.state.location.search).toEqual({ show: 'crossReferences' }));
     expect(await screen.findByRole('heading', { level: 2, name: 'The entire series’ cross-references' })).toBeTruthy();
-    expect(screen.getByText('Every cross-reference the editors printed.')).toBeTruthy();
-    expect(await screen.findByText('This browser cannot draw the graph, which needs WebGL2. Its most-cited documents are in the table.')).toBeTruthy();
+    expect(screen.getByText(/^Each line joins a document to another that it cites, /)).toBeTruthy();
+    expect(await screen.findByText('This browser can’t draw the graph, which needs WebGL2. Its most-cited documents are in the table.')).toBeTruthy();
     fireEvent.click(within(show).getByRole('radio', { name: 'Meaning' }));
     await waitFor(() => expect(router.state.location.search).toEqual({}));
   });
@@ -228,7 +229,14 @@ describe('Series Maps', () => {
       drawStrip(want, timeline.rows[index]!, days[index]!, false, opaqueColours(palette));
       expect(same(drawn.images.get(strip.querySelector('canvas')!), want), timeline.rows[index]!.name).toBe(true);
     });
-    expect(screen.getByText('3 documents placed by the day they are dated.')).toBeTruthy();
+    // A decade's row is its name, its strip and, under the strip, its line.
+    strips.forEach((strip, index) => {
+      const row = strip.closest('li')!;
+      expect([...row.children].map((child) => (child === strip ? 'the strip' : child.textContent))).toEqual([
+        timeline.rows[index]!.name, 'the strip', timeline.rows[index]!.labels.join('  ·  '),
+      ]);
+    });
+    expect(screen.getByText('The timeline draws 3 documents, each on the day it is dated.')).toBeTruthy();
     const table = screen.getByRole('table', { name: 'The series’ chronology' });
     expect(within(table).getAllByRole('row').map((row) => [...row.querySelectorAll('th, td')].map((cell) => cell.textContent))).toEqual([
       ['Decade', 'Documents'],
@@ -304,6 +312,34 @@ describe('Series Maps', () => {
     ]);
   });
 
+  it.each([
+    ['smoothly', false, 'smooth'],
+    ['at once where the reader’s system asks for less motion', true, 'instant'],
+  ])('scrolls its rows as little as shows a step’s decade whole, %s', async (_how, less, behavior) => {
+    vi.stubGlobal('matchMedia', (media: string) => ({ matches: less && media === '(prefers-reduced-motion: reduce)', media, addEventListener() {}, removeEventListener() {} }));
+    const seventies: SeriesDayAnswer = { ...next, day: 5, iso: '1970-01-06', name: 'January 6, 1970' };
+    serve({
+      '/api/v1/semantic/series/timeline/day': (url: URL) => (url.searchParams.get('step') === 'next' ? seventies : day),
+    });
+    renderAt('/analytics/semantic?show=chronology');
+    const decades = await screen.findByRole('list', { name: 'Timeline' });
+    const rows = within(decades).getAllByRole('listitem');
+    const frame = document.querySelector<HTMLElement>('.series-timeline-frame')!;
+    const scrolls = vi.fn();
+    frame.scrollBy = scrolls;
+    // The frame shows the 1960s' row whole and the head of the 1970s'.
+    vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 800, 150));
+    vi.spyOn(rows[0]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(16, 112, 768, 75));
+    vi.spyOn(rows[1]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(16, 197, 768, 75));
+    fireEvent.click(within(decades).getAllByRole('button')[0]!);
+    const card = await screen.findByRole('region', { name: 'January 21, 1961' });
+    expect(scrolls).not.toHaveBeenCalled();
+    fireEvent.click(within(card).getByRole('button', { name: 'Next day with documents' }));
+    expect(await screen.findByRole('region', { name: 'January 6, 1970' })).toBeTruthy();
+    // To its foot, at 272 where the frame ends at 250, and no farther.
+    expect(scrolls.mock.calls).toEqual([[{ top: 22, behavior }]]);
+  });
+
   it('shows a decade’s busiest day when the keyboard presses its strip', async () => {
     const server = serve();
     renderAt('/analytics/semantic?show=chronology');
@@ -331,12 +367,11 @@ describe('Series Maps', () => {
   });
 
   it('says why when the server refuses the series maps', async () => {
-    serve({
-      '/api/v1/semantic/series/timeline': new ProblemAnswer(503, 'SERIES_MAPS_UNAVAILABLE', 'This server does not carry the series maps. series-dates.bin is not among its data files.'),
-    });
+    const refusal = 'This server couldn’t read its data for this map. Ask the person who runs it to restart or update it. series-dates.bin is not among its data files.';
+    serve({ '/api/v1/semantic/series/timeline': new ProblemAnswer(503, 'SERIES_MAPS_UNAVAILABLE', refusal) });
     renderAt('/analytics/semantic?show=chronology');
-    expect(await screen.findByRole('heading', { level: 2, name: 'Series maps unavailable' })).toBeTruthy();
-    expect(screen.getByText('This server does not carry the series maps. series-dates.bin is not among its data files.')).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Map Unavailable' })).toBeTruthy();
+    expect(screen.getByText(refusal)).toBeTruthy();
   });
 
   it('says why when the map’s reading, which names the Timeline’s colours, is refused', async () => {
@@ -344,7 +379,7 @@ describe('Series Maps', () => {
       '/api/v1/semantic/map/reading': new ProblemAnswer(503, 'SEMANTIC_MAP_UNAVAILABLE', 'The bundled vectors are refused.'),
     });
     renderAt('/analytics/semantic?show=chronology');
-    expect(await screen.findByRole('heading', { level: 2, name: 'Series maps unavailable' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Map Unavailable' })).toBeTruthy();
     expect(screen.getAllByText('The bundled vectors are refused.').length).toBeGreaterThan(0);
     expect(screen.queryByText('Loading the series maps…')).toBeNull();
     expect(asked(server, '/api/v1/semantic/series/timeline')).toEqual([]);

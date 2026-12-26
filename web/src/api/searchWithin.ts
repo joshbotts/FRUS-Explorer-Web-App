@@ -65,6 +65,8 @@ export interface LayerSummary {
   empty?: { statement: string; searchLibraryTitle?: string; backTitle: string };
   /** A ranking's account, the Meaning strip's sentences. */
   strip?: string[];
+  /** What the percentage on a ranking's rows means, on the first page, where a row shows one. */
+  scoreNote?: string;
   disclosure?: MeaningDisclosure;
   /** The held list and this layer swapped, where both have words of their own. */
   swap?: { direction: LayerDirection; listQuery: string; layerQuery: string; help: string };
@@ -97,6 +99,7 @@ export interface MeaningFallback {
   question: string;
   caption: string;
   hits: FallbackHit[];
+  /** Why there are none, where match files are missing; absent otherwise. */
   emptyStatement?: string;
   unscoredCandidates: number;
   unscoredVolumes: number;

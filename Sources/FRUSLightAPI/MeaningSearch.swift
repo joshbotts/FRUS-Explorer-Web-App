@@ -10,9 +10,10 @@
 // file it ever will in its image, so it fetches none. A hit in a volume the server does not serve is listed apart,
 // titled from the catalogue, under the volume scope alone, as the app lists what is not downloaded.
 //
-// What the Meaning mode says of a run is the kit's (`SemanticSearchCopy.swift`): the strip's sentences, the empty
-// state's and the heading over the hits beyond the library, in this server's words where the kit's speak of a device
-// that downloads its volumes and their match files (`MeaningSearchWords`). The list is paged, ordered by the kit's
+// What the Meaning mode says of a run is the kit's (`SemanticSearchCopy.swift`): the strip's sentences, what the
+// percentages on its rows mean, the empty state's and the heading over the hits beyond the library, in this server's words
+// where the kit's speak of a device that downloads its volumes and their match files (`MeaningSearchWords`). The list is
+// paged, ordered by the kit's
 // `SearchSortOrder` and checklisted as a keyword search's kept results are, from the run, which the served index keeps a
 // while for its user (`MeaningRuns`), so that another page, another order, a mark of the checklist, the run's record in
 // the trail and its capture as a working corpus ask the encoder nothing again. A run is made in its request's own task,
@@ -60,9 +61,15 @@ public struct MeaningRunSummary: Codable, Equatable, Sendable {
     /// The strip's parts, the kit's `SemanticModeStripCopy.parts`, in this server's words: the opening, then each thing
     /// the run owes the reader, which the strip joins and a reader can read one by one.
     public var strip: [String]
-    /// The sentence under "No semantic matches yet", the kit's `emptyStatement(disclosure:)`, in this server's words, for
-    /// a run that listed no row.
-    public var emptyStatement: String
+    /// What the percentage on the rows means, the kit's `SemanticScoreCopy.listNote`, as the app's list says it in its first
+    /// row: on the first page alone, where a row of it or a hit beyond the library shows one.
+    public var scoreNote: String?
+    /// What a run that listed no row shows in their place, the kit's in this server's words: the heading
+    /// (`emptyTitle(disclosure:)`), "No semantic matches yet" only where match files are missing, since a search with them may
+    /// find some, and "No Results" otherwise; and the sentence under it (`emptyStatement(disclosure:)`), which says why, absent
+    /// where the run leaves no reason to give.
+    public var emptyTitle: String
+    public var emptyStatement: String?
     /// Every count the run owes the reader, the kit's `SemanticSearchBackend.Disclosure`.
     public var disclosure: MeaningDisclosure
     /// The hits in volumes this server does not serve, in rank order, titled from the catalogue.
@@ -75,8 +82,9 @@ public struct MeaningRunSummary: Codable, Equatable, Sendable {
     /// What the run records as its rendered expression, the kit's `renderedExpression(model:)`, which names the bundled
     /// generation's model: `route=semantic; model=embeddinggemma-2-Q8_0; top=100`.
     public var renderedExpression: String
-    /// The trail's signature of the run, the kit's `SearchScopeSignature.semanticSignature(for:)`: the Meaning route, and
-    /// inside a working corpus the documents it ranked inside.
+    /// The trail's signature of the run, the kit's `SearchScopeSignature.semanticSignature(for:route:askedOf:)`: the Meaning
+    /// route, inside a working corpus the documents it ranked inside, the filters it ran under, and how many of the closest
+    /// matches they were asked of.
     public var signature: String
 }
 
@@ -90,6 +98,9 @@ public struct MeaningDisclosure: Codable, Equatable, Sendable {
     /// Whether the other filters were intersected with the ranked rows, and how many rows they removed.
     public var filtersApplied: Bool
     public var filteredOut: Int
+    /// How many of the closest matches those filters were asked of, or absent where none were set: a filter leaves out every
+    /// document beyond them, whether it passes or not, so the trail and a capture say the count.
+    public var filtersAskedOf: Int?
     /// Whether hits beyond the library stood under filters they were checked against only by the volume scope.
     public var beyondUncheckedByFilters: Bool
     /// The size of the set a search inside a working corpus ranked, or absent for a search of the whole series.
@@ -107,6 +118,7 @@ public struct MeaningDisclosure: Codable, Equatable, Sendable {
         downloadingVolumes = disclosure.downloadingVolumes
         filtersApplied = disclosure.filtersApplied
         filteredOut = disclosure.filteredOut
+        filtersAskedOf = disclosure.filtersAskedOf
         beyondUncheckedByFilters = disclosure.beyondUncheckedByFilters
         rankedWithin = disclosure.rankedWithin
         withoutVector = disclosure.withoutVector
@@ -141,8 +153,11 @@ struct MeaningRun: Sendable {
     /// The rows in the order `sort` asks for, the kit's: relevance is the ranking's own.
     func rows(in sort: SearchSortOrder) -> [SearchResult] { sort.sorted(outcome.results) }
 
-    /// The trail's signature of the run (`SearchScopeSignature.semanticSignature(for:)`).
-    var signature: String { SearchScopeSignature.semanticSignature(for: parameters) }
+    /// The trail's signature of the run (`SearchScopeSignature.semanticSignature(for:route:askedOf:)`), whose filters were
+    /// asked of the run's closest matches.
+    var signature: String {
+        SearchScopeSignature.semanticSignature(for: parameters, route: .meaning, askedOf: outcome.disclosure.filtersAskedOf)
+    }
 
     /// The run's rendered expression (`SemanticSearchBackend.renderedExpression(model:)`).
     var renderedExpression: String { SemanticSearchBackend.renderedExpression(model: model) }
@@ -229,11 +244,12 @@ enum MeaningSearchWords {
     /// what the kit says the app did, which a server does. The kit's sentences are contracted where they are on screen since
     /// FRUS-Explorer#2205, and so are the server's that join them.
     static let replacements: [(device: String, server: String)] = [
-        (" Download Vectors for Every Volume in Settings fetches their match files.", " It doesn’t hold their match files."),
-        (" Use Download Vectors for Every Volume in Settings to get the data needed to run this search.", " This server does not hold them."),
-        (" Download Missing Vectors in Settings fetches the files for volumes you’ve downloaded.", ""),
-        (" Download Missing Vectors in Settings fetches the files for volumes you have downloaded.", ""),
+        (" Download Match Files for Every Volume in Settings fetches their match files.", " It doesn’t hold their match files."),
+        (" Use Download Match Files for Every Volume in Settings to get the data needed to run this search.", " This server does not hold them."),
+        (" Download Missing Match Files in Settings fetches the files for volumes you’ve downloaded.", ""),
+        (" Download Missing Match Files in Settings fetches the files for volumes you have downloaded.", ""),
         ("The app couldn’t rank", "The server couldn’t rank"),
+        ("the matches the app found", "the matches the server found"),
         ("this device’s index", "this server’s index"),
         ("on this device", "on this server"),
         ("volumes you haven’t downloaded", "volumes this server does not serve"),
@@ -257,9 +273,22 @@ enum MeaningSearchWords {
         SemanticModeStripCopy.parts(disclosure: disclosure, beyondCount: beyondCount, locale: locale).map(server)
     }
 
-    /// The empty state's sentence for a run (`SemanticModeStripCopy.emptyStatement(disclosure:)`).
-    static func emptyStatement(_ disclosure: SemanticSearchBackend.Disclosure) -> String {
-        server(SemanticModeStripCopy.emptyStatement(disclosure: disclosure, locale: locale))
+    /// The empty state's heading for a run (`SemanticModeStripCopy.emptyTitle(disclosure:)`).
+    static func emptyTitle(_ disclosure: SemanticSearchBackend.Disclosure) -> String {
+        server(SemanticModeStripCopy.emptyTitle(disclosure: disclosure))
+    }
+
+    /// The empty state's sentence for a run (`SemanticModeStripCopy.emptyStatement(disclosure:)`), or none where the run
+    /// leaves no reason to give.
+    static func emptyStatement(_ disclosure: SemanticSearchBackend.Disclosure) -> String? {
+        SemanticModeStripCopy.emptyStatement(disclosure: disclosure, locale: locale).map(server)
+    }
+
+    /// What the percentage on a list's rows means, where the app's list says it (`SemanticScoreCopy.listNote`): over rows a
+    /// question ranked, on their first page, `offset` 0, where one shows a percentage.
+    static func scoreNote(route: ExecutedSearchRoute, offset: Int, rankedWithin: Int?, showsAPercentage: Bool) -> String? {
+        SemanticScoreCopy.listNote(inMeaningMode: true, route: route, page: offset == 0 ? 0 : 1, rankedWithin: rankedWithin,
+                                   showsAPercentage: showsAPercentage)
     }
 
     /// The heading over the hits beyond the library (`SemanticModeStripCopy.beyondHeader(count:)`).
@@ -294,8 +323,8 @@ enum MeaningSearchRoutes {
         let encoding: any SemanticQueryEncoding
         let vectors: SemanticVectors
         let shards: any SemanticShardSource
-        /// The ceiling a keyword list held for a layer is fetched under (PLAN's S27e): the 7,500 rows the Mac's window
-        /// keeps of a search, above which a question ranks the list's whole match; a test lowers it to cut the fixtures.
+        /// The ceiling a keyword list held for a layer is fetched under (PLAN's S27e): the 7,500 rows the server keeps of
+        /// a search, above which a question ranks the list's whole match; a test lowers it to cut the fixtures.
         let ceiling: Int
 
         init(encoder: QueryEncoder, vectors: SemanticVectors, shards: (any SemanticShardSource)? = nil,
@@ -366,7 +395,7 @@ enum MeaningSearchRoutes {
             throw problem(unavailable)
         } catch let error as FTS5Error {
             try Task.checkCancellation()
-            throw SearchRoutes.refusal(error)
+            throw SearchRoutes.refusal(error, for: parameters)
         }
         try Task.checkCancellation()
         await served.meaning.keep(run, for: key)
@@ -410,24 +439,29 @@ enum MeaningSearchRoutes {
     static func page(_ run: MeaningRun, asked: SearchRequest, served: ServedIndex, resources: ServerResources) -> MeaningSearchResult {
         let rows = run.rows(in: asked.sort)
         let shown = rows.filter { !asked.hides($0) }
+        let onPage = shown.dropFirst(asked.offset).prefix(asked.limit)
         return MeaningSearchResult(
             total: rows.count, countBasis: "exact", limit: asked.limit, offset: asked.offset,
             retainedLimit: SemanticSearchBackend.hitLimit, sort: asked.sort.rawValue,
             sortChoices: SearchSortOrder.allCases.map { Choice(value: $0.rawValue, title: $0.label) },
-            items: shown.dropFirst(asked.offset).prefix(asked.limit).map(SearchItem.init),
+            items: onPage.map(SearchItem.init),
             hidden: asked.reviewed.isEmpty ? nil : rows.count - shown.count,
             header: ResultSetScope(loaded: rows.count, shown: shown.count, fetchLimit: SemanticSearchBackend.hitLimit, totalMatchCount: nil,
                                    documentsOnPage: shown.count, pageCount: 1, route: .meaning, locale: SearchItem.locale).headerDescription,
             coverage: Coverage(index: served.corpus, resources: resources),
-            meaning: summary(run))
+            meaning: summary(run, offset: asked.offset, onPage: onPage))
     }
 
-    /// What the Meaning mode shows of `run` beside its rows.
-    static func summary(_ run: MeaningRun) -> MeaningRunSummary {
+    /// What the Meaning mode shows of `run` beside the rows of its page at `offset`.
+    static func summary(_ run: MeaningRun, offset: Int, onPage: some Sequence<SearchResult>) -> MeaningRunSummary {
         let outcome = run.outcome
         return MeaningRunSummary(
             question: run.question,
             strip: MeaningSearchWords.strip(outcome.disclosure, beyondCount: outcome.beyondLibrary.count),
+            scoreNote: MeaningSearchWords.scoreNote(
+                route: .meaning, offset: offset, rankedWithin: outcome.disclosure.rankedWithin,
+                showsAPercentage: !outcome.beyondLibrary.isEmpty || onPage.contains { $0.semanticScore != nil }),
+            emptyTitle: MeaningSearchWords.emptyTitle(outcome.disclosure),
             emptyStatement: MeaningSearchWords.emptyStatement(outcome.disclosure),
             disclosure: MeaningDisclosure(outcome.disclosure),
             beyondLibrary: outcome.beyondLibrary.map {

@@ -148,7 +148,7 @@ enum CollectionSameSettingsRoutes {
             let targets = CollectionSameSettings.targets(for: entry.id, in: collection.entries)
             let headers = try await self.headers(of: [entry] + targets, provider: provider)
             let prompts = try await Blocking.run { try store.prompts(for: access.space.id) }
-            let promptName: (UUID) -> String = { prompts[$0.uuidString] ?? CollectionEditing.promptNone }
+            let promptName: (UUID) -> String = { prompts[$0.uuidString] ?? CollectionEditing.promptNotFound }
             return SameSettingsSheet(
                 entryId: entry.id.uuidString, sourceName: CollectionEditing.rowName(entry, headers: headers),
                 settings: CollectionEntryChoices.settings.map { setting in

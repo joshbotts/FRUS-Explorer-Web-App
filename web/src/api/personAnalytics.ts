@@ -7,7 +7,7 @@ import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import type { AnalyticsPlate, AnalyticsScope, AnalyticsTable } from './analytics';
 import { getFile, getJSON } from './client';
 
-/** Raw counts or shares of dated documents, `PersonTrajectoryNormalization`. */
+/** Counts of dated documents or their share of all, `PersonTrajectoryNormalization`. */
 export type PersonValues = 'raw' | 'percentOfDocuments';
 
 /** The Trends dashboard's request: the years, the scope, the people compared in the order added, by decade or not. */
@@ -27,12 +27,17 @@ export interface PersonWords {
 
 export interface PersonAnswer {
   years: { start: number; end: number; isCustom: boolean };
+  /** The x-axis of both charts over time: the years asked, or whole decades with room for the marks at each end. */
+  chartYears: { start: number; end: number };
   scope: { label: string; volumeIds?: string[] };
   ranking: {
     heading: string;
     subtitle: string;
-    rows: { rollupId: number; name: string; axisLabel: string; mentions: number; mentionsLabel: string }[];
+    /** Each person's dated documents, one each however often it names them, and the count in words. */
+    rows: { rollupId: number; name: string; axisLabel: string; documents: number; documentsLabel: string }[];
     empty?: PersonWords;
+    /** What the page says under the chart, as that few volumes tag people for the years before 1952. */
+    notes: string[];
     table: AnalyticsTable;
   };
   comparison: {
@@ -48,9 +53,15 @@ export interface PersonAnswer {
     periodLabel: string;
     xAxisLabel: string;
     valueAxisLabel: string;
+    /** A mark for each year, or decade, with documents that name the person; a share is a fraction. */
     points: { rollupId: number; name: string; period: number; value: number }[];
+    /** The lines between the marks, at zero where a tagged volume has documents and none names the person; a line breaks between
+     *  two stretches, where no volume that tags people has a document. */
+    lines: { rollupId: number; name: string; period: number; value: number; stretch: string }[];
     empty?: PersonWords;
     caption: string;
+    /** What the page says under the caption: that a decade counts whole, where the years cut one, and of the years before 1952. */
+    notes: string[];
     table: AnalyticsTable;
   };
   relationship?: {
@@ -61,6 +72,7 @@ export interface PersonAnswer {
     points: { period: number; coMentions: number }[];
     empty?: PersonWords;
     caption: string;
+    notes: string[];
     table: AnalyticsTable;
   };
 }

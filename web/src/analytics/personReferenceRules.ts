@@ -2,11 +2,11 @@
 // Vega-Lite from the server's series as the app's Swift Charts draw them, and what the app's canvases decide that the
 // server's answer leaves to the page, each mirrored from the app's source and held to it by the mirror test: the
 // co-mention network's layout (`PersonCoMentionGraphViewModel.runPhysics` and `rerunLayout`), its discs and edges, the
-// comparison's colours in the order its people were added (`color(forRollupId:)`), and the heat matrix's shading
-// (`heatColor(for:)`). The series, their words and tables are the kit's, computed on the server.
+// comparison's colours and shapes in the order its people were added (`color(forRollupId:)`, `symbols`), and the heat
+// matrix's shading (`heatColor(for:)`). The series, their words and tables are the kit's, computed on the server.
 import type { CrossReferenceAnswer } from '../api/crossReferenceAnalytics';
 import type { NetworkAnswer, PersonAnswer } from '../api/personAnalytics';
-import { type ChartSpec, chartPalette, config, keyColumns, nameLimit, numberedAxis } from './analyticsRules';
+import { type ChartSpec, chartPalette, config, decadeBar, keyColumns, nameLimit, numberedAxis } from './analyticsRules';
 
 // ─── The addresses ──────────────────────────────────────────────────────────
 
@@ -34,7 +34,7 @@ export interface PeopleSearch extends ScopeSearch {
   trail?: number[];
 }
 
-/** Cross-Reference Analytics' address: the years, the scope and the out-degree overlay. */
+/** Cross-Reference Analytics' address: the years, the scope and the references documents make beside those they receive. */
 export interface CrossReferenceSearch extends ScopeSearch {
   from?: number;
   to?: number;
@@ -113,6 +113,10 @@ export function personColor(people: { rollupId: number }[], rollupId: number): s
   return chartPalette[index % chartPalette.length] ?? '#007AFF';
 }
 
+/** The mark of each person's line, in the order they were added, one for each of the comparison's five (`symbols`): Vega has
+ *  no pentagon, whose outline is here. */
+export const personShapes = ['circle', 'square', 'triangle-up', 'diamond', 'M0,-1L0.951,-0.309L0.588,0.809L-0.588,0.809L-0.951,-0.309Z'];
+
 // ─── The charts ─────────────────────────────────────────────────────────────
 
 const schema = 'https://vega.github.io/schema/vega-lite/v6.json';
@@ -156,11 +160,11 @@ function rankingBars(
   };
 }
 
-/** Most-Mentioned People: each person's mentions in dated documents, keyed by the chart's own label for them, the bars of
+/** Most-Mentioned People: the dated documents that name each person, keyed by the chart's own label for them, the bars of
  *  people not compared dimmed while anyone is (`rankingChartBody(showsSelection:)`; a figure passes none). */
 export function personRankingSpec(
   answer: PersonAnswer,
-  labels: { person: string; mentions: string; description: string },
+  labels: { person: string; documents: string; description: string },
   dark: boolean,
   compared: number[] = [],
 ): ChartSpec {
@@ -168,24 +172,27 @@ export function personRankingSpec(
     answer.ranking.rows.map((row, index) => ({
       key: String(row.rollupId),
       label: row.axisLabel,
-      count: row.mentions,
+      count: row.documents,
       index,
       dimmed: compared.length > 0 && !compared.includes(row.rollupId),
     })),
-    { y: labels.person, x: labels.mentions },
+    { y: labels.person, x: labels.documents },
     labels.description,
     dark,
     true,
   );
 }
 
-/** Mention Trajectories: a line and its points for each person compared, coloured in the order they were added, over the
- *  years asked (`trajectoryChart`). */
+/** Mention Trajectories: for each person compared, coloured in the order they were added, a line and a mark for each year,
+ *  or decade, with documents that name them (`trajectoryChart`). The line stands at zero where a document could have named
+ *  the person and none does, and breaks where the editors tagged no one: a stretch is drawn apart from the next. A share's
+ *  axis writes its numbers in full, under 1% to two or three figures (`axisShare`). */
 export function trajectorySpec(answer: PersonAnswer, labels: { person: string; description: string }, dark: boolean): ChartSpec {
   const comparison = answer.comparison;
+  const people = comparison.people;
   const percent = comparison.isNormalized;
-  const values = comparison.points.map((point) => ({ ...point, plotted: percent ? point.value * 100 : point.value }));
-  const names = comparison.people.map((person) => person.name);
+  const plotted = <Point extends { value: number }>(point: Point) => ({ ...point, plotted: percent ? point.value * 100 : point.value });
+  const names = people.map((person) => person.name);
   // Under the plot, as the app's is, which beside it would leave a narrow column little of one.
   const legend = { orient: 'bottom', direction: 'horizontal', columns: keyColumns(names, 3) };
   return {
@@ -195,40 +202,60 @@ export function trajectorySpec(answer: PersonAnswer, labels: { person: string; d
     height: 300,
     autosize: { type: 'fit-x', contains: 'padding' },
     config: config(dark),
-    data: { values },
-    mark: { type: 'line', point: true, tooltip: true },
     encoding: {
       x: {
         field: 'period',
         type: 'quantitative',
         title: comparison.xAxisLabel,
-        scale: { domain: [answer.years.start, answer.years.end], nice: false },
-        axis: { format: 'd' },
+        scale: { domain: [answer.chartYears.start, answer.chartYears.end], nice: false },
+        axis: { format: 'd', tickMinStep: comparison.byDecade ? 10 : 1 },
       },
       y: {
         field: 'plotted',
         type: 'quantitative',
         title: comparison.valueAxisLabel,
-        axis: percent ? { labelExpr: "datum.label + '%'" } : { format: ',d', tickMinStep: 1 },
+        axis: percent ? { format: '.3~r', labelExpr: "datum.label + '%'" } : { format: ',d', tickMinStep: 1 },
       },
       color: {
         field: 'name',
         type: 'nominal',
         title: labels.person,
         legend,
-        scale: { domain: names, range: comparison.people.map((person) => personColor(comparison.people, person.rollupId)) },
+        scale: { domain: names, range: people.map((person) => personColor(people, person.rollupId)) },
       },
-      shape: { field: 'name', type: 'nominal', title: labels.person, legend, scale: { domain: names } },
-      detail: { field: 'rollupId', type: 'nominal' },
     },
+    layer: [
+      {
+        data: { values: comparison.lines.map(plotted) },
+        mark: { type: 'line' },
+        encoding: { detail: { field: 'stretch', type: 'nominal' } },
+      },
+      {
+        data: { values: comparison.points.map(plotted) },
+        mark: { type: 'point', filled: true, size: 50, opacity: 1, tooltip: true },
+        encoding: {
+          shape: {
+            field: 'name',
+            type: 'nominal',
+            title: labels.person,
+            legend,
+            scale: { domain: names, range: names.map((_, index) => personShapes[index % personShapes.length]) },
+          },
+        },
+      },
+    ],
   };
 }
 
-/** Relationship Dynamics: the dated documents tagging both people, a bar a year or a decade (`relationshipChart`). */
+/** Relationship Dynamics: the dated documents tagging both people, a bar a year or a decade (`relationshipChart`), a decade's
+ *  about its first year, where its label is. */
 export function relationshipSpec(answer: PersonAnswer, description: string, dark: boolean): ChartSpec {
   const relationship = answer.relationship;
   const decade = answer.comparison.byDecade;
-  const width = decade ? 10 : 1;
+  const values = (relationship?.points ?? []).map((point) => {
+    const [from, to] = decade ? decadeBar(point.period) : [point.period, point.period + 1];
+    return { ...point, from, to };
+  });
   return {
     $schema: schema,
     description,
@@ -236,23 +263,28 @@ export function relationshipSpec(answer: PersonAnswer, description: string, dark
     height: 220,
     autosize: { type: 'fit-x', contains: 'padding' },
     config: config(dark),
-    data: { values: (relationship?.points ?? []).map((point) => ({ ...point, end: point.period + width })) },
+    data: { values },
     mark: { type: 'bar', color: ink(dark), tooltip: true },
     encoding: {
       x: {
-        field: 'period',
+        field: 'from',
         type: 'quantitative',
         title: relationship?.xAxisLabel,
-        scale: { domain: [answer.years.start, answer.years.end + 1], nice: false },
-        axis: { format: 'd' },
+        // A year's bar runs to the next year, the last's past the years asked.
+        scale: { domain: [answer.chartYears.start, answer.chartYears.end + (decade ? 0 : 1)], nice: false },
+        axis: { format: 'd', tickMinStep: decade ? 10 : 1 },
       },
-      x2: { field: 'end' },
+      x2: { field: 'to' },
       y: { field: 'coMentions', type: 'quantitative', title: relationship?.valueAxisLabel, axis: { format: ',d', tickMinStep: 1 } },
+      tooltip: [
+        { field: 'period', type: 'quantitative', title: answer.comparison.periodLabel, format: 'd' },
+        { field: 'coMentions', type: 'quantitative', title: relationship?.valueAxisLabel, format: ',d' },
+      ],
     },
   };
 }
 
-/** Most-Referenced Documents: each document's inbound citations, labelled as its row is, told apart where two read alike. */
+/** Most-Referenced Documents: the references each document receives, labelled as its row is, told apart where two read alike. */
 export function referenceRankingSpec(answer: CrossReferenceAnswer, labels: { document: string; inDegree: string; description: string }, dark: boolean): ChartSpec {
   return rankingBars(
     answer.ranking.rows.map((row, index) => ({
@@ -268,8 +300,8 @@ export function referenceRankingSpec(answer: CrossReferenceAnswer, labels: { doc
   );
 }
 
-/** Citation Degree Distribution: how many documents have each inbound count, beside each outbound count while the overlay
- *  is shown, in the buckets' order (`distributionChart`). */
+/** References per Document: how many documents receive each number of references, beside how many make it while References
+ *  made is on, in the buckets' order (`distributionChart`). */
 export function distributionSpec(
   answer: CrossReferenceAnswer,
   labels: { degree: string; documents: string; direction: string; inDegree: string; outDegree: string; description: string },

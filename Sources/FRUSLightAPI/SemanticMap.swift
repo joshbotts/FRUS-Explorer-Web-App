@@ -169,23 +169,21 @@ actor SemanticMapFiles {
         return "\"\(String(hash, radix: 16))\""
     }
 
-    /// The map's refusal when the bundled vectors are refused: the app draws no map then. A missing file in the app's
-    /// words for a missing map; anything else in its words for a map it cannot read, with the vectors' refusal after them.
+    /// The map's refusal when the bundled vectors are refused, since the app draws no map then, with the vectors' refusal
+    /// as its reason.
     static func refusal(_ vectors: SemanticBundleRefusal) -> APIProblem {
         if case .noArtifact = vectors.reason { return refusal(.noArtifact, file: vectors.file) }
         return malformed("The bundled vectors are refused: \(vectors)")
     }
 
-    /// A refusal in the app's words (`SemanticMapSpikeView.describe`), in a server's where the app's name a build,
-    /// with the file and the reason after them.
+    /// A refusal: whichever way the files can't be read, what a reader can do is the same (`SemanticMapCopy.unreadable`),
+    /// and after it comes what the person who runs the server needs, the file and the reason.
     static func refusal(_ reason: SemanticUnavailable, file: String) -> APIProblem {
         switch reason {
         case .noArtifact:
-            return APIProblem(.serviceUnavailable, code: "SEMANTIC_MAP_UNAVAILABLE",
-                              detail: "\(noArtifactWords) \(file) is not among its data files.")
+            return malformed("\(file) is not among its data files")
         case let .provenanceMismatch(expected, found):
-            return APIProblem(.serviceUnavailable, code: "SEMANTIC_MAP_UNAVAILABLE",
-                              detail: "\(mismatchWords) \(file) was made from the vectors \(found.prefix(8)), this server's are \(expected.prefix(8)).")
+            return malformed("\(file) was made from the vectors \(found.prefix(8)), and this server’s are \(expected.prefix(8))")
         case let .malformedArtifact(why):
             return malformed("\(file): \(why)")
         default:
@@ -194,15 +192,11 @@ actor SemanticMapFiles {
     }
 
     static func malformed(_ why: String) -> APIProblem {
-        APIProblem(.serviceUnavailable, code: "SEMANTIC_MAP_UNAVAILABLE", detail: "\(malformedWords) \(why).")
+        APIProblem(.serviceUnavailable, code: "SEMANTIC_MAP_UNAVAILABLE", detail: "\(unreadableWords) \(why).")
     }
 
-    /// The app's `semanticMap.noArtifact`, a server's: "This build does not carry the semantic map."
-    static let noArtifactWords = "This server does not carry the semantic map."
-    /// The app's `semanticMap.mismatch`.
-    static let mismatchWords = "The map and the vectors come from different releases, so the map is not being drawn."
-    /// The app's `semanticMap.malformed`.
-    static let malformedWords = "The semantic map could not be read."
+    /// The app's `semanticMap.unreadable`, a server's.
+    static let unreadableWords = serverCouldNotRead("its data for this map")
 }
 
 enum SemanticMapRoutes {

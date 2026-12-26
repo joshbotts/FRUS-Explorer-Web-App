@@ -43,6 +43,8 @@ export interface SeriesChart {
   id: string;
   title: string;
   caption: string;
+  /** The lines under the chart: that it counts whole decades, where the years chosen cut one, and how few volumes its last decade has. */
+  notes: string[];
   xLabel: string;
   yLabel: string;
   legendTitle?: string;
@@ -50,6 +52,8 @@ export interface SeriesChart {
   marks: SeriesMark[];
   steps?: SeriesMark[];
   domain?: number[];
+  /** The first year of the one decade a chart by decade draws, as a bar, where it has no other. */
+  onlyDecade?: number;
   series: string[];
 }
 
@@ -71,6 +75,7 @@ export interface SeriesCaveats {
 
 interface SeriesAnswerBase {
   frame: SeriesFrame;
+  /** The server couldn't read the page's data. */
   empty?: SeriesCaveats;
   intro: string;
   charts: SeriesChart[];
@@ -81,6 +86,8 @@ export type ProductionAnswer = SeriesAnswerBase;
 export type GeographyAnswer = SeriesAnswerBase;
 
 export interface SourcingAnswer extends SeriesAnswerBase {
+  /** No volume in the scope prints a source note. */
+  scopeEmpty?: SeriesCaveats;
   supportsScope: boolean;
   filter: {
     label: string;

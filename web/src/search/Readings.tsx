@@ -91,8 +91,10 @@ export function TimelineReading({
   // The list needs each year's documents; a chart's answer standing in while they load has none.
   const shown = data && (mode === 'chart' || data.years.every((year) => year.documents !== undefined)) ? data : undefined;
   const modeLabel = useId();
-  // The Mac's caption follows its rule for a keyword search: the results kept reached their ceiling.
-  const partial = data !== undefined && (data.retainedCount >= data.retainedLimit || (total ?? 0) >= data.retainedLimit);
+  // The Mac's caption follows its rule for a keyword search: the match holds more documents than were kept; and while
+  // its count is not known, the results kept reached their ceiling.
+  const partial =
+    data !== undefined && (total === undefined ? data.retainedCount >= data.retainedLimit : total > data.retainedLimit);
   // Keyed, as each reading here is, by what it is of: the facets opened or another order asks nothing of it.
   useAnswerSaid(
     JSON.stringify(timelineQuery(state, false, reviewed).queryKey),

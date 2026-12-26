@@ -45,11 +45,10 @@ import Testing
                                            "This version of the app cannot use the search model. Nothing is wrong with your library."))
         #expect(block.contains("unavailable: 'This server cannot use the search model. Nothing is wrong with its library.'"))
         // The footer: the app's, the server's, the model in the image where the app's is a download.
-        let footer = "Lets the app understand searches phrased as questions, using a language model that runs entirely on this device — Google’s EmbeddingGemma 2, an optional 310 MB download. The feature is experimental."
+        let footer = "Meaning searches rank documents by what an AI model detects your question to mean. The model, Google’s EmbeddingGemma 2, is an optional 310 MB download that runs entirely on this device. The feature is experimental."
         #expect(NoteViewParityTests.writes(section, "settings.model.footer", footer))
-        let server = footer.replacingOccurrences(of: "Lets the app", with: "Lets the server")
-            .replacingOccurrences(of: "this device", with: "this server")
-            .replacingOccurrences(of: "an optional 310 MB download", with: "310 MB in the image")
+        let server = footer.replacingOccurrences(of: "this device", with: "this server")
+            .replacingOccurrences(of: "is an optional 310 MB download that runs", with: "is 310 MB in the image and runs")
         #expect(block.contains("footer: '\(server)'"))
         // Nothing to download or remove: the app's two buttons have no words on the web.
         for (key, label) in [("settings.model.download.label", "Download Search Model"), ("settings.model.remove.label", "Remove Search Model")] {

@@ -18,6 +18,10 @@ import Hummingbird
 /// A volume's Sources section, as the app's `VolumeSourcesView` lists it.
 public struct VolumeSourcesOutline: Codable, Equatable, Sendable, ResponseEncodable {
     public var volumeId: String
+    /// Whether the index can show the volume's list (`IndexingPipeline.canShow(_:of:)`): it has the list, or the volume's
+    /// last pass finished and found none. A pass stores the list at its end, so a volume being indexed for the first time
+    /// has its documents before it has this.
+    public var indexed: Bool
     /// The index's rows in the TEI's order: the narrative paragraphs, the outline's rows, each after its parent,
     /// and the published works. Empty when the index holds no Sources section for the volume.
     public var rows: [Row]
@@ -92,6 +96,8 @@ enum VolumeSourcesRoutes {
             guard resources.volume(volumeId) != nil else { throw APIProblem.volumeNotFound(volumeId) }
             let served = try await provider.served()
             let entries = try await served.pipeline.volumeSources(forVolumeId: volumeId)
+            // `BrowserViewModel.isIndexed(_:of:)`: an index that can't say has no list to show.
+            let indexed = (try? served.pipeline.canShow(.sources, of: volumeId)) == true
             // `loadNeighborCounts`: ONE batched query for every keyed row, never one a row; a batch that fails counts
             // none, and each row's button is then drawn plain, as the app's `try?` leaves `neighborCounts` nil.
             let keys = entries.compactMap { entry -> IndexingPipeline.ArchivalNeighborCountKey? in
@@ -105,13 +111,15 @@ enum VolumeSourcesRoutes {
             // The catalogue lookups read the central files, the volume sources and the claimants, and, for a row
             // naming a library's collection with no lot, the library catalogue; the Collection links the authority:
             // each decoded once, off the pool.
-            return try await Blocking.run { outline(volumeId: volumeId, entries: entries, counts: counts, resources: resources) }
+            return try await Blocking.run {
+                outline(volumeId: volumeId, indexed: indexed, entries: entries, counts: counts, resources: resources)
+            }
         }
     }
 
     /// The rows, as `VolumeSourcesView`'s `sourceNodeRow(_:)` and `resolutionEnrichment(_:lotFile:)` draw them, with the
     /// neighbour counts `counts` gives, by each row's key, or none for a batch that failed.
-    static func outline(volumeId: String, entries: [VolumeSourceEntry],
+    static func outline(volumeId: String, indexed: Bool, entries: [VolumeSourceEntry],
                         counts: [IndexingPipeline.ArchivalNeighborCountKey: Int]?,
                         resources: ServerResources) -> VolumeSourcesOutline {
         let archival = resources.archivalIndexes
@@ -162,13 +170,14 @@ enum VolumeSourcesRoutes {
             }
             return row
         }
-        return VolumeSourcesOutline(volumeId: volumeId, rows: rows)
+        return VolumeSourcesOutline(volumeId: volumeId, indexed: indexed, rows: rows)
     }
 
     /// `VolumeSourcesView.makeNeighborsTarget(for:volumeId:)`, app code, mirrored: the keys a row's neighbours are asked
     /// for by, or none for a row with no key on any path, which has no button. A library's row takes its own text as
     /// the collection's name where it names no series (the kit's `IndexingPipeline.isLibraryRepository(_:)` decides a
-    /// library), and the library's heading, whose text names the repository, takes none.
+    /// library), and the library's heading, whose text names the repository, takes none. A row whose series is only the
+    /// office that kept its file, and that names the file itself, is asked for by its own text.
     static func neighboursTarget(for entry: VolumeSourceEntry) -> VolumeSourcesOutline.Neighbours? {
         guard entry.kind == .item else { return nil }
         func trimmed(_ s: String?) -> String? {
@@ -190,10 +199,20 @@ enum VolumeSourcesRoutes {
             }
             if series != nil { libraryRepo = repo }
         }
+        if lot == nil, cls == nil, job == nil, let office = series, namesAnOffice(office),
+           let own = trimmed(entry.rawText), !own.hasPrefix(office) {
+            series = own
+        }
         let hasKey = lot != nil || cls != nil || libraryRepo != nil || job != nil
             || (rg != nil && series != nil)
         guard hasKey else { return nil }
         return .init(lotFile: lot, recordGroup: rg, series: series, repository: libraryRepo, decimalClass: cls, jobNumber: job)
+    }
+
+    /// Whether a series is only the name of the office that kept it, which is no file's: "Bureau of Intelligence and
+    /// Research", or "Department of State".
+    private static func namesAnOffice(_ series: String) -> Bool {
+        series.hasPrefix("Bureau of ") || series == "Department of State" || series == "Department of State."
     }
 
     /// The kit's count key for a row's keys (`IndexingPipeline.neighborCountKey`), as `neighborCount(for:)` and

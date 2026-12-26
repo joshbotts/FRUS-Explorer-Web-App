@@ -86,7 +86,9 @@ import Testing
             #expect(production.charts.map(\.id) == ["lag", "perYear", "cumulative"] && production.frame.scopeLabel == "Scope: Whole series")
             #expect(!production.frame.isCustomRange && production.charts[0].steps?.isEmpty == false)
             let narrowed = try decode(SeriesProductionAnswer.self, try await client.execute(uri: "/api/v1/about/production?from=1950&subseries=1961-63", method: .get))
-            #expect(narrowed.frame.isCustomRange && narrowed.frame.scopeLabel == "Scope: 1961-63" && narrowed.caveats.lines.first?.hasPrefix("Scoped to the 1961-63 subseries") == true)
+            #expect(narrowed.frame.isCustomRange && narrowed.frame.scopeLabel == "Scope: 1961-63")
+            #expect(narrowed.caveats.lines.first
+                    == "These charts count only the volumes in your scope, “1961-63.” To see the rest, choose Whole series above.")
             // Volumes an address names without a scope's name are the chip's Selected volumes, never the whole series.
             let nameless = try decode(SeriesProductionAnswer.self, try await client.execute(uri: "/api/v1/about/production?volumes=frus1961-63v06&volumes=frus1894Nicaragua", method: .get))
             #expect(nameless.frame.scopeLabel == "Scope: Selected volumes" && nameless.frame.isNarrowed)
@@ -105,7 +107,7 @@ import Testing
             let seriesCSV = try await client.execute(uri: "/api/v1/about/export?dashboard=geography&chart=totals&timeZone=UTC", method: .get)
             #expect(seriesCSV.status == .ok && String(buffer: seriesCSV.body).hasPrefix("# "))
             let seriesPlate = try decode(AnalyticsPlate.self, try await client.execute(uri: "/api/v1/about/plate?dashboard=administrations&chart=perYear", method: .get))
-            #expect(seriesPlate.lines.first?.text == "Volumes per administration-year")
+            #expect(seriesPlate.lines.first?.text == "Volumes per Year in Office")
 
             for (path, code) in [
                 ("analytics/archives?band=7", "INVALID_PARAMETER"), ("analytics/archives?band=01", "INVALID_PARAMETER"),
@@ -158,6 +160,143 @@ import Testing
                 let response = try await client.execute(uri: uri, method: .get)
                 #expect(response.status == .serviceUnavailable && problemCode(response) == "INDEX_NOT_READY", "\(uri)")
             }
+        }
+    }
+
+    /// What About the Series says of its charts by decade (PLAN's S38a): every decade the years touch is drawn, whole, which
+    /// the line under the chart and its files say where the years cut one; one decade is a bar; and a last decade of few
+    /// volumes is said to have them.
+    @Test func theSeriesDecades() async throws {
+        let fixture = try await UserDataFixture()
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            func get<Answer: Decodable>(_ type: Answer.Type, _ path: String) async throws -> Answer {
+                try decode(type, try await client.execute(uri: "/api/v1/about/\(path)", method: .get))
+            }
+            // The whole series: the 1860s are drawn, though 1860 is before the years, and the 1990s have one volume.
+            let trend = try await get(SeriesGeographyAnswer.self, "geography").charts[0]
+            #expect(trend.id == "trend" && trend.notes == ["The 1990s have one volume so far."], "\(trend.notes)")
+            #expect(trend.marks.first?.x == "1860" && trend.marks.last?.x == "1990" && trend.domain == [1860, 1993] && trend.onlyDecade == nil)
+            // A row for every region in every decade, so that no band stops short; the table leaves the zeros out.
+            let nineties = trend.marks.filter { $0.x == "1990" }
+            #expect(nineties.map(\.series) == GeographicRegion.ordered.map(\.displayName) && nineties.map(\.y).filter { $0 > 0 } == [1])
+            #expect(trend.table?.rows.filter { $0.first == "1990" }.count == 1, "\(trend.table?.rows.last ?? [])")
+            let sourcing = try await get(SeriesSourcingAnswer.self, "sourcing").charts
+            #expect(sourcing.map(\.notes) == [["The 1990s have one volume so far."], [], []])
+            #expect(sourcing[0].domain == [1861, 1993] && sourcing[2].domain == [1855, 1995], "the bars stand inside the plot")
+            #expect(sourcing[1].marks.contains { $0.x == "Libraries" && $0.series == "Presidential and Other Libraries" })
+
+            // Years that cut a decade: the line on whole decades, which the reader's years alone bring.
+            let cut = "By decade, this chart counts whole decades, so it includes years outside 1933–1945."
+            let war = try await get(SeriesGeographyAnswer.self, "geography?from=1933&to=1945").charts
+            #expect(war[0].notes == [cut] && Set(war[0].marks.map(\.x)) == ["1930", "1940"] && war[0].domain == [1930, 1945])
+            #expect(war[1].notes.isEmpty && war[2].notes.isEmpty, "the charts over the whole span ask nothing of the years")
+            let warNotes = try await get(SeriesSourcingAnswer.self, "sourcing?from=1933&to=1945").charts
+            #expect(warNotes.map(\.notes) == [[cut], [], [cut]] && warNotes[2].domain == [1925, 1945])
+            // One decade, whole or cut: a bar at its first year with half a decade on each side.
+            let fifties = try await get(SeriesGeographyAnswer.self, "geography?from=1950&to=1959").charts[0]
+            #expect(fifties.onlyDecade == 1950 && fifties.domain == [1945, 1955] && fifties.notes.isEmpty && !fifties.marks.isEmpty)
+            let sixties = try await get(SeriesSourcingAnswer.self, "sourcing?from=1961&to=1963").charts
+            #expect(sixties[0].onlyDecade == 1960 && sixties[2].onlyDecade == 1960 && sixties[2].domain == [1955, 1965])
+            #expect(sixties[0].notes == ["By decade, this chart counts whole decades, so it includes years outside 1961–1963."])
+            // A scope's last decade is the scope's, and "so far" is said of the series' newest alone.
+            let one = try await get(SeriesGeographyAnswer.self, "geography?subseries=1989-92").charts[0]
+            #expect(one.notes == ["In this scope, the 1990s have one volume."] && one.onlyDecade == 1990, "\(one.notes)")
+            let oneNotes = try await get(SeriesSourcingAnswer.self, "sourcing?subseries=1989-92").charts[0]
+            #expect(oneNotes.notes == ["In this scope, the 1990s have one volume with source notes."], "\(oneNotes.notes)")
+            // The 1900s have four volumes with source notes, but the years, not the series, end there.
+            let older = try await get(SeriesSourcingAnswer.self, "sourcing?to=1909").charts[0]
+            #expect(older.onlyDecade == 1900 && older.notes.isEmpty, "\(older.notes)")
+
+            // The files say both, and that the figures don't depend on which volumes the server has indexed.
+            func csv(_ query: String) async throws -> String {
+                String(buffer: try await client.execute(uri: "/api/v1/about/export?\(query)&timeZone=UTC", method: .get).body)
+            }
+            for (query, chart) in [("dashboard=geography", "trend"), ("dashboard=sourcing", "mix")] {
+                let whole = try await csv("\(query)&chart=\(chart)")
+                #expect(whole.contains("The 1990s have one volume so far.") && !whole.contains("counted in whole decades"), "\(whole.prefix(1_500))")
+                #expect(whole.contains("which volumes this server has indexed."), "\(query)")
+                let narrowed = try await csv("\(query)&chart=\(chart)&from=1933&to=1945")
+                #expect(narrowed.contains("1933–1945, counted in whole decades (1930–1949)") && !narrowed.contains("so far"), "\(narrowed.prefix(1_500))")
+                let plate = try await get(AnalyticsPlate.self, "plate?\(query)&chart=\(chart)&from=1933&to=1945&timeZone=UTC")
+                #expect(plate.lines.contains { $0.text.contains("The figure counts whole decades, so it includes years outside 1933–1945.") },
+                        "\(plate.lines.map(\.text))")
+            }
+            #expect(try await csv("dashboard=sourcing&chart=density&from=1933&to=1945").contains("counted in whole decades (1930–1949)"))
+            for query in ["dashboard=production&chart=lag", "dashboard=administrations&chart=documents"] {
+                #expect(try await csv(query).contains("which volumes this server has indexed."), "\(query)")
+            }
+        }
+    }
+
+    /// What it says of a scope and of its counts (PLAN's S38a): a scope is called one, whatever it is; the counts at the foot
+    /// are the catalogue's, whatever the scope; a scope whose volumes print no source notes says so and keeps its menu; and
+    /// each count has its one and many forms.
+    @Test func theSeriesScopesAndCounts() async throws {
+        let fixture = try await UserDataFixture()
+        defer { withExtendedLifetime(fixture) {} }
+        let volumes = fixture.server.resources.manifest.count
+        try await fixture.app.test(.router) { client in
+            func get<Answer: Decodable>(_ type: Answer.Type, _ path: String) async throws -> Answer {
+                try decode(type, try await client.execute(uri: "/api/v1/about/\(path)", method: .get))
+            }
+            let line = "These charts count only the volumes in your scope, “1961-63.” To see the rest, choose Whole series above."
+            let production = try await get(SeriesProductionAnswer.self, "production")
+            #expect(production.charts[2].caption
+                    == "The series has grown to the \(volumes) volumes in the app’s catalog. Each is counted from the year it was printed.")
+            #expect(production.caveats.lines.count == 1 && production.caveats.lines[0].contains("These charts cover the \(volumes) volumes the app"))
+            let scoped = try await get(SeriesProductionAnswer.self, "production?subseries=1961-63")
+            #expect(scoped.charts[2].caption == "The 27 volumes in this scope, each counted from the year it was printed.")
+            #expect(scoped.caveats.lines == [line] + production.caveats.lines, "the foot's count is the catalogue's")
+            let single = try await get(SeriesProductionAnswer.self, "production?subseries=1989-92")
+            #expect(single.charts[2].caption == "The 1 volume in this scope, counted from the year it was printed.")
+            let geography = try await get(SeriesGeographyAnswer.self, "geography")
+            let scopedGeography = try await get(SeriesGeographyAnswer.self, "geography?subseries=1961-63")
+            #expect(geography.caveats.lines[0].contains(" of the \(volumes) cataloged volumes carry a place tag that maps to a region."))
+            #expect(geography.caveats.lines[0].contains("100%.") && !geography.caveats.lines[0].contains("%%"), "a percent sign written once")
+            #expect(scopedGeography.caveats.lines == [line] + geography.caveats.lines)
+            // A name's own period or comma goes inside its closing mark, and one that has a period of its own gets no second.
+            let named = try await get(SeriesProductionAnswer.self, "production?volumes=frus1961-63v06&scopeLabel=Relations%20with%20the%20U.S.S.R.")
+            #expect(named.caveats.lines[0].hasPrefix("These charts count only the volumes in your scope, “Relations with the U.S.S.R.” To see"))
+
+            // The volumes for 1906 and earlier print no source notes: the page says so under its menu and its years.
+            let early = try await get(SeriesSourcingAnswer.self, "sourcing?subseries=1861")
+            #expect(early.empty == nil && early.charts.isEmpty && early.supportsScope && early.frame.isNarrowed)
+            #expect(early.scopeEmpty == SeriesCaveats(title: "No Source Notes in This Scope", lines: [
+                "No volume in this scope prints source notes. The volumes for 1906 and earlier have none. Choose another scope above."]))
+            let noted = try await get(SeriesSourcingAnswer.self, "sourcing?subseries=1961-63")
+            #expect(noted.scopeEmpty == nil && noted.charts.count == 3)
+            #expect(noted.caveats.lines.last?.contains("Coverage spans 27 of the \(volumes) cataloged volumes.") == true)
+
+            // The list of collections: how many of how many, whose, and their share of the source notes.
+            func footnotes(_ query: String) async throws -> [String] {
+                try await get(SeriesSourcingAnswer.self, "sourcing\(query)").topCollections.footnotes
+            }
+            func holds(_ text: String?, _ start: String, _ end: String) -> Bool { text?.hasPrefix(start) == true && text?.hasSuffix(end) == true }
+            let whole = try await footnotes("")
+            #expect(holds(whole.first, "The list shows 12 of the ", "% of its source notes.") && whole.first?.contains(" collections that the whole series draws on. Together they account for ") == true, "\(whole)")
+            let era = try await footnotes("?from=1948&to=1960")
+            #expect(holds(era.first, "The list shows 12 of the ", "% of those volumes’ source notes.") && era.first?.contains(" collections that the volumes for 1948–1960 draw on. Together they account for ") == true, "\(era)")
+            #expect(era.count == 2 && holds(era.last, "The ranking leaves out the Central Files cited without years, which ", ". To see both, open Archival Analytics."), "\(era)")
+            #expect(try await footnotes("?subseries=1961-63").first?.contains(" that the volumes in this scope draw on.") == true)
+            #expect(try await footnotes("?subseries=1989-92").first?.contains(" that the volume in this scope draws on.") == true)
+            #expect(try await footnotes("?subseries=1961-63&from=1961&to=1968").first?.contains(" that this scope’s volumes for 1961–1968 draw on.") == true)
+
+            // The administrations: a term whose every document in the scope is dated to a span has a bar, and no volume until
+            // those documents count.
+            let kennedy = try #require(try await get(SeriesAdministrationsAnswer.self, "administrations?subseries=1952-54&administration=kennedy").detail)
+            #expect(kennedy.focus == "kennedy" && kennedy.volumes.isEmpty)
+            #expect(kennedy.volumesEmpty
+                    == "In this scope, this administration’s documents are all dated to a span of days. To list their volumes, turn on **Include documents dated to a span**.")
+            let counted = try await get(SeriesAdministrationsAnswer.self, "administrations?subseries=1952-54&administration=kennedy&editorialNotes=true")
+            #expect(counted.toggle.title == "Include documents dated to a span" && counted.toggle.isOn)
+            #expect(counted.detail?.volumesEmpty == nil && counted.detail?.volumes.map(\.documents) == ["12 documents"])
+            #expect(counted.detail?.stats.map(\.value).contains("12 (0 dated to one day, and 12 to a span)") == true, "\(counted.detail?.stats ?? [])")
+            #expect(counted.caveats.lines.first
+                    == "These charts count only the volumes in your scope, “1952-54.” An administration’s coverage span isn’t shown, because the app has it only for the whole series. To see the rest, choose Whole series above.")
+            let lincoln = try await get(SeriesAdministrationsAnswer.self, "administrations?subseries=1865&administration=lincoln")
+            #expect(lincoln.detail?.volumes.first { $0.id == "frus1865p4" }?.documents == "1 document", "\(lincoln.detail?.volumes ?? [])")
+            #expect(lincoln.charts.map(\.title) == ["Documents per administration", "Volumes per Year in Office"])
         }
     }
 

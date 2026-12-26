@@ -119,7 +119,11 @@ public final class ServedIndex: Sendable {
                                                       citedPageMap: resources.citedPages)
         }
         service = SearchService(fts5Store: fts5, pipeline: pipeline)
-        analytics = CorpusAnalyticsService(fts5Store: fts5, pipeline: pipeline)
+        // A page with no date counts in the first year its volume covers, by the catalogue the app's service is given
+        // (`ManifestStore.browsableEntries`): the published volumes and those side-loaded here.
+        analytics = CorpusAnalyticsService(fts5Store: fts5, pipeline: pipeline, firstYears: {
+            CorpusAnalyticsService.firstYears(of: resources.manifest + resources.localVolumes)
+        })
         attachesUserStore = userStore != nil
         indexedVolumeIds = Set(corpus.documentsByVolume.filter { $0.value > 0 }.keys)
         citations = CitationMatchingEngine(manifestStore: FixedVolumeCatalogue(entries: resources.manifest),

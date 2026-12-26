@@ -228,7 +228,7 @@ export function ZeroResult({ state }: { state: SearchState }) {
     <div className="zero-result" aria-busy={blame.isFetching}>
       <h3>{copy.zeroResult.title}</h3>
       {words?.explanation !== undefined && <p>{words.explanation}</p>}
-      {words !== undefined && <p className="caption">{words.denominator}</p>}
+      {words?.denominator !== undefined && <p className="caption">{words.denominator}</p>}
       {words === undefined && blame.isError && !blame.isFetching && (
         <p className="error" role="alert">
           {copy.zeroResult.failed}

@@ -2,14 +2,17 @@
 // document by pointing at another, or at material they did not print, as the app's `ArchivalFlowsView` shows it. The
 // data is the kit's `ArchivalFlowsData`, corpus-wide or around a focus, on either layer, over the bundled provenance
 // flows or external citations and the authority, built as the view's `rebuild()` builds it and kept for its focus,
-// direction and layer. What the view decides between it and the screen is mirrored under its names: the intro, the
-// titles and captions, the remainder, the hand-off card, the caveats, the picker and the export's table and statement.
-// The ribbon diagram is drawn in the browser by the view's geometry (`blockFrames`, `focusFrame`, `ribbonCanvas`).
+// direction and layer. A diagram's caption, a flow's card and what the unprinted layer draws from are the kit's
+// (`ArchivalFlowsCopy`). What the view decides between those and the screen is mirrored under its names: the intro, the
+// titles, the remainder, the empty state, the caveats, the picker and where its list stops, and the export's table and
+// statement. The ribbon diagram is drawn in the browser by the view's geometry (`blockFrames`, `focusFrame`,
+// `ribbonCanvas`).
 
 import FRUSCoreKit
 import FRUSLightCore
 import Foundation
 import Hummingbird
+import SourceNoteKit
 
 /// The flows, corpus-wide or around a focus, on a layer, with their words (`ArchivalFlowsView`).
 public struct ArchivalFlowsAnswer: Codable, Equatable, Sendable, ResponseEncodable {
@@ -21,13 +24,13 @@ public struct ArchivalFlowsAnswer: Codable, Equatable, Sendable, ResponseEncodab
     public var focusCaption: String
     public var focusValue: String
     public var clearFocus: String
-    /// The heaviest pairs, with no focus (`corpusWideCard`).
+    /// The pairs with the most references, with no focus (`corpusWideCard`).
     public var corpusWide: CorpusWide?
     /// The diagram around a focus (`diagramCard`), with the folded remainder's rows.
     public var diagram: Diagram?
     /// No flow around the focus in this direction (`noFlowsState`).
     public var none: None?
-    /// The hand-off a reader selected, unless it is the remainder (`flowCard`).
+    /// The flow a reader selected, unless it is the remainder (`flowCard`).
     public var card: Card?
     public var caveats: Caveats
     public var table: CorpusAnalyticsAnswer.Table?
@@ -95,7 +98,7 @@ public struct ArchivalFlowsAnswer: Codable, Equatable, Sendable, ResponseEncodab
     }
 }
 
-/// What the flows ask: the layer, the focus, the direction and the hand-off selected.
+/// What the flows ask: the layer, the focus, the direction and the flow selected.
 struct ArchivalFlowsAsk: Sendable {
     var layer: ArchivalFlowLayer
     var focus: AuthorityCollectionRecord?
@@ -128,11 +131,17 @@ enum ArchivalFlowsRoutes {
             return ArchivalFocusCandidates(
                 title: appWords("archival.flows.picker.title", "Focus Collection"),
                 prompt: appWords("archival.flows.picker.prompt", "Set focus collection…"),
-                candidates: candidates.map { .init(id: $0.record.id, name: $0.record.name, caption: ArchivalFlowsView.pickerCaption($0)) })
+                candidates: candidates.prefix(ArchivalFlowsView.pickerCap).map {
+                    .init(id: $0.record.id, name: $0.record.name, caption: ArchivalFlowsView.pickerCaption($0))
+                },
+                stops: candidates.count > ArchivalFlowsView.pickerCap
+                    ? appWords("archival.flows.picker.stops",
+                               "The list stops at 200 collections, the ones with the most references. To find another, search for its name.")
+                    : nil)
         }
     }
 
-    /// The flow index and the authority, or a 404 in the app's words where the bundle lacks either. Each is decoded
+    /// The flow index and the authority, or a 404 in the server's words where the bundle lacks either. Each is decoded
     /// once, on its first read, off the cooperative pool, with the external citations the unprinted layer reads.
     static func files(_ resources: ServerResources) async throws -> (ProvenanceFlowIndex, CollectionAuthorityIndex) {
         let (flows, authority) = try await Blocking.run {
@@ -140,8 +149,7 @@ enum ArchivalFlowsRoutes {
             return (resources.bundledAnalytics.flows.value(in: resources.directory), resources.collectionAuthority)
         }
         guard let index = flows, let authority else {
-            throw APIProblem(.notFound, code: "NO_FLOWS",
-                             detail: appWords("archival.flows.unavailable", "The bundled reference-flow index is unavailable in this build, so hand-offs cannot be shown. This is not the same as the series having none."))
+            throw APIProblem(.notFound, code: "NO_FLOWS", detail: serverCouldNotRead("its data on references between collections"))
         }
         return (index, authority)
     }
@@ -218,6 +226,10 @@ enum ArchivalFlowsRoutes {
 /// What `ArchivalFlowsView` decides between the kit's flows and its diagram, under its names
 /// (`ArchivalFlowsView.swift`); held to the app's source by the mirror test.
 struct ArchivalFlowsView {
+    /// How many collections the picker lists, the ones with the most references first; the line that says so names the
+    /// number.
+    static let pickerCap = 200
+
     let ask: ArchivalFlowsAsk
     let data: ArchivalFlowsData
     let authority: CollectionAuthorityIndex
@@ -234,8 +246,8 @@ struct ArchivalFlowsView {
 
     var topTitle: String {
         data.layer == .toUnprinted
-            ? appWords("archival.flows.top.title.unprinted", "The heaviest pointers to unprinted material")
-            : appWords("archival.flows.top.title", "The heaviest hand-offs in the series")
+            ? appWords("archival.flows.top.title.unprinted", "The pairs with the most citations to unprinted material")
+            : appWords("archival.flows.top.title", "The pairs with the most references")
     }
 
     var topCaption: String {
@@ -255,22 +267,7 @@ struct ArchivalFlowsView {
             : appWords("archival.flows.title.incoming", "What points at these documents")
     }
 
-    var diagramCaption: String {
-        if data.layer == .toUnprinted {
-            return String(format: direction == .outgoing
-                    ? appWords("archival.flows.caption.unprinted.outgoing %lld %lld",
-                               "%1$lld footnotes on documents from this collection name unprinted material in other collections. A further %2$lld name unprinted material in this collection itself, and these are left out because the diagram only shows where FRUS editors sent you *away* to.")
-                    : appWords("archival.flows.caption.unprinted.incoming %lld %lld",
-                               "%1$lld footnotes on documents from other collections name unprinted material in this one. A further %2$lld come from documents already in this collection, and are left out."),
-                Int64(data.totalReferences), Int64(data.sameUnitReferences))
-        }
-        return String(format: direction == .outgoing
-                ? appWords("archival.flows.caption.outgoing %lld %lld",
-                           "%1$lld references run from this collection to others. A further %2$lld stay inside the collection itself and are excluded.")
-                : appWords("archival.flows.caption.incoming %lld %lld",
-                           "%1$lld references run from other collections to this one. A further %2$lld stay inside the collection itself and are excluded."),
-            Int64(data.totalReferences), Int64(data.sameUnitReferences))
-    }
+    var diagramCaption: String { ArchivalFlowsCopy.caption(data, direction: direction, locale: SearchItem.locale) }
 
     var countLabel: String {
         direction == .outgoing
@@ -289,10 +286,13 @@ struct ArchivalFlowsView {
             id: endpoint.id, label: endpoint.label, repository: endpoint.repository,
             category: endpoint.category.rawValue, categoryName: endpoint.category.displayName,
             count: endpoint.count, isRemainder: endpoint.isRemainder,
-            accessibilityValue: String(format: appWords("archival.flows.block.a11y %lld", "%lld references"), Int64(endpoint.count)),
+            accessibilityValue: CountCopy.phrase(endpoint.count,
+                                                 one: appWords("archival.flows.block.a11y.one", "%@ reference"),
+                                                 many: appWords("archival.flows.block.a11y.many", "%@ references"),
+                                                 locale: SearchItem.locale),
             hint: endpoint.isRemainder
-                ? appWords("archival.flows.block.hint.remainder", "Expands the collections folded into this block")
-                : appWords("archival.flows.block.hint", "Selects this hand-off"))
+                ? appWords("archival.flows.block.hint.remainder", "Shows the rest of the collections")
+                : appWords("archival.flows.block.hint", "Selects these references"))
     }
 
     func flowCard(_ endpoint: ArchivalFlowEndpoint) -> ArchivalFlowsAnswer.Card {
@@ -300,14 +300,8 @@ struct ArchivalFlowsView {
             title: String(format: appWords("archival.flows.card.title %@ %@", "%1$@ → %2$@"),
                           direction == .outgoing ? (data.focus?.name ?? "") : endpoint.label,
                           direction == .outgoing ? endpoint.label : (data.focus?.name ?? "")),
-            detail: String(format: direction == .outgoing
-                           ? appWords("archival.flows.card.detail.outgoing %lld %lld",
-                                      "%1$lld references, %2$lld%% of everything this collection hands off.")
-                           : appWords("archival.flows.card.detail.incoming %lld %lld",
-                                      "%1$lld references, %2$lld%% of everything handed off to this collection."),
-                           Int64(endpoint.count),
-                           Int64(data.totalReferences > 0
-                                 ? (endpoint.count * 100 / data.totalReferences) : 0)),
+            detail: ArchivalFlowsCopy.card(endpoint.count, of: data.totalReferences, layer: data.layer, direction: direction,
+                                           locale: SearchItem.locale),
             collectionId: authority.record(id: endpoint.id)?.id,
             neighbors: appWords("archival.flows.card.neighbors", "Show Archival Neighbors"),
             openCollection: appWords("archival.flows.card.openCollection", "Open Collection"))
@@ -315,41 +309,80 @@ struct ArchivalFlowsView {
 
     var noFlowsState: ArchivalFlowsAnswer.None {
         ArchivalFlowsAnswer.None(
-            title: appWords("archival.flows.none.title", "No Hand-Offs Recorded"),
-            detail: String(format: appWords("archival.flows.none.detail %@ %lld %lld",
-                                            "No cross-reference runs between %1$@ and another collection in this direction. The cross-reference style these come from postdates 1945. Only %2$lld of the %3$lld volumes in the series carry any of these references."),
-                           data.focus?.name ?? "", Int64(data.volumesWithEdges),
-                           Int64(data.volumesScanned)))
+            title: appWords("archival.flows.none.title", "No References to Show"),
+            detail: Self.noFlowsSentence(layer: data.layer, direction: direction, focus: data.focus?.name ?? ""))
+    }
+
+    /// Which way nothing runs from or to `focus`, in the words of the layer it was looked for in. The caveats below say how
+    /// many volumes have such references, so this doesn't.
+    static func noFlowsSentence(layer: ArchivalFlowLayer, direction: ArchivalFlowDirection, focus: String) -> String {
+        // A name in the middle of the sentence, and one that ends it, whose own last period would meet the sentence's.
+        let name = CollectionNameMarks.inSentence(focus), last = CollectionNameMarks.inSentence(focus, endsSentence: true)
+        switch (layer, direction) {
+        case (.betweenPrinted, .outgoing):
+            return String(format: appWords("archival.flows.none.printed.outgoing %@",
+                                           "No reference runs from %@ to another collection."), name)
+        case (.betweenPrinted, .incoming):
+            return String(format: appWords("archival.flows.none.printed.incoming %@",
+                                           "No reference runs from another collection to %@."), last)
+        case (.toUnprinted, .outgoing):
+            return String(format: appWords("archival.flows.none.unprinted.outgoing %@",
+                                           "No footnote on a document from %@ names unprinted material in another collection."), name)
+        case (.toUnprinted, .incoming):
+            return String(format: appWords("archival.flows.none.unprinted.incoming %@",
+                                           "No footnote on a document from another collection names unprinted material in %@."), last)
+        }
+    }
+
+    /// "the 553 volumes", as the printed layer's caveat names the series.
+    static func seriesVolumes(_ count: Int) -> String {
+        CountCopy.phrase(count,
+                         one: appWords("archival.flows.seriesVolumes.one", "the %@ volume"),
+                         many: appWords("archival.flows.seriesVolumes.many", "the %@ volumes"),
+                         locale: SearchItem.locale)
     }
 
     var caveats: ArchivalFlowsAnswer.Caveats {
         let title = appWords("archival.caveats.measured", "Measured here")
         if let facts = data.externalFacts {
-            var lines = [String(format: appWords("archival.flows.caveats.unprinted.scope.v2 %lld %lld %lld %lld",
-                                                 "%1$lld citations were found and %2$lld of them matched a known collection, across %3$lld of the %4$lld volumes in the series. What this layer reads, and why the earlier volumes are nearly absent, is in the ⓘ."),
-                                Int64(facts.referencesFound), Int64(facts.referencesJoined),
-                                Int64(data.volumesWithEdges), Int64(data.volumesScanned))]
-            if let span = facts.eraSpan {
-                lines.append(String(format: appWords("archival.flows.caveats.unprinted.era %lld %lld",
-                                                     "The volumes contributing here cover %1$lld to %2$lld."),
-                                    Int64(span.lowerBound), Int64(span.upperBound)))
-            }
-            lines.append(String(format: appWords("archival.flows.caveats.unprinted.ibid.v2 %@",
-                                                 "%@ of these citations come from an “Ibid.”, which the app follows back — a reading rather than a quotation, explained in the ⓘ."),
-                                facts.inheritedShare.formatted(.percent.precision(.fractionLength(1)).locale(SearchItem.locale))))
-            return .init(title: title, lines: lines)
+            return .init(title: title, lines: [
+                ArchivalFlowsCopy.unprintedScope(facts, volumesScanned: data.volumesScanned, locale: SearchItem.locale),
+                String(format: appWords("archival.flows.caveats.unprinted.ibid.v2 %@",
+                                        "Of these citations, %@ come from an “Ibid.” that the app follows back. That’s a reading, not a quotation, as the ⓘ explains."),
+                       facts.inheritedShare.formatted(.percent.precision(.fractionLength(1)).locale(SearchItem.locale))),
+            ])
         }
-        return .init(title: title, lines: [
+        var lines = [
             String(format: appWords("archival.flows.caveats.footnotes %@",
-                                    "%@ of these references are footnotes. While annotating material from one collection, they pointed the reader to material from another. It is not necessarily a relationship between the archives themselves."),
+                                    "Of these references, %@ are footnotes. While annotating material from one collection, the editors pointed the reader to material from another. It is not necessarily a relationship between the archives themselves."),
                    data.footnoteShare.formatted(.percent.precision(.fractionLength(1)).locale(SearchItem.locale))),
-            String(format: appWords("archival.flows.caveats.body.v3 %lld %lld %lld %lld",
-                                    "Only %1$lld of the %2$lld volumes in the series contribute a single reference. The central-file classes left out of the diagrams carry %3$lld references over %4$lld pairs. These figures cover the whole series regardless of what you have downloaded, and carry no dates, so this mode cannot be narrowed to a period."),
-                   Int64(data.volumesWithEdges), Int64(data.volumesScanned),
-                   Int64(data.classBetweenReferences), Int64(data.classBetweenPairs)),
-        ])
+        ]
+        // Of the volumes the diagrams draw from, and not of all that have a cross-reference.
+        if let volumes = data.volumesBetweenCollections {
+            let pairs = CountCopy.phrase(data.classBetweenPairs,
+                                         one: appWords("archival.flows.caveats.classes.pairs.one", "%@ pair"),
+                                         many: appWords("archival.flows.caveats.classes.pairs.many", "%@ pairs"),
+                                         locale: SearchItem.locale)
+            let classes = CountCopy.phrase(
+                data.classBetweenReferences,
+                one: appWords("archival.flows.caveats.classes.one",
+                              "The central-file classes left out of the diagrams carry %1$@ reference over %2$@."),
+                many: appWords("archival.flows.caveats.classes.many",
+                               "The central-file classes left out of the diagrams carry %1$@ references over %2$@."),
+                then: [pairs], locale: SearchItem.locale)
+            lines.append(CountCopy.phrase(
+                volumes,
+                one: appWords("archival.flows.caveats.body.v4.one",
+                              "Across the series, %1$@ of %2$@ has a reference from one collection to another. %3$@ These figures cover the whole series regardless of what you have downloaded, and carry no dates, so this mode cannot be narrowed to a period."),
+                many: appWords("archival.flows.caveats.body.v4.many",
+                               "Across the series, %1$@ of %2$@ have a reference from one collection to another. %3$@ These figures cover the whole series regardless of what you have downloaded, and carry no dates, so this mode cannot be narrowed to a period."),
+                then: [Self.seriesVolumes(data.volumesScanned), classes], locale: SearchItem.locale))
+        }
+        return .init(title: title, lines: lines)
     }
 
+    /// Every collection the search finds, the ones with the most references first, of which the picker lists the first
+    /// `pickerCap`.
     static func pickerCandidates(layer: ArchivalFlowLayer, searchText: String, index: ProvenanceFlowIndex,
                                  external: ExternalCitationIndex?, authority: CollectionAuthorityIndex)
         -> [(record: AuthorityCollectionRecord, references: Int)] {
@@ -366,15 +399,15 @@ struct ArchivalFlowsView {
                 query.isEmpty || $0.record.name.lowercased().contains(query)
                     || ($0.record.repository?.lowercased().contains(query) ?? false)
             }
-            .prefix(200)
             .map { $0 }
     }
 
     static func pickerCaption(_ candidate: (record: AuthorityCollectionRecord, references: Int)) -> String {
-        String(format: appWords("archival.flows.picker.caption %@ %lld", "%1$@ · %2$lld references"),
-               candidate.record.repository
-                   ?? ArchivalRepositoryCategory.from(candidate.record).displayName,
-               Int64(candidate.references))
+        CountCopy.phrase(candidate.references,
+                         one: appWords("archival.flows.picker.caption.one", "%2$@ · %1$@ reference"),
+                         many: appWords("archival.flows.picker.caption.many", "%2$@ · %1$@ references"),
+                         then: [candidate.record.repository ?? ArchivalRepositoryCategory.from(candidate.record).displayName],
+                         locale: SearchItem.locale)
     }
 
     func export() -> (ChartInspectorData, AnalyticsProvenance) {
@@ -385,15 +418,7 @@ struct ArchivalFlowsView {
         if let focus = data.focus {
             title = String(format: appWords("archival.export.title.flows %@ %@", "%1$@ — %2$@"),
                            focus.name, direction.title)
-            if data.layer == .toUnprinted {
-                axis = direction == .outgoing
-                    ? appWords("archival.export.axis.flows.unprinted.outgoing", "Unprinted material this collection’s footnotes name")
-                    : appWords("archival.export.axis.flows.unprinted.incoming", "Footnotes naming unprinted material in this collection")
-            } else {
-                axis = direction == .outgoing
-                    ? appWords("archival.export.axis.flows.outgoing", "References out of this collection")
-                    : appWords("archival.export.axis.flows.incoming", "References into this collection")
-            }
+            axis = ArchivalAnalyticsExport.collectionAxis
             columns = [
                 appWords("archival.table.unit", "Archival unit"),
                 appWords("archival.table.custodian", "Custodian"),
@@ -403,10 +428,8 @@ struct ArchivalFlowsView {
                 [$0.label, $0.category.displayName, "\($0.count)"]
             }
         } else {
-            title = data.layer == .toUnprinted
-                ? appWords("archival.flows.top.title.unprinted", "The heaviest pointers to unprinted material")
-                : appWords("archival.flows.top.title", "The heaviest hand-offs in the series")
-            axis = appWords("archival.export.axis.flows.top", "Ranked by references between the pair")
+            title = topTitle
+            axis = appWords("archival.export.axis.flows.top", "Pair of collections")
             columns = [
                 appWords("archival.export.column.source", "From"),
                 appWords("archival.export.column.target", "To"),
@@ -415,7 +438,7 @@ struct ArchivalFlowsView {
             rows = data.topPairs.map { [$0.source.label, $0.target.label, "\($0.source.count)"] }
         }
         return (ChartInspectorData(id: "archival.flows", title: title, columns: columns, rowCells: rows),
-                ArchivalAnalyticsExport.flows(title: title, axisLabel: axis, data: data, locale: SearchItem.locale))
+                ArchivalAnalyticsExport.flows(title: title, axisLabel: axis, data: data, place: .server, locale: SearchItem.locale))
     }
 
     func answer() -> ArchivalFlowsAnswer {
@@ -435,8 +458,11 @@ struct ArchivalFlowsView {
                 title: topTitle, caption: topCaption,
                 pairs: data.topPairs.map { pair in
                     .init(source: endpoint(pair.source), target: endpoint(pair.target), count: pair.source.count,
-                          accessibilityLabel: String(format: appWords("archival.flows.top.a11y %@ %@ %lld", "%1$@ to %2$@, %3$lld references"),
-                                                     pair.source.label, pair.target.label, Int64(pair.source.count)))
+                          accessibilityLabel: CountCopy.phrase(
+                            pair.source.count,
+                            one: appWords("archival.flows.top.a11y.one", "%2$@ to %3$@, %1$@ reference"),
+                            many: appWords("archival.flows.top.a11y.many", "%2$@ to %3$@, %1$@ references"),
+                            then: [pair.source.label, pair.target.label], locale: SearchItem.locale))
                 })
         } else if data.endpoints.isEmpty {
             answer.none = noFlowsState
@@ -445,7 +471,10 @@ struct ArchivalFlowsView {
                 title: diagramTitle, countLabel: countLabel, caption: diagramCaption,
                 focusName: data.focus?.name ?? "",
                 focusCategory: (data.focusCategory ?? .otherInstitution).rawValue,
-                focusTotal: String(format: appWords("archival.flows.focusBlock %lld", "%lld references"), Int64(data.totalReferences)),
+                focusTotal: CountCopy.phrase(data.totalReferences,
+                                             one: appWords("archival.flows.focusBlock.one", "%@ reference"),
+                                             many: appWords("archival.flows.focusBlock.many", "%@ references"),
+                                             locale: SearchItem.locale),
                 endpoints: data.endpoints.map(endpoint),
                 remainderTitle: direction == .outgoing
                     ? appWords("archival.flows.remainder.title.outgoing", "The rest of the destinations")

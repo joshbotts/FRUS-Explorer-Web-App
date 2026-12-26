@@ -110,7 +110,7 @@ test('saves a graph’s documents as a working corpus and as a new Archives Visi
     const picker = page.getByRole('dialog', { name: 'Add to Archives Visit' });
     await expect(picker.locator('.plan-picker-banner')).toHaveText(
       new RegExp(
-        `^Adding 2 documents: archival sources \\+ unprinted references — from the cross-reference graph of ${literal(label)}, at one hop\\. ` +
+        `^Adding 2 documents: their archival sources and unprinted references, from the cross-reference graph of ${literal(label)}, at one hop\\. ` +
           'On this server a visit of these documents lists [\\d,]+ targets?, from the 1 document indexed here\\.$',
       ),
     );

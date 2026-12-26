@@ -12,7 +12,7 @@
 // (`WorkingCorpusActions`, L66, and L94's narrower rules): combined, taken in common, one subtracted from
 // another, or a part chosen by hand saved, or the rest of it. The kit's `WorkingCorpusDerivation` makes it,
 // with its refusals and the words it is named and described in; the question the app asks before the save
-// is `WorkingCorpusCapture.statement`, in this server's words. The sources stay as they were.
+// is `WorkingCorpusCapture.statement`, with this server as the place of its volumes. The sources stay as they were.
 //   POST /api/v1/me/working-corpora/derivation   what it would make, or why it makes nothing
 //   POST /api/v1/me/working-corpora/derived      the corpus made, saved under the name given or the kit's
 //
@@ -91,8 +91,9 @@ public struct WorkingCorpus: Codable, Equatable, Sendable, ResponseEncodable {
 }
 
 /// What the served index reaches of a working corpus, the kit's `WorkingCorpusResolution`: the
-/// documents of its volumes the index holds, of all it names, which a list says as "142 of 267
-/// documents indexed on this server".
+/// documents of its volumes the index holds, of all it names, which the browser app says as "142 of 267
+/// documents indexed on this server", the kit's sentence for a server (`coverageDescription(for:)`),
+/// which `SearchSetParityTests` holds it to.
 public struct CorpusCoverage: Codable, Equatable, Sendable {
     public var indexedCount: Int
     public var totalCount: Int
@@ -174,7 +175,7 @@ public struct CorpusDerivation: Codable, Equatable, Sendable, ResponseEncodable 
     public var documentCount: Int?
     /// How it was made, which the corpus records as where it came from.
     public var sourceDescription: String?
-    /// The question's message, one sentence a line (`WorkingCorpusCapture.statement(coverage:notes:locale:)`): the
+    /// The question's message, one sentence a line (`WorkingCorpusCapture.statement(coverage:notes:place:locale:)`): the
     /// description, what the served index holds of it, and the kit's notes, such as that it holds a source's documents.
     public var statement: [String]?
 }
@@ -203,7 +204,7 @@ struct CorpusCapture {
     /// For a layer's rows (PLAN's S27e), `ResultSetScope` for the two layered routes, which says what the capture records.
     var layer: LayerScope?
 
-    /// The Mac's search window's ceiling, `MacSearchViewModel.searchHardLimit`, under which it fetched.
+    /// The ceiling the search's results were fetched under.
     static let fetchLimit = SearchRequest.retainedLimit
 
     init(results: [SearchResult], total: Int, reviewed: Set<String>, sourceQuery: String?, narrowing: [String],
@@ -275,10 +276,15 @@ struct CorpusCapture {
     }
 
     /// What narrowed a list beyond its words, from the scope signature of the filters its rows were found under
-    /// (`SearchScopeSignature.signature(for:)`): the kit's (`ResultSetScope.narrowing(ofRowsSignedBy:resources:locale:)`,
-    /// FRUS-Explorer#2202).
-    static func narrowing(ofRowsSignedBy signature: String, resources: IndexingResources) -> [String] {
-        ResultSetScope.narrowing(ofRowsSignedBy: signature, resources: resources, locale: SearchItem.locale)
+    /// (`SearchScopeSignature.signature(for:)`), which signs them one way whatever the engine: the kit's
+    /// (`ResultSetScope.narrowing(ofRowsSignedBy:route:askedOf:resources:locale:)`). By `route`, the engine that produced the
+    /// rows, a search by meaning's list is described by its filters alone, never by the fields a keyword search looks in, and
+    /// with how many of its closest matches they were `askedOf`; any other list, a layer's among them, in a keyword search's
+    /// words.
+    static func narrowing(ofRowsSignedBy signature: String, route: ExecutedSearchRoute, askedOf: Int?,
+                          resources: IndexingResources) -> [String] {
+        ResultSetScope.narrowing(ofRowsSignedBy: signature, route: route, askedOf: askedOf, resources: resources,
+                                 locale: SearchItem.locale)
     }
 
     /// A count grouped as the browser app's words group one.
@@ -559,13 +565,11 @@ enum WorkingCorpusRoutes {
         return names
     }
 
-    /// The save's question, `WorkingCorpusCapture.statement(coverage:notes:locale:)` over what the served index holds
-    /// of the corpus, a sentence a line, in this server's words: its documents indexed on this server, where the kit's
-    /// are indexed on this device.
+    /// The save's question, `WorkingCorpusCapture.statement(coverage:notes:place:locale:)` over what the served index holds
+    /// of the corpus, a sentence a line, with this server as the place of its volumes: its documents indexed on this server.
     static func statement(_ capture: WorkingCorpusCapture, notes: [String], served: ServedIndex?) -> [String] {
         let coverage = WorkingCorpusResolver(indexedVolumeIds: served?.indexedVolumeIds ?? []).resolve(documentKeys: capture.documentKeys)
-        return capture.statement(coverage: coverage, notes: notes, locale: SearchItem.locale)
-            .replacingOccurrences(of: " indexed on this device", with: " indexed on this server")
+        return capture.statement(coverage: coverage, notes: notes, place: .server, locale: SearchItem.locale)
             .components(separatedBy: "\n")
     }
 
@@ -649,8 +653,8 @@ enum WorkingCorpusRoutes {
         let scoped = try served.search(for: searcher)
         let parameters = search.parameters
         let words = (parameters.keywords ?? "").trimmingCharacters(in: .whitespaces)
-        let narrowing = CorpusCapture.narrowing(ofRowsSignedBy: SearchScopeSignature.signature(for: parameters),
-                                                resources: resources.indexing)
+        let narrowing = CorpusCapture.narrowing(ofRowsSignedBy: SearchScopeSignature.signature(for: parameters), route: .keywords,
+                                                askedOf: nil, resources: resources.indexing)
         do {
             let capture = try await context.whileClientConnected {
                 async let results = served.retained.results(of: parameters, in: scoped)
@@ -661,14 +665,14 @@ enum WorkingCorpusRoutes {
             }
             return (capture, served)
         } catch let error as FTS5Error {
-            throw SearchRoutes.refusal(error)
+            throw SearchRoutes.refusal(error, for: parameters)
         }
     }
 
     /// The capture of a layer's rows (PLAN's S27e), as the Mac's sheet saves the rows Search Within These Results shows: the
     /// layer, as the served index keeps it or as it is made now for `user`, inside the list `within` names and the corpus
     /// applied now, its rows less those Checklist Mode hides, with what narrowed the list it ran inside, as the app records
-    /// the filters its rows were found under.
+    /// the filters its rows were found under, by the layer's own route.
     static func layerCapture(_ search: SearchRequest, within: HeldListRequest, hidden: Set<String>, for access: SpaceAccess,
                              services: UserDataServices, provider: ServedIndexProvider, resources: ServerResources,
                              meaning: MeaningSearchRoutes.MeaningEngine,
@@ -687,13 +691,14 @@ enum WorkingCorpusRoutes {
                 truncatedCorpus = true
             }
         }
-        let narrowing = CorpusCapture.narrowing(ofRowsSignedBy: run.base.filterSignature, resources: resources.indexing)
+        let narrowing = CorpusCapture.narrowing(ofRowsSignedBy: run.base.filterSignature, route: run.route,
+                                                askedOf: run.disclosure?.filtersAskedOf, resources: resources.indexing)
         return (CorpusCapture(layer: run, reviewed: hidden, narrowing: narrowing, insideTruncatedCorpus: truncatedCorpus), served)
     }
 
     /// The capture of a search by meaning's list (PLAN's S27d), as the Mac's sheet saves the rows a Meaning run listed:
     /// the run, as the served index keeps it or as it is made now for `user`, inside the corpus it names, its rows less
-    /// those Checklist Mode hides, with what narrowed them, as the rows were found under.
+    /// those Checklist Mode hides, with the filters that narrowed them and how many of the closest matches they were asked of.
     static func meaningCapture(_ search: SearchRequest, hidden: Set<String>, for access: SpaceAccess, services: UserDataServices,
                                provider: ServedIndexProvider, resources: ServerResources,
                                meaning: MeaningSearchRoutes.MeaningEngine,
@@ -703,8 +708,8 @@ enum WorkingCorpusRoutes {
                                               engine: meaning)
         }
         let served = try await provider.served()
-        let narrowing = CorpusCapture.narrowing(ofRowsSignedBy: SearchScopeSignature.signature(for: run.parameters),
-                                                resources: resources.indexing)
+        let narrowing = CorpusCapture.narrowing(ofRowsSignedBy: SearchScopeSignature.signature(for: run.parameters), route: .meaning,
+                                                askedOf: run.outcome.disclosure.filtersAskedOf, resources: resources.indexing)
         return (CorpusCapture(meaning: run.outcome.results, reviewed: hidden, sourceQuery: run.question, narrowing: narrowing), served)
     }
 

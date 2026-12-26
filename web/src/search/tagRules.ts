@@ -1,6 +1,7 @@
 // The user's tags in a search, as the Mac's search window names them (S17d): a result row's chips,
 // `UserTag.chips(for:among:)`, one for each id the user's tags name, in the row's order, each once,
-// of which the row draws three (`SearchResultRow`); and the Tags token's value, `tagFilterLabel`.
+// of which the row draws three (`SearchResultRow`); the Tags token's value, `tagFilterLabel`; and the
+// search's tags that are none of the user's (`DeletedSearchTags`).
 // App code, mirrored here and held to the app's source by FRUSParityTests' SearchViewParityTests.
 import type { UserTag } from '../api/types';
 import { copy } from '../copy';
@@ -32,10 +33,23 @@ export function tagChips(tagIds: readonly string[], tags: readonly UserTag[]): U
 export const rowChipLimit = 3;
 
 /**
- * The Tags token's value, as the Mac's `tagFilterLabel` gives it: one tag by its name, or "1 tag"
- * while the list does not name it, and several by how many.
+ * The ids among `tagIds` that `tags`, the user's whole list, does not name: none while the list is
+ * not known. Each is of a tag deleted since the search was saved or bookmarked, or, in a link
+ * someone else sent, of a tag of theirs: the server refuses both alike.
+ */
+export function unknownTags(tagIds: readonly string[], tags: readonly UserTag[] | undefined): string[] {
+  if (tags === undefined) return [];
+  const named = new Set(tags.map((tag) => caseFolded(tag.id)));
+  return tagIds.filter((id) => !named.has(caseFolded(id)));
+}
+
+/**
+ * The Tags token's value, as the Mac's `tagFilterLabel` gives it: first, a tag that is none of the
+ * user's; one tag by its name, or "1 tag" while the list is not known; and several by how many.
  */
 export function tagFilterLabel(tagIds: readonly string[], tags: readonly UserTag[] | undefined): string {
+  const unknown = unknownTags(tagIds, tags).length;
+  if (unknown > 0) return copy.search.tagsToken.unknown(unknown, tagIds.length);
   const [only] = tagIds;
   if (tagIds.length !== 1 || only === undefined) return copy.search.tagsToken.count(tagIds.length);
   const key = caseFolded(only);

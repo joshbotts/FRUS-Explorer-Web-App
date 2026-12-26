@@ -78,7 +78,7 @@ export interface CorpusAnswer {
   state: 'chart' | 'exactUnsupported' | 'empty';
   stateTitle?: string;
   stateDetail?: string;
-  heading: string;
+  /** The heading over the chart, which is the title of the figure and the table it saves. */
   figureTitle: string;
   valueAxisLabel: string;
   periodLabel: string;
@@ -89,13 +89,23 @@ export interface CorpusAnswer {
   colors: number;
   segments: { period: number; seriesKey: string; count: number; plotted?: number }[];
   series: { key: string; title: string; total: number; totalLabel: string; isOther: boolean }[];
-  fit: { period: number; value: number }[];
-  points: { label: string; count: number }[];
+  /**
+   * The curve through the tops of By Year's and By Decade's bars, at zero in a period that held documents of which none
+   * matched, and broken between one `run` and the next, where there was no document to match.
+   */
+  curve: { period: number; value: number; run: number }[];
+  /** By Decade's axis: half a decade more at each end than the first decade and the last, and the first year of each. */
+  decadeAxis?: { start: number; end: number; decades: number[] };
+  /** By Month's and By Day's: those with a match, which the chart marks, and those where the curve alone is at zero. */
+  points: { label: string; count: number; run: number }[];
   notice?: { title: string; detail: string };
   bars: { label: string; count: number; volumeIds: string[] }[];
   normalizationCaption?: string;
   footnote?: string;
-  fullCorpusTotal?: string;
+  /** The count of every year, beside the count in the years chosen. */
+  allYearsTotal?: string;
+  /** Under a chart by decade whose years start or end partway through one. */
+  wholeDecades?: string;
   matchedDocumentCount: number;
   table: AnalyticsTable;
 }

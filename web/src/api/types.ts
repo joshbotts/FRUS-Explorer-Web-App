@@ -11,6 +11,8 @@ export interface Problem {
   searchError?: string;
   /** In a 409 `RECORD_CHANGED` alone: the record a change was refused for, as it now stands (S38d). */
   record?: ChangedRecord;
+  /** In a 404 `COLLECTION_NOT_FOUND` alone: the archival collection that took the place of the one asked for (S38a). */
+  successor?: { id: string; name: string };
 }
 
 /** Who made or changed a record: their id and the name they show. */
@@ -501,8 +503,8 @@ export interface SearchInspection {
   /** With emptyConjuncts=true: the terms that match nothing on their own under the search's filters. */
   emptyConjuncts?: SearchOperand[];
   /** With emptyConjuncts=true: what the view of a search that found nothing says, the kit's sentences; no explanation
-   * where the app gives none. */
-  zeroResult?: { explanation?: string; denominator: string };
+   * where the app gives none, and no line on what was searched where the explanation has said it. */
+  zeroResult?: { explanation?: string; denominator?: string };
 }
 
 /** How one search becomes another: each query field that changes, with its new values, or null for one left out. */
@@ -533,6 +535,8 @@ export interface SearchFacetSection {
     range?: string;
     filterMatchesNothing?: string;
     undated?: string;
+    /** Under document type: the matches in neither of its rows, or in place of them where every match is one. */
+    editorsFrontMatter?: string;
     stoppedAt?: string;
     provenanceCoverage?: string;
     provenanceDescriptiveOnly?: string;

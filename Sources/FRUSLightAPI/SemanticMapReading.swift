@@ -7,7 +7,8 @@
 //   GET /api/v1/semantic/map/lens?lens=       a lens's palette slot for every point, one byte a point in the vectors' row
 //                                             order (`SemanticMapColouring.indices`)
 //   GET /api/v1/semantic/map/scope?…          what a scope holds (`scopeMask`): its documents, volumes and regions, the
-//                                             kit's sentence, and the regions the keyboard's list names, largest first
+//                                             kit's sentence, and every region with a document in it (`listedClusters`),
+//                                             largest first, for the keyboard's list and the regions' table
 //   GET /api/v1/semantic/map/scope/flags?…    the scope's mask, one byte a point, 1 for a point outside it, which the
 //                                             renderer ghosts as the app's does
 //   GET /api/v1/semantic/map/labels?…         the regions' names for a view, twenty-two at most (`SemanticMapLabelLayout`)
@@ -20,7 +21,8 @@
 // A scope is named as Archival Analytics' scope bar and administration menu name one, over the same series: the 553
 // volumes the catalogue lists are the 553 the bundled vectors place, which `SemanticMapReadingParityTests` holds.
 // On This Server is the app's Downloaded lens, the volumes the served index holds documents of, as the app's are the
-// volumes its device has indexed; a point's card opens a document the server serves and says so of one it does not.
+// volumes its device has indexed, in the kit's words for a server (`displayName(for:)`); a point's card opens a document
+// the server serves and says so of one it does not.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -37,12 +39,14 @@ public struct SemanticMapReadingContext: Codable, Equatable, Sendable, ResponseE
     public struct Lens: Codable, Equatable, Sendable {
         /// The kit's raw value: `cluster`, `era`, `availability` or `provenance`.
         public var id: String
-        /// Its name in the picker: the kit's, On This Server where the app says Downloaded.
+        /// Its name in the picker, the kit's for a server: On This Server (`displayName(for:)`).
         public var name: String
-        /// The key's entries, in palette order (`legend`).
+        /// The key's entries, in palette order, the kit's for a server (`legend(for:)`).
         public var legend: [String]
-        /// What the lens measures, under the key, where the kit says (`caption`).
+        /// What the lens measures, under the key of a map that names its regions, where the kit says (`caption(namesRegions:)`).
         public var caption: String?
+        /// The same where no region is named: on a slice, the timeline and the cross-references.
+        public var captionWithoutNames: String?
         /// Whether the key names every colour the lens draws (`namesEveryColour`): not the regions', which cycle.
         public var namesEveryColour: Bool
         /// The sixteen slots' colours, red, green, blue and alpha, each 0 to 1, as the renderer draws them (`palette(for:)`).
@@ -67,14 +71,16 @@ public struct SemanticMapReadingContext: Codable, Equatable, Sendable, ResponseE
 
 /// `GET /api/v1/semantic/map/scope`: what a scope holds, or the whole series.
 public struct SemanticMapScopeAnswer: Codable, Equatable, Sendable, ResponseEncodable {
-    /// A region the keyboard's list names, as the app's accessibility list names it (`mapAccessibilityList`).
+    /// A region the keyboard's list and the regions' table name, as the app's accessibility list names it
+    /// (`mapAccessibilityList`).
     public struct Region: Codable, Equatable, Sendable {
         public var id: Int
         /// The map's form of its name: its first three terms (`terms.prefix(3)`).
         public var name: String
-        /// Its documents in the scope, or in the series when unscoped (`labelledClusters`).
+        /// Its documents in the scope, or in the series when unscoped (`listedClusters`).
         public var documentCount: Int
-        /// The app's spoken name, "[name], region", and its value: the count and the era most of it falls in.
+        /// The app's spoken name, "[name], region", and its value: the count, and the era where more than half of its
+        /// documents in the scope share one.
         public var accessibilityLabel: String
         public var accessibilityValue: String
     }
@@ -94,8 +100,13 @@ public struct SemanticMapScopeAnswer: Codable, Equatable, Sendable, ResponseEnco
     public var summary: String?
     /// Documents in the scope by region id, the regions with any (`ScopeMask.regionCounts`), under a scope alone.
     public var regionCounts: [String: Int]?
-    /// The regions the names may name and the keyboard's list lists, largest first, ties by id.
+    /// Every region with a document in the scope, largest first, ties by id: what the keyboard's list and the regions'
+    /// table hold. The names drawn on the map leave out one with fewer than five (`labelledClusters`).
     public var regions: [Region]
+    /// Of the scope's documents, or the map's, those the regions hold and those between regions, which no region lists
+    /// (`SemanticMapLabelLayout.coverage(of:documentCount:)`): what the list's opening line counts.
+    public var inRegions: Int
+    public var betweenRegions: Int
     /// The set the scope is, `<kind>:<id>`, under one of the reader's own sets (L77).
     public var scopeRecord: String?
     /// The rows a small scope's documents are ringed on (`SemanticMapMarkers.rows(scopeFlags:limit:)`), under a scope
@@ -133,6 +144,8 @@ public struct SemanticMapPoint: Codable, Equatable, Sendable {
     /// (`selectionHeadline`), and its caption, the two ids.
     public var headline: String
     public var ids: String
+    /// Its volume by its short citation (`ReaderCopy.volumeName(_:entry:)`), as the axis's card names a pole.
+    public var volumeName: String
     /// The document's own heading, from the served index, where the server serves it.
     public var title: String?
     /// Whether the server serves its volume, so that it opens (`isDownloaded`).
@@ -159,8 +172,9 @@ public struct SemanticMapRequestAnswer: Codable, Equatable, Sendable, ResponseEn
         public var revealed: Bool
         public var point: SemanticMapPoint?
         public var camera: Camera?
-        /// The document's volume's title, or its id, for the sentence that it has no place on the map (`volumeTitle(forKey:)`).
-        public var volumeTitle: String
+        /// For a page the map has no point for, what the notice says under its title: the day the map was made, and what
+        /// has none (`SemanticMapCopy.noPoint(mapMadeOn:locale:)`).
+        public var detail: String?
     }
 
     /// A region the link focuses: the camera brought to its centre, or nothing when the id or the layout does not land.
@@ -200,9 +214,11 @@ public struct SemanticMapRegionCard: Codable, Equatable, Sendable, ResponseEncod
     /// The card's headline (`countSummary`): the series' count, and the scope's beside it.
     public var countSummary: String
     public var eraRows: [EraRow]
-    /// Every document of the region in the scope, and those of them the card lists: the capture's, at most 7,500.
+    /// Every document of the region in the scope, and those of them the card lists: the capture's, at most 15,000.
     public var total: Int
     public var kept: Int
+    /// Where the capture leaves some out, the volume it stops in, by its short citation, which the card says of what it saved.
+    public var stopsIn: String?
     public var offset: Int
     public var documents: [Document]
 }
@@ -373,29 +389,24 @@ actor SemanticMapReading {
         }
     }
 
-    /// A lens as the picker, the key and the renderer read it: the kit's, On This Server in a server's words.
+    /// A lens as the picker, the key and the renderer read it: the kit's, in its words for a server.
     static func lens(_ lens: SemanticMapLens) -> SemanticMapReadingContext.Lens {
-        let isServer = lens == .availability
-        return SemanticMapReadingContext.Lens(
+        SemanticMapReadingContext.Lens(
             id: lens.rawValue,
-            name: isServer ? onThisServer : lens.displayName,
-            legend: isServer ? onThisServerLegend : lens.legend,
-            caption: lens.caption,
+            name: lens.displayName(for: .server),
+            legend: lens.legend(for: .server),
+            caption: lens.caption(namesRegions: true),
+            captionWithoutNames: lens.caption(namesRegions: false),
             namesEveryColour: lens.namesEveryColour,
             palette: SemanticMapColouring.palette(for: lens).map { [$0.x, $0.y, $0.z, $0.w] })
     }
-
-    /// The app's Downloaded lens, `semanticMap.lens.availability`, a server's: the volumes it serves.
-    static let onThisServer = "On This Server"
-    /// The lens's key, `semanticMap.legend.notDownloaded` and `semanticMap.legend.downloaded`, a server's.
-    static let onThisServerLegend = ["Not on this server", "On this server"]
 
     /// Each point's slot under `lens` (`SemanticMapColouring.indices`): each volume's era from the catalogue, whether the
     /// server serves it, and its plurality provenance from the bundled aggregate.
     func slots(_ lens: SemanticMapLens) async throws -> Bytes {
         guard availableLenses.contains(lens) else {
             throw APIProblem(.notFound, code: "LENS_UNAVAILABLE",
-                             detail: "This server's source-provenance aggregate has no table by volume, so the \(lens.displayName) lens cannot be drawn.")
+                             detail: "This server's source-provenance aggregate has no table by volume, so the \(lens.displayName(for: .server)) lens cannot be drawn.")
         }
         let plane = try await plane()
         if lens == .availability {
@@ -446,9 +457,11 @@ actor SemanticMapReading {
         let plane = try await plane()
         if let term = try await termMask(query, scope: scope, plane: plane) { return term }
         let key = "volumes|" + (scope.volumeIds.map { $0.sorted().joined(separator: ",") } ?? "")
+        let resources = resources
         let kept = try await keptMask(key) {
             guard let ids = scope.volumeIds else { return Kept(mask: nil, flags: nil) }
-            let mask = SemanticMapColouring.scopeMask(volumeIDs: Set(ids), map: plane.map.vectors, index: plane.index)
+            let mask = SemanticMapColouring.scopeMask(volumeIDs: Set(ids), map: plane.map.vectors, index: plane.index,
+                                                      eraForVolume: { SemanticMapVolumes.era(of: resources.volume($0)) })
             let flags = mask.map { ByteBuffer(bytes: $0.flags) }
             return Kept(mask: mask, flags: flags.map { Bytes(body: $0, tag: SemanticMapFiles.entityTag($0)) })
         }
@@ -459,17 +472,22 @@ actor SemanticMapReading {
 
     /// A president's term as the scope (L97, PLAN's S34d), as the app's `applyAdministration(_:volumes:)` applies one:
     /// the documents the series' dates put in the term, in whatever volume they are, by the kit's mask
-    /// (`scopeMask(term:dates:map:index:)`), named by the president. A profile whose days cannot be read is scoped by its
-    /// volumes, and so is every term where the series' dates are refused, whole, as the app's mask falls back; nil then,
-    /// and for any other scope. The administration is checked first (`ArchivalAnalyticsRoutes.scope`), as before S34d.
+    /// (`scopeMask(term:dates:map:index:handovers:eraForVolume:)`), named by the president; a document written on a day
+    /// two presidents held is in the term the bundled list of such documents says (`PresidentialHandovers`). A profile
+    /// whose days cannot be read is scoped by its volumes, and so is every term where the series' dates are refused,
+    /// whole, as the app's mask falls back; nil then, and for any other scope. The administration is checked first
+    /// (`ArchivalAnalyticsRoutes.scope`), as before S34d.
     private func termMask(_ query: FormQuery, scope: ArchivalScope, plane: Plane) async throws -> Mask? {
         guard let id = try query.single("administration") else { return nil }
         let profiles = resources.administrationProfiles?.administrations ?? []
         guard let profile = profiles.first(where: { $0.id == id }), let term = SemanticMapTerm(profile: profile),
               case .success(let loaded) = await self.series.loaded() else { return nil }
         let key = "term|" + id
+        let resources = resources
         let kept = try await keptMask(key) {
-            let mask = SemanticMapColouring.scopeMask(term: term, dates: loaded.maps.dates, map: plane.map.vectors, index: plane.index)
+            let mask = SemanticMapColouring.scopeMask(
+                term: term, dates: loaded.maps.dates, map: plane.map.vectors, index: plane.index,
+                handovers: resources.presidentialHandovers, eraForVolume: { SemanticMapVolumes.era(of: resources.volume($0)) })
             let flags = ByteBuffer(bytes: mask.flags)
             return Kept(mask: mask, flags: Bytes(body: flags, tag: SemanticMapFiles.entityTag(flags)))
         }
@@ -479,7 +497,7 @@ actor SemanticMapReading {
     }
 
     /// One of the reader's sets as the scope (L77): read as the app's reader reads it, its documents masked by the kit
-    /// (`scopeMask(documentKeys:map:index:)`), which never answers the whole series, and named as the menu names it
+    /// (`scopeMask(documentKeys:map:index:eraForVolume:)`), which never answers the whole series, and named as the menu names it
     /// now, or, for a record that has gone, by the name the address carried, or else by its kind, as the app's
     /// continuation names one (`applyContinuedRequestIfNeeded`).
     private func setMask(_ record: SemanticMapScopeRecord, kind: SemanticMapScopeRecord.Kind, query: FormQuery,
@@ -488,8 +506,10 @@ actor SemanticMapReading {
         let read = try await SemanticMapSets.read(kind, id: record.id, for: reader, provider: provider, reading: self)
         let keys = read.reading.documentKeys
         let key = "documents|" + Self.fingerprint(Set(keys).sorted())
+        let resources = resources
         let kept = try await keptMask(key) {
-            let mask = SemanticMapColouring.scopeMask(documentKeys: keys, map: plane.map.vectors, index: plane.index)
+            let mask = SemanticMapColouring.scopeMask(documentKeys: keys, map: plane.map.vectors, index: plane.index,
+                                                      eraForVolume: { SemanticMapVolumes.era(of: resources.volume($0)) })
             let flags = ByteBuffer(bytes: mask.flags)
             return Kept(mask: mask, flags: Bytes(body: flags, tag: SemanticMapFiles.entityTag(flags)))
         }
@@ -556,9 +576,12 @@ actor SemanticMapReading {
     }
 
     static func scopeAnswer(_ mask: Mask, plane: Plane) -> SemanticMapScopeAnswer {
-        let labelled = SemanticMapLabelLayout.labelledClusters(plane.clusters, scope: mask.mask)
+        let listed = SemanticMapLabelLayout.listedClusters(plane.clusters, scope: mask.mask)
+        // What the regions listed hold of the scope, or of the map, and what is between them, for the list's opening line.
+        let coverage = SemanticMapLabelLayout.coverage(
+            of: listed, documentCount: mask.mask?.documentCount ?? plane.map.vectors.documentCount)
         // The keyboard's list in the order the app's accessibility list reads them: largest first, ties by id.
-        let regions = labelled.sorted {
+        let regions = listed.sorted {
             $0.documentCount == $1.documentCount ? $0.id < $1.id : $0.documentCount > $1.documentCount
         }.map { cluster in
             SemanticMapScopeAnswer.Region(
@@ -568,18 +591,19 @@ actor SemanticMapReading {
         guard let found = mask.mask else {
             return SemanticMapScopeAnswer(
                 label: nil, volumeIds: nil, documentCount: plane.map.vectors.documentCount, volumeCount: plane.mapped.count,
-                mappedVolumes: plane.mapped.count, summary: nil, regionCounts: nil, regions: regions)
+                mappedVolumes: plane.mapped.count, summary: nil, regionCounts: nil, regions: regions,
+                inRegions: coverage.inRegions, betweenRegions: coverage.between)
         }
         // L77: a set's line names its documents and never whole volumes; a scope of volumes keeps the volumes' sentence.
         let summary = mask.exportSentence
             ?? SemanticMapColouring.scopeSummary(documents: found.documentCount, volumes: found.volumeCount,
-                                                 ofVolumes: plane.mapped.count)
+                                                 ofVolumes: plane.mapped.count, locale: SearchItem.locale)
         return SemanticMapScopeAnswer(
             label: mask.label, volumeIds: mask.volumeIds, documentCount: found.documentCount,
             volumeCount: found.volumeCount, mappedVolumes: plane.mapped.count,
             summary: summary,
             regionCounts: Dictionary(uniqueKeysWithValues: found.regionCounts.map { (String($0.key), $0.value) }),
-            regions: regions,
+            regions: regions, inRegions: coverage.inRegions, betweenRegions: coverage.between,
             scopeRecord: mask.set.map { "\($0.kind.rawValue):\($0.record.id.uuidString)" },
             // L81: a small scope's documents are ringed, whatever its kind, as the app's `setScope` gives the renderer them.
             markers: SemanticMapMarkers.rows(scopeFlags: found.flags).map(Int.init))
@@ -595,12 +619,12 @@ actor SemanticMapReading {
         String(format: appWords("semanticMap.a11y.region.label %@", "%1$@, region"), regionName(cluster))
     }
 
-    /// The app's `regionAccessibilityValue`: the count, and the era most of the region falls in. The app takes the
-    /// first of equal eras in a dictionary's order; here the earlier era, so that the words are the same at each start.
+    /// The app's `regionAccessibilityValue`: the region's documents in the scope, and the era more than half of them
+    /// share, where the kit finds one (`SemanticMapRegionRows.eraOfMost(_:)`): none for a single document, nor for a region
+    /// whose documents no era has more than half of.
     static func accessibilityValue(_ cluster: SemanticMapArtifacts.Cluster) -> String {
-        let count = CountCopy.documents(cluster.documentCount)
-        guard let top = cluster.eraCounts.max(by: { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value }),
-              let era = CoverageEra(rawValue: Int(top.key) ?? -1) else { return count }
+        let count = CountCopy.documents(cluster.documentCount, locale: SearchItem.locale)
+        guard let era = SemanticMapRegionRows.eraOfMost(cluster) else { return count }
         return count + ", " + String(format: appWords("semanticMap.a11y.region.era %@", "mostly %1$@"), era.label)
     }
 
@@ -649,7 +673,7 @@ actor SemanticMapReading {
             x: Int(selection.position.x), y: Int(selection.position.y),
             regionId: cluster == SemanticMapArtifacts.unclustered ? nil : Int(cluster), regionName: selection.regionName,
             headline: headline(volumeId: selection.volumeID, documentId: selection.documentID),
-            ids: "\(selection.volumeID) · \(selection.documentID)",
+            ids: "\(selection.volumeID) · \(selection.documentID)", volumeName: volumeName(selection.volumeID),
             title: titles[DocumentKey(volumeId: selection.volumeID, documentId: selection.documentID)],
             served: selection.isDownloaded)
     }
@@ -658,6 +682,28 @@ actor SemanticMapReading {
     nonisolated func headline(volumeId: String, documentId: String) -> String {
         guard let title = resources.volume(volumeId)?.displayTitle, !title.isEmpty else { return "\(volumeId) · \(documentId)" }
         return "\(title) · \(documentId)"
+    }
+
+    /// A volume as the map's sentences, its axis and its slice's ends name one: its short citation, "FRUS, 1961–1963, vol.
+    /// V", or its id where the catalogue has none (`ReaderCopy.volumeName(_:entry:)`).
+    nonisolated func volumeName(_ volumeId: String) -> String {
+        ReaderCopy.volumeName(volumeId, entry: resources.volume(volumeId))
+    }
+
+    /// The volume a capture that leaves some out stops in, its last document's, since a capture takes documents in order
+    /// by volume (`SemanticMapCopy.cutShort`); nil for one that holds all it was asked for.
+    nonisolated func stopsIn(_ capture: SemanticMapPicking.LassoResult) -> String? {
+        guard capture.isTruncated, let last = capture.documentKeys.last, let key = SemanticMapReveal.documentKey(last) else { return nil }
+        return volumeName(key.volumeID)
+    }
+
+    /// What the notice says of a page the map has no point for (`SemanticMapCopy.noPoint(mapMadeOn:locale:)`): the day the
+    /// map was made, since a document published after it has none either, and the pages that never have one.
+    static func noPoint(mapMadeOn stamp: String) -> String {
+        let holds = AnalyticsProvenance.dayText(ofStamp: stamp, locale: SearchItem.locale).map {
+            String(format: appWords("semanticMap.reveal.noPoint.asOf %@", "The map has a point for each document in the series as of %@."), $0)
+        } ?? appWords("semanticMap.reveal.noPoint.whenMade", "The map has a point for each document in the series when it was made.")
+        return holds + " " + appWords("semanticMap.reveal.noPoint.others", "Front matter, chapter openings, and other pages that aren’t documents have none.")
     }
 
     /// The headings the served index holds of `keys`: none for a document it does not hold, or one with no heading.
@@ -692,9 +738,7 @@ actor SemanticMapReading {
         let lens = SemanticMapLens(rawValue: request.lensRawValue).flatMap { availableLenses.contains($0) ? $0 : nil } ?? .cluster
         var answer = SemanticMapRequestAnswer(lens: lens.rawValue, scopeLabel: request.scopeLabel)
         if let key = request.focusDocumentKey {
-            let volume = SemanticMapReveal.documentKey(key)?.volumeID ?? String(key.split(separator: "/", maxSplits: 1).first ?? "")
-            let title = resources.volume(volume)?.displayTitle
-            var reveal = SemanticMapRequestAnswer.Reveal(key: key, revealed: false, volumeTitle: (title?.isEmpty == false ? title : nil) ?? volume)
+            var reveal = SemanticMapRequestAnswer.Reveal(key: key, revealed: false)
             if let parts = SemanticMapReveal.documentKey(key) {
                 let served = await served()
                 if let revealed = SemanticMapReveal.reveal(
@@ -705,6 +749,7 @@ actor SemanticMapReading {
                     reveal.camera = .init(x: revealed.camera.centre.x, y: revealed.camera.centre.y, halfExtent: revealed.camera.halfExtent)
                 }
             }
+            if !reveal.revealed { reveal.detail = Self.noPoint(mapMadeOn: plane.map.index.generated) }
             answer.reveal = reveal
         } else if let region = request.focusClusterID {
             // A focus whose layout is not this one, or whose id is no region of it, opens the map unfocused.
@@ -753,7 +798,7 @@ actor SemanticMapReading {
             countSummary: SemanticMapRegionRows.countSummary(
                 documentCount: cluster.documentCount, inScope: mask.mask?.regionCounts[UInt16(clamping: cluster.id)]),
             eraRows: SemanticMapRegionRows.eraRows(cluster, locale: SearchItem.locale).map { .init(label: $0.label, count: $0.count) },
-            total: capture.total, kept: capture.documentKeys.count, offset: offset,
+            total: capture.total, kept: capture.documentKeys.count, stopsIn: stopsIn(capture), offset: offset,
             documents: page.map {
                 .init(volumeId: $0.volumeId, documentId: $0.documentId, headline: headline(volumeId: $0.volumeId, documentId: $0.documentId),
                       title: titles[$0], served: served.contains($0.volumeId))

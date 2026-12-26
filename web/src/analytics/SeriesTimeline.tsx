@@ -1,15 +1,16 @@
 // Series Maps' Timeline (PLAN's S34d), the app's `SeriesChronologyView`: the whole series a decade a row, each decade's
-// name, its densest month and busiest day over its strip, and the strip, a column a day, drawn on a canvas by the app's
-// raster (seriesTimelineRules.ts) from the kit's counts, under the map's lens and scope, the busiest days marked above it;
-// the line under it, and the table that holds what the strips draw. A click on a strip picks the nearest day with
-// documents, in or out of the scope, as the app's tap does, and its card lists the day's documents, the scope's first,
-// each opening in the reader where the server serves it, and opens Chronology around the day. By keyboard each decade is
-// a button, as the app's row is one element: Enter shows its busiest day, as the app's accessibility action does; the
-// arrow keys step to the day before or after with documents, as the card's buttons do, each press a day, the presses
-// made while a step is on its way sent together after it; and Escape closes the card.
+// name, its strip, a column a day, drawn on a canvas by the app's raster (seriesTimelineRules.ts) from the kit's counts,
+// under the map's lens and scope, with the busiest days marked above it, and under the strip its densest month and
+// busiest day; the line under the rows, and the table that holds what the strips draw. A click on a strip picks the
+// nearest day with documents, in or out of the scope, as the app's tap does, and its card lists the day's documents, the
+// scope's first, each opening in the reader where the server serves it, and opens Chronology around the day; the rows
+// scroll as little as shows the day's decade whole, as the app's do. By keyboard each decade is a button, as the app's
+// row is one element: Enter shows its busiest day, as the app's accessibility action does; the arrow keys step to the day
+// before or after with documents, as the card's buttons do, each press a day, the presses made while a step is on its way
+// sent together after it; and Escape closes the card.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { type KeyboardEvent, type MouseEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type MouseEvent, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import type { SemanticMapScopeAsk } from '../api/semanticMap';
 import {
@@ -24,9 +25,20 @@ import {
   strongTag,
 } from '../api/seriesMaps';
 import { copy } from '../copy';
+import { useReducedMotion } from '../shell/useMediaQuery';
 import { Empty } from './CorpusAnalyticsScreen';
 import { DataTable } from './PersonAnalyticsScreen';
-import { clickedColumn, dayFraction, decodeCounts, drawStrip, inDecade, stripHeight, stripWidth, type TimelineDay } from './seriesTimelineRules';
+import {
+  clickedColumn,
+  dayFraction,
+  decodeCounts,
+  drawStrip,
+  inDecade,
+  scrollToShow,
+  stripHeight,
+  stripWidth,
+  type TimelineDay,
+} from './seriesTimelineRules';
 
 const words = copy.seriesMaps;
 
@@ -100,12 +112,29 @@ export function SeriesTimeline({ scope, timeline, colours }: {
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const card = useQuery({ ...seriesDayQuery(scope, selected ?? ''), enabled: selected !== undefined });
   const shown = selected !== undefined ? card.data : undefined;
+  const selectedDay = shown?.day;
+  const reducedMotion = useReducedMotion();
   const serial = useRef(0);
   // The presses made while a step is on its way, forward less back, sent together once it comes, as the app's buttons
   // step once a press; and whether a step is on its way.
   const owed = useRef(0);
   const stepping = useRef(false);
+  const frameRef = useRef<HTMLDivElement>(null);
   const rowsRef = useRef<HTMLOListElement>(null);
+
+  // A step can leave the decades in view, and the day it finds would be marked where it is not seen: the rows scroll as
+  // little as shows its decade whole, and not at all where it is in view, as after a click.
+  const showDecade = useEffectEvent((day: number) => {
+    const at = answer?.rows.findIndex((row) => inDecade(day, row)) ?? -1;
+    const frame = frameRef.current;
+    const row = rowsRef.current?.children[at];
+    if (!frame || !row) return;
+    const top = scrollToShow(row.getBoundingClientRect(), frame.getBoundingClientRect());
+    if (top !== 0) frame.scrollBy({ top, behavior: reducedMotion ? 'instant' : 'smooth' });
+  });
+  useEffect(() => {
+    if (selectedDay !== undefined) showDecade(selectedDay);
+  }, [selectedDay]);
 
   /** Shows the day a click or a step finds, its answer kept as the card's, or clears the card where none is found. */
   async function find(ask: SeriesDayAsk) {
@@ -204,11 +233,10 @@ export function SeriesTimeline({ scope, timeline, colours }: {
       </p>
     );
   }
-  const selectedDay = shown?.day;
   return (
     <div className="semantic-layout series-timeline">
       <div className="series-timeline-column">
-        <div className="series-timeline-frame" data-drawn={settled ? answer.countsTag : undefined} aria-busy={!settled || undefined}>
+        <div ref={frameRef} className="series-timeline-frame" data-drawn={settled ? answer.countsTag : undefined} aria-busy={!settled || undefined}>
           <p id={helpId} className="visually-hidden">
             {words.timeline.help}
           </p>
@@ -218,21 +246,20 @@ export function SeriesTimeline({ scope, timeline, colours }: {
                 <span className="series-timeline-decade" aria-hidden="true">
                   {row.name}
                 </span>
-                <div className="series-timeline-body">
-                  <p className="series-timeline-labels" aria-hidden="true">
-                    {row.labels.join('  ·  ')}
-                  </p>
-                  <button type="button" className="series-timeline-strip" data-decade={row.decade} aria-label={row.accessibilityLabel}
-                          onClick={(event) => clicked(event, row)} onKeyDown={keyed}>
-                    <Strip row={row} days={days[index] ?? []} isScoped={answer.isScoped} colours={colours} />
-                    {row.busiestDays.map((day) => (
-                      <span key={day} className="series-timeline-busiest" aria-hidden="true" style={{ left: `${dayFraction(day, row) * 100}%` }} />
-                    ))}
-                    {selectedDay !== undefined && inDecade(selectedDay, row) && (
-                      <span className="series-timeline-selected" aria-hidden="true" style={{ left: `${dayFraction(selectedDay, row) * 100}%` }} />
-                    )}
-                  </button>
-                </div>
+                <button type="button" className="series-timeline-strip" data-decade={row.decade} aria-label={row.accessibilityLabel}
+                        onClick={(event) => clicked(event, row)} onKeyDown={keyed}>
+                  <Strip row={row} days={days[index] ?? []} isScoped={answer.isScoped} colours={colours} />
+                  {row.busiestDays.map((day) => (
+                    <span key={day} className="series-timeline-busiest" aria-hidden="true" style={{ left: `${dayFraction(day, row) * 100}%` }} />
+                  ))}
+                  {selectedDay !== undefined && inDecade(selectedDay, row) && (
+                    <span className="series-timeline-selected" aria-hidden="true" style={{ left: `${dayFraction(selectedDay, row) * 100}%` }} />
+                  )}
+                </button>
+                {/* Under its own strip, as its caption: over it, the line read as the strip above's. */}
+                <p className="series-timeline-labels" aria-hidden="true">
+                  {row.labels.join('  ·  ')}
+                </p>
               </li>
             ))}
           </ol>

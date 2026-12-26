@@ -870,33 +870,21 @@ enum CollectionEditing {
     /// selected is the empty set, all; none selected is the empty set with highlights turned off, since
     /// the empty set cannot mean none.
     ///
-    /// At Selected passages (L46, `isAtPassagesDepth`) the switch says only which passages print, so none selected is
-    /// `CollectionSelectedPassages.noneChosen`, and the document prints its heading only; and every one selected stays
-    /// explicit where the entry keeps a collection file's passages, since the empty set prints those.
+    /// At Selected passages (L46, `isAtPassagesDepth`) the switch says only which passages print, and the selection it
+    /// leaves is the kit's (`CollectionSelectedPassages.selection(afterSetting:included:in:highlightIds:keepsFilePassages:)`):
+    /// none selected is `noneChosen`, and the document prints its heading only, but in an entry that keeps a collection
+    /// file's passages it is the empty set, which prints those again (FRUS-Explorer#2217); and every one selected stays
+    /// explicit there.
     static func setHighlightIncluded(_ id: UUID, _ include: Bool, all allIds: [UUID], atPassagesDepth isAtPassagesDepth: Bool,
                                      in entry: inout CollectionEntryExport) {
-        let importedPassages = importedPassages(of: entry)
-        let importedPassagesPrint = importedPassagesPrint(entry, atPassagesDepth: isAtPassagesDepth)
         let held = entry.selectedHighlightIds ?? []
-        let current = held.isEmpty
-            ? (importedPassagesPrint ? [] : allIds)
-            : held
-        var selected = current.filter { $0 != CollectionSelectedPassages.noneChosen }
         if isAtPassagesDepth {
-            if include {
-                if !selected.contains(id) { selected.append(id) }
-            } else {
-                selected.removeAll { $0 == id }
-            }
-            if selected.isEmpty {
-                entry.selectedHighlightIds = [CollectionSelectedPassages.noneChosen]
-            } else if Set(selected).isSuperset(of: allIds), importedPassages.isEmpty {
-                entry.selectedHighlightIds = []
-            } else {
-                entry.selectedHighlightIds = selected
-            }
+            entry.selectedHighlightIds = CollectionSelectedPassages.selection(
+                afterSetting: id, included: include, in: held, highlightIds: allIds,
+                keepsFilePassages: !importedPassages(of: entry).isEmpty)
             return
         }
+        var selected = (held.isEmpty ? allIds : held).filter { $0 != CollectionSelectedPassages.noneChosen }
         if include {
             if !selected.contains(id) { selected.append(id) }
         } else {
@@ -953,9 +941,11 @@ enum CollectionEditing {
     }
 
     /// The inspector's `importedPassagesPrint`: whether the file's passages print, the depth being the passages' and no
-    /// highlight of the document being chosen.
+    /// highlight of the document being chosen, its selection being empty or `noneChosen`, which an entry unchecked before
+    /// FRUS-Explorer#2217 holds (`CollectionSelectedPassages.choosesNoHighlight(_:)`).
     static func importedPassagesPrint(_ entry: CollectionEntryExport, atPassagesDepth isAtPassagesDepth: Bool) -> Bool {
-        isAtPassagesDepth && !importedPassages(of: entry).isEmpty && (entry.selectedHighlightIds ?? []).isEmpty
+        isAtPassagesDepth && !importedPassages(of: entry).isEmpty
+            && CollectionSelectedPassages.choosesNoHighlight(entry.selectedHighlightIds ?? [])
     }
 
     /// `EntryPassagesChip`'s `shown` before its document is read: what the entry offers, read from the store, as if each
@@ -1175,8 +1165,13 @@ enum CollectionEditing {
         return CollectionSetting.follows(words, fromSection: followed.fromSection)
     }
 
-    /// The inspector's name for no prompt, where a choice follows none or names one the user no longer has.
+    /// What a choice that follows no summary prompt says it follows.
     static let promptNone = appWords("collection.inspector.override.prompt.none", "None")
+
+    /// `CollectionOwnSettings.promptNotFound` (L174): what a prompt the user does not have goes by, wherever a
+    /// collection's settings name the prompt they were given: one deleted, or, here, one the app keeps for itself, which
+    /// an import does not bring.
+    static let promptNotFound = appWords("collection.setting.prompt.notFound", "Prompt not found")
 
     /// `CollectionOwnSettings.rowName(_:headers:)`: a row's name in the list of the rows that set their own: a
     /// section's heading, else the name an untitled one goes by; a document's title, else its heading from the index

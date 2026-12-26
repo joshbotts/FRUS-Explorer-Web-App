@@ -10,7 +10,7 @@
 // field is left; and a breakdown's bar opened from its row of the table by the keyboard.
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
-import { type FormEvent, lazy, Suspense, useId, useMemo, useRef, useState } from 'react';
+import { type FormEvent, lazy, type ReactNode, Suspense, useId, useMemo, useRef, useState } from 'react';
 import {
   analyticsContextQuery,
   type AnalyticsAxis,
@@ -231,7 +231,7 @@ export function CorpusAnalyticsScreen() {
  * An empty state's title and words, as the app's `ContentUnavailableView`. A failure, which comes once the page has opened
  * or a choice was made on it, is said as it comes, and one under a section's heading is a heading below it (PLAN's S36c).
  */
-export function Empty({ title, detail, failed, level = 2 }: { title: string; detail: string; failed?: boolean; level?: 2 | 3 | 4 }) {
+export function Empty({ title, detail, failed, level = 2 }: { title: string; detail: ReactNode; failed?: boolean; level?: 2 | 3 | 4 }) {
   const Title = `h${level}` as const;
   return (
     <div className="analytics-empty" role={failed ? 'alert' : undefined}>
@@ -280,7 +280,7 @@ function Filters({
         lists={groups}
         value={chosen}
         unlisted={answer?.scope.label ?? words.allIndexed}
-        hint={words.scopeHelpIndexed}
+        hint={words.scopeHelp}
         onChoose={chooseScope}
       />
       <YearRange
@@ -332,6 +332,7 @@ export function YearRange({
   context,
   disabled,
   isCustom,
+  resetsVolumes = false,
   onChange,
   onReset,
 }: {
@@ -340,6 +341,8 @@ export function YearRange({
   context: AnalyticsContext;
   disabled: boolean;
   isCustom: boolean;
+  /** Whether `onReset` clears the page's volumes as well, as it does on three of the About the Series pages: Reset then says so. */
+  resetsVolumes?: boolean;
   onChange: (from: number, to: number) => void;
   /** What Reset does, where it does more than restore the years (S24h's About the Series resets the scope too). */
   onReset?: () => void;
@@ -419,7 +422,7 @@ export function YearRange({
         <button
           type="button"
           className="link"
-          title={words.resetHelp}
+          title={resetsVolumes ? words.resetHelpVolumes : words.resetHelp}
           onClick={() => {
             // The button goes with the years it resets: the keyboard stays with the range, not in a field, which would keep
             // what is in it.

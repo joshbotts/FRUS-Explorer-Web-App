@@ -6,18 +6,26 @@ import Hummingbird
 import Logging
 
 /// An error the API answers with a problem details body:
-/// `{type, title, status, detail, instance, code, searchError?, record?}`.
+/// `{type, title, status, detail, instance, code, searchError?, record?, successor?}`.
 ///
 /// `type` is `about:blank`, so `title` is the status's reason phrase, as RFC 9457 asks. The
 /// machine-readable identity is `code`, in the draft's SCREAMING_SNAKE_CASE, and `searchError`
 /// carries a refusal from the kit's search, such as `emptyQuery`, as `String(describing:)` gives it.
-/// `record` is the record a stale change was refused for, as it is now (`RECORD_CHANGED`, S38d).
+/// `record` is the record a stale change was refused for, as it is now (`RECORD_CHANGED`, S38d), and `successor` the
+/// archival collection that took the place of one an update to the app's data gave up (`COLLECTION_NOT_FOUND`, S38a).
 public struct APIProblem: HTTPResponseError, Equatable, CustomStringConvertible {
     public let status: HTTPResponse.Status
     public let code: String
     public let detail: String
     public var searchError: String?
     public var record: ChangedRecord?
+    public var successor: Successor?
+
+    /// An archival collection to go to in place of the one asked for.
+    public struct Successor: Codable, Equatable, Sendable {
+        public var id: String
+        public var name: String
+    }
 
     public init(_ status: HTTPResponse.Status, code: String, detail: String, searchError: String? = nil) {
         self.status = status
@@ -40,11 +48,12 @@ public struct APIProblem: HTTPResponseError, Equatable, CustomStringConvertible 
         public var code: String
         public var searchError: String?
         public var record: ChangedRecord?
+        public var successor: Successor?
     }
 
     public func body(instance: String) -> Body {
         Body(type: "about:blank", title: status.reasonPhrase, status: Int(status.code), detail: detail,
-             instance: instance, code: code, searchError: searchError, record: record)
+             instance: instance, code: code, searchError: searchError, record: record, successor: successor)
     }
 
     public func response(from request: Request, context: some RequestContext) throws -> Response {

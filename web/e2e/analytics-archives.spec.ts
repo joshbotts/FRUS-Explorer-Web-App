@@ -4,7 +4,8 @@
 // era and unit are changed by keyboard, each read back from the table beside the chart, and its CSV carries the kit's
 // method block; the Network's list box is walked by keyboard, a partner shown in the dock and closed; the Flows and Your
 // Library modes are opened by keyboard. About the Series opens from the same menu: its pages are reached by keyboard,
-// Geographic Emphasis's table read, and Administration Profiles' editorial notes turned on by keyboard and read back.
+// Geographic Emphasis's table read, and Administration Profiles' documents dated to a span turned on by keyboard and read
+// back; and one decade alone is drawn, and a scope whose volumes print no source notes says so and is left (S38a).
 import { readFile } from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
 import { figureContrast, inTheDark } from './audit';
@@ -141,7 +142,7 @@ test('changes the era and the unit by keyboard and reads the ranking, then walks
   }
 });
 
-test('reaches About the Series by keyboard, reads its tables, and turns on the editorial notes', async ({ page }) => {
+test('reaches About the Series by keyboard, reads its tables, and turns on the documents dated to a span', async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto('search');
   await openFromMenu(page, 'About the Series', 'end');
@@ -162,16 +163,17 @@ test('reaches About the Series by keyboard, reads its tables, and turns on the e
   await expect.poll(async () => (await rows(totals)).length).toBeGreaterThan(5);
   expect((await rows(totals))[0]).toEqual(['Region', 'Volumes']);
   expect((await rows(totals))[1]?.[0]).toBe('Europe');
+  await expect(textIn(page.getByRole('region', { name: 'Regional emphasis over time' }), 'The 1990s have one volume so far.')).toBeVisible();
   await axeCheck(page);
 
-  // Administration Profiles, by keyboard: the editorial notes counted, and the documents' table counting them.
+  // Administration Profiles, by keyboard: the documents dated to a span counted, and the documents' table counting them.
   await tabTo(page, pages.getByRole('link', { name: 'Administration Profiles' }));
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/page=administrations/);
   const documents = page.getByRole('table', { name: 'Documents per administration' });
   await expect.poll(async () => (await rows(documents)).length).toBeGreaterThan(20);
   const counted = await rows(documents);
-  const notes = page.getByRole('checkbox', { name: 'Include editorial notes (date ranges)' });
+  const notes = page.getByRole('checkbox', { name: 'Include documents dated to a span' });
   await tabTo(page, notes);
   await page.keyboard.press('Space');
   await expect(page).toHaveURL(/notes=on/);
@@ -180,4 +182,32 @@ test('reaches About the Series by keyboard, reads its tables, and turns on the e
   await expect(said(page)).toHaveText('The charts are updated.');
   await expect(page.getByRole('heading', { level: 3, name: 'Administration detail' })).toBeVisible();
   await axeCheck(page);
+});
+
+test('draws one decade of About the Series as a bar, and says that a scope has no source notes under the menu that leaves it', async ({ page }) => {
+  test.setTimeout(120_000);
+  // An area of one decade has no width, so the chart draws a bar, eight of the axis's ten years wide, with its year under it.
+  await page.goto('about?page=geography&from=1950&to=1959');
+  const trend = page.getByRole('region', { name: 'Regional emphasis over time' });
+  const bar = trend.locator('svg .mark-rect.role-mark path').first();
+  await expect(bar).toBeVisible();
+  const [wide, plot] = [(await bar.boundingBox())!.width, (await trend.locator('svg').boundingBox())!.width];
+  expect(wide).toBeGreaterThan(plot / 2);
+  expect((await trend.locator('svg .role-axis-label text').allTextContents()).filter((label) => /^\d{4}$/.test(label))).toEqual(['1950']);
+  // Years that cut the decade: the line under the chart says that it is counted whole.
+  await page.goto('about?page=geography&from=1953&to=1958');
+  await expect(textIn(trend, 'By decade, this chart counts whole decades, so it includes years outside 1953–1958.')).toBeVisible();
+
+  // The volumes for 1861 print no source notes: the page says so and keeps the menu and the years, and the button beside
+  // the menu brings the charts back.
+  await page.goto('about?page=sourcing&subseries=1861');
+  await expect(page.getByRole('heading', { level: 3, name: 'No Source Notes in This Scope' })).toBeVisible();
+  await expect(page.getByRole('spinbutton', { name: 'Start year' })).toBeVisible();
+  await expect(textIn(page, 'Categories: all')).toHaveCount(0);
+  await axeCheck(page);
+  await tabTo(page, page.getByRole('button', { name: 'Reset scope to the whole series' }));
+  await page.keyboard.press('Enter');
+  await expect(page).not.toHaveURL(/subseries=/);
+  await expect(page.getByRole('table', { name: 'Archival provenance over time' })).toBeVisible();
+  await expect(said(page)).toHaveText('The charts are updated.');
 });

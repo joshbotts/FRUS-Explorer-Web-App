@@ -169,7 +169,7 @@ describe('the scope menus', () => {
     about();
     expect(await lists('Scope: Whole series')).toEqual([
       ['', ['Whole series']],
-      ['My Volume Scopes', ['Asia (1 volumes)', 'Berlin (1 volumes)']],
+      ['My Volume Scopes', ['Asia (1 volume)', 'Berlin (1 volume)']],
       ['By Subseries ▸ 1890s', ['1894']],
       ['By Subseries ▸ 1960s', ['1961-63']],
       ['By Subject ▸ Arms Control', ['Nuclear Testing']],
@@ -188,7 +188,7 @@ describe('the scope menus', () => {
     await asked(router, { topic: 'Arms Control', subtopic: 'Nuclear Testing' });
     pickScope('Scope: Whole series', 'subseries:1894');
     await asked(router, { subseries: '1894' });
-    await keyScope('Scope: Whole series', 'berlin', 'Berlin (1 volumes)');
+    await keyScope('Scope: Whole series', 'berlin', 'Berlin (1 volume)');
     await asked(router, { volumes: 'frus1961-63v06', scopeLabel: 'Berlin' });
     expect(document.activeElement).toBe(scopePicker('Scope: Whole series'));
   });
