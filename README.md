@@ -100,8 +100,8 @@ SPEC gives the detail of each.
 
 ## Next
 
-1. **Phase 6, teams:** a space that a group shares on one server, beside each person's own. It has 17 rows, 16 planned on 16 December and one added since ([`docs/PLAN.md`](docs/PLAN.md#phase-6)). The first eight are done: the new name, teams in the store, one check for every space, what a stale edit does, the scope menus' search field, the server's log and its shared jobs, and the app's side with the pin's move to FRUS Explorer 1.1.1. The space switcher, S39a, is next.
-2. **What FRUS Explorer 1.1.1 adds and the web doesn't have yet,** which S38a lists for the owner to choose from ([`docs/DEVLOG.md`](docs/DEVLOG.md), Session 38a).
+1. **Phase 6, teams:** a space that a group shares on one server, beside each person's own. It has 22 rows, 16 planned on 16 December and six added since ([`docs/PLAN.md`](docs/PLAN.md#phase-6)). The first eight are done: the new name, teams in the store, one check for every space, what a stale edit does, the scope menus' search field, the server's log and its shared jobs, and the app's side with the pin's move to FRUS Explorer 1.1.1. The space switcher, S39a, is next. Five of the rows, beside the later ones, bring what FRUS Explorer 1.1.1 has that the web lacks: a person found by name in Search, a range of dates on the maps, Volume Connections, the panels that explain each page's figures, and a set of small repairs.
+2. **Two things FRUS Explorer 1.1.1 has** wait until teams are done: search lists of 15,000 results, and exporting a word cloud with its ranking.
 3. **Phase 7, a managed deployment on AWS,** is optional, and is planned in a session of its own. A trial of teams with real people follows it, on no fixed date.
 
 ## Development plan
