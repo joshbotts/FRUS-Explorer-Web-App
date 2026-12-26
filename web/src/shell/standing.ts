@@ -54,7 +54,8 @@ export function useStanding(entered: boolean): { standing: Standing; teams: Team
   } else if (listed) {
     if (known?.team !== listed || known.goneAt !== null) setKnown({ team: listed, goneAt: null });
   } else if (known && known.goneAt !== null) {
-    // The page left, and what was written on it with it, no other page is the team's, nor that one come back to.
+    // The page left, and what was written on it with it, no other page is the team's, nor that one gone back to in the app. One
+    // the browser kept whole, and brings back, is as it was left, under the line that says the team is theirs no longer.
     if (known.goneAt !== pathname) setKnown(null);
   } else if (teams && known) {
     setKnown({ team: known.team, goneAt: pathname });

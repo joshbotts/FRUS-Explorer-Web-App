@@ -133,13 +133,11 @@ export function fileName(response: Response, name: string): string {
  * A request that changes state and answers a file, as a collection's export does, which the history
  * records (S18e): `body` as JSON, `token` in `X-CSRF-Token`. Throws an `ApiError` for an error status.
  */
-export function sendForFile(path: string, token: string, body: unknown, name: string): Promise<{ blob: Blob; name: string }> {
+export async function sendForFile(path: string, token: string, body: unknown, name: string): Promise<{ blob: Blob; name: string }> {
   const headers = { Accept: 'application/json', 'X-CSRF-Token': token, 'Content-Type': 'application/json' };
-  return counted(async () => {
-    const response = await request(path, { method: 'POST', headers, body: JSON.stringify(body) });
-    if (!response.ok) throw await ApiError.from(response);
-    return { blob: await response.blob(), name: fileName(response, name) };
-  });
+  const response = await request(path, { method: 'POST', headers, body: JSON.stringify(body) });
+  if (!response.ok) throw await ApiError.from(response);
+  return { blob: await response.blob(), name: fileName(response, name) };
 }
 
 /**
@@ -159,11 +157,9 @@ export async function postForm<T>(path: string, fields: URLSearchParams, signal?
  */
 export async function sendFile<T>(path: string, token: string, file: Blob, contentType: string): Promise<T> {
   const headers = { Accept: 'application/json', 'X-CSRF-Token': token, 'Content-Type': contentType };
-  return counted(async () => {
-    const response = await request(path, { method: 'POST', headers, body: file });
-    if (!response.ok) throw await ApiError.from(response);
-    return (await response.json()) as T;
-  });
+  const response = await request(path, { method: 'POST', headers, body: file });
+  if (!response.ok) throw await ApiError.from(response);
+  return (await response.json()) as T;
 }
 
 /**

@@ -12,6 +12,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { useId, useRef, useState } from 'react';
+import { underWay } from '../api/changes';
 import { errorMessage } from '../api/client';
 import { dismissLead, findingLeads, projectHomeQuery, type ProjectHome, refreshLeads, updateProject } from '../api/research';
 import { meQuery, tagsQuery } from '../api/userData';
@@ -320,7 +321,7 @@ function FocusTagsEditor({
     setFailure(null);
     const { current } = saving;
     current.count += 1;
-    current.last = current.last.then(async () => {
+    const save = async () => {
       const next = [...held.current.filter((each) => each !== id), ...(on ? [id] : [])];
       try {
         await updateProject(client, projectId, { defaultUserTagIds: next }, read.current);
@@ -340,7 +341,10 @@ function FocusTagsEditor({
       current.count -= 1;
       // The switches stand as the server has them, not as they were pressed, once it has answered for every one.
       if (current.count === 0) setIds(held.current);
-    });
+    };
+    // Under way from the press, for the way to another space (S39a).
+    const before = current.last;
+    current.last = underWay(() => before.then(save));
   }
 
   const close = () => body.current?.closest('dialog')?.close();

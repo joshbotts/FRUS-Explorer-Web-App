@@ -11,6 +11,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { type KeyboardEvent, lazy, type ReactNode, type RefObject, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { counted as waitedFor } from '../api/changes';
 import { ApiError, errorMessage } from '../api/client';
 import {
   type ArchivalChart,
@@ -265,10 +266,10 @@ function CollectionsMode({
     if (!spec || !answer) return;
     onFailure(undefined);
     try {
-      const [{ renderFigure }, plate] = await Promise.all([import('./VegaChart'), archivalPlate(ask)]);
+      const [{ renderFigure }, plate] = await waitedFor(() => Promise.all([import('./VegaChart'), archivalPlate(ask)]));
       // A figure is drawn on white, whatever the page's appearance, as every other page's is.
       const light = rankingSpec(answer, false, customNames(answer)) as ChartSpec;
-      saveFile(await renderFigure(figureSpec(light, plate, []), format, plate), `${plate.fileName}.${format}`);
+      saveFile(await waitedFor(() => renderFigure(figureSpec(light, plate, []), format, plate)), `${plate.fileName}.${format}`);
     } catch (error) {
       onFailure(error instanceof ApiError ? errorMessage(error) : corpus.renderError);
     }

@@ -3,9 +3,12 @@
 // and asks for nothing they didn't but whether they are in one; and a server with no sign-in is not asked that.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { counted } from '../api/changes';
 import type { ProjectHome } from '../api/research';
 import type { Me } from '../api/types';
 import { copy } from '../copy';
+import { said } from '../test/access';
+import { gate } from '../test/held';
 import { me } from '../test/notes';
 import { preferences } from '../test/research';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
@@ -137,10 +140,16 @@ describe('the switcher, in one’s own space', () => {
     await act(async () => saving[0]!());
     await waitFor(() => expect(saving).toHaveLength(2));
     expect(browser.open).not.toHaveBeenCalled();
+    // Nor are words typed as the second is on its way words the server refused.
+    fireEvent.change(field, { target: { value: 'What did Berlin know, and how?' } });
     await act(async () => saving[1]!());
+    await waitFor(() => expect(saving).toHaveLength(3));
+    expect(browser.open).not.toHaveBeenCalled();
+    await act(async () => saving[2]!());
     await waitFor(() => expect(browser.open).toHaveBeenCalledExactlyOnceWith(`/teams/${berlin.id}/research`));
     const sent = fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => (JSON.parse(String(init!.body)) as { researchQuestion: string }).researchQuestion);
-    expect(sent).toEqual(['What did Berlin know?', 'What did Berlin know, and when?']);
+    expect(sent).toEqual(['What did Berlin know?', 'What did Berlin know, and when?', 'What did Berlin know, and how?']);
+    expect(screen.queryByText(copy.spaces.kept)).toBeNull();
   });
 
   it('stays, and says why, when the server won’t take what was changed; and goes when the space is chosen again', async () => {
@@ -192,6 +201,67 @@ describe('the switcher, in one’s own space', () => {
     expect((field as HTMLTextAreaElement).value).toBe('What did Berlin know?');
     // Asked once, and told once.
     expect(patches).toBe(2);
+  });
+});
+
+describe('a change made and not yet sent as another space is chosen', () => {
+  it('is waited for, behind the reading of its record that one refused before it asks for', async () => {
+    const theirs = { number: 5, madeBy: null, madeAt: null, changedBy: { id: 'frank', name: 'Frank' }, changedAt: '2026-12-20T15:04:00.000Z' };
+    const [reading, sends] = [gate(), [] as string[][]];
+    let homes = 0;
+    stubServer({
+      ...answers,
+      '/api/v1/me/tags': { total: 2, items: [tag, { id: 'C0000000-0000-4000-8000-000000000000', name: 'Vienna' }] },
+      [`/api/v1/me/projects/${projectId}/home`]: () => (++homes === 1 ? { ...home, hasTags: true } : reading.opened.then(() => ({ ...home, hasTags: true, project: { ...project, version: theirs } }))),
+      [`PATCH /api/v1/me/projects/${projectId}`]: (_: URL, init?: RequestInit) => {
+        sends.push((JSON.parse(String(init!.body)) as { defaultUserTagIds: string[] }).defaultUserTagIds);
+        return sends.length === 1
+          ? new ProblemAnswer(409, 'RECORD_CHANGED', 'Frank changed this project.', { record: { kind: 'project', id: projectId, version: theirs } })
+          : { ...project, version: { ...theirs, number: 6 } };
+      },
+    });
+    renderAt(`/projects/${projectId}`, { askSession: true });
+    fireEvent.click(within(await screen.findByRole('region', { name: 'Focus tags' })).getByRole('button', { name: /^Add/ }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Focus Tags' }));
+    fireEvent.click(await dialog.findByRole('checkbox', { name: 'Berlin' }));
+    fireEvent.click(dialog.getByRole('checkbox', { name: 'Vienna' }));
+    await waitFor(() => expect(homes).toBeGreaterThan(1));
+    expect(sends).toEqual([[tag.id]]);
+    fireEvent.click(dialog.getByRole('button', { name: 'Done' }));
+    fireEvent.click(await switcher());
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Cuba Desk' }));
+    await act(() => new Promise<void>((done) => setTimeout(done, 50)));
+    expect(browser.open).not.toHaveBeenCalled();
+    await act(async () => reading.open());
+    await waitFor(() => expect(browser.open).toHaveBeenCalledTimes(1));
+    expect(sends).toEqual([[tag.id], ['C0000000-0000-4000-8000-000000000000']]);
+  });
+});
+
+describe('a dialog the reader opens while the page waits', () => {
+  it('keeps the page, says so in the dialog, and is what the line is of until it is closed', async () => {
+    let save: (project: unknown) => void = () => {};
+    stubServer({
+      ...answers,
+      [`/api/v1/me/projects/${projectId}/home`]: { ...home, hasTags: true },
+      [`PATCH /api/v1/me/projects/${projectId}`]: () => new Promise((done) => (save = done)),
+    });
+    renderAt(`/projects/${projectId}`, { askSession: true });
+    const field = await screen.findByRole('textbox', { name: 'Research question' });
+    fireEvent.change(field, { target: { value: 'What did Berlin know?' } });
+    fireEvent.click(await switcher());
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Cuba Desk' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Focus tags' })).getByRole('button', { name: /^Add/ }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Focus Tags' }));
+    await act(async () => save({ ...project, researchQuestion: 'What did Berlin know?' }));
+    expect(await screen.findByText(copy.spaces.kept, { selector: '.space-switcher *' })).toBeTruthy();
+    await waitFor(() => expect(said()).toBe(copy.spaces.kept));
+    expect(browser.open).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByText(copy.spaces.kept, { selector: '.space-switcher *' })).toBeNull(), { timeout: 2000 });
+    fireEvent.click(await switcher());
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Cuba Desk' }));
+    await waitFor(() => expect(browser.open).toHaveBeenCalledTimes(1));
   });
 });
 
@@ -274,6 +344,30 @@ describe('words the server refused before another space was chosen', () => {
     await choose('Cuba Desk');
     await waitFor(() => expect(browser.open).toHaveBeenCalledTimes(1));
     expect(names()).toEqual(['Berlin, 1961', 'Berlin, 1961']);
+  });
+
+  it('are there still as another change is taken, and the line with them; put back as they were, they are not', async () => {
+    stubServer({
+      ...answers,
+      [`/api/v1/me/projects/${projectId}/home`]: home,
+      [`PATCH /api/v1/me/projects/${projectId}`]: new ProblemAnswer(503, 'USER_DATA_UNAVAILABLE', 'The disk is full.'),
+    });
+    renderAt(`/projects/${projectId}`, { askSession: true });
+    const field = await screen.findByRole('textbox', { name: 'Research question' });
+    fireEvent.change(field, { target: { value: 'What did Berlin know?' } });
+    fireEvent.blur(field);
+    await screen.findByText('The disk is full.');
+    await choose('Cuba Desk');
+    expect(await screen.findByText(copy.spaces.kept)).toBeTruthy();
+    // As another's name in a list, or a tag's order.
+    await act(() => counted(() => Promise.resolve()));
+    await act(() => new Promise<void>((done) => setTimeout(done, 700)));
+    expect(screen.getByText(copy.spaces.kept)).toBeTruthy();
+    fireEvent.change(field, { target: { value: project.researchQuestion } });
+    await waitFor(() => expect(screen.queryByText(copy.spaces.kept)).toBeNull(), { timeout: 2000 });
+    expect(browser.open).not.toHaveBeenCalled();
+    await choose('Cuba Desk');
+    await waitFor(() => expect(browser.open).toHaveBeenCalledTimes(1));
   });
 
   it('are left with the page they were on, and the line with them', async () => {

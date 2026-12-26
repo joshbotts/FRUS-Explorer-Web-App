@@ -548,15 +548,8 @@ export const projectsQuery = queryOptions({
  * Sends a Mac JSON export to be imported, as it is, with the user's token, and once more with a new
  * one if the server no longer knows it. Answers the import's status: queued, or already running.
  */
-export async function startImport(client: QueryClient, file: Blob): Promise<ImportStatus> {
-  const me = await client.ensureQueryData(meQuery);
-  try {
-    return await sendFile<ImportStatus>('/api/v1/me/import', me.csrfToken, file, 'application/json');
-  } catch (error) {
-    if (!(error instanceof ApiError && error.code === 'CSRF_TOKEN_INVALID')) throw error;
-    const fresh = await client.fetchQuery({ ...meQuery, staleTime: 0 });
-    return await sendFile<ImportStatus>('/api/v1/me/import', fresh.csrfToken, file, 'application/json');
-  }
+export function startImport(client: QueryClient, file: Blob): Promise<ImportStatus> {
+  return counted(() => withToken(client, (token) => sendFile<ImportStatus>('/api/v1/me/import', token, file, 'application/json')));
 }
 
 /** How often an import still under way is asked after, in milliseconds. */

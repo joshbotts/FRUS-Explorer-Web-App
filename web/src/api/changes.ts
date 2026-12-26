@@ -1,9 +1,10 @@
-// What a page has under way (PLAN's S39a): the changes it has sent, and the files it is having made or is sending. Another
-// space is another page, and this one would take with it what it had not heard back, so the way there (shell/leaving.ts) waits
-// for each to be answered, and reads whether the server refused one. And whether this page is going, when what it sends has to
-// outlive it.
+// What a page has under way (PLAN's S39a): the changes it has made, sent or waiting their turn, and the files it is having made,
+// is making or is sending. Another space is another page, and this one would take with it what it had not heard back, so the
+// way there (shell/leaving.ts) waits for each to be answered, and reads whether the server refused one. And whether this page
+// is going, when what it sends has to outlive it.
 
 let unanswered = 0;
+let begun = 0;
 let refused = 0;
 /** What waits for the last answer. */
 let quiet: (() => void)[] = [];
@@ -11,18 +12,14 @@ let quiet: (() => void)[] = [];
 const toldOfTaken = new Set<() => void>();
 
 /**
- * Counts `work`, a change's request with what it asks first, or a file's, until it is answered. `said` is false for one that is
- * waited for and that the page says nothing of when it is refused, as a visit for the reader's trail.
+ * Has `work` waited for until it is done, whatever comes of it: a change from when it is made, though it waits its turn behind
+ * another, and steps of which each is asked on the strength of the one before.
  */
-export async function counted<T>(work: () => Promise<T>, said = true): Promise<T> {
+export async function underWay<T>(work: () => Promise<T>): Promise<T> {
   unanswered += 1;
+  begun += 1;
   try {
-    const answer = await work();
-    for (const tell of [...toldOfTaken]) tell();
-    return answer;
-  } catch (error) {
-    if (said) refused += 1;
-    throw error;
+    return await work();
   } finally {
     unanswered -= 1;
     if (unanswered === 0) {
@@ -31,6 +28,29 @@ export async function counted<T>(work: () => Promise<T>, said = true): Promise<T
       for (const tell of told) tell();
     }
   }
+}
+
+/**
+ * Counts `work`, a change's request with what it asks first, or a file's, until it is answered, and whether it was taken or
+ * refused. `said` is false for one that is waited for and that the page says nothing of when it is refused, as a visit for the
+ * reader's trail.
+ */
+export function counted<T>(work: () => Promise<T>, said = true): Promise<T> {
+  return underWay(async () => {
+    try {
+      const answer = await work();
+      for (const tell of [...toldOfTaken]) tell();
+      return answer;
+    } catch (error) {
+      if (said) refused += 1;
+      throw error;
+    }
+  });
+}
+
+/** How much the page has begun since it opened, which says, asked twice, whether anything was begun in between. */
+export function begunSoFar(): number {
+  return begun;
 }
 
 /** How many changes and files the server has refused this page, or never answered. */

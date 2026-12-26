@@ -5,9 +5,10 @@
 // the browser's own cache on, which a test that intercepts a request would turn off; and whoever signs in next at the same
 // browser is shown none of them, by Back to a page read again or to one the browser kept whole. Two members change one note
 // at once, and neither loses a word. The header's switcher opens the same page of another space, by keyboard; what was typed
-// just before is saved, by the switcher and by the browser's own Back. A link a teammate sends opens its page once its reader
-// has signed in. Someone whose team goes while they write keeps what they wrote, and is led to their own space; a viewer's
-// note is refused in the server's words, and kept. And someone in no team sees no switcher, and asks for nothing of any.
+// just before is saved, by the switcher and by the browser's own Back; and a checklist, which a reload ends, is as its reader
+// left it as they come back from another space. A link a teammate sends opens its page once its reader has signed in. Someone
+// whose team goes while they write keeps what they wrote, and is led to their own space; a viewer's note is refused in the
+// server's words, and kept. And someone in no team sees no switcher, and asks for nothing of any.
 // scripts/compose-smoke --e2e runs it with FRUS_E2E_TEAMS, on its server with accounts, under a path and at the root.
 import type { BrowserContext, Page } from '@playwright/test';
 import { axeCheck } from './axe';
@@ -405,6 +406,27 @@ test('saves what was typed just before the reader goes to another space, by the 
   } finally {
     await send(page, 'DELETE', `${team()}/projects/${project.id}`);
   }
+});
+
+test('keeps a checklist while its reader is in another space, which has none, and until a reload', async ({ page }) => {
+  await signIn(page, 'eli', 'search?keywords=treaties');
+  const toggle = page.getByRole('button', { name: 'Checklist Mode' });
+  const strip = page.getByRole('group', { name: 'Checklist Mode' });
+  const go = async (from: string, to: string, arrived: string) => {
+    await switcher(page, from).click();
+    await page.getByRole('menuitemradio', { name: to }).click();
+    await expect(switcher(page, arrived)).toBeVisible();
+  };
+  await toggle.click();
+  await page.getByRole('button', { name: /^Mark Reviewed: / }).first().click();
+  await expect(strip).toContainText('1 reviewed hidden');
+  await go('Your Own Space', 'Vienna Desk', 'Team: Vienna Desk');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(strip).toHaveCount(0);
+  await go('Team: Vienna Desk', 'Your Own Space', 'Your Own Space');
+  await expect(strip).toContainText('1 reviewed hidden');
+  await page.reload();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('opens a link a teammate sends at its page in the team, once its reader has signed in', async ({ page }) => {

@@ -30,6 +30,7 @@ import {
   type ChronologyRow,
   saveChronologyCorpus,
 } from '../api/analytics';
+import { counted as waitedFor } from '../api/changes';
 import { ApiError, errorMessage } from '../api/client';
 import { meQuery } from '../api/userData';
 import { useCaptureSave } from '../browse/CaptureSave';
@@ -134,13 +135,13 @@ export function ChronologyScreen() {
     if (!ask || !answer) return;
     setExportError(undefined);
     try {
-      const [{ renderFigure }, plate] = await Promise.all([import('./VegaChart'), chronologyPlate(ask)]);
+      const [{ renderFigure }, plate] = await waitedFor(() => Promise.all([import('./VegaChart'), chronologyPlate(ask)]));
       const legend = answer.series.map((series, index) => ({
         title: series.title,
         label: `${series.title}  ${series.total.toLocaleString('en-US')}`,
         color: seriesColor(series.key, index),
       }));
-      saveFile(await renderFigure(figureSpec(chronologySpec(answer, { dark: false }), plate, legend), format, plate), `${plate.fileName}.${format}`);
+      saveFile(await waitedFor(() => renderFigure(figureSpec(chronologySpec(answer, { dark: false }), plate, legend), format, plate)), `${plate.fileName}.${format}`);
     } catch (error) {
       setExportError(error instanceof ApiError ? errorMessage(error) : exportWords.renderError);
     }

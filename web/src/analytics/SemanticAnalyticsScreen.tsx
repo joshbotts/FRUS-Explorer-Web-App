@@ -44,6 +44,7 @@ import { getRouteApi } from '@tanstack/react-router';
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
 import type { AnalyticsContext } from '../api/analytics';
 import { archivalContextQuery } from '../api/archivalAnalytics';
+import { counted as waitedFor } from '../api/changes';
 import { ApiError, errorMessage } from '../api/client';
 import {
   bytesPerPoint,
@@ -728,11 +729,11 @@ export function SemanticAnalyticsScreen() {
     const { answer: drawnTimeline, days } = timeline;
     if (!drawnTimeline || !days || !timelineColours) return;
     try {
-      const [{ renderTimelineFigure }, figure] = await Promise.all([
+      const [{ renderTimelineFigure }, figure] = await waitedFor(() => Promise.all([
         import('./seriesTimelineFigure'),
         seriesTimelineFigure(scope, drawnTimeline.lens),
-      ]);
-      const blob = await renderTimelineFigure(drawnTimeline, days, timelineColours, figure);
+      ]));
+      const blob = await waitedFor(() => renderTimelineFigure(drawnTimeline, days, timelineColours, figure));
       saveFile(blob, `${figure.plate.fileName}.png`);
     } catch (error) {
       setExportFailure(error instanceof ApiError ? errorMessage(error) : words.export.renderError);
@@ -746,14 +747,14 @@ export function SemanticAnalyticsScreen() {
     if (!view || !drawnPoints || !drawn) return;
     const camera = view.camera;
     try {
-      const [{ renderMapFigure }, figure] = await Promise.all([
+      const [{ renderMapFigure }, figure] = await waitedFor(() => Promise.all([
         import('./semanticMapFigure'),
         semanticMapFigure(scope, drawn.id, { x: camera.centre[0], y: camera.centre[1], halfExtent: camera.halfExtent }, sliced?.poles),
-      ]);
-      const blob = await renderMapFigure({
+      ]));
+      const blob = await waitedFor(() => renderMapFigure({
         points: drawnPoints, slots: drawn.slots, palette: drawn.palette, flags: ghost.flags, markers, camera,
         screenPixelHeight: view.pixelHeight, screenCssHeight: view.cssHeight, figure,
-      });
+      }));
       saveFile(blob, `${figure.plate.fileName}.png`);
     } catch (error) {
       setExportFailure(error instanceof ApiError ? errorMessage(error) : words.export.renderError);
@@ -772,18 +773,18 @@ export function SemanticAnalyticsScreen() {
     if (!view || !measured || !shown || !graphPoints.data || !graphLinks.data || !drawn) return;
     const camera = view.camera;
     try {
-      const [{ renderGraphFigure }, figure] = await Promise.all([
+      const [{ renderGraphFigure }, figure] = await waitedFor(() => Promise.all([
         import('./seriesGraphFigure'),
         seriesGraphFigure(
           graph.scope, drawn.id,
           { x: camera.centre[0], y: camera.centre[1], halfExtent: camera.halfExtent, height: view.cssHeight }, measured,
         ),
-      ]);
-      const blob = await renderGraphFigure({
+      ]));
+      const blob = await waitedFor(() => renderGraphFigure({
         points: graphPoints.data, links: graphLinks.data, footnoteCount: shown.footnoteCount, slots: drawn.slots,
         palette: drawn.palette, ghost: graph.ghost, markers: shown.markers, camera, screenPixelHeight: view.pixelHeight,
         screenCssHeight: view.cssHeight, figure, named: shown.mostCited,
-      });
+      }));
       saveFile(blob, `${figure.plate.fileName}.png`);
     } catch (error) {
       setExportFailure(error instanceof ApiError ? errorMessage(error) : words.export.renderError);

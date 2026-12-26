@@ -404,7 +404,8 @@ function NameField({
   }
   useSentOnLeaving(
     () => {
-      if (draft !== sent.current) commit();
+      // Only what was typed: a name stored with a space at its end is no draft.
+      if (draft !== plan.name && draft !== sent.current) commit();
     },
     () => kept.current === draft,
   );

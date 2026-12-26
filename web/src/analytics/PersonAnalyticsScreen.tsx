@@ -11,6 +11,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { type KeyboardEvent, lazy, type ReactNode, type RefObject, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { analyticsContextQuery, type AnalyticsContext, type AnalyticsScope } from '../api/analytics';
+import { counted as waitedFor } from '../api/changes';
 import { ApiError, errorMessage } from '../api/client';
 import {
   networkQuery,
@@ -208,8 +209,8 @@ function useExport(ask: PersonAsk) {
   async function figure(chart: PersonChart, spec: Record<string, unknown>, legend: { title: string; label: string; color: string }[], format: 'png' | 'svg') {
     setFailure(undefined);
     try {
-      const [{ renderFigure }, plate] = await Promise.all([import('./VegaChart'), personPlate(ask, chart)]);
-      saveFile(await renderFigure(figureSpec(spec, plate, legend), format, plate), `${plate.fileName}.${format}`);
+      const [{ renderFigure }, plate] = await waitedFor(() => Promise.all([import('./VegaChart'), personPlate(ask, chart)]));
+      saveFile(await waitedFor(() => renderFigure(figureSpec(spec, plate, legend), format, plate)), `${plate.fileName}.${format}`);
     } catch (error) {
       setFailure(error instanceof ApiError ? errorMessage(error) : corpus.renderError);
     }

@@ -149,7 +149,7 @@ export const copy = {
     choose: 'Choose a Space',
     roles: { viewer: 'Viewer', editor: 'Editor', manager: 'Manager' },
     saving: 'Finishing what you started here before this page goes…',
-    kept: 'Something on this page isn’t saved or finished, so the page is still open. Choose the space again to leave without it.',
+    kept: 'Something you started isn’t saved or finished, so this page is still open. Choose the space again to leave without it.',
     toOwn: 'Go to Your Own Space',
     absentTitle: 'You aren’t in this team',
     /** The same for a team that doesn't exist, since the server says nothing of a team to someone outside it. */

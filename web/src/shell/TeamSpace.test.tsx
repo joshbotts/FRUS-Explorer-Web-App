@@ -220,6 +220,7 @@ describe('a team lost while its page is open', () => {
     lost = true;
     expect(await screen.findByText('You are no longer in Cuba Desk.', {}, { timeout: 3000 })).toBeTruthy();
     expect(section.queryByText(copy.dataSettings.importRunning('desk.json'))).toBeNull();
+    expect(section.getByRole('alert').textContent).toBe(`${copy.dataSettings.importLost('desk.json')} ${copy.spaces.refused('Cuba Desk')}`);
     const imports = askedOf(`import/${id}`);
     await settle(1_200);
     expect(askedOf(`import/${id}`)).toBe(imports);

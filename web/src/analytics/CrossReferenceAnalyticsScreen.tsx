@@ -10,6 +10,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { lazy, type ReactNode, Suspense, useId, useMemo, useState } from 'react';
 import { analyticsContextQuery, type AnalyticsContext, type AnalyticsScope } from '../api/analytics';
+import { counted as waitedFor } from '../api/changes';
 import { ApiError, errorMessage } from '../api/client';
 import {
   type CrossReferenceAnswer,
@@ -82,8 +83,8 @@ export function CrossReferenceAnalyticsScreen() {
   async function figure(chart: CrossReferenceChart, spec: ChartSpec, format: 'png' | 'svg') {
     setFailure(undefined);
     try {
-      const [{ renderFigure }, plate] = await Promise.all([import('./VegaChart'), crossReferencePlate(ask, chart)]);
-      saveFile(await renderFigure(figureSpec(spec, plate, []), format, plate), `${plate.fileName}.${format}`);
+      const [{ renderFigure }, plate] = await waitedFor(() => Promise.all([import('./VegaChart'), crossReferencePlate(ask, chart)]));
+      saveFile(await waitedFor(() => renderFigure(figureSpec(spec, plate, []), format, plate)), `${plate.fileName}.${format}`);
     } catch (error) {
       setFailure(error instanceof ApiError ? errorMessage(error) : corpus.renderError);
     }
