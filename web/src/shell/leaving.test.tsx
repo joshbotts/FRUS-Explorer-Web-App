@@ -136,22 +136,52 @@ describe('a page the browser kept, and brings back', () => {
     }
   });
 
+  it('is loaded anew where a proxy that signs people in answers for the server, with a page of its own or the way to one', async () => {
+    const itsPage = () => new Response('<!doctype html><title>Sign in</title>', { headers: { 'content-type': 'text/html' } });
+    // A fetch may not follow the way to another site's page, and is only told of it where it asks not to.
+    const elsewhere = (_: URL, init?: RequestInit) => {
+      if (init?.redirect !== 'manual') throw new TypeError('Failed to fetch');
+      return Object.defineProperty(new Response(null, { status: 204 }), 'type', { value: 'opaqueredirect' });
+    };
+    for (const proxy of [itsPage, elsewhere]) {
+      let signedOut = false;
+      stubServer({ ...answers, '/api/v1/auth/session': (url: URL, init?: RequestInit) => (signedOut ? proxy(url, init) : { auth: 'header', signedIn: true }) });
+      await question();
+      await page('pagehide', true);
+      signedOut = true;
+      await page('pageshow', true);
+      await waitFor(() => expect(browser.reload).toHaveBeenCalledTimes(1));
+      expect(drawn()).toBe(false);
+      vi.mocked(browser.reload).mockClear();
+      cleanup();
+    }
+  });
+
   it('is left as it was where the server can’t say who is reading; and one just loaded asks for nothing twice', async () => {
-    let down = false;
-    const fetch = stubServer({ ...answers, '/api/v1/auth/session': () => (down ? new ProblemAnswer(503, 'NOT_READY', 'Starting.') : answers['/api/v1/auth/session']) });
+    const notReady = () => new ProblemAnswer(503, 'NOT_READY', 'Starting.');
+    const badGateway = () => new Response('<h1>502 Bad Gateway</h1>', { status: 502, headers: { 'content-type': 'text/html' } });
+    const unreachable = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    let session: () => unknown = () => answers['/api/v1/auth/session'];
+    const fetch = stubServer({ ...answers, '/api/v1/auth/session': () => session() });
     const field = await question();
     await settle();
     const before = fetch.mock.calls.length;
     await page('pageshow');
     await settle();
     expect(fetch.mock.calls).toHaveLength(before);
-    down = true;
-    await page('pagehide', true);
-    await page('pageshow', true);
-    await settle();
-    expect(browser.reload).not.toHaveBeenCalled();
-    expect(field.isConnected && drawn()).toBe(true);
-    expect(fetch.mock.calls.slice(before).map(([url]) => String(url))).toEqual(['/api/v1/auth/session']);
+    for (const answer of [notReady, badGateway, unreachable]) {
+      session = answer;
+      await page('pagehide', true);
+      expect(drawn()).toBe(false);
+      await page('pageshow', true);
+      await settle();
+      expect(browser.reload).not.toHaveBeenCalled();
+      expect(field.isConnected && drawn()).toBe(true);
+    }
+    // And nothing of theirs is asked for.
+    expect(new Set(fetch.mock.calls.slice(before).map(([url]) => String(url)))).toEqual(new Set(['/api/v1/auth/session']));
   });
 });
 

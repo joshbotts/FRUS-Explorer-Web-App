@@ -7,6 +7,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent } from 'react';
 import { isSignedOut, sessionQuery } from '../api/auth';
+import { request } from '../api/base';
 import { changesSoFar, everyChangeAnswered, noteGoing } from '../api/changes';
 import { meQuery } from '../api/userData';
 
@@ -46,6 +47,20 @@ async function whoReads(client: QueryClient): Promise<string | null> {
   }
 }
 
+/**
+ * Whether something else answers in the server's place: a proxy that signs people in (SPEC, FRUS_AUTH=header), with a page of
+ * its own or the way to one, as it does once no one is signed in.
+ */
+async function aProxyAnswers(): Promise<boolean> {
+  try {
+    const answer = await request('/api/v1/auth/session', { redirect: 'manual' });
+    return answer.type === 'opaqueredirect' || (answer.status < 500 && !answer.headers.get('Content-Type')?.includes('json'));
+  } catch {
+    // Nothing answers.
+    return false;
+  }
+}
+
 /** Draws the page, or nothing of it, with the focus, the scroll and what is written on it kept. */
 function drawn(shown: boolean): void {
   document.documentElement.style.opacity = shown ? '' : '0';
@@ -54,8 +69,8 @@ function drawn(shown: boolean): void {
 /**
  * A page the browser kept whole as it was left, and brings back by Back or Forward, holds what it did then, and someone may
  * have signed out since in another space's, or someone else signed in. So it was left undrawn, and is drawn once the same
- * person is known to be reading, everything on it then read again; for anyone else it is loaded anew, since nothing on it is
- * theirs. A server that can't say leaves it as it was.
+ * person is known to be reading, everything on it then read again; for anyone else, or no one, it is loaded anew, since
+ * nothing on it is theirs. A server that can't say leaves it as it was.
  */
 async function broughtBack(client: QueryClient): Promise<void> {
   const before = client.getQueryData(meQuery.queryKey)?.userId ?? null;
@@ -63,7 +78,8 @@ async function broughtBack(client: QueryClient): Promise<void> {
   try {
     now = await whoReads(client);
   } catch {
-    drawn(true);
+    if (await aProxyAnswers()) browser.reload();
+    else drawn(true);
     return;
   }
   if (now !== before) {
