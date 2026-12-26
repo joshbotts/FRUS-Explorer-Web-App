@@ -2,11 +2,12 @@
 // Erin and Eli edit and Vida views, and which is deleted after. An editor walks every route in the team's space, each page
 // working as it does in one's own, with axe, and each of its requests to the space the page stands in. A record whose id is
 // in two spaces, as an import leaves it, shows each space its own words, however the reader goes from one to the other, with
-// the browser's own cache on, which a test that intercepts a request would turn off. Two members change one note at once, and
-// neither loses a word. The header's switcher opens the same page of another space, by keyboard; what was typed just before
-// is saved, by the switcher and by the browser's own Back. A link a teammate sends opens its page once its reader has signed
-// in. Someone whose team goes while they write keeps what they wrote, and is led to their own space; a viewer's note is
-// refused in the server's words, and kept. And someone in no team sees no switcher, and asks for nothing of any.
+// the browser's own cache on, which a test that intercepts a request would turn off; and whoever signs in next at the same
+// browser is shown none of them, by Back to a page read again or to one the browser kept whole. Two members change one note
+// at once, and neither loses a word. The header's switcher opens the same page of another space, by keyboard; what was typed
+// just before is saved, by the switcher and by the browser's own Back. A link a teammate sends opens its page once its reader
+// has signed in. Someone whose team goes while they write keeps what they wrote, and is led to their own space; a viewer's
+// note is refused in the server's words, and kept. And someone in no team sees no switcher, and asks for nothing of any.
 // scripts/compose-smoke --e2e runs it with FRUS_E2E_TEAMS, on its server with accounts, under a path and at the root.
 import type { BrowserContext, Page } from '@playwright/test';
 import { axeCheck } from './axe';
