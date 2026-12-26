@@ -457,9 +457,9 @@
 {"id": "q457", "rule": "R67-tokenizer-digits", "query": "telegram 828", "filters": {}, "notes": null}
 {"id": "q458", "rule": "R67-tokenizer-digits", "query": "Secto 574", "filters": {}, "notes": null}
 {"id": "q459", "rule": "R67-tokenizer-digits", "query": "1½", "filters": {}, "notes": null}
-{"id": "q460", "rule": "R67-tokenizer-digits", "query": "1962-63", "filters": {}, "notes": "Digits and punctuation with no letter: dropped, so nothing to search for."}
-{"id": "q461", "rule": "R67-tokenizer-digits", "query": "5,000", "filters": {}, "notes": "Dropped: nothing to search for."}
-{"id": "q462", "rule": "R67-tokenizer-digits", "query": "khrushchev 1962-63", "filters": {}, "notes": "The number is dropped and khrushchev searched."}
+{"id": "q460", "rule": "R67-tokenizer-digits", "query": "1962-63", "filters": {}, "notes": "A number written with a mark is searched as its parts, in order: 1962 followed by 63."}
+{"id": "q461", "rule": "R67-tokenizer-digits", "query": "5,000", "filters": {}, "notes": "Searched as 5 followed by 000."}
+{"id": "q462", "rule": "R67-tokenizer-digits", "query": "khrushchev 1962-63", "filters": {}, "notes": "Both are searched: khrushchev, and 1962 followed by 63."}
 {"id": "q463", "rule": "R68-tokenizer-diacritics", "query": "Argüello", "filters": {}, "notes": null}
 {"id": "q464", "rule": "R68-tokenizer-diacritics", "query": "Arguello", "filters": {}, "notes": null}
 {"id": "q465", "rule": "R68-tokenizer-diacritics", "query": "chargé", "filters": {}, "notes": null}
