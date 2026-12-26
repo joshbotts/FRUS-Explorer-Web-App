@@ -127,20 +127,37 @@ export const browser = {
 
 /** How many changes the server had taken when a refusal last kept the page. */
 let stayedAt: number | null = null;
+/** The page last chosen, and the way to it while the server has a change to answer. */
+let chosen: string;
+let underWay: Promise<boolean> | null = null;
 
 /**
  * Opens `href`, another space's page, once every change this page holds is answered; false, and the page stays, if the server
- * refused one. Pressed again with nothing saved since, it goes, since a change that can't be saved would keep the page for good.
+ * refused one. Asked again with nothing saved since, it goes, since a change that can't be saved would keep the page for good.
+ * Asked again while it waits, it goes to the page last chosen, if at all: no one has been told of a refusal yet.
  */
-export async function leaveFor(href: string): Promise<boolean> {
-  const before = changesSoFar();
+export function leaveFor(href: string): Promise<boolean> {
+  chosen = href;
+  underWay ??= leave().finally(() => {
+    underWay = null;
+  });
+  return underWay;
+}
+
+async function leave(): Promise<boolean> {
+  const before = changesSoFar().refused;
   sendWhatWaits();
   await everyChangeAnswered();
-  const now = changesSoFar();
-  if (now.refused > before.refused && stayedAt !== now.taken) {
-    stayedAt = now.taken;
+  if (changesSoFar().refused === before) {
+    // And what was typed in the meantime.
+    sendWhatWaits();
+    await everyChangeAnswered();
+  }
+  const { taken, refused } = changesSoFar();
+  if (refused > before && stayedAt !== taken) {
+    stayedAt = taken;
     return false;
   }
-  browser.open(href);
+  browser.open(chosen);
   return true;
 }

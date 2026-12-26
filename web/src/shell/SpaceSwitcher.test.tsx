@@ -114,6 +114,35 @@ describe('the switcher, in one’s own space', () => {
     expect(screen.queryByText(copy.spaces.saving)).toBeNull();
   });
 
+  it('goes once, to the space last chosen, when another is chosen while the page waits, with what was typed meanwhile', async () => {
+    const saving: (() => void)[] = [];
+    const fetch = stubServer({
+      ...answers,
+      [`/api/v1/me/projects/${projectId}/home`]: home,
+      [`PATCH /api/v1/me/projects/${projectId}`]: (_: URL, init?: RequestInit) =>
+        new Promise((done) => saving.push(() => done({ ...project, ...(JSON.parse(String(init!.body)) as object) }))),
+    });
+    renderAt(`/projects/${projectId}`, { askSession: true });
+    const field = await screen.findByRole('textbox', { name: 'Research question' });
+    const button = await switcher();
+    const choose = (name: string) => {
+      fireEvent.click(button);
+      fireEvent.click(screen.getByRole('menuitemradio', { name }));
+    };
+    fireEvent.change(field, { target: { value: 'What did Berlin know?' } });
+    choose('Cuba Desk');
+    await waitFor(() => expect(saving).toHaveLength(1));
+    choose('Berlin Desk');
+    fireEvent.change(field, { target: { value: 'What did Berlin know, and when?' } });
+    await act(async () => saving[0]!());
+    await waitFor(() => expect(saving).toHaveLength(2));
+    expect(browser.open).not.toHaveBeenCalled();
+    await act(async () => saving[1]!());
+    await waitFor(() => expect(browser.open).toHaveBeenCalledExactlyOnceWith(`/teams/${berlin.id}/research`));
+    const sent = fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => (JSON.parse(String(init!.body)) as { researchQuestion: string }).researchQuestion);
+    expect(sent).toEqual(['What did Berlin know?', 'What did Berlin know, and when?']);
+  });
+
   it('stays, and says why, when the server won’t take what was changed; and goes when the space is chosen again', async () => {
     stubServer({
       ...answers,
@@ -133,6 +162,36 @@ describe('the switcher, in one’s own space', () => {
     fireEvent.click(button);
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Cuba Desk' }));
     await waitFor(() => expect(browser.open).toHaveBeenCalledTimes(1));
+  });
+
+  it('stays for a refusal that comes once another space was chosen, since no one had been told of it', async () => {
+    let refuse: (() => void) | undefined;
+    let patches = 0;
+    stubServer({
+      ...answers,
+      [`/api/v1/me/projects/${projectId}/home`]: home,
+      // The first is taken, as a page's changes are, and the next refused, in its own time.
+      [`PATCH /api/v1/me/projects/${projectId}`]: () =>
+        ++patches === 1 ? project : new Promise((done) => (refuse = () => done(new ProblemAnswer(503, 'USER_DATA_UNAVAILABLE', 'The disk is full.')))),
+    });
+    renderAt(`/projects/${projectId}`, { askSession: true });
+    const field = await screen.findByRole('textbox', { name: 'Research question' });
+    const button = await switcher();
+    fireEvent.change(field, { target: { value: 'What did Berlin' } });
+    await waitFor(() => expect(patches).toBe(1), { timeout: 2000 });
+    fireEvent.change(field, { target: { value: 'What did Berlin know?' } });
+    for (const name of ['Cuba Desk', 'Berlin Desk']) {
+      fireEvent.click(button);
+      fireEvent.click(screen.getByRole('menuitemradio', { name }));
+    }
+    await waitFor(() => expect(refuse).toBeDefined());
+    await act(async () => refuse!());
+    expect(await screen.findByText(copy.spaces.kept)).toBeTruthy();
+    await act(() => new Promise<void>((done) => setTimeout(done, 50)));
+    expect(browser.open).not.toHaveBeenCalled();
+    expect((field as HTMLTextAreaElement).value).toBe('What did Berlin know?');
+    // Asked once, and told once.
+    expect(patches).toBe(2);
   });
 });
 
