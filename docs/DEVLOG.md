@@ -18,6 +18,73 @@ Not started: `PLAN.md`'s row S42e. The session that does it replaces this line, 
 
 Not started: `PLAN.md`'s row S42d. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
 
+## Session 38a, follow-up: a search for a person stays theirs
+
+26 December 2026 · branch `claude/happy-murdock-aa257f` · [#236](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/236) · upstream `4313ab3a`, S38a's, unchanged
+
+S38a found that a search saved by a person can come to find someone else. The owner had it mended before S39a, the space switcher, starts. There is no pin move, no migration and no upstream pull request.
+
+**The fault.** A search by a person holds the index's number for them, and a name to show. The index numbers everyone again whenever a volume is added or removed, or people are merged or separated (`consolidatePersonRollup`), and nothing here looked for the person again. On a throwaway Standalone server of the released image, a search saved as "Kissinger" found the 78 documents that name Kissinger. Once two other people were merged it found 6, Richard Thomas Kennedy's, and once a second volume was added, 1, Ural Alexis Johnson's. It was named "Kissinger" throughout, and its count, a smart collection made from it, the semantic map's set of it and a bookmark of it were wrong with it. No release comes out before phase 6 ends, by the owner's decision of that day, so the released 1.1 keeps the fault until then.
+
+**The rule** is written once, in `Sources/FRUSLightAPI/SearchPerson.swift`. Each time a search for a person runs, they are found among the people the index holds now, with the kit's `PersonMentionStore.person(rollupId:name:anchor:)`, as the app finds them since [FRUS-Explorer#2269](https://github.com/joshbotts/FRUS-Explorer/pull/2269). It is app code mirrored, and `SearchSetParityTests` holds it to the app's source. A look-up takes 0.02 ms on made-up people at the series' size, 18,019 with 98,261 entries.
+- **Found,** the search runs by the number they have now.
+- **Not named by any volume here,** it keeps its name and finds nothing, and no count is taken or kept: a zero would make everything they're in read as new once a volume named them.
+- **Asked before the index has gathered anyone,** as on a new server, the same.
+- **By a volume's id for a person,** as a Mac's older search can hold one, it is theirs where the id stands for one person here. Where it doesn't it runs by the id, as before: asking the reader which of several they meant isn't in this piece.
+- **Where the people can't be read,** the search fails. The app runs by the number it has, which here could be someone else's.
+
+**What reads it:**
+- a saved search's recall, the count its run stamps, and the count of new results (`SavedSearches.swift`);
+- a smart collection, and so its page, its files and its sends (`CollectionContent.swift`);
+- the semantic map's set of a saved search (`SemanticMapSets.swift`);
+- the word cloud of a saved search (`WordCloudLive.swift`), which the brief didn't name;
+- every search an address says, in the one place each route already passes through (`SearchUsers.inside`): results, counts, facets, the readings, Collocates, Meaning, Search Within These Results, the tag counts, the history's record and a corpus's capture.
+
+Whatever is kept of a search looks for its person again once it has run, and runs again if everyone was numbered anew meanwhile: a saved search's count, a smart collection, a map's set, a word cloud, a corpus saved from a search and a row of the history. A list held to search within can be for a person of its own, who is looked for again in the same way when what is found in it is kept. A page asked for by address looks once. On a Standalone server, one asked for in the very moment everyone is renumbered can be read by the number found just before. It's right when it's loaded again, since the index is opened anew after each such change and what was kept of the old one goes with it.
+
+**What a search keeps.** One saved before needs nothing done to it: the name it holds finds its person. One saved now also keeps an entry of the person's in a volume's list of persons (`personAnchor`), which tells them from anyone who shares their name. That is rare: the app measured 82 of the series' 28,509 names. An address holds the name and the number alone. Where two people share the name, whoever has the number is found, or else the one whose own name it is, or else the one whose number is nearest. A count of a person found is marked so (`countedByPerson`), in a person's own space and in a team member's own run. A baseline counted by the number is not compared with one; the next count takes its place, and nothing is claimed as new. The history signs a search for a person by their entry too, where it signed it by a slot in the index.
+
+The entry kept is the one most documents name the person by. The app keeps the first in order of volume, and that has a fault of its own. A curator can separate from a person a record that isn't theirs and has their name. If it's the very one a search kept, the search goes with it to someone else, since the kit looks at the entry before the number.
+
+**What changes for a reader:**
+- A saved search, a smart collection, a map's set, a word cloud and a bookmark for a person stay theirs as volumes come and go and people are merged. Searches saved before are put right as they next run.
+- The first time a saved search for a person is looked at after the upgrade, it shows no "+N since last run". It counts from then on.
+- A search from a Mac that held one volume's id for a person is recalled for that person, where it was recalled without them.
+- In an address, `personLabel` now decides whom a search finds. A made-up label finds no one, and a number with no label works as it did.
+- Checklist Mode starts its marks again when the number in an address has come to be someone else's (`checklist.ts`).
+
+**Shown,** each on 26 December, on this Mac:
+- **By `SearchPersonTests`,** 20 tests. On three Standalone servers, one library gains a volume, one loses a volume, and in the third two other people are merged. Each reader gives the same person's documents before and after, for a search saved now and for one saved before: the recall, the run's count, the count of new results, a smart collection, the map's sets, a word cloud and a kept link. On the code before, each of the three fails in every one of them, for both kinds of search. On a fourth server a curator separates from a person a record of the same name.
+- **By breaking it.** Each of 36 deliberate breaks, of the rule or of one of its readers, fails at least one of the 20.
+- **On real servers,** made for it and removed. The released image, `:1.1-1865`, gave 78 documents, then 6, then 1, as above. This branch's image gave 78 each time. A search saved on the released image, and wrong there, was right on this branch's over the same data with nothing done to it, both before the server had indexed its two volumes again and after. A list held to search within by the number from before, the 7 documents that "Vietnam" narrowed to Kissinger finds, held the same 7 once everyone was renumbered. So did a question's ranking inside it, a corpus captured from that and its row in the history.
+- **In a browser,** on this branch's image: a search for "Vietnam" narrowed to Kissinger was saved from the page over one volume. Opened from *Saved searches* once a second had been added, it gave the same 7 documents, with the number Kissinger has now in its address. The address kept from before gave them too, and one for someone no volume here names said *No Results* and kept the name.
+
+**The cold review,** by a fresh subagent given the diff and the brief and none of the session's reasoning, found no reader that goes round the rule. What it found is done here:
+- The first draft kept the app's choice of entry, and so had the app's fault with a separated record, above.
+- It took two people of one name for one search in Checklist Mode. That now needs the number and the name.
+- It counted a name of spaces alone as a name in one place and not in another.
+- The list of saved searches could let go of the served index while it was still reading the people in it.
+- A corpus saved, or a search recorded in the history, looked for its person once. Both now look twice.
+- Tests were missing for a volume removed, a record separated, the person themself merged, a search inside a corpus, by meaning and within a list, people who can't be read, and a volume's id no one here has. Several sentences claimed more than was so.
+
+**A second cold review,** of those fixes and by another fresh subagent, found one gap more. The list held for Search Within These Results can be for a person of its own, and that person was looked for once. So a corpus or a row of the history saved from such a search, in the very moment of a renumbering, could have kept someone else's documents. They are looked for again now, and a test numbers everyone anew in that moment. INSTALL and SPEC had promised more of a link, and of a search saved before, than either can do once two people share a name or one is merged into another. And a test of a search within a list would have passed with its filter ignored. Each is mended.
+
+**Runs.** On Linux, every target passes with PostgreSQL, the two named skips and the kit's two tests left out: 7,367 tests in 21 targets, S38a's 7,346 with 20 here and 1 in `FRUSParityTests`. They ran in three lanes side by side, from one build and with the settings `scripts/swift --postgres test` has. The browser's 1,340 pass, with its type check, its linter and its build. The Compose smoke test passes every step, the browser suite's 270 at the root and 150 under the path among them.
+
+**For later rows:**
+- **S39b: a copy of a saved search in another space** keeps its person if it copies `parameters_data` whole, since the name and the entry are in it. Leave `freshness_data` behind: the count in it is the first space's.
+- **Anything new that reads a stored search, or keeps what a search found,** takes `SearchPerson.running(_:among:_:)`, and anything new that reads one from an address `SearchUsers.inside`. Neither should read `personRollupId` itself.
+- **S42a: the Person field** can set `personRollupId` and `personLabel` as a facet does. An address has no field for the entry. If S42a wants a link to tell two people of one name apart, that is where to add one.
+
+**Left as it is:**
+- **Person Analytics' own addresses,** `/analytics/people?people=…`, hold numbers with no names, so a kept one can show other people. The page names whom it shows. The README lists it.
+- **What a name can't tell.** A link, and a search saved before this change, hold a number and a name. Either can find someone else of that name, and can find nothing once the person is merged into another, where no volume here prints the name the index gave them. A search saved now has the same limits once the volume whose entry it kept is removed, as one saved in the app has. INSTALL and SPEC say so.
+- **The app's choice of entry,** above, which the app's repository would mend. This session filed nothing there.
+
+**Delivered here:** the rule and its readers; the tests; this entry; PLAN's paragraph; COORDINATION's record of #2269; SPEC, INSTALL and the README's gaps.
+
+**Next:** S39a, the space switcher, alone in wave 4.
+
 ## Phase 6's plan, amended: what the app's 1.1.1 adds
 
 26 December 2026 · branch `claude/frus-explorer-upstream-bf60af` · [#235](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/235) · upstream `4313ab3a`, S38a's, unchanged · records alone
