@@ -371,7 +371,7 @@ let package = Package(
         ),
         .target(
             name: "SourceProvenanceIndexGeneratorCore",
-            dependencies: ["SourceNoteKit", "GeneratorKit"],
+            dependencies: ["SourceNoteKit", "GeneratorKit", "TEIHeaderKit"],
             path: "\(upstream)/SourceProvenanceIndexGeneratorCore",
             swiftSettings: swift6
         ),
