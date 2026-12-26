@@ -304,9 +304,10 @@ struct SummariesNotStored: Error {
 
 /// A smart collection's saved search, run as the app's resolver runs it for the preview, an export and
 /// a snapshot (`CollectionContentResolver.smartRefs(for:)`, `snapshotSmartCollection(_:)`): its
-/// parameters as they are stored, with the gates they carry, through the user's search over the served
-/// index, at the kit's `SmartCollectionSnapshot.resultLimit`, 1,000, which is a smart collection's own
-/// since the app's Search lists 15,000.
+/// parameters as they are stored, with the gates they carry and their person as the index numbers people
+/// now (`SearchPerson`), through the user's search over the served index, at the kit's
+/// `SmartCollectionSnapshot.resultLimit`, 1,000, which is a smart collection's own since the app's Search
+/// lists 15,000.
 enum CollectionSmartSearch {
     /// The results in relevance order, each its place among them; none for a collection with no saved
     /// search. The kit's sentences while no index is served, which the app says before its search
@@ -325,7 +326,9 @@ enum CollectionSmartSearch {
         let mark = try await Blocking.run { try store.searchMark() }
         let search = try served.search(for: SearchUser(space: space, mark: mark))
         do {
-            let refs = try await SmartCollectionSnapshot.documentRefs(parameters: saved.parameters, searchService: search.service)
+            let refs = try await SearchPerson.running(saved.parameters, among: served.persons) { person in
+                try await SmartCollectionSnapshot.documentRefs(parameters: person.parameters, searchService: search.service)
+            }
             if refs.isEmpty, try await filtersByDeletedTag(saved.parameters.userTagIds, of: space, in: store) {
                 throw CollectionResolveError.savedSearchTagDeleted
             }

@@ -4,9 +4,10 @@
 // at once: the Save Search and Saved Searches sheets and the window's bookmark buttons; the Save
 // Working Corpus sheet, the window's banner and the filter's corpora and scopes; Browse's Working
 // Corpora and My Scopes and the scope editor; the checklist's strip and toggle; and the rules mirrored,
-// the lists' orders, the checklist's marks and anchor (web/src/search/checklist.ts), and the capture's
-// account of what it saved (`CorpusCapture`, the kit's `ResultSetScope`). A pin move that changes one fails
-// here until the web follows it.
+// the lists' orders, the checklist's marks and anchor (web/src/search/checklist.ts), how a search finds its
+// person again in an index that has numbered people anew (`SearchPerson`), and the capture's account of what
+// it saved (`CorpusCapture`, the kit's `ResultSetScope`). A pin move that changes one fails here until the
+// web follows it.
 
 import FRUSCoreKit
 import FRUSLightAPI
@@ -256,6 +257,10 @@ import Testing
             "if lastBulkBatch.contains(key), !otherwiseHidden.contains(key) { count += 1 }",
             "structuredTerms = [ran.phrase ?? \"\", ran.prefixWildcard ?? \"\"] + ran.excludedTerms guard ran.runsAsFilterOnly else {",
             "subjectBucket: ran.subjectBucketKey ?? ran.subjectBucket.map(String.init))",
+            // One person by the most durable handle two browses share: in the app their entry, and else the number. An address
+            // has no entry, and the web's is the number and the name together, by which the server finds them.
+            "if let mine = personAnchor, let theirs = other.personAnchor { return mine == theirs } if let mine = personRollupId, let theirs = other.personRollupId { return mine == theirs }",
+            "if namesAPerson, !namesTheSamePerson(as: next) { return false }",
             "guard SearchHistoryWriter.isSameQuery(query, next.query), structuredTerms == next.structuredTerms else { return false }",
             "if let subjectRef, subjectRef != next.subjectRef { return false } if let subjectBucket, subjectBucket != next.subjectBucket { return false }",
         ], file: "ReviewedMarks.swift")
@@ -271,7 +276,9 @@ import Testing
             "const fresh = new Set([...newKeys].filter((key) => !marks.keys.has(key))); if (fresh.size === 0) return { marks, fresh };",
             "if (marks.lastBulkBatch.has(key) && !otherwiseHidden.has(key)) count += 1;",
             "const structuredTerms = [state.phrase ?? '', state.prefixWildcard ?? '', ...(state.excludedTerms ?? [])];",
-            "browse: { personRollupId: state.personRollupId, subjectBucket: state.subjectBucketKey ?? state.subjectBucket },",
+            "browse: { personRollupId: state.personRollupId, personLabel: state.personLabel, subjectBucket: state.subjectBucketKey ?? state.subjectBucket, },",
+            "if (mine.personRollupId !== next.personRollupId) return false; return mine.personLabel === undefined || next.personLabel === undefined || mine.personLabel === next.personLabel;",
+            "if (mine.personRollupId !== undefined && !namesTheSamePerson(mine, next)) return false;",
             "if (normalizingQuotationMarks(anchor.query) !== normalizingQuotationMarks(next.query)) return false;",
             "if (mine.subjectBucket !== undefined && mine.subjectBucket !== next.subjectBucket) return false;",
             "return checklist.on ? new Set([...checklist.readSinceEnabled, ...checklist.marks.keys]) : new Set();",
@@ -368,6 +375,7 @@ import Testing
             "current = await count(of: saved, service: service, people: people)",
             "saved.recordRun(matchCount: current.matches, indexedVolumeCount: indexedVolumeCount, byPerson: current.byPerson, device: device)",
             "let current = await count(of: saved, service: service, people: people)",
+            "switch freshness.evaluation(currentCount: current.matches, byPerson: current.byPerson, device: device) {",
             // No count of Documents only from an index that can't tell front matter's two sorts apart.
             "guard canCount(parameters, indexVersion: service.pipeline.installedDateIndexVersion) else { return (nil, false) }",
             "parameters.documentTypeFilter != .documentsOnly || !parameters.includeFrontMatter || indexVersion >= IndexingPipeline.historicalFrontMatterIndexVersion",
@@ -380,15 +388,69 @@ import Testing
             "...validateSearch(search), workingCorpusId: current.workingCorpusId,",
         ], file: "searchState.ts")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/SavedSearches.swift"), holds: [
-            "self.search = SearchRequest.formFields(search.parameters.runningInside(workingCorpus: nil))",
+            "search = SearchRequest.formFields(parameters.runningInside(workingCorpus: nil))",
+            "SavedSearch(held, recalling: await SearchPerson.recalling(held.search.parameters, among: served?.persons))",
             "let trimmed = name.trimmingCharacters(in: .whitespaces)",
-            // One count, which a badge compares and a run stamps. The server's index is every reader's, so it names no device,
-            // and a search by person keeps the number it was saved with, as it is run.
-            "let count = await badgeCount(held.search.parameters, for: access.space, in: store, served: served, context: nil)",
-            "SavedSearchFreshness.run(at: UserStoreDate.rounded(time), matchCount: count, indexedVolumeCount: served.indexedVolumeIds.count)",
-            "let current = await badgeCount(saved.parameters, for: access.space, in: store, served: served, context: context)",
-            "guard canCount(parameters, indexVersion: served.corpus.summary.indexVersion) else { return nil }",
+            // One count, which a badge compares and a run stamps, with whether it is of a person found in the index. The
+            // server's index is every reader's, so it names no device.
+            "let current = await badgeCount(held.search.parameters, for: access.space, in: store, served: served, context: nil)",
+            "held.run = SavedSearchFreshness.run(at: UserStoreDate.rounded(time), matchCount: current.matches, indexedVolumeCount: served.indexedVolumeIds.count, byPerson: current.byPerson)",
+            "let current = await badgeCount(held.search.parameters, for: access.space, in: store, served: served, context: context)",
+            "switch mark.evaluation(currentCount: current.matches, byPerson: current.byPerson) {",
+            "guard canCount(parameters, indexVersion: served.corpus.summary.indexVersion) else { return (nil, false) }",
             "parameters.documentTypeFilter != .documentsOnly || !parameters.includeFrontMatter || indexVersion >= IndexingPipeline.historicalFrontMatterIndexVersion",
         ], file: "SavedSearches.swift")
+    }
+
+    /// How a search finds its person again in an index that has numbered people anew, as the app's `PersonRollupRefresh` has
+    /// it (FRUS-Explorer#2210) and `SearchPerson` mirrors it: by the name it keeps and the person's entry, with the kit's
+    /// lookup; keeping its name where they still have their number; for no one, by a number no one has, where no volume
+    /// names them; and by the person one volume's id stands for, where it stands for one. A count is of a person found, and
+    /// none is taken of one the index doesn't hold, or before it has gathered anyone.
+    @Test func aPersonIsFoundAgainAsTheAppFindsThem() throws {
+        NoteViewParityTests.expect(try Self.app("Models/PersonRollupRefresh.swift"), holds: [
+            "static let personNotOnDevice = -1",
+            "let ref = (ref ?? \"\").trimmingCharacters(in: .whitespaces) self.ref = ref.isEmpty ? nil : ref",
+            "self.init(rollupId: match.person.rollupId, label: match.person.entry.name, anchor: match.anchor)",
+            "guard let held = binding.rollupId else { if binding.ref == nil { updated.anchor = nil } return (updated, false) }",
+            "updated.rollupId = current updated.anchor = found.anchor if binding.anchor != nil || (binding.label ?? \"\").isEmpty { updated.label = found.person.entry.name }",
+            "return rebind(binding, found: try await store.person(rollupId: rollupId, name: binding.label, anchor: binding.anchor))",
+            "if dropped { found = binding found.rollupId = PersonFilterBinding.personNotOnDevice } else if found.rollupId == binding.rollupId, let label = binding.label, !label.isEmpty { found.label = label }",
+            "let people = (try? await store?.people(withEntry: ref, in: binding.anchor?.volumeId, named: binding.label)) ?? [] if people.count == 1 { return (PersonFilterBinding(people[0]), nil) }",
+            "updated.personBinding = await PersonRollupRefresh.filterToRun(personBinding, using: store).binding",
+        ], file: "PersonRollupRefresh.swift")
+        NoteViewParityTests.expect(try Self.app("Search/SavedSearchFreshnessEvaluator.swift"), holds: [
+            "let parameters = await saved.searchParameters.findingPerson(using: people)",
+            "if person != nil, !holdsPeople || person == PersonFilterBinding.personNotOnDevice { return (nil, false) } return (try? await service.searchCount(parameters: parameters), person != nil)",
+        ], file: "SavedSearchFreshnessEvaluator.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/SearchPerson.swift"), holds: [
+            "static let nobody = -1",
+            "let id = (parameters.personRef ?? \"\").trimmingCharacters(in: .whitespaces) return id.isEmpty ? nil : id",
+            "found.personRef = nil found.personRollupId = only.person.rollupId found.personAnchor = only.anchor found.personLabel = only.person.entry.name",
+            "found.personAnchor = nil return SearchPerson(found, .noPerson)",
+            "found.personRollupId = current found.personAnchor = match.anchor if isNameless(parameters) || (parameters.personAnchor != nil && current != number) { found.personLabel = name }",
+            "match = try await people.person(rollupId: number, name: parameters.personLabel, anchor: parameters.personAnchor)",
+            "guard let match, let current = match.person.rollupId else { found.personRollupId = nobody return SearchPerson(found, .notHere) }",
+            "let holders = try await people.people(withEntry: id, in: parameters.personAnchor?.volumeId, named: parameters.personLabel) guard holders.count == 1, let only = holders.first else { return SearchPerson(found, .noPerson) }",
+        ], file: "SearchPerson.swift")
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/SavedSearches.swift"), holds: [
+            "case .notHere, .notGathered: return (nil, false)",
+            "return (try await count(person.parameters, for: space, in: store, served: served, context: context), person.standing == .found)",
+        ], file: "SavedSearches.swift")
+        // A search an address says is made ready in one place, for every route that reads one.
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/UserSearch.swift"), holds: [
+            "return try await SearchPerson.find(parameters, among: served.persons).parameters",
+        ], file: "UserSearch.swift")
+        // What is kept of one, a corpus's documents or a history row's count, is found by a person looked for again once it
+        // has run: everyone can be numbered again meanwhile, which no test can time from outside a route.
+        for (file, line) in [
+            ("WorkingCorpora.swift", "try await SearchPerson.running(parameters, among: served.persons) { person in async let results = served.retained.results(of: person.parameters, in: scoped) let total = try await served.recent.count(of: person.parameters, in: scoped)"),
+            ("History.swift", "let count = try await SearchPerson.running(parameters, among: served.persons) { person in try await SavedSearchRoutes.count(person.parameters,"),
+            ("MeaningSearch.swift", "return try await SearchPerson.running(parameters, among: served.persons) { person in try await ran(question, parameters: person.parameters,"),
+            // A list held to search within is for a person of its own, whom each hold of it finds.
+            ("SearchWithin.swift", "return try await SearchPerson.running(within.search.parameters, among: served.persons) { _ in let list = try await heldList(within, searcher: searcher, served: served, resources: resources, engine: engine) return try await SearchPerson.running(outside, among: served.persons) { person in try await ran(text, outside: person.parameters,"),
+        ] {
+            NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/\(file)"), holds: [line], file: file)
+        }
     }
 }

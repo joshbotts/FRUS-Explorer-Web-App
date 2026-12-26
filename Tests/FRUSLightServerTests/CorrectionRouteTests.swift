@@ -22,8 +22,8 @@ import Testing
     /// A word of d1's alone, Khrushchev's congratulations to the President-elect, a document.
     static let word = "deliverance"
 
-    /// A Standalone server keeping user data, the fixture volume indexed from its library with the corrections the
-    /// store keeps, as the server wires them.
+    /// A Standalone server keeping user data, the fixture volume, or `volumes`, indexed from its library with the
+    /// corrections the store keeps, as the server wires them.
     struct Standalone {
         let users: UserDataFixture
         let indexer: LibraryIndexer
@@ -31,10 +31,11 @@ import Testing
         let resources: ServerResources
         let reader: ReaderService
 
-        init(auth: ServerConfiguration.Auth = .none, adminUsers: Set<String> = []) async throws {
+        init(auth: ServerConfiguration.Auth = .none, adminUsers: Set<String> = [],
+             volumes: [String] = [CorrectionRouteTests.volume]) async throws {
             users = try await UserDataFixture(auth: auth, trustedProxies: auth == .header ? SignInTests.loopback : [], adminUsers: adminUsers)
             let files = users.server.files
-            try RepositoryFiles.mountTEI([CorrectionRouteTests.volume], at: files.volumesDirectory)
+            try RepositoryFiles.mountTEI(volumes, at: files.volumesDirectory)
             resources = users.server.resources
             reader = ReaderService(volumesDirectory: files.volumesDirectory, resources: resources)
             let state = users.server.state

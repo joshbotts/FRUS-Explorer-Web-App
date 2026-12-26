@@ -187,14 +187,17 @@ import Testing
              Self.server, #"let keys = collection.entries.map { WordCloudDocumentKey(volumeId: $0.volumeId, documentId: $0.documentId) }"#),
             (Self.resolver, #"let keys = (try await pipeline?.documentKeys(forUserTagId: id.uuidString)) ?? []"#,
              Self.server, #"let keys = assignments.filter { SearchUsers.caseFolded($0.tagId) == wanted }"#),
-            // A saved search's first thousand results, and, where a list that long is one cut short, how many of how many are
-            // counted, which the page says under the count, as the app's header does (FRUS-Explorer#2335).
+            // A saved search's first thousand results, its person found again in the index as it stands (FRUS-Explorer#2210),
+            // and, where a list that long is one cut short, how many of how many are counted, which the page says under the
+            // count, as the app's header does (FRUS-Explorer#2335).
+            (Self.resolver, #"let parameters = await saved.searchParameters.findingPerson(using: personMentionStore)"#,
+             Self.live, #"return try await SearchPerson.running(parameters, among: served.persons) { person in"#),
             (Self.resolver, #"let limit = SavedSearchCut.limit let results = try await searchService.search(parameters: parameters, limit: limit)"#,
-             Self.live, #"let results = try await search.service.search(parameters: parameters, limit: searchLimit)"#),
+             Self.live, #"let results = try await search.service.search(parameters: person.parameters, limit: searchLimit)"#),
             (Self.searchCut, #"public static let limit = 1_000"#,
              Self.live, #"searchLimit: Int = SavedSearchCut.limit) async throws -> (keys: [WordCloudDocumentKey], searchCut: SavedSearchCut?) {"#),
             (Self.resolver, #"if results.count >= limit { searchCut = SavedSearchCut(counted: results.count, total: try await searchService.searchCount(parameters: parameters)) }"#,
-             Self.live, #"if results.count >= searchLimit { cut = SavedSearchCut(counted: results.count, total: try await served.recent.count(of: parameters, in: search)) }"#),
+             Self.live, #"if results.count >= searchLimit { cut = SavedSearchCut(counted: results.count, total: try await served.recent.count(of: person.parameters, in: search)) }"#),
             (Self.view, #"if let searchCut { Text(searchCut.sentence())"#,
              Self.server, #"answer.searchCut = documents?.searchCut?.sentence(locale: SearchItem.locale)"#),
             (Self.view, #"if let searchCut { Text(searchCut.sentence())"#,

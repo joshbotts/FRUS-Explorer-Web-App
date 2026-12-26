@@ -138,7 +138,8 @@ enum SemanticMapSets {
 
     /// A set read by its saved search, as the app's reader runs one: none left for a collection's link is the link's
     /// own sentence, none served, or a search that cannot run, is the sentence that it could not; and the search's
-    /// results otherwise, with the volumes it ran over and whether it stopped at the limit.
+    /// results otherwise, with the volumes it ran over and whether it stopped at the limit. A search for a person runs for
+    /// them as the index numbers people now (`SearchPerson`).
     static func searched(_ saved: SavedSearchExport?, kind: SemanticMapScopeRecord.Kind, in space: SpaceID, store: any UserDataStore,
                          provider: ServedIndexProvider, reading: SemanticMapReading) async -> SemanticMapScopeReading {
         guard let saved else {
@@ -148,7 +149,9 @@ enum SemanticMapSets {
         guard let served = try? await provider.servedIfReady() else { return failed }
         defer { withExtendedLifetime(served) {} }
         do {
-            let keys = try await reading.searched(saved.parameters, for: space, in: store, served: served)
+            let keys = try await SearchPerson.running(saved.parameters, among: served.persons) { person in
+                try await reading.searched(person.parameters, for: space, in: store, served: served)
+            }
             return SemanticMapScopeReading(
                 kind: kind, documentKeys: keys,
                 source: .search(searchedVolumes: served.indexedVolumeIds.count, keptFirst: keys.count >= searchLimit ? searchLimit : nil))

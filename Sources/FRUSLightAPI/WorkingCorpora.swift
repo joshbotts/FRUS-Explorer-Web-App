@@ -656,12 +656,15 @@ enum WorkingCorpusRoutes {
         let narrowing = CorpusCapture.narrowing(ofRowsSignedBy: SearchScopeSignature.signature(for: parameters), route: .keywords,
                                                 askedOf: nil, resources: resources.indexing)
         do {
+            // What a capture saves is kept, so the search's person is looked for again once it has run.
             let capture = try await context.whileClientConnected {
-                async let results = served.retained.results(of: parameters, in: scoped)
-                let total = try await served.recent.count(of: parameters, in: scoped)
-                return CorpusCapture(results: try await results, total: total, reviewed: hidden,
-                                     sourceQuery: words.isEmpty ? nil : words, narrowing: narrowing,
-                                     insideTruncatedCorpus: insideTruncated)
+                try await SearchPerson.running(parameters, among: served.persons) { person in
+                    async let results = served.retained.results(of: person.parameters, in: scoped)
+                    let total = try await served.recent.count(of: person.parameters, in: scoped)
+                    return CorpusCapture(results: try await results, total: total, reviewed: hidden,
+                                         sourceQuery: words.isEmpty ? nil : words, narrowing: narrowing,
+                                         insideTruncatedCorpus: insideTruncated)
+                }
             }
             return (capture, served)
         } catch let error as FTS5Error {

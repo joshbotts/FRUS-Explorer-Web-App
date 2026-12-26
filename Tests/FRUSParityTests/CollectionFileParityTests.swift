@@ -312,8 +312,7 @@ import Testing
         NoteViewParityTests.expect(resolver, holds: [
             "guard let searchId = collection.savedSearchId else { return [] } guard let searchService = appState.searchService else { throw CollectionResolveError.searchServiceUnavailable }",
             "guard let savedSearch = try? modelContext.fetch(descriptor).first else { throw CollectionResolveError.savedSearchMissing }",
-            // The app finds the search's person again in the index as it stands (FRUS-Explorer#2210). The web's saved search keeps
-            // that person's number in the index and their name, and runs by the number.
+            // The app finds the search's person again in the index as it stands (FRUS-Explorer#2210), as the web does below.
             "let refs = try await SmartCollectionSnapshot.documentRefs( parameters: savedSearch.searchParameters.findingPerson(using: appState.personMentionStore), searchService: searchService, limit: SmartCollectionSnapshot.resultLimit)",
             // A search left with nothing by a tag deleted since (L174), beside the rule for which tags are gone.
             "if refs.isEmpty, appState.filtersByDeletedTag(savedSearch.searchParameters.userTagIds, in: modelContext) { throw CollectionResolveError.savedSearchTagDeleted } return refs",
@@ -472,7 +471,7 @@ import Testing
         NoteViewParityTests.expect(try CollectionParityTests.server("Sources/FRUSLightAPI/CollectionContent.swift"), holds: [
             "guard let served = try await provider.servedIfReady() else { throw CollectionResolveError.searchServiceUnavailable }",
             "throw CollectionResolveError.savedSearchMissing",
-            "let refs = try await SmartCollectionSnapshot.documentRefs(parameters: saved.parameters, searchService: search.service)",
+            "let refs = try await SearchPerson.running(saved.parameters, among: served.persons) { person in try await SmartCollectionSnapshot.documentRefs(parameters: person.parameters, searchService: search.service) }",
             "if refs.isEmpty, try await filtersByDeletedTag(saved.parameters.userTagIds, of: space, in: store) { throw CollectionResolveError.savedSearchTagDeleted } return refs",
             "let asked = Set(tagIds.compactMap(UUID.init(uuidString:))) guard !asked.isEmpty else { return false }",
             "return !asked.subtracting(held).isEmpty",

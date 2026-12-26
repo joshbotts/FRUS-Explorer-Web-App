@@ -496,7 +496,10 @@ enum HistoryRoutes {
         let served = try await provider.served()
         let searcher = try await SearchUsers.user(space, searching: asked.parameters, in: store)
         let parameters = try await SearchUsers.inside(asked.workingCorpusId, asked.parameters, for: space, in: store, served: served)
-        let count = try await SavedSearchRoutes.count(parameters, for: space, in: store, served: served, context: nil)
+        // The row keeps the count, so the search's person is looked for again once it is taken.
+        let count = try await SearchPerson.running(parameters, among: served.persons) { person in
+            try await SavedSearchRoutes.count(person.parameters, for: space, in: store, served: served, context: nil)
+        }
         let expression = try? await served.search(for: searcher).service.matchExpressions(for: parameters).corpus
         return Run(count: count, loaded: min(count, SearchRequest.retainedLimit), indexedVolumeCount: served.indexedVolumeIds.count,
                    signature: SearchScopeSignature.signature(for: parameters),
