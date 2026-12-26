@@ -22,9 +22,10 @@ ARG MODEL_BYTES=309855456
 ARG MODEL_SHA256=2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135
 # The semantic vectors' host (PLAN's S26c): VECTORS_COMMIT is the commit whose
 # generations/<generation>/shards-manifest.json is the pinned app's bundled semantic-shards-manifest.json byte for byte,
-# and VECTORS_BASE_COMMIT the generation's first publication, whose shards are the image's base layer. A pin move that
-# moves the bundled semantic-* files records the host's commit here (docs/COORDINATION.md, section 5), and the build
-# fails until it does; docker/fetch-vectors reads these lines, as CI fetches the shards into the Actions cache.
+# the one the app's shard fetcher names, and VECTORS_BASE_COMMIT the generation's first publication, whose shards are the
+# image's base layer. A pin move that moves the bundled semantic-* files records the host's commit here
+# (docs/COORDINATION.md, section 5), and the build fails until it does; docker/fetch-vectors reads these lines, as CI
+# fetches the shards into the Actions cache.
 ARG VECTORS_REPOSITORY=joshbotts/frus-semantic-vectors
 ARG VECTORS_COMMIT=9be645e9c0d6c5beb6aef998416fd3304de52761
 ARG VECTORS_BASE_COMMIT=9be645e9c0d6c5beb6aef998416fd3304de52761
