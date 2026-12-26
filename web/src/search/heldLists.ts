@@ -25,7 +25,11 @@ export interface HeldList {
 }
 
 const kept = new Map<string, HeldList>();
-const before = keptOverASwitch('frus.search.heldLists', () => (kept.size > 0 ? [...kept] : undefined)) as [string, HeldList][] | null;
+const before = keptOverASwitch(
+  'frus.search.heldLists',
+  () => (kept.size > 0 ? [...kept] : undefined),
+  () => kept.clear(),
+) as [string, HeldList][] | null;
 for (const [within, list] of before ?? []) kept.set(within, list);
 
 /** The address's name for a list held from `base`: its search's fields, its order, its engine and a browse's shown name. */

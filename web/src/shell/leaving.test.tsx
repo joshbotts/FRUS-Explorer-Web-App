@@ -59,8 +59,8 @@ async function question() {
   renderAt(`/projects/${projectId}`, { askSession: true });
   return (await screen.findByRole('textbox', { name: 'Research question' })) as HTMLTextAreaElement;
 }
-/** Whether anything of the page is drawn. */
-const drawn = () => getComputedStyle(document.documentElement).opacity !== '0';
+/** Whether anything of the page is drawn, or of a dialog on it, by the rule in app.css that web/e2e/spaces.spec.ts sees in a browser. */
+const drawn = () => !document.documentElement.classList.contains('undrawn');
 const patches = (fetch: ReturnType<typeof stubServer>) => fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => init!);
 
 beforeEach(() => {
@@ -70,7 +70,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  document.documentElement.removeAttribute('style');
+  document.documentElement.classList.remove('undrawn');
 });
 
 describe('a page the browser takes away', () => {
@@ -175,6 +175,8 @@ describe('a page the browser kept, and brings back', () => {
       const now = { session: answers['/api/v1/auth/session'] as unknown, who: eli as unknown };
       const fetch = stubServer({ ...answers, '/api/v1/auth/session': () => now.session, '/api/v1/me': () => now.who });
       await question();
+      // As Search keeps its last rows for the tab, which a sign-out in another tab leaves there.
+      window.sessionStorage.setItem('frus.search.trail', '{}');
       await page('pagehide', true);
       [now.session, now.who] = [session, who];
       const before = fetch.mock.calls.length;
@@ -183,22 +185,29 @@ describe('a page the browser kept, and brings back', () => {
       await settle();
       // Not for a moment, from when it was left.
       expect(drawn()).toBe(false);
+      expect(window.sessionStorage).toHaveLength(0);
       expect(fetch.mock.calls.slice(before).filter(([url]) => /\/me\/(tags|projects)/.test(String(url)))).toEqual([]);
       vi.mocked(browser.reload).mockClear();
       cleanup();
     }
   });
 
-  it('is loaded anew where a proxy that signs people in answers for the server, with a page of its own or the way to one', async () => {
+  it('is loaded anew where a proxy that signs people in answers for the server, with a page of its own, the way to one or a refusal', async () => {
     const itsPage = () => new Response('<!doctype html><title>Sign in</title>', { headers: { 'content-type': 'text/html' } });
     // A fetch may not follow the way to another site's page, and is only told of it where it asks not to.
     const elsewhere = (_: URL, init?: RequestInit) => {
       if (init?.redirect !== 'manual') throw new TypeError('Failed to fetch');
       return Object.defineProperty(new Response(null, { status: 204 }), 'type', { value: 'opaqueredirect' });
     };
-    for (const proxy of [itsPage, elsewhere]) {
+    const refuses = (status: number) => () => new Response('{"error":"unauthorized"}', { status, headers: { 'content-type': 'application/json' } });
+    // Before all it passes on, or before all but what anyone may ask.
+    for (const [proxy, all] of [itsPage, elsewhere, refuses(401), refuses(403)].flatMap((proxy) => [[proxy, true], [proxy, false]] as const)) {
       let signedOut = false;
-      stubServer({ ...answers, '/api/v1/auth/session': (url: URL, init?: RequestInit) => (signedOut ? proxy(url, init) : { auth: 'header', signedIn: true }) });
+      stubServer({
+        ...answers,
+        '/api/v1/auth/session': (url: URL, init?: RequestInit) => (signedOut && all ? proxy(url, init) : { auth: 'header', signedIn: true }),
+        '/api/v1/me': (url: URL, init?: RequestInit) => (signedOut ? proxy(url, init) : eli),
+      });
       await question();
       await page('pagehide', true);
       signedOut = true;
@@ -234,6 +243,34 @@ describe('a page the browser kept, and brings back', () => {
     await act(async () => asked.open());
     await waitFor(() => expect(browser.reload).toHaveBeenCalledTimes(1));
     expect(drawn()).toBe(false);
+  });
+
+  it('goes on asking where the server can’t say, until it does', async () => {
+    let session: () => unknown = () => answers['/api/v1/auth/session'];
+    let who: unknown = eli;
+    const fetch = stubServer({ ...answers, '/api/v1/auth/session': () => session(), '/api/v1/me': () => who });
+    const field = await question();
+    await settle();
+    await page('pagehide', true);
+    session = () => new ProblemAnswer(503, 'NOT_READY', 'Starting.');
+    const asked = () => fetch.mock.calls.filter(([url]) => String(url) === '/api/v1/auth/session').length;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await page('pageshow', true);
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      expect(field.isConnected && drawn()).toBe(true);
+      const before = asked();
+      await act(() => vi.advanceTimersByTimeAsync(4_800));
+      expect(asked()).toBe(before);
+      // Someone else has signed in since, and the server is back.
+      session = () => answers['/api/v1/auth/session'];
+      who = { ...eli, userId: 'vida', displayName: 'Vida' };
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      expect(browser.reload).toHaveBeenCalledTimes(1);
+      expect(drawn()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('is drawn as it was at once where there is no network, which a query of the page’s would wait for', async () => {
@@ -313,8 +350,8 @@ describe('a page the browser kept, and brings back', () => {
       expect(browser.reload).not.toHaveBeenCalled();
       expect(field.isConnected && drawn()).toBe(true);
     }
-    // And nothing of theirs is asked for.
-    expect(new Set(fetch.mock.calls.slice(before).map(([url]) => String(url)))).toEqual(new Set(['/api/v1/auth/session']));
+    // And nothing is asked for but who they are.
+    expect(new Set(fetch.mock.calls.slice(before).map(([url]) => String(url)))).toEqual(new Set(['/api/v1/auth/session', '/api/v1/me']));
   });
 });
 
@@ -418,9 +455,10 @@ describe('the way to another space', () => {
   it('has the tab keep what the page keeps for the session alone, until the page is back with it itself', async () => {
     stubServer(answers);
     await question();
-    keptOverASwitch('frus.test', () => ({ marks: 3 }));
+    keptOverASwitch('frus.test', () => ({ marks: 3 }), () => {});
     expect(await leaveFor('/teams/cuba/research')).toBe(true);
-    expect(window.sessionStorage.getItem('frus.test')).toBe('{"marks":3}');
+    // Whose it is with it.
+    expect(JSON.parse(window.sessionStorage.getItem('frus.test')!)).toEqual({ reader: eli.userId, held: { marks: 3 } });
     await page('pagehide', true);
     await page('pageshow', true);
     expect(window.sessionStorage.getItem('frus.test')).toBeNull();
@@ -464,17 +502,21 @@ describe('the way to another space', () => {
     ['a collection’s import', '/api/v1/me/collections/import', (client: QueryClient) => importCollectionFile(client, new File(['{}'], 'Berlin.fruscollection'))],
     ['a collection’s export', `/api/v1/me/collections/${projectId}/export`, (client: QueryClient) => exportCollection(client, projectId, 'html')],
   ])('waits for %s sent again with a new token, and stays for no refusal of the old', async (_what, path, send) => {
-    const token = gate();
+    const [refusal, token] = [gate(), gate()];
     const fetch = stubServer({
       '/api/v1/me': () => token.opened.then(() => ({ ...eli, csrfToken: 'token-2' })),
       [`POST ${path}`]: (_: URL, init?: RequestInit) =>
-        new Headers(init?.headers).get('X-CSRF-Token') === 'token-2' ? { id: 'I1', state: 'queued', entries: [] } : new ProblemAnswer(403, 'CSRF_TOKEN_INVALID', 'No longer current.'),
+        new Headers(init?.headers).get('X-CSRF-Token') === 'token-2'
+          ? { id: 'I1', state: 'queued', entries: [] }
+          : refusal.opened.then(() => new ProblemAnswer(403, 'CSRF_TOKEN_INVALID', 'No longer current.')),
     });
     const client = new QueryClient();
     client.setQueryData(meQuery.queryKey, eli);
     const done = send(client);
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     const left = leaveFor('/teams/cuba/research');
+    refusal.open();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     await new Promise((later) => setTimeout(later, 30));
     expect(browser.open).not.toHaveBeenCalled();
     token.open();

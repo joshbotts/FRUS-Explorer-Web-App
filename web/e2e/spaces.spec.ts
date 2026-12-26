@@ -241,13 +241,16 @@ test.describe('records of one id in a person’s own space and in a team’s, wi
     const browser = await playwright.chromium.launch({ channel: 'chromium', ignoreDefaultArgs: ['--disable-back-forward-cache'] });
     try {
       const page = await (await browser.newContext({ baseURL })).newPage();
-      // What is drawn of a page brought back, at each of its frames until it goes.
+      // What is drawn of a page brought back, at each of its frames until it goes, and of a dialog, which is drawn over it.
       await page.addInitScript(() => {
         window.addEventListener('pageshow', (event) => {
           if (!event.persisted) return;
           const frames: string[] = [];
+          const clear = (element: Element, part?: string) => getComputedStyle(element, part).opacity === '0';
           const frame = () => {
-            frames.push(getComputedStyle(document.documentElement).opacity === '0' ? 'nothing' : (document.querySelector('.signed-in')?.textContent ?? ''));
+            const dialogs = [...document.querySelectorAll('dialog[open]')];
+            const nothing = clear(document.documentElement) && dialogs.every((dialog) => clear(dialog) && clear(dialog, '::backdrop'));
+            frames.push((nothing ? 'nothing' : (document.querySelector('.signed-in')?.textContent ?? '')) + (dialogs.length > 0 ? ', a dialog open' : ''));
             localStorage.setItem('frames', JSON.stringify(frames));
             requestAnimationFrame(frame);
           };
@@ -269,6 +272,8 @@ test.describe('records of one id in a person’s own space and in a team’s, wi
 
       await page.goto(inTeam('settings/tags'));
       await expect(textIn(page.locator('main'), 'Desk: letters')).toBeVisible();
+      await page.getByRole('button', { name: 'New Tag…' }).click();
+      await page.getByRole('dialog').getByRole('textbox').first().fill('Desk: what Eli was writing');
       await page.goto('settings/account');
       await signOut(page);
       await page.getByLabel('Name', { exact: true }).fill('otis');
@@ -279,7 +284,7 @@ test.describe('records of one id in a person’s own space and in a team’s, wi
       await back();
       await expect(page.getByRole('heading', { level: 1, name: 'You aren’t in this team' })).toBeVisible();
       // It was kept, and brought back, and drawn at none of its frames.
-      expect(new Set(await frames())).toEqual(new Set(['nothing']));
+      expect(new Set(await frames())).toEqual(new Set(['nothing, a dialog open']));
       await signOut(page);
     } finally {
       await browser.close();

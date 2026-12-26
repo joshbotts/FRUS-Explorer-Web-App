@@ -91,6 +91,14 @@ body {
   min-height: 100vh;
 }
 
+/* A page the browser kept whole, until the server has said who is reading (shell/leaving.ts), its focus and scroll kept. A
+   dialog is drawn over the page, not as a part of it, so it needs the rule as well. */
+.undrawn,
+.undrawn dialog,
+.undrawn dialog::backdrop {
+  opacity: 0 !important;
+}
+
 a {
   color: var(--accent);
 }

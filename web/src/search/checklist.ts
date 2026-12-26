@@ -161,10 +161,14 @@ interface KeptChecklist {
   lastBulkBatch: string[];
 }
 
-const before = keptOverASwitch('frus.search.checklist', (): KeptChecklist | undefined => {
-  const { on, anchor, readSinceEnabled, marks } = current;
-  return on ? { anchor, read: [...readSinceEnabled], marked: [...marks.keys], lastBulkBatch: [...marks.lastBulkBatch] } : undefined;
-}) as KeptChecklist | null;
+const before = keptOverASwitch(
+  'frus.search.checklist',
+  (): KeptChecklist | undefined => {
+    const { on, anchor, readSinceEnabled, marks } = current;
+    return on ? { anchor, read: [...readSinceEnabled], marked: [...marks.keys], lastBulkBatch: [...marks.lastBulkBatch] } : undefined;
+  },
+  () => set(off),
+) as KeptChecklist | null;
 if (before) {
   const marks = { keys: new Set(before.marked), lastBulkBatch: new Set(before.lastBulkBatch) };
   current = { on: true, anchor: before.anchor, readSinceEnabled: new Set(before.read), marks };

@@ -8,7 +8,7 @@
 // shows nothing until it has asked who is reading, where people sign in.
 import type { QueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent } from 'react';
-import { isSignedOut, sessionQuery } from '../api/auth';
+import { forgetTheTab, isSignedOut, sessionQuery } from '../api/auth';
 import { request } from '../api/base';
 import { begunSoFar, everythingAnswered, noteGoing, refusals } from '../api/changes';
 import { getJSON } from '../api/client';
@@ -74,58 +74,74 @@ async function whoReads(): Promise<{ session: AuthSession; me: Me } | null> {
 
 /**
  * Whether something else answers in the server's place: a proxy that signs people in (SPEC, FRUS_AUTH=header), with a page of
- * its own or the way to one, as it does once no one is signed in.
+ * its own, the way to one or a refusal, as it does once no one is signed in. It is asked of `/me`, which needs a person: a proxy
+ * may let anyone ask whether they are signed in.
  */
 async function aProxyAnswers(): Promise<boolean> {
   try {
-    const answer = await request('/api/v1/auth/session', { redirect: 'manual' });
-    return answer.type === 'opaqueredirect' || (answer.status < 500 && !answer.headers.get('Content-Type')?.includes('json'));
+    const answer = await request('/api/v1/me', { redirect: 'manual' });
+    if (answer.type === 'opaqueredirect' || answer.status === 401 || answer.status === 403) return true;
+    return answer.status < 500 && !answer.headers.get('Content-Type')?.includes('json');
   } catch {
     // Nothing answers.
     return false;
   }
 }
 
-/** Draws the page, or nothing of it, with the focus, the scroll and what is written on it kept. */
+/**
+ * Who is reading a page that `before` read, and whether that is someone else, or no one; or null where the server can't say.
+ */
+async function toldOf(before: string | null): Promise<{ anew: boolean; now: Awaited<ReturnType<typeof whoReads>> } | null> {
+  try {
+    const now = await whoReads();
+    return { anew: (now?.me.userId ?? null) !== before, now };
+  } catch {
+    return (await aProxyAnswers()) ? { anew: true, now: null } : null;
+  }
+}
+
+/** Draws the page and any dialog on it, or nothing of them, with the focus, the scroll and what is written on it kept. */
 function drawn(shown: boolean): void {
-  document.documentElement.style.opacity = shown ? '' : '0';
+  document.documentElement.classList.toggle('undrawn', !shown);
 }
 
 /**
  * How long the page waits for the server, in milliseconds: on the way out, at first, and once the reader goes without what it
- * waited for; and brought back, before it is drawn with no word of who is reading.
+ * waited for; and brought back, before it is drawn with no word of who is reading, and between one asking and the next.
  */
 const patience = { first: 10_000, again: 2_000, back: 5_000 };
 
-/** How many times the browser has taken the page away, which tells what was asked before one of them from what was asked since. */
+/** How many times the page has gone, which tells what was asked before one of them from what was asked since. */
 let timesGone = 0;
 
 /**
  * A page the browser kept whole as it was left, and brings back by Back or Forward, holds what it did then, and someone may
  * have signed out since in another space's, or someone else signed in. So it was left undrawn, and is drawn once the same
  * person is known to be reading, everything on it then read again but what never goes out of date, as a pass over the index
- * that the reader asked for; for anyone else, or no one, it is loaded anew, since nothing on it is theirs. A server that can't
- * say leaves it as it was, and so does one that hasn't said in some seconds, until it does.
+ * that the reader asked for; for anyone else, or no one, it is loaded anew, since nothing on it is theirs, nor is what the tab
+ * keeps, which a sign-out in another tab leaves there. A server that can't say leaves it as it was, and so does one that hasn't
+ * said in some seconds, and the page goes on asking until it does.
  */
 async function broughtBack(client: QueryClient): Promise<void> {
   const time = timesGone;
   const before = client.getQueryData(meQuery.queryKey)?.userId ?? null;
+  // Taken away again before it was told, it asks again as it comes back.
+  const goneAgain = () => time !== timesGone;
   const late = setTimeout(() => {
-    if (time === timesGone) drawn(true);
+    if (!goneAgain()) drawn(true);
   }, patience.back);
-  let now: Awaited<ReturnType<typeof whoReads>> = null;
-  let anew: boolean;
-  try {
-    now = await whoReads();
-    anew = (now?.me.userId ?? null) !== before;
-  } catch {
-    anew = await aProxyAnswers();
+  let told = await toldOf(before);
+  while (told === null && !goneAgain()) {
+    drawn(true);
+    await new Promise((next) => setTimeout(next, patience.back));
+    if (!goneAgain()) told = await toldOf(before);
   }
   clearTimeout(late);
-  // Taken away again before it was told, it asks again as it comes back.
-  if (time !== timesGone) return;
+  if (told === null || goneAgain()) return;
+  const { anew, now } = told;
   drawn(!anew);
   if (anew) {
+    forgetTheTab();
     browser.reload();
   } else if (now) {
     client.setQueryData(sessionQuery.queryKey, now.session);
@@ -155,6 +171,8 @@ export function watchThePageGo(client: QueryClient): () => void {
   window.addEventListener('pagehide', goes);
   window.addEventListener('pageshow', comes);
   return () => {
+    // One that is asking still asks no more.
+    timesGone += 1;
     window.removeEventListener('pagehide', goes);
     window.removeEventListener('pageshow', comes);
   };

@@ -265,6 +265,71 @@ describe('a dialog the reader opens while the page waits', () => {
   });
 });
 
+describe('the line that says something isn’t finished', () => {
+  const pass = (time: number) => act(() => vi.advanceTimersByTimeAsync(time));
+  const line = () => screen.queryByText(copy.spaces.kept);
+  /** Settings' Tags, with no way to it that waits, and Cuba Desk chosen in the switcher. */
+  async function chosen() {
+    const button = await switcher();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    return () => {
+      fireEvent.click(button);
+      fireEvent.click(screen.getByRole('menuitemradio', { name: 'Cuba Desk' }));
+    };
+  }
+  afterEach(() => vi.useRealTimers());
+
+  it('is of what the server has yet to answer until it has, whatever else is taken, and though a dialog is open then', async () => {
+    let answer: () => void = () => {};
+    stubServer(answers);
+    renderAt('/settings/tags', { askSession: true });
+    const choose = await chosen();
+    // As an import that is still being sent.
+    void counted(() => new Promise<void>((done) => (answer = done)));
+    choose();
+    await pass(10_100);
+    expect(line()).toBeTruthy();
+    await act(() => counted(() => Promise.resolve()));
+    await pass(600);
+    expect(line()).toBeTruthy();
+    const dialog = document.body.appendChild(document.createElement('dialog'));
+    dialog.setAttribute('open', '');
+    await act(async () => answer());
+    await pass(600);
+    expect(line()).toBeTruthy();
+    dialog.remove();
+    await pass(600);
+    expect(line()).toBeNull();
+    // Gone, it lets nothing changed since go unsaved without a word.
+    let refuse: () => void = () => {};
+    counted(() => new Promise<void>((_, no) => (refuse = () => no(new Error('No.'))))).catch(() => {});
+    choose();
+    await act(async () => refuse());
+    await pass(100);
+    expect(line()).toBeTruthy();
+    expect(browser.open).not.toHaveBeenCalled();
+  });
+
+  it('is of a change refused, which no field holds, until one is taken', async () => {
+    let refuse: () => void = () => {};
+    stubServer(answers);
+    renderAt('/settings/tags', { askSession: true });
+    const choose = await chosen();
+    // As a tag's new place in the list.
+    counted(() => new Promise<void>((_, no) => (refuse = () => no(new Error('No.'))))).catch(() => {});
+    choose();
+    await act(async () => refuse());
+    await pass(100);
+    expect(line()).toBeTruthy();
+    await pass(600);
+    expect(line()).toBeTruthy();
+    await act(() => counted(() => Promise.resolve()));
+    await pass(600);
+    expect(line()).toBeNull();
+    expect(browser.open).not.toHaveBeenCalled();
+  });
+});
+
 describe('words the server refused before another space was chosen', () => {
   const planId = '5E30C000-0000-4000-8000-000000000001';
   const visit = {
@@ -363,6 +428,12 @@ describe('words the server refused before another space was chosen', () => {
     await act(() => counted(() => Promise.resolve()));
     await act(() => new Promise<void>((done) => setTimeout(done, 700)));
     expect(screen.getByText(copy.spaces.kept)).toBeTruthy();
+    fireEvent.change(field, { target: { value: project.researchQuestion } });
+    await waitFor(() => expect(screen.queryByText(copy.spaces.kept)).toBeNull(), { timeout: 2000 });
+    // Nor are words refused as the page waits.
+    fireEvent.change(field, { target: { value: 'What did Bonn know?' } });
+    await choose('Cuba Desk');
+    expect(await screen.findByText(copy.spaces.kept)).toBeTruthy();
     fireEvent.change(field, { target: { value: project.researchQuestion } });
     await waitFor(() => expect(screen.queryByText(copy.spaces.kept)).toBeNull(), { timeout: 2000 });
     expect(browser.open).not.toHaveBeenCalled();

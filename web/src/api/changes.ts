@@ -48,6 +48,11 @@ export function counted<T>(work: () => Promise<T>, said = true): Promise<T> {
   });
 }
 
+/** Whether nothing the page has begun waits for an answer. */
+export function nothingUnderWay(): boolean {
+  return unanswered === 0;
+}
+
 /** How much the page has begun since it opened, which says, asked twice, whether anything was begun in between. */
 export function begunSoFar(): number {
   return begun;

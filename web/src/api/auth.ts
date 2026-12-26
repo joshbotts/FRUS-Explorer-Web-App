@@ -36,12 +36,19 @@ export async function signOut(): Promise<void> {
 
 /**
  * Forgets what the browser holds of a user: every query but the session, the server's readiness and
- * those `keeping` names, and what the tab keeps for its session, Citation Lookup's form and the search
- * history's last rows.
+ * those `keeping` names, and what the tab keeps for its session.
  */
 function forgetTheUser(client: QueryClient, keeping: string[] = []) {
   const kept = ['authSession', 'readyz', ...keeping];
   client.removeQueries({ predicate: (query) => !kept.includes(String(query.queryKey[0])) });
+  forgetTheTab();
+}
+
+/**
+ * Forgets what the tab keeps for its session: Citation Lookup's form, the search history's last rows, and what a way to
+ * another space left for the way back (S39a).
+ */
+export function forgetTheTab(): void {
   try {
     window.sessionStorage.clear();
   } catch {
