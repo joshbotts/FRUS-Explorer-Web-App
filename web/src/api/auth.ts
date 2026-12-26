@@ -56,8 +56,16 @@ export function forgetTheTab(): void {
   }
 }
 
+let signed = 0;
+
+/** How many times someone has signed in or out on this page. */
+export function signings(): number {
+  return signed;
+}
+
 /** After a sign-in: the user, as the server answered, and the session; nothing of anyone before. */
 export function signedIn(client: QueryClient, me: Me) {
+  signed += 1;
   forgetTheUser(client, ['me']);
   client.setQueryData(meQuery.queryKey, me);
   rememberSignedIn(me.userId);
@@ -66,6 +74,7 @@ export function signedIn(client: QueryClient, me: Me) {
 
 /** After a sign-out: the sign-in page, and nothing of the user who left. */
 export function signedOut(client: QueryClient) {
+  signed += 1;
   client.setQueryData(sessionQuery.queryKey, { auth: 'local', signedIn: false });
   forgetTheUser(client);
 }

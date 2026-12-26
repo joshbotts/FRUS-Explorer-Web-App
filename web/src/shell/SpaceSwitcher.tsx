@@ -6,11 +6,10 @@
 import { useRouter, useRouterState } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { pageSpace } from '../api/base';
-import { nothingUnderWay, onTaken, refusals } from '../api/changes';
 import type { TeamSpace } from '../api/spaces';
 import { copy } from '../copy';
 import { announce } from './announce';
-import { dialogOpen, leaveFor, unfinishedHere } from './leaving';
+import { dialogOpen, leaveFor, whenFinished } from './leaving';
 import { MenuButton } from './MenuButton';
 import { addressIn, samePageElsewhere } from './space';
 
@@ -18,35 +17,18 @@ const words = copy.spaces;
 
 /** How long a switch waits for what is under way before it says that it does, in milliseconds. */
 const slow = 500;
-/** How often the line that says something isn't finished looks whether that is so still, in milliseconds. */
-const looking = 250;
 
 export function SpaceSwitcher({ here, teams }: { /** The team the page stands in, if any. */ here: TeamSpace | null; teams: TeamSpace[] }) {
   const router = useRouter();
   const page = useRouterState({ select: ({ location }) => samePageElsewhere(location.pathname, location.searchStr) });
   const pathname = useRouterState({ select: ({ location }) => location.pathname });
   const [saving, setSaving] = useState(false);
-  /** The page that stayed, while a line says so, and whether it was for a refusal that nothing on it holds, as a field would. */
-  const [kept, setKept] = useState<{ page: string; refused: boolean } | null>(null);
-  if (kept !== null && kept.page !== pathname) setKept(null);
-  // The line goes once nothing is on its way or unfinished on the page, and once something is taken since such a refusal.
-  useEffect(() => {
-    if (kept === null) return;
-    let { refused } = kept;
-    const untold = onTaken(() => {
-      refused = false;
-    });
-    const timer = setInterval(() => {
-      if (!refused && nothingUnderWay() && !unfinishedHere()) setKept(null);
-    }, looking);
-    return () => {
-      untold();
-      clearInterval(timer);
-    };
-  }, [kept]);
+  /** The page that stayed, while a line says so. */
+  const [kept, setKept] = useState<string | null>(null);
+  if (kept !== null && kept !== pathname) setKept(null);
+  useEffect(() => (kept === null ? undefined : whenFinished(() => setKept(null))), [kept]);
 
   async function open(address: string) {
-    const before = refusals();
     setKept(null);
     const saying = setTimeout(() => setSaving(true), slow);
     // Chosen while the line says what isn't saved, it goes without that.
@@ -54,7 +36,7 @@ export function SpaceSwitcher({ here, teams }: { /** The team the page stands in
     clearTimeout(saying);
     setSaving(false);
     if (left) return;
-    setKept({ page: router.state.location.pathname, refused: refusals() !== before && !unfinishedHere() });
+    setKept(router.state.location.pathname);
     // The header, and the line in it, are not read while a dialog is open.
     if (dialogOpen()) announce(words.kept);
   }

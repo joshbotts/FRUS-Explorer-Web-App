@@ -101,5 +101,5 @@ export function renderAt(href: string, { askSession = false }: { askSession?: bo
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { ...rendered, router };
+  return { ...rendered, router, client };
 }

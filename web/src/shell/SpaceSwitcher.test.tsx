@@ -310,22 +310,56 @@ describe('the line that says something isn’t finished', () => {
     expect(browser.open).not.toHaveBeenCalled();
   });
 
-  it('is of a change refused, which no field holds, until one is taken', async () => {
-    let refuse: () => void = () => {};
+  /** A change, as a tag's new place in the list, which no field holds, and how it is answered. */
+  function change() {
+    const answer = { take: () => {}, refuse: () => {} };
+    counted(() => new Promise<void>((done, no) => Object.assign(answer, { take: done, refuse: () => no(new Error('No.')) }))).catch(() => {});
+    return answer;
+  }
+
+  it('is of a change refused, which no field holds, until one is made and taken', async () => {
     stubServer(answers);
     renderAt('/settings/tags', { askSession: true });
     const choose = await chosen();
-    // As a tag's new place in the list.
-    counted(() => new Promise<void>((_, no) => (refuse = () => no(new Error('No.'))))).catch(() => {});
+    const [one, other] = [change(), change()];
     choose();
-    await act(async () => refuse());
-    await pass(100);
+    await act(async () => one.refuse());
+    // On its way as the first was refused, it says nothing of that.
+    await pass(10_100);
     expect(line()).toBeTruthy();
+    await act(async () => other.take());
     await pass(600);
     expect(line()).toBeTruthy();
-    await act(() => counted(() => Promise.resolve()));
+    await act(async () => change().take());
     await pass(600);
     expect(line()).toBeNull();
+    expect(browser.open).not.toHaveBeenCalled();
+  });
+
+  it('is of a change refused only once the page has stayed for it, and of one refused before another space was chosen', async () => {
+    stubServer(answers);
+    renderAt('/settings/tags', { askSession: true });
+    const choose = await chosen();
+    const late = change();
+    choose();
+    await pass(10_100);
+    expect(line()).toBeTruthy();
+    await act(async () => late.refuse());
+    await pass(600);
+    expect(line()).toBeTruthy();
+    await act(async () => change().take());
+    await pass(600);
+    expect(line()).toBeNull();
+    // Chosen, and chosen again as the page waits, one change refused in between.
+    const [one, other] = [change(), change()];
+    choose();
+    await act(async () => one.refuse());
+    choose();
+    await act(async () => other.take());
+    await pass(600);
+    expect(line()).toBeTruthy();
+    await pass(600);
+    expect(line()).toBeTruthy();
     expect(browser.open).not.toHaveBeenCalled();
   });
 });

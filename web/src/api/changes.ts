@@ -6,6 +6,8 @@
 let unanswered = 0;
 let begun = 0;
 let refused = 0;
+/** How much had been begun as the server last refused something. */
+let refusedAt = 0;
 /** What waits for the last answer. */
 let quiet: (() => void)[] = [];
 /** What is told of each change the server takes. */
@@ -37,12 +39,17 @@ export async function underWay<T>(work: () => Promise<T>): Promise<T> {
  */
 export function counted<T>(work: () => Promise<T>, said = true): Promise<T> {
   return underWay(async () => {
+    /** Which this is of all the page has begun. */
+    const mine = begun;
     try {
       const answer = await work();
-      for (const tell of [...toldOfTaken]) tell();
+      if (mine > refusedAt) for (const tell of [...toldOfTaken]) tell();
       return answer;
     } catch (error) {
-      if (said) refused += 1;
+      if (said) {
+        refused += 1;
+        refusedAt = begun;
+      }
       throw error;
     }
   });
@@ -63,7 +70,10 @@ export function refusals(): number {
   return refused;
 }
 
-/** Calls `told` of each change the server takes and each file it gives, until what this gives is called. */
+/**
+ * Calls `told` of each change the server takes and each file it gives, begun since it last refused one, until what this gives
+ * is called. One that was on its way as another was refused says nothing of that other.
+ */
 export function onTaken(told: () => void): () => void {
   toldOfTaken.add(told);
   return () => void toldOfTaken.delete(told);

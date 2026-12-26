@@ -6,6 +6,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { signedIn } from '../api/auth';
 import { counted, everythingAnswered, onTaken, refusals, underWay } from '../api/changes';
 import { getFile } from '../api/client';
 import { exportCollection, importCollectionFile, renameTemplate, updateCollection } from '../api/collections';
@@ -71,6 +72,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   document.documentElement.classList.remove('undrawn');
+  window.sessionStorage.clear();
 });
 
 describe('a page the browser takes away', () => {
@@ -197,7 +199,7 @@ describe('a page the browser kept, and brings back', () => {
     // A fetch may not follow the way to another site's page, and is only told of it where it asks not to.
     const elsewhere = (_: URL, init?: RequestInit) => {
       if (init?.redirect !== 'manual') throw new TypeError('Failed to fetch');
-      return Object.defineProperty(new Response(null, { status: 204 }), 'type', { value: 'opaqueredirect' });
+      return Object.defineProperties(new Response(null, { status: 204 }), { type: { value: 'opaqueredirect' }, status: { value: 0 }, ok: { value: false } });
     };
     const refuses = (status: number) => () => new Response('{"error":"unauthorized"}', { status, headers: { 'content-type': 'application/json' } });
     // Before all it passes on, or before all but what anyone may ask.
@@ -273,6 +275,57 @@ describe('a page the browser kept, and brings back', () => {
     }
   });
 
+  it('is as it was, and asks no more, where the server won’t say, as at an address that isn’t its own', async () => {
+    const session = { answer: answers['/api/v1/auth/session'] as unknown };
+    const fetch = stubServer({ ...answers, '/api/v1/auth/session': () => session.answer });
+    const field = await question();
+    await settle();
+    window.sessionStorage.setItem('frus.citationLookup', '{}');
+    await page('pagehide', true);
+    session.answer = new ProblemAnswer(403, 'HOST_NOT_ALLOWED', 'This server is at http://localhost:8080.');
+    const before = fetch.mock.calls.length;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await page('pageshow', true);
+      await act(() => vi.advanceTimersByTimeAsync(11_000));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(field.isConnected && drawn()).toBe(true);
+    expect(browser.reload).not.toHaveBeenCalled();
+    expect(window.sessionStorage.getItem('frus.citationLookup')).toBe('{}');
+    expect(fetch.mock.calls.slice(before).map(([url]) => String(url))).toEqual(['/api/v1/auth/session']);
+  });
+
+  it('goes by nothing said of its last reader once someone has signed in on it', async () => {
+    const asked = gate();
+    let who: () => unknown = () => eli;
+    const fetch = stubServer({ ...answers, '/api/v1/me': () => who() });
+    const { client } = renderAt(`/projects/${projectId}`, { askSession: true });
+    await screen.findByRole('textbox', { name: 'Research question' });
+    await settle();
+    await page('pagehide', true);
+    who = () => asked.opened.then(() => eli);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await page('pageshow', true);
+      await act(() => vi.advanceTimersByTimeAsync(5_100));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(drawn()).toBe(true);
+    const vida: Me = { ...eli, userId: 'vida', displayName: 'Vida', csrfToken: 'token-of-vida' };
+    act(() => signedIn(client, vida));
+    await settle();
+    const before = fetch.mock.calls.length;
+    await act(async () => asked.open());
+    await settle();
+    expect(client.getQueryData(meQuery.queryKey)).toEqual(vida);
+    expect(browser.reload).not.toHaveBeenCalled();
+    expect(drawn()).toBe(true);
+    expect(fetch.mock.calls).toHaveLength(before);
+  });
+
   it('is drawn as it was at once where there is no network, which a query of the page’s would wait for', async () => {
     let network = true;
     stubServer({
@@ -330,6 +383,8 @@ describe('a page the browser kept, and brings back', () => {
   it('is left as it was where the server can’t say who is reading; and one just loaded asks for nothing twice', async () => {
     const notReady = () => new ProblemAnswer(503, 'NOT_READY', 'Starting.');
     const badGateway = () => new Response('<h1>502 Bad Gateway</h1>', { status: 502, headers: { 'content-type': 'text/html' } });
+    // As a proxy says while the server starts again behind it.
+    const notFound = () => new Response('404 page not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
     const unreachable = () => {
       throw new TypeError('Failed to fetch');
     };
@@ -341,7 +396,7 @@ describe('a page the browser kept, and brings back', () => {
     await page('pageshow');
     await settle();
     expect(fetch.mock.calls).toHaveLength(before);
-    for (const answer of [notReady, badGateway, unreachable]) {
+    for (const answer of [notReady, badGateway, notFound, unreachable]) {
       session = answer;
       await page('pagehide', true);
       expect(drawn()).toBe(false);
@@ -350,8 +405,8 @@ describe('a page the browser kept, and brings back', () => {
       expect(browser.reload).not.toHaveBeenCalled();
       expect(field.isConnected && drawn()).toBe(true);
     }
-    // And nothing is asked for but who they are.
-    expect(new Set(fetch.mock.calls.slice(before).map(([url]) => String(url)))).toEqual(new Set(['/api/v1/auth/session', '/api/v1/me']));
+    // And nothing of theirs is asked for.
+    expect(new Set(fetch.mock.calls.slice(before).map(([url]) => String(url)))).toEqual(new Set(['/api/v1/auth/session']));
   });
 });
 

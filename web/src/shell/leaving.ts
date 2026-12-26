@@ -8,10 +8,10 @@
 // shows nothing until it has asked who is reading, where people sign in.
 import type { QueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent } from 'react';
-import { forgetTheTab, isSignedOut, sessionQuery } from '../api/auth';
+import { forgetTheTab, isSignedOut, sessionQuery, signings } from '../api/auth';
 import { request } from '../api/base';
-import { begunSoFar, everythingAnswered, noteGoing, refusals } from '../api/changes';
-import { getJSON } from '../api/client';
+import { begunSoFar, everythingAnswered, noteGoing, nothingUnderWay, onTaken, refusals } from '../api/changes';
+import { ApiError } from '../api/client';
 import type { AuthSession, Me } from '../api/types';
 import { meQuery } from '../api/userData';
 import { dropMemories, keepMemories } from './tabMemory';
@@ -56,53 +56,47 @@ function signsPeopleIn(client: QueryClient): boolean {
   return client.getQueryData(sessionQuery.queryKey)?.auth !== 'none';
 }
 
-/**
- * Who is reading, as the server has it now, or null for no one signed in. Asked apart from the page's own queries, which wait
- * for a network where there is none, and may be waiting still for an answer from before the page was left.
- */
-async function whoReads(): Promise<{ session: AuthSession; me: Me } | null> {
-  const session = await getJSON<AuthSession>('/api/v1/auth/session');
-  if (session.auth === 'local' && !session.signedIn) return null;
-  try {
-    return { session, me: await getJSON<Me>('/api/v1/me') };
-  } catch (error) {
-    // A session that ended just then, or a proxy that names no one.
-    if (isSignedOut(error)) return null;
-    throw error;
-  }
-}
+/** Why it isn't told: the server can't say `yet`, being out of reach or not ready; or `never` will, as at an address not its own. */
+type Untold = 'yet' | 'never';
 
 /**
- * Whether something else answers in the server's place: a proxy that signs people in (SPEC, FRUS_AUTH=header), with a page of
- * its own, the way to one or a refusal, as it does once no one is signed in. It is asked of `/me`, which needs a person: a proxy
- * may let anyone ask whether they are signed in.
+ * What the server answers of `path`, or null for no one signed in, or why it isn't told. Asked apart from the page's own
+ * queries, which wait for a network where there is none, and may be waiting still for an answer from before the page was left.
+ * Once no one is signed in, a proxy that signs people in (SPEC, FRUS_AUTH=header) answers in the server's place, with a page of
+ * its own, the way to one or a refusal.
  */
-async function aProxyAnswers(): Promise<boolean> {
+async function answerOf<T extends object>(path: string): Promise<T | null | Untold> {
   try {
-    const answer = await request('/api/v1/me', { redirect: 'manual' });
-    if (answer.type === 'opaqueredirect' || answer.status === 401 || answer.status === 403) return true;
-    return answer.status < 500 && !answer.headers.get('Content-Type')?.includes('json');
+    const answer = await request(path, { headers: { Accept: 'application/json' }, redirect: 'manual' });
+    if (answer.ok) return answer.headers.get('Content-Type')?.includes('json') ? ((await answer.json()) as T) : null;
+    const refusal = await ApiError.from(answer);
+    if (isSignedOut(refusal)) return null;
+    // The server's own refusals have a code.
+    if (refusal.code !== undefined) return answer.status < 500 ? 'never' : 'yet';
+    return answer.type === 'opaqueredirect' || answer.status === 401 || answer.status === 403 ? null : 'yet';
   } catch {
     // Nothing answers.
-    return false;
+    return 'yet';
   }
 }
 
-/**
- * Who is reading a page that `before` read, and whether that is someone else, or no one; or null where the server can't say.
- */
-async function toldOf(before: string | null): Promise<{ anew: boolean; now: Awaited<ReturnType<typeof whoReads>> } | null> {
-  try {
-    const now = await whoReads();
-    return { anew: (now?.me.userId ?? null) !== before, now };
-  } catch {
-    return (await aProxyAnswers()) ? { anew: true, now: null } : null;
-  }
+/** Who is reading, as the server has it now, or null for no one, or why that isn't told. */
+async function whoReads(): Promise<{ session: AuthSession; me: Me } | null | Untold> {
+  const session = await answerOf<AuthSession>('/api/v1/auth/session');
+  if (session === null || typeof session === 'string') return session;
+  if (session.auth === 'local' && !session.signedIn) return null;
+  const me = await answerOf<Me>('/api/v1/me');
+  return me === null || typeof me === 'string' ? me : { session, me };
 }
 
 /** Draws the page and any dialog on it, or nothing of them, with the focus, the scroll and what is written on it kept. */
 function drawn(shown: boolean): void {
   document.documentElement.classList.toggle('undrawn', !shown);
+}
+
+/** Whether the page shows nothing, so that nothing on it is to be kept for whoever is there: they may not be its reader. */
+export function undrawn(): boolean {
+  return document.documentElement.classList.contains('undrawn');
 }
 
 /**
@@ -120,25 +114,32 @@ let timesGone = 0;
  * person is known to be reading, everything on it then read again but what never goes out of date, as a pass over the index
  * that the reader asked for; for anyone else, or no one, it is loaded anew, since nothing on it is theirs, nor is what the tab
  * keeps, which a sign-out in another tab leaves there. A server that can't say leaves it as it was, and so does one that hasn't
- * said in some seconds, and the page goes on asking until it does.
+ * said in some seconds, and the page goes on asking until it does, or says that it won't.
  */
 async function broughtBack(client: QueryClient): Promise<void> {
-  const time = timesGone;
+  const [time, signed] = [timesGone, signings()];
   const before = client.getQueryData(meQuery.queryKey)?.userId ?? null;
   // Taken away again before it was told, it asks again as it comes back.
   const goneAgain = () => time !== timesGone;
+  // Someone who signs in or out on it meanwhile has it hold nothing of its last reader's, whatever is said of them later.
+  const signedSince = () => signed !== signings();
+  const over = () => goneAgain() || signedSince();
   const late = setTimeout(() => {
     if (!goneAgain()) drawn(true);
   }, patience.back);
-  let told = await toldOf(before);
-  while (told === null && !goneAgain()) {
+  let now = await whoReads();
+  while (now === 'yet' && !over()) {
     drawn(true);
     await new Promise((next) => setTimeout(next, patience.back));
-    if (!goneAgain()) told = await toldOf(before);
+    if (!over()) now = await whoReads();
   }
   clearTimeout(late);
-  if (told === null || goneAgain()) return;
-  const { anew, now } = told;
+  if (goneAgain()) return;
+  if (typeof now === 'string' || signedSince()) {
+    drawn(true);
+    return;
+  }
+  const anew = (now?.me.userId ?? null) !== before;
   drawn(!anew);
   if (anew) {
     forgetTheTab();
@@ -187,6 +188,13 @@ export const browser = {
 /** The page last chosen, and the way to it while something is under way. */
 let chosen: string;
 let leaving: Promise<boolean> | null = null;
+/**
+ * How many of the server's refusals say nothing more of whether the page is finished: those from before it was to be left,
+ * those since which a change was made and taken, and those that came while a field or a dialog held what isn't.
+ */
+let settled = 0;
+/** How often a page that stayed looks whether it is finished, in milliseconds. */
+const looking = 250;
 
 /**
  * Opens `href`, another space's page, once everything this page has under way is answered; or gives false, and the page stays,
@@ -203,8 +211,32 @@ export function leaveFor(href: string, anyway = false): Promise<boolean> {
   return leaving;
 }
 
+/** Whether nothing of the page's is on its way, held by a field or a dialog, or refused with no change made and taken since. */
+function finished(): boolean {
+  if (unfinishedHere()) {
+    settled = refusals();
+    return false;
+  }
+  return nothingUnderWay() && refusals() === settled;
+}
+
+/** Calls `told` once a page that stayed at `leaveFor` is finished, until what this gives is called. */
+export function whenFinished(told: () => void): () => void {
+  const untold = onTaken(() => {
+    settled = refusals();
+  });
+  const timer = setInterval(() => {
+    if (finished()) told();
+  }, looking);
+  return () => {
+    untold();
+    clearInterval(timer);
+  };
+}
+
 async function leave(anyway: boolean): Promise<boolean> {
   const before = refusals();
+  if (!anyway) settled = before;
   const until = Date.now() + (anyway ? patience.again : patience.first);
   let begun: number;
   let answered: boolean;
@@ -214,8 +246,7 @@ async function leave(anyway: boolean): Promise<boolean> {
     sendWhatWaits();
     answered = await everythingAnswered(until - Date.now());
   } while (answered && refusals() === before && begunSoFar() !== begun && Date.now() < until);
-  const finished = answered && refusals() === before && !unfinishedHere();
-  if (dialogOpen() || !(finished || anyway)) return false;
+  if (!(finished() || anyway) || dialogOpen()) return false;
   keepMemories();
   browser.open(chosen);
   return true;
