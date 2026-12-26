@@ -524,19 +524,25 @@ import Testing
             _ = try await Self.edit(owner, "\(path)/documents", try Self.documents(["d1"]))
             #expect(try await shown().blockCoverage.isEmpty, "the fixture's volume gives each block its layer")
 
-            // A document of 1861, whose volume the editors tagged no person, abbreviation or reference in, and gave source
-            // notes: a line under the three blocks that read those, in the kit's words for the export's locale.
+            // A document of 1861, whose volume the editors tagged no person, abbreviation or reference in, and which gives no
+            // source note: the volumes of 1906 and earlier print none, and what their files tag as one is a mark of the book's
+            // own, which the kit has read as none since index version 81 (L171). So a line under the four blocks that read
+            // those, in the kit's words for the export's locale.
             _ = try await Self.edit(owner, "\(path)/documents", try Self.documents(["d1"], volume: "frus1861"))
             let two = try await shown()
             let index = try #require(try TestResources.value().volumeAnnotations).index
-            #expect(two.blockCoverage.map(\.type) == ["personsIndex", "documentsCited", "abbreviations"])
+            #expect(index["frus1861"]?.sourceNotes == 0 && (index[Self.volume]?.sourceNotes ?? 0) > 0)
+            #expect(two.blockCoverage.map(\.type) == ["archivalSources", "personsIndex", "documentsCited", "abbreviations"])
             for coverage in two.blockCoverage {
                 let layer = try #require(CollectionGeneratedBlockType(rawValue: coverage.type)?.coverageLayer)
                 let kit = CollectionBlockCoverage(layer: layer, volumeIds: [Self.volume, "frus1861"], index: index)?
                     .line(locale: CollectionExportRoutes.locale)
                 #expect(coverage.line == kit, "\(coverage.type)")
             }
-            #expect(two.blockCoverage.first?.line
+            let lines = Dictionary(two.blockCoverage.map { ($0.type, $0.line) }, uniquingKeysWith: { first, _ in first })
+            #expect(lines["archivalSources"]
+                    == "The editors wrote source notes in 1 of this collection’s 2 volumes, and only that volume’s sources are listed.")
+            #expect(lines["personsIndex"]
                     == "The editors tagged people in 1 of this collection’s 2 volumes, and only that volume’s people are listed.")
 
             // The Note: nothing to say while the documents print in full with their footnotes and no headnote.

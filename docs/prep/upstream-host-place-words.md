@@ -56,3 +56,11 @@ The as-printed notes (`collection.wordCloud.distinctive.comparedAsPrinted`, `col
    - `upstream-copy-6m-strings.md`'s In the server's words: the coverage phrase's row, and the paragraph on the export text;
    - SPEC's lines on the map, the packet and Related Documents;
    - the pin move's DEVLOG entry, which names this hand-over.
+
+## Taken
+
+By S38a's pin move to `1.1.1-release` (the log's entry, Session 38a), steps 1 to 5:
+- **Step 2:** each call in the table gives `.server`. So every export the web writes says "this server" where the app's says "this device": the analytics' and the semantic map's statements and short plates, About the Series' and Archival Analytics' corpus lines, the word cloud's coverage, the method appendix, the packet's coverage and a collection page's citation-only card.
+- **Step 3:** the On This Server lens takes its name and its key from the kit, so `onThisServer` and `onThisServerLegend` are gone, and the save's question takes its coverage from it. The browser still writes the coverage phrase itself, from the counts it has. `SearchSetParityTests` and `CorpusDerivationParityTests` hold it to `coverageDescription(for: .server)`, which costs less than a sentence sent beside each count.
+- **Step 4:** the tests it names hold the server's words, and the parity tests give their own exports `.server`, so an export that lost its place would fail them.
+- **Step 5:** the four records say so.

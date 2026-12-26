@@ -7,3 +7,7 @@ FRUS-Explorer#2298, merged as `3b143ecb`. S36c's accessibility audit found it, a
 1. **The pin move** past it, in a pull request of its own, by COORDINATION §5's checklist. The server draws its preview with the kit's page, so the move carries the fix. No file here names `.untitled-section`, and there's no workaround to remove.
 2. **A browser test:** in `web/e2e/collection-exports.spec.ts`, beside the test that previews a collection (about :92 at `00c4b27`), preview one with an unnamed section at the first level and another at the third, and run `axeCheck`, which reads the preview's frame too. At the old pin it fails on `color-contrast`.
 3. **Records:** the pin move's DEVLOG entry names it, answering the line Session 36c listed for it.
+
+## Taken
+
+By S38a's pin move to `1.1.1-release` (the log's entry, Session 38a), steps 1 to 3. The test is `web/e2e/collection-exports.spec.ts`'s "previews a section with no name, at the first level and at the third, in words dark enough to read".

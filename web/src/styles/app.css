@@ -6228,6 +6228,13 @@ button.toggle[aria-pressed='true'] {
   overflow-wrap: anywhere;
 }
 
+/* The number and the volume of the document a resolved note found, under its heading, past the symbol. */
+.batch-found {
+  margin: 0.125rem 0 0 1.25rem;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
 /* ─── Saved searches, working corpora, volume scopes and Checklist Mode (S17e) ─ */
 
 .saved-search-buttons {

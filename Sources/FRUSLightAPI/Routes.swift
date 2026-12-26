@@ -91,7 +91,7 @@ func buildRouter(state: ServerState, resources: ServerResources, reader: ReaderS
     SeriesMapsRoutes.add(to: router, reading: mapReading, users: users)
     // Browse's clusters (PLAN's S28d), over the map's reading, saved as a working corpus where the server keeps user data.
     ClustersRoutes.add(to: router, reading: mapReading, provider: provider, resources: resources, userData: userData)
-    // The map's tools (PLAN's S28e): the lasso, the two-pole axis, Nearest in language and the export, the saves where
+    // The map's tools (PLAN's S28e): the lasso, the two-pole axis, Nearest in meaning and the export, the saves where
     // the server keeps user data.
     SemanticMapToolsRoutes.add(to: router, reading: mapReading, vectors: vectors, provider: provider, resources: resources,
                                userData: userData, users: users)

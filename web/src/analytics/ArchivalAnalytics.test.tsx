@@ -203,7 +203,7 @@ describe('a network with nothing to draw', () => {
 describe('Your Library', () => {
   const table = (title: string, rows: string[][]) => ({ title, columns: ['Archival unit', 'Documents'], rows });
   const library = (rows: LibraryAnswer['collections']['rows'], caption: string): LibraryAnswer => ({
-    intro: 'These charts count **your** library: 1 source note, in 1 of the 2 volumes you’ve indexed.',
+    intro: 'These charts count **your** library: 1 source note, in 1 of the 2 volumes this server has indexed.',
     composition: { title: 'Where your documents come from', caption: 'Every note.', axisLabel: 'Documents', legendTitle: 'Provenance', items: [], table: table('Where your documents come from', [['Lot Files', '1']]) },
     bands: { title: 'Citation forms across your volumes', caption: 'By era.', xLabel: 'Era', yLabel: 'Documents', legendTitle: 'Provenance', items: [], table: table('Citation forms across your volumes', [['1961–1968', '1']]) },
     collections: { title: 'Your most-cited collections', caption, hint: 'Shows the documents.', rows, table: table('Your most-cited collections', rows.map((row) => [row.name, row.count])) },
@@ -217,7 +217,7 @@ describe('Your Library', () => {
     expect(await screen.findByText(caption)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Presidential Correspondence: Lot 66 D 204' })).toBeTruthy();
     expect(screen.getByRole('table', { name: 'Your most-cited collections' })).toBeTruthy();
-    expect(boldIn('These charts count **your** library: 1 source note, in 1 of the 2 volumes you’ve indexed.')).toEqual(['your']);
+    expect(boldIn('These charts count **your** library: 1 source note, in 1 of the 2 volumes this server has indexed.')).toEqual(['your']);
   });
 
   it('has the sentence alone where they name none that the app knows', async () => {

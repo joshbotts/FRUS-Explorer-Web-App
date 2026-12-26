@@ -97,8 +97,11 @@ import Testing
             }
             let regions = try await client.execute(uri: "/api/v1/semantic/map/regions", method: .get)
             #expect(regions.headers[.contentType] == "application/json; charset=utf-8")
+            // A document counts in the era of the middle of the years its volume covers, which are its title's, narrowed to its
+            // documents' own (TEIHeaderKit's `VolumeYears`, the app's answer 793): 25 of this region's 698 are in 1945's
+            // volume II, whose earliest document is from 1943, and count in 1945–1990.
             #expect(String(buffer: regions.body).contains(
-                #"{"centreX":-2259,"centreY":-10310,"documentCount":698,"eraCounts":{"1":134,"2":564},"id":0,"terms":["spanish","salazar","spain","lagen"]}"#))
+                #"{"centreX":-2259,"centreY":-10310,"documentCount":698,"eraCounts":{"1":106,"2":592},"id":0,"terms":["spanish","salazar","spain","lagen"]}"#))
             return tags
         }
         #expect(tags.count == 2 && tags["/api/v1/semantic/map"] != tags["/api/v1/semantic/map/regions"])

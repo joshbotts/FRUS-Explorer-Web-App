@@ -4,7 +4,7 @@
 // store's file read through the kit's own loader, once, on the first request that needs it, as the app's stores
 // decode on first use: nothing is read at start. A file missing or malformed gives nothing, as the app's store
 // gives `nil`, and the panel that reads it shows what the app shows without it. A collection's record reads the
-// external citations here, for Pointed At, Not Printed (S22d's follow-up), and its Divided at NARA the lot claimants
+// external citations here, for Unprinted Material (S22d's follow-up), and its Divided at NARA the lot claimants
 // the server read already; the app's record reads no usage index.
 
 import FRUSCoreKit
@@ -52,6 +52,6 @@ final class SourceExplorerFiles: Sendable {
     /// the app's roster is empty without the file, and so is this.
     let chiefsOfMission = DecodedFile("pocom-index.json") { ChiefsOfMissionRoster(index: try POCOMIndex(contentsOf: $0)) }
     /// `ExternalCitationIndexStore`: the editors' footnotes that point at unprinted material in each collection,
-    /// which a collection's record counts under Pointed At, Not Printed.
+    /// which a collection's record counts under Unprinted Material.
     let externalCitations = DecodedFile("external-citation-index.json") { try ExternalCitationIndex(contentsOf: $0) }
 }

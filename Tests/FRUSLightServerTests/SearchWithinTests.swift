@@ -159,7 +159,7 @@ import Testing
             let preview = try decode(CorpusCapturePreview.self, try await SearchSetTests.capture(
                 alice, "/api/v1/me/working-corpora/capture", ["search": search, "within": list]))
             #expect(preview.documentCount == 2 && preview.sourceQuery == Self.question, "\(preview)")
-            #expect(preview.sourceDescription == "Search results for “treaties”, ranked by a question (within a set of 2 documents)",
+            #expect(preview.sourceDescription == "Search results for “treaties,” ranked by a question (within a set of 2 documents)",
                     "\(preview.sourceDescription)")
             #expect(!preview.wasTruncated && preview.totalMatchCount == 2 && preview.truncationWarning == nil)
             let saved = try await SearchSetTests.capture(alice, "/api/v1/me/working-corpora",

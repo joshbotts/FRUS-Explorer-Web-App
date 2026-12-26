@@ -3084,8 +3084,8 @@ export const copy = {
   /**
    * The Word Cloud (S24i), in the app's words: its title, Scope, the menu's groups, Show, Size words by, the sentiment
    * legend, the word's menu, Distinctive's title and the error's and loading's lines. The lenses, measures, chip, count
-   * line, states and caveats are the app's or the kit's, from the server. The web's own: the list's columns and title, the canvas's name, what the settings took out, and the refusals' reasons, Distinctive's and a
-   * document's, each waiting for the server's language analysis.
+   * line, states and caveats are the app's or the kit's, from the server. The web's own: the list's columns and title, the
+   * canvas's name, what the settings took out, and a count's job.
    */
   wordCloud: {
     title: 'Word Cloud',
@@ -3163,7 +3163,7 @@ export const copy = {
       logLikelihood.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1, roundingMode: 'halfEven' }),
     keynessA11y: (value: string, fold: string, counts: string) => `score ${value}; ${fold}; ${counts}`,
     keynessCanvasLabel: (drawn: number, total: number) =>
-      `Word cloud of ${drawn} of ${total} terms, each sized by how distinctive it is of this scope. The list below names every term with its score.`,
+      `Word cloud of ${drawn.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} terms, each sized by how distinctive it is of this scope. The list below names every term with its score.`,
     backToDocument: 'Back to the document',
     /** A count that outlasts a request (S29e), the web's own: its job, followed until it ends. */
     jobWaiting: 'Waiting for the server’s other jobs to finish.',
@@ -3180,7 +3180,7 @@ export const copy = {
     removed: (removed: number, listed: number) =>
       `Your settings took ${removed === 1 ? 'one word' : `${removed} words`} out of this list of ${listed}.`,
     canvasLabel: (drawn: number, total: number) =>
-      `Word cloud of ${drawn} of ${total} terms, each sized by its count. The list below names every term with its count.`,
+      `Word cloud of ${drawn.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} terms, each sized by its count. The list below names every term with its count.`,
     wordTitle: (term: string, count: number) => `${term}: ${count.toLocaleString('en-US')}`,
     listTitle: 'Terms by count',
     rank: 'Rank',
@@ -3278,7 +3278,7 @@ export const copy = {
    * loading and its refusals, the regions' table and its columns, and the summary the app's list of the regions opens
    * with; since S28c the lens picker's Color by, the administration menu's item with no mapped volume, the map's caveat,
    * a region's card and a point's (their titles, Dismiss, what a region is, the era caveat, Between regions, Open Document
-   * and that a volume is not here, a server's), the notice for a document with no place on the map, and the rail's On the
+   * and that a volume is not here, a server's), the notice for a page with no point on the map, and the rail's On the
    * Map. The lenses' names, keys and captions, the scope's sentence, a card's headline and era rows are the kit's, from
    * the server. The map's name, its controls' group, the keyboard's help, the zoom's status, the region's documents and
    * the sentences for a browser without WebGL2 or whose WebGL2 fails are the web's own.
@@ -3824,7 +3824,7 @@ export const copy = {
     noMatchDetail: 'No FRUS documents matched the provided citation. Check the subseries and volume, then try again.',
     results: (count: number) => `Results (${count} found)`,
     /** What a lookup that found matches announces, as the app's announcement words it. */
-    matchesFound: (count: number) => `${count} matches found`,
+    matchesFound: (count: number) => (count === 1 ? '1 match found' : `${count} matches found`),
     viewDocument: 'View Document',
     viewDocumentHelp: 'Open this document',
     viewVolume: 'View Volume',
@@ -3832,8 +3832,9 @@ export const copy = {
     batchEmptyTitle: 'Nothing to Triage',
     batchEmptyDetail: 'No citations were found in that text.',
     needsWorkFirst: 'Needs work first',
-    resolved: (identity: string) => `Resolved — ${identity}`,
-    possibleDocuments: (count: number) => `${count} possible documents`,
+    /** A resolved note, by the heading of the document it found. */
+    resolved: (title: string) => `Resolved — ${title}`,
+    possibleDocuments: (count: number) => (count === 1 ? '1 possible document' : `${count} possible documents`),
     noMatch: 'No match',
   },
 

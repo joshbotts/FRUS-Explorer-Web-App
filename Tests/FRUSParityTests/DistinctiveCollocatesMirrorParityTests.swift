@@ -192,6 +192,8 @@ import Testing
              Self.readings, #"const scanNote = [collocates.caveat, order === 'evidence' ? collocates.scoreNote : undefined].filter(Boolean).join(' ');"#),
             (Self.collocationView, #"if let note = result.printedFormsNote { printedFormsNoteRow(note) }"#,
              Self.readings, #"{collocates.printedFormsNote && <li className="caption collocates-note">{collocates.printedFormsNote}</li>}"#),
+            (Self.collocationView, #"ForEach(CollocationListRow.rows(for: result.scores, order: order, cutoffCount: result.referenceCutoffCount)) { row in"#,
+             Self.readings, #"const positions = collocates.orders[order] ?? collocates.items.map((_, index) => index);"#),
             (Self.collocationView, #"for (index, score) in order.apply(to: scores, cutoffCount: cutoffCount).enumerated() { if !defined, CollocationOrder.isUnpriced(score, cutoffCount: cutoffCount) { rows.append(.unpricedDefinition) defined = true } rows.append(.word(rank: index + 1, score: score)) } return rows"#,
              Self.readings, #"const neighbours = positions.flatMap((position) => collocates.items[position] ?? []); const firstUnpriced = neighbours.findIndex((neighbour) => neighbour.unpriced);"#),
             (Self.collocationView, #"rows.append(.word(rank: index + 1, score: score))"#,

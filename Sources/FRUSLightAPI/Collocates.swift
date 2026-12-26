@@ -1,10 +1,9 @@
 // GET /api/v1/search/collocates (PLAN's S29f): Search's fourth reading, Collocates, the words a search's matches keep
-// company with, as the Mac's window builds it (`SearchSheet.rebuildCollocation`): over the results the app keeps of the
+// company with, as the Mac's window builds it (`SearchSheet.rebuildCollocation`): over the results the server keeps of the
 // search (`SearchRequest.retainedLimit` at most), less those Checklist Mode hides, in the order `sort` gives them
 // (`displayedResults`, whose order decides which results a scan the budget stops reads), not the page on screen, the kit's
-// scan
-// (`SearchService.collocation(for:parameters:windowSize:configuration:reference:tagger:maxMatches:)`, S29b) collects the
-// words within a window of each match, the windows merged so that a word near two matches counts once, at most 200
+// scan (`SearchService.collocation(for:parameters:windowSize:configuration:reference:tagger:maxMatches:)`, S29b) collects
+// the words within a window of each match, the windows merged so that a word near two matches counts once, at most 200
 // matches a document and the kit's token budget, counts them with the web's tagger (FRUSLanguage's
 // `FRUSWordCloudTagger`, S29d) in its word form, and ranks them through `Keyness` against the language family's reference
 // counted in that form. The configuration is the kit's over the reader's own Word Cloud settings and the app's word
@@ -33,7 +32,7 @@ import Foundation
 import Hummingbird
 import WordCloudKit
 
-/// A search's collocates (PLAN's S29f): the words near its matches over the results the app keeps of it, ranked by how
+/// A search's collocates (PLAN's S29f): the words near its matches over the results the server keeps of it, ranked by how
 /// distinctive their company is, or why there are none, with what the scan saw, as the Mac's panel says it.
 public struct SearchCollocates: Codable, Equatable, Sendable, ResponseEncodable {
     /// Words either side of each match, and the windows the panel offers, each with the app's label (`±10 words`).
@@ -78,7 +77,7 @@ public struct SearchCollocates: Codable, Equatable, Sendable, ResponseEncodable 
     public var wordForm: String?
     /// Whether the budget stopped the scan short of the results (`CollocationResult.wasBounded`).
     public var wasBounded: Bool?
-    /// The results the app keeps of a search, and how many of this one's it kept, before Checklist Mode.
+    /// The most results the server keeps of a search, and how many of this one's it kept, before Checklist Mode.
     public var retainedLimit: Int
     public var retainedCount: Int
     public var coverage: Coverage
@@ -107,7 +106,7 @@ public struct SearchCollocates: Codable, Equatable, Sendable, ResponseEncodable 
     }
 }
 
-/// What the results the panel measured over say of themselves (`ResultSetScope`'s keyword route): how many the app kept,
+/// What the results the panel measured over say of themselves (`ResultSetScope`'s keyword route): how many the server kept,
 /// how many Checklist Mode left, the match's count, and whether the working corpus the search ran inside was itself a
 /// capture cut short. The kit's scope over them decides whether the fetch stopped short and what Checklist Mode excludes.
 struct CollocationScopeFacts: Equatable, Sendable {

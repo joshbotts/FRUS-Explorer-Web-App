@@ -119,7 +119,7 @@ enum ArchivalLibraryRoutes {
 /// test.
 struct ArchivalLibraryView {
     let profile: ArchivalLibraryProfile
-    /// The served index's volumes, "the volumes you've indexed".
+    /// The served index's volumes, "the volumes this server has indexed".
     let indexedVolumeCount: Int
     /// The series' volumes the served index lacks, "the series has N more".
     let seriesVolumesNotIndexed: Int?
@@ -149,10 +149,12 @@ struct ArchivalLibraryView {
             .formatted(.percent.precision(.fractionLength(0...1)).locale(locale))
     }
 
+    /// The kit's sentence, of the volumes this server has indexed, where the app's are the reader's own.
     var intro: String {
         ArchivalCounts.libraryIntro(
             notes: profile.noteCount, volumes: profile.volumeCount,
             indexed: indexedVolumeCount, others: seriesVolumesNotIndexed, locale: SearchItem.locale)
+            .replacingOccurrences(of: "you’ve indexed", with: "this server has indexed")
     }
 
     static let compositionTitle = appWords("archival.library.composition.title", "Where your documents come from")

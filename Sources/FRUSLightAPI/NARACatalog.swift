@@ -237,9 +237,10 @@ enum NARARoutes {
 
     /// A NARA Catalog error, in the kit's sentence, which names the web's place for keys where the app's names
     /// its own; never the error's underlying cause. The web's own sentences: where the server asks and not the
-    /// reader's device, a server that cannot reach NARA, whose connection is not the reader's to check; and where the
-    /// key is not the user's to change, naming whose it is and who can change it: the instance's key refused, or at
-    /// its limit, and no key on a server that keeps no user data, which has no place for a user's.
+    /// reader's device, a server that cannot reach NARA, whose connection is not the reader's to check, or cannot read
+    /// its answer; and where the key is not the user's to change, naming whose it is and who can change it: the
+    /// instance's key refused, or at its limit, and no key on a server that keeps no user data, which has no place for
+    /// a user's.
     static func problem(_ error: NARACatalogError, owner: NARAKey.Owner = .user, keepsUserData: Bool = true) -> APIProblem {
         var detail = OutsideServices.webPlace(error.errorDescription ?? "")
         switch error {
@@ -247,6 +248,8 @@ enum NARARoutes {
             detail = "This server has no NARA Catalog API key, and keeps no user data, so it has no place for yours. Its admin can give it one in FRUS_NARA_API_KEY."
         case .networkError:
             detail = "This server couldn’t reach the NARA Catalog. Try again later."
+        case .decodingError:
+            detail = "This server couldn’t read the NARA Catalog’s answer. Try again later."
         case .rateLimited where owner == .instance:
             detail = "This server’s key has reached the NARA Catalog’s limit on requests for now. Try again later"
                 + (keepsUserData ? ", or add your own NARA Catalog API key in \(OutsideServices.keysPlace)." : ".")

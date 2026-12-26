@@ -161,7 +161,7 @@ test('states: the collections of a project, and those outside it', async ({ page
   await expect(outside).toHaveCount(0);
   const all = page.getByRole('button', { name: 'Show All' });
   await expect(all).toBeFocused();
-  await expect(said(page)).toHaveText(/^Showing collections for “States: the first winter”\./);
+  await expect(said(page)).toHaveText(/^Showing collections for “States: the first winter\.”/);
   await axeCheck(page);
   await page.keyboard.press('Enter');
   await expect(outside).toBeVisible();
@@ -872,6 +872,27 @@ test('states: at 320 pixels, what the keyboard reaches behind the rail, and the 
   expect(menu.y + menu.height).toBeLessThanOrEqual(around.y + around.height);
   expect(menu.x).toBeGreaterThanOrEqual(around.x);
   expect(menu.x + menu.width).toBeLessThanOrEqual(around.x + around.width);
+});
+
+test('states: at 320 pixels, a long classification wraps in its document’s note, after the words that say what it is', async ({ page }) => {
+  // On one line it is wider than the screen, and made the text scroll sideways until FRUS-Explorer#2275.
+  const marking = 'Secret; Verbatim Text; Operational Immediate; Eyes Only';
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(`doc/${volume}/d96`);
+  await settled(page);
+  const frame = page.frameLocator('iframe.reader-frame');
+  await expect(frame.locator('.fn-list .classification-chip')).toHaveText(marking);
+  // The words before it are the note's own text, in the list and in the note over its mark, for a screen reader: a name on the
+  // chip itself, which has no role, may be passed over.
+  for (const note of [frame.locator('.fn-list li', { hasText: marking }), frame.locator('aside.fn-source')]) {
+    await expect(note).toContainText(`Classification markings: ${marking}`);
+  }
+  await expect(frame.locator('.classification-chip[aria-label]')).toHaveCount(0);
+  // Neither the text nor the page around it scrolls sideways (WCAG 1.4.10).
+  for (const root of [frame.locator('html'), page.locator('html')]) {
+    expect(await root.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+  }
+  await axeCheck(page);
 });
 
 test('states: a chart drawn again in its column as a larger text narrows it', async ({ page }) => {

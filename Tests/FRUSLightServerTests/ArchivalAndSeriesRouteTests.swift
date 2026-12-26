@@ -360,7 +360,7 @@ import Testing
         try await fixture.app.test(.router) { client in
             let library = try decode(ArchivalLibraryAnswer.self, try await client.execute(uri: "/api/v1/analytics/archives/library", method: .get))
             #expect(library.empty == nil && library.intro
-                    == "These charts count **your** library: 2 source notes, in 1 of the 2 volumes you’ve indexed. The series has \(volumes - 2) more volumes.")
+                    == "These charts count **your** library: 2 source notes, in 1 of the 2 volumes this server has indexed. The series has \(volumes - 2) more volumes.")
             #expect(library.composition.items.map(\.accessibilityValue) == ["1 document, 50%", "1 document, 50%"])
             #expect(library.bands.items.map(\.band) == ["1961–1968", "1961–1968"])
             #expect(library.collections.rows.map(\.name) == ["Presidential Correspondence: Lot 66 D 204"] && library.collections.rows.map(\.count) == ["1 doc"])
@@ -383,7 +383,7 @@ import Testing
         defer { withExtendedLifetime(unknown) {} }
         try await unknown.app.test(.router) { client in
             let library = try decode(ArchivalLibraryAnswer.self, try await client.execute(uri: "/api/v1/analytics/archives/library", method: .get))
-            #expect(library.empty == nil && library.intro.hasPrefix("These charts count **your** library: 1 source note, in 1 of the 2 volumes you’ve indexed."))
+            #expect(library.empty == nil && library.intro.hasPrefix("These charts count **your** library: 1 source note, in 1 of the 2 volumes this server has indexed."))
             #expect(library.collections.rows.isEmpty && library.collections.caption
                     == "None of your volumes’ source notes names a collection the app recognizes. Not counted: 1 note that names something the app doesn’t recognize.")
             let csv = try await client.execute(uri: "/api/v1/analytics/archives/export?chart=collections&timeZone=UTC", method: .get)

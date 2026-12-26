@@ -5,8 +5,8 @@
 // the map ghosts the rest; Color by changes the lens, each with the app's key; the list box over the canvas, the
 // canvas's one stop, opens the region's card, whose first document in the scope is d1, shown on the map with its card,
 // whence Open Document opens it. The rail's On the Map opens the map on d1, its point revealed; a link that names a
-// region opens on its card, in the layout it was named in alone; and a document with no place on the map is said to have
-// none.
+// region opens on its card, in the layout it was named in alone; and for a page with no point on the map, the page says
+// what the map has a point for.
 import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { expect, test, textIn } from './fixtures';
@@ -27,7 +27,7 @@ test('changes the lens, reaches a region and one of its documents by keyboard, a
   await expect(page.getByRole('heading', { level: 1, name: 'Series Maps' })).toBeVisible();
   const map = await drawn(page, '1.000 0 0');
   await expect(map).toHaveAttribute('data-scope', 'volume:frus1961-63v06');
-  await expect(textIn(page, 'In scope: 120 mapped documents — whole volumes, 1 of 553.')).toBeVisible();
+  await expect(textIn(page, 'In scope: all 120 documents on the map from 1 of the series’ 553 volumes.')).toBeVisible();
   await expectScope(page, 'Analysis scope', 'volume:frus1961-63v06');
 
   // Color by, by keyboard: Era, with its four eras in the key; then On This Server, the app's Downloaded.
@@ -55,6 +55,10 @@ test('changes the lens, reaches a region and one of its documents by keyboard, a
   await page.keyboard.press('ArrowDown');
   await expect(keys).toHaveAttribute('aria-activedescendant', (await keys.getByRole('option').nth(1).getAttribute('id')) ?? '');
   await page.keyboard.press('ArrowUp');
+  // Every region with a document in the scope is listed, the one with three of them too, which the map draws no name for,
+  // and the rest of the scope's 120 are counted between regions.
+  await expect(keys.getByRole('option')).toHaveText([/^edc nato nuclear, region, 79 documents/, /, region, 27 documents/, /, region, 3 documents/]);
+  await expect(textIn(page, /^Semantic map: 3 regions covering 109 documents\. Not listed: 11 documents that sit between regions\./)).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(first).toHaveAttribute('aria-selected', 'true');
 
@@ -62,7 +66,7 @@ test('changes the lens, reaches a region and one of its documents by keyboard, a
   const region = page.getByRole('region', { name: 'Region', exact: true });
   await expect(textIn(region, 'edc nato nuclear', { exact: true })).toBeVisible();
   await expect(textIn(region, / documents in the series · 79 in scope$/)).toBeVisible();
-  await expect(textIn(region, 'Era is the volume’s coverage midpoint, not each document’s own date.')).toBeVisible();
+  await expect(textIn(region, 'A document counts in the era its volume covers, not by its own date.')).toBeVisible();
   await expect(region.getByRole('heading', { level: 3, name: 'Its documents in the scope' })).toBeVisible();
   const document = region.getByRole('button', { name: 'Show on the map: 1. Telegram From the Embassy in the Soviet Union' });
   await tabTo(page, document);
@@ -89,7 +93,7 @@ test('opens the map from a document’s rail, revealing it, and a link that name
   await page.goto('doc/frus1961-63v06/d1');
   // The rail's On the Map, after Related, by keyboard.
   const tile = page.getByRole('group', { name: 'Document' }).getByRole('link', { name: 'On the Map', exact: true });
-  await expect(tile).toHaveAttribute('title', 'Show where this document sits on the semantic map, among the documents whose language is most like it');
+  await expect(tile).toHaveAttribute('title', 'Show this document on the semantic map, among the documents most like it in meaning');
   await tabTo(page, tile);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/analytics\/semantic\?document=frus1961-63v06%2Fd1$/);
@@ -125,10 +129,12 @@ test('opens the map from a document’s rail, revealing it, and a link that name
   await drawn(page, '1.000 0 0');
   await expect(page.getByRole('region', { name: 'Region', exact: true })).toHaveCount(0);
 
-  // A document the map has no point for: a chapter's opening.
+  // A page the map has no point for, a chapter's opening: the page says what has one, as of the day the map was made.
   await page.goto('analytics/semantic?document=frus1961-63v06%2Fch1');
   await drawn(page, '1.000 0 0');
-  const notice = page.getByRole('region', { name: 'This document has no place on the map' });
-  await expect(textIn(notice, /^Chapter openers, front matter and appendix material were not included when the map was built, so .+ has no point to show\. The rest of the series is here\.$/)).toBeVisible();
+  const notice = page.getByRole('region', { name: 'This page has no point on the map' });
+  await expect(
+    textIn(notice, /^The map has a point for each document in the series as of [A-Z][a-z]+ \d{1,2}, \d{4}\. Front matter, chapter openings, and other pages that aren’t documents have none\.$/),
+  ).toBeVisible();
   await axeCheck(page);
 });

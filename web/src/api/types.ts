@@ -643,6 +643,12 @@ export interface CitationLookupMatch {
   isBestGuess: boolean;
   bestGuessExplanation: string | null;
   sharedPageDocuments: number | null;
+  /** The document's number as a row prints it, "Document 23"; null for a match that names only its volume, and where `rowTitle` is an id that spells none. */
+  numberLabel: string | null;
+  /** The document's heading without that number, or its id where the index holds no heading; null for a match that names only its volume. */
+  rowTitle: string | null;
+  /** The title of the document's volume; null for a match that names only its volume, and where the catalogue has none. */
+  volumeTitle: string | null;
 }
 
 export type CitationLookupMode = 'paste' | 'structured' | 'batch';

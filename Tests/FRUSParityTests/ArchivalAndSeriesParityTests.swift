@@ -586,7 +586,7 @@ import Testing
                 let series = counted(data.volumesScanned, "volume", "volumes")
                 let references = counted(data.classBetweenReferences, "reference", "references")
                 let pairs = counted(data.classBetweenPairs, "pair", "pairs")
-                lines.append("caveat Across the series, \(Self.english(volumes)) of the \(series) \(volumes == 1 ? "has" : "have") a reference from one collection to another. The central-file classes left out of the diagrams carry \(references) over \(pairs). These figures cover the whole series regardless of what you have downloaded, and carry no dates, so this mode cannot be narrowed to a period.")
+                lines.append("caveat Across the series, \(Self.english(volumes)) of the \(series) \(volumes == 1 ? "has" : "have") a reference from one collection to another. The central-file classes left out of the diagrams carry \(references) over \(pairs). These figures cover the whole series whatever this server has indexed, and carry no dates, so this mode cannot be narrowed to a period.")
             }
         }
         return lines
@@ -670,7 +670,8 @@ import Testing
         // What the charts count: the three volumes' source notes, and how many more volumes the series has.
         let english = PersonAndCrossReferenceParityTests.english
         #expect(answer.intro == ArchivalCounts.libraryIntro(notes: profile.noteCount, volumes: profile.volumeCount, indexed: 3,
-                                                            others: host.catalogue.count - 3, locale: english))
+                                                            others: host.catalogue.count - 3, locale: english)
+                    .replacingOccurrences(of: "you’ve indexed", with: "this server has indexed"))
         #expect(answer.intro.hasSuffix(" The series has \(Self.english(host.catalogue.count - 3)) more volumes."), "\(answer.intro)")
         // How many of how many collections are listed, and the source notes that name none.
         #expect(answer.collections.caption == ArchivalCounts.libraryCollections(profile, locale: english))

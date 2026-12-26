@@ -201,9 +201,9 @@ import WordCloudKit
                                       lens: #"{"topics":["\#(corpusTopics[1])"],"sentiment":["support","peace"],"concepts":["security"]}"#), nil),
             ("unreadable lists", settings(global: "not json", lens: "[]"), nil),
             ("every setting that adds", settings(minLength: 2, fold: false, markings: false, boilerplate: false),
-             "These clouds were counted once, at the standard settings, so your settings can take words out of them but cannot count them differently: plural folding differs; classification-marking filtering differs; “Hide common diplomatic words” is off; your minimum word length is shorter."),
+             "These clouds were counted once, at the standard settings, so your settings can take words out of them but can’t count them differently: “Merge plural and singular forms” is off; “Filter classification markings” is off; “Hide common diplomatic words” is off; “Minimum word length” is below 3."),
             ("plurals alone", settings(minCount: 2, fold: false),
-             "These clouds were counted once, at the standard settings, so your settings can take words out of them but cannot count them differently: plural folding differs."),
+             "These clouds were counted once, at the standard settings, so your settings can take words out of them but can’t count them differently: “Merge plural and singular forms” is off."),
         ]
         let scopes: [CloudScope] = [.corpus, .subseries("1969-76"), .subseries("1861"), .volume(volumeId: "frus1961-63v06", subseries: "1961-63"),
                                     .volume(volumeId: "frus1969-76ve09p1", subseries: "1969-76"), .volume(volumeId: "frus1894Nicaragua", subseries: "1894")]

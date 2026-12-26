@@ -16,3 +16,10 @@ What changed in the app only:
 2. **The server's copy of the write,** `CollectionEditing.setHighlightIncluded` and its `importedPassagesPrint`. In the passages-depth branch, store `CollectionSelectedPassages.selection(afterSetting: id, included: include, in: held, highlightIds: allIds, keepsFilePassages: !importedPassages(of: entry).isEmpty)`, and return. In `importedPassagesPrint`, read `choosesNoHighlight` for `.isEmpty`.
 3. **The browser:** `EntryInspector.tsx` shows the second caption where `data.passages.fromFile` isn't empty, and `copy.ts`'s `collectionInspector` block gains it beside `passagesCaption`.
 4. **Two tests that quote what changed:** `CollectionParityTests`' `passagesWritten`, and `CollectionFileTests`' step that pins #2217 as the app had it. With the server following the app, unchecking the highlight stores the empty selection, `fromFilePrints` is true, the chip counts the file's passage, and the preview prints it.
+
+## Taken
+
+By S38a's pin move to `1.1.1-release` (the log's entry, Session 38a), steps 1 to 4:
+- **Step 2:** the server's copy of the write stores what the kit's `selection(afterSetting:…)` leaves, and `importedPassagesPrint` reads `choosesNoHighlight`.
+- **Step 3:** the inspector says the second caption for a document that keeps a file's passages.
+- **Step 4:** `CollectionFileTests.aFileCarriesADocumentsPassagesAndAnImportPrintsThem` unchecks the last highlight and holds that the file's passage prints again, in the chip, the inspector's line and the preview. It then holds the same for an entry that keeps the none-chosen mark, as one unchecked before the move does. `CollectionParityTests` holds both captions and the app's lines.

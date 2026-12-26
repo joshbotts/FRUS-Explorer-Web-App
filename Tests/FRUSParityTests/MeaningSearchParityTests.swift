@@ -238,6 +238,53 @@ import Testing
         ]
     }
 
+    /// A search by meaning ranks first and filters after, so its filters meet only the matches it lists: inside a corpus
+    /// larger than that list, the trail's signature and the corpus saved from it both say how many, the kit's by the
+    /// search's own route (FRUS-Explorer#2337). Neither names a field, though this search turns one off and leaves front
+    /// matter out, which narrow a keyword search and no search by meaning. A layer over the list's words is described by
+    /// what narrowed the list it ran inside.
+    @Test func aFilteredListSaysHowManyMatchesItsFiltersMet() async throws {
+        let directory = try TemporaryDirectory()
+        let settings = try StandInEncoder.settings(in: directory.url.appendingPathComponent("model"))
+        let built = try await FixtureIndex.value()
+        let question = "Question 3 on the policy of the United States"
+        let filters: [(String, String)] = [("dateRangeEarliest", "1962-01-01"), ("dateRangeLatest", "1962-12-31"),
+                                           ("includeNotes", "false"), ("includeFrontMatter", "false")]
+        let (answer, saved, layered, corpus) = try await ServedFixture.run(index: built.copy, volumes: ParityFixtures.volumes,
+                                                                            encoder: settings) { client, _ in
+            let session = try await CollectionExportParityTests.Session.open(client)
+            let corpus = try await session.json(WorkingCorpus.self, .post, "/api/v1/me/working-corpora",
+                                                ["name": "Presidents", "search": "keywords=president"])
+            let search = Self.query([("keywords", question), ("workingCorpusId", corpus.id)] + filters)
+            let answer = try ServedFixture.decode(MeaningSearchResult.self, try await session.get("/api/v1/search/meaning?" + search))
+            let saved = try await session.json(CorpusCapturePreview.self, .post, "/api/v1/me/working-corpora/capture",
+                                               ["search": search, "mode": "meaning"])
+            let layered = try await session.json(CorpusCapturePreview.self, .post, "/api/v1/me/working-corpora/capture",
+                                                 ["search": Self.query([("keywords", "the"), ("workingCorpusId", corpus.id)] + filters),
+                                                  "within": search + "&by=meaning"])
+            return (answer, saved, layered, corpus)
+        }
+        let size = corpus.documentCount
+        let counted = size.formatted(.number.locale(Self.locale))
+        #expect(size > 100, "a set larger than the hundred a search lists: \(size)")
+        #expect(answer.total > 0 && answer.meaning.disclosure.filtersAskedOf == 100, "\(answer.meaning.disclosure)")
+        #expect(answer.meaning.signature.hasPrefix("route=semantic;engine=on-device;docs=\(size)/")
+                && answer.meaning.signature.hasSuffix(";filters=set;dates=1962-01-01..1962-12-31;top=100"), "\(answer.meaning.signature)")
+        let narrowing = ["dated January 1, 1962, to December 31, 1962", "filters applied only to the 100 closest matches",
+                         "within a set of \(counted) documents"]
+        #expect(saved.narrowing == narrowing && saved.documentCount == answer.total, "\(saved.narrowing)")
+        #expect(saved.sourceDescription.hasSuffix("(\(narrowing.joined(separator: "; ")))"), "\(saved.sourceDescription)")
+        let parameters = try Self.parameters(question, filters, corpus: nil)
+        let signed = SearchScopeSignature.signature(for: parameters)
+        // By the keyword route, as every list was described until now, the same rows would name fields nothing looked in.
+        #expect(ResultSetScope.narrowing(ofRowsSignedBy: signed, route: .keywords, askedOf: nil, resources: .none, locale: Self.locale).first
+                == "searched document text and summaries")
+        #expect(ResultSetScope.narrowing(ofRowsSignedBy: signed, route: .meaning, askedOf: 100, resources: .none, locale: Self.locale)
+                == Array(narrowing.prefix(2)))
+        #expect(layered.sourceDescription.hasPrefix("Words found in a Meaning search’s closest matches to “\(question)” — "),
+                "\(layered.sourceDescription)")
+    }
+
     /// Over an index of two of the three volumes, a hit in the third, Nicaragua's, whose shard is held, is listed apart, in
     /// rank order, titled from the catalogue; a volume scope that leaves it out removes it, and one that names it keeps it
     /// when no row of the index passes; a date range leaves it, and the strip says it was checked by the volume scope

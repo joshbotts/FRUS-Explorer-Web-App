@@ -325,6 +325,7 @@ import Testing
         let copy = try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts")
         let block = try NoteViewParityTests.block("semanticAnalytics", of: copy)
         let appBlock = try NoteViewParityTests.block("app", of: copy)
+        let server = try SearchSetParityTests.server(Self.server)
         let reading = try SearchSetParityTests.server(Self.reading)
         let tools = try SearchSetParityTests.server(Self.tools)
         let screen = try sources.web("analytics/SemanticAnalyticsScreen.tsx")
@@ -364,6 +365,8 @@ import Testing
             #"case .pending: return String(localized: "semanticMap.pending", defaultValue: "Loading the map…") default:"#,
             #"return SemanticMapCopy.unreadable"#,
         ], file: "SemanticMapSpikeView.swift")
+        #expect(server.contains(#"static let unreadableWords = serverCouldNotRead("its data for this map")"#))
+        #expect(server.contains(#"code: "SEMANTIC_MAP_UNAVAILABLE", detail: "\(unreadableWords) \(why).")"#))
         #expect(block.contains("unreadable: '\(serverCouldNotRead("its data for this map"))',"))
         // A device with no graphics for the map: a browser with no WebGL2, or one whose drawing fails, which the web says
         // apart, each with where the regions can still be read.

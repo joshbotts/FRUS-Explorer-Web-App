@@ -115,13 +115,14 @@ import Testing
         let note = "Source: Department of State, Presidential Correspondence: Lot 66 D 204. Secret."
         /// Documents of the volume that cite the lot, the first of them with its note in the text that `…/sources` reads.
         func citing(_ documents: String...) -> String {
-            """
-            UPDATE document_cache SET source_note = '\(note)' WHERE volume_id = '\(Self.volume)' AND document_id = 'd1';
-            INSERT INTO document_sources (volume_id, document_id, repository, lot_file, lot_file_norm, series_name, citation_era, raw_text)
-            VALUES \(documents.map { """
-                ('\(Self.volume)', '\($0)', 'Department of State', '66 D 204', '66D204', 'Presidential Correspondence', 'lot_file', '\(note)')
-                """ }.joined(separator: ", "));
-            """
+            let rows = documents.map {
+                "('\(Self.volume)', '\($0)', 'Department of State', '66 D 204', '66D204', 'Presidential Correspondence', 'lot_file', '\(note)')"
+            }
+            return """
+                UPDATE document_cache SET source_note = '\(note)' WHERE volume_id = '\(Self.volume)' AND document_id = 'd1';
+                INSERT INTO document_sources (volume_id, document_id, repository, lot_file, lot_file_norm, series_name, citation_era, raw_text)
+                VALUES \(rows.joined(separator: ", "));
+                """
         }
         let document = "/api/v1/archival-neighbors?volumeId=\(Self.volume)&documentId=d1"
         let sources = "/api/v1/volumes/\(Self.volume)/documents/d1/sources"
@@ -248,7 +249,7 @@ import Testing
         let fixture = try await UserDataFixture(indexed: true)
         defer { withExtendedLifetime(fixture) {} }
         let authority = try #require(try TestResources.value().collectionAuthority)
-        func address(_ path: String, _ name: String, _ id: String) -> String {
+        @Sendable func address(_ path: String, _ name: String, _ id: String) -> String {
             "/api/v1/\(path)?\(name)=\(id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? id)"
         }
         try await fixture.app.test(.router) { client in
@@ -272,8 +273,9 @@ import Testing
         }
     }
 
-    /// The panels for notes of the kinds the fixtures lack, through the kit's resolution with no index, as the app's
-    /// view draws them while its index starts.
+    /// A volume's outline where the index holds the volume's documents and no list of its sources, where a pass over the volume
+    /// finished and found none, and where its list is stored: the answer says whether the list is there to show
+    /// (`IndexingPipeline.canShow(_:of:)`), so that the page tells a volume that waits from one with no list.
     @Test func aVolumesOutlineAndItsRefusals() async throws {
         let fixture = try await UserDataFixture(indexed: true)
         defer { withExtendedLifetime(fixture) {} }
@@ -328,12 +330,20 @@ import Testing
             VolumeSourceEntry(kind: .item, depth: 1, repository: "Kennedy Library", rawText: "National Security Files"),
             VolumeSourceEntry(kind: .item, depth: 0, jobNumber: "80-B01676R", rawText: "Job 80-B01676R"),
             VolumeSourceEntry(kind: .bibliography, lotFile: "66 D 204", rawText: "A book that names Lot 66 D 204."),
-            VolumeSourceEntry(kind: .item, depth: 0, isHeading: true, rawText: "Documentary Collections"),
+            VolumeSourceEntry(kind: .item, depth: 0, isHeading: true, repository: "Johnson Library",
+                              rawText: "Lyndon B. Johnson Library, Austin, Texas"),
+            // A file named with the office that kept it, whose series the parser takes for the office, and a row that names the
+            // office first.
+            VolumeSourceEntry(kind: .item, depth: 1, recordGroup: "59", seriesName: "Bureau of Near Eastern and South Asian Affairs",
+                              rawText: "India political files, 1964–1966, Bureau of Near Eastern and South Asian Affairs"),
+            VolumeSourceEntry(kind: .item, depth: 1, recordGroup: "59", seriesName: "Bureau of Intelligence and Research",
+                              rawText: "Bureau of Intelligence and Research, Files of the Director"),
         ]
         let lotKey = try #require(IndexingPipeline.neighborCountKey(forLotFile: "66 D 204", recordGroup: "59", series: nil))
         let rows = VolumeSourcesRoutes.outline(volumeId: Self.volume, indexed: true, entries: entries, counts: [lotKey: 7],
                                                resources: resources).rows
-        #expect(rows.map(\.kind) == ["prose", "item", "item", "item", "item", "item", "item", "item", "item", "bibliography", "item"])
+        #expect(rows.map(\.kind) == ["prose", "item", "item", "item", "item", "item", "item", "item", "item", "bibliography", "item",
+                                     "item", "item"])
         #expect(rows[0].note == nil && rows[0].catalogURL == nil && rows[0].neighbours == nil)
         #expect(rows[1].isHeading && rows[1].catalogURL == nil && rows[1].neighbours == nil)
         #expect(rows[2].catalogURL == "https://catalog.archives.gov/id/388")
@@ -354,13 +364,19 @@ import Testing
         #expect(rows[6].neighbours == nil)
         #expect(rows[7].neighbours?.series == "National Security Files" && rows[7].neighbours?.repository == "Kennedy Library")
         #expect(rows[8].neighbours == .init(jobNumber: "80-B01676R", count: 0))
+        // An office's name is no file's, so a row that names the file is asked for by its own text (the app's row L175).
+        #expect(rows[11].neighbours?.series == "India political files, 1964–1966, Bureau of Near Eastern and South Asian Affairs")
+        #expect(rows[12].neighbours?.series == "Bureau of Intelligence and Research" && rows[12].neighbours?.recordGroup == "59")
         #expect(rows[9].catalogURL == nil && rows[9].entryNumbers == nil && rows[9].neighbours == nil && rows[9].collection == nil)
-        // A heading the authority has no record for, which the volume sources say more than one volume cites: its
-        // volumes, each with the catalogue's title.
-        let cited = try #require(resources.archivalIndexes.volumeSources?.authority(recordGroup: nil, lotFile: nil, text: "Documentary Collections"))
-        #expect(resources.collectionAuthority?.record(forFrontMatterText: "Documentary Collections", repository: nil, lotFileNorm: nil, decimalClass: nil) == nil)
-        #expect(cited.volumeIds.count > 1 && rows[10].collection == nil && rows[10].crossVolume?.map(\.volumeId) == cited.volumeIds)
-        #expect(rows[10].crossVolume?.allSatisfy { $0.title == resources.volume($0.volumeId)?.title } == true)
+        // A heading of the volume's own list that the authority has no record for, which the volume sources say more than
+        // one volume prints: its volumes, each by the name the app gives it.
+        let heading = "Lyndon B. Johnson Library, Austin, Texas"
+        let cited = try #require(resources.archivalIndexes.volumeSources?.authority(recordGroup: nil, lotFile: nil, text: heading))
+        #expect(resources.collectionAuthority?.record(forFrontMatterText: heading, repository: "Johnson Library", lotFileNorm: nil,
+                                                      decimalClass: nil) == nil)
+        #expect(cited.volumeIds.count > 1 && cited.volumeIds.contains(Self.volume))
+        #expect(rows[10].collection == nil && rows[10].neighbours == nil && rows[10].crossVolume?.map(\.volumeId) == cited.volumeIds)
+        #expect(rows[10].crossVolume?.allSatisfy { $0.title == resources.volume($0.volumeId)?.displayTitle } == true)
         // A batch that failed counts none, and each button is drawn plain.
         let unknown = VolumeSourcesRoutes.outline(volumeId: Self.volume, indexed: true, entries: entries, counts: nil, resources: resources).rows
         #expect(unknown.compactMap(\.neighbours).allSatisfy { $0.count == nil })
@@ -411,10 +427,12 @@ import Testing
         }
     }
 
+    /// The panels for notes of the kinds the fixtures lack, through the kit's resolution with no index, as the app's
+    /// view draws them while its index starts.
     @Test func thePanelsTheFixturesLack() async throws {
         let resources = try TestResources.value()
-        func answer(_ note: String, dateline: String? = nil) async -> SourceExplorerAnswer {
-            let entry = DocumentBrowserEntry(documentId: "d1", volumeId: Self.volume, header: "A document", dateline: dateline, sourceNote: note)
+        func answer(_ note: String, dateline: String? = nil, volume: String = Self.volume) async -> SourceExplorerAnswer {
+            let entry = DocumentBrowserEntry(documentId: "d1", volumeId: volume, header: "A document", dateline: dateline, sourceNote: note)
             let dependencies = SourceExplorerResolution.Dependencies(
                 collectionAuthority: resources.collectionAuthority, centralFiles: resources.archivalIndexes.centralFiles,
                 chiefsOfMission: .empty, presidentialLibraries: resources.sourceExplorer(\.presidentialLibraries),
@@ -434,9 +452,56 @@ import Testing
         let peace = try #require(paris.provenance.first { $0.kind == "parisPeace" })
         #expect(peace.title == ParisPeaceRecords.sectionTitle && peace.records?.count == 2 && peace.findingAids?.isEmpty == false)
 
+        // The Commission kept a decimal file of its own, and its records are no central files of the Department's.
+        #expect(paris.provenance.first?.typeValue == "Paris Peace Conference Records (RG 256)" && paris.provenance.first?.recordGroup == "RG 256")
+
         // A 1906–1910 file number: the Numerical File's rolls or its gap, the year read from the dateline.
         let numerical = await answer("File No. 551/79", dateline: "Washington, March 4, 1908.")
         #expect(numerical.year == 1908 && kinds(numerical).contains("numericalFile"))
+        #expect(numerical.provenance.first?.typeValue == "State Dept. Central Files (RG 59)")
+        #expect(numerical.provenance.first?.request?.hasPrefix("To request the original record from NARA, give them the file number above.") == true)
+        // The Department opened the decimal file in the middle of 1910, so a number of that year says which file it is in: a
+        // case's is in the Numerical File and a class's isn't, whose period, page and manual are the decimal file's. The
+        // export's record of a class's keeps the gap it writes for the year, which no screen shows.
+        let ofACase = await answer("File No. 551/79", dateline: "Washington, March 4, 1910.")
+        #expect(ofACase.year == 1910 && kinds(ofACase).contains("numericalFile"))
+        #expect(ofACase.provenance.first { $0.kind == "filingPeriod" }?.period?.label == "1906–1910")
+        let ofAClass = await answer("File No. 723.2515/110.", dateline: "Petropolis, March 17, 1910.")
+        #expect(ofAClass.year == 1910 && !kinds(ofAClass).contains("numericalFile") && ofAClass.offline.numericalFileCoverageGap == true)
+        let decimal = try #require(ofAClass.provenance.first { $0.kind == "filingPeriod" })
+        #expect(decimal.period?.label == "1910–1929" && decimal.manual?.url.hasSuffix("manual-1910-49.pdf") == true)
+
+        // A class of three digits, read by the volume's year (FRUS-Explorer#2281): from 1912 it's a class, and before, a case.
+        let labelled = await answer("File No. 138/55", volume: "frus1915")
+        #expect(labelled.keys.decimalClass == "138")
+        let case138 = await answer("File No. 138/55", volume: "frus1909")
+        #expect(case138.keys.decimalClass == nil)
+
+        // The Central Foreign Policy File, by who holds the document (FRUS-Explorer#2336): the National Archives, or the
+        // Department of State, which still holds what is dated from 1980 on, with no AAD database to look in, and what was
+        // filmed from 1980 on whatever its date.
+        let held = await answer("Source: National Archives, RG 59, Central Foreign Policy File, P780123–0667. Secret.",
+                                dateline: "Washington, May 4, 1978.")
+        let archives = try #require(held.provenance.first)
+        #expect(kinds(held) == ["cfpf"] && archives.typeValue == "State Dept. Central Foreign Policy File (1973–1979)")
+        #expect(archives.request?.hasPrefix("To request the original record from NARA, give them the file identifier above.") == true)
+        #expect(archives.links?.map(\.label) == ["CFPF Frequently Asked Questions (PDF)", nil])
+        let dated = await answer("Source: Department of State, Central Foreign Policy File, P820123–0667. Secret.",
+                                 dateline: "Washington, May 4, 1982.")
+        let from1980 = try #require(dated.provenance.first)
+        #expect(kinds(dated) == ["cfpf"] && from1980.typeValue == "State Dept. Central Foreign Policy File (from 1980 on)")
+        #expect(from1980.request?.hasPrefix("NARA says that the Department of State still holds its central files from 1980 on.") == true)
+        #expect(from1980.links?.map(\.label) == ["CFPF Frequently Asked Questions (PDF)"])
+        let filmed = await answer("Source: National Archives, RG 59, Central Foreign Policy File, P800005–0443. Secret; Nodis.",
+                                  dateline: "Washington, June 4, 1979.")
+        let byFilm = try #require(filmed.provenance.first)
+        #expect(byFilm.typeValue == archives.typeValue && byFilm.links?.count == 2)
+        #expect(byFilm.request?.hasPrefix("NARA sends requests for film numbers from P80 on to the Department of State.") == true)
+        #expect(byFilm.explainer?.hasPrefix("The AAD database has index entries for documents dated through 1979") == true)
+        // A note that gives no number has none "above" to give, and says so.
+        let unnumbered = await answer("Source: National Archives, RG 59, Central Foreign Policy File. Secret.",
+                                      dateline: "Washington, May 4, 1978.")
+        #expect(unnumbered.provenance.first?.request?.hasPrefix("The app found no film number in this source note.") == true)
 
         // A decimal file in a digitized class: NARA's scans of the range its serial lands in.
         let scanned = await answer("File No. 763.72111/6000.")
@@ -455,6 +520,18 @@ import Testing
         #expect(post.provenance.first?.typeValue == "State Dept. Post Records Lot File (RG 84)"
                 && post.provenance.first?.recordGroup == "RG 84")
         #expect(post.provenance.last?.catalogQuery?.manualSearchURL != nil)
+        // The Department's own lot, and another agency's, by the record group that the note gives.
+        let own = await answer("Source: Department of State, S/P Files: Lot 69 D 121, BNSP 1962. Top Secret.")
+        #expect(own.provenance.first?.typeValue == "State Dept. Lot File")
+        let defense = await answer("Source: Washington National Records Center, RG 330, OSD Files: Lot 63 A 1770, McElroy Letters. Top Secret.")
+        #expect(defense.parsed.kind == "lotFile" && defense.provenance.first?.typeValue == "Lot File" && defense.provenance.first?.recordGroup == "RG 330")
+
+        // A presidential library, and a library that the National Archives doesn't run: the Type, and what its row calls it.
+        let library = await answer("Source: Johnson Library, National Security File, Country File, Vietnam, Box 12. Secret.")
+        #expect(library.provenance.first?.typeValue == "Presidential Library" && library.provenance.first?.libraryLabel == "Library")
+        let congress = await answer("Source: Library of Congress, Manuscript Division, Kissinger Papers, Box TS 27. Secret.")
+        #expect(congress.parsed.kind == "presidentialLibrary" && congress.provenance.first?.typeValue == "Library or Archive"
+                && congress.provenance.first?.libraryLabel == "Repository")
 
         // Previously published: the grammar's publication and what to look for, or none it recognizes.
         let papers = await answer("Source: Public Papers of the Presidents of the United States: John F. Kennedy, 1961, pp. 1–3.")

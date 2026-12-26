@@ -201,6 +201,8 @@ import Testing
                     #expect(answer.layer.renderedExpression
                         == (try? await host.search.matchExpressions(for: gated).corpus).map { $0 + meaningBase.renderedExpressionSuffix })
                     #expect(answer.layer.disclosure == nil && answer.layer.strip == nil && answer.layer.unrankedTail == nil)
+                    // Words found keep the chips the list's own question gave them, which its note, over that list, explains.
+                    #expect(answer.layer.scoreNote == nil, "\(name)")
                     let size = meaningBase.members.count
                     let expected = filters
                         ? (kept.isEmpty ? "None of your \(size) closest matches both contains these words and passes your filters"
@@ -227,6 +229,10 @@ import Testing
                     #expect(answer.total == ranking.results.count && answer.layer.route == LayerRoute(kind: "rankedByMeaning", unranked: tail))
                     #expect(answer.layer.disclosure == MeaningDisclosure(ranking.disclosure), "\(name)")
                     #expect(answer.layer.strip == MeaningSearchWords.strip(ranking.disclosure, beyondCount: 0))
+                    // What the percentage means, over the first page where a row of it shows one, without the ranges a search
+                    // of the whole series gives, since the list may hold nothing on the subject (`SemanticScoreCopy.listNote`).
+                    let percentages = ordered.prefix(100).contains { $0.semanticScore != nil }
+                    #expect(answer.layer.scoreNote == (percentages ? SemanticScoreCopy.explanation(insideASet: true) : nil), "\(name)")
                     // The app's own: a ranking's filters were asked of every row it lists (`meaningSignature`, by `executedRoute`).
                     let signature = SearchScopeSignature.semanticSignature(for: gated, route: .rankedByMeaning(unranked: tail), askedOf: nil)
                     #expect(answer.layer.signature == SearchScopeSignature.layered(signature, parameters: gated, basePart: keywordBase.signaturePart))

@@ -73,8 +73,9 @@ By S37a's pin move to the tag `1.1-release` (`a07411b7`), steps 1 to 5 (the log'
 - `SearchFinishAnnouncement`: what VoiceOver hears when a search finishes. The web's count line is a status region, said as it changes.
 - `SemanticModelOfferCopy`: a server has no model for a reader to download.
 - `SearchLayerCopy.heldEngineHelp`: the web hides Search by while a list is held, so there is no engine to explain.
-- `CollectionExportSentence`: the export sheet's sentence since L35. A host can't make the tally it is written from, since `CollectionExportTally`'s initializers are internal at the pin. So the web's sheet, from the editor and, since S33f, from the Collections list, says `Collection.compositionSummarySentence`'s, held in `CollectionExportParityTests`, and doesn't say what the server lacks before Export. The owner chose on 15 December to ship S33f without both lines. The initializer was filed as [FRUS-Explorer#2273](https://github.com/joshbotts/FRUS-Explorer/issues/2273), with the web's steps in `upstream-export-tally-init.md`.
 - `CrossReferenceError`: the server's graph routes answer with problems of their own.
+
+Since S38a's pin move, `CollectionExportSentence`, the export sheet's sentence, is on the web too: the server sends it for each format, with what it lacks for one (`upstream-export-tally-init.md`).
 
 ### In the server's words (rule 5), for FRUS-Explorer#2197
 
@@ -89,7 +90,6 @@ Each is the kit's sentence with the phrase on the left replaced by the one on th
 | `FacetPanelCopy.provenanceCoverage` | The app read the source notes of | The server read the source notes of | `FacetRoutes.replacements` (`Facets.swift`) |
 | `FacetPanelCopy.subjectsCoverage`, while subjects are prepared | The app is still preparing subjects for your library | The server is still preparing subjects for its library | the same |
 | `CollectionScreenCopy.previewMissingVolumes` | not downloaded | not on this server | `CollectionWords` (`Collections.swift`) |
-| `WorkingCorpusCapture.statement(coverage:notes:locale:)`, the save's question, over `WorkingCorpusResolver`'s coverage | indexed on this device | indexed on this server | `WorkingCorpora.swift` |
 | `CollectionSavedTemplates.savedSentence(name:)`, a template saved (S33f) | , on each of your devices. | on this server. | `CollectionWords.templateSaved` (`Collections.swift`) |
 | The Meaning mode's sentences (`SemanticSearchCopy`), and a held Meaning list's row (`SearchLayering`'s) | on this device; this device’s index; The app couldn’t rank; the app has no match data; volumes you haven’t downloaded; volumes you have not downloaded; a volume you have not downloaded; Settings' download remedies | on this server; this server’s index; The server couldn’t rank; the server has no match data; volumes this server does not serve, for both; a volume this server does not serve; what is so, or nothing | `MeaningSearchWords` (`MeaningSearch.swift`) |
 
@@ -99,7 +99,7 @@ The web's own sentence stands in for these kit sentences, which speak of a devic
 - `ReaderCopy.volumeMissingDetail`, `EmptyLibraryCopy`'s titles and details, and `CollectionScreenCopy.previewVolumesUnavailable`: a server downloads no volume, so the web never shows them.
 - `CollectionPickerCopy.addFailureSave` and `UserTagPickerCopy.addFailureSave` ("The app couldn’t save…"): the server answers a failed write with a problem of its own.
 
-The kit's export text keeps its device sentences, as the README's Known gaps says: the export is the kit's file, byte for byte the app's. These are the plates' "this device has indexed", the CSV's corpus caveat, the packet's coverage ("indexed on this device"), the method appendix, and the preview frame's "Volume not downloaded — citation only".
+The kit's export text says "this server" itself since [FRUS-Explorer#2311](https://github.com/joshbotts/FRUS-Explorer/pull/2311), which answered #2197, wherever the web gives it the place `.server` (S38a, `upstream-host-place-words.md`): the plates, the CSV's corpus caveat, the packet's coverage, the method appendix and the preview frame's citation-only card. So does the save's question, whose row in the table above is gone.
 
 Since S33c, a screen shows one of them too. The headnote card's chip in a collection's inspector is read as the line an export prints under the headnote (`CollectionAIAttribution.headnoteLabel(writer:label:)`, L69), as the app's chip is read. A headnote Apple Intelligence wrote is therefore read on the web as "Headnote by Apple Intelligence (on-device)". The phrase says where the model ran when it wrote the headnote, on the Mac, iPhone or iPad of whoever compiled the collection, so it stays true on the web, where no model writes a headnote. It is listed here for #2197 all the same, since the web's reader has no device in the sentence.
 

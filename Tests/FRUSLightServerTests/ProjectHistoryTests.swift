@@ -18,7 +18,7 @@ import Testing
 @Suite struct ProjectHistoryTests {
     static let volume = UserHalfSearchTests.volume
     static let stranger = "5E17F000-0000-4000-8000-0000000000FF"
-    static let utc = QueryMethodAppendix.Host(appVersion: "for Teams \(FRUSLightVersion.string)", resources: .none,
+    static let utc = QueryMethodAppendix.Host(appVersion: "for Teams \(FRUSLightVersion.string)", resources: .none, place: .server,
                                               locale: Locale(identifier: "en_US"), calendar: Calendar(identifier: .gregorian),
                                               timeZone: TimeZone(identifier: "UTC")!)
 
@@ -78,7 +78,7 @@ import Testing
             let list = try decode(ProjectList.self, try await owner.get("/api/v1/me/projects"))
             #expect(list.items.map(\.name) == ["Berlin", "Grain"] && list.activeProjectId == berlin.id)
             var listed = list.items[0]
-            #expect(listed.tally == "Nothing filed yet", "the kit's tally of what is filed under it")
+            #expect(listed.tally == "No notes or collections yet", "the kit's tally of what is filed under it")
             listed.tally = nil
             #expect(listed == berlin, "each whole")
 
@@ -442,6 +442,10 @@ import Testing
             #expect(markdown.status == .ok && markdown.headers[.contentType] == "text/markdown; charset=utf-8")
             #expect(markdown.headers[.contentDisposition] == #"attachment; filename="frus-query-log.md""#)
             #expect(String(buffer: markdown.body) == expected.markdown(for: Self.utc))
+            // Where a device's appendix speaks of the volumes on it, this one says where its searches ran.
+            #expect(String(buffer: markdown.body).contains(
+                "Each count is what the search found when it ran, in the volumes indexed on the server or device that ran it at the time."))
+            #expect(!String(buffer: markdown.body).contains("this device"))
             #expect(String(buffer: markdown.body).contains("**Generated:** FRUS Explorer for Teams \(FRUSLightVersion.string), "),
                     "the server's name on the Generated line (PLAN's S38e)")
             let csv = try await owner.get("/api/v1/me/history/appendix?format=csv")
@@ -458,7 +462,8 @@ import Testing
             // In Global Context it names no project, and measures the corpus by every search.
             #expect(try await owner.send(.put, "/api/v1/me/active-project", #"{"projectId": null}"#).status == .ok)
             let global = String(buffer: try await owner.get("/api/v1/me/history/appendix?format=markdown").body)
-            #expect(!global.contains("**Project:**") && global.contains("placed in a collection on this device. It does not count what the searches found."))
+            #expect(!global.contains("**Project:**") && global.contains(
+                "that you opened, annotated, or placed in a collection, as this server records them. It does not count what the searches found."))
         }
     }
 

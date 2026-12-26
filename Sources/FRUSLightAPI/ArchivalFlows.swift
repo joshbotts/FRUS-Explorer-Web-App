@@ -378,6 +378,8 @@ struct ArchivalFlowsView {
                                "Across the series, %1$@ of %2$@ have a reference from one collection to another. %3$@ These figures cover the whole series regardless of what you have downloaded, and carry no dates, so this mode cannot be narrowed to a period."),
                 then: [Self.seriesVolumes(data.volumesScanned), classes], locale: SearchItem.locale))
         }
+        // The app's volumes are the ones its reader has downloaded, where these are the server's.
+        lines = lines.map { $0.replacingOccurrences(of: "regardless of what you have downloaded", with: "whatever this server has indexed") }
         return .init(title: title, lines: lines)
     }
 

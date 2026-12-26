@@ -348,6 +348,17 @@ import Testing
             try fixture.store.addSearchSet(.workingCorpora, MacImport.corpus(elsewhere).values, for: "owner")
             #expect(try await UserHalfSearchTests.search(owner, "\(either)&workingCorpusId=\(elsewhere.id)").total == 0)
 
+            // A search inside a corpus that finds nothing says so of the corpus, by its name, where the corpus alone
+            // narrowed it; with a filter beside it, of the documents that pass them.
+            func line(_ narrowing: String) async throws -> String? {
+                try await UserHalfSearchTests.answer(
+                    SearchInspection.self, owner, "/api/v1/search/inspect?keywords=canal&\(narrowing)&emptyConjuncts=true").zeroResult?.denominator
+            }
+            #expect(try await line("workingCorpusId=\(corpus.id)")
+                    == "No results here means none in what you searched: the working corpus “Talks.”")
+            #expect(try await line("workingCorpusId=\(corpus.id)&yearKeys=1960")
+                    == "No results here means none in what you searched: the documents that pass all of your filters.")
+
             for path in ["/api/v1/search?", "/api/v1/search/inspect?", "/api/v1/search/facets?section=volumes&",
                          "/api/v1/search/facets/selection?section=volumes&", "/api/v1/search/timeline?",
                          "/api/v1/search/concordance?", "/api/v1/search/collocates?", "/api/v1/me/search/tags?"] {

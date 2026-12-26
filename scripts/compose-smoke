@@ -883,7 +883,7 @@ import json, sys
 cloud = json.load(open(sys.argv[1], encoding="utf-8"))
 reading = cloud["distinctive"]
 assert cloud["source"] == "live" and reading["state"] == "ranked" and reading["wordForm"] == "dictionary", reading.get("reason")
-assert reading["rankedAmongTopFrequent"] and len(reading["scores"]) > 20 and reading["caveat"].startswith("Ranked among this scope’s 1000"), reading["caveat"]
+assert reading["rankedAmongTopFrequent"] and len(reading["scores"]) > 20 and reading["caveat"].startswith("Ranked among this scope’s 1,000"), reading["caveat"]
 near = json.load(open(sys.argv[2], encoding="utf-8"))
 assert near["state"] == "ranked" and near["items"] and set(near["orders"]) == {"evidence", "effect"}, near.get("reason")
 assert sorted(near["orders"]["effect"]) == list(range(len(near["items"]))) and near["anchorCount"] > 0, near["orders"]

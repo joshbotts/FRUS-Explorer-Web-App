@@ -55,7 +55,7 @@ test('looks up a pasted link, a structured page and a block of notes, by keyboar
   await expect(page.getByRole('button', { name: 'Look Up' })).toHaveAttribute('aria-disabled', 'false');
   await page.keyboard.press('Enter');
   const byPage = page.getByRole('list', { name: 'Results (1 found)' }).getByRole('listitem');
-  await expect(byPage.getByRole('heading', { level: 3 })).toHaveText('d2');
+  await expect(byPage.getByRole('heading', { level: 3 })).toHaveText('Memorandum of Conversation');
   await expect(byPage.locator('.confidence')).toHaveText('Matched by page number — this document begins on page 2 and ends on it');
   await axeCheck(page);
 

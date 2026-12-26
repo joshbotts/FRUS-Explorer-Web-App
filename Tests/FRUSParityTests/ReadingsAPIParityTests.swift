@@ -53,7 +53,8 @@ import Testing
     }
 
     /// Every parity query's timeline, read through the API with its documents, is the Mac's timeline of
-    /// the 7,500 results the app keeps of the search, as the kit ranks them: the same years, each with
+    /// the results kept of the search, as the kit ranks them (no search here matches the 7,500 the server
+    /// keeps, nor the app's 15,000): the same years, each with
     /// the same documents in the window's order, and the same undated count. A sixth of the queries are
     /// read in each order of the date too, which orders a year's documents as the list is ordered. A
     /// query the kit refuses is refused, and every year is four digits, as the facet keys it.
@@ -163,8 +164,8 @@ import Testing
         }
     }
 
-    /// A match larger than the results the app keeps is counted over those alone, as the Mac's timeline
-    /// plots only what it holds: with 7 kept here in place of 7,500, the timeline of each search that
+    /// A match larger than the results the server keeps is counted over those alone, as the Mac's timeline
+    /// plots only what its list holds: with 7 kept here in place of 7,500, the timeline of each search that
     /// matches more is the Mac's of its 7 best, and for some it is not the whole match's.
     @Test func aMatchLargerThanWhatIsKeptIsCountedOverWhatIsKept() async throws {
         let built = try await FixtureIndex.value()
@@ -282,8 +283,9 @@ import Testing
     }
 
     /// The Mac's readings read the sets the server reads, as the app's source says at the pin: its
-    /// timeline plots the window's `displayedResults`, which are what it keeps, up to 7,500, in its
-    /// order, grouped as `macTimeline` groups them; and its concordance is the kit's of the page on
+    /// timeline plots the window's `displayedResults`, which are what it keeps, in its order, up to
+    /// 15,000 where the server keeps 7,500, grouped as `macTimeline` groups them; and its concordance is
+    /// the kit's of the page on
     /// screen, `pagedResults`, with the kit's own radius. These are app code, which the server follows,
     /// so a pin move that changes one fails here.
     @Test func theReadingsAreTheMacsOverTheSetsItReads() throws {
@@ -304,9 +306,17 @@ import Testing
         #expect(sheet.contains(/let page = searchVM\.pagedResults/), "the Mac's concordance is of pagedResults")
         #expect(sheet.contains(/service\.concordance\(\s*for: page, parameters: searchVM\.submittedSearchParameters\)\)/), "with the kit's own radius")
         let model = try String(contentsOf: app.appendingPathComponent("App/MacSearchViewModel.swift"), encoding: .utf8)
-        #expect(model.contains("static let searchHardLimit: Int = 7_500") && SearchRequest.retainedLimit == 7_500)
-        #expect(model.contains(/var displayedResults: \[SearchResult\] \{\s*let hidden = hiddenReviewedKeys\s*guard !hidden\.isEmpty else \{ return allSortedResults \}/),
-                "displayedResults are what the window keeps, in its order, less what Checklist Mode hides")
+        // The window lists 15,000 results since the app's 1.1.1 (FRUS-Explorer#2339), as iPhone and iPad do. The server still
+        // keeps 7,500, the Mac's number until then, and says where a match holds more: the longer list is for later (PLAN's
+        // S38a).
+        #expect(try SearchSetParityTests.app("App/MacSearchViewModel.swift")
+            .contains("init(listLimit: Int = SearchViewModel.listCeiling) { self.listLimit = listLimit lastFetchLimit = listLimit"))
+        let phone = try String(contentsOf: app.appendingPathComponent("Search/SearchViewModel.swift"), encoding: .utf8)
+        #expect(phone.contains("nonisolated static let searchHardLimit: Int = 15_000") && SearchRequest.retainedLimit == 7_500)
+        #expect(model.contains(/private func refreshDisplayedResults\(\) \{\s*displayedResults = shown\(results\)\s*\}/),
+                "displayedResults are what the window keeps, as the list shows them")
+        #expect(model.contains(/let sorted = sortOrder\.sorted\(rows\)\s*let hidden = hiddenReviewedKeys\s*guard !hidden\.isEmpty else \{ return sorted \}/),
+                "and the list shows them in its order, less what Checklist Mode hides")
         // Above the timeline, where what is kept reached its ceiling, the kit's caption that the shape is the ranking's
         // (Copy-6m moved it into the kit): the browser shows it by that rule, in the kit's words for a keyword search.
         #expect(sheet.contains("if let bias = resultSetScope.timelineBiasCaption {"))
@@ -315,5 +325,7 @@ import Testing
             .firstMatch(of: /bias: '([^']+)',/)?.1)
         #expect(scope.contains("return String(localized: \"search.timeline.bias\", defaultValue: \"\(bias)\")"), "copy.ts timeline.bias")
         #expect(scope.contains("public var timelineBiasCaption: String? { guard isPartialEvidence else { return nil }"))
+        // Reached where the match holds more than was kept, by the count, and not where it holds exactly that many.
+        #expect(scope.contains("if let totalMatchCount { return totalMatchCount > loaded } return loaded >= fetchLimit"))
     }
 }

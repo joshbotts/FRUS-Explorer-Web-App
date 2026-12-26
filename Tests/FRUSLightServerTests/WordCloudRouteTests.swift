@@ -328,8 +328,8 @@ import Testing
                 ("tag:\(tag)", "Canal", 1),
                 ("search:\(search)", "Treaties", 2),
                 ("scope:\(scope)", "Kennedy", 2),
-                ("daterange:1960-11-01..1960-11-30", WordCloudScope.dateRangeTitle(startISO: "1960-11-01", endISO: "1960-11-30", locale: SearchItem.locale), 2),
-                ("daterange:1894-01-01..1894-12-31", WordCloudScope.dateRangeTitle(startISO: "1894-01-01", endISO: "1894-12-31", locale: SearchItem.locale), 1),
+                ("daterange:1960-11-01..1960-11-30", "Nov 1, 1960 – Nov 30, 1960", 2),
+                ("daterange:1894-01-01..1894-12-31", "Jan 1, 1894 – Dec 31, 1894", 1),
             ]
             for each in cases {
                 let answer = try await Self.cloud(client, Self.query(each.scope))

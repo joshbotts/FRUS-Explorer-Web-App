@@ -266,7 +266,7 @@ import Testing
         }
     }
 
-    // MARK: Nearest in language
+    // MARK: Nearest in meaning
 
     @Test func aPointsNearestTenAreTheSemanticSourcesForTheSameAnchor() async throws {
         let kit = try Kit.open()
@@ -322,7 +322,7 @@ import Testing
     // MARK: The export
 
     static func host(_ timeZone: TimeZone) -> AnalyticsProvenance.Host {
-        AnalyticsProvenance.Host(appVersion: "for Teams \(FRUSLightVersion.string)", locale: Self.locale,
+        AnalyticsProvenance.Host(appVersion: "for Teams \(FRUSLightVersion.string)", place: .server, locale: Self.locale,
                                  calendar: Calendar(identifier: .gregorian), timeZone: timeZone)
     }
 

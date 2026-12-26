@@ -4,10 +4,10 @@
 // order, so that the volume's 79 come from the 7,931st on: Browse ▸ Clusters lists the regions largest first under the
 // kit's caption; the region opens with its facts and its first 500 documents; fifteen presses of Show more list the first
 // 8,000, frus1961-63v06's among them, each of a volume this server holds opening in the reader; d1 opens, and back in the
-// list See on the semantic map opens the map on the region's card. Save as Working Corpus keeps the app's 7,500 of the
-// region's 10,914, named by the map's rule, which Working Corpora lists. A link from another layout, which the server
-// answers 409, is the unit suite's and the route tests': the browser logs any answer of an error status as a console
-// error, which fails a test here.
+// list See on the semantic map opens the map on the region's card. Save as Working Corpus keeps the first 15,000 of the
+// largest region's 37,899, all that a corpus holds, named by the map's rule, and says the volume it stops in; Working
+// Corpora lists it. A link from another layout, which the server answers 409, is the unit suite's and the route tests': the
+// browser logs any answer of an error status as a console error, which fails a test here.
 import { axeCheck } from './axe';
 import { expect, test, textIn } from './fixtures';
 import { backTabTo, tabTo } from './keyboard';
@@ -26,7 +26,7 @@ test('browses to a region by keyboard, opens one of its documents, and opens the
   await expect(
     textIn(
       page,
-      "140 clusters computed from document text. Labels are the most distinctive sampled terms, not subject headings. 88,059 documents (28.0%) belong to no cluster and cannot be reached from this list. Era bars reflect each volume's coverage era, not document dates.",
+      'An AI model and a clustering algorithm grouped the series’ documents into 140 clusters by meaning. Each cluster’s name is the most distinctive words in a sample of its documents, not a subject heading. The semantic map draws each cluster as a colored region. The bars count a cluster’s documents by the era each one’s volume covers, not by its own date. Another 88,059 documents (28.0%) belong to no cluster, so they aren’t in this list.',
     ),
   ).toBeVisible();
   const list = page.getByRole('list', { name: 'Clusters' });
@@ -42,7 +42,7 @@ test('browses to a region by keyboard, opens one of its documents, and opens the
   const title = page.getByRole('heading', { level: 1, name: 'edc · nato · nuclear · soviet' });
   await expect(title).toBeFocused();
   await expect(textIn(page, 'Documents in the series')).toBeVisible();
-  await expect(textIn(page, '10,878', { exact: true })).toBeVisible();
+  await expect(textIn(page, '10,897', { exact: true })).toBeVisible();
   // By volume, as the kit's resolver counts: frus1961-63v06's 79 members, and those of any other volume the export serves.
   await expect(textIn(page, /^\d+ of 10,914 documents indexed on this server$/)).toHaveClass('count warning');
   await expect(textIn(page, /^A cluster is a grouping detected by an AI model/)).toBeVisible();
@@ -82,23 +82,26 @@ test('browses to a region by keyboard, opens one of its documents, and opens the
   await axeCheck(page);
 });
 
-test('saves a region as a working corpus, the app’s 7,500 of its documents, by keyboard', async ({ page }) => {
-  await page.goto('browse/clusters/115');
-  await expect(page.getByRole('heading', { level: 1, name: 'edc · nato · nuclear · soviet' })).toBeVisible();
+test('saves a region as a working corpus, the first 15,000 of its documents, by keyboard', async ({ page }) => {
+  await page.goto('browse/clusters/3');
+  await expect(page.getByRole('heading', { level: 1, name: 'nanking · shanghai · chinese · tientsin' })).toBeVisible();
   const save = page.getByRole('button', { name: 'Save as Working Corpus' });
   await tabTo(page, save);
   await page.keyboard.press('Enter');
-  const saved = textIn(page, /^Saved “edc nato nuclear — .+” with the first 7,500 of 10,914 documents\.$/);
+  const saved = textIn(
+    page,
+    /^Saved “nanking shanghai chinese — .+\.” It has the first 15,000 of the cluster’s 37,899 documents, in order by volume, so it stops in FRUS, 1933, vol\. III\. A working corpus can hold no more\.$/,
+  );
   await expect(saved).toBeVisible();
   await expect(saved).toHaveAttribute('role', 'status');
   await expect(save).toBeFocused();
   await axeCheck(page);
-  const name = /^Saved “(.+)” with/.exec((await saved.textContent()) ?? '')?.[1] ?? '';
+  const name = /^Saved “(.+)\.” It has/.exec((await saved.textContent()) ?? '')?.[1] ?? '';
   try {
     // Working Corpora lists it: its name, its count, the browse it came from, and the kit's line for a capture cut short.
     await page.goto('browse/corpora');
-    const row = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: `${name}, 7,500 documents` }) });
-    await expect(row.locator('.meta').first()).toHaveText(/^7,500 documents · Semantic cluster, browsed · /);
+    const row = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: `${name}, 15,000 documents` }) });
+    await expect(row.locator('.meta').first()).toHaveText(/^15,000 documents · Semantic cluster, browsed · /);
     await expect(row.locator('.meta.warning')).toBeVisible();
     await axeCheck(page);
   } finally {

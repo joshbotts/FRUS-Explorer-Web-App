@@ -156,8 +156,8 @@ test('changes the lens by keyboard and reads the list, then the scope, and sizes
     const frequency = page.getByRole('radio', { name: 'Frequency', exact: true });
     await tabTo(page, frequency);
     await arrowTo(page, 'ArrowRight', page.getByRole('radio', { name: 'Distinctive', exact: true }));
-    await expect(page.getByRole('heading', { level: 3, name: 'No Distinctiveness Ranking' })).toBeVisible();
-    await expect(textIn(page, /^No word occurs at least 3 times in this scope\. A word appearing once or twice can top a keyness ranking/)).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: 'No Distinctive Ranking' })).toBeVisible();
+    await expect(textIn(page, /^No word appears at least 3 times in this scope, so Distinctive ranks nothing: a word used once or twice can top a ranking/)).toBeVisible();
     await expect(page.getByRole('table', { name: 'Terms by count' })).toHaveCount(0);
     await axeCheck(page);
     await arrowTo(page, 'ArrowLeft', frequency);
@@ -287,7 +287,7 @@ test('Chronology opens its range’s cloud, and Search’s Collocates say why th
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/reading=collocates/);
     await expect(page.getByRole('heading', { name: 'No Collocates' })).toBeVisible();
-    await expect(textIn(page, /^No word appears at least 3 times near your matches\./)).toBeVisible();
+    await expect(textIn(page, /^No word appears at least 3 times near your matches, so Collocates ranks nothing: a word used once or twice can top a ranking/)).toBeVisible();
     await expect(page.getByRole('group', { name: 'Within' })).toBeVisible();
     await axeCheck(page);
   } finally {

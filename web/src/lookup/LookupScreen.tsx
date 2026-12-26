@@ -11,7 +11,7 @@ import { citationBatchQuery, citationFormQuery, citationLookupQuery } from '../a
 import type { CitationBatch, CitationBatchRow, CitationFields, CitationLookupForm, CitationLookupMatch, CitationLookupMode } from '../api/types';
 import { copy } from '../copy';
 import { plainTitle, useDocumentTitle } from '../shell/useDocumentTitle';
-import { batchOutcome, batchRowTarget, matchAction, sortedBatchRows, strategyBadges } from './lookupRules';
+import { batchOutcome, batchRowTarget, matchAction, matchName, sortedBatchRows, strategyBadges } from './lookupRules';
 import {
   fieldNames,
   formRequest,
@@ -284,16 +284,18 @@ function LookupResults({ query }: { query: UseQueryResult<CitationLookupMatch[],
 
 /**
  * A result, as the app's result row draws it: the kit's label beside the symbol and in the colour of
- * its strategy; the volume's title for a row naming a volume, else the document's id; the volume's
- * id; the kit's note, when it applied a correction; and what the row offers.
+ * its strategy; the volume's title and its id for a row naming a volume, else the document's heading,
+ * and its number with its volume's title; the kit's note, when it applied a correction; and what the
+ * row offers, named for a screen reader by what the row found.
  */
 function MatchRow({ match }: { match: CitationLookupMatch }) {
   const badge = strategyBadges[match.matchStrategy];
   const action = matchAction(match);
   const entry = match.volumeManifestEntry;
+  const name = matchName(match);
   // The volume by the title its citation names (L119, the entry's `displayTitle`), as the app's row writes it.
-  const title = entry ? plainTitle(match.displayTitle ?? entry.title) : match.documentId;
-  const volumeId = entry?.volumeId ?? match.volumeId;
+  const title = entry ? plainTitle(match.displayTitle ?? entry.title) : name.title;
+  const detail = entry ? entry.volumeId : name.detail;
   return (
     <li className="match">
       <p className={`confidence tone-${badge.tone}`} data-strategy={match.matchStrategy}>
@@ -301,7 +303,7 @@ function MatchRow({ match }: { match: CitationLookupMatch }) {
         <span>{match.confidenceLabel}</span>
       </p>
       <h3>{title}</h3>
-      <p className="meta">{volumeId}</p>
+      <p className="meta">{detail}</p>
       {match.correctionNote && <p className="match-note">{match.correctionNote}</p>}
       {action === 'document' && (
         <Link
@@ -311,15 +313,13 @@ function MatchRow({ match }: { match: CitationLookupMatch }) {
           title={copy.lookup.viewDocumentHelp}
         >
           {copy.lookup.viewDocument}
-          <span className="visually-hidden">
-            , {match.documentId}, {match.volumeId}
-          </span>
+          <span className="visually-hidden">, {[match.numberLabel, title].filter((part) => part !== null).join(', ')}</span>
         </Link>
       )}
       {action === 'volume' && (
         <Link to="/browse/$volumeId" params={{ volumeId: match.volumeId }} className="button" title={copy.lookup.viewVolumeHelp}>
           {copy.lookup.viewVolume}
-          <span className="visually-hidden">, {match.volumeId}</span>
+          <span className="visually-hidden">, {title}</span>
         </Link>
       )}
     </li>
@@ -370,7 +370,8 @@ function BatchResults({ query, needsWorkFirst }: { query: UseQueryResult<Citatio
 
 /**
  * A note of the table: its number as printed, or its place in the paste; its text, which opens the
- * document its one answer names; and its outcome, in the kit's words where the kit has them.
+ * document its one answer names; and its outcome, in the kit's words where the kit has them, a resolved
+ * note's with the number and the volume of the document it found.
  */
 function BatchRow({ row }: { row: CitationBatchRow }) {
   const target = batchRowTarget(row);
@@ -390,6 +391,7 @@ function BatchRow({ row }: { row: CitationBatchRow }) {
           <SymbolIcon name={outcome.symbol} />
           <span>{outcome.label}</span>
         </p>
+        {outcome.detail && <p className="meta batch-found">{outcome.detail}</p>}
       </div>
     </li>
   );
