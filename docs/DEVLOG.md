@@ -341,6 +341,41 @@ Phase 6's row S38g ran first and alone, before wave 1, on the owner's word of 19
 
 **Next:** phase 6's wave 1, S38b (teams in the store) beside S38e (the new name), on the owner's word. S38a, the pin move to `1.1.1-release`, follows the owner's merge of #2311 after Mac check 44, and then the app's tag.
 
+## Session 38g, follow-up: the kit's members and tests the web waits for, one upstream pull request
+
+26 December 2026 · branch `claude/musing-bouman-1dfe2a` · [#237](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/237) · upstream `4313ab3a`, S38a's, unchanged here; [FRUS-Explorer#2434](https://github.com/joshbotts/FRUS-Explorer/pull/2434), open · records alone
+
+On 26 December the owner had five issues filed on `FRUS-Explorer`. Three are the app's own to mend, [#2429](https://github.com/joshbotts/FRUS-Explorer/issues/2429) to [#2431](https://github.com/joshbotts/FRUS-Explorer/issues/2431). The other two are for the web to write, since only the web needs them, and this session answered both in one pull request, as S38g did for #2197 and #2273. It is `claude/web-public-members-linux-tests`, cut from `v2` at `1f224be9` (#2346). It's labelled `Mac`, its body asks for Mac verification (Mac check 45), and the owner merges it. This repository changes only its records.
+
+**What the pull request does.** Nothing changes in the app.
+- **[#2432](https://github.com/joshbotts/FRUS-Explorer/issues/2432):** six of the kit's members are public, so that the web can use the app's own.
+  - Two say why a search was refused, `QueryInspector.refusesExclusionsAlone(_:)` and `refusesNesting(_:)`.
+  - Two set the marks around a quoted name, `SemanticMapPlateScope.insideQuotes(_:)` and `quotedList(_:locale:)`.
+  - One says whether the usage index has a row for a collection, `CollectionUsageIndex.hasRow(forCollectionId:)`.
+  - The last, `FacetBucket`'s initializer, was the compiler's and is written out. S42b needs it, so that the kit sorts and filters the facets' volumes by name.
+- **[#2433](https://github.com/joshbotts/FRUS-Explorer/issues/2433):** the two kit tests that can't pass on Linux's SQLite, 3.45.1, now can. One takes the query plan in either version's words. The other takes it for damage when SQLite won't prepare its check of the ruined index.
+
+**How it was checked.** Each heavy job ran under the app's lock, from a clone at a real path, with Xcode 27.3 on macOS 27.3, beside the same runs at `1f224be9`:
+- **Mac:** the app's Mac build had `v2`'s 2 warning lines. Its symbols are the same at both: 314,931 normalized, and 316,916 before that.
+- **iOS:** build-for-testing had `v2`'s 2 warning lines too. The unit target ran whole on an iPhone 17 under iOS 27.0: 10,607 tests in 1,348 suites, none failed, with `v2`'s 17 skips by name. `v2`'s whole run was on an iPhone 17e, the web sessions' usual simulator, where 4 tests fail on `v2` itself. On the iPhone 17 they pass at `v2` too, so the web's sessions should run the app's unit target there, as its CI does.
+- **The package:** the kit's clean build had no warning. `swift test`: exit 0, 40 runs, 6,668 tests in 785 suites, each run's count as at `v2`.
+- **Linux:** in `swift:6.4-noble`, this repository's own build, with the pull request's six kit files copied over the pin's, which are `v2`'s code. At the pin the two tests fail as #2433 says, with 7 issues. Over the pull request they pass, and `FRUSCoreKitTests` runs whole, with nothing left out: 4,311 tests in 517 suites, none failed or skipped. Each of the two still fails with what it guards broken: the copied index left undamaged, or the query made to sort the whole table.
+- **From outside the kit:** a file in the server's module, never committed, uses all six through a plain `import FRUSCoreKit`. At the pin the compiler refuses each of the six, and over the pull request the module builds.
+
+**A cold review** of the pull request, given the diff and the two issues and none of the session's reasoning, found no fault in the code. Its eight findings were in comments, a commit message and the records, and each is put right. The one that mattered most was the new helper's comment, which said that the Mac's SQLite always runs the check. It doesn't, where the ruined page is `frus_documents_config`'s, which the test doesn't ruin.
+
+**The pin move's web side was tried,** over the pull request's kit files, and taken back. With the server's four copies and its ranking gone and the kit's members in their place, the server and its parity tests build. Of FRUSParityTests' 539 tests, 21 fail, all of them for a stale golden file, which any change to the app's sources makes.
+
+**What the pin move must know** is in the two hand-overs:
+- `docs/prep/upstream-public-members.md`: the copies that go, by file and line, the tests that change, and what S42b then does with the facets' rows;
+- `docs/prep/upstream-linux-sqlite-tests.md`: the two names to take out of `scripts/kit-tests-left-out`, which leaves the list empty.
+
+**Delivered here:** this entry; `upstream-public-members.md`, new, with its line in `docs/prep/README.md`; and `upstream-linux-sqlite-tests.md`, corrected, since it gave a change for the second test that doesn't work and a pull request that wasn't the first test's. One sentence of `docs/COORDINATION.md` no longer says that neither is filed.
+
+**Left for the pin move,** since S39a is at work: `docs/PLAN.md`. Its row for S42b still tells that session to file an issue for the initializer and wait, and its owner checkpoints don't have Mac check 45.
+
+**Next:** S39a, the space switcher, which runs alone in wave 4. The pin moves past FRUS-Explorer#2434 in a pull request of its own, once the owner has merged it, and before S42b starts in wave 6.
+
 ## Session 38h: the log's own handler, and a job's reader
 
 20 December 2026 · branch `claude/s38h-log-and-jobs-b908bc` · [#232](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/232) · upstream `a07411b7`, S37a's, unchanged
