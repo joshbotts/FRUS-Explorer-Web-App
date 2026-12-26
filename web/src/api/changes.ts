@@ -47,7 +47,10 @@ export function noteGoing(now: boolean): void {
   going = now;
 }
 
-/** What a change's request says as the page goes, so that the browser sees it through without the page. */
+/**
+ * What a change's request says as the page goes, so that the browser sees it through without the page. A browser carries 64 KB
+ * at most that way, which is as much as the server takes of one change (`UserDataServices.bodyLimit`).
+ */
 export function outliving(): { keepalive?: true } {
   return going ? { keepalive: true } : {};
 }
