@@ -7,7 +7,8 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { getJSON } from './client';
 import { whenAnswered } from './collections';
-import { change } from './userData';
+import { isTeamGone } from './spaces';
+import { ask, change } from './userData';
 
 const segment = encodeURIComponent;
 
@@ -64,7 +65,7 @@ export function canSearch(status: NARAStatus | undefined): boolean {
 
 /** Runs `search`; the user's count of the day is read again after it. */
 export async function searchNARA(client: QueryClient, search: NARASearch): Promise<NARASearchAnswer> {
-  const answer = (await change<NARASearchAnswer>(client, 'POST', '/api/v1/nara/search', search))!;
+  const answer = (await ask<NARASearchAnswer>(client, '/api/v1/nara/search', search))!;
   void client.invalidateQueries({ queryKey: naraStatusQuery.queryKey });
   return answer;
 }
@@ -118,7 +119,7 @@ export function lookUpQuery(client: QueryClient, volumeId: string, documentId: s
   return queryOptions({
     queryKey: ['lookUp', volumeId, documentId, selection],
     queryFn: async () =>
-      (await change<LookUpAnswer>(client, 'POST', `/api/v1/volumes/${segment(volumeId)}/documents/${segment(documentId)}/lookup`, selection))!,
+      (await ask<LookUpAnswer>(client, `/api/v1/volumes/${segment(volumeId)}/documents/${segment(documentId)}/lookup`, selection))!,
     staleTime: Infinity,
     retry: false,
   });
@@ -197,9 +198,11 @@ export function zoteroJobQuery(client: QueryClient, path: string, id: string, re
       }
       return answer;
     },
+    meta: { followsJob: true },
     // One poll that fails is asked again before the row says so.
     retry: 2,
-    refetchInterval: (query) => (unfinished(query.state.data?.job?.state) ? 1_000 : false),
+    // A team that is gone answers for it no more (S39a).
+    refetchInterval: (query) => (unfinished(query.state.data?.job?.state) && !isTeamGone(query.state.error) ? 1_000 : false),
   });
 }
 

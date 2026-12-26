@@ -25,6 +25,7 @@ import { useSentOnLeaving } from '../shell/leaving';
 import { Modal } from '../shell/Modal';
 import { useNotePage } from '../shell/notePage';
 import { changedRecordOf, useVersionRead } from '../shell/recordChanged';
+import { useSpace } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { FocusSubjects } from './FocusSubjects';
 import { ProjectReach } from './ProjectReach';
@@ -40,11 +41,13 @@ export function ProjectHomeScreen() {
   const client = useQueryClient();
   const me = useQuery(meQuery);
   const keepsUserData = me.data?.userData === true;
-  // While its leads are found, Project Home is read again every two seconds, as the admin's Jobs pane reads its list.
+  const team = useSpace();
+  // While its leads are found, Project Home is read again every two seconds, as the admin's Jobs pane reads its list; but
+  // not of a team that is gone (S39a).
   const home = useQuery({
     ...projectHomeQuery(projectId),
     enabled: keepsUserData,
-    refetchInterval: (query) => (findingLeads(query.state.data) ? 2000 : false),
+    refetchInterval: (query) => (findingLeads(query.state.data) && !team?.gone ? 2000 : false),
   });
   const project = home.data?.project;
   useDocumentTitle(project?.name ?? copy.projectHome.title);
@@ -188,30 +191,35 @@ function Question({ projectId, question, version }: { projectId: string; questio
   const [stale, setStale] = useState(false);
   const nowReadsId = useId();
   const nowReads = stale && trimmedQuestion(question) !== trimmedQuestion(draft);
+  /** The question last sent, which may be on its way, and the one the last save that succeeded left the project. */
   const saved = useRef(trimmedQuestion(question));
+  const taken = useRef(trimmedQuestion(question));
   const timer = useRef<number | undefined>(undefined);
 
   async function commit(text: string) {
     window.clearTimeout(timer.current);
     const trimmed = trimmedQuestion(text);
     if (trimmed === saved.current) return;
-    const before = saved.current;
     saved.current = trimmed;
     try {
       setFailure(null);
       await updateProject(client, projectId, { researchQuestion: trimmed }, read);
+      taken.current = trimmed;
     } catch (error) {
       // Not saved, so the next commit of the same words tries again.
-      if (saved.current === trimmed) saved.current = before;
+      if (saved.current === trimmed) saved.current = taken.current;
       refused(error);
       const changed = changedRecordOf(error) !== null;
       setStale(changed);
       setFailure(changed ? `${errorMessage(error)} ${copy.recordChanged.keptTyped}` : errorMessage(error));
     }
   }
-  useSentOnLeaving(() => {
-    if (!stale) void commit(draft);
-  });
+  useSentOnLeaving(
+    () => {
+      if (!stale) void commit(draft);
+    },
+    () => trimmedQuestion(draft) !== saved.current,
+  );
 
   return (
     <div className="research-question">

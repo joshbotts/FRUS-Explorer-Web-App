@@ -195,6 +195,107 @@ describe('the switcher, in one’s own space', () => {
   });
 });
 
+describe('words the server refused before another space was chosen', () => {
+  const planId = '5E30C000-0000-4000-8000-000000000001';
+  const visit = {
+    id: planId, name: 'Berlin', displayName: 'Berlin', projectIds: [], tiers: [], documentCount: 0, indexedDocumentCount: 0, served: true,
+    deliverables: { includeLinks: true, includeTargets: true, includeInquiry: true, includeCitationCrib: false },
+    sections: [], storedTargets: [], documents: [],
+  };
+  const scope = { id: projectId, name: 'Vienna', volumeIds: [], cataloguedCount: 0 };
+  const choose = async (name: string) => {
+    fireEvent.click(await switcher());
+    fireEvent.click(screen.getByRole('menuitemradio', { name }));
+  };
+
+  it('keep the page, with a line that goes once they are saved', async () => {
+    const theirs = { number: 5, madeBy: null, madeAt: null, changedBy: { id: 'frank', name: 'Frank' }, changedAt: '2026-12-20T15:04:00.000Z' };
+    let changedElsewhere = false;
+    const sends: string[] = [];
+    stubServer({
+      ...answers,
+      [`/api/v1/me/projects/${projectId}/home`]: () => (changedElsewhere ? { ...home, project: { ...project, researchQuestion: 'What did Bonn fear?', version: theirs } } : home),
+      [`PATCH /api/v1/me/projects/${projectId}`]: (_: URL, init?: RequestInit) => {
+        const { researchQuestion } = JSON.parse(String(init!.body)) as { researchQuestion: string };
+        sends.push(researchQuestion);
+        changedElsewhere = true;
+        return sends.length === 1
+          ? new ProblemAnswer(409, 'RECORD_CHANGED', 'Frank changed this project.', { record: { kind: 'project', id: projectId, version: theirs } })
+          : { ...project, researchQuestion, version: { ...theirs, number: 6 } };
+      },
+    });
+    renderAt(`/projects/${projectId}`, { askSession: true });
+    const field = (await screen.findByRole('textbox', { name: 'Research question' })) as HTMLTextAreaElement;
+    fireEvent.change(field, { target: { value: 'What did Berlin know?' } });
+    fireEvent.blur(field);
+    // Refused, and said, before the space is chosen.
+    await screen.findByText(/What you typed is kept here\./);
+    await choose('Cuba Desk');
+    expect(await screen.findByText(copy.spaces.kept)).toBeTruthy();
+    expect(browser.open).not.toHaveBeenCalled();
+    expect(field.value).toBe('What did Berlin know?');
+    expect(sends).toEqual(['What did Berlin know?']);
+    // Typed on, they are saved, and there is nothing to stay for.
+    fireEvent.change(field, { target: { value: 'What did Berlin know, and when?' } });
+    fireEvent.blur(field);
+    await waitFor(() => expect(screen.queryByText(copy.spaces.kept)).toBeNull());
+    expect(sends).toHaveLength(2);
+    await choose('Cuba Desk');
+    await waitFor(() => expect(browser.open).toHaveBeenCalledTimes(1));
+  });
+
+  it.each([
+    ['a visit’s name', `/visits/${planId}`, copy.visits.nameA11y, `/api/v1/me/visits/${planId}`, visit],
+    ['a scope’s name', `/browse/scopes/${projectId}/edit`, copy.scopes.nameHeader, `/api/v1/me/volume-scopes/${projectId}`, scope],
+  ])('keep the page for %s, which its field sends once, as it is left', async (_what, address, label, path, held) => {
+    const refusal = new ProblemAnswer(503, 'USER_DATA_UNAVAILABLE', 'The disk is full.');
+    let writable = false;
+    const fetch = stubServer({
+      ...answers,
+      '/api/v1/volumes': { total: 0, limit: 1000, offset: 0, items: [], coverage: { indexed: 0, total: 0 } },
+      [path]: held,
+      [`PATCH ${path}`]: (_: URL, init?: RequestInit) => (writable ? { ...held, ...(JSON.parse(String(init!.body)) as object) } : refusal),
+    });
+    const names = () => fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => (JSON.parse(String(init!.body)) as { name: string }).name);
+    renderAt(address, { askSession: true });
+    const field = (await screen.findByRole('textbox', { name: label })) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: 'Berlin, 1961' } });
+    fireEvent.blur(field);
+    expect(await screen.findByText('The disk is full.')).toBeTruthy();
+    await choose('Cuba Desk');
+    expect(await screen.findByText(copy.spaces.kept)).toBeTruthy();
+    expect(browser.open).not.toHaveBeenCalled();
+    expect(field.value).toBe('Berlin, 1961');
+    expect(names()).toEqual(['Berlin, 1961']);
+    // Its reader's to send again, from the field; once it is taken the page goes.
+    writable = true;
+    fireEvent.blur(field);
+    await waitFor(() => expect(screen.queryByText(copy.spaces.kept)).toBeNull());
+    await choose('Cuba Desk');
+    await waitFor(() => expect(browser.open).toHaveBeenCalledTimes(1));
+    expect(names()).toEqual(['Berlin, 1961', 'Berlin, 1961']);
+  });
+
+  it('are left with the page they were on, and the line with them', async () => {
+    stubServer({
+      ...answers,
+      [`/api/v1/me/projects/${projectId}/home`]: home,
+      [`PATCH /api/v1/me/projects/${projectId}`]: new ProblemAnswer(503, 'USER_DATA_UNAVAILABLE', 'The disk is full.'),
+    });
+    const { router } = renderAt(`/projects/${projectId}`, { askSession: true });
+    const field = await screen.findByRole('textbox', { name: 'Research question' });
+    fireEvent.change(field, { target: { value: 'What did Berlin know?' } });
+    await choose('Cuba Desk');
+    expect(await screen.findByText(copy.spaces.kept)).toBeTruthy();
+    await act(() => router.navigate({ to: '/settings/tags' }));
+    await screen.findByRole('button', { name: /^Berlin/ });
+    expect(screen.queryByText(copy.spaces.kept)).toBeNull();
+    await act(() => new Promise<void>((done) => setTimeout(done, 50)));
+    await choose('Cuba Desk');
+    await waitFor(() => expect(browser.open).toHaveBeenCalledExactlyOnceWith(`/teams/${cuba.id}/settings/tags`));
+  });
+});
+
 describe('someone in no team', () => {
   /** Every request made at `href`, in the order of their addresses, with the header a team's page sends. */
   async function asked(href: string, given: Record<string, unknown>) {

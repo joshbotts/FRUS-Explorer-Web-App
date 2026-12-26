@@ -1,15 +1,21 @@
 // The way out of a page, and back into one (PLAN's S39a): the browser's own ways out send what a field has yet to save, for
-// it to see through without the page; and a page the browser kept whole, which Back brings again as it was, shows nothing
-// until it has asked who is reading, reads itself again for the same person, and is loaded anew for anyone else.
+// it to see through without the page; the way to another space waits for what is under way, but not for ever, and stays for
+// what isn't saved; and a page the browser kept whole, which Back brings again as it was, shows nothing until it has asked who
+// is reading, reads itself again for the same person, and is loaded anew for anyone else.
+import { QueryClient } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { changesSoFar, counted, everyChangeAnswered } from '../api/changes';
+import { counted, everythingAnswered, onTaken, refusals } from '../api/changes';
+import { getFile } from '../api/client';
+import { searchNARA } from '../api/nara';
 import type { ProjectHome } from '../api/research';
 import type { Me } from '../api/types';
+import { meQuery } from '../api/userData';
+import { copy } from '../copy';
 import { me } from '../test/notes';
 import { preferences } from '../test/research';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
-import { browser } from './leaving';
+import { browser, leaveFor } from './leaving';
 
 const eli: Me = { ...me, userId: 'eli', displayName: 'Eli', auth: 'local', roles: ['reader'] };
 const projectId = 'D0000000-0000-4000-8000-000000000000';
@@ -79,6 +85,36 @@ describe('a page the browser takes away', () => {
     fireEvent.change(field, { target: { value: 'Who proposed it, and why?' } });
     await waitFor(() => expect(patches(fetch)).toHaveLength(2), { timeout: 2000 });
     expect(patches(fetch)[1]!.keepalive).toBeUndefined();
+  });
+
+  it.each([
+    ['a visit’s', '/visits/', 'visits', 'Name', { displayName: 'Berlin', projectIds: [], tiers: [], documentCount: 0, indexedDocumentCount: 0, served: true, deliverables: {}, sections: [], storedTargets: [], documents: [] }],
+    ['a scope’s', '/browse/scopes/', 'volume-scopes', 'Name', { volumeIds: [], cataloguedCount: 0 }],
+  ])('sends %s name still being typed, once, and not again one the server refused', async (_whose, page_, records, label, held) => {
+    let taken = true;
+    const path = `/api/v1/me/${records}/${projectId}`;
+    const fetch = stubServer({
+      ...answers,
+      '/api/v1/volumes': { total: 0, limit: 1000, offset: 0, items: [], coverage: { indexed: 0, total: 0 } },
+      [path]: { id: projectId, name: 'Berlin', ...held },
+      [`PATCH ${path}`]: (_: URL, init?: RequestInit) =>
+        taken ? { id: projectId, ...held, ...(JSON.parse(String(init!.body)) as object) } : new ProblemAnswer(503, 'USER_DATA_UNAVAILABLE', 'The disk is full.'),
+    });
+    renderAt(`${page_}${projectId}${records === 'volume-scopes' ? '/edit' : ''}`, { askSession: true });
+    const field = await screen.findByRole('textbox', { name: records === 'visits' ? copy.visits.nameA11y : label });
+    fireEvent.change(field, { target: { value: 'Berlin, 1961' } });
+    await page('pagehide');
+    await page('pagehide');
+    const names = () => patches(fetch).map((init) => [(JSON.parse(String(init.body)) as { name: string }).name, init.keepalive]);
+    await waitFor(() => expect(names()).toEqual([['Berlin, 1961', true]]));
+    await page('pageshow');
+    taken = false;
+    fireEvent.change(field, { target: { value: 'Berlin, 1962' } });
+    fireEvent.blur(field);
+    expect(await screen.findByText('The disk is full.')).toBeTruthy();
+    await page('pagehide');
+    await settle();
+    expect(names()).toEqual([['Berlin, 1961', true], ['Berlin, 1962', undefined]]);
   });
 
   it('sends nothing where nothing waits', async () => {
@@ -199,9 +235,11 @@ describe('a page the browser kept, and brings back', () => {
   });
 });
 
-describe('the changes a page has sent', () => {
-  it('are waited for until the last is answered, one that waits its turn behind another with them, and counted as taken or refused', async () => {
-    const before = changesSoFar();
+describe('what a page has under way', () => {
+  it('is waited for until the last is answered, a change that waits its turn behind another with the rest, each taken or refused', async () => {
+    const before = refusals();
+    const taken = vi.fn();
+    const untold = onTaken(taken);
     let first: () => void = () => {};
     let second: (error: Error) => void = () => {};
     const one = counted(() => new Promise<void>((done) => (first = done)));
@@ -209,16 +247,71 @@ describe('the changes a page has sent', () => {
     const two = one.then(() => counted(() => new Promise<void>((_, refuse) => (second = refuse))));
     const refused = expect(two).rejects.toThrow('No.');
     let quiet = false;
-    const all = everyChangeAnswered().then(() => (quiet = true));
+    const all = everythingAnswered(5_000).then((answered) => (quiet = answered));
     first();
     await new Promise((done) => setTimeout(done, 20));
     expect(quiet).toBe(false);
     second(new Error('No.'));
     await refused;
     await all;
-    const now = changesSoFar();
-    expect([now.taken - before.taken, now.refused - before.refused]).toEqual([1, 1]);
+    untold();
+    expect(quiet).toBe(true);
+    expect(refusals() - before).toBe(1);
+    expect(taken).toHaveBeenCalledTimes(1);
+    // One the page says nothing of, as a visit for the trail, is no refusal it stays for.
+    await expect(counted(() => Promise.reject(new Error('No.')), false)).rejects.toThrow('No.');
+    expect(refusals() - before).toBe(1);
     // And with none on its way, for nothing.
-    await everyChangeAnswered();
+    expect(await everythingAnswered(5_000)).toBe(true);
+  });
+});
+
+describe('the way to another space', () => {
+  beforeEach(() => {
+    vi.spyOn(browser, 'open').mockImplementation(() => {});
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('stays, for one the server never answers, after ten seconds, and asked again goes after two', async () => {
+    vi.useFakeTimers();
+    let answer: () => void = () => {};
+    const never = counted(() => new Promise<void>((done) => (answer = done)));
+    const left = leaveFor('/teams/cuba/research');
+    await vi.advanceTimersByTimeAsync(9_900);
+    let stayed: boolean | undefined;
+    void left.then((went) => (stayed = !went));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stayed).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(stayed).toBe(true);
+    expect(browser.open).not.toHaveBeenCalled();
+    const gone = leaveFor('/teams/cuba/research', true);
+    await vi.advanceTimersByTimeAsync(2_100);
+    expect(await gone).toBe(true);
+    expect(browser.open).toHaveBeenCalledExactlyOnceWith('/teams/cuba/research');
+    answer();
+    await never;
+  });
+
+  it('waits for a file being made, which would go with the page', async () => {
+    let made: () => void = () => {};
+    const fetch = vi.fn(() => new Promise<Response>((done) => (made = () => done(new Response('a,b', { headers: { 'Content-Disposition': 'attachment; filename="Tags.csv"' } })))));
+    vi.stubGlobal('fetch', fetch);
+    const file = getFile('/api/v1/analytics/corpus/export', 'FRUS.csv');
+    const left = leaveFor('/teams/cuba/research');
+    await new Promise((done) => setTimeout(done, 30));
+    expect(browser.open).not.toHaveBeenCalled();
+    made();
+    expect((await file).name).toBe('Tags.csv');
+    expect(await left).toBe(true);
+  });
+
+  it('waits for no search of NARA’s, which changes nothing of the reader’s', async () => {
+    const client = new QueryClient();
+    client.setQueryData(meQuery.queryKey, eli);
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+    void searchNARA(client, { q: 'cuba' } as unknown as Parameters<typeof searchNARA>[1]);
+    expect(await leaveFor('/teams/cuba/research')).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

@@ -176,6 +176,7 @@ export function cloudJobQuery(id: string) {
   return queryOptions({
     queryKey: ['cloudJob', id],
     queryFn: ({ signal }) => getJSON<CloudJob>(`/api/v1/cloud/jobs/${encodeURIComponent(id)}`, undefined, signal),
+    meta: { followsJob: true },
     // One poll that fails is asked again before the page says so.
     retry: 2,
     refetchInterval: (query) => {

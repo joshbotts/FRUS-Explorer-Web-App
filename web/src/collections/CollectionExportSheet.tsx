@@ -38,10 +38,13 @@ import { collectionResult, stoppedCaption } from '../cite/zoteroRules';
 import { copy } from '../copy';
 import { Modal } from '../shell/Modal';
 import { saveFile } from '../shell/saveFile';
+import { whose } from '../shell/space';
 import { Switch } from './CollectionSettings';
 import { gridFormats, paperCaption, rememberedFormat, rememberFormat, storedPaperSize, storePaperSize } from './exportRules';
 
 const words = copy.collectionExport;
+/** The words a team's page has in the place of those that call its notes the reader's own (S39a). */
+const teams = copy.spaces.teams;
 
 export function CollectionExportSheet({ detail, onClose }: { detail: CollectionDetail; onClose: () => void }) {
   const client = useQueryClient();
@@ -182,7 +185,12 @@ export function CollectionExportSheet({ detail, onClose }: { detail: CollectionD
       )}
       {format === 'fruscollection' && (
         <div className="native-options">
-          <Switch label={words.includeNotes} detail={words.nativeHint} checked={includeNotes} onChange={setIncludeNotes} />
+          <Switch
+            label={whose(words.includeNotes, teams.includeNotes)}
+            detail={whose(words.nativeHint, teams.nativeHint)}
+            checked={includeNotes}
+            onChange={setIncludeNotes}
+          />
         </div>
       )}
       {/* The quotation check: a statement about the work, above the error about this attempt. */}
@@ -204,7 +212,11 @@ export function CollectionExportSheet({ detail, onClose }: { detail: CollectionD
       <ZoteroSendRow
         send={zotero}
         caption={
-          zotero.stopped ? stoppedCaption(zotero.stopped) : zoteroKey ? copy.zotero.collectionCaption : copy.zotero.collectionCaptionNoAccount
+          zotero.stopped
+            ? stoppedCaption(zotero.stopped)
+            : zoteroKey
+              ? whose(copy.zotero.collectionCaption, teams.zoteroCollection)
+              : whose(copy.zotero.collectionCaptionNoAccount, teams.zoteroNoAccount)
         }
         disabled={unavailable || exporting}
         working={zoteroKey ? copy.zotero.sending : words.exporting}

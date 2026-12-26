@@ -104,10 +104,12 @@ export async function getJSON<T>(path: string, params?: URLSearchParams, signal?
  * gives it in its `Content-Disposition`, or `name`: an export (PLAN's S16d). Throws an `ApiError` for
  * an error status, so that a page can say why there is no file.
  */
-export async function getFile(path: string, name: string): Promise<{ blob: Blob; name: string }> {
-  const response = await request(path, { headers: { Accept: 'application/json' } });
-  if (!response.ok) throw await ApiError.from(response);
-  return { blob: await response.blob(), name: fileName(response, name) };
+export function getFile(path: string, name: string): Promise<{ blob: Blob; name: string }> {
+  return counted(async () => {
+    const response = await request(path, { headers: { Accept: 'application/json' } });
+    if (!response.ok) throw await ApiError.from(response);
+    return { blob: await response.blob(), name: fileName(response, name) };
+  });
 }
 
 /**
@@ -131,11 +133,13 @@ export function fileName(response: Response, name: string): string {
  * A request that changes state and answers a file, as a collection's export does, which the history
  * records (S18e): `body` as JSON, `token` in `X-CSRF-Token`. Throws an `ApiError` for an error status.
  */
-export async function sendForFile(path: string, token: string, body: unknown, name: string): Promise<{ blob: Blob; name: string }> {
+export function sendForFile(path: string, token: string, body: unknown, name: string): Promise<{ blob: Blob; name: string }> {
   const headers = { Accept: 'application/json', 'X-CSRF-Token': token, 'Content-Type': 'application/json' };
-  const response = await request(path, { method: 'POST', headers, body: JSON.stringify(body) });
-  if (!response.ok) throw await ApiError.from(response);
-  return { blob: await response.blob(), name: fileName(response, name) };
+  return counted(async () => {
+    const response = await request(path, { method: 'POST', headers, body: JSON.stringify(body) });
+    if (!response.ok) throw await ApiError.from(response);
+    return { blob: await response.blob(), name: fileName(response, name) };
+  });
 }
 
 /**

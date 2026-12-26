@@ -1,37 +1,45 @@
 // The way out of a page to another space's (PLAN's S39a). A page stands in one space for as long as it lives
 // (api/base.ts), so another space is another page, which the browser loads, and what this one still holds would go with it:
-// a change that waits for a pause in the typing, and one sent and not yet answered. The way out sends the first, waits for
-// both, and stays when the server refuses one, which the field it came from says. The browser's own ways out, Back, Forward,
-// a reload and a closed tab, wait for nothing: what waits is sent as the page goes, for the browser to see through. And the
-// way back in, to a page the browser kept whole, which shows nothing until it has asked who is reading, where people sign in.
+// words that wait for a pause in the typing, a change or a file the server has yet to answer, and words it refused, which the
+// field keeps and says so. The way out sends the first, waits for the second, and stays, once, for any it leaves unsaved. The
+// browser's own ways out, Back, Forward, a reload and a closed tab, wait for nothing: what waits for a pause is sent as the page
+// goes, for the browser to see through, and what waits behind a save not yet answered goes with it. And the way back in, to a
+// page the browser kept whole, which shows nothing until it has asked who is reading, where people sign in.
 import type { QueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent } from 'react';
 import { isSignedOut, sessionQuery } from '../api/auth';
 import { request } from '../api/base';
-import { changesSoFar, everyChangeAnswered, noteGoing } from '../api/changes';
+import { everythingAnswered, noteGoing, refusals } from '../api/changes';
 import { meQuery } from '../api/userData';
 
-/** What each field that saves after a pause sends when it is not to wait for it. */
-const waiting = new Set<() => void>();
+/** Each field on the page that saves what is typed in it, a moment after the typing stops or as the field is left. */
+const fields = new Set<{ send: () => void; refused: () => boolean }>();
 
 /**
- * For a field that saves a moment after the typing stops: `send`, which sends what waits, if anything does, is called as the
- * field leaves the page, its row deleted or its screen left, and as the page itself is left.
+ * For a field that saves what is typed in it, a moment after the typing stops or as the field is left: `send`, which sends what
+ * waits, if anything does, is called as the field leaves the page, its row deleted or its screen left, and as the page itself is
+ * left; and `refused` says whether the field holds words the server refused, which the way to another space stays for.
  */
-export function useSentOnLeaving(send: () => void): void {
-  const now = useEffectEvent(send);
+export function useSentOnLeaving(send: () => void, refused: () => boolean): void {
+  const sendNow = useEffectEvent(send);
+  const isRefused = useEffectEvent(refused);
   useEffect(() => {
-    const sendNow = () => now();
-    waiting.add(sendNow);
+    const field = { send: () => sendNow(), refused: () => isRefused() };
+    fields.add(field);
     return () => {
-      waiting.delete(sendNow);
-      now();
+      fields.delete(field);
+      sendNow();
     };
   }, []);
 }
 
 function sendWhatWaits(): void {
-  for (const send of [...waiting]) send();
+  for (const field of [...fields]) field.send();
+}
+
+/** Whether a field on the page holds words the server refused. */
+export function holdsRefusedWords(): boolean {
+  return [...fields].some((field) => field.refused());
 }
 
 /** Whether people sign in to the server, so that someone else may be reading by the time a page is brought back. */
@@ -125,39 +133,36 @@ export const browser = {
   reload: () => window.location.reload(),
 };
 
-/** How many changes the server had taken when a refusal last kept the page. */
-let stayedAt: number | null = null;
-/** The page last chosen, and the way to it while the server has a change to answer. */
+/** How long the way out waits for the server's answers, in milliseconds: at first, and once the reader goes without them. */
+const patience = { first: 10_000, again: 2_000 };
+
+/** The page last chosen, and the way to it while something is under way. */
 let chosen: string;
 let underWay: Promise<boolean> | null = null;
 
 /**
- * Opens `href`, another space's page, once every change this page holds is answered; false, and the page stays, if the server
- * refused one. Asked again with nothing saved since, it goes, since a change that can't be saved would keep the page for good.
- * Asked again while it waits, it goes to the page last chosen, if at all: no one has been told of a refusal yet.
+ * Opens `href`, another space's page, once everything this page has under way is answered; or gives false, and the page stays,
+ * where the server refused something, or has yet to answer, or a field holds words it refused before. `anyway`, for a reader
+ * told so who asks again, goes all the same, having tried once more: what can't be saved would keep the page for good. Asked
+ * again while it waits, it goes to the page last chosen, if at all, since no one has been told anything yet.
  */
-export function leaveFor(href: string): Promise<boolean> {
+export function leaveFor(href: string, anyway = false): Promise<boolean> {
   chosen = href;
-  underWay ??= leave().finally(() => {
+  underWay ??= leave(anyway).finally(() => {
     underWay = null;
   });
   return underWay;
 }
 
-async function leave(): Promise<boolean> {
-  const before = changesSoFar().refused;
-  sendWhatWaits();
-  await everyChangeAnswered();
-  if (changesSoFar().refused === before) {
-    // And what was typed in the meantime.
+async function leave(anyway: boolean): Promise<boolean> {
+  const before = refusals();
+  const answered = () => {
     sendWhatWaits();
-    await everyChangeAnswered();
-  }
-  const { taken, refused } = changesSoFar();
-  if (refused > before && stayedAt !== taken) {
-    stayedAt = taken;
-    return false;
-  }
+    return everythingAnswered(anyway ? patience.again : patience.first);
+  };
+  // A second time for what was typed in the meantime.
+  const saved = (await answered()) && refusals() === before && (await answered()) && refusals() === before && !holdsRefusedWords();
+  if (!saved && !anyway) return false;
   browser.open(chosen);
   return true;
 }

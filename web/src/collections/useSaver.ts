@@ -88,9 +88,12 @@ export function useSaver<T>(
   }
 
   // A field that goes, its row deleted, its dialog closed or its page left, sends what it was given.
-  useSentOnLeaving(() => {
-    if (waiting.current) void send();
-  });
+  useSentOnLeaving(
+    () => {
+      if (waiting.current) void send();
+    },
+    () => waiting.current !== null,
+  );
 
   return {
     change: (value: T) => {

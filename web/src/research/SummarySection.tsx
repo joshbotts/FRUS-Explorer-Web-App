@@ -16,6 +16,7 @@ import { copy } from '../copy';
 import { announce } from '../shell/announce';
 import { handBack } from '../shell/focus';
 import { closeAtOnce, Modal } from '../shell/Modal';
+import { whose } from '../shell/space';
 import { SummaryReadingText } from './SummaryReadingText';
 
 /** The app's rail shows the 20 newest (`DocumentViewModel.loadSummaries`' fetch limit). */
@@ -24,7 +25,7 @@ export const shownSummaries = 20;
 /** A summary's label, by who wrote it. */
 export function summaryLabel(summary: Pick<Summary, 'authorship'>): string {
   return summary.authorship === 'userWritten'
-    ? copy.summary.userWritten
+    ? whose(copy.summary.userWritten, copy.spaces.teams.userWritten)
     : summary.authorship === 'aiEdited'
       ? copy.summary.aiEdited
       : copy.summary.label;

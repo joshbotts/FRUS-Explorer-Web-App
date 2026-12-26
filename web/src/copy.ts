@@ -148,8 +148,8 @@ export const copy = {
     /** And at the address of a team the reader isn't in. */
     choose: 'Choose a Space',
     roles: { viewer: 'Viewer', editor: 'Editor', manager: 'Manager' },
-    saving: 'Saving what you changed before this page goes…',
-    kept: 'Something you changed here wasn’t saved, so this page is still open. Choose the space again to leave without it.',
+    saving: 'Finishing what you started here before this page goes…',
+    kept: 'Something on this page isn’t saved or finished, so the page is still open. Choose the space again to leave without it.',
     toOwn: 'Go to Your Own Space',
     absentTitle: 'You aren’t in this team',
     /** The same for a team that doesn't exist, since the server says nothing of a team to someone outside it. */
@@ -169,6 +169,17 @@ export const copy = {
     ownData: 'Your query log and your match feedback are yours, not the team’s.',
     toOwnData: 'Open Settings ▸ Data in Your Own Space',
     ownHistory: 'This is your own history, from every space you work in. The others in the team can’t see it.',
+    /** What the app's words call the reader's own, where a team's page has every member's (`shell/space.ts`'s `whose`). */
+    teams: {
+      userWritten: 'The team’s',
+      includeNotes: 'Include the team’s research notes',
+      nativeHint:
+        'Shares an editable copy of this collection: its documents, settings, sections, prose and headnotes, each headnote named by who wrote it. Recipients open it in FRUS Explorer and download any volumes they don’t have. The team’s research notes stay private unless you include them above.',
+      zoteroDocument: 'Adds this document — with the team’s tags and research notes — straight to your Zotero library.',
+      zoteroCollection: 'Over the Zotero web API — carries the team’s tags & research notes.',
+      zoteroNoAccount:
+        'Connect a Zotero account to send with the team’s tags & research notes. Without one this saves an RIS file for Zotero’s File → Import.',
+    },
   },
   /**
    * The project picker and the "Working on:" line (PLAN's S17f), in the app's words. The picker's

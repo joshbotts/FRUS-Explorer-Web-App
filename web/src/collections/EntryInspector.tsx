@@ -36,6 +36,7 @@ import { announce } from '../shell/announce';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
 import { handBack, restoreFocus } from '../shell/focus';
+import { whose } from '../shell/space';
 import { ChosenCheckbox, ChosenSelect } from './chosen';
 import { bodyDepthChoices, isBlank } from './collectionRules';
 import { SavedText } from './CollectionSettings';
@@ -496,7 +497,7 @@ export function headnoteChipText(writer: HeadnoteWriter): string {
     case 'unnamedFromDraft':
       return chip.aiEdited;
     case 'yours':
-      return chip.user;
+      return whose(chip.user, copy.spaces.teams.userWritten);
     case 'unnamed':
       return chip.unnamed;
   }

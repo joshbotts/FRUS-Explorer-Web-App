@@ -86,12 +86,15 @@ export function PacketSheet({ plan, onClose }: { plan: VisitPlan; onClose: () =>
 
   // The sheet gone, as the editor's page left within the pause, the text it waited to save is saved all the same, as the
   // app's task applies it.
-  useSentOnLeaving(() => {
-    clearTimeout(pending.current);
-    const text = waiting.current;
-    waiting.current = null;
-    if (text !== null && topicIsUncommitted(text, sent.current)) void saveTopic(text).catch(() => {});
-  });
+  useSentOnLeaving(
+    () => {
+      clearTimeout(pending.current);
+      const text = waiting.current;
+      waiting.current = null;
+      if (text !== null && topicIsUncommitted(text, sent.current)) void saveTopic(text).catch(() => {});
+    },
+    () => topicIsUncommitted(draft, sent.current),
+  );
 
   // A re-derived plan can lose the scoped repository, which the server answers with the whole plan.
   if (data && !packet.isPlaceholderData && repository !== null && data.repository == null) setRepository(null);

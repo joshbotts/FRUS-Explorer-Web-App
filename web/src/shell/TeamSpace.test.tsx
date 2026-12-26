@@ -5,10 +5,15 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CollectionDetail } from '../api/collections';
 import type { ProjectHome } from '../api/research';
 import type { Me } from '../api/types';
+import { CiteZoteroSend } from '../cite/ZoteroSend';
+import { CollectionExportSheet } from '../collections/CollectionExportSheet';
+import { headnoteChipText } from '../collections/EntryInspector';
 import { copy } from '../copy';
-import { exportContents, me } from '../test/notes';
+import { summaryLabel } from '../research/SummarySection';
+import { exportContents, me, renderWithClient } from '../test/notes';
 import { preferences } from '../test/research';
 import { coverage, ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 import { browser } from './leaving';
@@ -185,7 +190,52 @@ describe('a team lost while its page is open', () => {
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(copy.spaces.absentTitle);
     await settle();
     expect(asked(fetch).slice(before).filter(({ method, path }) => method === 'GET' && path.startsWith('/api/v1/spaces'))).toEqual([]);
+    // Nor is the page they left the team's again as they go back to it.
+    act(() => router.history.back());
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/projects/${projectId}`));
+    await settle();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(copy.spaces.absentTitle);
+    expect(screen.queryByText('You are no longer in Cuba Desk.')).toBeNull();
+    expect(asked(fetch).slice(before).filter(({ method, path }) => method === 'GET' && path.startsWith('/api/v1/spaces'))).toEqual([]);
   });
+
+  it('asks no more after a job the team had, or for its leads, and says an import can be followed no more', async () => {
+    const id = 'E0000000-0000-4000-8000-000000000000';
+    let lost = false;
+    const fetch = stubServer({
+      ...answers,
+      '/api/v1/me/spaces': () => ({ spaces: lost ? [] : [{ ...desk, role: 'manager' }] }),
+      [`${space}/export/contents`]: () => (lost ? gone : exportContents({ ResearchNote: 2 })),
+      [`${space}/notes`]: () => (lost ? gone : { total: 2, limit: 1, offset: 0, items: [] }),
+      [`POST ${space}/import`]: { id, state: 'queued', formatVersion: 8, report: null, problem: null },
+      [`${space}/import/${id}`]: () => (lost ? gone : { id, state: 'running', formatVersion: 8, report: null, problem: null }),
+      [`${space}/projects/${projectId}/home`]: () => (lost ? gone : { ...home, leadsRefresh: { id, state: 'running' } }),
+    });
+    const askedOf = (path: string) => asked(fetch).filter((request) => request.path === `${space}/${path}`).length;
+    renderAt('/settings/data', { askSession: true });
+    const section = within(await screen.findByRole('region', { name: copy.dataSettings.importTitle }));
+    await userEvent.upload(section.getByLabelText('Export file'), new File(['{}'], 'desk.json', { type: 'application/json' }));
+    await userEvent.click(section.getByRole('button', { name: 'Import' }));
+    await waitFor(() => expect(askedOf(`import/${id}`)).toBeGreaterThan(1), { timeout: 3000 });
+    lost = true;
+    expect(await screen.findByText('You are no longer in Cuba Desk.', {}, { timeout: 3000 })).toBeTruthy();
+    expect(section.queryByText(copy.dataSettings.importRunning('desk.json'))).toBeNull();
+    const imports = askedOf(`import/${id}`);
+    await settle(1_200);
+    expect(askedOf(`import/${id}`)).toBe(imports);
+    cleanup();
+
+    lost = false;
+    renderAt(`/projects/${projectId}`, { askSession: true });
+    const field = await screen.findByRole('textbox', { name: 'Research question' });
+    await waitFor(() => expect(askedOf(`projects/${projectId}/home`)).toBeGreaterThan(1), { timeout: 4000 });
+    lost = true;
+    expect(await screen.findByText('You are no longer in Cuba Desk.', {}, { timeout: 4000 })).toBeTruthy();
+    const homes = askedOf(`projects/${projectId}/home`);
+    await settle(2_500);
+    expect(askedOf(`projects/${projectId}/home`)).toBe(homes);
+    expect(screen.getByRole('textbox', { name: 'Research question' })).toBe(field);
+  }, 20_000);
 
   it.each([
     ['a tag’s new name, in its dialog', '/settings/tags', 'Tag name', `PATCH ${space}/tags/${missiles}`],
@@ -372,6 +422,35 @@ describe('Settings in a team’s space', () => {
     await waitFor(() => expect(asked(fetch).filter(({ method }) => method === 'PATCH')).toEqual([
       { method: 'PATCH', path: '/api/v1/me/preferences', space: null, body: { tagOrder: [missiles, blockade, mine] } },
     ]));
+  });
+});
+
+describe('what is every member’s, in a team’s space', () => {
+  it('is called the team’s where it is sent out, and where the app says Yours', async () => {
+    expect(summaryLabel({ authorship: 'userWritten' })).toBe('The team’s');
+    expect(headnoteChipText({ kind: 'yours' })).toBe('The team’s');
+    const collection = 'C0110000-0000-4000-8000-000000000001';
+    stubServer({
+      ...answers,
+      '/api/v1/pdf': { configured: false },
+      '/api/v1/me/secrets': { secrets: [{ name: 'nara', set: false }, { name: 'zotero', set: true, updatedAt: '2026-11-14T00:00:00.000Z' }], instance: [] },
+      [`${space}/collections/${collection}/export-sentences`]: { formats: [{ format: 'fruscollection', sentence: 'An editable copy of this collection.' }] },
+      [`${space}/collections/${collection}/excerpt-check`]: { hasFailures: false },
+      [`${space}/collections/${collection}/zotero`]: {},
+      [`${space}/volumes/frus1961-63v06/documents/d3/zotero`]: {},
+    });
+    renderWithClient(
+      <>
+        <CollectionExportSheet detail={{ id: collection, name: 'Berlin', takesHandAddedEntries: true, entries: [], documentCount: 1 } as unknown as CollectionDetail} onClose={() => {}} />
+        <CiteZoteroSend volumeId="frus1961-63v06" documentId="d3" />
+      </>,
+    );
+    fireEvent.click(await screen.findByText('.fruscollection'));
+    expect(await screen.findByText('Include the team’s research notes')).toBeTruthy();
+    expect(screen.getByText(/The team’s research notes stay private unless you include them above\.$/)).toBeTruthy();
+    expect(await screen.findByText('Over the Zotero web API — carries the team’s tags & research notes.')).toBeTruthy();
+    expect(await screen.findByText('Adds this document — with the team’s tags and research notes — straight to your Zotero library.')).toBeTruthy();
+    expect(screen.queryByText(/my research notes|your (tags|research notes)/i)).toBeNull();
   });
 });
 

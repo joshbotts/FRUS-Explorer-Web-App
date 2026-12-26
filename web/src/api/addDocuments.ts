@@ -4,7 +4,7 @@
 // collection's own `addDocuments`.
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { getJSON } from './client';
-import { change } from './userData';
+import { ask } from './userData';
 
 /** A line's bucket, as the kit's resolver gives it. */
 export type CitationOutcome = 'resolved' | 'ambiguous' | 'unresolved';
@@ -65,7 +65,7 @@ export interface TagDocuments {
 
 /** Resolves each line of `text`, as the sheet's Resolve does. A POST, which changes nothing, for a long paste. */
 export async function resolveCitations(client: QueryClient, text: string): Promise<CitationLines> {
-  const answer = await change<CitationLines>(client, 'POST', '/api/v1/me/add-documents/citations', { text });
+  const answer = await ask<CitationLines>(client, '/api/v1/me/add-documents/citations', { text });
   return answer ?? { total: 0, items: [] };
 }
 

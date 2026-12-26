@@ -8,7 +8,7 @@ import { errorMessage } from '../api/client';
 import { spacesQuery, type TeamSpace } from '../api/spaces';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
-import { addressIn, samePageElsewhere, SpaceContext } from './space';
+import { addressIn, samePageElsewhere, type ScreenSpace, SpaceContext } from './space';
 import type { Standing } from './standing';
 import { useDocumentTitle } from './useDocumentTitle';
 
@@ -25,8 +25,9 @@ export function StandingScreen({ standing }: { standing: Standing }) {
   if (standing.kind === 'waiting') return null;
   if (standing.kind === 'absent') return <NotInTeam />;
   if (standing.kind === 'unread') return <TeamsUnread error={standing.error} />;
+  const space: ScreenSpace | null = standing.kind === 'own' ? null : standing.kind === 'gone' ? { ...standing.team, gone: true } : standing.team;
   return (
-    <SpaceContext.Provider value={standing.kind === 'own' ? null : standing.team}>
+    <SpaceContext.Provider value={space}>
       {/* The screen keeps its place as the team goes, and what is written on it. */}
       {standing.kind === 'gone' && <TeamGone team={standing.team} />}
       <Outlet />

@@ -1,21 +1,27 @@
-// The changes a page has sent (PLAN's S39a): how many the server has still to answer, and how many it took and refused, which
-// the way to another space waits for and reads (shell/leaving.ts), since that space is another page, and this one would take
-// what it had not heard back with it; and whether this page is going, when what it sends has to outlive it.
+// What a page has under way (PLAN's S39a): the changes it has sent, and the files it is having made or is sending. Another
+// space is another page, and this one would take with it what it had not heard back, so the way there (shell/leaving.ts) waits
+// for each to be answered, and reads whether the server refused one. And whether this page is going, when what it sends has to
+// outlive it.
 
 let unanswered = 0;
-const outcomes = { taken: 0, refused: 0 };
+let refused = 0;
 /** What waits for the last answer. */
 let quiet: (() => void)[] = [];
+/** What is told of each change the server takes. */
+const toldOfTaken = new Set<() => void>();
 
-/** Counts `change`, a change's request with what it asks first, until it is answered. */
-export async function counted<T>(change: () => Promise<T>): Promise<T> {
+/**
+ * Counts `work`, a change's request with what it asks first, or a file's, until it is answered. `said` is false for one that is
+ * waited for and that the page says nothing of when it is refused, as a visit for the reader's trail.
+ */
+export async function counted<T>(work: () => Promise<T>, said = true): Promise<T> {
   unanswered += 1;
   try {
-    const answer = await change();
-    outcomes.taken += 1;
+    const answer = await work();
+    for (const tell of [...toldOfTaken]) tell();
     return answer;
   } catch (error) {
-    outcomes.refused += 1;
+    if (said) refused += 1;
     throw error;
   } finally {
     unanswered -= 1;
@@ -27,17 +33,35 @@ export async function counted<T>(change: () => Promise<T>): Promise<T> {
   }
 }
 
-/** How many changes the server has taken from this page, and how many it has refused or never had. */
-export function changesSoFar(): Readonly<{ taken: number; refused: number }> {
-  return { ...outcomes };
+/** How many changes and files the server has refused this page, or never answered. */
+export function refusals(): number {
+  return refused;
 }
 
-/** Resolves once every change is answered, one that waited its turn behind another among them, which is sent as that one is. */
-export async function everyChangeAnswered(): Promise<void> {
+/** Calls `told` of each change the server takes and each file it gives, until what this gives is called. */
+export function onTaken(told: () => void): () => void {
+  toldOfTaken.add(told);
+  return () => void toldOfTaken.delete(told);
+}
+
+/**
+ * True once everything under way is answered, a change that waited its turn behind another with the rest, since it is sent as
+ * that one is answered; or false after `limit` milliseconds, the server having yet to answer.
+ */
+export async function everythingAnswered(limit: number): Promise<boolean> {
+  let late = false;
+  let giveUp = () => {};
+  const tooLong = new Promise<void>((done) => (giveUp = done));
+  const timer = setTimeout(() => {
+    late = true;
+    giveUp();
+  }, limit);
   do {
-    if (unanswered > 0) await new Promise<void>((done) => quiet.push(done));
+    if (unanswered > 0) await Promise.race([new Promise<void>((done) => quiet.push(done)), tooLong]);
     await new Promise((next) => setTimeout(next));
-  } while (unanswered > 0);
+  } while (unanswered > 0 && !late);
+  clearTimeout(timer);
+  return unanswered === 0;
 }
 
 let going = false;

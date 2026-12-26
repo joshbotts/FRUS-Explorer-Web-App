@@ -2409,12 +2409,15 @@ if [ -n "$e2e" ]; then
     || fail "the teams specs failed; web/playwright-report has their report"
 
   echo "== teams: the spaces' spec again, at the root (PLAN's S39a)"
-  # The server is made again at the root, with the same accounts and teams; the step after this one makes it again.
+  # The server is made again at the root, with the same accounts and teams, and then under the path, where the next step's
+  # nginx looks for it as it starts.
   FRUS_PUBLIC_URL=http://localhost:8080/ FRUS_AUTH=local docker compose up -d frus 2>/dev/null
   wait_for_200 "$base/readyz" 60 || fail "/readyz did not reach 200 with local accounts at the root"
   FRUS_E2E_TEAMS=1 FRUS_E2E_PASSWORD="$password" FRUS_E2E_NETWORK="container:$(docker compose ps -q frus)" \
     FRUS_E2E_BASE_URL=http://localhost:8080/ scripts/npm --playwright spaces.spec.ts \
     || fail "the spaces spec failed at the root; web/playwright-report has its report"
+  FRUS_PUBLIC_URL=http://localhost:8080/frus-explorer/ FRUS_AUTH=local docker compose up -d frus 2>/dev/null
+  wait_for_200 "$base/readyz" 60 || fail "/readyz did not reach 200 under the path again"
 fi
 
 echo "== install: signing in through the proxy, FRUS_AUTH=header behind docs/INSTALL.md's recipe"

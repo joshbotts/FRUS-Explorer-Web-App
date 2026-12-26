@@ -53,7 +53,10 @@ export function useStanding(entered: boolean): { standing: Standing; teams: Team
     if (known) setKnown(null);
   } else if (listed) {
     if (known?.team !== listed || known.goneAt !== null) setKnown({ team: listed, goneAt: null });
-  } else if (teams && known && known.goneAt === null) {
+  } else if (known && known.goneAt !== null) {
+    // The page left, and what was written on it with it, no other page is the team's, nor that one come back to.
+    if (known.goneAt !== pathname) setKnown(null);
+  } else if (teams && known) {
     setKnown({ team: known.team, goneAt: pathname });
   }
 
@@ -74,13 +77,12 @@ export function useStanding(entered: boolean): { standing: Standing; teams: Team
   useEffect(() => onTeamGone(() => askAgain()), []);
 
   // And what the screen had read of the team stays on it, where a list asked again in the background would give way to the
-  // refusal, and the words in a field with it.
+  // refusal, and the words in a field with it. What follows a job gives way: its screen says the job can be followed no more.
   useEffect(
     () =>
       client.getQueryCache().subscribe((event) => {
-        if (event.type === 'updated' && event.action.type === 'error' && event.query.state.data !== undefined && isTeamGone(event.action.error)) {
-          event.query.setState({ status: 'success', error: null });
-        }
+        if (event.type !== 'updated' || event.action.type !== 'error' || !isTeamGone(event.action.error)) return;
+        if (event.query.state.data !== undefined && !event.query.meta?.followsJob) event.query.setState({ status: 'success', error: null });
       }),
     [client],
   );

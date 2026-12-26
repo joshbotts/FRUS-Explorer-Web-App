@@ -15,6 +15,7 @@ import { copy } from '../copy';
 import { announce, useMatchesSaid } from '../shell/announce';
 import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
+import { useSentOnLeaving } from '../shell/leaving';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { useNotePage } from '../shell/notePage';
 import { useVersionRead } from '../shell/recordChanged';
@@ -205,15 +206,24 @@ export function ScopeEditorScreen() {
     shownName === (scope?.name ?? '') && [...shownMembers].sort().join('\n') === [...(scope?.volumeIds ?? [])].sort().join('\n'),
   );
 
+  /** The name last sent, and the one refused, which stays in the field: the page left, it is not sent again. */
+  const sentName = useRef<string | null>(null);
+  const keptName = useRef<string | null>(null);
+
   function edit(fields: { name?: string; volumeIds?: string[] }) {
     if (!scope) return;
     setFailure(null);
     const id = scope.id;
     const version = read;
+    if (fields.name !== undefined) {
+      sentName.current = fields.name;
+      keptName.current = null;
+    }
     sending.current = sending.current.then(async () => {
       try {
         await editScope(client, id, fields, version);
       } catch (error) {
+        if (fields.name !== undefined) keptName.current = fields.name;
         refused(error);
         setFailure(errorMessage(error));
         // What the server holds stands again.
@@ -226,6 +236,12 @@ export function ScopeEditorScreen() {
   function commitName() {
     if (name !== null && scope && name !== scope.name) edit({ name });
   }
+  useSentOnLeaving(
+    () => {
+      if (name !== sentName.current) commitName();
+    },
+    () => name !== null && keptName.current === name,
+  );
 
   /** The members as one sorted set, as the editor writes them. */
   function setVolumes(volumeIds: string[]) {

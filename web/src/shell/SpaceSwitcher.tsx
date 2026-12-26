@@ -1,31 +1,47 @@
 // The header's switcher (PLAN's S39a): a menu of the person's own space and their teams', whose button says, on every page,
 // which they are in. Someone in no team has none. Each space is another page, so each of its items is a link, which opens in
 // a tab of its own as any link does, to the page there that answers to this one (`samePageElsewhere`). Chosen, it opens once
-// what was changed here is saved (leaving.ts); a change the server refuses keeps the page, and a line says so.
-import { useRouterState } from '@tanstack/react-router';
-import { useState } from 'react';
+// what was changed here is saved (leaving.ts); what isn't keeps the page, and a line says so until it is, or until the reader
+// goes to another page.
+import { useRouter, useRouterState } from '@tanstack/react-router';
+import { useEffect, useState } from 'react';
 import { pageSpace } from '../api/base';
+import { onTaken } from '../api/changes';
 import type { TeamSpace } from '../api/spaces';
 import { copy } from '../copy';
-import { leaveFor } from './leaving';
+import { holdsRefusedWords, leaveFor } from './leaving';
 import { MenuButton } from './MenuButton';
 import { addressIn, samePageElsewhere } from './space';
 
 const words = copy.spaces;
 
-/** How long a switch waits for what was changed before it says that it does, in milliseconds. */
+/** How long a switch waits for what is under way before it says that it does, in milliseconds. */
 const slow = 500;
 
 export function SpaceSwitcher({ here, teams }: { /** The team the page stands in, if any. */ here: TeamSpace | null; teams: TeamSpace[] }) {
+  const router = useRouter();
   const page = useRouterState({ select: ({ location }) => samePageElsewhere(location.pathname, location.searchStr) });
-  const [held, setHeld] = useState<'saving' | 'kept' | null>(null);
+  const pathname = useRouterState({ select: ({ location }) => location.pathname });
+  const [saving, setSaving] = useState(false);
+  /** The page that stayed for what wasn't saved, while a line says so. */
+  const [kept, setKept] = useState<string | null>(null);
+  if (kept !== null && kept !== pathname) setKept(null);
+  useEffect(
+    () =>
+      onTaken(() => {
+        if (!holdsRefusedWords()) setKept(null);
+      }),
+    [],
+  );
 
   async function open(address: string) {
-    setHeld(null);
-    const saying = setTimeout(() => setHeld('saving'), slow);
-    const left = await leaveFor(address);
+    setKept(null);
+    const saying = setTimeout(() => setSaving(true), slow);
+    // Chosen while the line says what isn't saved, it goes without that.
+    const left = await leaveFor(address, kept !== null);
     clearTimeout(saying);
-    setHeld(left ? null : 'kept');
+    setSaving(false);
+    if (!left) setKept(router.state.location.pathname);
   }
 
   const name = pageSpace === null ? words.own : here ? words.team(here.name) : words.choose;
@@ -51,8 +67,8 @@ export function SpaceSwitcher({ here, teams }: { /** The team the page stands in
         <span className="space-name">{name}</span> <span aria-hidden="true">▾</span>
       </MenuButton>
       {/* In the page from the first, so that what it comes to say is heard. */}
-      <span role="status">{held === 'saving' && words.saving}</span>
-      {held === 'kept' && (
+      <span role="status">{saving && words.saving}</span>
+      {kept !== null && (
         <span className="error" role="alert">
           {words.kept}
         </span>
