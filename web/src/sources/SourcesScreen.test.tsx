@@ -486,6 +486,8 @@ describe('Archival Neighbors', () => {
     await userEvent.click(screen.getByRole('link', { name: collection.name }));
     expect(router.state.location.search).toEqual({ collection: collection.id });
     expect(await screen.findByText(neighbours.basis!)).toBeTruthy();
+    // The link went with the refusal, and the page's heading has the focus it had.
+    await waitFor(() => expect(window.document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Archival Neighbors' })));
     cleanup();
     // One that no record is known to be is refused as before.
     renderAt('/archival-neighbors?collection=lot%3ANONE');

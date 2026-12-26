@@ -117,7 +117,8 @@ export function NeighboursScreen() {
         <>
           <p>{copy.archivalCollection.moved}</p>
           <p>
-            <Link to="/archival-neighbors" search={{ ...request, collection: successor.id }}>
+            {/* The page's path stays and this link goes, so the focus is asked for at the heading. */}
+            <Link to="/archival-neighbors" search={{ ...request, collection: successor.id }} state={{ opensAnew: true }}>
               {successor.name}
             </Link>
           </p>

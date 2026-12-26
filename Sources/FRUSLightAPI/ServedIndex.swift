@@ -223,9 +223,11 @@ public actor ServedIndexProvider {
             // An index reset (PLAN's S20d) leaves none: the stack over the file it removed is let go, so
             // that its space comes back once the requests that hold it finish.
             current = nil
-            let readiness = await state.readiness()
+            let (readiness, preparing) = await state.whyNoIndex()
+            // One came while this request looked for it, and answers it.
+            if readiness.step == .ready { return try await served() }
             throw APIProblem.indexNotReady("No index is being served yet (\(readiness.step.rawValue)): \(readiness.detail)",
-                                           preparing: await state.isPreparingIndex)
+                                           preparing: preparing)
         }
         let key = ObjectIdentifier(corpus)
         if let current, current.corpus == key { return current.served }

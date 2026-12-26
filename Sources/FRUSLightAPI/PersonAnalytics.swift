@@ -260,7 +260,7 @@ enum PersonAnalyticsRoutes {
             let served = try await provider.served()
             let ask = try await ask(query, served: served, resources: resources)
             var answer = try await answer(ask, served: served, resources: resources)
-            if gathering, answer.ranking.rows.isEmpty { answer.ranking.gathering = try await listsNoOne(served) }
+            if gathering, answer.ranking.rows.isEmpty { answer.ranking.gathering = try await isStillFilled(ask, served: served) }
             withExtendedLifetime(served) {}
             return answer
         }
@@ -389,9 +389,16 @@ enum PersonAnalyticsRoutes {
         return rows
     }
 
-    /// `listsNoOne`: whether the index lists no person at all, in any year, which the view asks only where a ranking is empty.
-    static func listsNoOne(_ served: ServedIndex) async throws -> Bool {
-        try await served.persons.topPeopleByMentions(inYearRange: 1...9_999, limit: 1).isEmpty
+    /// Whether an empty ranking is one that is still being filled, asked while a job runs (`PeopleRules.isGathering`): the
+    /// index lists no one at all, in any year, which is the view's `listsNoOne`, or it lists someone in these years by now,
+    /// whom the job grouped after their ranking was read. Whether it lists anyone is asked of a ranking kept as the others
+    /// are, since the job groups the people under an empty one before it ends; so a page asks again until the index is opened
+    /// again, and its ranking names them.
+    static func isStillFilled(_ ask: PersonAnalyticsAsk, served: ServedIndex) async throws -> Bool {
+        let listsNoOne = try await ranking(1...9_999, scope: nil, served: served).isEmpty
+        if listsNoOne { return true }
+        return try await !served.persons.topPeopleByMentions(
+            inYearRange: PersonAnalyticsView.yearRange(start: ask.start, end: ask.end), limit: 1, volumeIds: ask.scope.volumeIds).isEmpty
     }
 
     static func trajectories(_ ids: [Int], scope: [String]?, served: ServedIndex) async throws

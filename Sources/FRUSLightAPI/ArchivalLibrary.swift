@@ -238,8 +238,9 @@ struct ArchivalLibraryView {
         return ArchivalLibraryAnswer(
             empty: profile.isEmpty
                 ? .init(title: appWords("archival.library.empty.title", "No Source Notes Yet"),
-                        // The app’s tells its reader to download and index a volume, which a server’s reader can’t.
-                        detail: "Once this server has indexed a volume, this page shows where its documents came from. The Collections mode works without one.")
+                        // The app’s tells its reader to download and index a volume, which a server’s reader can’t; and
+                        // some volumes have no source notes, such as those the server has indexed when it says this.
+                        detail: "Once this server has indexed a volume with source notes, this page shows where its documents came from. The Collections mode works without one.")
                 : nil,
             intro: intro,
             composition: .init(

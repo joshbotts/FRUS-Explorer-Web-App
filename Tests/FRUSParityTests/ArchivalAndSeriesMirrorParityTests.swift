@@ -235,7 +235,7 @@ import Testing
             (Self.view, #"String(localized: "archival.library.empty.title", defaultValue: "No Source Notes Yet")"#,
              Self.libraryServer, #"title: appWords("archival.library.empty.title", "No Source Notes Yet"),"#),
             (Self.view, #"localized: "archival.library.empty.detail", defaultValue: "Download and index a volume and this page will show where its documents came from. The Collections mode works without any downloads.""#,
-             Self.libraryServer, #"detail: "Once this server has indexed a volume, this page shows where its documents came from. The Collections mode works without one.")"#),
+             Self.libraryServer, #"detail: "Once this server has indexed a volume with source notes, this page shows where its documents came from. The Collections mode works without one.")"#),
             (Self.view, #"Text(CountCopy.phrase(item.documentCount, one: String(localized: "archival.library.collections.count.one","#,
              Self.libraryServer, #"count: CountCopy.phrase($0.documentCount, one: appWords("archival.library.collections.count.one","#),
             (Self.view, #".accessibilityValue(Text(CountCopy.phrase(item.documentCount, one: String(localized: "archival.library.composition.a11y.one","#,

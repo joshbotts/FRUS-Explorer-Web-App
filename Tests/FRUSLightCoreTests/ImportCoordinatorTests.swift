@@ -452,6 +452,35 @@ enum StartAndReset: CaseIterable, Sendable {
         }
     }
 
+    /// What a Standalone server with no index says (S38a): to download volumes, until a job writes its first index; then that
+    /// one does, and not to download what is there already; and what it serves once it serves one, whatever job runs.
+    @Test func aStandaloneServersFirstIndexIsSaidWhileAJobWritesIt() async throws {
+        let directory = try TemporaryDirectory()
+        let files = DataDirectory(root: directory.url.appendingPathComponent("data"))
+        try files.prepare()
+        let state = ServerState(configuration: ServerConfiguration(mode: .standalone, dataDirectory: files.root))
+        let waiting = await state.whyNoIndex()
+        #expect(waiting.readiness.step == .waitingForExport && !waiting.preparing)
+        #expect(waiting.readiness.detail.hasPrefix("Download volumes in Administration ▸ Library, "), "\(waiting.readiness.detail)")
+
+        await state.setIndexingUnderWay(true)
+        let writing = await state.whyNoIndex()
+        #expect(writing.readiness.step == .waitingForExport && writing.preparing)
+        #expect(writing.readiness.detail == "The library's first volume is being indexed, and search answers once it is stored")
+
+        try SyntheticExport().write(to: files.liveIndex)
+        await state.openExistingIndex(files: files)
+        let served = await state.whyNoIndex()
+        #expect(served.readiness.ready && served.readiness.detail.hasPrefix("Serving ") && !served.preparing, "\(served.readiness)")
+
+        // A job that stored no volume leaves the server waiting, as it was.
+        let none = ServerState(configuration: ServerConfiguration(mode: .standalone, dataDirectory: files.root))
+        await none.setIndexingUnderWay(true)
+        await none.setIndexingUnderWay(false)
+        #expect(await none.whyNoIndex().readiness == waiting.readiness)
+        withExtendedLifetime(directory) {}
+    }
+
     @Test func startsReadyWithAnInstalledIndex() async throws {
         let fixture = try WatchFixture()
         try SyntheticExport().write(to: fixture.files.liveIndex)

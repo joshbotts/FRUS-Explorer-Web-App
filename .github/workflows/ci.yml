@@ -251,7 +251,11 @@ jobs:
       # nothing would leave out nothing; and one that upstream skips on Linux belongs with the skips above.
       - name: The kit's tests left out
         run: |
-          names=$(grep -v '^ *\(#\|$\)' scripts/kit-tests-left-out)
+          names=$(grep -v '^ *\(#\|$\)' scripts/kit-tests-left-out || true)
+          if [ -z "$names" ]; then
+            echo "The kit's tests left out by name: none"
+            exit 0
+          fi
           named=$(printf '%s\n' "$names" | wc -l)
           swift test --skip-build --scratch-path .build/linux --filter "$(printf '%s\n' "$names" | paste -sd'|' -)" --xunit-output left-out.xml > left-out.log 2>&1 || true
           results=left-out-swift-testing.xml

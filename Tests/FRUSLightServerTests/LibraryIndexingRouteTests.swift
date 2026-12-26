@@ -217,6 +217,50 @@ import Testing
         withExtendedLifetime(importing) {}
     }
 
+    /// A ranking is kept while its index is served (S38a), so people whom a job groups after it was read, with no one in it,
+    /// are said to be gathered still, whether or not the page had asked by then if the index lists anyone, until the job ends
+    /// and the index is opened again. Years with no one in them are not, once the index lists people in others.
+    @Test func peopleGroupedUnderAnEmptyRankingAreGatheredUntilTheIndexIsOpenedAgain() async throws {
+        let fixture = try await Fixture(volumes: ["frus1961-63v06"])
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            let posted = try await Browser(client: client).send(.post, Self.index, #"{"volumeIds":["frus1961-63v06"]}"#)
+            #expect(posted.status == .accepted)
+        }
+        await fixture.users.jobs.waitUntilIdle()
+        let files = fixture.users.server.files
+        let opened = {
+            try ServedIndex(corpus: try CorpusIndex.open(files.liveIndex, live: true), resources: fixture.resources,
+                            volumesDirectory: files.volumesDirectory)
+        }
+        let ask = { (start: Int, end: Int) in
+            PersonAnalyticsAsk(start: start, end: end, scope: .wholeCorpus, people: [], byDecade: false, normalization: .raw)
+        }
+        let isRanked = { (served: ServedIndex) in
+            try await !PersonAnalyticsRoutes.ranking(1961...1963, scope: nil, served: served).isEmpty
+        }
+        let writer = try SQLiteConnection(files.liveIndex.path, readOnly: false)
+        try writer.execute("CREATE TABLE people_kept AS SELECT * FROM person_rollup")
+        try writer.execute("DELETE FROM person_rollup")
+        let (asked, notAsked) = (try opened(), try opened())
+        #expect(try await !isRanked(asked))
+        #expect(try await PersonAnalyticsRoutes.isStillFilled(ask(1961, 1963), served: asked))
+        #expect(try await !isRanked(notAsked))
+
+        try writer.execute("INSERT INTO person_rollup SELECT * FROM people_kept")
+        try writer.execute("DROP TABLE people_kept")
+        for served in [asked, notAsked] {
+            #expect(try await !served.persons.topPeopleByMentions(inYearRange: 1961...1963, limit: 1).isEmpty)
+            #expect(try await !isRanked(served))
+            #expect(try await PersonAnalyticsRoutes.isStillFilled(ask(1961, 1963), served: served))
+        }
+        #expect(try await !PersonAnalyticsRoutes.isStillFilled(ask(1861, 1870), served: notAsked))
+        let again = try opened()
+        #expect(try await isRanked(again))
+        #expect(try await !PersonAnalyticsRoutes.isStillFilled(ask(1861, 1870), served: again))
+        withExtendedLifetime((asked, notAsked, again)) {}
+    }
+
     /// A Standalone server with no index says that one is on its way while it writes its first (S38a), and not while it waits
     /// for volumes to index.
     @Test func theFirstIndexIsOnItsWayWhileItsFirstVolumeIsIndexed() async throws {
@@ -228,11 +272,15 @@ import Testing
             let owner = Browser(client: client)
             let waiting = try problem(try await owner.get("/api/v1/people"), .serviceUnavailable)
             #expect(waiting.code == "INDEX_NOT_READY" && waiting.preparing == false, "\(waiting.detail)")
+            #expect(waiting.detail.contains("a FRUS Explorer research export into /data/import"), "\(waiting.detail)")
             #expect(try await owner.send(.post, Self.index, #"{"volumeIds":["frus1894Nicaragua"]}"#).status == .accepted)
             await gate.untilReached()
             let writing = try problem(try await owner.get("/api/v1/people"), .serviceUnavailable)
             gate.open()
             #expect(writing.code == "INDEX_NOT_READY" && writing.preparing == true, "\(writing.detail)")
+            // The step INSTALL gives a new server until its first volume is indexed, and what is under way.
+            #expect(writing.detail == "No index is being served yet (waiting_for_export): "
+                + "The library's first volume is being indexed, and search answers once it is stored")
             await fixture.users.jobs.waitUntilIdle()
             #expect(try await owner.get("/api/v1/people").status == .ok)
             #expect(await !fixture.users.server.state.isPreparingIndex)

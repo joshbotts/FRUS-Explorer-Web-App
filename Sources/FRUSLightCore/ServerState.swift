@@ -107,6 +107,9 @@ public actor ServerState: ImportObserver {
     /// or that refused the index it found, has none coming.
     public var isPreparingIndex: Bool { importing != nil || openingAtStart || (indexingUnderWay && index == nil) }
 
+    /// Why a request found no index to read, in one step: what `/readyz` says, and whether an index is on its way.
+    public func whyNoIndex() -> (readiness: Readiness, preparing: Bool) { (readiness(), isPreparingIndex) }
+
     /// Told as each job of the library's begins to write the index and once it has closed it (`isPreparingIndex`).
     public func setIndexingUnderWay(_ underWay: Bool) { indexingUnderWay = underWay }
 
@@ -174,6 +177,11 @@ public actor ServerState: ImportObserver {
         }
         if let startupProblem {
             return Readiness(step: startupProblem.step, detail: startupProblem.reason)
+        }
+        // A Standalone server's first index (S38a): its volumes are downloaded, so nobody is told to download any.
+        if indexingUnderWay {
+            return Readiness(step: .waitingForExport,
+                             detail: "The library's first volume is being indexed, and search answers once it is stored")
         }
         // A Standalone server may be seeded from an export at its version (PLAN's S21c), and its reader reads
         // the volumes its library downloads meanwhile.

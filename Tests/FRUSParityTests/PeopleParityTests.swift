@@ -137,8 +137,8 @@ import Testing
             "let anyone = ranking.isEmpty ? (try? await store.topPeopleByMentions(inYearRange: 1...9_999, limit: 1)) ?? [] : ranking listsNoOne = anyone.isEmpty"))
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/PersonAnalytics.swift"), holds: [
             "let gathering = await PeopleRules.isGathering(indexer) let served = try await provider.served()",
-            "if gathering, answer.ranking.rows.isEmpty { answer.ranking.gathering = try await listsNoOne(served) }",
-            "try await served.persons.topPeopleByMentions(inYearRange: 1...9_999, limit: 1).isEmpty",
+            "if gathering, answer.ranking.rows.isEmpty { answer.ranking.gathering = try await isStillFilled(ask, served: served) }",
+            "let listsNoOne = try await ranking(1...9_999, scope: nil, served: served).isEmpty if listsNoOne { return true }",
         ], file: "PersonAnalytics.swift")
         #expect(try SearchSetParityTests.web("analytics/PersonAnalyticsScreen.tsx").contains(
             "{answer.ranking.gathering ? (<Empty level={3} title={copy.people.gatheringTitle} detail={copy.people.gatheringDetail} />) : answer.ranking.empty ? ("))
