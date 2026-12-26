@@ -107,10 +107,13 @@ import Testing
     @Test func aLensAndAMaskRevalidateByTheirBytes() async throws {
         let fixture = try await ServerFixture()
         try await fixture.app.test(.router) { client in
-            for uri in ["/api/v1/semantic/map/lens?lens=era", "/api/v1/semantic/map/scope/flags?subseries=1961-63"] {
+            // A lens is the corpus's, the same for everyone, and the browser keeps it; a mask can read a reader's own set, at
+            // one address for each of their spaces, and it keeps none (S39a).
+            for (uri, kept) in [("/api/v1/semantic/map/lens?lens=era", "private, no-cache"),
+                                ("/api/v1/semantic/map/scope/flags?subseries=1961-63", "no-store")] {
                 let first = try await client.execute(uri: uri, method: .get)
                 let tag = try #require(first.headers[.eTag])
-                #expect(first.status == .ok && first.headers[.cacheControl] == "private, no-cache")
+                #expect(first.status == .ok && first.headers[.cacheControl] == kept, "\(uri)")
                 let again = try await client.execute(uri: uri, method: .get, headers: [.ifNoneMatch: tag])
                 #expect(again.status == .notModified && again.body.readableBytes == 0, "\(uri)")
                 let other = try await client.execute(uri: uri, method: .get, headers: [.ifNoneMatch: "\"0\""])
