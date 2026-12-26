@@ -10,6 +10,36 @@ Not started: `PLAN.md`'s row S41b. The session that does it replaces this line, 
 
 Not started: `PLAN.md`'s row S41a. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
 
+## Session 42e: About These Figures
+
+Not started: `PLAN.md`'s row S42e. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 42d: Volume Connections
+
+Not started: `PLAN.md`'s row S42d. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Phase 6's plan, amended: what the app's 1.1.1 adds
+
+26 December 2026 · branch `claude/frus-explorer-upstream-bf60af` · [#235](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/235) · upstream `4313ab3a`, S38a's, unchanged · records alone
+
+S38a's entry, below, lists what 1.1.1 has that the web doesn't. The owner chose from it on 26 December, and `PLAN.md`'s phase 6 has five more rows, S42a to S42e.
+
+**The owner's answers:**
+- **S39a, the space switcher, starts when the fix to a fault S38a found has merged.** A saved search that filters by a person keeps the index's number for them, and the index renumbers people, so it can come to find someone else. A session of its own mends it.
+- **The features:** all four groups offered. They are the Person field in Search, the small ones, dates of the reader's own, and the screens the web has lacked since phase 3. Search lists of 15,000 results and exporting a word cloud wait until teams are done.
+- **No release before the phase ends,** where one had been recommended for when Apple approves 1.1.1.
+- **"The volumes this server has indexed"** stays.
+
+**The rows** were written from S38a's table, the app's notes and its code at the pin, and a fresh reader held them to both editions' code. Four things differ from the table:
+- **Dates of the reader's own** are for the three maps alone, since Search already takes two dates.
+- **The graph's picker and its subtitle** go with Volume Connections. The picker is on the app's window that belongs to no document, where a volume is chosen first and then its connections or its documents, so on the web it's a page of its own.
+- **The ⓘ panels** are missing from Person Analytics, Cross-Reference Analytics and the Word Cloud as well, so S42e takes six pages where the table names three.
+- **A volume an admin removed** is named only on a page already open on it, as in the app. The server forgets the volume, and keeping a record of it would take a migration.
+
+**How they run:** a third place beside the two there are, from wave 5, and a wave of their own before the security review, which comes after every row that adds a route. So the phase has ten waves, where it had nine.
+
+**Next:** S39a, the space switcher, alone in wave 4, once the fix has merged.
+
 ## Session 38a: the pin move to `1.1.1-release`
 
 26 December 2026 · branch `claude/s38a-pin-1-1-1-bd8467` · [#234](https://github.com/joshbotts/FRUS-Explorer-Web-App/pull/234) · upstream `4313ab3a`
@@ -136,6 +166,10 @@ Phase 6's row S38a, alone, between waves 3 and 4, on the owner's word of 26 Dece
 
 **Next:** S39a, the space switcher, alone in wave 4, on the owner's word. Beside it, the owner has the table above to choose from.
 
+## Session 42c: dates of the reader's own on the maps
+
+Not started: `PLAN.md`'s row S42c. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
 ## Session 40d: the shared shelf
 
 Not started: `PLAN.md`'s row S40d. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
@@ -144,6 +178,10 @@ Not started: `PLAN.md`'s row S40d. The session that does it replaces this line, 
 
 Not started: `PLAN.md`'s row S40b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
 
+## Session 42b: the reader's ways to the maps, and small repairs
+
+Not started: `PLAN.md`'s row S42b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
 ## Session 40c: activity and the trash
 
 Not started: `PLAN.md`'s row S40c. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
@@ -151,6 +189,10 @@ Not started: `PLAN.md`'s row S40c. The session that does it replaces this line, 
 ## Session 39b: copies and the inbox
 
 Not started: `PLAN.md`'s row S39b. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
+
+## Session 42a: people in Search, and what a saved search keeps
+
+Not started: `PLAN.md`'s row S42a. The session that does it replaces this line, keeping the heading (PLAN, How sessions run beside each other).
 
 ## Session 40a: teams' notes beside yours
 
