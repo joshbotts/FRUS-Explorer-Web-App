@@ -2,8 +2,8 @@
   "format" : 1,
   "ggufSHA256" : "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135",
   "provenance" : {
-    "appBuild" : 1865,
-    "indexVersion" : 78,
+    "appBuild" : 1867,
+    "indexVersion" : 81,
     "inputs" : {
       "model.sha256" : "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135",
       "queries.sha256" : "5f4a941ba235f2b02c03151d60c79b96c6b60cbd1d43fa40841377c5f095c6db",
@@ -12,13 +12,13 @@
     "platform" : {
       "arch" : "arm64",
       "locale" : "en_US",
-      "os" : "macOS 27.2.1",
+      "os" : "macOS 27.3.0",
       "sqlite" : "3.54.0",
       "timeZone" : "America/New_York"
     },
-    "sourceDigest" : "7921da263b5943b7c0c817b0e783eb0527ffb70f8f7b3ab243023e72f52e7ccb",
+    "sourceDigest" : "9d4474fe2ed953940170578af678ce653d54e3df8202f74708ecd27d6f776e8e",
     "tool" : "tools/mac-golden embed",
-    "upstreamCommit" : "a07411b731b946a6c20db096873da33a29539b84"
+    "upstreamCommit" : "4313ab3ae6bafaf2393423157df1a65df9bc6ff5"
   },
   "queries" : [
     {

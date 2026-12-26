@@ -70,12 +70,12 @@
       },
       "document_cache" : {
         "rows" : 393,
-        "sha256" : "6158681ea3c0e36988525e7137b05989f05ca2791754e6935cc76f00cd46a154",
+        "sha256" : "3c00fcd78ffb42c130da5ff7bcc28e78ab5f91889d09d88232bd777758931c55",
         "sql" : "SELECT volume_id, document_id, document_number, header, dateline, source_note, body_text, subject_tag_ids, user_tag_ids, summary_text, note_text, is_editorial_note, is_front_matter, despatch_serial, document_order, dateline_apparent_typo FROM document_cache ORDER BY volume_id, document_id",
         "volumes" : {
           "frus1894Nicaragua" : {
             "rows" : 139,
-            "sha256" : "1d49fadf129a08ef03d2434b770e5b1f2e4fbd6a8e13abb5b4b28ee6360a4c5e"
+            "sha256" : "0a683aba18305499b06b3841b0f949ca293589bae2fb77ad058daccfea1e3806"
           },
           "frus1961-63v06" : {
             "rows" : 123,
@@ -127,35 +127,35 @@
       },
       "document_revisions" : {
         "rows" : 393,
-        "sha256" : "de9590513adf0907f3817b44ad5c9f4b7cce456676731d0da32bf28c7dd59e38",
+        "sha256" : "4adc4a6524307ed4a61b9bda81602e5c5fd1acd262440fcb64660d013ede1bc1",
         "sql" : "SELECT volume_id, document_id, content_hash, body_hash, index_version FROM document_revisions ORDER BY volume_id, document_id",
         "volumes" : {
           "frus1894Nicaragua" : {
             "rows" : 139,
-            "sha256" : "65e6de28446ad1aef6a50a376b06c92513a8b7366a7d496a7075bbfe22767b04"
+            "sha256" : "46faa7f62f675f05753db596621f00d9a910ba3eb3c661d155a59969f195ed7c"
           },
           "frus1961-63v06" : {
             "rows" : 123,
-            "sha256" : "ab3a72a2e8a922d3c3ac2a480272c4972ebb2fdc9e2144860160b8cb7339e630"
+            "sha256" : "0910187b4f15fa6ab8253ac45c0896794f00cad343d7d0bab83f36f89f0cd170"
           },
           "frus1969-76ve09p1" : {
             "rows" : 131,
-            "sha256" : "a2b23b46332456089a42f71babf9a4a877cf45b05076eec7123dfd94ba6aa5df"
+            "sha256" : "b89327347197b63393c5338ee945f89b2ef6c07d9c1ec0f6d70bb4cba17dc8d8"
           }
         }
       },
       "document_sources" : {
         "rows" : 245,
-        "sha256" : "26187a8ba4283daffbaf44aa2741a7ecf7c903b18d9de295439196a4ff1a88ad",
+        "sha256" : "07f247d8004c83e2aff8b6650b04de903dd346280da7adca4804aa7100fd657f",
         "sql" : "SELECT volume_id, document_id, repository, record_group, lot_file, lot_file_norm, series_name, citation_era, raw_text, classification, decimal_class, job_number_norm FROM document_sources ORDER BY volume_id, document_id",
         "volumes" : {
           "frus1961-63v06" : {
             "rows" : 117,
-            "sha256" : "c6db3442a5c8032b359fccfaf09f89f5de4e677b5d79bbd768f35031977a24ea"
+            "sha256" : "2cf5b95f12cf2579cb9713cbc764cde7e3df2b86023d0daec9022ebf6cf27517"
           },
           "frus1969-76ve09p1" : {
             "rows" : 128,
-            "sha256" : "2cdd7033a7d9a3a65651b7e0973918dbf28abfeb497fd95b28788d03ab647614"
+            "sha256" : "f947607f094cc825aed24049ca60969b5060a10bc58c88444e0a34b28a99e6fc"
           }
         }
       },
@@ -494,12 +494,12 @@
       },
       "volume_sources" : {
         "rows" : 88,
-        "sha256" : "db1b758f73e57bf32d3eb211085bd58ae95a97809d7efbfe259a5dc3fad75cfc",
+        "sha256" : "0d8315dd83ff6a5fb1615fc5c48a944540ce0be3decad5860656202d83bf58dc",
         "sql" : "SELECT volume_id, repository, record_group, lot_file, lot_file_norm, series_name, decimal_class, job_number, job_number_norm, entry_text, kind, depth, is_heading, sort_order, note FROM volume_sources ORDER BY volume_id, sort_order",
         "volumes" : {
           "frus1961-63v06" : {
             "rows" : 27,
-            "sha256" : "b0e4a6f4ae0afd641ee8e4b70d87251193bb6e97e982dd4a57d50ec20599cbbf"
+            "sha256" : "487074eef1ec8aa3c733332a35274ff73e98e97782ef827eeb58d57fa5176e02"
           },
           "frus1969-76ve09p1" : {
             "rows" : 61,
@@ -709,33 +709,33 @@
       },
       "volume_structures.json" : {
         "rows" : 3,
-        "sha256" : "f917d98d230a7afa86090b74c535a919d0759966285f0f4b8b034c38a3edab90",
+        "sha256" : "60f69657b610eea567793ec3c11c80ac0a7ee7aa13fa2629ee716d4177af68b9",
         "sql" : "SELECT volume_id, structure_json FROM volume_structures ORDER BY volume_id",
         "volumes" : {
           "frus1894Nicaragua" : {
             "rows" : 1,
-            "sha256" : "860c3a7c696cbc500916a75f66a0a659c7295fc55fe81d0b9f83ff6e474a0f76"
+            "sha256" : "4826e58fb1ac13997a5db342050571bbd46b1b3c51ccc7eebaeea380df88b8d6"
           },
           "frus1961-63v06" : {
             "rows" : 1,
-            "sha256" : "3da8072a56c544ad3dd0c0b5fdda3b7a54e7f75e10506a8ae177ddc75db47666"
+            "sha256" : "6025c24ecebcc20ffcf1c3fcbcd4b19e9f7de0029c7a16cf5b2776754413b9e1"
           },
           "frus1969-76ve09p1" : {
             "rows" : 1,
-            "sha256" : "8404d7502404652f60a5b5e7a2cac9219beffce3156cfe06f110926c955c18f2"
+            "sha256" : "494c78a4da71862ef89d6d632cad867f9b188246a1437500642701491ff9fbe9"
           }
         }
       }
     },
     "exportStamp" : {
-      "app_build" : "1864",
-      "app_version" : "1.1",
+      "app_build" : "1867",
+      "app_version" : "1.1.1",
       "current_fts_schema_version" : "4",
-      "current_index_version" : "78",
+      "current_index_version" : "81",
       "documentation" : "https://github.com/joshbotts/FRUS-Explorer/blob/v2/Docs/Agentic-Analysis-Guide.md",
-      "exported_at" : "2026-12-08T16:20:26Z",
+      "exported_at" : "2026-12-26T06:02:07Z",
       "installed_fts_schema_version" : "4",
-      "installed_index_version" : "78",
+      "installed_index_version" : "81",
       "my_writing_included" : "0",
       "semantic_provenance_digest" : "89481b1869da1880c599a6923df9a90bef19fc402c3db5a370ead2809b7e6101"
     },
@@ -756,9 +756,9 @@
       "CREATE VIRTUAL TABLE temp.parity_user_content_instance USING fts5vocab(main, user_content, instance)"
     ],
     "sqliteSequence" : {
-      "cross_references" : 1140903,
-      "page_ranges" : 4612400,
-      "person_mentions" : 3703245
+      "cross_references" : 1720389,
+      "page_ranges" : 6912608,
+      "person_mentions" : 5554077
     },
     "sqliteVersion" : "3.45.1",
     "timings" : {
@@ -766,7 +766,7 @@
       "cross_references.sequence" : 0.001,
       "division_start_pages" : 0,
       "division_start_pages.sequence" : 0,
-      "document_cache" : 0.005,
+      "document_cache" : 0.006,
       "document_cache.sequence" : 0.001,
       "document_dates" : 0.001,
       "document_dates.sequence" : 0.001,
@@ -774,45 +774,45 @@
       "document_revisions.sequence" : 0.001,
       "document_sources" : 0.001,
       "document_sources.sequence" : 0,
-      "document_subject_refs" : 0.003,
+      "document_subject_refs" : 0.004,
       "document_subject_volumes" : 0,
-      "document_subjects" : 0.002,
+      "document_subjects" : 0.003,
       "external_citations" : 0,
       "external_citations.sequence" : 0,
       "frus_documents.averages" : 0,
       "frus_documents.config" : 0,
       "frus_documents.docsize" : 0.001,
-      "frus_documents.vocab_col" : 0.022,
-      "frus_documents.vocab_instance" : 1.195,
-      "frus_documents.vocab_row" : 0.029,
-      "integrity" : 0.038,
+      "frus_documents.vocab_col" : 0.026,
+      "frus_documents.vocab_instance" : 1.497,
+      "frus_documents.vocab_row" : 0.036,
+      "integrity" : 0.037,
       "page_break_holders" : 0,
       "page_break_holders.sequence" : 0,
       "page_ranges" : 0.004,
-      "page_ranges.sequence" : 0.003,
+      "page_ranges.sequence" : 0.004,
       "person_cluster_candidate" : 0,
       "person_list_sources" : 0,
       "person_mentions" : 0.002,
       "person_rollup" : 0.001,
       "person_rollup.ids" : 0,
       "person_rollup_member" : 0,
-      "persons" : 0,
+      "persons" : 0.001,
       "persons.sequence" : 0,
       "schema" : 0,
       "schema.export_only" : 0,
       "term_mentions" : 0.002,
-      "term_mentions.sequence" : 0.001,
+      "term_mentions.sequence" : 0.002,
       "terms" : 0,
       "terms.sequence" : 0,
-      "total" : 1.349,
-      "user_content.averages" : 0.003,
+      "total" : 1.676,
+      "user_content.averages" : 0.004,
       "user_content.config" : 0,
       "user_content.docsize" : 0.001,
       "user_content.vocab_col" : 0,
       "user_content.vocab_instance" : 0,
       "user_content.vocab_row" : 0,
       "user_tags" : 0,
-      "volume_sources" : 0,
+      "volume_sources" : 0.001,
       "volume_sources.sequence" : 0,
       "volume_structures" : 0.002,
       "volume_structures.json" : 0
@@ -824,21 +824,21 @@
     ]
   },
   "provenance" : {
-    "appBuild" : 1865,
-    "indexVersion" : 78,
+    "appBuild" : 1867,
+    "indexVersion" : 81,
     "inputs" : {
       "fixtures/tei/SHA256SUMS" : "41609437167f6e54228471ac8f6638d3fe3db6d55045dbcd242b006c7301ae87",
       "fixtures/tei/frus1894Nicaragua.xml" : "c36aa079477928672a8f9cb98b37757a428452824ce15500db62e0636dd2c4cc",
       "fixtures/tei/frus1961-63v06.xml" : "48d571c05cad26e51d645c7a5fe7d5ea8b1d42e3f9a2c78ae97bf59a0e5c6f3f",
       "fixtures/tei/frus1969-76ve09p1.xml" : "6f88c7c3078d374797db1cbf2ec2999e92c489170d4ce5df0cdcc5c22a612df8",
-      "research_provenance.app_build" : "1864",
-      "research_provenance.app_version" : "1.1",
+      "research_provenance.app_build" : "1867",
+      "research_provenance.app_version" : "1.1.1",
       "research_provenance.current_fts_schema_version" : "4",
-      "research_provenance.current_index_version" : "78",
+      "research_provenance.current_index_version" : "81",
       "research_provenance.documentation" : "https://github.com/joshbotts/FRUS-Explorer/blob/v2/Docs/Agentic-Analysis-Guide.md",
-      "research_provenance.exported_at" : "2026-12-08T16:20:26Z",
+      "research_provenance.exported_at" : "2026-12-26T06:02:07Z",
       "research_provenance.installed_fts_schema_version" : "4",
-      "research_provenance.installed_index_version" : "78",
+      "research_provenance.installed_index_version" : "81",
       "research_provenance.my_writing_included" : "0",
       "research_provenance.semantic_provenance_digest" : "89481b1869da1880c599a6923df9a90bef19fc402c3db5a370ead2809b7e6101"
     },
@@ -849,8 +849,8 @@
       "sqlite" : "3.45.1",
       "timeZone" : "Etc/UTC"
     },
-    "sourceDigest" : "7921da263b5943b7c0c817b0e783eb0527ffb70f8f7b3ab243023e72f52e7ccb",
+    "sourceDigest" : "9d4474fe2ed953940170578af678ce653d54e3df8202f74708ecd27d6f776e8e",
     "tool" : "frus-parity summarize",
-    "upstreamCommit" : "a07411b731b946a6c20db096873da33a29539b84"
+    "upstreamCommit" : "4313ab3ae6bafaf2393423157df1a65df9bc6ff5"
   }
 }

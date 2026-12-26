@@ -1,35 +1,35 @@
 {
   "format" : 1,
   "provenance" : {
-    "appBuild" : 1865,
-    "indexVersion" : 78,
+    "appBuild" : 1867,
+    "indexVersion" : 81,
     "inputs" : {
       "fixtures/parity/queries.jsonl#records" : "f75bc7b9e75cf052af539d4c10a9fabef152f0d7f3ff750a4816d18ae0e04189",
       "fixtures/tei/SHA256SUMS" : "41609437167f6e54228471ac8f6638d3fe3db6d55045dbcd242b006c7301ae87",
       "fixtures/tei/frus1894Nicaragua.xml" : "c36aa079477928672a8f9cb98b37757a428452824ce15500db62e0636dd2c4cc",
       "fixtures/tei/frus1961-63v06.xml" : "48d571c05cad26e51d645c7a5fe7d5ea8b1d42e3f9a2c78ae97bf59a0e5c6f3f",
       "fixtures/tei/frus1969-76ve09p1.xml" : "6f88c7c3078d374797db1cbf2ec2999e92c489170d4ce5df0cdcc5c22a612df8",
-      "research_provenance.app_build" : "1864",
-      "research_provenance.app_version" : "1.1",
+      "research_provenance.app_build" : "1867",
+      "research_provenance.app_version" : "1.1.1",
       "research_provenance.current_fts_schema_version" : "4",
-      "research_provenance.current_index_version" : "78",
+      "research_provenance.current_index_version" : "81",
       "research_provenance.documentation" : "https://github.com/joshbotts/FRUS-Explorer/blob/v2/Docs/Agentic-Analysis-Guide.md",
-      "research_provenance.exported_at" : "2026-12-08T16:20:26Z",
+      "research_provenance.exported_at" : "2026-12-26T06:02:07Z",
       "research_provenance.installed_fts_schema_version" : "4",
-      "research_provenance.installed_index_version" : "78",
+      "research_provenance.installed_index_version" : "81",
       "research_provenance.my_writing_included" : "0",
       "research_provenance.semantic_provenance_digest" : "89481b1869da1880c599a6923df9a90bef19fc402c3db5a370ead2809b7e6101"
     },
     "platform" : {
       "arch" : "arm64",
       "locale" : "en_US",
-      "os" : "macOS 27.2.1",
+      "os" : "macOS 27.3.0",
       "sqlite" : "3.54.0",
       "timeZone" : "America/New_York"
     },
-    "sourceDigest" : "7921da263b5943b7c0c817b0e783eb0527ffb70f8f7b3ab243023e72f52e7ccb",
+    "sourceDigest" : "9d4474fe2ed953940170578af678ce653d54e3df8202f74708ecd27d6f776e8e",
     "tool" : "tools/mac-golden results",
-    "upstreamCommit" : "a07411b731b946a6c20db096873da33a29539b84"
+    "upstreamCommit" : "4313ab3ae6bafaf2393423157df1a65df9bc6ff5"
   },
   "queries" : [
     {
@@ -28941,7 +28941,7 @@
       ]
     },
     {
-      "count" : 118,
+      "count" : 116,
       "id" : "q426",
       "scoreBits" : [
         "bffa7d826edf93cd",
@@ -28969,7 +28969,6 @@
         "bff9339290952fbf",
         "bff9339290952fbf",
         "bff9284edb41ddf8",
-        "bff9158658fc3c24",
         "bff914243a1ddd65",
         "bff90f554847fa12",
         "bff90e90e8b8bf24",
@@ -28993,7 +28992,8 @@
         "bff7c78109814df5",
         "bff7a4c50497dadb",
         "bff7a292702bba0d",
-        "bff797e05078500f"
+        "bff797e05078500f",
+        "bff76b7cb2e8ecf5"
       ],
       "tieTail" : [
 
@@ -29027,7 +29027,6 @@
         "frus1961-63v06/d19",
         "frus1961-63v06/d81",
         "frus1961-63v06/d30",
-        "frus1961-63v06/intro1",
         "frus1961-63v06/d100",
         "frus1961-63v06/d72",
         "frus1961-63v06/d12",
@@ -29051,7 +29050,8 @@
         "frus1961-63v06/d115",
         "frus1961-63v06/d17",
         "frus1961-63v06/d47",
-        "frus1961-63v06/d55"
+        "frus1961-63v06/d55",
+        "frus1961-63v06/d10"
       ]
     },
     {
@@ -29169,7 +29169,7 @@
       ]
     },
     {
-      "count" : 57,
+      "count" : 55,
       "id" : "q428",
       "scoreBits" : [
         "c00d39e42143f7c2",
@@ -29202,7 +29202,6 @@
         "c00369c3b20b8305",
         "c00347b871ab729e",
         "c0032b195f24d9e9",
-        "c002ec95759b9cc1",
         "c0023f3945008be4",
         "c001b0601cb1bad6",
         "c00137746aebcd45",
@@ -29221,7 +29220,8 @@
         "bff9464189727759",
         "bff878030f6b6676",
         "bff7e9a9e5929ddd",
-        "bff718f634656fdd"
+        "bff718f634656fdd",
+        "bff56108e8ee0e86"
       ],
       "tieTail" : [
 
@@ -29260,7 +29260,6 @@
         "frus1961-63v06/d100",
         "frus1961-63v06/d51",
         "frus1961-63v06/d74",
-        "frus1969-76ve09p1/terms",
         "frus1961-63v06/d68",
         "frus1961-63v06/d42",
         "frus1961-63v06/d116",
@@ -29279,7 +29278,8 @@
         "frus1961-63v06/d65",
         "frus1961-63v06/d94",
         "frus1961-63v06/d79",
-        "frus1969-76ve09p1/d83"
+        "frus1969-76ve09p1/d83",
+        "frus1961-63v06/d30"
       ]
     },
     {
@@ -29303,7 +29303,7 @@
       ]
     },
     {
-      "count" : 163,
+      "count" : 161,
       "id" : "q430",
       "scoreBits" : [
         "bfe41724fcdba323",
@@ -29332,7 +29332,6 @@
         "bfe12a3efc26ba1e",
         "bfe129fc67087b04",
         "bfe10093a117631a",
-        "bfe100102042ed9f",
         "bfe0ff2f0270e3d5",
         "bfe0fa75300ea678",
         "bfe0ef9952118db7",
@@ -29355,13 +29354,14 @@
         "bfdfbe601a95410d",
         "bfdfabd337583510",
         "bfdfa9d715e3a3ce",
-        "bfdf810a9d740f40"
+        "bfdf810a9d740f40",
+        "bfdf440c1ae9df86"
       ],
       "tieTail" : [
-
+        "frus1969-76ve09p1/d55"
       ],
       "tieTailScoreBits" : [
-
+        "bfdf440c1ae9df86"
       ],
       "top" : [
         "frus1894Nicaragua/d85",
@@ -29390,7 +29390,6 @@
         "frus1961-63v06/d51",
         "frus1894Nicaragua/d100",
         "frus1961-63v06/d88",
-        "frus1969-76ve09p1/notes",
         "frus1894Nicaragua/d106",
         "frus1961-63v06/d21",
         "frus1894Nicaragua/d138",
@@ -29413,7 +29412,8 @@
         "frus1894Nicaragua/d18",
         "frus1961-63v06/d60",
         "frus1894Nicaragua/d91",
-        "frus1894Nicaragua/d42"
+        "frus1894Nicaragua/d42",
+        "frus1961-63v06/d101"
       ]
     },
     {
@@ -31205,7 +31205,7 @@
       ]
     },
     {
-      "error" : "emptyQuery",
+      "count" : 0,
       "id" : "q460",
       "scoreBits" : [
 
@@ -31221,10 +31221,12 @@
       ]
     },
     {
-      "error" : "emptyQuery",
+      "count" : 3,
       "id" : "q461",
       "scoreBits" : [
-
+        "c015c0181a23a8f9",
+        "c01141134cb68c12",
+        "c0036c285d38d95c"
       ],
       "tieTail" : [
 
@@ -31233,63 +31235,16 @@
 
       ],
       "top" : [
-
+        "frus1969-76ve09p1/d57",
+        "frus1969-76ve09p1/d93",
+        "frus1894Nicaragua/d23"
       ]
     },
     {
-      "count" : 120,
+      "count" : 0,
       "id" : "q462",
       "scoreBits" : [
-        "bffa7d826edf93cd",
-        "bffa52d412e3b2f9",
-        "bffa51c4ad3c309c",
-        "bffa51c4ad3c309c",
-        "bffa45128f45e5af",
-        "bffa3fcbf4d0a91a",
-        "bffa1902f8fb50ba",
-        "bffa15011cfa0175",
-        "bffa10b4cda8d464",
-        "bff9ffdaf6ce3737",
-        "bff9e8628b557e57",
-        "bff9de21490d584a",
-        "bff9dbd9381f43a6",
-        "bff9d903b2aa40f7",
-        "bff9bc9b804b5848",
-        "bff9b6f6d26fc286",
-        "bff99337d4e21d37",
-        "bff98b388cdfaa09",
-        "bff962dadb5f4362",
-        "bff9621156647d3f",
-        "bff947116f51b5bd",
-        "bff937711a406e46",
-        "bff9339290952fbf",
-        "bff9339290952fbf",
-        "bff9284edb41ddf8",
-        "bff9158658fc3c24",
-        "bff914243a1ddd65",
-        "bff90f554847fa12",
-        "bff90e90e8b8bf24",
-        "bff90e21d58fdc1b",
-        "bff904f92141b5b4",
-        "bff8ff74cc6a5733",
-        "bff8f634f46dd530",
-        "bff8f04964441ec8",
-        "bff8c35df5c86067",
-        "bff8bf7e15653cd2",
-        "bff8b427dd7cf623",
-        "bff8637ccb775e38",
-        "bff85584dad21293",
-        "bff84a2670bc4083",
-        "bff830cd1ab2bc43",
-        "bff8270da1427adf",
-        "bff825a0d96b25d5",
-        "bff81ca821079496",
-        "bff8149c5cdd8fc6",
-        "bff7d3022e8325cd",
-        "bff7c78109814df5",
-        "bff7a4c50497dadb",
-        "bff7a292702bba0d",
-        "bff797e05078500f"
+
       ],
       "tieTail" : [
 
@@ -31298,56 +31253,7 @@
 
       ],
       "top" : [
-        "frus1961-63v06/d102",
-        "frus1961-63v06/d48",
-        "frus1961-63v06/d57",
-        "frus1961-63v06/d110",
-        "frus1961-63v06/d13",
-        "frus1961-63v06/d54",
-        "frus1961-63v06/d108",
-        "frus1961-63v06/d18",
-        "frus1961-63v06/d104",
-        "frus1961-63v06/d16",
-        "frus1961-63v06/d89",
-        "frus1961-63v06/d29",
-        "frus1961-63v06/d5",
-        "frus1961-63v06/d3",
-        "frus1961-63v06/d120",
-        "frus1961-63v06/d50",
-        "frus1961-63v06/d35",
-        "frus1961-63v06/d6",
-        "frus1961-63v06/d111",
-        "frus1961-63v06/d101",
-        "frus1961-63v06/d97",
-        "frus1961-63v06/d46",
-        "frus1961-63v06/d19",
-        "frus1961-63v06/d81",
-        "frus1961-63v06/d30",
-        "frus1961-63v06/intro1",
-        "frus1961-63v06/d100",
-        "frus1961-63v06/d72",
-        "frus1961-63v06/d12",
-        "frus1961-63v06/d40",
-        "frus1961-63v06/d107",
-        "frus1961-63v06/d94",
-        "frus1961-63v06/d4",
-        "frus1961-63v06/d90",
-        "frus1961-63v06/d28",
-        "frus1961-63v06/d58",
-        "frus1961-63v06/d45",
-        "frus1961-63v06/d61",
-        "frus1961-63v06/d103",
-        "frus1961-63v06/d112",
-        "frus1961-63v06/d114",
-        "frus1961-63v06/d62",
-        "frus1961-63v06/d2",
-        "frus1961-63v06/d36",
-        "frus1961-63v06/d73",
-        "frus1961-63v06/d88",
-        "frus1961-63v06/d115",
-        "frus1961-63v06/d17",
-        "frus1961-63v06/d47",
-        "frus1961-63v06/d55"
+
       ]
     },
     {
