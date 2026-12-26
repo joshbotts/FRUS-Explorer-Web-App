@@ -58,7 +58,7 @@ import {
   searchFields,
   type SearchState,
 } from './searchState';
-import { rowChipLimit, tagChips, tagFilterLabel, unknownTags } from './tagRules';
+import { rowChipLimit, searchFailure, tagChips, tagFilterLabel } from './tagRules';
 import { noteFocus } from '../shell/focus';
 import { HeldButton } from '../shell/HeldButton';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
@@ -634,10 +634,10 @@ export function SearchScreen() {
               )
             }
           />
-          {panelOpen && !byMeaning && !held && <FacetPanel state={state} total={shown?.total} panel={facetPanel} onSearch={narrowTo} />}
+          {panelOpen && !byMeaning && !held && <FacetPanel state={state} userTags={userTags} total={shown?.total} panel={facetPanel} onSearch={narrowTo} />}
         </div>
       )}
-      {sheet === 'saveSearch' && <SaveSearchDialog state={state} onClose={closed} />}
+      {sheet === 'saveSearch' && <SaveSearchDialog state={state} userTags={userTags} onClose={closed} />}
       {sheet === 'savedSearches' && <SavedSearchesDialog onRecall={recall} onClose={closed} />}
       {sheet === 'saveCorpus' &&
         (layered ? (
@@ -1242,14 +1242,9 @@ function Results({
       )}
       {failed && (
         <p className="error" role="alert">
-          {error instanceof ApiError
-            ? error.code === 'INDEX_NOT_READY'
-              ? copy.search.notReady(error.problem?.detail ?? '')
-              : error.code === 'TAG_NOT_FOUND'
-                ? // The server names the tag by its id; the reader is told what it means, as the app's empty search says it.
-                  copy.search.unknownTags(Math.max(1, unknownTags(state.userTagIds ?? [], userTags).length))
-                : error.message
-            : String(error)}
+          {error instanceof ApiError && error.code === 'INDEX_NOT_READY'
+            ? copy.search.notReady(error.problem?.detail ?? '')
+            : searchFailure(error, state.userTagIds, userTags)}
         </p>
       )}
       {list && !failed && (

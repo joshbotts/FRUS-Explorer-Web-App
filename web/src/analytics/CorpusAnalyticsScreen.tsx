@@ -30,6 +30,7 @@ import { ApiError, errorMessage } from '../api/client';
 import { volumeScopesQuery } from '../api/searchSets';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { noIndexTitle } from '../noIndex';
 import { announce, useAnswerSaid } from '../shell/announce';
 import { useScheme } from '../shell/AppShell';
 import { useHeadingReady } from '../shell/headingFocus';
@@ -152,7 +153,6 @@ export function CorpusAnalyticsScreen() {
     }
   }
 
-  const preparing = context.error instanceof ApiError && context.error.code === 'INDEX_NOT_READY';
   return (
     <div className="analytics-page">
       <h1 tabIndex={-1} data-loading={context.isPending ? 'true' : undefined}>
@@ -174,7 +174,7 @@ export function CorpusAnalyticsScreen() {
         </HeldButton>
       </form>
       {context.error ? (
-        <Empty failed title={preparing ? words.preparing : words.errorTitle} detail={errorMessage(context.error)} />
+        <Empty failed title={noIndexTitle(context.error, words.preparing) ?? words.errorTitle} detail={errorMessage(context.error)} />
       ) : !ask ? (
         <Empty title={words.promptTitle} detail={words.promptDetail} />
       ) : (

@@ -18,7 +18,17 @@ const context: AnalyticsContext = {
   floorYear: 1861, corpusMaxYear: 1992, earliestYear: 1776, chronologyFrom: '1991-12-31', chronologyTo: '1992-12-31',
   presets: [], colorCounts: [8], defaultColors: 8, indexedVolumeCount: 3, subseries: [], topics: [],
 };
-const problem = new ProblemAnswer(503, 'INDEX_NOT_READY', 'A new index is being installed; ask again in a moment.');
+const problem = new ProblemAnswer(503, 'INDEX_NOT_READY', 'A new index is being installed; ask again in a moment.', { preparing: true });
+/** A server that waits for an export prepares nothing. */
+const waitingForAnExport = new ProblemAnswer(503, 'INDEX_NOT_READY', 'This server is waiting for an export.', { preparing: false });
+
+/** What the page at `address` says with no index to read: its heading, and the server's own sentence. */
+async function withNoIndex(address: string): Promise<[string | null, string | null]> {
+  serve({ '/api/v1/analytics/context': waitingForAnExport });
+  renderAt(address);
+  const said = await screen.findByRole('alert');
+  return [within(said).getByRole('heading').textContent, said.textContent];
+}
 
 function serve(answers: Record<string, Answer>) {
   stubServer({ '/readyz': ready, '/api/v1/me': me, '/api/v1/analytics/context': context, ...answers });
@@ -82,6 +92,11 @@ describe('Corpus Analytics', () => {
     serve({ '/api/v1/analytics/corpus': new ProblemAnswer(500, 'INTERNAL', 'The server failed.') });
     renderAt('/analytics/corpus?term=cold');
     expect(within(await screen.findByRole('alert')).getByRole('heading', { name: 'This Chart Didn’t Load' })).toBeTruthy();
+    cleanup();
+    expect(await withNoIndex('/analytics/corpus?term=cold')).toEqual([
+      'The search index isn’t ready',
+      'The search index isn’t readyThis server is waiting for an export.',
+    ]);
   });
 });
 
@@ -124,5 +139,10 @@ describe('Chronology', () => {
     serve({ '/api/v1/chronology': new ProblemAnswer(500, 'INTERNAL', 'The server failed.') });
     renderAt('/chronology?from=1961-01-01&to=1961-12-31');
     expect(within(await screen.findByRole('alert')).getByRole('heading', { name: 'These Dates Didn’t Load' })).toBeTruthy();
+    cleanup();
+    expect(await withNoIndex('/chronology')).toEqual([
+      'The search index isn’t ready',
+      'The search index isn’t readyThis server is waiting for an export.',
+    ]);
   });
 });

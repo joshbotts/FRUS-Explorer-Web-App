@@ -1088,8 +1088,9 @@ enum CollectionEntryRoutes {
         APIProblem(.conflict, code: "NOT_A_HEADING", detail: "The entry \(entryId) is not a section heading.")
     }
 
-    /// `UnrecognizedEntryRow`'s line: an entry a newer build wrote, which this one neither edits nor deletes.
+    /// `UnrecognizedEntryRow`'s line, in a server's words: an entry a newer build wrote, which this one neither edits nor
+    /// deletes. The row itself says so too (`copy.ts`'s `unrecognizedDetail`).
     static func unsupported() -> APIProblem {
-        APIProblem(.conflict, code: "ENTRY_NOT_SUPPORTED", detail: "Update FRUS Explorer to view this entry.")
+        APIProblem(.conflict, code: "ENTRY_NOT_SUPPORTED", detail: "This server needs an update to show this entry.")
     }
 }

@@ -24,7 +24,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
-import { ApiError, errorMessage } from '../api/client';
+import { errorMessage } from '../api/client';
 import { documentQuery } from '../api/endpoints';
 import {
   type BeyondLibrary,
@@ -40,6 +40,7 @@ import {
 } from '../api/related';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { isPreparingIndex } from '../noIndex';
 import { useAnswerSaid } from '../shell/announce';
 import { useHeadingReady } from '../shell/headingFocus';
 import { HeldButton } from '../shell/HeldButton';
@@ -99,7 +100,7 @@ export function RelatedScreen() {
     void navigate({ search: (previous: RelatedSearch) => ({ ...previous, weights: next }), replace: true });
   }
 
-  const preparing = related.isError && related.error instanceof ApiError && related.error.code === 'INDEX_NOT_READY';
+  const preparing = isPreparingIndex(related.error);
   let list;
   if (related.isError) {
     list = preparing ? null : (

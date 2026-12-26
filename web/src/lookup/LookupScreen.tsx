@@ -296,6 +296,9 @@ function MatchRow({ match }: { match: CitationLookupMatch }) {
   // The volume by the title its citation names (L119, the entry's `displayTitle`), as the app's row writes it.
   const title = entry ? plainTitle(match.displayTitle ?? entry.title) : name.title;
   const detail = entry ? entry.volumeId : name.detail;
+  // Two volumes can each have a document of one number and heading, which the line below the heading tells apart: a link
+  // read by itself names the volume too.
+  const volume = entry ? null : plainTitle(match.volumeTitle ?? match.volumeId);
   return (
     <li className="match">
       <p className={`confidence tone-${badge.tone}`} data-strategy={match.matchStrategy}>
@@ -313,7 +316,7 @@ function MatchRow({ match }: { match: CitationLookupMatch }) {
           title={copy.lookup.viewDocumentHelp}
         >
           {copy.lookup.viewDocument}
-          <span className="visually-hidden">, {[match.numberLabel, title].filter((part) => part !== null).join(', ')}</span>
+          <span className="visually-hidden">, {[match.numberLabel, title, volume].filter((part) => part !== null).join(', ')}</span>
         </Link>
       )}
       {action === 'volume' && (

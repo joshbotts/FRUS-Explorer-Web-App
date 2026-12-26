@@ -56,7 +56,7 @@ describe('the scope menus', () => {
       years: { start: 1861, end: 1990, isCustom: false },
       chartYears: { start: 1861, end: 1990 },
       scope: { label: 'All indexed volumes' },
-      ranking: { heading: '', subtitle: '', rows: [], notes: [], table },
+      ranking: { heading: '', subtitle: '', rows: [], gathering: false, notes: [], table },
       comparison: {
         heading: '', people: [], missing: [], atCap: false, capNote: '', prompt: '', isNormalized: false, byDecade: false, periodLabel: '',
         xAxisLabel: '', valueAxisLabel: '', points: [], lines: [], caption: '', notes: [], table,

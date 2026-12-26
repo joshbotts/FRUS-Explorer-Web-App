@@ -6,13 +6,14 @@ import Hummingbird
 import Logging
 
 /// An error the API answers with a problem details body:
-/// `{type, title, status, detail, instance, code, searchError?, record?, successor?}`.
+/// `{type, title, status, detail, instance, code, searchError?, record?, successor?, preparing?}`.
 ///
 /// `type` is `about:blank`, so `title` is the status's reason phrase, as RFC 9457 asks. The
 /// machine-readable identity is `code`, in the draft's SCREAMING_SNAKE_CASE, and `searchError`
 /// carries a refusal from the kit's search, such as `emptyQuery`, as `String(describing:)` gives it.
 /// `record` is the record a stale change was refused for, as it is now (`RECORD_CHANGED`, S38d), and `successor` the
 /// archival collection that took the place of one an update to the app's data gave up (`COLLECTION_NOT_FOUND`, S38a).
+/// `preparing` is whether the index a request found missing is on its way (`INDEX_NOT_READY`, S38a).
 public struct APIProblem: HTTPResponseError, Equatable, CustomStringConvertible {
     public let status: HTTPResponse.Status
     public let code: String
@@ -20,6 +21,7 @@ public struct APIProblem: HTTPResponseError, Equatable, CustomStringConvertible 
     public var searchError: String?
     public var record: ChangedRecord?
     public var successor: Successor?
+    public var preparing: Bool?
 
     /// An archival collection to go to in place of the one asked for.
     public struct Successor: Codable, Equatable, Sendable {
@@ -49,11 +51,12 @@ public struct APIProblem: HTTPResponseError, Equatable, CustomStringConvertible 
         public var searchError: String?
         public var record: ChangedRecord?
         public var successor: Successor?
+        public var preparing: Bool?
     }
 
     public func body(instance: String) -> Body {
         Body(type: "about:blank", title: status.reasonPhrase, status: Int(status.code), detail: detail,
-             instance: instance, code: code, searchError: searchError, record: record, successor: successor)
+             instance: instance, code: code, searchError: searchError, record: record, successor: successor, preparing: preparing)
     }
 
     public func response(from request: Request, context: some RequestContext) throws -> Response {
@@ -72,6 +75,14 @@ public struct APIProblem: HTTPResponseError, Equatable, CustomStringConvertible 
 
     static func volumeNotFound(_ volumeId: String) -> APIProblem {
         APIProblem(.notFound, code: "VOLUME_NOT_FOUND", detail: "The published catalogue has no volume \(volumeId).")
+    }
+
+    /// No index is served to read. `preparing` says whether one is on its way (`ServerState.isPreparingIndex`): a server that
+    /// waits for an export, or that refused the index it found, has none coming, and a page says so (`noIndex.ts`).
+    static func indexNotReady(_ detail: String, preparing: Bool) -> APIProblem {
+        var problem = APIProblem(.serviceUnavailable, code: "INDEX_NOT_READY", detail: detail)
+        problem.preparing = preparing
+        return problem
     }
 
     /// The status a request is answered with when its client went first and its work was stopped,

@@ -129,6 +129,42 @@ import Testing
         let screen = try SearchSetParityTests.web("people/PeopleScreen.tsx")
         #expect(screen.contains(") : list.count === 0 && list.gathering ? ("), "before the empty list's own words")
         #expect(try SearchSetParityTests.web("api/people.ts").contains("refetchInterval: (query) => (query.state.data?.gathering ? 15_000 : false),"))
+        // Person Analytics says it of an empty ranking where the index lists no one at all, in any year, before the words of
+        // the years chosen (`listsNoOne`).
+        let analytics = try Self.app("Analytics/PersonAnalyticsView.swift")
+        #expect(analytics.contains("} else if ranking.isEmpty, listsNoOne, appState.isGatheringPeople { StillGatheringPeople() } else if ranking.isEmpty {"))
+        #expect(analytics.contains(
+            "let anyone = ranking.isEmpty ? (try? await store.topPeopleByMentions(inYearRange: 1...9_999, limit: 1)) ?? [] : ranking listsNoOne = anyone.isEmpty"))
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/PersonAnalytics.swift"), holds: [
+            "let gathering = await PeopleRules.isGathering(indexer) let served = try await provider.served()",
+            "if gathering, answer.ranking.rows.isEmpty { answer.ranking.gathering = try await listsNoOne(served) }",
+            "try await served.persons.topPeopleByMentions(inYearRange: 1...9_999, limit: 1).isEmpty",
+        ], file: "PersonAnalytics.swift")
+        #expect(try SearchSetParityTests.web("analytics/PersonAnalyticsScreen.tsx").contains(
+            "{answer.ranking.gathering ? ( <Empty level={3} title={copy.people.gatheringTitle} detail={copy.people.gatheringDetail} /> ) : answer.ranking.empty ? ("))
+        #expect(try SearchSetParityTests.web("api/personAnalytics.ts").contains(
+            "refetchInterval: (query) => (query.state.data?.ranking.gathering ? 15_000 : false),"))
+    }
+
+    /// The heading over a page with no index to read (PLAN's S38a). The app has two: *Preparing your index…* while its start
+    /// finishes, and *The search index isn’t ready*, its packet's, where none is to be had. A server that waits for an export
+    /// prepares none, so its problem says whether one is on its way, and every page that has a heading for it asks one rule.
+    @Test func anIndexThatIsNotComingIsNotSaidToBePrepared() throws {
+        #expect(NoteViewParityTests.writes(try Self.app("TripPacket/TripPacketSheet.swift"), "packet.empty.noIndex.title", "The search index isn’t ready"))
+        #expect(try NoteViewParityTests.block("app", of: try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts"))
+            .contains("indexNotReady: 'The search index isn’t ready'"))
+        NoteViewParityTests.expect(try SearchSetParityTests.web("noIndex.ts"), holds: [
+            "return error instanceof ApiError && error.code === 'INDEX_NOT_READY' && error.problem?.preparing === true;",
+            "return isPreparingIndex(error) ? preparing : copy.app.indexNotReady;",
+        ], file: "noIndex.ts")
+        #expect(try Self.server("Sources/FRUSLightCore/ServerState.swift").contains("public var isPreparingIndex: Bool { importing != nil || openingAtStart || (indexingUnderWay && index == nil) }"))
+        // No page reads the code for itself, but the few that say the server's sentence as it is.
+        for page in ["people/PeopleScreen.tsx", "analytics/CorpusAnalyticsScreen.tsx", "analytics/ChronologyScreen.tsx", "analytics/PersonAnalyticsScreen.tsx",
+                     "analytics/CrossReferenceAnalyticsScreen.tsx", "analytics/ArchivalAnalyticsScreen.tsx", "related/RelatedScreen.tsx",
+                     "sources/SourcesScreen.tsx", "sources/NeighboursScreen.tsx", "sources/CollectionScreen.tsx"] {
+            let source = try SearchSetParityTests.web(page)
+            #expect(!source.contains("'INDEX_NOT_READY'") && (source.contains("noIndexTitle(") || source.contains("isPreparingIndex(")), "\(page)")
+        }
     }
 
     /// The sheet's gates that the bundled files never meet, over the kit's own values decoded as its files decode: a

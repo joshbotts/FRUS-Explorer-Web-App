@@ -339,14 +339,24 @@ describe('Source Explorer', () => {
     if (named.explainer) expect(screen.getByText(named.explainer)).toBeTruthy();
   });
 
-  it('says the index is starting, or the server’s refusal', async () => {
-    stubServer({
-      '/readyz': ready,
-      '/api/v1/volumes/frus1961-63v06/documents/d3': document('frus1961-63v06', 'd3', 'Memorandum'),
-      '/api/v1/volumes/frus1961-63v06/documents/d3/sources': new ProblemAnswer(503, 'INDEX_NOT_READY', 'The index is starting.'),
-    });
-    renderAt('/sources/frus1961-63v06/d3');
+  it('says the index is starting, that none is coming, or the server’s refusal', async () => {
+    const answered = (sources: ProblemAnswer) => {
+      stubServer({
+        '/readyz': ready,
+        '/api/v1/volumes/frus1961-63v06/documents/d3': document('frus1961-63v06', 'd3', 'Memorandum'),
+        '/api/v1/volumes/frus1961-63v06/documents/d3/sources': sources,
+      });
+      renderAt('/sources/frus1961-63v06/d3');
+    };
+    answered(new ProblemAnswer(503, 'INDEX_NOT_READY', 'The index is starting.', { preparing: true }));
     expect(await screen.findByText('Preparing your index…')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    cleanup();
+    vi.unstubAllGlobals();
+    // A server that waits for an export prepares none, and says so itself (S38a).
+    answered(new ProblemAnswer(503, 'INDEX_NOT_READY', 'Waiting for an export.', { preparing: false }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Waiting for an export.');
+    expect(screen.queryByText('Preparing your index…')).toBeNull();
     cleanup();
     vi.unstubAllGlobals();
     stubServer({
@@ -458,6 +468,29 @@ describe('Archival Neighbors', () => {
     expect(screen.queryByRole('radio')).toBeNull();
     expect(screen.getByRole('link', { name: 'Back to the collection' }).getAttribute('href')).toContain('/archival-collection?id=');
   });
+
+  it('leads a collection’s neighbours at an address an update changed to the collection as it is now listed (S38a)', async () => {
+    const missing = 'No collection has this id.';
+    stubServer({
+      '/readyz': ready,
+      [path]: (url: URL) => {
+        const id = url.searchParams.get('collection');
+        if (id === collection.id) return { ...neighbours, scopes: [], scope: 'all', anchorVolumeId: undefined };
+        const successor = { id: collection.id, name: collection.name };
+        return new ProblemAnswer(404, 'COLLECTION_NOT_FOUND', missing, id === 'lot:NONE' ? {} : { successor });
+      },
+    });
+    const { router } = renderAt('/archival-neighbors?collection=lot%3ALOT66D204');
+    expect(await screen.findByText('An update changed this collection’s address. The app now lists it as:')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await userEvent.click(screen.getByRole('link', { name: collection.name }));
+    expect(router.state.location.search).toEqual({ collection: collection.id });
+    expect(await screen.findByText(neighbours.basis!)).toBeTruthy();
+    cleanup();
+    // One that no record is known to be is refused as before.
+    renderAt('/archival-neighbors?collection=lot%3ANONE');
+    expect((await screen.findByRole('alert')).textContent).toBe(missing);
+  });
 });
 
 describe('An archival collection’s record', () => {
@@ -493,10 +526,21 @@ describe('An archival collection’s record', () => {
     expect(fetch.mock.calls.some(([url]) => String(url).includes(path))).toBe(false);
     cleanup();
     vi.unstubAllGlobals();
-    stubServer({ '/readyz': ready, [path]: new ProblemAnswer(503, 'INDEX_NOT_READY', 'The index is starting.') });
+    stubServer({ '/readyz': ready, [path]: new ProblemAnswer(503, 'INDEX_NOT_READY', 'The index is starting.', { preparing: true }) });
     renderAt('/archival-collection?id=lot%3A66D204');
     expect(await screen.findByText('Preparing your index…')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says in the server’s words that no index is coming, for a record and for its neighbours (S38a)', async () => {
+    const waiting = new ProblemAnswer(503, 'INDEX_NOT_READY', 'Waiting for an export.', { preparing: false });
+    stubServer({ '/readyz': ready, [path]: waiting, '/api/v1/archival-neighbors': waiting });
+    for (const address of ['/archival-collection?id=lot%3A66D204', '/archival-neighbors?collection=lot%3A66D204']) {
+      renderAt(address);
+      expect((await screen.findByRole('alert')).textContent).toBe('Waiting for an export.');
+      expect(screen.queryByText('Preparing your index…')).toBeNull();
+      cleanup();
+    }
   });
 
   it('says a record the authority does not hold is unavailable', async () => {

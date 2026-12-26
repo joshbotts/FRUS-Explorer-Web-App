@@ -25,6 +25,7 @@ import { meQuery } from '../api/userData';
 import { recordSeeds } from '../api/visits';
 import { counted } from '../browse/annotationRules';
 import { copy } from '../copy';
+import { isPreparingIndex } from '../noIndex';
 import { columnPath, niceStep, useWidth } from '../search/Readings';
 import { announce } from '../shell/announce';
 import { handBack } from '../shell/focus';
@@ -76,7 +77,7 @@ function CollectionPage({ id }: { id: string }) {
   const code = collection.error instanceof ApiError ? collection.error.code : undefined;
   const missing = !named || code === 'COLLECTION_NOT_FOUND';
   const successor = collection.error instanceof ApiError ? collection.error.problem?.successor : undefined;
-  const preparing = code === 'INDEX_NOT_READY';
+  const preparing = isPreparingIndex(collection.error);
 
   return (
     <div className="collection-record">

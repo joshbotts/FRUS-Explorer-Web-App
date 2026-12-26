@@ -346,9 +346,10 @@ import Testing
             (g, "personCoMention.info.shared", "\\(shared) shared document\\(shared == 1 ? \"\" : \"s\") with \\(vm.focusName)",
              "\\(grouped(shared)) shared document\\(shared == 1 ? \"\" : \"s\") with \\(focusName)"),
             (g, "personCoMention.empty.title", "No Co-Mentions", nil),
+            // The app's reader can index more volumes, which a server's can't.
             (g, "personCoMention.empty.detail",
              "\\(vm.focusName) is not co-mentioned with any other indexed person. Index more volumes, or pick a more frequently tagged focus person.",
-             "\\(focusName) is not co-mentioned with any other indexed person. Index more volumes, or pick a more frequently tagged focus person."),
+             "\\(focusName) is not co-mentioned with any other indexed person. Pick a more frequently tagged focus person."),
             (g, "personCoMention.cap.all.one", "One person shares a document with the focus person. A thicker line means more documents that name both people.", nil),
             (g, "personCoMention.cap.all.many", "These are all %@ people who share a document with the focus person. A thicker line means more documents that name both people.", nil),
             (x, "crossRefAnalytics.export.axis.inDegree", "Ranked by references received", nil),

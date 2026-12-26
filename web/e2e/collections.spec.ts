@@ -329,7 +329,7 @@ test('makes a collection three sections deep, with documents, a note block and a
   await page.keyboard.press('Enter');
   const confirm = page.getByRole('alertdialog', { name: 'Delete “Kennedy–Khrushchev letters, 1961”?' });
   await expect(confirm).toContainText(
-    'Its section headings, note blocks and headnotes go with it, on your other devices too once they sync. The documents in it, and your notes and highlights on them, stay.',
+    'Its section headings, note blocks and headnotes go with it. The documents in it, and your notes and highlights on them, stay.',
   );
   await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await axeCheck(page);
@@ -386,7 +386,7 @@ test('asks before a row’s delete takes the reader’s work, in the app’s wor
   // The note block: Delete Note Block?, Cancel focused; Escape is its Cancel, focus back on the row's menu.
   const blockMenu = await chooseDelete('Note block');
   const noteBlock = page.getByRole('alertdialog', { name: 'Delete Note Block?' });
-  await expect(noteBlock).toContainText('Its text goes with it, on your other devices too once they sync.');
+  await expect(noteBlock).toContainText('Its text goes with it.');
   await expect(noteBlock.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await axeCheck(page);
   await page.keyboard.press('Escape');
@@ -409,7 +409,7 @@ test('asks before a row’s delete takes the reader’s work, in the app’s wor
   await chooseDelete('Europe', 1);
   const headingQuestion = page.getByRole('alertdialog', { name: 'Delete Heading?' });
   await expect(headingQuestion).toContainText(
-    'Its section defaults go with it, on your other devices too once they sync. The entries under it stay.',
+    'Its section defaults go with it. The entries under it stay.',
   );
   await expect(headingQuestion.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await axeCheck(page);
@@ -428,7 +428,7 @@ test('asks before a row’s delete takes the reader’s work, in the app’s wor
   await chooseDelete('The first telegram');
   const documentQuestion = page.getByRole('alertdialog', { name: 'Remove Document?' });
   await expect(documentQuestion).toContainText(
-    'Its settings in this collection go with it, on your other devices too once they sync. The document, and your notes and highlights on it, stay.',
+    'Its settings in this collection go with it. The document, and your notes and highlights on it, stay.',
   );
   await expect(documentQuestion.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await axeCheck(page);
@@ -1087,7 +1087,7 @@ test('duplicates a collection, renames the copy and deletes it from the list, by
   await list.getByRole('button', { name: 'Delete… Moscow telegrams, second reading', exact: true }).click();
   const confirm = page.getByRole('alertdialog', { name: 'Delete “Moscow telegrams, second reading”?' });
   await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
-  await expect(confirm).toContainText('Its section headings, note blocks and headnotes go with it, on your other devices too once they sync.');
+  await expect(confirm).toContainText('Its section headings, note blocks and headnotes go with it.');
   await axeCheck(page);
   await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(confirm).toHaveCount(0);

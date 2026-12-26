@@ -162,6 +162,12 @@ enum DocumentChangeWords {
         return match
     }
 
+    /// What a quotation's check found, the kit's sentence, with a document that has no indexed text as one on this server,
+    /// where the app's is on its reader's device.
+    static func inServersWords(_ finding: String) -> String {
+        finding.replacingOccurrences(of: "on this device", with: "on this server")
+    }
+
     /// A note's row: its first line with words, trimmed, as the app's `noteRowTitle` reads it, or nil for none.
     static func noteRowTitle(_ bodyText: String) -> String? {
         let firstLine = bodyText
@@ -533,7 +539,8 @@ enum ReviewRoutes {
                 let lines = ExcerptReview.lines(outcome: outcome, storedVersion: quotation.version, currentVersion: version)
                 return ReviewExcerpt(id: quotation.id, collectionId: quotation.collectionId,
                                      collectionName: CollectionEditorNaming.listName(savedName: quotation.name), text: quotation.text,
-                                     finding: lines.finding, capture: lines.capture, warning: ExcerptReview.isWarning(outcome))
+                                     finding: DocumentChangeWords.inServersWords(lines.finding), capture: lines.capture,
+                                     warning: ExcerptReview.isWarning(outcome))
             }
         }
 

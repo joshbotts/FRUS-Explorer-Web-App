@@ -99,7 +99,7 @@ func buildRouter(state: ServerState, resources: ServerResources, reader: ReaderS
     ArchivalAnalyticsRoutes.add(to: router, provider: provider, resources: resources)
     AboutSeriesRoutes.add(to: router, provider: provider, resources: resources)
     // Person and Cross-Reference Analytics (PLAN's S24g).
-    PersonAnalyticsRoutes.add(to: router, provider: provider, resources: resources)
+    PersonAnalyticsRoutes.add(to: router, provider: provider, resources: resources, indexer: indexer)
     CrossReferenceAnalyticsRoutes.add(to: router, provider: provider, resources: resources)
     // Corpus Analytics and Chronology (PLAN's S24f), with, since S34c, a range saved as a working corpus where the server
     // keeps user data.

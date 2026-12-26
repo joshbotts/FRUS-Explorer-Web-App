@@ -10,12 +10,13 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useDeferredValue, useId, useRef, useState } from 'react';
 import { annotationLayerQuery } from '../api/annotations';
-import { ApiError, errorMessage } from '../api/client';
+import { errorMessage } from '../api/client';
 import { peopleQuery, personCorrectionsQuery, type PersonRow } from '../api/people';
 import { meQuery } from '../api/userData';
 import { BrowseAxes } from '../browse/BrowseAxes';
 import { volumesLine } from '../browse/annotationRules';
 import { copy } from '../copy';
+import { noIndexTitle } from '../noIndex';
 import { useMatchesSaid } from '../shell/announce';
 import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
@@ -42,7 +43,7 @@ export function PeopleScreen() {
   const opener = useRef<HTMLButtonElement | null>(null);
   const searchId = useId();
   const list = people.data;
-  const preparing = people.error instanceof ApiError && people.error.code === 'INDEX_NOT_READY';
+  const noIndex = noIndexTitle(people.error, copy.people.preparing);
   // The list follows the field a moment behind, so that typing stays quick over a full corpus's people.
   const shownQuery = useDeferredValue(query).trim();
   const sections = list ? displaySections(list, shownQuery) : [];
@@ -75,9 +76,9 @@ export function PeopleScreen() {
       <p className="visually-hidden" role="status">
         {status}
       </p>
-      {preparing ? (
+      {noIndex ? (
         <div className="empty" role="alert">
-          <h2>{copy.people.preparing}</h2>
+          <h2>{noIndex}</h2>
           <p>{errorMessage(people.error)}</p>
         </div>
       ) : people.isError ? (

@@ -9,7 +9,7 @@ Not filed. At `1.1.1-release` (`4313ab3a`), 4,309 of FRUSCoreKitTests' 4,311 tes
 
 ## What the web does meanwhile
 
-`scripts/kit-tests-left-out` names the two, with the reason for each. `scripts/swift test` and CI's Test step leave them out, and CI then runs them alone and fails if either passes, so that the name comes out when it can. The same things are held here by tests of our own: `ChronologyPlanTests` holds the six plans in either version's words, and `IndexDamageTests` holds all ten tables through the server's reset, which mends each.
+`scripts/kit-tests-left-out` names the two, with the reason for each. `scripts/swift test` and CI's Test step leave them out, and CI then runs them alone. It fails if either passes, so that the name comes out when it can, and if either records an issue other than the one above, so that the rest of what each asks is still held here. The daily watch of `v2` leaves them out too. Tests of our own hold the part that can't be asked: `ChronologyPlanTests` holds the six plans in either version's words, and `IndexDamageTests` ruins all ten tables and mends each through the server's reset, which keeps what the wipe keeps, the changes an update made with the reviews of them, and the names of the tags.
 
 ## What each would need upstream
 

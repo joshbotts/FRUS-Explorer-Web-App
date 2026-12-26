@@ -3,6 +3,7 @@
 // of which the row draws three (`SearchResultRow`); the Tags token's value, `tagFilterLabel`; and the
 // search's tags that are none of the user's (`DeletedSearchTags`).
 // App code, mirrored here and held to the app's source by FRUSParityTests' SearchViewParityTests.
+import { ApiError, errorMessage } from '../api/client';
 import type { UserTag } from '../api/types';
 import { copy } from '../copy';
 
@@ -41,6 +42,16 @@ export function unknownTags(tagIds: readonly string[], tags: readonly UserTag[] 
   if (tags === undefined) return [];
   const named = new Set(tags.map((tag) => caseFolded(tag.id)));
   return tagIds.filter((id) => !named.has(caseFolded(id)));
+}
+
+/**
+ * Why a search was refused. The server names a tag that is none of the user's by its id, so the reader is told what that
+ * means, as the app's empty search says it (`DeletedTagCopy`), and any other refusal in the server's words.
+ */
+export function searchFailure(error: unknown, tagIds: readonly string[] | undefined, tags: readonly UserTag[] | undefined): string {
+  return error instanceof ApiError && error.code === 'TAG_NOT_FOUND'
+    ? copy.search.unknownTags(Math.max(1, unknownTags(tagIds ?? [], tags).length))
+    : errorMessage(error);
 }
 
 /**

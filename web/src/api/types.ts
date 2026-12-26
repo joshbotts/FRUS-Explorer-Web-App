@@ -13,6 +13,8 @@ export interface Problem {
   record?: ChangedRecord;
   /** In a 404 `COLLECTION_NOT_FOUND` alone: the archival collection that took the place of the one asked for (S38a). */
   successor?: { id: string; name: string };
+  /** In a 503 `INDEX_NOT_READY` alone: whether an index is on its way, being imported or opened (S38a). */
+  preparing?: boolean;
 }
 
 /** Who made or changed a record: their id and the name they show. */

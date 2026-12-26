@@ -27,6 +27,7 @@ import {
 import { volumeScopesQuery } from '../api/searchSets';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { noIndexTitle } from '../noIndex';
 import { useAnswerSaid } from '../shell/announce';
 import { useScheme } from '../shell/AppShell';
 import { noteFocus } from '../shell/focus';
@@ -97,17 +98,14 @@ export function PersonAnalyticsScreen() {
     void navigate({ search: (previous) => ({ ...previous, ...fields }) });
   }
 
-  const unavailable = context.error instanceof ApiError && context.error.code === 'INDEX_NOT_READY';
   const modeId = useId();
   return (
     <div className="analytics-page person-analytics">
       <h1 tabIndex={-1} data-loading={context.isPending ? 'true' : undefined}>
         {words.title}
       </h1>
-      {unavailable ? (
-        <Empty failed title={words.preparing} detail={errorMessage(context.error)} />
-      ) : context.error ? (
-        <Empty failed title={corpus.errorTitle} detail={errorMessage(context.error)} />
+      {context.error ? (
+        <Empty failed title={noIndexTitle(context.error, words.preparing) ?? corpus.errorTitle} detail={errorMessage(context.error)} />
       ) : (
         <>
           <div className="analytics-options" id={modeId}>
@@ -271,7 +269,9 @@ function Trends({ ask, answer, busy, onChange }: { ask: PersonAsk; answer: Perso
           />
         </div>
         <p className="analytics-caption">{answer.ranking.subtitle}</p>
-        {answer.ranking.empty ? (
+        {answer.ranking.gathering ? (
+          <Empty level={3} title={copy.people.gatheringTitle} detail={copy.people.gatheringDetail} />
+        ) : answer.ranking.empty ? (
           <Empty level={3} title={answer.ranking.empty.title} detail={answer.ranking.empty.detail} />
         ) : (
           <div className="analytics-pane">

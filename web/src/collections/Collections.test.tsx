@@ -212,7 +212,7 @@ describe('the Collections tab', () => {
     const question = screen.getByRole('alertdialog', { name: 'Delete “Berlin”?' });
     expect(question.getAttribute('aria-describedby')).toBeTruthy();
     expect(within(question).getByText(
-      'Its section headings, note blocks and headnotes go with it, on your other devices too once they sync. The documents in it, and your notes and highlights on them, stay.',
+      'Its section headings, note blocks and headnotes go with it. The documents in it, and your notes and highlights on them, stay.',
     )).toBeTruthy();
     expect(within(question).getAllByRole('button').map((button) => button.textContent)).toEqual(['Cancel', 'Delete']);
     await userEvent.click(within(question).getByRole('button', { name: 'Delete' }));
@@ -659,7 +659,7 @@ describe('a collection’s editor', () => {
     // A note block with text: Delete Note Block?, Cancel first and focused; Cancel keeps it, focus back on its menu.
     await choose('Note block', 'Delete note block');
     let question = await screen.findByRole('alertdialog', { name: 'Delete Note Block?' });
-    expect(within(question).getByText('Its text goes with it, on your other devices too once they sync.')).toBeTruthy();
+    expect(within(question).getByText('Its text goes with it.')).toBeTruthy();
     expect(within(question).getAllByRole('button').map((button) => button.textContent)).toEqual(['Cancel', 'Delete Note Block']);
     expect(document.activeElement).toBe(within(question).getByRole('button', { name: 'Cancel' }));
     await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
@@ -671,7 +671,7 @@ describe('a collection’s editor', () => {
     await choose('Europe', 'Delete Heading Only');
     question = await screen.findByRole('alertdialog', { name: 'Delete Heading?' });
     expect(
-      within(question).getByText('Its section defaults go with it, on your other devices too once they sync. The entries under it stay.'),
+      within(question).getByText('Its section defaults go with it. The entries under it stay.'),
     ).toBeTruthy();
     expect(within(question).getByRole('button', { name: 'Delete Heading' })).toBeTruthy();
     fireEvent(question, new Event('cancel', { cancelable: true }));
@@ -682,7 +682,7 @@ describe('a collection’s editor', () => {
     question = await screen.findByRole('alertdialog', { name: 'Remove Document?' });
     expect(
       within(question).getByText(
-        'Its headnote and its settings in this collection go with it, on your other devices too once they sync. The document, and your notes and highlights on it, stay.',
+        'Its headnote and its settings in this collection go with it. The document, and your notes and highlights on it, stay.',
       ),
     ).toBeTruthy();
     await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));

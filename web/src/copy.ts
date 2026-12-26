@@ -85,6 +85,8 @@ export const copy = {
     corpusAnalytics: 'Corpus Analytics',
     chronology: 'Chronology',
     settings: 'Settings',
+    /** Over a page with no index to read, where none is on its way: the packet's title for the same (`noIndex.ts`, S38a). */
+    indexNotReady: 'The search index isn’t ready',
     /** The browser tab's title for a screen. */
     title: (screen: string) => `${screen} – FRUS Explorer for Teams`,
     /** The footer's name, beside the header's, the app's name (S18e). */
@@ -1367,8 +1369,9 @@ export const copy = {
     noNote: 'Archival Source',
     noNoteDetail:
       'This document has no archival source note, and its exact filing couldn’t be predicted from its dateline and FRUS chapter.',
-    /** The two reasons whose app words speak of "this device", said of this server. */
+    /** The two reasons whose app words speak of "this device", said of this server, and the one that closes a window. */
     notChecked: {
+      indexReadFailed: 'Not checked — the search index could not be read. Reload this page.',
       documentNotIndexed:
         'Not checked — this document is not in the search index on this server, so its dateline and FRUS chapter could not be read.',
       noVolumeStructure:
@@ -1579,8 +1582,9 @@ export const copy = {
     reset: 'Reset to app defaults',
     preparing: 'Preparing your index…',
     empty: 'No Related Documents',
+    /** The app's says that indexing more volumes may surface some, which its reader can do. */
     emptyDetail:
-      'No indexed documents share this document’s archival provenance or cross-references — indexing more volumes may surface some.',
+      'No indexed documents share this document’s archival provenance or cross-references. This server may index more volumes later.',
     emptyDetailScoped: 'No related documents in this scope — switch to All volumes to search the whole index.',
     overflow: (count: number) => `${count.toLocaleString('en-US')} more related — raise a weight or narrow the scope to refine.`,
     subjectsUnavailable: 'Subject data is unavailable on this server.',
@@ -2441,7 +2445,7 @@ export const copy = {
     /** `CollectionDeletion`'s question for one collection, which it names as its row does. */
     deleteTitle: (name: string) => `Delete “${name}”?`,
     deleteMessage:
-      'Its section headings, note blocks and headnotes go with it, on your other devices too once they sync. The documents in it, and your notes and highlights on them, stay.',
+      'Its section headings, note blocks and headnotes go with it. The documents in it, and your notes and highlights on them, stay.',
     deleteConfirm: 'Delete',
     deleteCancel: 'Cancel',
     loading: 'Loading the collections…',
@@ -2557,12 +2561,12 @@ export const copy = {
       documentSettings: 'Remove Document',
     },
     entryDeleteMessage: {
-      noteBlockText: 'Its text goes with it, on your other devices too once they sync.',
-      sectionDefaults: 'Its section defaults go with it, on your other devices too once they sync. The entries under it stay.',
+      noteBlockText: 'Its text goes with it.',
+      sectionDefaults: 'Its section defaults go with it. The entries under it stay.',
       documentHeadnote:
-        'Its headnote and its settings in this collection go with it, on your other devices too once they sync. The document, and your notes and highlights on it, stay.',
+        'Its headnote and its settings in this collection go with it. The document, and your notes and highlights on it, stay.',
       documentSettings:
-        'Its settings in this collection go with it, on your other devices too once they sync. The document, and your notes and highlights on it, stay.',
+        'Its settings in this collection go with it. The document, and your notes and highlights on it, stay.',
     },
     entryDeleteCancel: 'Cancel',
     rename: 'Rename',
@@ -2600,7 +2604,8 @@ export const copy = {
     documentLabel: (title: string) => `Document ${title}`,
     excerptLabel: (documentId: string, text: string) => `Excerpt from ${documentId}: ${text}`,
     generatedUnsupported: 'Unsupported block',
-    generatedUnsupportedDetail: 'Update FRUS Explorer to resolve this block.',
+    /** The app's tells its reader to update FRUS Explorer, which a server's reader can't; an entry's below, the same. */
+    generatedUnsupportedDetail: 'This server needs an update to resolve this block.',
     generatedCaption: 'Generated from this collection’s documents at export and in the preview.',
     /** The Note on the Text's row, which says what the Note is written from, where a list's says what it lists (L58). */
     generatedNoteCaption:
@@ -2608,7 +2613,7 @@ export const copy = {
     generatedCount: (count: number) => `Lists ${count.toLocaleString('en-US')} document${count === 1 ? '' : 's'}.`,
     generatedLabel: (title: string) => `Generated block: ${title}`,
     unrecognizedTitle: 'Unsupported entry',
-    unrecognizedDetail: 'Update FRUS Explorer to view this entry.',
+    unrecognizedDetail: 'This server needs an update to show this entry.',
     /** A note block's editor, the web's own words for opening and leaving it. */
     proseLabel: 'Note block',
     proseEdit: 'Edit',
@@ -3226,9 +3231,6 @@ export const copy = {
     loadingCollections: 'Loading collections…',
     loadingLibrary: 'Counting your indexed source notes…',
     unavailableTitle: 'Data Unavailable',
-    libraryEmptyTitle: 'No Source Notes Yet',
-    libraryEmptyDetail:
-      'Download and index a volume and this page will show where its documents came from. The Collections mode works without any downloads.',
     allCollections: 'All Collections',
     allClasses: 'All Classes',
     allUnitsList: (title: string, header: string) => `${title}: ${header}`,
@@ -3767,7 +3769,8 @@ export const copy = {
     promptTitle: 'Choose a Date Range',
     promptDetail: 'Pick a start and end date, then click Show to browse every indexed document from that period.',
     emptyTitle: 'No Documents',
-    emptyDetail: 'No indexed documents fall within this date range. Try widening it or indexing more volumes.',
+    /** The app's says to index more volumes too, which a reader here can't. */
+    emptyDetail: 'No indexed documents fall within this date range. Try widening it.',
     errorTitle: 'These Dates Didn’t Load',
     /** With no index to read, over the server's own sentence, which says why. */
     preparing: 'Preparing your index…',
@@ -3876,8 +3879,14 @@ export const copy = {
       'Merging re-tags everything here with the tag you choose, then removes this one. Deleting removes this tag from every note and document that carries it; nothing else is deleted.',
     cancel: 'Cancel',
     save: 'Save',
-    deleteTitle: 'Delete Tag?',
+    /** `DeleteQuestion.tag`'s title, which names the tag, or asks this of one with no name (FRUS-Explorer#2333). */
+    deleteTitle: (name: string) => (name.trim() === '' ? 'Delete Tag?' : `Delete “${name.trim()}”?`),
+    /** The app's counts the notes and the documents, which no answer here does. */
     deleteMessage: 'Deleting removes this tag from every note and document that carries it; nothing else is deleted.',
+    /** Its sentence for the saved searches that filter by the tag; Merge Tag says it too. One's name is read through `insideQuotes`. */
+    deleteSearch: (name: string) => `This tag is a filter in the saved search “${name}”, which will find nothing without it.`,
+    deleteSearches: (count: number) =>
+      `This tag is a filter in ${count.toLocaleString('en-US')} saved searches, which will find nothing without it.`,
     deleteConfirm: 'Delete',
     deleteCancel: 'Cancel',
   },
@@ -3885,8 +3894,8 @@ export const copy = {
     title: 'Merge Tag',
     into: (name: string) => `Merge “${name}” into:`,
     /**
-     * Read through `insideQuotes`, whose period goes inside the name's quotation marks. The app's names the saved searches
-     * that filter by the tag too, which this server leaves as they are.
+     * Read through `insideQuotes`, whose period goes inside the name's quotation marks. The app switches the saved searches
+     * that filter by the tag too. This server leaves them, so the page says what they come to (`tagEditor.deleteSearch`).
      */
     explanation: (name: string) =>
       `The app switches every note and document that uses “${name}” to the tag you choose. Then it deletes “${name}”.`,

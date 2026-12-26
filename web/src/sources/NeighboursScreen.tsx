@@ -17,6 +17,7 @@ import { archivalNeighboursQuery, type NeighbourScope, type NeighboursRequest } 
 import { meQuery } from '../api/userData';
 import { counted } from '../browse/annotationRules';
 import { copy } from '../copy';
+import { isPreparingIndex } from '../noIndex';
 import { PlanPicker, type PlanPickerRequest } from '../visits/PlanPicker';
 import { useAnswerSaid } from '../shell/announce';
 import { handBack } from '../shell/focus';
@@ -39,7 +40,9 @@ export function NeighboursScreen() {
   useDocumentTitle(words.title);
   useHeadingReady(!neighbours.isPending);
   const code = neighbours.error instanceof ApiError ? neighbours.error.code : undefined;
-  const preparing = code === 'INDEX_NOT_READY';
+  const preparing = isPreparingIndex(neighbours.error);
+  // An address an update to the authority left behind, as a collection's own page leads on from one (S38a).
+  const successor = neighbours.error instanceof ApiError ? neighbours.error.problem?.successor : undefined;
   // A scope these neighbours are not offered, such as an address kept from another time, goes to their default, so
   // the picker comes back rather than leaving the page with no way to choose.
   useEffect(() => {
@@ -110,7 +113,17 @@ export function NeighboursScreen() {
       <p className="note" role="status">
         {preparing ? words.preparing : neighbours.isFetching ? words.loading : ''}
       </p>
-      {neighbours.isError && !preparing && (
+      {successor && request.collection && (
+        <>
+          <p>{copy.archivalCollection.moved}</p>
+          <p>
+            <Link to="/archival-neighbors" search={{ ...request, collection: successor.id }}>
+              {successor.name}
+            </Link>
+          </p>
+        </>
+      )}
+      {neighbours.isError && !preparing && !(successor && request.collection) && (
         <p className="error" role="alert">
           {errorMessage(neighbours.error)}
         </p>

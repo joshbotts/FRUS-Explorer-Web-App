@@ -15,13 +15,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { Children, type ReactNode, useId, useRef, useState } from 'react';
-import { ApiError, errorMessage } from '../api/client';
+import { errorMessage } from '../api/client';
 import { documentQuery } from '../api/endpoints';
 import { canSearch, naraStatusQuery, searchNARA } from '../api/nara';
 import { type SourceExplorer, sourceExplorerQuery, type SourcePanel, type SourceRecord, type SourceScan } from '../api/sources';
 import { meQuery } from '../api/userData';
 import { counted } from '../browse/annotationRules';
 import { copy } from '../copy';
+import { isPreparingIndex } from '../noIndex';
 import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { MenuButton, type MenuEntry } from '../shell/MenuButton';
@@ -40,7 +41,7 @@ export function SourcesScreen() {
   const title = anchor.data ? plainTitle(anchor.data.document.displayTitle ?? documentId) : documentId;
   useDocumentTitle(words.title);
   useHeadingReady(!sources.isPending);
-  const preparing = sources.isError && sources.error instanceof ApiError && sources.error.code === 'INDEX_NOT_READY';
+  const preparing = isPreparingIndex(sources.error);
 
   return (
     <div className="sources">

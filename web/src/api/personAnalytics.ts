@@ -36,6 +36,8 @@ export interface PersonAnswer {
     /** Each person's dated documents, one each however often it names them, and the count in words. */
     rows: { rollupId: number; name: string; axisLabel: string; documents: number; documentsLabel: string }[];
     empty?: PersonWords;
+    /** Whether it is empty because the index lists no person yet while this server indexes volumes: Still Gathering People. */
+    gathering: boolean;
     /** What the page says under the chart, as that few volumes tag people for the years before 1952. */
     notes: string[];
     table: AnalyticsTable;
@@ -144,6 +146,8 @@ export function personAnalyticsQuery(ask: PersonAsk) {
     retry: false,
     // The charts on show stay while the next are computed, so the controls keep their place.
     placeholderData: keepPreviousData,
+    // Asked again until the people a server is gathering come, as the People list is (`peopleQuery`).
+    refetchInterval: (query) => (query.state.data?.ranking.gathering ? 15_000 : false),
   });
 }
 

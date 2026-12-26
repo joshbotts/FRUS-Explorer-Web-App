@@ -165,12 +165,16 @@ describe('the People screen', () => {
     expect(screen.queryByText('Still Gathering People')).toBeNull();
   });
 
-  it('says it is preparing the index while none is served, over the server’s own sentence', async () => {
-    server(reader, { '/api/v1/people': new ProblemAnswer(503, 'INDEX_NOT_READY', 'The server is copying its index.') });
+  it.each([
+    [true, 'The server is copying its index.', 'Preparing your index…'],
+    // A server that waits for an export prepares nothing (S38a).
+    [false, 'This server is waiting for an export.', 'The search index isn’t ready'],
+  ])('says whether an index is on its way while none is served (%s), over the server’s own sentence', async (preparing, detail, title) => {
+    server(reader, { '/api/v1/people': new ProblemAnswer(503, 'INDEX_NOT_READY', detail, { preparing }) });
     renderAt('/people');
     const said = await screen.findByRole('alert');
-    expect(within(said).getByRole('heading', { level: 2, name: 'Preparing your index…' })).toBeTruthy();
-    expect(within(said).getByText('The server is copying its index.')).toBeTruthy();
+    expect(within(said).getByRole('heading', { level: 2, name: title })).toBeTruthy();
+    expect(within(said).getByText(detail)).toBeTruthy();
   });
 
   it('opens a person’s sheet, the app’s, with no correction for a reader', async () => {

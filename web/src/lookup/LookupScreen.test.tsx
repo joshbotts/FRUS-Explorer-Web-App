@@ -214,7 +214,8 @@ describe('Citation Lookup', () => {
     const [documentRow, volumeRow, guessRow] = rows as [HTMLElement, HTMLElement, HTMLElement];
     expect(guessRow.querySelector('.match-note')?.textContent).toBe(guess.correctionNote);
 
-    const view = within(documentRow).getByRole('link', { name: 'View Document, Document 1, Telegram From the Embassy in the Soviet Union' });
+    // Its volume too, since another volume's Document 1 can have the same heading (S38a).
+    const view = within(documentRow).getByRole('link', { name: `View Document, Document 1, Telegram From the Embassy in the Soviet Union, ${v06.title}` });
     expect(view.getAttribute('href')).toBe('/doc/frus1961-63v06/d1');
     expect(view.getAttribute('title')).toBe('Open this document');
     // A volume this server does not hold opens its page in Browse, where the app offers Download Volume.
@@ -235,7 +236,7 @@ describe('Citation Lookup', () => {
     const found = await screen.findByRole('list', { name: 'Results (1 found)' });
     expect(within(found).getByRole('heading', { level: 3 }).textContent).toBe('eta_d1');
     expect(found.querySelector('.meta')?.textContent).toBe('frus1961-63v06');
-    expect(within(found).getByRole('link', { name: 'View Document, eta_d1' }).getAttribute('href')).toBe('/doc/frus1961-63v06/eta_d1');
+    expect(within(found).getByRole('link', { name: 'View Document, eta_d1, frus1961-63v06' }).getAttribute('href')).toBe('/doc/frus1961-63v06/eta_d1');
     expect(screen.getByRole('status').textContent).toBe('1 match found');
   });
 
@@ -402,7 +403,7 @@ describe('Citation Lookup', () => {
     await user.paste('FRUS, 1961–1963, vol. VI, doc. 1');
     await waitFor(() => expect(lookUp().getAttribute('aria-disabled')).toBe('false'));
     await user.click(lookUp());
-    await user.click(await screen.findByRole('link', { name: 'View Document, Document 1, Telegram From the Embassy in the Soviet Union' }));
+    await user.click(await screen.findByRole('link', { name: `View Document, Document 1, Telegram From the Embassy in the Soviet Union, ${v06.title}` }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/doc/frus1961-63v06/d1'));
     router.history.back();
     expect(await screen.findByRole('heading', { level: 2, name: 'Results (3 found)' })).toBeTruthy();

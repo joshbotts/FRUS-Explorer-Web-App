@@ -38,6 +38,7 @@ import type { AnalyticsContext, AnalyticsScope } from '../api/analytics';
 import { volumeScopesQuery } from '../api/searchSets';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { noIndexTitle } from '../noIndex';
 import { useAnswerSaid } from '../shell/announce';
 import { useScheme } from '../shell/AppShell';
 import { focusIsAt, noteFocus } from '../shell/focus';
@@ -1278,9 +1279,9 @@ function LibraryMode({ onCSV }: { onCSV: (chart: ArchivalChart) => void }) {
   const answer = library.data;
   const composition = useMemo(() => (answer ? compositionSpec(answer.composition, scheme === 'dark') : undefined), [answer, scheme]);
   const bands = useMemo(() => (answer ? bandsSpec(answer.bands, scheme === 'dark') : undefined), [answer, scheme]);
-  const unavailable = library.error instanceof ApiError && library.error.code === 'INDEX_NOT_READY';
-  if (unavailable) return <Empty title={words.libraryEmptyTitle} detail={words.libraryEmptyDetail} />;
-  if (library.error) return <Empty failed title={corpus.errorTitle} detail={errorMessage(library.error)} />;
+  if (library.error) {
+    return <Empty failed title={noIndexTitle(library.error, corpus.preparing) ?? corpus.errorTitle} detail={errorMessage(library.error)} />;
+  }
   if (!answer) {
     return (
       <p className="analytics-loading" role="status">

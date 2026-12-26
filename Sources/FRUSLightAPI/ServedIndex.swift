@@ -130,8 +130,7 @@ public final class ServedIndex: Sendable {
                                            searchService: service, pageRangeStore: pages,
                                            downloadedVolumeIds: indexedVolumeIds)
         guard let expected = corpus.file, before == expected, FileIdentity(corpus.url) == expected else {
-            throw APIProblem(.serviceUnavailable, code: "INDEX_NOT_READY",
-                             detail: "A new index is being installed; ask again in a moment.")
+            throw APIProblem.indexNotReady("A new index is being installed; ask again in a moment.", preparing: true)
         }
     }
 
@@ -225,8 +224,8 @@ public actor ServedIndexProvider {
             // that its space comes back once the requests that hold it finish.
             current = nil
             let readiness = await state.readiness()
-            throw APIProblem(.serviceUnavailable, code: "INDEX_NOT_READY",
-                             detail: "No index is being served yet (\(readiness.step.rawValue)): \(readiness.detail)")
+            throw APIProblem.indexNotReady("No index is being served yet (\(readiness.step.rawValue)): \(readiness.detail)",
+                                           preparing: await state.isPreparingIndex)
         }
         let key = ObjectIdentifier(corpus)
         if let current, current.corpus == key { return current.served }

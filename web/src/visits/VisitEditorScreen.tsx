@@ -970,7 +970,13 @@ function SeedRow({
             {copy.visits.open}
           </Link>
         )}
-        <button type="button" className="remove" data-seed={seed.key} aria-label={copy.visits.removeSeed(title)} onClick={onRemove}>
+        <button
+          type="button"
+          className="remove"
+          data-seed={seed.key}
+          aria-label={copy.visits.removeSeed(volume ? `${title}, ${volume}` : title)}
+          onClick={onRemove}
+        >
           {copy.visits.remove}
         </button>
       </div>

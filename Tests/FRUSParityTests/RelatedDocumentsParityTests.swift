@@ -905,9 +905,10 @@ enum RefiledIndex {
             (view, "RelatedDocumentsView", "related.weights.reset", "Reset to app defaults", related, "reset: 'Reset to app defaults'"),
             (view, "RelatedDocumentsView", "related.preparingIndex", "Preparing your index…", related, "preparing: 'Preparing your index…'"),
             (view, "RelatedDocumentsView", "related.empty", "No Related Documents", related, "empty: 'No Related Documents'"),
+            // The app's reader can index more volumes. Here the server indexes them, as Archival Neighbors says it (PLAN's S38a).
             (view, "RelatedDocumentsView", "related.empty.detail",
              "No indexed documents share this document’s archival provenance or cross-references — indexing more volumes may surface some.", related,
-             "emptyDetail: 'No indexed documents share this document’s archival provenance or cross-references — indexing more volumes may surface some.'"),
+             "emptyDetail: 'No indexed documents share this document’s archival provenance or cross-references. This server may index more volumes later.'"),
             (view, "RelatedDocumentsView", "related.empty.detail.scoped",
              "No related documents in this scope — switch to All volumes to search the whole index.", related,
              "emptyDetailScoped: 'No related documents in this scope — switch to All volumes to search the whole index.'"),

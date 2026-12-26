@@ -104,8 +104,14 @@ import Testing
         // In place of the zero-result line, which would lay it to the words or the filters.
         #expect(try Self.app("App/SearchSheet.swift").contains(
             "!searchVM.deletedTagFilterIds.isEmpty { // L174: before both zero-states below, as on iPhone and iPad. The deleted tag is why nothing was found. DeletedTagZeroResultView(deleted: searchVM.deletedTagFilterIds.count) {"))
-        #expect(try Self.web("search/SearchScreen.tsx").contains(
-            "copy.search.unknownTags(Math.max(1, unknownTags(state.userTagIds ?? [], userTags).length))"))
+        #expect(try Self.web("search/tagRules.ts").contains(
+            "? copy.search.unknownTags(Math.max(1, unknownTags(tagIds ?? [], tags).length)) : errorMessage(error);"))
+        // Wherever a search is refused for it: over the results, in the facet panel and as it is saved.
+        for (page, call) in [("search/SearchScreen.tsx", ": searchFailure(error, state.userTagIds, userTags)}"),
+                             ("search/FacetPanel.tsx", "{copy.facets.failed} {searchFailure(query.error, state.userTagIds, userTags)}"),
+                             ("search/SavedSearches.tsx", "setFailure(searchFailure(error, state.userTagIds, userTags));")] {
+            #expect(try Self.web(page).contains(call), "\(page)")
+        }
     }
 
     /// The chips' rule and the token's value, as the app's code says them and tagRules.ts mirrors them:

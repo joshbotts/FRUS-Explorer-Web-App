@@ -18,6 +18,7 @@ struct ServedIndexWriting: IndexWritingObserver {
     let log: @Sendable (String) -> Void
 
     func willWriteIndex(at url: URL, holding reason: String?) async {
+        await state.setIndexingUnderWay(true)
         guard let reason else { return }
         await state.beginIndexWrite(reason)
         if let provider, await !provider.letGoOfStacks() {
@@ -30,10 +31,13 @@ struct ServedIndexWriting: IndexWritingObserver {
     }
 
     func didFinishWritingIndex(at url: URL) async {
-        guard FileManager.default.fileExists(atPath: url.path), await reopen(url, quietly: false) else {
+        if !FileManager.default.fileExists(atPath: url.path) {
             await state.endIndexWrite()
-            return
+        } else if await !reopen(url, quietly: false) {
+            await state.endIndexWrite()
         }
+        // Once the index is served, so that no request between the two is told that none is coming.
+        await state.setIndexingUnderWay(false)
     }
 
     /// Opens the index again over the file as it is now, live, and serves it; gives whether it could. One

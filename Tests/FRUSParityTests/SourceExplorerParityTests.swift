@@ -456,6 +456,10 @@ import Testing
             #expect(NoteViewParityTests.writes(classifier, "source.explorer.countrySeries.state.notChecked.\(reason)", said))
             #expect(block.contains("\(reason): '\(said.replacingOccurrences(of: "on this device", with: "on this server"))'"), "copy.sources.notChecked.\(reason)")
         }
+        // And the third, whose reader is told to open a window again: the web's reloads the page.
+        #expect(NoteViewParityTests.writes(classifier, "source.explorer.countrySeries.state.notChecked.indexReadFailed",
+                                           "Not checked — the search index could not be read. Close Source Explorer and open it again."))
+        #expect(block.contains("indexReadFailed: 'Not checked — the search index could not be read. Reload this page.'"))
     }
 
     /// The kit's sentences for Source Explorer and its neighbours, which the app's views draw and the server sends, so that

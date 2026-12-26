@@ -34,6 +34,7 @@ import { ApiError, errorMessage } from '../api/client';
 import { meQuery } from '../api/userData';
 import { useCaptureSave } from '../browse/CaptureSave';
 import { copy } from '../copy';
+import { noIndexTitle } from '../noIndex';
 import { useAnswerSaid } from '../shell/announce';
 import { useScheme } from '../shell/AppShell';
 import { handBack } from '../shell/focus';
@@ -162,7 +163,6 @@ export function ChronologyScreen() {
     !answer || loaded.isPlaceholderData ? undefined : answer.state === 'noDocuments' ? words.emptyTitle : (answer.filter?.banner ?? answer.summary),
   );
 
-  const preparing = context.error instanceof ApiError && context.error.code === 'INDEX_NOT_READY';
   const hasChart = answer !== undefined && answer.buckets.length > 0;
   return (
     <div className="chronology-page">
@@ -170,7 +170,7 @@ export function ChronologyScreen() {
         {words.title}
       </h1>
       {context.error ? (
-        <Empty failed title={preparing ? words.preparing : words.errorTitle} detail={errorMessage(context.error)} />
+        <Empty failed title={noIndexTitle(context.error, words.preparing) ?? words.errorTitle} detail={errorMessage(context.error)} />
       ) : (
         <>
           <form className="chronology-range" onSubmit={show}>

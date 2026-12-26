@@ -98,6 +98,19 @@ describe('saved searches in Search', () => {
     await waitFor(() => expect(said()).toBe('Saved Treaty talks.'));
   });
 
+  it('says what it means that a search it would save filters by a tag the user does not have, with no id (S38a)', async () => {
+    const gone = 'C0000000-0000-4000-8000-000000000001';
+    const refusal = new ProblemAnswer(404, 'TAG_NOT_FOUND', `You have no tag with the id ${gone}.`);
+    server({ '/api/v1/search': refusal, 'POST /api/v1/me/saved-searches': refusal });
+    renderAt(`/search?keywords=treaties&userTagIds=${gone}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Save this search' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Save Search' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(
+      'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing. Clear the Tags filter to search without it.',
+    );
+  });
+
   it('turns Save this search off for a search with no words, as the Mac’s button is', async () => {
     server();
     renderAt('/search?keywords=%20');

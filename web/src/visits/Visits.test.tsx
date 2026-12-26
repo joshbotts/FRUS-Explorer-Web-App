@@ -485,8 +485,9 @@ describe('an Archives Visit’s editor', () => {
     server({ [`/api/v1/me/visits/${planId}`]: plan(), [`DELETE /api/v1/me/visits/${planId}/documents`]: () => left.shift() });
     renderAt(`/visits/${planId}`);
     await userEvent.click(await screen.findByRole('radio', { name: 'Documents' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Remove 1. Telegram From the Embassy in the Soviet Union' }));
-    const next = screen.getByRole('button', { name: 'Remove Document 10' });
+    // Each named with its volume, since a heading or a number alone can be another volume's too (S38a).
+    await userEvent.click(screen.getByRole('button', { name: 'Remove 1. Telegram From the Embassy in the Soviet Union, Kennedy-Khrushchev Exchanges' }));
+    const next = screen.getByRole('button', { name: 'Remove Document 10, frus1961-63v06' });
     await waitFor(() => expect(document.activeElement).toBe(next));
     await waitFor(() => expect(said()).toBe('Removed 1. Telegram From the Embassy in the Soviet Union.'));
     // The last one leaves no list, so its tab takes the focus.

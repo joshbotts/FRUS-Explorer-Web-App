@@ -78,7 +78,8 @@ import Testing
                     #expect(api.selection == (FacetSelectionApplier.stagedSections.contains(section) ? "staged"
                         : section == .provenance ? "descriptive" : "immediate"), "\(context)")
                     // What the panel says beside the rows: the kit's sentences (FRUS-Explorer#2202, Copy-6m), by the rules
-                    // the app's panel draws each by, held below, and where the kit names the app as the doer, the server.
+                    // the app's panel draws each by, held below, and where the kit names the app as the doer, the server
+                    // (whole in `ServerWordsParityTests`).
                     let english = Locale(identifier: "en_US")
                     let server = { (sentence: String) in
                         sentence.replacingOccurrences(of: "The app read the source notes of ", with: "The server read the source notes of ")

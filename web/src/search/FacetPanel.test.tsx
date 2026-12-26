@@ -331,7 +331,22 @@ describe('the facet panel', () => {
     await waitFor(() => expect(facetRequests(fetch).some((url) => /[?&]facetPage=1(&|$)/.test(url))).toBe(true));
 
     await userEvent.click(within(panel).getByRole('button', { name: 'Volumes' }));
-    expect((await within(panel).findByRole('alert')).textContent).toContain('This breakdown could not be computed.');
+    expect((await within(panel).findByRole('alert')).textContent).toBe('This breakdown could not be computed. The breakdown failed.');
+  });
+
+  it('says what it means that the search filters by a tag the user does not have, with no id (S38a)', async () => {
+    const gone = 'C0000000-0000-4000-8000-000000000001';
+    server({
+      '/api/v1/me': { userId: 'owner', displayName: 'Owner', auth: 'none', roles: ['reader'], userData: true, csrfToken: 't' },
+      '/api/v1/me/tags': { total: 0, items: [] },
+      '/api/v1/search/facets': new ProblemAnswer(404, 'TAG_NOT_FOUND', `You have no tag with the id ${gone}.`),
+    });
+    renderAt(`/search?keywords=canal&userTagIds=${gone}&panel=facets`);
+    const panel = await screen.findByRole('complementary', { name: 'Result-set facets' });
+    await userEvent.click(within(panel).getByRole('button', { name: 'Years' }));
+    expect((await within(panel).findByRole('alert')).textContent).toBe(
+      'This breakdown could not be computed. This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing. Clear the Tags filter to search without it.',
+    );
   });
 
   it('turns a section’s pages with the focus kept on Next page, held off at the last, and says which rows it shows (S36c)', async () => {

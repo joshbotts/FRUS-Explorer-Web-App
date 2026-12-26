@@ -99,6 +99,17 @@ public actor ServerState: ImportObserver {
     /// Whether the index found at start is being opened still: the library's indexing waits for it (S21d).
     public var isOpeningIndexAtStart: Bool { openingAtStart }
 
+    /// Whether a job of the library's is writing the index, from before its first write until it has closed the file.
+    private var indexingUnderWay = false
+
+    /// Whether an index is on its way: one is being imported, the one found at start is being opened, or a Standalone
+    /// server's first is being written, which is served once its first volume is stored. A server that waits for an export,
+    /// or that refused the index it found, has none coming.
+    public var isPreparingIndex: Bool { importing != nil || openingAtStart || (indexingUnderWay && index == nil) }
+
+    /// Told as each job of the library's begins to write the index and once it has closed it (`isPreparingIndex`).
+    public func setIndexingUnderWay(_ underWay: Bool) { indexingUnderWay = underWay }
+
     /// Opens the live index if there is one, off the cooperative pool. A restart copies nothing.
     public func openExistingIndex(files: any FileStore) async {
         defer { openingAtStart = false }

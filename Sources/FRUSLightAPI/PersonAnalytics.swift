@@ -63,6 +63,9 @@ public struct PersonAnalyticsAnswer: Codable, Equatable, Sendable, ResponseEncod
         public var subtitle: String
         public var rows: [Row]
         public var empty: Words?
+        /// Whether the ranking is empty because the index lists no person yet, in any year, while this server is indexing
+        /// volumes (`listsNoOne` and `AppState.isGatheringPeople`): the page then says *Still Gathering People*.
+        public var gathering: Bool
         /// What the page says under the chart: that few volumes tag people for the years before 1952, where the range
         /// reaches back that far.
         public var notes: [String]
@@ -247,13 +250,17 @@ enum PersonAnalyticsRoutes {
     /// The longest fragment the name search takes.
     static let maximumQueryLength = 200
 
-    static func add(to router: Router<APIRequestContext>, provider: ServedIndexProvider, resources: ServerResources) {
+    static func add(to router: Router<APIRequestContext>, provider: ServedIndexProvider, resources: ServerResources,
+                    indexer: LibraryIndexer? = nil) {
         router.get("/api/v1/analytics/people") { request, _ -> PersonAnalyticsAnswer in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(parameters)
+            // Asked before the index is, as the People list asks it (`PeopleRoutes`).
+            let gathering = await PeopleRules.isGathering(indexer)
             let served = try await provider.served()
             let ask = try await ask(query, served: served, resources: resources)
-            let answer = try await answer(ask, served: served, resources: resources)
+            var answer = try await answer(ask, served: served, resources: resources)
+            if gathering, answer.ranking.rows.isEmpty { answer.ranking.gathering = try await listsNoOne(served) }
             withExtendedLifetime(served) {}
             return answer
         }
@@ -380,6 +387,11 @@ enum PersonAnalyticsRoutes {
             .ranking(try await store.topPeopleByMentions(inYearRange: range, limit: PersonAnalyticsView.rankingLimit, volumeIds: scope))
         }) else { return [] }
         return rows
+    }
+
+    /// `listsNoOne`: whether the index lists no person at all, in any year, which the view asks only where a ranking is empty.
+    static func listsNoOne(_ served: ServedIndex) async throws -> Bool {
+        try await served.persons.topPeopleByMentions(inYearRange: 1...9_999, limit: 1).isEmpty
     }
 
     static func trajectories(_ ids: [Int], scope: [String]?, served: ServedIndex) async throws
@@ -705,6 +717,7 @@ struct PersonAnalyticsView {
                     ? .init(title: appWords("personAnalytics.ranking.empty.title", "No People in These Years"),
                             detail: appWords("personAnalytics.ranking.empty.detail", "No document from these years has a person tagged in the volumes this server has indexed. The editors tagged people in few volumes for the years before 1952. Choose other years above the chart."))
                     : nil,
+                gathering: false,
                 notes: ranking.isEmpty ? [] : [sparseTagging].compactMap { $0 },
                 table: Self.table(rankingTable)),
             comparison: .init(
@@ -778,7 +791,8 @@ enum PersonNetworkView {
             state: partners.isEmpty ? "empty" : "graph",
             empty: partners.isEmpty
                 ? .init(title: appWords("personCoMention.empty.title", "No Co-Mentions"),
-                        detail: appWords("personCoMention.empty.detail", "\(focusName) is not co-mentioned with any other indexed person. Index more volumes, or pick a more frequently tagged focus person."))
+                        // The app’s says to index more volumes too, which a server’s reader can’t.
+                        detail: appWords("personCoMention.empty.detail", "\(focusName) is not co-mentioned with any other indexed person. Pick a more frequently tagged focus person."))
                 : nil,
             nodes: [focusNode] + partnerNodes,
             edges: edges.map { .init(a: $0.a, b: $0.b, sharedDocuments: $0.sharedDocuments, isSpoke: $0.a == focus.rollupId || $0.b == focus.rollupId) },

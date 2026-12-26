@@ -244,9 +244,11 @@ jobs:
           fi
           echo "Named Linux-only skips (SPEC, check 1): $allowed"
 
-      # Each test scripts/kit-tests-left-out names must still be at the pin, and must still fail here. One that
-      # passes, by a pin move that brings a fix or a newer SQLite in the image, runs with the rest again
-      # once its name is out of the list; and a name that matches nothing would leave out nothing.
+      # Each test scripts/kit-tests-left-out names must still be at the pin, and must still fail here, each issue
+      # it records for the reason the list gives. So what else it asks still holds on the image: an issue of any
+      # other kind is a fault that the list would hide. One that passes, by a pin move that brings a fix or a
+      # newer SQLite in the image, runs with the rest again once its name is out of the list; a name that matches
+      # nothing would leave out nothing; and one that upstream skips on Linux belongs with the skips above.
       - name: The kit's tests left out
         run: |
           names=$(grep -v '^ *\(#\|$\)' scripts/kit-tests-left-out)
@@ -254,14 +256,23 @@ jobs:
           swift test --skip-build --scratch-path .build/linux --filter "$(printf '%s\n' "$names" | paste -sd'|' -)" --xunit-output left-out.xml > left-out.log 2>&1 || true
           results=left-out-swift-testing.xml
           ran=$(grep -ac '<testcase ' "$results" || true)
-          # A test that passes is one self-closing element; one with failures in it has an end tag.
-          failed=$(grep -ac '</testcase>' "$results" || true)
+          skipped=$(grep -ac '<skipped' "$results" || true)
+          # A test that passes is one self-closing element; one with failures in it, or skipped, has an end tag.
+          failed=$(( $(grep -ac '</testcase>' "$results" || true) - skipped ))
           if [ "$ran" != "$named" ] || [ "$failed" != "$named" ]; then
-            echo "::error::scripts/kit-tests-left-out names $named tests that fail on the image's SQLite: $ran of them ran, and $failed failed. Take out the name of one that passes, and put right one that matches no test."
+            echo "::error::scripts/kit-tests-left-out names $named tests that fail on the image's SQLite: $ran of them are at the pin, $failed failed, and $skipped were skipped. Take out the name of one that passes or is skipped, and put right one that matches no test."
             grep -a '<testcase ' "$results" || tail -20 left-out.log
             exit 1
           fi
-          echo "The kit's tests left out by name, each failing still: $failed"
+          reasons=(
+            -e 'message="Expectation failed: plan.contains(&quot;USE TEMP B-TREE FOR LAST&quot;)'
+            -e 'vtable constructor failed: frus_documents"'
+          )
+          if grep -a '<failure ' "$results" | grep -avF "${reasons[@]}"; then
+            echo "::error::A test scripts/kit-tests-left-out names failed for a reason the list doesn't give."
+            exit 1
+          fi
+          echo "The kit's tests left out by name, each failing still, and only as its reason says: $failed"
 
       - name: Test count per target
         run: swift test list --skip-build --scratch-path .build/linux | cut -d. -f1 | sort | uniq -c

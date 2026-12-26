@@ -165,7 +165,7 @@ import Testing
             let tooNew = try await Self.importing(owner, try NativeCollectionSerializer.encode(newer))
             #expect(tooNew.status == .unprocessableContent && problemCode(tooNew) == "COLLECTION_FILE_TOO_NEW")
             #expect(try decode(APIProblem.Body.self, tooNew).detail
-                == "This collection was made with a newer version of FRUS Explorer (format 3). Update the app to open it.")
+                == "This collection was made with a newer version of FRUS Explorer (format 3). Ask the person who runs this server to update it.")
             var nul = try NativeCollectionSerializer.decode(exported)
             nul.entries[0].text = "Let\u{0}ters"
             let refusedText = try await Self.importing(owner, try NativeCollectionSerializer.encode(nul))

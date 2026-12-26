@@ -1,10 +1,13 @@
 // A Standalone server's reset over an index that opens but is damaged inside, as a failing disk leaves one: the kit's
 // wipe writes a new, empty index over it (FRUS-Explorer#2332), and the reset's pass indexes every volume again.
 //
-// The kit's own test of that wipe can't run here. It asks for SQLite's quick check of an index whose full-text table
-// can't be opened, which the image's SQLite, 3.45.1, refuses to prepare, so `scripts/kit-tests-left-out` names it, and
-// these hold the same ten tables through the server's reset.
+// The kit's own test of that wipe can't pass here. In one of its ten cases it asks for SQLite's quick check of an index
+// whose full-text table can't be opened, which the image's SQLite, 3.45.1, refuses to prepare, so
+// `scripts/kit-tests-left-out` names it, and these hold through the server's reset what it holds of the wipe: the same ten
+// tables; a sound index, with every volume in it again; and what no volume's file can give back kept, the documents an
+// update changed with the reviews made of them, and the names of the tags.
 
+import FRUSCoreKit
 import FRUSLightCore
 import FRUSLightTestSupport
 import FTS5Store
@@ -14,8 +17,8 @@ import Testing
 @Suite(.timeLimit(.minutes(3))) struct IndexDamageTests {
     static let volumes = ["frus1958-60v01", "frus1958-60v02"]
 
-    /// Writes a volume of two documents and two people, the first document naming an ambassador.
-    static func write(_ volumeId: String, in folder: URL) throws {
+    /// Writes a volume of two documents and two people, the first document naming an ambassador, the second saying `words`.
+    static func write(_ volumeId: String, saying words: String = "Nothing to report.", in folder: URL) throws {
         let xml = """
             <?xml version="1.0" encoding="UTF-8"?>
             <TEI xmlns="http://www.tei-c.org/ns/1.0">
@@ -31,7 +34,7 @@ import Testing
                   <div type="document" xml:id="d1" n="1"><head>1. Telegram</head>
                     <p><persName corresp="#p_HCA1">Herter</persName> saw the ambassador. See <ref target="#d2">Document 2</ref>.</p></div>
                   <div type="document" xml:id="d2" n="2"><head>2. Letter</head>
-                    <p>Nothing to report. <persName corresp="#p_DCD1">Dillon</persName></p></div>
+                    <p>\(words) <persName corresp="#p_DCD1">Dillon</persName></p></div>
                 </div></body>
               </text>
             </TEI>
@@ -63,6 +66,19 @@ import Testing
         do { return try db.scalar("PRAGMA integrity_check")?.text ?? "nothing" } catch { return "\(error)" }
     }
 
+    /// The rows of `sql` over the index at `index`, each value as text.
+    static func rows(_ sql: String, of index: URL) throws -> [[String?]] {
+        let db = try SQLiteConnection(FTS5Store.readOnlyURI(for: index), readOnly: true)
+        defer { db.close() }
+        return try db.query(sql).map { $0.map(\.text) }
+    }
+
+    /// The index's record of the document an update changed.
+    static let changed = """
+        SELECT change_kind, reviewed_at, changed_at, content_hash, body_hash FROM document_revisions
+        WHERE volume_id = 'frus1958-60v01' AND document_id = 'd2'
+        """
+
     /// The tables the kit's test ruins: those the wipe empties, a page of each text index among them, and the four it
     /// leaves alone.
     @Test(arguments: ["document_cache", "cross_references", "persons", "volume_structures", "frus_documents_data",
@@ -74,6 +90,25 @@ import Testing
         let job = try #require(await first.indexer.resumeAtStart())
         #expect(try await first.finished(job).state == .succeeded)
         try #require(try first.indexed() == ["frus1958-60v01": 2, "frus1958-60v02": 2])
+
+        // An update changes a document, and every reader whose research is on it reviews the change, which the server records
+        // in the index as it records any (`recordReviews`); and an index seeded from an export has the names of its tags.
+        first.indexer.oweReindex(Self.volumes[0])
+        try Self.write(Self.volumes[0], saying: "Much to report.", in: first.volumes)
+        #expect(try await first.finished(try await first.indexer.index(.asked([Self.volumes[0]]), requestedBy: nil)).state == .succeeded)
+        let before = try #require(try Self.rows(Self.changed, of: first.files.liveIndex).first)
+        try #require(before[0] == "body" && before[1] == nil, "\(before)")
+        let review = AnnotationReviewData(annotationType: AnnotationReviewLedger.documentKind, volumeId: Self.volumes[0], documentId: "d2",
+                                          contentHash: try #require(before[3]), changeKind: "body")
+        let recorded = try await first.finished(try await first.indexer.recordReviews(requestedBy: nil) { [review] })
+        #expect(recorded.state == .succeeded)
+        let reviewed = try #require(try Self.rows(Self.changed, of: first.files.liveIndex).first)
+        try #require(reviewed[1] != nil, "\(recorded)")
+        do {
+            let db = try SQLiteConnection(first.files.liveIndex.path, readOnly: false)
+            defer { db.close() }
+            try db.execute("INSERT INTO user_tags (tag_id, name) VALUES ('t1', 'Escalation'), ('t2', 'Back channels')")
+        }
 
         // The server stops, the disk ruins a page, and the server starts over what is left.
         try Self.ruin(table, of: first.files.liveIndex)
@@ -91,8 +126,18 @@ import Testing
         #expect(try next.indexed() == ["frus1958-60v01": 2, "frus1958-60v02": 2], "not every volume was indexed again")
         #expect(try next.unfinished().isEmpty)
         #expect(await next.state.index?.summary.documents == 4, "the server serves what it indexed")
-        let db = try SQLiteConnection(FTS5Store.readOnlyURI(for: next.files.liveIndex), readOnly: true)
-        defer { db.close() }
-        #expect(try db.scalar("SELECT count(*) FROM frus_documents WHERE frus_documents MATCH 'ambassador'")?.integer == 2)
+        let index = next.files.liveIndex
+        #expect(try Self.rows("SELECT count(*) FROM frus_documents WHERE frus_documents MATCH 'ambassador'", of: index) == [["2"]])
+        #expect(try Self.rows("SELECT count(*) FROM person_rollup_member", of: index) == [["4"]], "the people weren't grouped again")
+
+        // Kept, but for a table that can't be read, which starts over, and for both where the whole file went.
+        let kept = try #require(try Self.rows(Self.changed, of: index).first)
+        if table == "document_revisions" {
+            #expect(kept[0] == nil && kept[1] == nil, "\(kept)")
+        } else {
+            #expect(kept == reviewed, "a change, or the review made of it, was lost")
+        }
+        #expect(try Self.rows("SELECT name FROM user_tags ORDER BY name", of: index)
+                == (["user_tags", "document_revisions"].contains(table) ? [] : [["Back channels"], ["Escalation"]]))
     }
 }

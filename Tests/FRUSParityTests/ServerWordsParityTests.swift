@@ -99,6 +99,41 @@ import Testing
                 == "This server couldn’t read its word counts for the series, so Collocates has nothing to compare your results with. Ask the person who runs it to restart or update it.")
     }
 
+    /// The kit's sentences that speak of its reader's device, or tell the reader to update the app, whole as the server says
+    /// them: a phrase of each is replaced, so a change to the kit's fails here rather than reaching a page as it is.
+    @Test func theKitsSentencesOfADeviceAreSaidOfThisServer() {
+        // A collection's file from a newer version. The other refusal says nothing of the app.
+        #expect(NativeCollectionError.unsupportedVersion(3).errorDescription
+                == "This collection was made with a newer version of FRUS Explorer (format 3). Update the app to open it.")
+        #expect(CollectionFileRoutes.inServersWords(.unsupportedVersion(3))
+                == "This collection was made with a newer version of FRUS Explorer (format 3). Ask the person who runs this server to update it.")
+        #expect(CollectionFileRoutes.inServersWords(.notACollectionFile) == NativeCollectionError.notACollectionFile.errorDescription)
+        // What a quotation's check found, of a document with no indexed text. None of the others speaks of a device.
+        #expect(ExcerptReview.findingLine(.documentNotIndexed)
+                == "There is no indexed text for this document on this device, so the quotation could not be checked.")
+        #expect(DocumentChangeWords.inServersWords(ExcerptReview.findingLine(.documentNotIndexed))
+                == "There is no indexed text for this document on this server, so the quotation could not be checked.")
+        for outcome in [ExcerptVerifier.Outcome.verified, .notFound, .documentVanished, .inconclusive] {
+            let finding = ExcerptReview.findingLine(outcome)
+            #expect(!finding.contains("device") && DocumentChangeWords.inServersWords(finding) == finding, "\(outcome)")
+        }
+        // The two lines of the facet panel that name the app as the doer.
+        #expect(FacetRoutes.server(FacetPanelCopy.provenanceCoverage(.init(parsed: 1_204, withRecordGroup: 310, matchCount: 1_640),
+                                                                     locale: SearchItem.locale))
+                == "The server read the source notes of 1,204 of 1,640 matches. Of those, 310 name a record group.")
+        #expect(FacetRoutes.server(FacetPanelCopy.provenanceCoverage(.init(parsed: 1, withRecordGroup: 1, matchCount: 1),
+                                                                     locale: SearchItem.locale))
+                == "The server read the source notes of 1 of 1 match. Of those, 1 names a record group.")
+        let unprepared = ResultSetFacets(
+            matchCount: 3, years: [], undatedCount: 0, volumes: [], people: [], documentTypes: [], editorsFrontMatterCount: 0,
+            provenance: [], provenanceCoverage: .init(parsed: 0, withRecordGroup: 0, matchCount: 3), subjects: [], subjectCoverage: 0,
+            subjectsPrepared: false, bounds: [:])
+        #expect(FacetRoutes.server(FacetPanelCopy.subjectsCoverage(unprepared, locale: SearchItem.locale))
+                == "The server is still preparing subjects for its library, so this breakdown isn’t complete yet.")
+        // An entry that a newer version wrote, which the editor's row says too (`CollectionParityTests`).
+        #expect(CollectionEntryRoutes.unsupported().detail == "This server needs an update to show this entry.")
+    }
+
     /// `quotes.test.ts` has the same sentences for the browser's rule.
     @Test func aNamesMarksAreSetAsTheKitSetsThem() throws {
         let sentences = [

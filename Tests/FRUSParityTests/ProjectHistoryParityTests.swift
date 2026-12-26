@@ -32,7 +32,7 @@ import Testing
     @Test func theAppsWordsAreTheWebs() throws {
         let raw = try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts")
         let blocks = try Dictionary(uniqueKeysWithValues: ["projectPicker", "projects", "listOrder", "projectHome", "history", "sessions",
-                                                           "reading", "dataSettings", "checklist", "settings", "mergeTag"].map {
+                                                           "reading", "dataSettings", "checklist", "settings", "mergeTag", "tagEditor"].map {
             ($0, try NoteViewParityTests.block($0, of: raw))
         })
         let picker = try Self.app("ProjectContext/ProjectPickerMenu.swift")
@@ -111,6 +111,19 @@ import Testing
              "Its research question and focus settings go with it, on your other devices too once they sync. Your notes, collections, Archives Visits, summaries, and history stay, but they no longer belong to this project.",
              "projects",
              "deleteMessage: 'Its research question and focus settings go with it. Your notes, collections, Archives Visits, summaries, and history stay, but they no longer belong to this project.'"),
+            // A tag's names it as a project's does. The app counts the notes and the documents that carry it, which no answer
+            // here does, so the web says what goes without a number, and then the app's sentence for the saved searches.
+            (questions, "DeleteQuestion", "tag.editor.delete.title", "Delete Tag?", "tagEditor",
+             "deleteTitle: (name: string) => (name.trim() === '' ? 'Delete Tag?' : `Delete “${name.trim()}”?`),"),
+            (questions, "DeleteQuestion", "tag.delete.message.both %@ %@",
+             "The app removes it from %1$@ and %2$@, on your other devices too once they sync. It deletes nothing else.", "tagEditor",
+             "deleteMessage: 'Deleting removes this tag from every note and document that carries it; nothing else is deleted.'"),
+            (questions, "DeleteQuestion", "tag.delete.savedSearch %@",
+             "This tag is a filter in the saved search “%@”, which will find nothing without it.", "tagEditor",
+             "deleteSearch: (name: string) => `This tag is a filter in the saved search “${name}”, which will find nothing without it.`,"),
+            (questions, "DeleteQuestion", "tag.delete.savedSearches.many",
+             "This tag is a filter in %@ saved searches, which will find nothing without it.", "tagEditor",
+             "`This tag is a filter in ${count.toLocaleString('en-US')} saved searches, which will find nothing without it.`,"),
             (questions, "DeleteQuestion", "common.delete", "Delete", "projects", "deleteConfirm: 'Delete'"),
             (questions, "DeleteQuestion", "common.cancel", "Cancel", "projects", "deleteCancel: 'Cancel'"),
             (merge, "ProjectContextView", "project.merge.title", "Merge Project", "projects", "mergeTitle: 'Merge Project'"),
@@ -330,7 +343,14 @@ import Testing
         // A name's closing quotation mark takes the comma or the period after it, in the two merges' explanations.
         #expect(settings.contains(#"SemanticMapPlateScope.insideQuotes(String(localized: "settings.tags.merge.explanation","#))
         #expect(try Self.web("settings/ProjectsSettings.tsx").contains("{insideQuotes(copy.projects.mergeExplanation(source.name))}"))
-        #expect(try Self.web("settings/TagEditor.tsx").contains("{insideQuotes(copy.mergeTag.explanation(source.name))}"))
+        #expect(try Self.web("settings/TagEditor.tsx").contains("{[insideQuotes(copy.mergeTag.explanation(source.name)), searchesLine].filter(Boolean).join(' ')}"))
+        // So does one saved search's, in the question about a tag; and the question names every search that filters by it.
+        #expect(questions.contains(#"parts.append(SemanticMapPlateScope.insideQuotes(String(format: String( localized: "tag.delete.savedSearch %@","#))
+        NoteViewParityTests.expect(try Self.web("settings/TagEditor.tsx"), holds: [
+            "saved.search.userTagIds?.some((each) => caseFolded(each) === id)",
+            "return named.length === 1 ? insideQuotes(copy.tagEditor.deleteSearch(only.name)) : copy.tagEditor.deleteSearches(named.length);",
+            "{copy.tagEditor.deleteTitle(name)}", "{[copy.tagEditor.deleteMessage, searchesLine].filter(Boolean).join(' ')}",
+        ], file: "TagEditor.tsx")
         // The kit's names for the citation styles, and the app's for the document modes.
         let styles = try Self.kit("FRUSCoreKit/Citation/CitationFormatter.swift")
         for (key, value) in [("historyAtState", "History at State (Recommended)"), ("chicago", "Chicago"), ("turabian", "Turabian")] {

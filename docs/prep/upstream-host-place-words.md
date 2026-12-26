@@ -60,7 +60,7 @@ The as-printed notes (`collection.wordCloud.distinctive.comparedAsPrinted`, `col
 ## Taken
 
 By S38a's pin move to `1.1.1-release` (the log's entry, Session 38a), steps 1 to 5:
-- **Step 2:** each call in the table gives `.server`. So every export the web writes says "this server" where the app's says "this device": the analytics' and the semantic map's statements and short plates, About the Series' and Archival Analytics' corpus lines, the word cloud's coverage, the method appendix, the packet's coverage and a collection page's citation-only card.
+- **Step 2:** each call the web makes of the table's gives `.server`. So every export the web writes says "this server" where the app's says "this device": the analytics' and the semantic map's statements and short plates, About the Series' and Archival Analytics' corpus lines, the method appendix, the packet's coverage and a collection page's citation-only card. Two have no call yet, `WordCloudAnalyticsExport`'s and `CollectionWordCloud`'s, since the web puts no word cloud in a file.
 - **Step 3:** the On This Server lens takes its name and its key from the kit, so `onThisServer` and `onThisServerLegend` are gone, and the save's question takes its coverage from it. The browser still writes the coverage phrase itself, from the counts it has. `SearchSetParityTests` and `CorpusDerivationParityTests` hold it to `coverageDescription(for: .server)`, which costs less than a sentence sent beside each count.
 - **Step 4:** the tests it names hold the server's words, and the parity tests give their own exports `.server`, so an export that lost its place would fail them.
 - **Step 5:** the four records say so.
@@ -79,4 +79,8 @@ At `4313ab3a`, these of the kit's sentences take no place, and the server says e
 | What a visit of the graph's documents lists (`visitBasis`) | "On this device" | `CrossReferenceGraph.swift` |
 | Your Library's introduction (`ArchivalCounts.libraryIntro`) | "you’ve indexed" | `ArchivalLibrary.swift` |
 | The quotation check before an export (`ExcerptVerifier`), and a preview's missing volumes (`CollectionScreenCopy.previewMissingVolumes`) | "its volume is not downloaded", "not downloaded" | `CollectionExports.swift`, `Collections.swift` |
+| What a review's check of a quotation found (`ExcerptReview.findingLine`) | "on this device" | `DocumentChangeWords` (`Reviews.swift`) |
+| A collection's file from a newer version (`NativeCollectionError.unsupportedVersion`) | "Update the app to open it." | `CollectionFiles.swift` |
+| A template saved (`CollectionSavedTemplates.savedSentence`) | ", on each of your devices." | `CollectionWords` (`Collections.swift`) |
+| Why Source Explorer's pre-1906 section wasn't checked (`CentralFilesClassifier.NotCheckedReason.message`) | "on this device", "Close Source Explorer and open it again." | the browser's own words, `copy.sources.notChecked` |
 | A word cloud's caveat in a file (`WordCloudAnalyticsExport.kindOfWordCaveat`) | the tagger of the reader's device | nowhere yet: the web exports no cloud, and would need this first |

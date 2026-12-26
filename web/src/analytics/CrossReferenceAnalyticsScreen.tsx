@@ -23,6 +23,7 @@ import {
 import { volumeScopesQuery } from '../api/searchSets';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { noIndexTitle } from '../noIndex';
 import { useAnswerSaid } from '../shell/announce';
 import { useScheme } from '../shell/AppShell';
 import { useHeadingReady } from '../shell/headingFocus';
@@ -88,17 +89,14 @@ export function CrossReferenceAnalyticsScreen() {
     }
   }
 
-  const unavailable = context.error instanceof ApiError && context.error.code === 'INDEX_NOT_READY';
   const answer = references.data;
   return (
     <div className="analytics-page cross-reference-analytics">
       <h1 tabIndex={-1} data-loading={context.isPending ? 'true' : undefined}>
         {words.title}
       </h1>
-      {unavailable ? (
-        <Empty failed title={words.preparing} detail={errorMessage(context.error)} />
-      ) : context.error ? (
-        <Empty failed title={corpus.errorTitle} detail={errorMessage(context.error)} />
+      {context.error ? (
+        <Empty failed title={noIndexTitle(context.error, words.preparing) ?? corpus.errorTitle} detail={errorMessage(context.error)} />
       ) : (
         <>
           {context.data && <Filters search={search} scope={scope} answer={answer} context={context.data} scopes={scopes.data?.items} onChange={change} />}

@@ -290,7 +290,7 @@ import Testing
             // With no index to read the app waits for one, or says that it wouldn't open. The server answers why it has none, in its
             // own sentence, which stands under the app's title.
             (Self.corpusView, #"if appState.analyticsService == nil { BootPlaceholderView().givesWayToIndexFailure(in: appState)"#,
-             Self.corpusScreen, #"<Empty failed title={preparing ? words.preparing : words.errorTitle} detail={errorMessage(context.error)} />"#),
+             Self.corpusScreen, #"<Empty failed title={noIndexTitle(context.error, words.preparing) ?? words.errorTitle} detail={errorMessage(context.error)} />"#),
             // A chart that didn't load has the app's title. Under it the app says to close the window; here the server's own sentence
             // is, or the browser's where the server didn't answer.
             (Self.corpusCopy, #"title: String(localized: "analytics.error.title", defaultValue: "This Chart Didn’t Load"),"#,
@@ -723,8 +723,6 @@ import Testing
             ("Chronology/ChronologyView.swift", "chronology.prompt.detail.mac.v2",
              "Pick a start and end date, then click Show to browse every indexed document from that period.", "chronology", "promptDetail"),
             ("Chronology/ChronologyView.swift", "chronology.empty.title", "No Documents", "chronology", "emptyTitle"),
-            ("Chronology/ChronologyView.swift", "chronology.empty.detail",
-             "No indexed documents fall within this date range. Try widening it or indexing more volumes.", "chronology", "emptyDetail"),
             // With no index to read, as in Corpus Analytics.
             (Self.boot, "boot.preparingIndex", "Preparing your index…", "chronology", "preparing"),
             (Self.chronologyCopy, "chronology.error.title", "These Dates Didn’t Load", "chronology", "errorTitle"),
@@ -779,6 +777,9 @@ import Testing
 
         // The web's own words, each beside the app's it stands for, so that a change to the app's is read.
         try ArchivalAndSeriesMirrorParityTests.expect([
+            // The app's reader can index more volumes too, which a server's can't.
+            ("Chronology/ChronologyView.swift", #""chronology.empty.detail", defaultValue: "No indexed documents fall within this date range. Try widening it or indexing more volumes.")"#,
+             Self.copy, "emptyDetail: 'No indexed documents fall within this date range. Try widening it.',"),
             // The prompt names what the chart counts, the volumes indexed (FRUS-Explorer#2187). Here the server indexed them.
             (Self.corpusView, #"String(localized: "analytics.prompt.detail.mac.v2", defaultValue: "Type a keyword and click Search to chart its frequency across the volumes you’ve indexed.")"#,
              Self.copy, #"promptDetail: 'Type a keyword and click Search to chart its frequency across the volumes this server has indexed.',"#),
@@ -795,7 +796,7 @@ import Testing
             (Self.chronologyCopy, #"String(localized: "chronology.error.detail", defaultValue: "The app couldn’t read these dates, because the search index didn’t answer. Close Chronology and open it again.")"#,
              Self.chronologyScreen, #"<Empty failed title={words.errorTitle} detail={errorMessage(loaded.error)} />"#),
             (Self.chronologyView, #"if appState.indexingPipeline == nil { BootPlaceholderView().givesWayToIndexFailure(in: appState)"#,
-             Self.chronologyScreen, #"<Empty failed title={preparing ? words.preparing : words.errorTitle} detail={errorMessage(context.error)} />"#),
+             Self.chronologyScreen, #"<Empty failed title={noIndexTitle(context.error, words.preparing) ?? words.errorTitle} detail={errorMessage(context.error)} />"#),
         ])
     }
 }

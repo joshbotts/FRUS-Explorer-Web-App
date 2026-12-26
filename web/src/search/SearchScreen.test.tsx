@@ -310,7 +310,7 @@ describe('the researcher’s own writing in a search', () => {
   });
 
   it('says that a search filters by a tag the user does not have, with no id, and clears it from its token', async () => {
-    const fetch = server({
+    server({
       '/api/v1/me/tags': { total: 1, items: [berlin] },
       '/api/v1/search': (url: URL) =>
         url.searchParams.has('userTagIds')
@@ -333,7 +333,6 @@ describe('the researcher’s own writing in a search', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(
       'This search filters by 2 tags that have been deleted or belong to someone else, so it finds nothing. Clear the Tags filter to search without them.',
     );
-    expect(urls(fetch).length).toBeGreaterThan(0);
   });
 
   it('draws a row’s tags, the first three the user’s tags name, as the Mac’s ◆ chips', async () => {

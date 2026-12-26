@@ -499,15 +499,17 @@ describe('the cross-reference graph', () => {
     const fetch = stubServer({
       '/readyz': ready,
       [anchor]: document,
-      [path]: (url: URL) => answer({ chosenDegree: Number(url.searchParams.get('degree') ?? 0) || undefined, widened: false }),
+      // Widened to two hops until the reader chooses how many.
+      [path]: (url: URL) => answer({ chosenDegree: Number(url.searchParams.get('degree') ?? 0) || undefined, widened: !url.searchParams.has('degree') }),
     });
     const user = userEvent.setup();
     const { router } = renderAt('/graph/frus1961-63v06/d1');
     await screen.findByRole('listbox', { name: 'Cross-reference graph' });
+    expect(screen.getByText('Few direct references, so this shows 2 hops')).toBeTruthy();
     await user.click(screen.getByRole('radio', { name: '3 hops' }));
     await waitFor(() => expect(router.state.location.search).toEqual({ degree: '3' }));
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).includes('degree=3'))).toBe(true));
-    expect(screen.queryByText('Few direct references, so this shows 2 hops')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('Few direct references, so this shows 2 hops')).toBeNull());
     await waitFor(() => expect(said()).toBe('The graph is updated.'), { timeout: 2_000 });
     cleanup();
     stubServer({ '/readyz': ready, [anchor]: document, [path]: new ProblemAnswer(503, 'INDEX_NOT_READY', 'No index is served yet.') });

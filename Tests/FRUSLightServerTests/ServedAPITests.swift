@@ -41,6 +41,24 @@ func servingSyntheticExport(volumes: [String] = [], edits: String? = nil, includ
             let response = try await client.execute(uri: "/api/v1/search?keywords=treaties", method: .get)
             let body = try problem(response, .serviceUnavailable)
             #expect(body.code == "INDEX_NOT_READY" && body.detail.contains("waiting_for_export"))
+            // A server that waits for an export has no index on its way, which a page says (S38a).
+            #expect(body.preparing == false)
+        }
+    }
+
+    /// While the index found at start is opened, a request is told that one is on its way (S38a), and once it is open the
+    /// request is answered. A problem of another kind says nothing of it.
+    @Test func aSearchWhileTheStartsIndexOpensIsToldThatOneIsOnItsWay() async throws {
+        let fixture = try await ServerFixture()
+        try SyntheticExport().write(to: fixture.files.liveIndex)
+        await fixture.state.prepareToOpenExistingIndex(files: fixture.files)
+        try await fixture.app.test(.router) { client in
+            let opening = try problem(try await client.execute(uri: "/api/v1/search?keywords=treaties", method: .get), .serviceUnavailable)
+            #expect(opening.code == "INDEX_NOT_READY" && opening.preparing == true && opening.detail.contains("opening_index"), "\(opening.detail)")
+            await fixture.state.openExistingIndex(files: fixture.files)
+            #expect(try await client.execute(uri: "/api/v1/search?keywords=treaties", method: .get).status == .ok)
+            let refused = try await client.execute(uri: "/api/v1/search?keywords=", method: .get)
+            #expect(!String(buffer: refused.body).contains("preparing"))
         }
     }
 
@@ -372,7 +390,7 @@ func servingSyntheticExport(volumes: [String] = [], edits: String? = nil, includ
         try await fixture.app.test(.router) { client in
             let response = try await client.execute(uri: "/api/v1/search?keywords=treaties", method: .get)
             let body = try problem(response, .serviceUnavailable)
-            #expect(body.code == "INDEX_NOT_READY" && body.detail.contains("being installed"))
+            #expect(body.code == "INDEX_NOT_READY" && body.detail.contains("being installed") && body.preparing == true)
         }
     }
 

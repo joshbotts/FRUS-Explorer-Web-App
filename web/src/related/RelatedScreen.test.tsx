@@ -283,9 +283,16 @@ describe('Related Documents', () => {
     expect(screen.getByText(/switch to All volumes to search the whole index/)).toBeTruthy();
     cleanup();
 
-    stubServer({ '/readyz': ready, [anchor]: document, [path]: new ProblemAnswer(503, 'INDEX_NOT_READY', 'Waiting for an export.') });
+    stubServer({ '/readyz': ready, [anchor]: document, [path]: new ProblemAnswer(503, 'INDEX_NOT_READY', 'The index is starting.', { preparing: true }) });
     renderAt('/related/frus1961-63v06/d1');
     expect(await screen.findByText('Preparing your index…')).toBeTruthy();
+    cleanup();
+
+    // A server that waits for an export prepares none, and says so itself (S38a).
+    stubServer({ '/readyz': ready, [anchor]: document, [path]: new ProblemAnswer(503, 'INDEX_NOT_READY', 'Waiting for an export.', { preparing: false }) });
+    renderAt('/related/frus1961-63v06/d1');
+    expect((await screen.findByRole('alert')).textContent).toContain('Waiting for an export.');
+    expect(screen.queryByText('Preparing your index…')).toBeNull();
   });
   it('sets the semantic axis aside, saying why, on a server whose vectors are refused', async () => {
     const refused = axes.map((axis) => (axis.id === 'semanticSimilarity' ? { ...axis, available: false } : axis));

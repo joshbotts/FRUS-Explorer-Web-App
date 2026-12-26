@@ -8,7 +8,7 @@ import type { ArchivalContext, CollectionsAnswer, FocusCandidates, LibraryAnswer
 import { said } from '../test/access';
 import { gate } from '../test/held';
 import { me } from '../test/notes';
-import { type Answer, ready, renderAt, stubServer } from '../test/renderRoute';
+import { type Answer, ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 
 // A chart's place alone: what Vega draws is archivalRules.test.ts's.
 vi.mock('./VegaChart', () => ({ VegaChart: ({ label }: { label: string }) => <div role="img" aria-label={label} /> }));
@@ -218,6 +218,19 @@ describe('Your Library', () => {
     expect(screen.getByRole('link', { name: 'Presidential Correspondence: Lot 66 D 204' })).toBeTruthy();
     expect(screen.getByRole('table', { name: 'Your most-cited collections' })).toBeTruthy();
     expect(boldIn('These charts count **your** library: 1 source note, in 1 of the 2 volumes this server has indexed.')).toEqual(['your']);
+  });
+
+  it.each([
+    [true, 'Preparing your index…', 'A new index is being installed; ask again in a moment.'],
+    // A server that waits for an export prepares nothing.
+    [false, 'The search index isn’t ready', 'This server is waiting for an export.'],
+  ])('says whether an index is on its way while none is served (%s), over the server’s own sentence', async (preparing, title, why) => {
+    open('/analytics/archives?mode=yourLibrary', {
+      '/api/v1/analytics/archives/library': new ProblemAnswer(503, 'INDEX_NOT_READY', why, { preparing }),
+    });
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByRole('heading', { name: title })).toBeTruthy();
+    expect(alert.textContent).toBe(`${title}${why}`);
   });
 
   it('has the sentence alone where they name none that the app knows', async () => {

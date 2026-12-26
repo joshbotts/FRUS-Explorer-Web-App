@@ -112,6 +112,8 @@ import Testing
         let identity = try #require(series.firstMatch(of: /"mapLayoutIdentity"\s*:\s*"([^"]+)"/)?.1)
         // The same first words whichever way the files can't be read: what a reader can do is the same.
         let unread = "This server couldn’t read its data for this map. Ask the person who runs it to restart or update it. "
+        // A row's two days are 8 bytes, after a header of 64.
+        let whole = try Data(contentsOf: RepositoryFiles.resources.appendingPathComponent(SeriesMapFiles.datesFile)).count
         let cases: [(String, TemporaryDirectory, String)] = [
             ("the dates are missing", try Self.folder(leaving: SeriesMapFiles.datesFile),
              unread + "series-dates.bin is not among its data files."),
@@ -125,7 +127,8 @@ import Testing
              unread + "series-maps-index.json was made for the map 00000000, and this server’s is \(identity.prefix(8))."),
             ("the index is another schema", try Self.folder(change: Self.index("schema", 99)),
              unread + "series maps index: schema 99."),
-            ("the dates are cut short", try Self.folder(change: (SeriesMapFiles.datesFile, { $0.removeLast(8) })), unread),
+            ("the dates are cut short", try Self.folder(change: (SeriesMapFiles.datesFile, { $0.removeLast(8) })),
+             unread + "series-dates.bin should be \(whole) bytes for \((whole - 64) / 8) records, and is \(whole - 8)."),
         ]
         let paths = [
             "/api/v1/semantic/series/timeline", "/api/v1/semantic/series/timeline/counts?lens=era",
@@ -144,7 +147,7 @@ import Testing
             try await Application(router: router).test(.router) { client in
                 for path in paths {
                     let body = try problem(try await client.execute(uri: path, method: .get), .serviceUnavailable)
-                    #expect(body.code == "SERIES_MAPS_UNAVAILABLE" && body.detail.hasPrefix(detail), "\(path) when \(what): \(body.detail)")
+                    #expect(body.code == "SERIES_MAPS_UNAVAILABLE" && body.detail == detail, "\(path) when \(what): \(body.detail)")
                 }
                 // The headers' lines say what each map draws, and need none of its files.
                 let lines = try decode(SeriesMapsAnswer.self, try await client.execute(uri: "/api/v1/semantic/series", method: .get))
