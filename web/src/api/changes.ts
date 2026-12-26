@@ -10,7 +10,8 @@ let refused = 0;
 let refusedAt = 0;
 /** What waits for the last answer. */
 let quiet: (() => void)[] = [];
-/** What is told of each change the server takes. */
+/** What is told of each change the server refuses, and of each it takes. */
+const toldOfRefused = new Set<() => void>();
 const toldOfTaken = new Set<() => void>();
 
 /**
@@ -34,8 +35,8 @@ export async function underWay<T>(work: () => Promise<T>): Promise<T> {
 
 /**
  * Counts `work`, a change's request with what it asks first, or a file's, until it is answered, and whether it was taken or
- * refused. `said` is false for one that is waited for and that the page says nothing of when it is refused, as a visit for the
- * reader's trail.
+ * refused. `said` is false for one that is waited for and no more, since the reader made no change and the page says nothing of
+ * it when it is refused, as a visit for their trail.
  */
 export function counted<T>(work: () => Promise<T>, said = true): Promise<T> {
   return underWay(async () => {
@@ -43,12 +44,13 @@ export function counted<T>(work: () => Promise<T>, said = true): Promise<T> {
     const mine = begun;
     try {
       const answer = await work();
-      if (mine > refusedAt) for (const tell of [...toldOfTaken]) tell();
+      if (said && mine > refusedAt) for (const tell of [...toldOfTaken]) tell();
       return answer;
     } catch (error) {
       if (said) {
         refused += 1;
         refusedAt = begun;
+        for (const tell of [...toldOfRefused]) tell();
       }
       throw error;
     }
@@ -68,6 +70,12 @@ export function begunSoFar(): number {
 /** How many changes and files the server has refused this page, or never answered. */
 export function refusals(): number {
   return refused;
+}
+
+/** Calls `told` of each change and each file the server refuses this page, or never answers, until what this gives is called. */
+export function onRefused(told: () => void): () => void {
+  toldOfRefused.add(told);
+  return () => void toldOfRefused.delete(told);
 }
 
 /**

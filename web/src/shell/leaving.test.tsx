@@ -6,7 +6,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { signedIn } from '../api/auth';
+import { sessionQuery, signedIn, signedOut } from '../api/auth';
 import { counted, everythingAnswered, onTaken, refusals, underWay } from '../api/changes';
 import { getFile } from '../api/client';
 import { exportCollection, importCollectionFile, renameTemplate, updateCollection } from '../api/collections';
@@ -23,6 +23,7 @@ import { browser, leaveFor, useSentOnLeaving } from './leaving';
 import { keptOverASwitch } from './tabMemory';
 
 const eli: Me = { ...me, userId: 'eli', displayName: 'Eli', auth: 'local', roles: ['reader'] };
+const vida: Me = { ...eli, userId: 'vida', displayName: 'Vida', csrfToken: 'token-of-vida' };
 const projectId = 'D0000000-0000-4000-8000-000000000000';
 const project = { id: projectId, name: 'Quarantine', researchQuestion: 'Who proposed it?', tally: '1 note' };
 const home: ProjectHome = {
@@ -297,10 +298,13 @@ describe('a page the browser kept, and brings back', () => {
     expect(fetch.mock.calls.slice(before).map(([url]) => String(url))).toEqual(['/api/v1/auth/session']);
   });
 
-  it('goes by nothing said of its last reader once someone has signed in on it', async () => {
+  it.each([
+    ['someone has signed in on it', (client: QueryClient) => signedIn(client, vida), vida],
+    ['they have signed out on it', signedOut, undefined],
+  ])('goes by nothing said of its last reader once %s', async (_what, sign, left) => {
     const asked = gate();
     let who: () => unknown = () => eli;
-    const fetch = stubServer({ ...answers, '/api/v1/me': () => who() });
+    stubServer({ ...answers, '/api/v1/me': () => who() });
     const { client } = renderAt(`/projects/${projectId}`, { askSession: true });
     await screen.findByRole('textbox', { name: 'Research question' });
     await settle();
@@ -314,16 +318,15 @@ describe('a page the browser kept, and brings back', () => {
       vi.useRealTimers();
     }
     expect(drawn()).toBe(true);
-    const vida: Me = { ...eli, userId: 'vida', displayName: 'Vida', csrfToken: 'token-of-vida' };
-    act(() => signedIn(client, vida));
+    who = () => left ?? new ProblemAnswer(403, 'NOT_SIGNED_IN', 'Sign in first.');
+    act(() => sign(client));
     await settle();
-    const before = fetch.mock.calls.length;
     await act(async () => asked.open());
     await settle();
-    expect(client.getQueryData(meQuery.queryKey)).toEqual(vida);
+    expect(client.getQueryData(meQuery.queryKey)).toEqual(left);
+    expect(client.getQueryData(sessionQuery.queryKey)?.signedIn).toBe(left !== undefined);
     expect(browser.reload).not.toHaveBeenCalled();
     expect(drawn()).toBe(true);
-    expect(fetch.mock.calls).toHaveLength(before);
   });
 
   it('is drawn as it was at once where there is no network, which a query of the page’s would wait for', async () => {
@@ -505,6 +508,25 @@ describe('the way to another space', () => {
     expect(browser.open).not.toHaveBeenCalled();
     field.unmount();
     await vi.advanceTimersByTimeAsync(7_000);
+  });
+
+  it('sends what is typed as it waits for a change already on its way, and waits for that too', async () => {
+    const [change, words] = [gate(), gate()];
+    let typed = false;
+    const send = () => {
+      if (typed) void counted(() => words.opened);
+      typed = false;
+    };
+    renderHook(() => useSentOnLeaving(send, () => false));
+    void counted(() => change.opened);
+    const left = leaveFor('/teams/cuba/research');
+    typed = true;
+    change.open();
+    await new Promise((done) => setTimeout(done, 30));
+    expect(typed).toBe(false);
+    expect(browser.open).not.toHaveBeenCalled();
+    words.open();
+    expect(await left).toBe(true);
   });
 
   it('has the tab keep what the page keeps for the session alone, until the page is back with it itself', async () => {

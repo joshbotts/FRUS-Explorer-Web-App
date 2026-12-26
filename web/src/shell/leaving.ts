@@ -10,7 +10,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent } from 'react';
 import { forgetTheTab, isSignedOut, sessionQuery, signings } from '../api/auth';
 import { request } from '../api/base';
-import { begunSoFar, everythingAnswered, noteGoing, nothingUnderWay, onTaken, refusals } from '../api/changes';
+import { begunSoFar, everythingAnswered, noteGoing, nothingUnderWay, onRefused, onTaken, refusals } from '../api/changes';
 import { ApiError } from '../api/client';
 import type { AuthSession, Me } from '../api/types';
 import { meQuery } from '../api/userData';
@@ -123,15 +123,14 @@ async function broughtBack(client: QueryClient): Promise<void> {
   const goneAgain = () => time !== timesGone;
   // Someone who signs in or out on it meanwhile has it hold nothing of its last reader's, whatever is said of them later.
   const signedSince = () => signed !== signings();
-  const over = () => goneAgain() || signedSince();
   const late = setTimeout(() => {
     if (!goneAgain()) drawn(true);
   }, patience.back);
   let now = await whoReads();
-  while (now === 'yet' && !over()) {
+  while (now === 'yet' && !goneAgain()) {
     drawn(true);
     await new Promise((next) => setTimeout(next, patience.back));
-    if (!over()) now = await whoReads();
+    if (!goneAgain()) now = await whoReads();
   }
   clearTimeout(late);
   if (goneAgain()) return;
@@ -188,13 +187,24 @@ export const browser = {
 /** The page last chosen, and the way to it while something is under way. */
 let chosen: string;
 let leaving: Promise<boolean> | null = null;
-/**
- * How many of the server's refusals say nothing more of whether the page is finished: those from before it was to be left,
- * those since which a change was made and taken, and those that came while a field or a dialog held what isn't.
- */
-let settled = 0;
+
 /** How often a page that stayed looks whether it is finished, in milliseconds. */
 const looking = 250;
+/**
+ * What the server has refused that nothing on the page holds, as a tag's new place in the list, for as long as no change is made
+ * and taken since. A field holds the words it was refused, and says so (`useSentOnLeaving`) as soon as it is told; and what was
+ * done in a dialog is the dialog's for as long as it is open.
+ */
+const lost = new Set<object>();
+onRefused(() => {
+  const refusal = {};
+  lost.add(refusal);
+  // Once the field has been told.
+  setTimeout(() => {
+    if (unfinishedHere()) lost.delete(refusal);
+  });
+});
+onTaken(() => lost.clear());
 
 /**
  * Opens `href`, another space's page, once everything this page has under way is answered; or gives false, and the page stays,
@@ -211,42 +221,31 @@ export function leaveFor(href: string, anyway = false): Promise<boolean> {
   return leaving;
 }
 
-/** Whether nothing of the page's is on its way, held by a field or a dialog, or refused with no change made and taken since. */
-function finished(): boolean {
-  if (unfinishedHere()) {
-    settled = refusals();
-    return false;
-  }
-  return nothingUnderWay() && refusals() === settled;
-}
-
-/** Calls `told` once a page that stayed at `leaveFor` is finished, until what this gives is called. */
+/** Calls `told` once a page that stayed at `leaveFor` has nothing on its way, unfinished or lost, until what this gives is called. */
 export function whenFinished(told: () => void): () => void {
-  const untold = onTaken(() => {
-    settled = refusals();
-  });
   const timer = setInterval(() => {
-    if (finished()) told();
+    if (nothingUnderWay() && !unfinishedHere() && lost.size === 0) told();
   }, looking);
-  return () => {
-    untold();
-    clearInterval(timer);
-  };
+  return () => clearInterval(timer);
 }
 
 async function leave(anyway: boolean): Promise<boolean> {
   const before = refusals();
-  if (!anyway) settled = before;
+  // What was refused before the space was chosen has been said, and is not what the page would stay for.
+  if (!anyway) lost.clear();
   const until = Date.now() + (anyway ? patience.again : patience.first);
   let begun: number;
+  let onItsWay: boolean;
   let answered: boolean;
-  // Again for as long as there was something to send, as what was typed in the meantime.
+  // Again for as long as there was something to wait for, on its way already or sent here, since more may have been typed in
+  // the meantime.
   do {
-    begun = begunSoFar();
+    [begun, onItsWay] = [begunSoFar(), !nothingUnderWay()];
     sendWhatWaits();
     answered = await everythingAnswered(until - Date.now());
-  } while (answered && refusals() === before && begunSoFar() !== begun && Date.now() < until);
-  if (!(finished() || anyway) || dialogOpen()) return false;
+  } while (answered && refusals() === before && (onItsWay || begunSoFar() !== begun));
+  const finished = answered && refusals() === before && !unfinishedHere();
+  if (dialogOpen() || !(finished || anyway)) return false;
   keepMemories();
   browser.open(chosen);
   return true;

@@ -36,7 +36,10 @@ export function keptOverASwitch(name: string, held: () => unknown, empty: () => 
   }
 }
 
-/** Notes who is reading, as the server says: of what someone else left in the tab, or held as they signed out, nothing stays. */
+/**
+ * Notes who is reading, as the server says: what someone else left in the tab for this page, or held on it as they signed out,
+ * goes. What they left there for another space's page, that page doesn't take up.
+ */
 export function readBy(userId: string): void {
   if (reader !== null && reader !== userId) for (const { empty } of memories.values()) empty();
   reader = userId;

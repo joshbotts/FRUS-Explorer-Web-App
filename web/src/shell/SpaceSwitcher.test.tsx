@@ -278,26 +278,36 @@ describe('the line that says something isn’t finished', () => {
     };
   }
   afterEach(() => vi.useRealTimers());
+  /** A change, as a tag's new place in the list, which no field holds, and how it is answered. */
+  function change() {
+    const answer = { take: () => {}, refuse: () => {} };
+    counted(() => new Promise<void>((done, no) => Object.assign(answer, { take: done, refuse: () => no(new Error('No.')) }))).catch(() => {});
+    return answer;
+  }
+  /** A dialog the reader has open, and gone as they close it. */
+  function dialog() {
+    const open = document.body.appendChild(document.createElement('dialog'));
+    open.setAttribute('open', '');
+    return open;
+  }
 
   it('is of what the server has yet to answer until it has, whatever else is taken, and though a dialog is open then', async () => {
-    let answer: () => void = () => {};
     stubServer(answers);
     renderAt('/settings/tags', { askSession: true });
     const choose = await chosen();
     // As an import that is still being sent.
-    void counted(() => new Promise<void>((done) => (answer = done)));
+    const sent = change();
     choose();
     await pass(10_100);
     expect(line()).toBeTruthy();
     await act(() => counted(() => Promise.resolve()));
     await pass(600);
     expect(line()).toBeTruthy();
-    const dialog = document.body.appendChild(document.createElement('dialog'));
-    dialog.setAttribute('open', '');
-    await act(async () => answer());
+    const open = dialog();
+    await act(async () => sent.take());
     await pass(600);
     expect(line()).toBeTruthy();
-    dialog.remove();
+    open.remove();
     await pass(600);
     expect(line()).toBeNull();
     // Gone, it lets nothing changed since go unsaved without a word.
@@ -309,13 +319,6 @@ describe('the line that says something isn’t finished', () => {
     expect(line()).toBeTruthy();
     expect(browser.open).not.toHaveBeenCalled();
   });
-
-  /** A change, as a tag's new place in the list, which no field holds, and how it is answered. */
-  function change() {
-    const answer = { take: () => {}, refuse: () => {} };
-    counted(() => new Promise<void>((done, no) => Object.assign(answer, { take: done, refuse: () => no(new Error('No.')) }))).catch(() => {});
-    return answer;
-  }
 
   it('is of a change refused, which no field holds, until one is made and taken', async () => {
     stubServer(answers);
@@ -330,7 +333,33 @@ describe('the line that says something isn’t finished', () => {
     await act(async () => other.take());
     await pass(600);
     expect(line()).toBeTruthy();
+    // Nor does a dialog opened since and closed, nor a search noted for the reader's trail.
+    const open = dialog();
+    await pass(600);
+    open.remove();
+    await act(() => counted(() => Promise.resolve(), false));
+    await pass(600);
+    expect(line()).toBeTruthy();
     await act(async () => change().take());
+    await pass(600);
+    expect(line()).toBeNull();
+    expect(browser.open).not.toHaveBeenCalled();
+  });
+
+  it('is of a change refused in a dialog until that is closed, and of none refused before the space was chosen', async () => {
+    stubServer(answers);
+    renderAt('/settings/tags', { askSession: true });
+    const choose = await chosen();
+    await act(async () => change().refuse());
+    await pass(100);
+    const slow = change();
+    choose();
+    const open = dialog();
+    await act(async () => change().refuse());
+    await act(async () => slow.take());
+    await pass(600);
+    expect(line()).toBeTruthy();
+    open.remove();
     await pass(600);
     expect(line()).toBeNull();
     expect(browser.open).not.toHaveBeenCalled();
