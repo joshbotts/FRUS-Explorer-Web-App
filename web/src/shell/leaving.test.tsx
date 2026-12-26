@@ -157,6 +157,20 @@ describe('a page the browser kept, and brings back', () => {
     }
   });
 
+  it('comes back at once, as it was, on a server with no sign-in, which has one reader', async () => {
+    const fetch = stubServer({ ...answers, '/api/v1/auth/session': { auth: 'none', signedIn: true }, '/api/v1/me': { ...eli, auth: 'none' } });
+    const field = await question();
+    await settle();
+    const before = fetch.mock.calls.length;
+    await page('pagehide', true);
+    expect(drawn()).toBe(true);
+    await page('pageshow', true);
+    await settle();
+    expect(fetch.mock.calls).toHaveLength(before);
+    expect(browser.reload).not.toHaveBeenCalled();
+    expect(field.isConnected && drawn()).toBe(true);
+  });
+
   it('is left as it was where the server can’t say who is reading; and one just loaded asks for nothing twice', async () => {
     const notReady = () => new ProblemAnswer(503, 'NOT_READY', 'Starting.');
     const badGateway = () => new Response('<h1>502 Bad Gateway</h1>', { status: 502, headers: { 'content-type': 'text/html' } });

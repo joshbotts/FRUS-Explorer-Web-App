@@ -3,7 +3,7 @@
 // a change that waits for a pause in the typing, and one sent and not yet answered. The way out sends the first, waits for
 // both, and stays when the server refuses one, which the field it came from says. The browser's own ways out, Back, Forward,
 // a reload and a closed tab, wait for nothing: what waits is sent as the page goes, for the browser to see through. And the
-// way back in, to a page the browser kept whole, which shows nothing until it has asked who is reading.
+// way back in, to a page the browser kept whole, which shows nothing until it has asked who is reading, where people sign in.
 import type { QueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent } from 'react';
 import { isSignedOut, sessionQuery } from '../api/auth';
@@ -32,6 +32,11 @@ export function useSentOnLeaving(send: () => void): void {
 
 function sendWhatWaits(): void {
   for (const send of [...waiting]) send();
+}
+
+/** Whether people sign in to the server, so that someone else may be reading by the time a page is brought back. */
+function signsPeopleIn(client: QueryClient): boolean {
+  return client.getQueryData(sessionQuery.queryKey)?.auth !== 'none';
 }
 
 /** Who is reading, as the server has it now: a person's id, or null for no one signed in. */
@@ -92,17 +97,19 @@ async function broughtBack(client: QueryClient): Promise<void> {
 
 /**
  * Sends what waits as the browser takes the page away, and has a page it brings back ask again, from when it is called
- * until what it gives is.
+ * until what it gives is. With no sign-in there is one reader, whose page comes back as it was.
  */
 export function watchThePageGo(client: QueryClient): () => void {
   const goes = () => {
     noteGoing(true);
     sendWhatWaits();
-    drawn(false);
+    if (signsPeopleIn(client)) drawn(false);
   };
   const comes = (event: PageTransitionEvent) => {
     noteGoing(false);
-    if (event.persisted) void broughtBack(client);
+    if (!event.persisted) return;
+    if (signsPeopleIn(client)) void broughtBack(client);
+    else drawn(true);
   };
   window.addEventListener('pagehide', goes);
   window.addEventListener('pageshow', comes);
