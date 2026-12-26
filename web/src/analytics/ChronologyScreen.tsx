@@ -136,7 +136,7 @@ export function ChronologyScreen() {
       const [{ renderFigure }, plate] = await Promise.all([import('./VegaChart'), chronologyPlate(ask)]);
       const legend = answer.series.map((series, index) => ({
         title: series.title,
-        label: `${series.title}  ${series.total}`,
+        label: `${series.title}  ${series.total.toLocaleString('en-US')}`,
         color: seriesColor(series.key, index),
       }));
       saveFile(await renderFigure(figureSpec(chronologySpec(answer, { dark: false }), plate, legend), format, plate), `${plate.fileName}.${format}`);
@@ -162,17 +162,15 @@ export function ChronologyScreen() {
     !answer || loaded.isPlaceholderData ? undefined : answer.state === 'noDocuments' ? words.emptyTitle : (answer.filter?.banner ?? answer.summary),
   );
 
-  const unavailable = context.error instanceof ApiError && context.error.code === 'INDEX_NOT_READY';
+  const preparing = context.error instanceof ApiError && context.error.code === 'INDEX_NOT_READY';
   const hasChart = answer !== undefined && answer.buckets.length > 0;
   return (
     <div className="chronology-page">
       <h1 tabIndex={-1} data-loading={context.isPending ? 'true' : undefined}>
         {words.title}
       </h1>
-      {unavailable ? (
-        <Empty failed title={words.unavailableTitle} detail={words.unavailableDetail} />
-      ) : context.error ? (
-        <Empty failed title={words.errorTitle} detail={errorMessage(context.error)} />
+      {context.error ? (
+        <Empty failed title={preparing ? words.preparing : words.errorTitle} detail={errorMessage(context.error)} />
       ) : (
         <>
           <form className="chronology-range" onSubmit={show}>
@@ -375,7 +373,8 @@ function Loaded({
                     onClick={() => onFilter(series.key)}
                   >
                     <span className="swatch" style={{ background: seriesColor(series.key, index) }} aria-hidden="true" />
-                    <span className="name">{series.title}</span> <span className="total" aria-hidden="true">{series.total}</span>
+                    <span className="name">{series.title}</span>{' '}
+                    <span className="total" aria-hidden="true">{series.total.toLocaleString('en-US')}</span>
                     <span className="visually-hidden">, {series.totalPhrase}</span>
                   </button>
                 </li>
@@ -439,7 +438,7 @@ function Loaded({
             <section key={group.key} id={sectionId(group.key)} className="chronology-section" aria-labelledby={`${sectionId(group.key)}-h`}>
               <header>
                 <h2 id={`${sectionId(group.key)}-h`}>
-                  {group.label} <span className="count">{group.count}</span>
+                  {group.label} <span className="count">{group.count.toLocaleString('en-US')}</span>
                 </h2>
                 <span className="density" aria-hidden="true">
                   <span style={{ width: `${Math.max(3, (56 * group.count) / maxCount)}px` }} />

@@ -1,9 +1,9 @@
 // Settings ▸ Data's Semantic Match Feedback (PLAN's S26d), the app's screen of that name (`SemanticFeedbackView`) as a
-// section of the pane: About this experiment, How to give feedback, the verdicts recorded with the user's account, the
-// totals and each era's count as the app's summary gives them, its footer, Download Feedback File, which saves the
-// app's file, `frus-semantic-feedback.json`, and Clear Recorded Feedback after the app's question; the two offered
-// while a verdict is recorded, as the app's are. The web's own: the file is saved by the browser where the app prepares
-// it to share or to mail, so its two buttons are one link; and a line says once the verdicts are deleted.
+// section of the pane: About the “Semantically similar” axis, How to give feedback, the verdicts recorded with the
+// user's account, the totals and each era's count as the app's summary gives them, its footer, Download Feedback File,
+// which saves the app's file, `frus-semantic-feedback.json`, and Clear Recorded Feedback after the app's question; the
+// two offered while a verdict is recorded, as the app's are. The web's own: the file is saved by the browser where the
+// app prepares it to share or to mail, so its two buttons are one link; and a line says once the verdicts are deleted.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { servedPath } from '../api/base';

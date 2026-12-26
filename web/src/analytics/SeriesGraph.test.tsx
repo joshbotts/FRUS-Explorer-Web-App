@@ -99,7 +99,7 @@ const reading: SemanticMapReadingContext = {
   mappedVolumes: 553,
 };
 
-const whole: SemanticMapScope = { documentCount: 10, volumeCount: 553, mappedVolumes: 553, regions: [] };
+const whole: SemanticMapScope = { documentCount: 10, volumeCount: 553, mappedVolumes: 553, regions: [], inRegions: 7, betweenRegions: 3 };
 
 /** Ten rows' places, six bytes a row as the map's points are sent: x and y, then no region. */
 function places(): ArrayBuffer {

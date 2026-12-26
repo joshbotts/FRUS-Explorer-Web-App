@@ -28,6 +28,9 @@ import Testing
         (SourceNames.seriesCopy, "series.admin.empty.message",
          "The app couldn’t read its data on administrations. Quit the app and open it again. If this page still doesn’t load, check for an update to the app.",
          "Sources/FRUSLightAPI/AboutSeries.swift", #"serverCouldNotRead("its data on administrations")"#),
+        (SourceNames.topCollections, "series.provenance.topCollections.volumesFallback",
+         "The app couldn’t read its document counts, so these bars count volumes.",
+         "Sources/FRUSLightAPI/AboutSeries.swift", #"serverCouldNotRead("its document counts", so: "these bars count volumes")"#),
         (SourceNames.archival, "archival.network.unavailable",
          "The app couldn’t read its data on archival collections. Quit the app and open it again. If this page still doesn’t load, check for an update to the app.",
          "Sources/FRUSLightAPI/ArchivalAnalytics.swift", #"serverCouldNotRead("its data on archival collections")"#),
@@ -58,6 +61,7 @@ import Testing
     /// The app's files these sentences are in.
     enum SourceNames {
         static let seriesCopy = "SeriesAnalytics/SeriesAnalyticsCopy.swift"
+        static let topCollections = "SeriesAnalytics/TopCollectionsCard.swift"
         static let archival = "Analytics/ArchivalAnalyticsView.swift"
         /// The semantic map's sentences and Browse's clusters'.
         static let mapCopy = "Semantic/Map/SemanticMapCopy.swift"
@@ -92,5 +96,19 @@ import Testing
             #expect(browsers.contains("['\(sentence)', '\(kits)']"), "quotes.test.ts holds \(sentence) as \(kits)")
         }
         #expect(SemanticMapPlateScope.insideQuotes("Saved “Who Lost China?”.") == "Saved “Who Lost China?”")
+    }
+
+    /// A list of names in quotation marks, as a refusal names the documents with no summary stored: the kit's for any
+    /// number of names, and the web's own end, how many others there are.
+    @Test func aListOfNamesHasItsCommasInsideTheMarks() {
+        let names = ["“Berlin”", "“Cuba”", "“Who lost China?”", "“Relations with the U.S.S.R.”", "“The “Berlin” note”", "“Laos”"]
+        for count in 0...names.count {
+            for first in 0...(names.count - count) {
+                let some = Array(names[first..<(first + count)])
+                #expect(quotedList(some) == SemanticMapPlateScope.quotedList(some, locale: SearchItem.locale), "\(some)")
+            }
+        }
+        #expect(quotedList(["“Berlin”", "“Cuba”", "“Laos”"]) == "“Berlin,” “Cuba,” and “Laos”")
+        #expect(quotedList(["“Berlin”", "“Cuba”", "“Laos”", "2 other documents"]) == "“Berlin,” “Cuba,” “Laos,” and 2 other documents")
     }
 }

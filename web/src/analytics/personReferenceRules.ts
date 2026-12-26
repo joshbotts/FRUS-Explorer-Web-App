@@ -6,7 +6,7 @@
 // matrix's shading (`heatColor(for:)`). The series, their words and tables are the kit's, computed on the server.
 import type { CrossReferenceAnswer } from '../api/crossReferenceAnalytics';
 import type { NetworkAnswer, PersonAnswer } from '../api/personAnalytics';
-import { type ChartSpec, chartPalette, config, decadeBar, keyColumns, nameLimit, numberedAxis } from './analyticsRules';
+import { type ChartSpec, chartPalette, config, decadeBar, keyColumns, nameLimit, numberedAxis, shareAxis } from './analyticsRules';
 
 // ─── The addresses ──────────────────────────────────────────────────────────
 
@@ -214,7 +214,7 @@ export function trajectorySpec(answer: PersonAnswer, labels: { person: string; d
         field: 'plotted',
         type: 'quantitative',
         title: comparison.valueAxisLabel,
-        axis: percent ? { format: '.3~r', labelExpr: "datum.label + '%'" } : { format: ',d', tickMinStep: 1 },
+        axis: percent ? shareAxis : { format: ',d', tickMinStep: 1 },
       },
       color: {
         field: 'name',

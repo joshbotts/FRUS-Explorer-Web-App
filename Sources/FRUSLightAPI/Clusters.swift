@@ -8,7 +8,8 @@
 //                                              the series and its eras' rows (`SemanticMapRegionRows.eraRows`), what the
 //                                              served index holds of its members (`WorkingCorpusResolver`), and the first
 //                                              `shown` of its members (`membershipRows`, `documentKeys`), in volume order,
-//                                              a section a volume, each section by date (`CorporaAxis`, app code mirrored)
+//                                              a section a volume, each section by date, and a day's by number
+//                                              (`CorporaAxis`, app code mirrored)
 //   POST /api/v1/me/working-corpora/cluster    Save as Working Corpus: the region's members as the kit captures them
 //                                              (`capture(keys:cluster:)`), at the app's 15,000 with the whole count beside
 //                                              them, named by the map's rule at the reader's time (`SemanticMapCapture.
@@ -89,8 +90,9 @@ public struct ClusterDocuments: Codable, Equatable, Sendable, ResponseEncodable 
     /// How many were listed before, whose volumes' sections this answer leaves out where none of the members after them is theirs.
     public var after: Int
     /// The listed members, a section a volume, the volumes by id (`CorporaAxis.volumeSections`), each section's documents
-    /// by date, then their volume's first day of coverage, then none, ties by id (`CorporaAxis.ordered`): every section,
-    /// or with `after`, those of the volumes with a member listed after it.
+    /// by date, then their volume's first day of coverage, then none, the documents of one day by number, 9 before 10
+    /// (`CorporaAxis.ordered`, the kit's `DocumentPlace`): every section, or with `after`, those of the volumes with a
+    /// member listed after it.
     public var sections: [WorkingCorpusDetail.Section]
 }
 
@@ -308,9 +310,9 @@ enum ClustersRoutes {
     /// The drill's sections of `keys`, as `ClusterDocumentsView` draws them from `CorporaAxis`, app code mirrored (as
     /// `WorkingCorpusRoutes.detail` mirrors it for a corpus): a section a volume, the volumes by id, a key that is no
     /// `volumeId/documentId` passed over (`volumeSections(from:)`); each section's documents by the day the index dates
-    /// each by, then the volume's first day of coverage, then none last, a tie by id (`ordered`, `sortKey`); and a
-    /// volume the served index holds titled and dated from it, its documents opening in the reader (`rowState`). With
-    /// `onlyVolumes`, the sections of those volumes alone.
+    /// each by, then the volume's first day of coverage, then none last, the documents of one day by number (`ordered`,
+    /// `sortKey`, the kit's `DocumentPlace`); and a volume the served index holds titled and dated from it, its documents
+    /// opening in the reader (`rowState`). With `onlyVolumes`, the sections of those volumes alone.
     static func sections(of keys: [String], onlyVolumes: Set<String>?, served: ServedIndex?,
                          resources: ServerResources) async throws -> [WorkingCorpusDetail.Section] {
         var byVolume: [String: [String]] = [:]
@@ -335,11 +337,15 @@ enum ClustersRoutes {
             }
             let earliest = entry?.dateRange.earliest
             func sortKey(_ id: String) -> String { dates["\(volumeId)/\(id)"] ?? earliest ?? "9999" }
-            let ordered = documentIds.sorted { a, b in
-                let (x, y) = (sortKey(a), sortKey(b))
-                return x != y ? x < y : a < b
+            // Each document's date and place are read once, before the sort: a section can hold thousands.
+            typealias Placed = (id: String, date: String, place: DocumentPlace)
+            let placed: [Placed] = documentIds.map { id in
+                (id, sortKey(id), DocumentPlace(volumeId: volumeId, documentId: id))
             }
-            sections.append(.init(volumeId: volumeId, title: entry?.displayTitle, indexed: indexed, documents: ordered.map {
+            let ordered = placed.sorted { (a: Placed, b: Placed) -> Bool in
+                a.date == b.date ? a.place < b.place : a.date < b.date
+            }
+            sections.append(.init(volumeId: volumeId, title: entry?.displayTitle, indexed: indexed, documents: ordered.map(\.id).map {
                 .init(volumeId: volumeId, documentId: $0, displayTitle: titles[$0], dateISO: dates["\(volumeId)/\($0)"])
             }))
         }

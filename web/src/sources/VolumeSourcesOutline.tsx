@@ -6,13 +6,15 @@
 // the catalogue record the kit resolves it to, and its Archival Neighbors button with the count of indexed
 // documents its keys match, plain while the count is unknown and quiet for none; beneath, the editors' note, the
 // line for a lot NARA divides, the file series and HMS/MLR entry numbers; and its link to the collection's record,
-// or, for a heading the authority has no record for, its Cited in N volumes, which opens the Cross-Volume Provenance
-// list, the app's sheet, as a dialog. What each row carries is the server's, from the kit.
+// or, for a heading the authority has no record for, its Listed in N volumes, which opens the Volumes with This
+// Heading list, the app's sheet, as a dialog. What each row carries is the server's, from the kit. A volume this
+// server has not indexed says so in the outline's place, as the app's page does before it draws the view.
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useId, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import { type OutlineNeighbours, type OutlineRow, volumeSourcesQuery } from '../api/sources';
+import { counted } from '../browse/annotationRules';
 import { copy } from '../copy';
 import { Modal } from '../shell/Modal';
 import { handBack } from '../shell/focus';
@@ -76,15 +78,15 @@ export function VolumeSourcesOutline({ volumeId }: { volumeId: string }) {
   if (outline.data.rows.length === 0) {
     return (
       <div className="vs-empty">
-        <h2>{words.empty}</h2>
-        <p>{words.emptyDetail}</p>
+        <h2>{outline.data.indexed ? words.empty : words.notIndexed}</h2>
+        {!outline.data.indexed && <p>{words.notIndexedDetail}</p>}
       </div>
     );
   }
   return <Outline volumeId={volumeId} rows={outline.data.rows} />;
 }
 
-/** A heading's volumes, as the Cross-Volume Provenance sheet lists them, and the control that opened it. */
+/** A heading's volumes, as the Volumes with This Heading sheet lists them, and the control that opened it. */
 interface CrossVolumeList {
   title: string;
   volumes: { volumeId: string; title?: string }[];
@@ -167,7 +169,7 @@ export function Outline({ volumeId, rows }: { volumeId: string; rows: OutlineRow
           onClose={() => {
             const { opener } = crossVolume;
             setCrossVolume(null);
-            // Back to the row's Cited in N volumes, once the page is no longer inert.
+            // Back to the row's Listed in N volumes, once the page is no longer inert.
             handBack(() => opener);
           }}
         />
@@ -225,8 +227,9 @@ function NeighboursLink({ volumeId, neighbours }: { volumeId: string; neighbours
 }
 
 /**
- * The Cross-Volume Provenance sheet (`VolumeSourcesCrossVolumeSheet`): the volumes whose Sources sections cite a
- * heading the authority has no record for, each opening its volume, under the heading's own text, and Done.
+ * The Volumes with This Heading sheet (`VolumeSourcesCrossVolumeSheet`): the volumes whose Sources sections have a
+ * heading the authority has no record for, under their count, each opening its volume, then the heading's own text, and
+ * Done.
  */
 function CrossVolumeDialog({ list, onClose }: { list: CrossVolumeList; onClose: () => void }) {
   const headingId = useId();
@@ -237,7 +240,7 @@ function CrossVolumeDialog({ list, onClose }: { list: CrossVolumeList; onClose: 
         {words.crossVolumeTitle}
       </h2>
       <section aria-labelledby={listId}>
-        <h3 id={listId}>{words.crossVolumeHeader}</h3>
+        <h3 id={listId}>{counted(list.volumes.length, copy.annotations.volumesOne, copy.annotations.volumesMany)}</h3>
         <ul className="se-volumes">
           {list.volumes.map((volume) => (
             <li key={volume.volumeId}>
@@ -306,13 +309,15 @@ function Node({ node, context }: { node: SourceNode; context: RowContext }) {
             )}
           </p>
           {row.note && <p className="se-caption vs-note">{row.note}</p>}
-          {row.dividedSeriesCount !== undefined && <p className="se-caption">{words.divided(row.dividedSeriesCount)}</p>}
+          {row.dividedSeriesCount !== undefined && (
+            <p className="se-caption">{words.divided(row.dividedSeriesCount.toLocaleString('en-US'))}</p>
+          )}
           {row.seriesTitle && <p className="se-caption">{words.fileSeries(row.seriesTitle)}</p>}
           {numbers && <p className="se-caption">{numbers}</p>}
           {row.collection ? (
             <p className="se-caption">
               <Link className="vs-collection" to="/archival-collection" search={{ id: row.collection.id }} title={words.collectionHint}>
-                {words.collection(row.collection.volumeCount)}
+                {counted(row.collection.volumeCount, words.collectionOne, words.collectionMany)}
               </Link>
             </p>
           ) : row.crossVolume ? (
@@ -328,7 +333,7 @@ function Node({ node, context }: { node: SourceNode; context: RowContext }) {
                   if (row.crossVolume && opener) openCrossVolume({ title: row.text, volumes: row.crossVolume, opener });
                 }}
               >
-                {words.crossVolume(row.crossVolume.length)}
+                {counted(row.crossVolume.length, words.crossVolumeOne, words.crossVolumeMany)}
               </button>
             </p>
           ) : null}

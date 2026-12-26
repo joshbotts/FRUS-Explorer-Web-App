@@ -264,6 +264,18 @@ describe('the timeline', () => {
     expect(screen.getByRole('img', { name: 'Documents per year: 7,500 in 1961' })).toBeTruthy();
   });
 
+  it('says nothing of the ranking where a match of exactly what is kept is kept whole', async () => {
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/volumes': volumes,
+      '/api/v1/search': list(7_500, [item({})]),
+      '/api/v1/search/timeline': timeline({ retainedCount: 7500, years: [{ year: '1961', count: 7500 }] }),
+    });
+    renderAt('/search?keywords=soviet&reading=timeline');
+    expect(await screen.findByRole('img', { name: 'Documents per year: 7,500 in 1961' })).toBeTruthy();
+    expect(screen.queryByText(/not a sample across time/)).toBeNull();
+  });
+
   it('lists each year’s documents in the order the results are in, from its List mode', async () => {
     const fetch = stubServer({
       '/readyz': ready,

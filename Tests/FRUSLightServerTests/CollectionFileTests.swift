@@ -549,7 +549,7 @@ import Testing
             let missing = try await CollectionExportTests.export(owner, brief.id, "docx")
             #expect(missing.status == .conflict && problemCode(missing) == "SUMMARY_NOT_STORED")
             let detail = try decode(APIProblem.Body.self, missing).detail
-            #expect(detail.hasPrefix("“") && detail.hasSuffix(", and 1 other document have no summary stored for this prompt. \(SummariesNotStored.appsReason)"),
+            #expect(detail.hasPrefix("“") && detail.hasSuffix(",” and 1 other document have no summary stored for this prompt. \(SummariesNotStored.appsReason)"),
                     "\(detail)")
             #expect(SummariesNotStored.appsReason
                 == "Summaries are generated on demand for documents that don’t already have one for this prompt. Requires Apple Intelligence.")

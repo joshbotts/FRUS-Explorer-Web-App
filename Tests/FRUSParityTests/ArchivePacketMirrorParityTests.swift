@@ -27,6 +27,8 @@ import Testing
     static let review = "DocumentView/DocumentChangeReviewSheet.swift"
     static let derivation = "kit:FRUSCoreKit/TripPacket/ArchiveVisitDerivation.swift"
     static let topic = "kit:FRUSCoreKit/TripPacket/TripPacketModel.swift"
+    /// The kit's banner for the picker, among the sentences that follow a plan's state.
+    static let words = "kit:FRUSCoreKit/TripPacket/ArchiveVisitCopy.swift"
     static let packet = "Sources/FRUSLightAPI/ArchivePacket.swift"
     static let visits = "Sources/FRUSLightAPI/ArchiveVisits.swift"
     static let reviews = "Sources/FRUSLightAPI/Reviews.swift"
@@ -131,12 +133,13 @@ import Testing
 
     @Test func thePickerIsTheApps() throws {
         try ArchivalAndSeriesMirrorParityTests.expect([
-            (Self.picker, #"case (true, true): contribution = String(format: String(localized: "archiveVisit.picker.adding.both %@""#,
-             Self.rules, #"includeSource && includeExternalRefs ? copy.visits.pickerAddingBoth(documents)"#),
-            (Self.picker, #"case (true, false): contribution = String(format: String(localized: "archiveVisit.picker.adding.source %@""#,
-             Self.rules, #": includeSource ? copy.visits.pickerAddingSource(documents) : copy.visits.pickerAddingRefs(documents);"#),
-            (Self.picker, #"let count = CountCopy.documents(documents.count)"#, Self.rules, #"const documents = copy.visits.documents(count);"#),
-            (Self.picker, #"return "\(contribution) — \(basis)""#, Self.rules, #"return `${contribution} — ${basis}`;"#),
+            // The banner, the kit's three sentences, each with its own singular, ending in where the documents come from.
+            (Self.picker, #"ArchiveVisitCopy.adding(documents.count, includeSource: includeSource, includeReferences: includeExternalRefs, basis: basis)"#,
+             Self.planPicker, #"{pickerBanner(request.documents.length, request.includeSource, request.includeExternalRefs, request.basis)}"#),
+            (Self.words, #"case (true, true): return CountCopy.phrase( count, one: String(localized: "archiveVisit.picker.adding.both.one","#,
+             Self.rules, #"if (includeSource && includeExternalRefs) return copy.visits.pickerAddingBoth(count, basis);"#),
+            (Self.words, #"case (true, false): return CountCopy.phrase( count, one: String(localized: "archiveVisit.picker.adding.source.one","#,
+             Self.rules, #"return includeSource ? copy.visits.pickerAddingSource(count, basis) : copy.visits.pickerAddingRefs(count, basis);"#),
             (Self.picker, #"return plans.filter { $0.displayName.localizedCaseInsensitiveContains(searchText) }"#,
              Self.rules, #"return search === '' || plan.displayName.toLocaleLowerCase('en-US').includes(search.toLocaleLowerCase('en-US'));"#),
             (Self.picker, #"@Query(sort: \ArchiveVisitPlan.lastModified, order: .reverse)"#, Self.planPicker, #"const plans = useQuery(visitsQuery);"#),
@@ -181,7 +184,9 @@ import Testing
             // Archival Neighbors: the documents shown, the source alone.
             (Self.neighbors, #"documents: docs.map { (volumeId: $0.volumeId, documentId: $0.documentId) }, includeSource: true, includeExternalRefs: false,"#,
              Self.neighboursScreen, #"documents: data.documents.map((document) => ({ volumeId: document.volumeId, documentId: document.documentId })), includeSource: true, includeExternalRefs: false,"#),
-            (Self.neighbors, #"Int64(docs.count)))"#, Self.neighboursScreen, #"basis: copy.visits.basisNeighbors(data.documents.length),"#),
+            (Self.neighbors, #"basis: CountCopy.phrase(docs.count,"#, Self.neighboursScreen, #"basis: copy.visits.basisNeighbors(data.documents.length),"#),
+            (Self.neighbors, #"Label(CountCopy.phrase(docs.count,"#,
+             Self.neighboursScreen, #"{counted(data.documents.length, words.addToVisitOne, words.addToVisitMany)}"#),
             // A record's citing documents: every one, to the app's ceiling, the source alone, the record's name for a plan.
             (Self.record, #"private static let planSeedFetchCeiling = 20_000"#, Self.packet, #"static let planSeedFetchCeiling = 20_000"#),
             (Self.record, #"names: [record.name] + record.aliases, limit: Self.planSeedFetchCeiling) else { return }"#,
@@ -190,7 +195,8 @@ import Testing
             (Self.record, #"if result.totalCount > result.documents.count {"#, Self.recordScreen, #"seeds.totalCount > seeds.documents.length"#),
             (Self.record, #"includeSource: true, includeExternalRefs: false, basis: basis, suggestedName: record.name)"#,
              Self.recordScreen, #"suggestedName: seeds.name,"#),
-            (Self.record, #"Int64(stats.documentCount)),"#, Self.recordScreen, #"{words.addToVisit(collection.documentCount)}"#),
+            (Self.record, #"Label(CountCopy.phrase(stats.documentCount,"#,
+             Self.recordScreen, #"{counted(collection.documentCount, words.addToVisitOne, words.addToVisitMany)}"#),
             (Self.record, #".disabled(isFetchingPlanSeeds)"#, Self.recordScreen, #"aria-disabled={fetching || undefined}"#),
             // A collection's editor: its reading list, both halves, the collection's names.
             (Self.collectionEditor, #"documents: docs, includeSource: true, includeExternalRefs: true,"#,
@@ -247,28 +253,39 @@ import Testing
         let collectionEditor = try sources.app(Self.collectionEditor)
         let projectHome = try sources.app(Self.projectHome)
         let review = try sources.app(Self.review)
+        let kit = try SearchSetParityTests.kit("FRUSCoreKit/TripPacket/ArchiveVisitCopy.swift")
         let copy = try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts")
         let visits = try NoteViewParityTests.block("visits", of: copy)
 
         for (source, key, words, block, line) in [
             (editor, "archiveVisit.editor.export", "Export packet", visits, "exportPacket: 'Export packet',"),
             (picker, "archiveVisit.picker.title", "Add to Archives Visit", visits, "pickerTitle: 'Add to Archives Visit',"),
-            (picker, "archiveVisit.picker.adding.both %@", "Adding %@: archival sources + unprinted references", visits,
-             "pickerAddingBoth: (documents: string) => `Adding ${documents}: archival sources + unprinted references`,"),
-            (picker, "archiveVisit.picker.adding.source %@", "Adding %@: archival sources", visits,
-             "pickerAddingSource: (documents: string) => `Adding ${documents}: archival sources`,"),
-            (picker, "archiveVisit.picker.adding.refs %@", "Adding %@: unprinted references", visits,
-             "pickerAddingRefs: (documents: string) => `Adding ${documents}: unprinted references`,"),
+            (kit, "archiveVisit.picker.adding.both.one", "Adding %1$@ document: its archival source and unprinted references, %2$@", visits,
+             "pickerAddingBoth: (count: number, basis: string) => count === 1 ? `Adding 1 document: its archival source and unprinted references, ${basis}`"),
+            (kit, "archiveVisit.picker.adding.both.many", "Adding %1$@ documents: their archival sources and unprinted references, %2$@", visits,
+             ": `Adding ${count.toLocaleString('en-US')} documents: their archival sources and unprinted references, ${basis}`,"),
+            (kit, "archiveVisit.picker.adding.source.one", "Adding %1$@ document: its archival source, %2$@", visits,
+             "pickerAddingSource: (count: number, basis: string) => count === 1 ? `Adding 1 document: its archival source, ${basis}`"),
+            (kit, "archiveVisit.picker.adding.source.many", "Adding %1$@ documents: their archival sources, %2$@", visits,
+             ": `Adding ${count.toLocaleString('en-US')} documents: their archival sources, ${basis}`,"),
+            (kit, "archiveVisit.picker.adding.refs.one", "Adding %1$@ document: its unprinted references, %2$@", visits,
+             "pickerAddingRefs: (count: number, basis: string) => count === 1 ? `Adding 1 document: its unprinted references, ${basis}`"),
+            (kit, "archiveVisit.picker.adding.refs.many", "Adding %1$@ documents: their unprinted references, %2$@", visits,
+             ": `Adding ${count.toLocaleString('en-US')} documents: their unprinted references, ${basis}`,"),
             (picker, "archiveVisit.picker.search.placeholder", "Search Archives Visits…", visits, "pickerSearch: 'Search Archives Visits…',"),
             (picker, "archiveVisit.picker.added.a11y", "Added", visits, "pickerAdded: 'Added',"),
             (picker, "archiveVisit.picker.new", "New Archives Visit", visits, "new: 'New Archives Visit',"),
             (picker, "common.cancel", "Cancel", visits, "cancel: 'Cancel',"),
             (explorer, "archiveVisit.basis.sourceExplorer", "from Source Explorer", visits, "basisSourceExplorer: 'from Source Explorer',"),
-            (neighbors, "archiveVisit.basis.neighbors %lld", "the %lld neighbors shown", visits,
-             "basisNeighbors: (count: number) => `the ${count} neighbors shown`,"),
-            (record, "archiveVisit.basis.unit %@", "the documents citing “%@”", visits, "basisUnit: (name: string) => `the documents citing “${name}”`,"),
-            (record, "archiveVisit.basis.unit.partial %lld %lld %@", "the first %lld of %lld documents citing “%@”", visits,
-             "basisUnitPartial: (shown: number, total: number, name: string) => `the first ${shown} of ${total} documents citing “${name}”`,"),
+            (neighbors, "archiveVisit.basis.neighbors.one", "from the %@ neighbor shown", visits,
+             "basisNeighbors: (count: number) => (count === 1 ? 'from the 1 neighbor shown' :"),
+            (neighbors, "archiveVisit.basis.neighbors.many", "from the %@ neighbors shown", visits,
+             ": `from the ${count.toLocaleString('en-US')} neighbors shown`),"),
+            (record, "archiveVisit.basis.unit %@", "from the documents that cite “%@”", visits,
+             "basisUnit: (name: string) => `from the documents that cite “${name}”`,"),
+            // Said of some of a unit's documents, so of two or more, and the app's singular has no line here.
+            (record, "archiveVisit.basis.unit.partial.many", "from the first %2$@ of %1$@ documents that cite “%3$@”", visits,
+             "`from the first ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} documents that cite “${name}”`,"),
             (collectionEditor, "archiveVisit.basis.collection %@", "from the collection “%@”", visits,
              "basisCollection: (name: string) => `from the collection “${name}”`,"),
             (collectionEditor, "archiveVisit.collection.error.title", "Couldn’t Add to Archives Visit", visits,
@@ -278,10 +295,8 @@ import Testing
             (sheet, "packet.building", "Reading your documents’ source notes…", visits, "packetBuilding: 'Reading your documents’ source notes…',"),
             (sheet, "packet.empty.noIndex.title", "The search index isn’t ready", visits, "packetNoIndexTitle: 'The search index isn’t ready',"),
             (sheet, "packet.empty.title", "Nothing to plan yet", visits, "packetEmptyTitle: 'Nothing to plan yet',"),
-            (sheet, "packet.empty.noDocuments.message",
-             "There are no documents here to plan over. Add documents to a collection, write a note on one, or apply a focus tag — the packet is built from the documents you have engaged with.",
-             visits,
-             "packetEmpty: 'There are no documents here to plan over. Add documents to a collection, write a note on one, or apply a focus tag — the packet is built from the documents you have engaged with.',"),
+            (sheet, "packet.empty.noDocuments.message", "This plan has no documents. Add some, and the packet will list the records behind them.", visits,
+             "packetEmpty: 'This plan has no documents. Add some, and the packet will list the records behind them.',"),
             (sheet, "packet.options", "Options", visits, "packetOptions: 'Options',"),
             (sheet, "packet.scope.picker", "Repository", visits, "packetScope: 'Repository',"),
             (sheet, "packet.scope.all", "All repositories", visits, "packetScopeAll: 'All repositories',"),
@@ -290,7 +305,7 @@ import Testing
             (sheet, "packet.deliverables.links", "Repository visit-planning links", visits, "packetLinks: 'Repository visit-planning links',"),
             (sheet, "packet.deliverables.targets", "Target list", visits, "packetTargets: 'Target list',"),
             (sheet, "packet.deliverables.inquiry", "Inquiry email drafts", visits, "packetInquiry: 'Inquiry email drafts',"),
-            (sheet, "packet.appendix.crib", "Include NARA citation guidance", visits, "packetCrib: 'Include NARA citation guidance',"),
+            (sheet, "packet.appendix.crib", "NARA citation guidance", visits, "packetCrib: 'NARA citation guidance',"),
             (sheet, "packet.topic.header", "Inquiry topic sentence", visits, "packetTopicHeader: 'Inquiry topic sentence',"),
             (sheet, "packet.topic.caption.seeded",
              "Seeded from your project’s research question — edit freely. The drafts include what you write here, never the stored note.", visits,
@@ -305,11 +320,16 @@ import Testing
             (explorer, "source.explorer.addVisit.refs %lld", "Add unprinted references (%lld)", try NoteViewParityTests.block("sources", of: copy),
              "addVisitRefs: (count: number) => `Add unprinted references (${count})`,"),
             (explorer, "source.explorer.addVisit.both", "Add both", try NoteViewParityTests.block("sources", of: copy), "addVisitBoth: 'Add both',"),
-            (neighbors, "archivalNeighbors.addToVisit %lld", "Add the %lld shown to an Archives Visit…",
-             try NoteViewParityTests.block("archivalNeighbors", of: copy), "addToVisit: (count: number) => `Add the ${count} shown to an Archives Visit…`,"),
-            (record, "collection.detail.addToVisit %lld", "Add the %lld citing documents to an Archives Visit…",
+            (neighbors, "archivalNeighbors.addToVisit.one", "Add the %@ document shown to an Archives Visit…",
+             try NoteViewParityTests.block("archivalNeighbors", of: copy), "addToVisitOne: (count: string) => `Add the ${count} document shown to an Archives Visit…`,"),
+            (neighbors, "archivalNeighbors.addToVisit.many", "Add the %@ documents shown to an Archives Visit…",
+             try NoteViewParityTests.block("archivalNeighbors", of: copy), "addToVisitMany: (count: string) => `Add the ${count} documents shown to an Archives Visit…`,"),
+            (record, "collection.detail.addToVisit.one", "Add the %@ citing document to an Archives Visit…",
              try NoteViewParityTests.block("archivalCollection", of: copy),
-             "addToVisit: (count: number) => `Add the ${count} citing documents to an Archives Visit…`,"),
+             "addToVisitOne: (count: string) => `Add the ${count} citing document to an Archives Visit…`,"),
+            (record, "collection.detail.addToVisit.many", "Add the %@ citing documents to an Archives Visit…",
+             try NoteViewParityTests.block("archivalCollection", of: copy),
+             "addToVisitMany: (count: string) => `Add the ${count} citing documents to an Archives Visit…`,"),
             (collectionEditor, "collection.addToVisit", "Add to Archives Visit…", try NoteViewParityTests.block("collectionEditor", of: copy),
              "addToVisit: 'Add to Archives Visit…',"),
             (projectHome, "project.home.planVisit", "Plan a Visit", try NoteViewParityTests.block("projectHome", of: copy), "planVisit: 'Plan a Visit',"),
@@ -325,8 +345,8 @@ import Testing
             (sheet, "packet.share", "Share", "packetSaveText: 'Save as Text',"),
             (sheet, "packet.share.pdf", "Share as PDF", "packetSavePDF: 'Save as PDF',"),
             (editor, "archiveVisit.editor.export.help",
-             "Open this plan’s packet — its research targets, repository visit-planning links and inquiry email drafts — to share as plain text or as a PDF",
-             "exportPacketHelp: 'Open this plan’s packet — its research targets, repository visit-planning links and inquiry email drafts — to save as plain text or as a PDF',"),
+             "Open this plan’s packet, with its research targets, repository visit-planning links, and inquiry email drafts, to share as plain text or as a PDF",
+             "exportPacketHelp: 'Open this plan’s packet, with its research targets, repository visit-planning links, and inquiry email drafts, to save as plain text or as a PDF',"),
             (sheet, "packet.empty.noIndex.message",
              "The packet reads source notes from the search index, which isn’t available yet. Finish indexing and try again.",
              "packetNoIndex: 'The packet reads source notes from the search index, which this server isn’t serving yet. Try again once it is.',"),

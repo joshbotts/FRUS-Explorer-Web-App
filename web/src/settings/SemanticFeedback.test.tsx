@@ -41,10 +41,10 @@ describe('Semantic Match Feedback', () => {
     const user = userEvent.setup();
     renderAt('/settings/data');
     const section = (await screen.findByRole('heading', { level: 2, name: 'Semantic Match Feedback' })).closest('section')!;
-    for (const header of ['About this experiment', 'How to give feedback', 'Recorded with your account']) {
+    for (const header of ['About the “Semantically similar” axis', 'How to give feedback', 'Recorded with your account']) {
       expect(within(section).getByRole('heading', { level: 3, name: header })).toBeTruthy();
     }
-    expect(within(section).getByText(/^Open the Feedback menu of any related document that shows a Semantic match score/)).toBeTruthy();
+    expect(within(section).getByText(/^In Related Documents, open the Feedback menu of a document matched by meaning, then choose/)).toBeTruthy();
     const counts = await within(section).findByText('Verdicts recorded');
     const rows = [...counts.closest('dl')!.querySelectorAll('div')].map((row) => row.textContent);
     expect(rows).toEqual(['Verdicts recorded3', 'Marked helpful2', 'Before 19001', '1945–19902']);

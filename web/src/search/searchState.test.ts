@@ -175,9 +175,11 @@ describe('the order', () => {
     });
   });
 
-  it('takes what the app keeps of a match of 7,500 or more to be part of it', () => {
+  it('takes what is kept of a match to be part of it only where the match holds more, as the app does', () => {
     expect(isPartialEvidence(7_499)).toBe(false);
-    expect(isPartialEvidence(7_500)).toBe(true);
+    // A match of exactly what is kept is kept whole.
+    expect(isPartialEvidence(7_500)).toBe(false);
+    expect(isPartialEvidence(7_501)).toBe(true);
     expect(isPartialEvidence(195_519)).toBe(true);
   });
 });

@@ -29,7 +29,7 @@ test('saves a graph at three hops, its pages left out, and says what a visit of 
     await expect(page.getByRole('heading', { level: 1, name: 'Cross-References' })).toBeVisible();
     await expect(textIn(page, 'Drawing the graph…')).toHaveCount(0);
     const number = graph.nodes.find((node) => node.kind === 'central')?.documentNumber;
-    const label = `frus1961-63v06, ${number ? `Doc. ${number}` : 'd79'}`;
+    const label = `FRUS, 1961–1963, vol. VI, ${number ? `Doc. ${number}` : 'd79'}`;
     // The documents the graph draws, and its pages, which no document stands for.
     const drawn = graph.nodes.filter((node) => ['central', 'inbound', 'outbound', 'extended'].includes(node.kind) && !node.isPageNode);
     const pages = graph.nodes.filter((node) => node.isPageNode);

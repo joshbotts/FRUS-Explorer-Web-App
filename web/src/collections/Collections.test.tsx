@@ -161,9 +161,9 @@ describe('the Collections tab', () => {
     const items = [listed({ id: berlinId, name: 'Berlin', projectIds: [project.id] }), listed({ id: cubaId, name: 'Cuba' })];
     server({ '/api/v1/me/collections': { total: 2, items }, '/api/v1/me/projects': { items: [project], activeProjectId: project.id } });
     renderAt('/collections');
-    expect(await screen.findByText('Showing collections from every project, including ones outside “Cold War”.')).toBeTruthy();
+    expect(await screen.findByText('Showing collections from every project, including ones outside “Cold War.”')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Scope to “Cold War”' }));
-    expect(screen.getByText('Showing collections for “Cold War”. 1 other collection is hidden.')).toBeTruthy();
+    expect(screen.getByText('Showing collections for “Cold War.” 1 other collection is hidden.')).toBeTruthy();
     expect(within(screen.getByRole('list', { name: 'Collections' })).getAllByRole('link').map((link) => link.textContent)).toEqual(['Berlin']);
     await userEvent.click(screen.getByRole('button', { name: 'Show All' }));
     expect(within(screen.getByRole('list', { name: 'Collections' })).getAllByRole('link')).toHaveLength(2);
@@ -174,7 +174,7 @@ describe('the Collections tab', () => {
     server({ '/api/v1/me/collections': { total: 1, items }, '/api/v1/me/projects': { items: [project], activeProjectId: project.id } });
     renderAt('/collections');
     await userEvent.click(await screen.findByRole('button', { name: 'Scope to “Cold War”' }));
-    expect(screen.getByText('Showing collections for “Cold War”.')).toBeTruthy();
+    expect(screen.getByText('Showing collections for “Cold War.”')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Show All' })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Collections' }));
   });
@@ -586,6 +586,48 @@ describe('a collection’s editor', () => {
     expect(within(question).getByText('Deletes this heading and the 4 entries it contains.')).toBeTruthy();
     await userEvent.click(within(question).getByRole('button', { name: 'Delete Section' }));
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/delete-section'))).toBe(true));
+  });
+
+  it('says a section with nothing in it holds no entries, and one with a single entry holds 1 (S38a)', async () => {
+    server({
+      [`/api/v1/me/collections/${berlinId}`]: detail({
+        entries: [
+          entry({ id: 'E1', kind: 'heading', text: 'Europe', depth: 1, sectionEnd: 1 }),
+          entry({ id: 'E2', kind: 'heading', text: 'Asia', depth: 1, sectionEnd: 3 }),
+          entry({ id: 'E3', kind: 'document', depth: 1, volumeId: 'frus1961-63v06', documentId: 'd2' }),
+        ],
+      }),
+    });
+    renderAt(`/collections/${berlinId}`);
+    for (const { section, says } of [
+      { section: 'Europe', says: 'Deletes this heading. It contains no entries.' },
+      { section: 'Asia', says: 'Deletes this heading and the 1 entry it contains.' },
+    ]) {
+      await userEvent.click(await screen.findByRole('button', { name: `Actions: ${section}` }));
+      await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Delete Section' }));
+      const question = screen.getByRole('alertdialog', { name: 'Delete Section?' });
+      expect(within(question).getByText(says)).toBeTruthy();
+      await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+    }
+  });
+
+  it('says under each of Sort by Date’s two what it does to the sections, and offers neither with one document to order (S38a)', async () => {
+    const second = entry({ id: 'E6', kind: 'document', depth: 1, volumeId: 'frus1961-63v06', documentId: 'd2', header: '2. Message' });
+    for (const { entries, offered } of [
+      { entries: [...outline, second], offered: true },
+      { entries: outline, offered: false },
+    ]) {
+      server({ [`/api/v1/me/collections/${berlinId}`]: detail({ entries }) });
+      renderAt(`/collections/${berlinId}`);
+      await userEvent.click(await screen.findByRole('button', { name: 'Sort by Date' }));
+      const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
+      expect(items.map((item) => item.textContent)).toEqual([
+        'Across the Whole CollectionDocuments can move to another section',
+        'Within Each SectionDocuments stay in their sections',
+      ]);
+      expect(items.map((item) => item.getAttribute('aria-disabled'))).toEqual(offered ? [null, null] : ['true', 'true']);
+      cleanup();
+    }
   });
 
   /** A row of each kind, the first three holding the reader's work as the server says. */
@@ -1033,7 +1075,7 @@ describe('a collection’s editor', () => {
     expect([...source.querySelectorAll('dd')].map((value) => value.textContent)).toEqual(sheet.settings.map((row) => row.value));
     expect(
       within(source).getByText(
-        'Gives the eight settings above, as they are here. A setting on “Follow” stays “Follow”, so a document elsewhere in the collection may get a different value. Titles, date lines, selected notes and highlights, and headnote text are never changed.',
+        'Gives the eight settings above, as they are here. A setting on “Follow” stays “Follow,” so a document elsewhere in the collection may get a different value. Titles, date lines, selected notes and highlights, and headnote text are never changed.',
       ),
     ).toBeTruthy();
 

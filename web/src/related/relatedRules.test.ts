@@ -74,6 +74,13 @@ describe('Related Documents’ rules', () => {
     expect(axisCaption('sharedPersons', 0)).toBeUndefined();
   });
 
+  it('counts the served volumes that have no match file, one in the singular', () => {
+    expect(copy.related.missingShards(1)).toBe('One volume this server serves has no match file, so its documents weren’t matched by meaning.');
+    expect(copy.related.missingShards(1_204)).toBe(
+      '1,204 volumes this server serves have no match files, so their documents weren’t matched by meaning.',
+    );
+  });
+
   it('gives the verdicts to a row the semantic axis scored alone, and calls a list empty only with nothing beyond it', () => {
     expect(carriesVerdicts({ semanticScore: 0.42 })).toBe(true);
     expect(carriesVerdicts({ semanticScore: undefined })).toBe(false);

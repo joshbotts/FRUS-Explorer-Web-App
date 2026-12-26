@@ -1,5 +1,6 @@
 // The years an analytics page is read over (PLAN's S36c): a year typed outside the series is set to the nearest it holds as
-// the field is left, and said to be, since that happens behind a reader who has gone on.
+// the field is left, and said to be, since that happens behind a reader who has gone on; and Reset, which says what it shows
+// again.
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -40,5 +41,13 @@ describe('the years of a page', () => {
     await userEvent.type(from, '1492');
     await userEvent.tab();
     await waitFor(() => expect(heard).toEqual(['The years are set to 1900 and 1992.', 'The years are set to 1776 and 1992.']));
+  });
+
+  it('says that Reset shows every year, and every volume too on a page whose Reset clears its volumes', () => {
+    const years = { start: 1950, end: 1960, context, disabled: false, isCustom: true, onChange: () => undefined };
+    const { rerender } = render(<YearRange {...years} />);
+    expect(screen.getByRole('button', { name: 'Reset' }).title).toBe('Show every year again.');
+    rerender(<YearRange {...years} resetsVolumes onReset={() => undefined} />);
+    expect(screen.getByRole('button', { name: 'Reset' }).title).toBe('Show every year and every volume again.');
   });
 });

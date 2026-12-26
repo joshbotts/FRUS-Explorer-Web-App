@@ -3,17 +3,19 @@
 // class. The title over the kit's line naming the source; the picker, This volume, This subseries where the
 // volume's subseries has another volume, and All volumes, offered where the list is anchored on a volume, and
 // set to All volumes for a document and to This volume for a Sources row; then the list, at most thirty rows,
-// each the document's head or id, its volume and dateline, and the line for more than it shows. The query, the
-// order, the cut and the line are the kit's, on the server. The web's own: the scope is in the address, and the
-// way back. From PLAN's S30d, under the list, the app's one honest option over the documents shown: Add the N shown to an
-// Archives Visit…, which opens the plan picker over them with the source alone, a neighbor being a document that shares
-// an archival source, on a server that keeps user data.
+// each the document's head or id, its volume and dateline, and the line for more than it shows; or, for an empty one,
+// why it is empty. The query, the order, the cut and the lines are the kit's, on the server. The web's own: the scope is
+// in the address, the way back, and the line for a search that did not answer. From PLAN's S30d, under the list, the app's
+// one honest option over the documents shown: Add the N documents shown to an Archives Visit…, which opens the plan picker
+// over them with the source alone, a neighbor being a document that shares an archival source, on a server that keeps user
+// data.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link, useCanGoBack, useRouter } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError, errorMessage } from '../api/client';
 import { archivalNeighboursQuery, type NeighbourScope, type NeighboursRequest } from '../api/sources';
 import { meQuery } from '../api/userData';
+import { counted } from '../browse/annotationRules';
 import { copy } from '../copy';
 import { PlanPicker, type PlanPickerRequest } from '../visits/PlanPicker';
 import { useAnswerSaid } from '../shell/announce';
@@ -47,10 +49,19 @@ export function NeighboursScreen() {
   }, [code, navigate]);
   const data = neighbours.data;
   const scope: NeighbourScope = request.scope ?? data?.scope ?? 'all';
-  // The scope asked for: the server's own, where none is, comes with its answer.
+  // Why the list is empty: the kit's sentence, but for a search that did not answer, which is this page's to say.
+  const whyEmpty = data?.emptyMessage ?? words.failed;
+  // The scope asked for: the server's own, where none is, comes with its answer. A search that did not answer found
+  // nothing out, so it is said in place of the list's heading.
   useAnswerSaid(
     request.scope ?? '',
-    !data || neighbours.isPlaceholderData ? undefined : data.documents.length === 0 ? words.empty : copy.said.listUpdated,
+    !data || neighbours.isPlaceholderData
+      ? undefined
+      : data.documents.length > 0
+        ? copy.said.listUpdated
+        : data.whyEmpty === 'failed'
+          ? whyEmpty
+          : words.empty,
   );
   const me = useQuery(meQuery);
   const [planning, setPlanning] = useState<PlanPickerRequest | null>(null);
@@ -109,7 +120,7 @@ export function NeighboursScreen() {
           {data.documents.length === 0 ? (
             <div className="neighbours-empty">
               <h2>{words.empty}</h2>
-              <p>{data.scope === 'all' ? words.emptyDetail : words.emptyDetailScoped}</p>
+              <p>{whyEmpty}</p>
             </div>
           ) : (
             <>
@@ -131,7 +142,7 @@ export function NeighboursScreen() {
                   </li>
                 ))}
               </ol>
-              {data.totalCount > data.documents.length && <p className="note">{words.overflow(data.totalCount - data.documents.length)}</p>}
+              {data.notShown && <p className="note">{data.notShown}</p>}
               {me.data?.userData === true && (
                 <button
                   ref={addButton}
@@ -146,7 +157,7 @@ export function NeighboursScreen() {
                     })
                   }
                 >
-                  {words.addToVisit(data.documents.length)}
+                  {counted(data.documents.length, words.addToVisitOne, words.addToVisitMany)}
                 </button>
               )}
             </>

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SearchItem, SearchResultList } from '../api/types';
 import { heldOff } from '../test/access';
-import { coverage, ready, renderAt, sortChoices, stubServer } from '../test/renderRoute';
+import { coverage, ProblemAnswer, ready, renderAt, sortChoices, stubServer } from '../test/renderRoute';
 
 afterEach(() => {
   cleanup();
@@ -288,7 +288,7 @@ describe('the researcher’s own writing in a search', () => {
     expect(summary.closest('summary')?.textContent).toBe('My Tags Any');
     expect(urls(fetch).some((url) => url.startsWith('/api/v1/me/search/tags'))).toBe(false);
     await userEvent.click(summary);
-    const berlinSwitch = await screen.findByRole('checkbox', { name: 'Berlin: 1 documents in your current results' });
+    const berlinSwitch = await screen.findByRole('checkbox', { name: 'Berlin: 1 document in your current results' });
     expect(screen.getByRole('checkbox', { name: 'Cuba: 0 documents in your current results' })).toBeTruthy();
     expect(screen.getByText('Counts are documents in your current results carrying that tag.')).toBeTruthy();
     expect(urls(fetch)).toContain('/api/v1/me/search/tags?keywords=treaties');
@@ -302,10 +302,37 @@ describe('the researcher’s own writing in a search', () => {
     expect(document.activeElement).toBe(screen.getByRole('searchbox'));
   });
 
-  it('names a filter of several tags, or of one the list does not name, by how many, as the Mac’s token does', async () => {
+  it('names a filter of several tags by how many, as the Mac’s token does', async () => {
     server({ '/api/v1/me/tags': { total: 2, items: [berlin, cuba] } });
     renderAt(`/search?keywords=treaties&userTagIds=${berlin.id}&userTagIds=${cuba.id}`);
     expect(await screen.findByRole('button', { name: 'Tags 2 tags, clear this filter' })).toBeTruthy();
+  });
+
+  it('says that a search filters by a tag the user does not have, with no id, and clears it from its token', async () => {
+    const fetch = server({
+      '/api/v1/me/tags': { total: 1, items: [berlin] },
+      '/api/v1/search': (url: URL) =>
+        url.searchParams.has('userTagIds')
+          ? new ProblemAnswer(404, 'TAG_NOT_FOUND', `You have no tag with the id ${cuba.id}.`)
+          : list([item({ displayTitle: 'Telegram' })]),
+    });
+    renderAt(`/search?keywords=treaties&userTagIds=${cuba.id}`);
+    const token = await screen.findByRole('button', { name: 'Tags Unknown tag, clear this filter' });
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing. Clear the Tags filter to search without it.',
+    );
+    expect(document.body.textContent).not.toContain(cuba.id);
+    await userEvent.click(token);
+    expect(await screen.findByRole('link', { name: 'Telegram' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    cleanup();
+
+    renderAt(`/search?keywords=treaties&userTagIds=${cuba.id}&userTagIds=${laos.id}&userTagIds=${berlin.id}`);
+    expect(await screen.findByRole('button', { name: 'Tags 3 tags, 2 unknown, clear this filter' })).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'This search filters by 2 tags that have been deleted or belong to someone else, so it finds nothing. Clear the Tags filter to search without them.',
+    );
+    expect(urls(fetch).length).toBeGreaterThan(0);
   });
 
   it('draws a row’s tags, the first three the user’s tags name, as the Mac’s ◆ chips', async () => {

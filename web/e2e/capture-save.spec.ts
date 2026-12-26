@@ -83,9 +83,9 @@ test('saves a graph’s documents as a working corpus and as a new Archives Visi
   try {
     await expect(page.getByRole('heading', { level: 1, name: 'Cross-References' })).toBeVisible();
     await expect(textIn(page, 'Drawing the graph…')).toHaveCount(0);
-    // The central document as both saves name it, by its printed number where it has one.
+    // The central document as both saves name it, by its volume and its printed number where it has one.
     const number = graph.nodes.find((node) => node.kind === 'central')?.documentNumber;
-    const label = `frus1961-63v06, ${number ? `Doc. ${number}` : 'd2'}`;
+    const label = `FRUS, 1961–1963, vol. VI, ${number ? `Doc. ${number}` : 'd2'}`;
     const subject = `Cross-references of ${label}`;
     const toolbar = page.locator('.graph-save').getByRole('button', { name: 'Save As' });
     await expect(toolbar).toHaveAttribute('title', 'Save the graph’s documents as a working corpus, or add them to an Archives Visit');

@@ -3,9 +3,9 @@
 // provenance panels the note's case names, or a Subject-Numeric citation's own, with the filing periods, the
 // scans, the lot cards, the series facts and the library catalogue's answer; the pre-1906 rolls, or what a
 // document with no note shows; the Archival Neighbors; the Archival Collection; and the Unprinted Material.
-// Everything shown is resolved on the server by the kit, the panels' words where the kit writes them, and the
-// app's own words otherwise (copy.ts). The web's own: the way back, and a link to the neighbours in their three
-// scopes. From PLAN's S22e the NARA Catalog section runs the query the app's `load()` runs, through the server's
+// Everything shown is resolved on the server by the kit, whose sentences come in the answer wherever the kit
+// chooses one by what the note gives; the words that never change are copy.ts's. The web's own: the way back, a
+// link to the neighbours in their three scopes, and the line for a search that did not answer. From PLAN's S22e the NARA Catalog section runs the query the app's `load()` runs, through the server's
 // NARA proxy, once there is a key, the user's or the instance's, and shows what the app's section shows. From PLAN's
 // S30d the Source Note's header carries Add to Archives Visit, the app's menu of three: the archival source, the
 // unprinted references, with their count, or both, an option with nothing behind it absent, each opening the plan picker
@@ -19,6 +19,7 @@ import { documentQuery } from '../api/endpoints';
 import { canSearch, naraStatusQuery, searchNARA } from '../api/nara';
 import { type SourceExplorer, sourceExplorerQuery, type SourcePanel, type SourceRecord, type SourceScan } from '../api/sources';
 import { meQuery } from '../api/userData';
+import { counted } from '../browse/annotationRules';
 import { copy } from '../copy';
 import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
@@ -229,8 +230,8 @@ function Panel({ panel }: { panel: SourcePanel }) {
     case 'centralFiles':
       return (
         <Section title={words.provenance}>
-          <Rows rows={[[words.type, words.centralFilesType(panel.recordGroup ?? '')], [words.fileIdentifier, panel.fileIdentifier]]} />
-          <Caption>{words.centralFilesCite}</Caption>
+          <Rows rows={[[words.type, panel.typeValue], [words.fileIdentifier, panel.fileIdentifier]]} />
+          {panel.request && <Caption>{panel.request}</Caption>}
         </Section>
       );
     case 'numericalFile':
@@ -245,23 +246,24 @@ function Panel({ panel }: { panel: SourcePanel }) {
       return (
         <>
           <Section title={words.provenance}>
-            <Rows rows={[[words.type, words.cfpfType], [words.recordGroup, 'RG 59'], [words.fileIdentifier, panel.fileIdentifier]]} />
-            <Caption>{words.cfpfCite}</Caption>
+            <Rows rows={[[words.type, panel.typeValue], [words.recordGroup, 'RG 59'], [words.fileIdentifier, panel.fileIdentifier]]} />
+            {panel.request && <Caption>{panel.request}</Caption>}
           </Section>
           <Section title={words.cfpfResources}>
             <Links>
               {panel.links?.[0] && (
                 <li>
-                  <Out href={panel.links[0].url}>{words.cfpfGuide}</Out>
+                  <Out href={panel.links[0].url}>{panel.links[0].label}</Out>
                 </li>
               )}
+              {/* Only for a document whose telegram the National Archives' database holds. */}
               {panel.links?.[1] && (
                 <li>
                   <Out href={panel.links[1].url}>{words.cfpfAAD}</Out>
                 </li>
               )}
             </Links>
-            <Caption>{words.cfpfNote}</Caption>
+            {panel.explainer && <Caption>{panel.explainer}</Caption>}
           </Section>
         </>
       );
@@ -270,7 +272,7 @@ function Panel({ panel }: { panel: SourcePanel }) {
         <Section title={words.provenance}>
           <Rows
             rows={[
-              [words.type, panel.postRecords ? words.lotTypePost : words.lotType],
+              [words.type, panel.typeValue],
               [
                 words.recordGroup,
                 panel.recordGroup && (
@@ -312,7 +314,7 @@ function Panel({ panel }: { panel: SourcePanel }) {
             <Rows rows={[[words.repository, words.cia], [words.ciaJob, panel.jobNumber], [words.box, panel.box]]} />
           </Section>
           <Section title={words.ciaHeader}>
-            {panel.link && <Out href={panel.link.url}>{panel.jobNumber ? words.ciaLink : words.ciaLinkGeneral}</Out>}
+            {panel.link && <Out href={panel.link.url}>{panel.link.label}</Out>}
             <Caption>{words.ciaNote}</Caption>
           </Section>
         </>
@@ -322,8 +324,8 @@ function Panel({ panel }: { panel: SourcePanel }) {
         <Section title={words.provenance}>
           <Rows
             rows={[
-              [words.type, words.libraryType],
-              [words.library, panel.library],
+              [words.type, panel.typeValue],
+              [panel.libraryLabel ?? words.repository, panel.library],
               [words.collection, panel.libraryCollection],
               [words.fileIdentifier, panel.fileIdentifier],
             ]}
@@ -335,7 +337,7 @@ function Panel({ panel }: { panel: SourcePanel }) {
         <Section title={words.findingAid}>
           <p className="se-text">{panel.link ? <Out href={panel.link.url}>{panel.title}</Out> : panel.title}</p>
           {panel.links?.[0] && <Out href={panel.links[0].url}>{words.catalogRecord}</Out>}
-          {panel.rationale && <Caption>{panel.rationale}</Caption>}
+          {panel.explainer && <Caption>{panel.explainer}</Caption>}
         </Section>
       );
     case 'offlineLibrary':
@@ -429,7 +431,7 @@ function SubjectNumeric({ panel }: { panel: SourcePanel }) {
             [words.block, panel.block],
           ]}
         />
-        <Caption>{words.subjectNumericCite}</Caption>
+        {panel.request && <Caption>{panel.request}</Caption>}
       </Section>
       <Section title={words.periodHeader}>
         <Rows rows={[[words.filingPeriod, words.subjectNumericPeriod]]} />
@@ -480,7 +482,7 @@ function NumericalFile({ panel }: { panel: SourcePanel }) {
         </>
       ) : (
         <>
-          <Caption>{words.numericalFound(panel.fileIdentifier ?? '')}</Caption>
+          {panel.explainer && <Caption>{panel.explainer}</Caption>}
           {scans.map((scan) => (
             <Scan key={scan.title + (scan.catalogURL ?? '')} scan={scan} />
           ))}
@@ -507,7 +509,7 @@ function FilingPeriod({ panel }: { panel: SourcePanel }) {
               </li>
             )}
           </ul>
-          <Caption>{words.periodHint}</Caption>
+          {panel.explainer && <Caption>{panel.explainer}</Caption>}
         </>
       ) : (
         <>
@@ -667,10 +669,8 @@ function DigitizedScans({ panel }: { panel: SourcePanel }) {
   const scans = panel.scans ?? [];
   return (
     <Section title={words.scans}>
-      {panel.scanState === 'multiple' && <Caption>{words.scansMultiple(scans.length, panel.fileIdentifier ?? '')}</Caption>}
-      {panel.scanState === 'classOnly' && (
-        <Caption>{words.scansClassOnly(panel.rangeCount ?? 0, panel.series ?? '', panel.fileIdentifier ?? '')}</Caption>
-      )}
+      {/* None for the one range a serial lands in. */}
+      {panel.explainer && <Caption>{panel.explainer}</Caption>}
       {scans.map((scan) => (
         <Scan key={scan.title + (scan.catalogURL ?? '')} scan={scan} />
       ))}
@@ -885,12 +885,15 @@ function NoSourceNote({ section }: { section: NonNullable<SourceExplorer['noSour
   return (
     <Section title={words.noNote}>
       {message && <Caption>{message}</Caption>}
-      {section.predictedSeries && <Caption>{words.predictedSeries[section.predictedSeries]}</Caption>}
+      {section.likelyFiling && <Caption>{section.likelyFiling}</Caption>}
     </Section>
   );
 }
 
-/** `relatedDocumentsSection`: the documents from the same archival source, their line, and the match. */
+/**
+ * `relatedDocumentsSection`: the documents from the same archival source, their line, and the match; or why there are
+ * none, in the kit's sentence, but for a search that did not answer, which the web says in its own words.
+ */
 function Neighbours({ sources }: { sources: SourceExplorer }) {
   const neighbours = sources.neighbours;
   const id = useId();
@@ -924,10 +927,10 @@ function Neighbours({ sources }: { sources: SourceExplorer }) {
                 </li>
               ))}
             </ol>
-            {neighbours.totalCount > shown.length && <p className="se-dates">{words.neighboursMore(neighbours.totalCount - shown.length)}</p>}
+            {neighbours.notShown && <p className="se-dates">{neighbours.notShown}</p>}
           </>
         ) : (
-          neighbours.emptyState && <p className="se-text">{words.neighboursEmpty[neighbours.emptyState]}</p>
+          neighbours.emptyState && <p className="se-text">{neighbours.emptyMessage ?? copy.archivalNeighbors.failed}</p>
         )}
         {shown.length > 0 && (
           <Link
@@ -953,7 +956,7 @@ function ArchivalCollection({ collection }: { collection: SourceExplorer['collec
         <Link className="se-record-title" to="/archival-collection" search={{ id: collection.id }}>
           {collection.name}
         </Link>
-        <p className="se-dates">{words.collectionCited(collection.volumeCount)}</p>
+        <p className="se-dates">{counted(collection.volumeCount, words.collectionCitedOne, words.collectionCitedMany)}</p>
         <ProvenanceChip source="frusText" />
       </div>
     </Section>

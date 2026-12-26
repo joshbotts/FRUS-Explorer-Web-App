@@ -3,8 +3,8 @@
 // CorpusAnalyticsParityTests: the palette (`ChartSeriesPalette`), the year fields' bounds
 // (`AnalyticsYearRangeBar`), the scope menu's items (`AnalyticsScopeBar`), the axis menu's sections
 // (`groupByChip`), and the charts themselves, drawn by Vega-Lite from the server's series as the app's Swift
-// Charts draw them: the stacked bars of By Year and By Decade with their fit line, By Month's bars and By Day's
-// points, the breakdowns' horizontal bars with their counts, and Chronology's stacked distribution. The series,
+// Charts draw them: the stacked bars of By Year and By Decade with their curve, By Month's bars and By Day's
+// points with theirs, the breakdowns' horizontal bars with their counts, and Chronology's stacked distribution. The series,
 // their folding, shares, tables and words are the kit's, computed on the server.
 import type {
   AnalyticsAxis,
@@ -383,14 +383,17 @@ export function decadeBar(decade: number): [number, number] {
 }
 
 /** The number on an axis of shares, in full, to three figures at most (the kit's `AnalyticsChartTables.axisShare`). */
-const shareAxis = { labelExpr: "format(datum.value, '.3~r') + '%'" };
+export const shareAxis = { labelExpr: "format(datum.value, '.3~r') + '%'" };
 
 /**
  * A share as the table beside the chart writes it (the kit's `AnalyticsChartTables.formatShare`): to one decimal, and one
  * under 1% to its first two figures, which one decimal would write as 0.
  */
 export function shareText(share: number): string {
-  return share.toLocaleString('en-US', share < 1 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 1 });
+  return share.toLocaleString('en-US', {
+    ...(share < 1 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 1 }),
+    roundingMode: 'halfEven',
+  });
 }
 
 /**
@@ -557,8 +560,19 @@ export function breakdownSpec(answer: CorpusAnswer, options: { dark: boolean }):
       x: { field: 'count', type: 'quantitative', title: answer.valueAxisLabel, ...numberedAxis(values.map((bar) => bar.count)) },
     },
     layer: [
-      { mark: { type: 'bar', color: ink, opacity: 0.65, cursor: 'pointer', tooltip: true } },
-      { mark: { type: 'text', align: 'left', dx: 4, color: options.dark ? '#bbbbbb' : '#6e6e73' }, encoding: { text: { field: 'count', type: 'quantitative' } } },
+      {
+        mark: { type: 'bar', color: ink, opacity: 0.65, cursor: 'pointer', tooltip: true },
+        encoding: {
+          tooltip: [
+            { field: 'label', type: 'nominal', title: answer.periodLabel },
+            { field: 'count', type: 'quantitative', title: answer.valueAxisLabel, format: ',d' },
+          ],
+        },
+      },
+      {
+        mark: { type: 'text', align: 'left', dx: 4, color: options.dark ? '#bbbbbb' : '#6e6e73' },
+        encoding: { text: { field: 'count', type: 'quantitative', format: ',d' } },
+      },
     ],
   };
 }
@@ -614,7 +628,7 @@ export function chronologySpec(answer: ChronologyAnswer, options: { dark: boolea
       tooltip: [
         { field: 'label', type: 'nominal', title: copy.chronology.chartX },
         { field: 'volume', type: 'nominal', title: copy.chronology.chartSeries },
-        { field: 'count', type: 'quantitative', title: copy.chronology.chartY },
+        { field: 'count', type: 'quantitative', title: copy.chronology.chartY, format: ',d' },
       ],
     },
   };

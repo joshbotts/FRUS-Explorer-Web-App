@@ -289,17 +289,16 @@ struct SummariesNotStored: Error {
     /// beside the Summary prompt picker.
     static let appsReason = "Summaries are generated on demand for documents that don’t already have one for this prompt. Requires Apple Intelligence."
 
-    /// The refusal: the documents by their titles, three at most, joined as US English joins a list,
-    /// then the app's reason.
+    /// The refusal: the documents by their titles, then the app's reason.
     var detail: String {
-        let titles = documents.prefix(3).map { "“\($0.title)”" }
-        let named = switch documents.count {
-        case 1: "\(titles[0]) has no summary"
-        case 2: "\(titles[0]) and \(titles[1]) have no summary"
-        case 3: "\(titles[0]), \(titles[1]), and \(titles[2]) have no summary"
-        default: "\(titles.joined(separator: ", ")), and \(documents.count - 3) other \(documents.count == 4 ? "document" : "documents") have no summary"
-        }
-        return "\(named) stored for this prompt. \(Self.appsReason)"
+        "\(Self.naming(documents.map(\.title))) \(documents.count == 1 ? "has" : "have") no summary stored for this prompt. \(Self.appsReason)"
+    }
+
+    /// Documents by their names, three at most, and how many others there are, as a list (`quotedList(_:)`).
+    static func naming(_ names: [String]) -> String {
+        let quoted = names.prefix(3).map { "“\($0)”" }
+        let others = names.count - quoted.count
+        return quotedList(others == 0 ? quoted : quoted + ["\(grouped(others)) other \(others == 1 ? "document" : "documents")"])
     }
 }
 

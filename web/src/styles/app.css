@@ -5842,6 +5842,12 @@ dialog.lookup-sheet {
   font-size: 0.8125rem;
 }
 
+/* The record a reading resolves to, under its button and apart from it. */
+.lookup-candidates a {
+  display: inline-block;
+  margin-top: 0.25rem;
+}
+
 .lookup-sheet fieldset {
   padding: 0;
   border: none;
@@ -7467,6 +7473,13 @@ button.primary {
 .menu button[role='menuitem']:hover,
 .menu button[role='menuitem']:focus {
   background: var(--surface);
+}
+
+/* An item's second line, under its label (PLAN's S38a). */
+.menu-detail {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
 }
 
 .menu-separator {

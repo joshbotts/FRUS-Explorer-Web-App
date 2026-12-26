@@ -29,6 +29,7 @@ import {
 import { projectsQuery } from '../api/userData';
 import { shortDate } from '../browse/CorporaScreen';
 import { copy } from '../copy';
+import { insideQuotes } from '../quotes';
 import { announce, useAnswerSaid } from '../shell/announce';
 import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
@@ -75,11 +76,13 @@ export function CollectionsScreen() {
   const projectName = project && project.name !== '' ? project.name : copy.collections.untitledProject;
   // The banner's line for Show All and for the way back, which the button under it keeps the focus through where there is one.
   const hidden = all ? hiddenCollectionCount(all, active) : 0;
-  const scopeLine = showAll
-    ? copy.collections.showingAll(projectName)
-    : hidden > 0
-      ? copy.collections.filteredWithHidden(projectName, hidden)
-      : copy.collections.filteredNoHidden(projectName);
+  const scopeLine = insideQuotes(
+    showAll
+      ? copy.collections.showingAll(projectName)
+      : hidden > 0
+        ? copy.collections.filteredWithHidden(projectName, hidden)
+        : copy.collections.filteredNoHidden(projectName),
+  );
   useAnswerSaid(String(showAll), all && scopeLine);
 
   /** Scopes the list to the project. With no collection outside it, there is no Show All to have the focus, and the heading has it. */

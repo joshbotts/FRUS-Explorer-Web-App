@@ -4,11 +4,12 @@
 // source by `RelatedDocumentsParityTests`: its collections' documents (`collectionSeedKeys`), the
 // documents it has notes on (`noteSeedKeys`) and those its focus tags mark, by an assignment or a note's
 // tags (`taggedSeedKeys`), never a document only visited. The first forty seeds are each ranked by the
-// kit's engine, as Related Documents ranks (RelatedDocuments.swift), with the project's own tuning, else
-// the tuning of the browser that asked, as the app reads its device's, else the defaults
+// kit's engine, as Related Documents ranks (RelatedDocuments.swift), from its own year, with the project's own
+// tuning, else the tuning of the browser that asked, as the app reads its device's, else the defaults
 // (`effectiveWeights(projectRaw:)`); the kit's `ProjectLeadsAggregator` sums the rankings into twenty-four
-// leads; and the store keeps them as the app's `applyLeads` does (UserLeads.swift), where Project Home
-// reads them, each with its line (`ProjectHomeRoutes.withLines`, S25c).
+// leads, none a document the project has in its volume's other edition; and the store keeps them as the app's
+// `applyLeads` does (UserLeads.swift), where Project Home reads them, each with its line
+// (`ProjectHomeRoutes.withLines`, S25c).
 //
 // A computation runs when Project Home asks to Refresh, and after an import: one job for every project of
 // the user whose research a JSON import brought, and one for every project of each user who can sign in
@@ -236,9 +237,10 @@ actor ProjectLeadsQueue {
     /// The tuning the newest Refresh of the project brought, if it brought one.
     private func tuning(_ key: Key) -> String? { tunings[key] }
 
-    /// A computation of the project's leads, as `ProjectLeadsService.recompute` runs one: the seed gathered,
-    /// each of its first forty seeds ranked, the rankings aggregated, and the leads kept. Its lines say what
-    /// it does in the server's words, never what the project holds; a cancel stops it between two seeds.
+    /// A computation of the project's leads, as `ProjectLeadsService.recompute` runs one: the seed gathered, each of
+    /// its first forty seeds ranked from its own year, the rankings aggregated, a document of two editions as one, and
+    /// the leads kept. Its lines say what it does in the server's words, never what the project holds; a cancel stops it
+    /// between two seeds, or before the leads are kept.
     private func compute(_ key: Key, job: JobContext) async throws -> String? {
         try await Self.compute(key.project, of: key.user, browserWeights: tuning(key), job: job, store: store,
                                provider: provider, resources: resources, vectors: vectors, now: now)
@@ -274,6 +276,10 @@ actor ProjectLeadsQueue {
         if let vectors, case .success(let bundle) = await vectors.bundle() { semantic = (bundle, vectors) }
         let weights = ProjectLeadsSeed.effectiveWeights(projectRaw: project.leadAxisWeights, browserRaw: browserWeights)
         let ranked = Array(seed.prefix(ProjectLeadsSeed.seedCap))
+        // Each seed's own year, read for all of them at once, as Related Documents reads its document's: without it the
+        // archival axis matches a decimal file on its number alone, across the filing periods that used it again.
+        let seedYears = await RelatedDocumentsEngine.anchorYears(of: ranked.compactMap(DocumentKey.init(compositeString:)),
+                                                                 in: served.pipeline)
         var perSeed: [(seed: String, related: [(key: String, score: Double)])] = []
         var records: [String: CandidateRecord] = [:]
         for (index, seedKey) in ranked.enumerated() {
@@ -281,14 +287,13 @@ actor ProjectLeadsQueue {
             try await job.checkpoint()
             await job.progress("Ranking the documents related to the project's documents", fraction: Double(index) / Double(ranked.count))
             guard let anchor = DocumentKey(compositeString: seedKey) else { continue }
-            let result = await rank(anchor, weights: weights, served: served, resources: resources, subjects: subjects,
-                                    stopwords: stopwords, vectors: semantic)
+            let result = await rank(anchor, year: seedYears[anchor], weights: weights, served: served, resources: resources,
+                                    subjects: subjects, stopwords: stopwords, vectors: semantic)
             perSeed.append((seed: seedKey, related: result.rows.map { ($0.key.compositeString, $0.totalScore) }))
             for row in result.rows where records[row.key.compositeString] == nil {
                 records[row.key.compositeString] = row.record
             }
         }
-        try await job.checkpoint()
         // The leads dismissed as they stand now, which keep their places hidden, and the next best fills.
         let leadRows = try await Blocking.run { try store.researchRows(for: user, tables: ["project_leads"]) }
         let dismissed: Set<String>
@@ -299,8 +304,10 @@ actor ProjectLeadsQueue {
         } catch let error as ResearchExportError {
             throw JobFailed("A project's leads were kept as they were: \(error.description)")
         }
-        let candidates = ProjectLeadsAggregator.aggregate(perSeedRelated: perSeed, seedKeys: Set(seed),
-                                                          dismissedKeys: dismissed, limit: ProjectLeadsSeed.leadLimit)
+        let candidates = await ProjectLeadsAggregator.leads(perSeedRelated: perSeed, seedKeys: Set(seed), dismissedKeys: dismissed,
+                                                            limit: ProjectLeadsSeed.leadLimit, in: served.pipeline)
+        // After the last wait before the leads are written, so that a cancelled computation writes none.
+        try await job.checkpoint()
         let writes = candidates.compactMap { candidate -> ProjectLeadWrite? in
             guard let key = DocumentKey(compositeString: candidate.key) else { return nil }
             return ProjectLeadWrite(
@@ -317,15 +324,15 @@ actor ProjectLeadsQueue {
         return "Ranked from \(ranked.count == 1 ? "1 document" : "\(ranked.count) documents") of a project of \(user)'s: \(shown == 1 ? "1 lead" : "\(shown) leads")"
     }
 
-    /// One seed's related documents, as the service ranks them: no year, every volume, thirty, and no lines, with the
-    /// semantic axis over `vectors`, the bundled generation and the server's shards, when they are served.
+    /// One seed's related documents, as the service ranks them: from its `year`, over every volume, thirty, and no lines,
+    /// with the semantic axis over `vectors`, the bundled generation and the server's shards, when they are served.
     @MainActor
-    static func rank(_ anchor: DocumentKey, weights: AxisWeights, served: ServedIndex, resources: ServerResources,
+    static func rank(_ anchor: DocumentKey, year: Int?, weights: AxisWeights, served: ServedIndex, resources: ServerResources,
                      subjects: DocumentSubjectIndex?, stopwords: Set<String>,
                      vectors: (bundle: SemanticBundle, shards: any SemanticShardSource)?) async -> RelatedDocumentsResult {
         let semantic = vectors.map { ServedSemantics(bundle: $0.bundle, shards: $0.shards, served: served) }
         return await RelatedDocumentsEngine.rank(
-            anchor: anchor, anchorYear: nil, weights: weights, scopeVolumeIds: nil,
+            anchor: anchor, anchorYear: year, weights: weights, scopeVolumeIds: nil,
             limit: ProjectLeadsSeed.perSeedRelatedLimit, includeSnippets: false, includeOffIndexLeads: false,
             dependencies: RelatedDocumentsRoutes.dependencies(served: served, resources: resources, subjects: subjects,
                                                               stopwords: stopwords, semantic: semantic?.source))

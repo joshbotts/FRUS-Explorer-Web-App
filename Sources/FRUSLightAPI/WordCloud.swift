@@ -22,8 +22,9 @@
 // in a word the generator never counted, are named by the kit's own comparability rule
 // (`KeynessBaselineFile.Configuration.mismatches`), since the clouds were counted under the generator's configuration
 // (`CloudVectorsRunner`: the standard tuning, the diplomatic layer on). Since S29f the Distinctive measure ranks a live
-// count against the family's reference (WordCloudDistinctive.swift), and Search's Collocates rank against it too
-// (Collocates.swift). The lenses are the app's nine, its bar's order, and a lens the server's tagger cannot serve is said
+// count against the family's reference (WordCloudDistinctive.swift), since S38a the count of the scope's documents of the
+// series alone, and Search's Collocates rank against it too (Collocates.swift). The lenses are the app's nine, its bar's
+// order, and a lens the server's tagger cannot serve is said
 // to be unavailable in the terms of the kit's health. Since S34f the tagger recognizes names, so it serves all nine: the
 // entity lenses, which count the names of people, places and organizations, are counted live for every scope, the
 // corpus, a subseries and a volume among them, as the app counts them, since the family's files carry none of them (the
@@ -417,6 +418,10 @@ public struct CloudAnswer: Codable, Equatable, Sendable, ResponseEncodable {
     /// For a working corpus's cloud (PLAN's S34a), what the served index holds of it, which the app says under the count
     /// (`coverage.coverageDescription`), in amber while some of its documents are not indexed.
     public var coverage: CorpusCoverage?
+    /// For a saved search with more results than its cloud counts, how many of how many it counts, the kit's sentence
+    /// (`SavedSearchCut.sentence(locale:)`), which the app says under the count; none for a search counted whole (PLAN's
+    /// S38a).
+    public var searchCut: String?
 
     public struct Scope: Codable, Equatable, Sendable {
         /// The app's signature (`WordCloudScope.signature`): `corpus`, `sub:<subseries>`, `vol:<volume>`,
@@ -529,10 +534,10 @@ enum CloudRules {
         }
     }
 
-    /// `LensChip.label`: "Concepts", or "Concepts · 1969-76 (era)" when an era stood in.
+    /// `LensChip.label`: "Concepts", or "Concepts · 1969–76 subseries" when an era stood in.
     static func chip(lens: WordCloudLens, fallbackSubseries: String?) -> String {
         guard let subseries = fallbackSubseries else { return shortLabel(lens) }
-        return "\(shortLabel(lens)) · \(subseries) (era)"
+        return "\(shortLabel(lens)) · \(subseries.replacingOccurrences(of: "-", with: "–")) subseries"
     }
 
     /// `WordCloudDisplayState.resolve`'s states for a list in hand: no terms when the reader's settings kept none, too
@@ -561,22 +566,44 @@ enum CloudRules {
             return .init(title: appWords("wordcloud.lens.noTerms.title", "Nothing Found for This Lens"),
                          detail: noTermsDetail(for: lens))
         case "insufficientSignal":
-            return .init(title: appWords("wordcloud.lens.insufficient.title", "Not Enough Signal"),
-                         detail: String(
-                            format: appWords("wordcloud.lens.insufficient.detail %@",
-                                             "There aren’t enough %@ in this scope to fill a cloud. Try a broader scope or a different lens."),
-                            label(lens).lowercased()))
+            return .init(title: appWords("wordcloud.lens.insufficient.title", "Not Enough Words"),
+                         detail: insufficientDetail(for: lens))
         case "noCloud":
             // The web's own: the app's backdrop draws nothing for a scope its clouds lack.
             return .init(title: "No Counted Cloud",
                          detail: "The clouds this server’s tagger counted from the corpus hold no list for this scope under this lens.")
         case "noIndexedText":
-            // `WordCloudView.emptyView`, a count that read no document (PLAN's S29e).
+            // `WordCloudView.emptyView`, a count that read no document (PLAN's S29e). The detail is the app's sentence with the
+            // server in its device's place, since a server's volumes are indexed by the person who runs it.
             return .init(title: appWords("wordcloud.empty.title", "No Terms"),
-                         detail: appWords("wordcloud.empty.detail",
-                                          "There’s no indexed text in this scope yet. Download and index the relevant volumes, then try again."))
+                         detail: "This scope has no indexed documents. Either it’s empty, or its volumes aren’t indexed on this server yet.")
         default:
             return nil
+        }
+    }
+
+    /// `WordCloudDisplayState.insufficientDetail(for:)`: why a lens has too few words to fill a cloud, too few names
+    /// recognized or too few words of the lens's list used. Any other lens falls back on what it says of finding nothing,
+    /// since only those can have too few (`WordCloudLens.isSignalDependent`).
+    static func insufficientDetail(for lens: WordCloudLens) -> String {
+        switch lens {
+        case .people:
+            appWords("wordcloud.lens.insufficient.people",
+                     "The app recognized too few names of people in this scope to fill a cloud. Try a broader scope or a different lens.")
+        case .places:
+            appWords("wordcloud.lens.insufficient.places",
+                     "The app recognized too few names of places in this scope to fill a cloud. Try a broader scope or a different lens.")
+        case .organizations:
+            appWords("wordcloud.lens.insufficient.organizations",
+                     "The app recognized too few names of organizations in this scope to fill a cloud. Try a broader scope or a different lens.")
+        case .concepts:
+            appWords("wordcloud.lens.insufficient.concepts",
+                     "This scope uses too few words from the Concepts list to fill a cloud. Try a broader scope or a different lens.")
+        case .sentiment:
+            appWords("wordcloud.lens.insufficient.sentiment",
+                     "This scope uses too few words from the Sentiment list to fill a cloud. Try a broader scope or a different lens.")
+        case .allTerms, .topics, .actions, .descriptors:
+            noTermsDetail(for: lens)
         }
     }
 
@@ -585,7 +612,7 @@ enum CloudRules {
         switch lens {
         case .allTerms:
             appWords("wordcloud.lens.noTerms.allTerms",
-                     "This scope’s documents were read, but none of their words passed the Word Cloud’s filters: the stopword lists, your hidden words, the minimum word length and the minimum count. You can change them in Settings → Word Cloud.")
+                     "This scope’s documents were read, but none of their words passed the Word Cloud’s filters. You can change the filters, your hidden words, the minimum word length, and the minimum occurrences in Settings → Word Cloud.")
         case .people:
             appWords("wordcloud.lens.noTerms.people",
                      "This scope’s documents were read, but no person’s name in them passed the Word Cloud’s filters. Try a broader scope or a different lens.")
@@ -656,8 +683,13 @@ enum CloudRules {
         }
     }
 
-    /// `WordCloudView.mismatchDescription(_:)`: the settings, in the reader's own words, each once, joined.
-    static func mismatchDescription(_ mismatches: [KeynessBaselineFile.Configuration.Mismatch]) -> String {
+    /// `WordCloudSettingNames.referenceMinimumLength`: the shortest word the series' counts take in, which the settings can
+    /// go below.
+    static let referenceMinimumLength = 3
+
+    /// `WordCloudSettingNames.differences(_:)`: the settings that count words unlike the series' own counts, each by the name
+    /// Settings gives it and how it stands, each once, which Distinctive and Collocates both say.
+    static func settingDifferences(_ mismatches: [KeynessBaselineFile.Configuration.Mismatch]) -> [String] {
         mismatches.map { mismatch in
             switch mismatch {
             case .diplomaticLayer:
@@ -665,13 +697,14 @@ enum CloudRules {
                          "“Hide common diplomatic words” is off")
             case .foldPlurals:
                 appWords("wordcloud.keyness.mismatch.plurals",
-                         "plural folding differs")
+                         "“Merge plural and singular forms” is off")
             case .filterMarkings:
                 appWords("wordcloud.keyness.mismatch.markings",
-                         "classification-marking filtering differs")
+                         "“Filter classification markings” is off")
             case .minimumLength:
-                appWords("wordcloud.keyness.mismatch.length",
-                         "your minimum word length is shorter")
+                String(format: appWords("wordcloud.keyness.mismatch.length %@",
+                                        "“Minimum word length” is below %@"),
+                       grouped(referenceMinimumLength))
             case .lexicons, .stopwords:
                 appWords("wordcloud.keyness.mismatch.payload",
                          "the bundled word lists have changed since the reference was built")
@@ -680,15 +713,19 @@ enum CloudRules {
                          "the reference was counted by another tokenizer")
             }
         }
-        // Duplicates are possible: `.lexicons` and `.stopwords` share one description.
+        // `.lexicons` and `.stopwords` share one description.
         .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        .joined(separator: "; ")
+    }
+
+    /// Those settings in one phrase, joined as the app's sentences join them.
+    static func mismatchDescription(_ mismatches: [KeynessBaselineFile.Configuration.Mismatch]) -> String {
+        settingDifferences(mismatches).joined(separator: "; ")
     }
 
     /// The sentence naming the settings a counted cloud cannot show, the web's own around the app's words, or none.
     static func notShownSentence(_ mismatches: [KeynessBaselineFile.Configuration.Mismatch]) -> String? {
         guard !mismatches.isEmpty else { return nil }
-        return "These clouds were counted once, at the standard settings, so your settings can take words out of them but cannot count them differently: \(mismatchDescription(mismatches))."
+        return "These clouds were counted once, at the standard settings, so your settings can take words out of them but can’t count them differently: \(mismatchDescription(mismatches))."
     }
 
     /// `WordCloudScopeBar.subseriesList`: the distinct subseries, in the catalogue's order.
@@ -764,8 +801,10 @@ enum CloudRules {
         guard sampleSize > 0 else {
             return appWords("settings.wordcloud.bench.pending", "Measuring…")
         }
-        return String(format: appWords("settings.wordcloud.bench.keeps %lld %lld", "Keeps %lld of %lld terms in this sample"),
-                      Int64(kept), Int64(sampleSize))
+        return CountCopy.phrase(sampleSize,
+                                one: appWords("settings.wordcloud.bench.keeps.one", "Keeps %2$@ of %1$@ term in this sample"),
+                                many: appWords("settings.wordcloud.bench.keeps.many", "Keeps %2$@ of %1$@ terms in this sample"),
+                                then: [grouped(kept)], locale: SearchItem.locale)
     }
 
     /// The day a file stamps, `yyyy-MM-dd`, as the web writes dates: "October 12, 2026"; the stamp itself where it does
@@ -787,7 +826,8 @@ enum CloudRules {
 // MARK: - The routes
 
 enum WordCloudRoutes {
-    static func add(to router: Router<APIRequestContext>, provider: ServedIndexProvider, resources: ServerResources, users: SearchUsers) {
+    static func add(to router: Router<APIRequestContext>, provider: ServedIndexProvider, resources: ServerResources, users: SearchUsers,
+                    vectors: SemanticVectors) {
         // Who follows each count's job, for the server's life (PLAN's S38h).
         let followers = CloudJobFollowers()
         router.get("/api/v1/cloud/context") { request, _ -> CloudContext in
@@ -807,7 +847,7 @@ enum WordCloudRoutes {
             // A count within the request stops when its client goes, as the app's stops when another replaces it.
             let answer = try await context.whileClientConnected {
                 try await cloud(scope, lens: lens, reader: reader, provider: provider, resources: resources, services: users.services,
-                                followers: followers, measure: measure, hidden: hidden)
+                                followers: followers, vectors: vectors, measure: measure, hidden: hidden)
             }
             return EditedResponse(status: answer.state == "counting" ? .accepted : .ok, headers: [.cacheControl: "no-store"], response: answer)
         }
@@ -994,7 +1034,7 @@ enum WordCloudRoutes {
         case .workingCorpus(let id):
             // L65 (#2095), since PLAN's S34a: the record by its id, never a copy of its keys, named as its rows name it
             // (`CorporaAxis.displayName`); its documents are those whose volume the served index holds, read when the
-            // cloud is counted (`WordCloudLive.keys`), by `WorkingCorpusResolver`'s rule, the set the coverage line beside
+            // cloud is counted (`WordCloudLive.documents`), by `WorkingCorpusResolver`'s rule, the set the coverage line beside
             // the count is worded from. A record that has gone is refused as not found, as a collection's is.
             let (space, store) = try owner(WorkingCorpusRoutes.notFound(id.uuidString))
             let corpus = try await WorkingCorpusRoutes.corpus(id.uuidString, of: space, in: store)
@@ -1011,7 +1051,7 @@ enum WordCloudRoutes {
             guard WordCloudScope.day(fromISO: startISO) != nil, WordCloudScope.day(fromISO: endISO) != nil else {
                 throw APIProblem.invalidParameter("scope", "a range of dates is daterange:<yyyy-MM-dd>..<yyyy-MM-dd>, not daterange:\(startISO)..\(endISO)")
             }
-            return plain(WordCloudScope.dateRangeTitle(startISO: startISO, endISO: endISO),
+            return plain(WordCloudScope.dateRangeTitle(startISO: startISO, endISO: endISO, locale: SearchItem.locale),
                          .dateRange(DateRange(earliest: startISO, latest: endISO)))
         }
     }
@@ -1038,10 +1078,12 @@ enum WordCloudRoutes {
     /// with its job, which `reader` then follows among `followers` (S38h). Under Distinctive (PLAN's S29f) the three are
     /// counted at any settings, as the app's view counts every scope it ranks, since a family's list is too short a pool,
     /// and a count with words to draw carries the kit's ranking of them, less `hidden`; a family's list stood in for a
-    /// count says why there is none. A names lens (PLAN's S34f), of which the family holds no list, is counted from the
-    /// index for every scope, and where the index holds none of the scope's text it says so, as the app does.
+    /// count says why there is none. Every count is given the series' list, `vectors`' bundled index, which tells the
+    /// scope's documents of the series from its front matter and its chapters' notes, so that a kept count of either
+    /// measure answers the other (PLAN's S38a). A names lens (PLAN's S34f), of which the family holds no list, is counted
+    /// from the index for every scope, and where the index holds none of the scope's text it says so, as the app does.
     static func cloud(_ scope: WordCloudScope, lens: WordCloudLens, reader: Reader, provider: ServedIndexProvider,
-                      resources: ServerResources, services: UserDataServices?, followers: CloudJobFollowers,
+                      resources: ServerResources, services: UserDataServices?, followers: CloudJobFollowers, vectors: SemanticVectors,
                       measure: KeynessCloudMeasure = .frequency, hidden: Set<String> = []) async throws -> CloudAnswer {
         let resolution = try await resolve(scope, reader: reader, services: services, resources: resources)
         // A record with no name is the scope bar's Untitled, so the cloud's heading is never empty.
@@ -1116,21 +1158,31 @@ enum WordCloudRoutes {
             return counted
         }
         let heavy = WordCloudLive.isHeavy(scope)
-        // The documents, read here for a count within the request and for a scope of a reader's own, which its count is
-        // kept by; a heavy scope's job reads its own.
-        let keys = heavy ? nil : try await WordCloudLive.keys(resolution, served: served, services: services)
-        let key = WordCloudLive.key(resolution, lens: lens, settings: reader.settings, keys: keys)
         let keeper = served.wordClouds
-        if let kept = await keeper.result(for: key) {
+        // The series' documents by the bundled semantic index, read once for the server's life; none where the server
+        // refused that file, whose counts then have nothing Distinctive can rank, as the app's have not.
+        let seriesList = (try? await vectors.tiers().get())?.index
+        /// The answer of the count kept for `key`, where it is one this request would make.
+        func keptAnswer(for key: CloudCountKey) async -> CloudAnswer? {
+            guard let kept = await keeper.result(for: key), WordCloudLive.isReusable(kept, lens: lens, seriesList: seriesList) else { return nil }
             return counted(kept, settings: reader.settings)
         }
-        if let services, heavy || (keys?.count ?? 0) > WordCloudLive.requestLimit {
+        // A scope of no reader's own is kept by its name alone, so its kept count answers before its documents are read,
+        // which for a range of many years is a read of most of the index's dates.
+        if resolution.owner == nil,
+           let kept = await keptAnswer(for: WordCloudLive.key(resolution, lens: lens, settings: reader.settings, keys: nil)) { return kept }
+        // The documents, read here for a count within the request and for a scope of a reader's own, which its count is
+        // kept by; a heavy scope's job reads its own.
+        let documents = heavy ? nil : try await WordCloudLive.documents(resolution, served: served, services: services)
+        answer.searchCut = documents?.searchCut?.sentence(locale: SearchItem.locale)
+        let key = WordCloudLive.key(resolution, lens: lens, settings: reader.settings, keys: documents?.keys)
+        if let kept = await keptAnswer(for: key) { return kept }
+        if let services, heavy || (documents?.keys.count ?? 0) > WordCloudLive.requestLimit {
             let job = try await WordCloudLive.job(resolution, key: key, lens: lens, settings: reader.settings, keeper: keeper,
-                                                  provider: provider, resources: resources, services: services, requestedBy: reader.person?.id)
+                                                  provider: provider, resources: resources, seriesList: seriesList, services: services,
+                                                  requestedBy: reader.person?.id)
             // A job that ended between the two reads has kept its count.
-            if let kept = await keeper.result(for: key) {
-                return counted(kept, settings: reader.settings)
-            }
+            if let kept = await keptAnswer(for: key) { return kept }
             answer.state = "counting"
             answer.message = CloudRules.countingMessage(scope)
             // The reader it is given to follows it, in the space whose records it counts, if any (PLAN's S38h).
@@ -1138,19 +1190,23 @@ enum WordCloudRoutes {
             answer.job = CloudJob(job)
             return answer
         }
-        let documents: [WordCloudDocumentKey]
-        if let keys { documents = keys } else { documents = try await WordCloudLive.keys(resolution, served: served, services: services) }
+        let keys: [WordCloudDocumentKey]
+        if let documents {
+            keys = documents.keys
+        } else {
+            keys = try await WordCloudLive.documents(resolution, served: served, services: services).keys
+        }
         let settings = reader.settings
         // Within the request, in its turn: a burst of requests takes the gate's turns, never every processor.
         let result = try await WordCloudLive.gate.run {
-            try await WordCloudLive.count(documents, lens: lens, settings: settings, served: served, resources: resources)
+            try await WordCloudLive.count(keys, lens: lens, settings: settings, served: served, resources: resources, seriesList: seriesList)
         }
         await keeper.keep(result, for: key)
         return counted(result, settings: settings)
     }
 
     /// A working corpus's own line beside the count (L65), whatever the cloud's state, as the app's header draws it: both
-    /// numbers, by the resolver its count's documents are read by (`WordCloudLive.keys`); none for any other scope.
+    /// numbers, by the resolver its count's documents are read by (`WordCloudLive.documents`); none for any other scope.
     static func coverage(_ resolution: CloudResolution, indexed: Set<String>) -> CorpusCoverage? {
         guard case .workingCorpus(let keys) = resolution.documents else { return nil }
         return CorpusCoverage(WorkingCorpusResolver(indexedVolumeIds: indexed).resolve(documentKeys: keys))
@@ -1270,9 +1326,10 @@ enum WordCloudSettingsRoutes {
                 return CloudSample(kept: kept.map { CloudAnswer.Term(term: $0.term, count: $0.count, polarity: nil) },
                                    sampleSize: CloudRules.canonicalSample.count,
                                    summary: CloudRules.benchSummary(kept: kept.count, sampleSize: CloudRules.canonicalSample.count),
-                                   // The web's own: the app samples the last All terms cloud its device counted and kept on disk,
-                                   // which a server, keeping its counts for its served index and for no one reader, has not.
-                                   provenance: "A stand-in sample, as the app’s own when its device has kept no counted cloud of its own to sample.")
+                                   // The web's own end to the app's words for its example words: the app samples the last All
+                                   // terms cloud its device counted and kept on disk, and tells the reader to open one, which a
+                                   // server, keeping its counts for its served index and for no one reader, has not.
+                                   provenance: "These are example words, not words counted from this server’s volumes.")
             }
         }
     }

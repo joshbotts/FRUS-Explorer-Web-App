@@ -1082,7 +1082,7 @@ struct TopCollectionsView {
         var footnotes = [TopCollectionsCopy.howMany(ranking, share: ranking.shownShare(weight: weight), of: volumes(in: ranking))]
         if let centralFiles = TopCollectionsCopy.centralFiles(ranking, weight: weight) { footnotes.append(centralFiles) }
         if !data.supportsDocumentWeight {
-            footnotes.append(appWords("series.provenance.topCollections.volumesFallback", "The app couldn’t read its document counts, so these bars count volumes."))
+            footnotes.append(serverCouldNotRead("its document counts", so: "these bars count volumes"))
         }
         card.footnotes = footnotes
         card.method = TopCollectionsCopy.method

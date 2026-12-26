@@ -21,7 +21,7 @@ Phase 6, teams, began on 19 December, with the product's new name.
 
 **The image** is `ghcr.io/joshbotts/frus-explorer-for-teams:edge`, for amd64 and arm64. It holds every semantic vector and the search model. Its first release under this name comes at phase 6's end. The two before were published under the image's earlier name, `ghcr.io/joshbotts/frus-explorer-light`: `1.0-1861.1` on 22 November, for FRUS Explorer 1.0, and `1.1-1865.1` on 16 December, from the build that ended phase 5.
 
-**The server compiles the Mac app's own Swift code** from a pinned submodule: the app's tag `1.1-release`, `a07411b7`, since 13 December, FRUS Explorer 1.1 (1865) at index version 78, on the App Store since the same day. So `edge` and the release `:1.1-1865` serve the exports of 1.1 (1865), and the release `:1.0-1861` those of FRUS Explorer 1.0 (1861), the App Store's build before it.
+**The server compiles the Mac app's own Swift code** from a pinned submodule: the app's tag `1.1.1-release`, `4313ab3a`, since 26 December, FRUS Explorer 1.1.1 (1867) at index version 81, which was waiting for the App Store's approval that day. So `edge` serves the exports of 1.1.1 (1867). The release `:1.1-1865` serves those of FRUS Explorer 1.1 (1865), on the App Store since 13 December, and the release `:1.0-1861` those of 1.0 (1861), the App Store's build before it.
 
 **Where to read more:**
 - [`docs/INSTALL.md`](docs/INSTALL.md), the install guide;
@@ -85,13 +85,11 @@ SPEC gives the detail of each.
 - **NARA and Zotero have been tested only against stand-ins.**
 - **A collection's preview** shows its first 20 documents until Render All, and starts at its top each time it is built again. The app's preview also raises that cap to a document chosen past it, brings the document into view, and keeps your place when it is built again (L36).
 - **The Collections editor is FRUS Explorer 1.1's** since phase 5's S33a to S33g: step 1's templates, your own among them, step 2's blocks, a document's and a section's settings, Selected passages, the page, Same Settings for Others…, Export… from the Collections list, and links in the preview that lead where the app's do. The export sheet's sentence is still 1.0's, from the collection's defaults, and the sheet doesn't say what the server lacks for an export, a summary at Summary only, until Export is pressed. The app writes both from a count of what the export prints, which the kit doesn't yet let a host make ([FRUS-Explorer#2273](https://github.com/joshbotts/FRUS-Explorer/issues/2273)).
-- **A collection printed *Run on*** can leave a heading or a short text alone on a page, in its PDF as in its web page printed from Chrome. Chromium, which prints both, moves a short document whole to the next page, where the app's own PDF begins it under the heading ([FRUS-Explorer#2219](https://github.com/joshbotts/FRUS-Explorer/issues/2219) has the printed web page's).
-- **Two of the app's own pages fall short of WCAG AA,** here as in the app, until a pin move brings their fixes. A collection's preview draws *Untitled section* too faintly, at 3.5 to 1 ([FRUS-Explorer#2274](https://github.com/joshbotts/FRUS-Explorer/issues/2274)). The classification under a document's source note is small, a screen reader may skip its label, and it doesn't wrap, so 373 documents scroll sideways in a window 320 pixels wide ([FRUS-Explorer#2275](https://github.com/joshbotts/FRUS-Explorer/issues/2275)).
 - **No one has gone through the app with a screen reader yet.** The accessibility audit read what each screen gives one. [`docs/DEVLOG.md`](docs/DEVLOG.md)'s Session 36c has a list of eleven things to listen for.
 - **The performance targets were held on the owner's Mac,** by twenty readers at once on a container of 4 CPUs and 8 GB. No Linux host of 4 vCPUs has been measured.
 - **On an Import server,** a curator's corrections wait for its next export.
 - **A Standalone server seeded from an export** keeps a volume it holds no file for at the version it was indexed at, until that volume is downloaded again.
-- **An Import server on `edge` or the release `:1.1-1865`** serves an export from FRUS Explorer 1.1 (1865), which indexes at version 78, and refuses an earlier build's: 1.0 (1861) indexes at 75, and TestFlight's 1.1 (1864) at 77. An install that serves an export from 1.0 (1861) stays on the release `:1.0-1861`. Both releases are under the image's earlier name ([`docs/INSTALL.md`](docs/INSTALL.md#releases)).
+- **An Import server on `edge`** serves an export from FRUS Explorer 1.1.1 (1867), which indexes at version 81, and refuses an earlier build's. An install that serves an export from 1.1 (1865), at version 78, stays on the release `:1.1-1865`, and one that serves an export from 1.0 (1861), at 75, on `:1.0-1861`. Both releases are under the image's earlier name ([`docs/INSTALL.md`](docs/INSTALL.md#releases)).
 - **The JSON export is format 8,** FRUS Explorer 1.1's, which 1.0 (1861) refuses: research goes back to the app at 1.1 or later. A collection's 1.1 settings and saved templates come and go with the file, and the web's editor sets each of them since S33a to S33f.
 - **The earlier name's `:1.0-1776` tag** names a build from 23 October, before the research layer. Follow `edge` instead, or that name's `:1.1-1865`.
 - **The app still calls this edition FRUS Explorer Light,** in three sentences of its Import from JSON and in its manuals. Its change waits for the first release under the new name, at phase 6's end ([FRUS-Explorer#2271](https://github.com/joshbotts/FRUS-Explorer/issues/2271)).
@@ -102,10 +100,9 @@ SPEC gives the detail of each.
 
 ## Next
 
-1. **Phase 6, teams:** a space that a group shares on one server, beside each person's own. Its 16 rows were planned on 16 December ([`docs/PLAN.md`](docs/PLAN.md#phase-6)). S38g, the app's side, and S38e, the new name, are done. S38b, teams in the store, is under way, and S38c and S38f follow it.
-2. **A search field in the scope menus** of the analytics, the Word Cloud and About the Series, the owner's wish from phase 5's look, is phase 6's S38f ([`docs/prep/scope-search.md`](docs/prep/scope-search.md)).
-3. **The pin's next move,** phase 6's S38a, waits for the app to tag its 1.1.1. It takes the app's fixes to the issues that its row in the plan names, each with the web's own steps ([`docs/COORDINATION.md`](docs/COORDINATION.md) §5).
-4. **Phase 7, a managed deployment on AWS,** is optional, and is planned in a session of its own. A trial of teams with real people follows it, on no fixed date.
+1. **Phase 6, teams:** a space that a group shares on one server, beside each person's own. It has 17 rows, 16 planned on 16 December and one added since ([`docs/PLAN.md`](docs/PLAN.md#phase-6)). The first eight are done: the new name, teams in the store, one check for every space, what a stale edit does, the scope menus' search field, the server's log and its shared jobs, and the app's side with the pin's move to FRUS Explorer 1.1.1. The space switcher, S39a, is next.
+2. **What FRUS Explorer 1.1.1 adds and the web doesn't have yet,** which S38a lists for the owner to choose from ([`docs/DEVLOG.md`](docs/DEVLOG.md), Session 38a).
+3. **Phase 7, a managed deployment on AWS,** is optional, and is planned in a session of its own. A trial of teams with real people follows it, on no fixed date.
 
 ## Development plan
 

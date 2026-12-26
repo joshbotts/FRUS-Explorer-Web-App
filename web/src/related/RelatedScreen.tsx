@@ -15,7 +15,7 @@
 // once, and keep their place and the focus while the server ranks, which a status line says; a slider of an axis this
 // server cannot rank by is shown set aside, and says so; a chip names its axis in words, where the app draws the
 // axis's symbol; the verdicts' menu is a button of its own, where the app's is a row's context menu; a line says when
-// served volumes' vectors are missing; and a document Beyond your library names in a volume this server serves, as a
+// served volumes' match files are missing; and a document Beyond your library names in a volume this server serves, as a
 // scoped list's leads, which look past its scope, may, opens itself, where the app calls its volume not downloaded.
 // Since S29g a row matched by meaning or by wording names the words it shares with the anchor in its chip, "shares: …",
 // the kit's words on the server, where it said Semantic match alone; and a row's link is described by its chips, so

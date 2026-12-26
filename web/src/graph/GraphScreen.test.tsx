@@ -90,7 +90,7 @@ function answer(fields: Partial<DocumentGraph> = {}): DocumentGraph {
         kind: 'clusterInbound',
         degree: 1,
         isDownloaded: false,
-        label: '31 inbound documents from volume frus1952-54v02p1',
+        label: '31 inbound documents from FRUS, 1952–1954, vol. II, pt. 1',
         title: '31 docs',
         rowTitle: 'cluster/inbound/frus1952-54v02p1',
         isPageNode: false,
@@ -103,7 +103,7 @@ function answer(fields: Partial<DocumentGraph> = {}): DocumentGraph {
         kind: 'extended',
         degree: 2,
         isDownloaded: false,
-        label: 'Degree 2: 1955–57, vol. XXIV, p. 12',
+        label: '2 hops: 1955–57, vol. XXIV, p. 12',
         title: 'p. 12',
         rowTitle: '1955–57, vol. XXIV, p. 12',
         isPageNode: true,
@@ -180,7 +180,7 @@ describe('the cross-reference graph', () => {
     ).toBeTruthy();
     // The picker shows the degree the reader chose, one, and the note says the graph was widened.
     expect((screen.getByRole('radio', { name: '1 hop' }) as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByText('Few direct references — showing 2 hops')).toBeTruthy();
+    expect(screen.getByText('Few direct references, so this shows 2 hops')).toBeTruthy();
     // Too few dates for a timeline: the layout picker is set aside.
     expect(screen.getByRole('radio', { name: 'Timeline' }).matches(':disabled')).toBe(true);
     const legend = screen.getByRole('list', { name: 'Graph legend' });
@@ -196,7 +196,7 @@ describe('the cross-reference graph', () => {
     expect(row.textContent).toContain('See Document 1.');
     expect(within(row.closest('li')!).getByRole('link', { name: 'Open document: 2. Memorandum of Conversation' }).getAttribute('href')).toBe('/doc/frus1961-63v06/d2');
     // A page, which opens nothing, has its Open set aside.
-    const page = screen.getByRole('button', { name: 'Degree 2: 1955–57, vol. XXIV, p. 12' });
+    const page = screen.getByRole('button', { name: '2 hops: 1955–57, vol. XXIV, p. 12' });
     expect((within(page.closest('li')!).getByRole('button', { name: 'Open document: 1955–57, vol. XXIV, p. 12' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('Select a document in the graph or the list below to see its details.')).toBeTruthy();
   });
@@ -222,8 +222,8 @@ describe('the cross-reference graph', () => {
     expect(heard).toEqual([
       'Telegram to Moscow',
       'Inbound: Memorandum of Conversation',
-      '31 inbound documents from volume frus1952-54v02p1',
-      'Degree 2: 1955–57, vol. XXIV, p. 12',
+      '31 inbound documents from FRUS, 1952–1954, vol. II, pt. 1',
+      '2 hops: 1955–57, vol. XXIV, p. 12',
       'Unprinted archival material: Lot 59 D 95. Opens the collection record.',
       'Unprinted archival material: Lot 59 D 95. Opens the collection record.',
     ]);
@@ -289,7 +289,7 @@ describe('the cross-reference graph', () => {
     await user.keyboard('{ArrowDown}{Enter}');
     const details = await screen.findByRole('region', { name: '2. Memorandum of Conversation' });
     const lines = within(within(details).getByRole('list', { name: 'Other lines with notes' })).getAllByRole('button');
-    expect(lines.map((line) => line.textContent)).toEqual(['2. Memorandum of Conversation → to 31 inbound documents from volume frus1952-54v02p1']);
+    expect(lines.map((line) => line.textContent)).toEqual(['2. Memorandum of Conversation → to 31 inbound documents from FRUS, 1952–1954, vol. II, pt. 1']);
   });
 
   it('expands a cluster on Enter, with the cluster in the address', async () => {
@@ -313,7 +313,7 @@ describe('the cross-reference graph', () => {
     edges: answer().edges.map((edge) => (edge.source === cluster ? { ...edge, source: airgram.id } : edge)),
     referenceList: { inbound: ['frus1961-63v06/d2', airgram.id], outbound: [], extended: ['frus1955-57v24/pg_12'] },
   });
-  const clusterName = '31 inbound documents from volume frus1952-54v02p1';
+  const clusterName = '31 inbound documents from FRUS, 1952–1954, vol. II, pt. 1';
   /** The node the list box is at, as a screen reader hears it. */
   const at = () => {
     const nodes = screen.getByRole('listbox', { name: 'Cross-reference graph' });
@@ -354,7 +354,7 @@ describe('the cross-reference graph', () => {
     // Or has moved it and come back to the cluster, which the graph then draws no more.
     for (const [keys, lands] of [
       ['', 'Inbound: Airgram'],
-      ['{ArrowDown}', 'Degree 2: 1955–57, vol. XXIV, p. 12'],
+      ['{ArrowDown}', '2 hops: 1955–57, vol. XXIV, p. 12'],
       ['{ArrowDown}{ArrowUp}', 'Inbound: Airgram'],
     ] as const) {
       const coming = gate();
@@ -453,7 +453,7 @@ describe('the cross-reference graph', () => {
       });
       renderAt('/graph/frus1961-63v06/d1');
       const nodes = await screen.findByRole('listbox', { name: 'Cross-reference graph' });
-      await userEvent.click(screen.getByRole('button', { name: '31 inbound documents from volume frus1952-54v02p1' }));
+      await userEvent.click(screen.getByRole('button', { name: '31 inbound documents from FRUS, 1952–1954, vol. II, pt. 1' }));
       if (goOn) nodes.focus();
       coming.open();
       const row = await screen.findByRole('button', { name: 'Inbound: Airgram' });
@@ -507,13 +507,13 @@ describe('the cross-reference graph', () => {
     await user.click(screen.getByRole('radio', { name: '3 hops' }));
     await waitFor(() => expect(router.state.location.search).toEqual({ degree: '3' }));
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).includes('degree=3'))).toBe(true));
-    expect(screen.queryByText('Few direct references — showing 2 hops')).toBeNull();
+    expect(screen.queryByText('Few direct references, so this shows 2 hops')).toBeNull();
     await waitFor(() => expect(said()).toBe('The graph is updated.'), { timeout: 2_000 });
     cleanup();
     stubServer({ '/readyz': ready, [anchor]: document, [path]: new ProblemAnswer(503, 'INDEX_NOT_READY', 'No index is served yet.') });
     renderAt('/graph/frus1961-63v06/d1');
     const alert = await screen.findByRole('alert');
-    expect(within(alert).getByRole('heading', { name: 'Graph Error' })).toBeTruthy();
+    expect(within(alert).getByRole('heading', { name: 'The Graph Didn’t Load' })).toBeTruthy();
     expect(alert.textContent).toContain('No index is served yet.');
   });
 

@@ -134,6 +134,7 @@ describe('About the Series', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset scope to the whole series' }));
     await screen.findByRole('region', { name: 'Archival provenance over time' });
     expect(router.state.location.search).not.toHaveProperty('subseries');
+    await waitFor(() => expect(said()).toBe('The charts are updated.'));
   });
 
   it('gives a page whose data the server couldn’t read its words alone, with no scope or years to choose', async () => {

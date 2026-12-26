@@ -48,7 +48,7 @@ struct SemanticFeedbackSummary: Codable, Equatable, Sendable, ResponseEncodable 
     struct Era: Codable, Equatable, Sendable {
         /// As the entry stores it: `CoverageEra`'s raw value as a string, or `unknown` for an undated anchor.
         var era: String
-        /// Its label: the kit's `CoverageEra.label`, or the app's "Undated anchor" (`SemanticFeedbackView.eraLabel`).
+        /// Its label: the kit's `CoverageEra.label`, or the app's "Undated documents" (`SemanticFeedbackView.eraLabel`).
         var label: String
         var count: Int
     }
@@ -74,7 +74,7 @@ enum SemanticFeedbackRoutes {
     /// Where the owner asked for the verdicts on 18 October (`SemanticFeedbackMail.address`).
     static let address = "feedback@frusexplorer.app"
     /// The app's label for a verdict whose anchor has no era (`settings.semanticFeedback.era.unknown`).
-    static let undatedAnchor = "Undated anchor"
+    static let undatedAnchor = appWords("settings.semanticFeedback.era.unknown", "Undated documents")
 
     struct Verdict: Decodable {
         /// Each `volumeId/documentId`.
@@ -104,7 +104,7 @@ enum SemanticFeedbackRoutes {
             }
             guard case .success(let bundle) = await vectors.bundle() else {
                 throw APIProblem(.serviceUnavailable, code: "SEMANTIC_UNAVAILABLE",
-                                 detail: "This server's semantic vectors are refused, so it has no semantic match to judge.")
+                                 detail: "This server can’t match documents by subject, so it has no semantic match to judge.")
             }
             // A row is a document of the index served, so a neighbour it does not hold is in no list to judge; and the era is
             // read from that index, as the app reads it from its own.
@@ -210,7 +210,7 @@ enum SemanticFeedbackRoutes {
     }
 
     /// A stored era's label (`SemanticFeedbackView.eraLabel`): the kit's `CoverageEra` label for its raw value, else the
-    /// app's "Undated anchor".
+    /// app's "Undated documents".
     static func eraLabel(_ raw: String) -> String {
         guard let value = Int(raw), let era = CoverageEra(rawValue: value) else { return undatedAnchor }
         return era.label

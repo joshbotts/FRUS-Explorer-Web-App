@@ -81,8 +81,9 @@ func buildRouter(state: ServerState, resources: ServerResources, reader: ReaderS
     // data.
     CrossReferenceGraphRoutes.add(to: router, provider: provider, resources: resources, userData: userData)
     // The Word Cloud (PLAN's S24i), from the family's clouds and, since S29e, counted live over the served index, with the
-    // reader's own settings where a request acts for one.
-    WordCloudRoutes.add(to: router, provider: provider, resources: resources, users: users)
+    // reader's own settings where a request acts for one; the vectors' bundled index lists the series' documents, which
+    // Distinctive ranks (S38a).
+    WordCloudRoutes.add(to: router, provider: provider, resources: resources, users: users, vectors: vectors)
     // The semantic map's points and regions (PLAN's S28b), from the bundled map, read on first use, and its reading (S28c),
     // with the reader's own sets as its scopes (S34b).
     let mapReading = SemanticMapRoutes.add(to: router, map: map, provider: provider, resources: resources, users: users)

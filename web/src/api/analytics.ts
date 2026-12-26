@@ -271,7 +271,7 @@ export function chronologyCSV(ask: ChronologyAsk): Promise<{ blob: Blob; name: s
   return getFile(`/api/v1/chronology/export?${withZone(chronologyParams(ask)).toString()}`, 'FRUS-Analytics.csv');
 }
 
-/** A figure's caption band, written at the moment of its export, which says whether the figure draws the fit line. */
+/** A figure's caption band, written at the moment of its export, which says what the figure's curve is where it draws one. */
 export function corpusPlate(ask: CorpusAsk, fitLine: boolean): Promise<AnalyticsPlate> {
   const params = withZone(corpusParams(ask));
   params.set('fitLine', String(fitLine));

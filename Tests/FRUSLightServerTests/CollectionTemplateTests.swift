@@ -330,7 +330,7 @@ import Testing
             #expect(CollectionSameSettingsRoutes.depthNotOffered(["A", "B"]).detail.hasPrefix(
                 "Summary only shows each document's summary, and “A” and “B” have none stored."))
             #expect(CollectionSameSettingsRoutes.depthNotOffered(["A", "B", "C", "D", "E"]).detail.hasPrefix(
-                "Summary only shows each document's summary, and “A”, “B”, “C”, and 2 other documents have none stored."))
+                "Summary only shows each document's summary, and “A,” “B,” “C,” and 2 other documents have none stored."))
             let summarizedGive = try decode(CollectionSameSettingsEdit.self, try await owner.send(
                 .post, "\(path)/entries/\(ids[0])/same-settings", try CollectionTests.json(["targets": [ids[1]]])))
             #expect(summarizedGive.collection.entries.first { $0.id == ids[1] }?.bodyDepthOverride == "summaryOnly")

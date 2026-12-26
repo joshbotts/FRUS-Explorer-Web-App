@@ -136,7 +136,7 @@ enum ArchivalCollectionRoutes {
             }
             // The authority is 2 MB of JSON, decoded once, off the cooperative pool.
             // An id it has given up is refused with the record that took its place, where the kit's rules lead to one.
-            let record = try await Blocking.run {
+            let record: AuthorityCollectionRecord = try await Blocking.run {
                 guard let record = try resources.collectionAuthorityRecord(id) else { throw resources.collectionNotFound(id) }
                 return record
             }

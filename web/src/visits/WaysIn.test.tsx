@@ -30,7 +30,7 @@ describe('Archival Neighbors’ add', () => {
       [`POST /api/v1/me/visits/${planId}/documents`]: { id: planId },
     });
     renderAt('/archival-neighbors?volumeId=frus1961-63v06&documentId=d3');
-    const add = await screen.findByRole('button', { name: 'Add the 3 shown to an Archives Visit…' });
+    const add = await screen.findByRole('button', { name: 'Add the 3 documents shown to an Archives Visit…' });
     await userEvent.click(add);
     const picker = await screen.findByRole('dialog', { name: 'Add to Archives Visit' });
     expect(within(picker).getByText('Adding 3 documents: their archival sources, from the 3 neighbors shown')).toBeTruthy();

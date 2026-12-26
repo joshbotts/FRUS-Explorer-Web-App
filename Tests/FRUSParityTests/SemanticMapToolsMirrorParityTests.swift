@@ -504,9 +504,9 @@ import Testing
         #expect(!view.contains("semanticMap.export.caveat.slice") && !tools.contains("sliceDescription"))
 
         // The lasso's chip: the kit's label for the app's model, its tier computed, and the app's spoken words.
-        #expect(NoteViewParityTests.writes(source, "provenance.source.model", "This app's model"))
+        #expect(NoteViewParityTests.writes(source, "provenance.source.model", "This app’s model"))
         #expect(source.contains("case .appWordLists, .appModel: return .computed"))
         #expect(NoteViewParityTests.writes(chip, "provenance.chip.a11y.computed", "Source: computed by this app."))
-        #expect(sourcesBlock.contains(#"appModel: { label: "This app's model", tier: 'computed', spoken: 'Source: computed by this app.' },"#))
+        #expect(sourcesBlock.contains("appModel: { label: 'This app’s model', tier: 'computed', spoken: 'Source: computed by this app.' },"))
     }
 }

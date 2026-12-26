@@ -83,7 +83,7 @@ const reading: SemanticMapReadingContext = {
   mappedVolumes: 553,
 };
 
-const whole: SemanticMapScope = { documentCount: 10, volumeCount: 553, mappedVolumes: 553, regions: [] };
+const whole: SemanticMapScope = { documentCount: 10, volumeCount: 553, mappedVolumes: 553, regions: [], inRegions: 7, betweenRegions: 3 };
 
 const timeline: SeriesTimelineAnswer = {
   lens: 'cluster',

@@ -77,11 +77,12 @@ describe('the keyboard, as the people’s network is explored', () => {
   const table = { title: 'People', columns: [], rows: [] };
   const people: PersonAnswer = {
     years: { start: 1861, end: 1990, isCustom: false },
+    chartYears: { start: 1861, end: 1990 },
     scope: { label: 'All indexed volumes' },
-    ranking: { heading: '', subtitle: '', rows: [], table },
+    ranking: { heading: '', subtitle: '', rows: [], notes: [], table },
     comparison: {
       heading: '', people: [], missing: [], atCap: false, capNote: '', prompt: '', isNormalized: false, byDecade: false, periodLabel: '', xAxisLabel: '',
-      valueAxisLabel: '', points: [], caption: '', table,
+      valueAxisLabel: '', points: [], lines: [], caption: '', notes: [], table,
     },
   };
   const person = (rollupId: number, name: string, isFocus: boolean): NetworkNode => ({

@@ -38,3 +38,13 @@ func insideQuotes(_ sentence: String) -> String {
         return name + String(mark) + "”" + rest
     }
 }
+
+/// Names in quotation marks joined as a list, each comma inside the closing mark it follows, “Berlin,” “Cuba,” and “Laos”:
+/// the kit's `SemanticMapPlateScope.quotedList(_:locale:)`, which the kit keeps to itself, mirrored and held to it by
+/// `ServerWordsParityTests`. A list keeps its comma after a name that ends in a question mark, where a sentence adds none,
+/// since two names would run together without it. The last item may have no quotation marks: "2 other documents".
+func quotedList(_ items: [String]) -> String {
+    guard items.count > 2, let last = items.last else { return items.joined(separator: " and ") }
+    let before = items.dropLast().map { $0.hasSuffix("”") ? "\($0.dropLast()),”" : "\($0)," }
+    return before.joined(separator: " ") + " and " + last
+}

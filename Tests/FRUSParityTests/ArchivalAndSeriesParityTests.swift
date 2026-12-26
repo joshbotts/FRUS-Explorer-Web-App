@@ -20,6 +20,7 @@ import Foundation
 import Hummingbird
 import HummingbirdTesting
 import ParityFormat
+import SourceNoteKit
 import Testing
 
 @testable import FRUSCoreKit
@@ -265,8 +266,10 @@ import Testing
         #expect(leftOut.allSatisfy { $0.hasSuffix(" To include them, set **Central Files** to **Shown**.") })
         // A group's files count what its bar counts, so the same era's differ by the weight.
         func files(_ weight: ArchivalWeight) -> [Int] {
-            zip(asks, answers).filter { $0.0.scope == nil && $0.0.lens == .centralFileClasses && $0.0.weight == weight && $0.0.band == 2 }
-                .flatMap { $0.1.families?.items ?? [] }.flatMap(\.leaves).map(\.value)
+            zip(asks, answers).flatMap { ask, answer -> [Int] in
+                guard ask.scope == nil, ask.band == 2, ask.lens == .centralFileClasses, ask.weight == weight else { return [] }
+                return (answer.families?.items ?? []).flatMap(\.leaves).map(\.value)
+            }
         }
         #expect(!files(.volumes).isEmpty && files(.volumes) != files(.documents))
     }
@@ -520,12 +523,13 @@ import Testing
             // Which way nothing runs, in the layer's words, with the focus's name free of a mark the sentence would double.
             let focus = data.focus?.name ?? ""
             let name = CollectionNameMarks.inSentence(focus), last = CollectionNameMarks.inSentence(focus, endsSentence: true)
-            lines.append("none " + (switch (ask.layer, ask.direction) {
+            let sentence = switch (ask.layer, ask.direction) {
             case (.betweenPrinted, .outgoing): "No reference runs from \(name) to another collection."
             case (.betweenPrinted, .incoming): "No reference runs from another collection to \(last)."
             case (.toUnprinted, .outgoing): "No footnote on a document from \(name) names unprinted material in another collection."
             case (.toUnprinted, .incoming): "No footnote on a document from another collection names unprinted material in \(last)."
-            }))
+            }
+            lines.append("none \(sentence)")
         } else {
             lines += data.endpoints.map { "end \(endpoint($0))" }
             lines += data.endpoints.map { "says \(counted($0.count, "reference", "references"))" }
@@ -544,9 +548,10 @@ import Testing
             lines.append("caveat Of these references, \(percent(data.footnoteShare)) are footnotes. While annotating material from one collection, the editors pointed the reader to material from another. It is not necessarily a relationship between the archives themselves.")
             // The volumes the diagrams draw from, where the data counts them.
             if let volumes = data.volumesBetweenCollections {
-                lines.append("caveat Across the series, \(Self.english(volumes)) of the \(counted(data.volumesScanned, "volume", "volumes")) \(volumes == 1 ? "has" : "have") a reference from one collection to another."
-                    + " The central-file classes left out of the diagrams carry \(counted(data.classBetweenReferences, "reference", "references")) over \(counted(data.classBetweenPairs, "pair", "pairs"))."
-                    + " These figures cover the whole series regardless of what you have downloaded, and carry no dates, so this mode cannot be narrowed to a period.")
+                let series = counted(data.volumesScanned, "volume", "volumes")
+                let references = counted(data.classBetweenReferences, "reference", "references")
+                let pairs = counted(data.classBetweenPairs, "pair", "pairs")
+                lines.append("caveat Across the series, \(Self.english(volumes)) of the \(series) \(volumes == 1 ? "has" : "have") a reference from one collection to another. The central-file classes left out of the diagrams carry \(references) over \(pairs). These figures cover the whole series regardless of what you have downloaded, and carry no dates, so this mode cannot be narrowed to a period.")
             }
         }
         return lines
@@ -849,7 +854,7 @@ import Testing
                 + " The largest collection here has \(english(ranking.rows[0].value)). To see both, open Archival Analytics."
         }
         return [first] + [hidden].compactMap { $0 }
-            + (weight == .documents ? [] : ["The app couldn’t read its document counts, so these bars count volumes."])
+            + (weight == .documents ? [] : ["This server couldn’t read its document counts, so these bars count volumes. Ask the person who runs it to restart or update it."])
     }
 
     /// The same lines at the sizes no scope of the series reaches: one collection, one volume, and no share for a list that
@@ -1199,7 +1204,7 @@ import Testing
             }
             return read
         }
-        let english = AnalyticsProvenance.Host(appVersion: "for Teams \(FRUSLightVersion.string)", locale: Locale(identifier: "en_US"),
+        let english = AnalyticsProvenance.Host(appVersion: "for Teams \(FRUSLightVersion.string)", place: .server, locale: Locale(identifier: "en_US"),
                                                calendar: Calendar(identifier: .gregorian), timeZone: timeZone)
         for (export, (csv, moments, disposition, plate)) in zip(exports, read) {
             if let plate {

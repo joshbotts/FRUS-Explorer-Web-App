@@ -188,6 +188,8 @@ export interface CollectionDetail {
   savedSearchId?: string;
   /** The linked saved search's name; absent for none, or for one the user no longer has. */
   savedSearchName?: string;
+  /** Whether that search filters by a tag the user has deleted since, which leaves the collection with no documents. */
+  savedSearchTagDeleted?: boolean;
   takesHandAddedEntries: boolean;
   defaultBodyDepth: string;
   includeFootnotes: boolean;

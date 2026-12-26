@@ -3,8 +3,8 @@
 // (`PublishedSourceLinkTable`) and its freshness (`RepositoryLink.isStale`), a bundled lot's access and use rows,
 // a curated candidate's subtitle, and the provenance chip's glyph by tier (`ProvenanceChip.glyph(for:)`); a
 // collection record's related row's caption, overlap and meter, and a claiming series' caption
-// (`CollectionDetailView`); and the name a Sources row's Archival Neighbors button is spoken by in its three
-// states (`VolumeSourcesView.neighborsAccessibilityLabel(count:)`).
+// (`CollectionDetailView`); and the name a Sources row's Archival Neighbors button is spoken by, with its count and
+// without one (`VolumeSourcesView.neighborsAccessibilityLabel(count:)`).
 import { counted } from '../browse/annotationRules';
 import { copy } from '../copy';
 
@@ -74,13 +74,11 @@ export function claimantCaption(claimant: { naId: string; recordGroup?: string; 
 }
 
 /**
- * A Sources row's Archival Neighbors button's name (`neighborsAccessibilityLabel(count:)`): for a count of none, a
- * count, its form by the count and the number grouped as `CountCopy.phrase` writes it (FRUS-Explorer#2185), and none
- * known.
+ * A Sources row's Archival Neighbors button's name (`neighborsAccessibilityLabel(count:)`): with its count, none among
+ * them, the form by the count and the number grouped as `CountCopy.phrase` writes it, or alone while none is known.
  */
 export function neighboursLabel(count: number | undefined): string {
   const words = copy.volumeSources;
-  if (count === 0) return words.neighboursZero;
   if (count !== undefined) return counted(count, words.neighboursCountOne, words.neighboursCountMany);
   return words.neighbours;
 }
