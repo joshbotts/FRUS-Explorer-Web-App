@@ -141,7 +141,7 @@ import Testing
             "try await served.persons.topPeopleByMentions(inYearRange: 1...9_999, limit: 1).isEmpty",
         ], file: "PersonAnalytics.swift")
         #expect(try SearchSetParityTests.web("analytics/PersonAnalyticsScreen.tsx").contains(
-            "{answer.ranking.gathering ? ( <Empty level={3} title={copy.people.gatheringTitle} detail={copy.people.gatheringDetail} /> ) : answer.ranking.empty ? ("))
+            "{answer.ranking.gathering ? (<Empty level={3} title={copy.people.gatheringTitle} detail={copy.people.gatheringDetail} />) : answer.ranking.empty ? ("))
         #expect(try SearchSetParityTests.web("api/personAnalytics.ts").contains(
             "refetchInterval: (query) => (query.state.data?.ranking.gathering ? 15_000 : false),"))
     }

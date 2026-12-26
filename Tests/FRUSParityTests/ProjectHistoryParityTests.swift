@@ -345,7 +345,7 @@ import Testing
         #expect(try Self.web("settings/ProjectsSettings.tsx").contains("{insideQuotes(copy.projects.mergeExplanation(source.name))}"))
         #expect(try Self.web("settings/TagEditor.tsx").contains("{[insideQuotes(copy.mergeTag.explanation(source.name)), searchesLine].filter(Boolean).join(' ')}"))
         // So does one saved search's, in the question about a tag; and the question names every search that filters by it.
-        #expect(questions.contains(#"parts.append(SemanticMapPlateScope.insideQuotes(String(format: String( localized: "tag.delete.savedSearch %@","#))
+        #expect(questions.contains(#"parts.append(SemanticMapPlateScope.insideQuotes(String(format: String(localized: "tag.delete.savedSearch %@","#))
         NoteViewParityTests.expect(try Self.web("settings/TagEditor.tsx"), holds: [
             "saved.search.userTagIds?.some((each) => caseFolded(each) === id)",
             "return named.length === 1 ? insideQuotes(copy.tagEditor.deleteSearch(only.name)) : copy.tagEditor.deleteSearches(named.length);",

@@ -239,7 +239,7 @@ struct ArchivalLibraryView {
             empty: profile.isEmpty
                 ? .init(title: appWords("archival.library.empty.title", "No Source Notes Yet"),
                         // The app’s tells its reader to download and index a volume, which a server’s reader can’t.
-                        detail: appWords("archival.library.empty.detail", "Once this server has indexed a volume, this page shows where its documents came from. The Collections mode works without one."))
+                        detail: "Once this server has indexed a volume, this page shows where its documents came from. The Collections mode works without one.")
                 : nil,
             intro: intro,
             composition: .init(
