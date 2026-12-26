@@ -794,7 +794,7 @@ import Testing
             (pickerCopy, "CollectionPickerCopy", #"String(localized: "collection.picker.announce.alreadyIn", defaultValue: "Already in “\(collectionName)”")"#,
              "collections", "pickerAnnounceAlreadyIn: (name: string) => `Already in “${name}”`"),
             (picker, "CollectionPickerSheet", #"String(localized: "collection.picker.docCount", defaultValue: "\(documentCount) document\(documentCount == 1 ? "" : "s")")"#,
-             "collections", "documentCount: (count: number) => `${count} document${count === 1 ? '' : 's'}`"),
+             "collections", "documentCount: (count: number) => `${count.toLocaleString('en-US')} document${count === 1 ? '' : 's'}`"),
             // The list's banner, the kit's since Copy-6m: the browser keeps it, since the reader's choice of every project or
             // the active one and two answers, the projects and the collections, say it.
             (screenCopy, "CollectionScreenCopy", #"defaultValue: "Showing collections from every project, including ones outside “\(projectName)”.")"#,
@@ -832,7 +832,7 @@ import Testing
             (rows, "CollectionEntryRows", #"defaultValue: "Excerpt from \(entry.documentId): \(entry.text ?? "")")"#,
              "collectionEditor", "excerptLabel: (documentId: string, text: string) => `Excerpt from ${documentId}: ${text}`"),
             (rows, "CollectionEntryRows", #"defaultValue: "Lists \(count) document\(count == 1 ? "" : "s").")"#,
-             "collectionEditor", "generatedCount: (count: number) => `Lists ${count} document${count === 1 ? '' : 's'}.`"),
+             "collectionEditor", "generatedCount: (count: number) => `Lists ${count.toLocaleString('en-US')} document${count === 1 ? '' : 's'}.`"),
             (rows, "CollectionEntryRows", #"defaultValue: "Generated block: \(title)")"#,
              "collectionEditor", "generatedLabel: (title: string) => `Generated block: ${title}`"),
             (rows, "CollectionEntryRows", #"many: String(localized: "collection.entry.chip.notes.other", defaultValue: "%@ notes")))"#,

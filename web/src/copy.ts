@@ -1582,7 +1582,7 @@ export const copy = {
     emptyDetail:
       'No indexed documents share this document’s archival provenance or cross-references — indexing more volumes may surface some.',
     emptyDetailScoped: 'No related documents in this scope — switch to All volumes to search the whole index.',
-    overflow: (count: number) => `${count} more related — raise a weight or narrow the scope to refine.`,
+    overflow: (count: number) => `${count.toLocaleString('en-US')} more related — raise a weight or narrow the scope to refine.`,
     subjectsUnavailable: 'Subject data is unavailable on this server.',
     notRanked: {
       semanticSimilarity: 'This server can’t match documents by subject, so this axis isn’t available.',
@@ -2415,7 +2415,7 @@ export const copy = {
     emptyDetail: 'Create a collection to group documents for export.',
     emptyAction: 'New Collection',
     /** The picker's count of a collection's documents, the app's own; a list row's is the server's, the kit's. */
-    documentCount: (count: number) => `${count} document${count === 1 ? '' : 's'}`,
+    documentCount: (count: number) => `${count.toLocaleString('en-US')} document${count === 1 ? '' : 's'}`,
     smartLabel: 'Smart collection',
     /** A row's first action since L35 (FRUS-Explorer#2049), the export sheet opened from the list (S33f). */
     export: 'Export…',
@@ -2605,7 +2605,7 @@ export const copy = {
     /** The Note on the Text's row, which says what the Note is written from, where a list's says what it lists (L58). */
     generatedNoteCaption:
       'Written from your overrides on what the collection’s documents print: your titles, dates and headnotes, and what is left out. Prints nothing where there is nothing to say.',
-    generatedCount: (count: number) => `Lists ${count} document${count === 1 ? '' : 's'}.`,
+    generatedCount: (count: number) => `Lists ${count.toLocaleString('en-US')} document${count === 1 ? '' : 's'}.`,
     generatedLabel: (title: string) => `Generated block: ${title}`,
     unrecognizedTitle: 'Unsupported entry',
     unrecognizedDetail: 'Update FRUS Explorer to view this entry.',
@@ -4464,9 +4464,9 @@ export const copy = {
             : annotated === 1
               ? '1 of them carries research on this server.'
               : `${annotated.toLocaleString('en-US')} of them carry research on this server.`,
-      changedBody: (count: number) => `${count} with changed text`,
-      changedApparatus: (count: number) => `${count} with changed footnotes, source note, or heading`,
-      changedVanished: (count: number) => `${count} no longer in the volume`,
+      changedBody: (count: number) => `${count.toLocaleString('en-US')} with changed text`,
+      changedApparatus: (count: number) => `${count.toLocaleString('en-US')} with changed footnotes, source note, or heading`,
+      changedVanished: (count: number) => `${count.toLocaleString('en-US')} no longer in the volume`,
       changedAnnotated: (annotated: number, changed: number) =>
         `${annotated.toLocaleString('en-US')} of ${changed === 1 ? '1 changed document' : `${changed.toLocaleString('en-US')} changed documents`} ${annotated === 1 ? 'carries' : 'carry'} research`,
       /** A volume none of whose changed documents carry research, which the app's list leaves out. */

@@ -102,7 +102,10 @@ export function rankingSpec(answer: CollectionsAnswer, dark: boolean, custodianN
           },
         },
       },
-      { mark: { type: 'text', align: 'left', dx: 4, color: dark ? '#bbbbbb' : '#6e6e73' }, encoding: { text: { field: 'value', type: 'quantitative' } } },
+      {
+        mark: { type: 'text', align: 'left', dx: 4, color: dark ? '#bbbbbb' : '#6e6e73' },
+        encoding: { text: { field: 'value', type: 'quantitative', format: ',d' } },
+      },
     ],
   };
 }

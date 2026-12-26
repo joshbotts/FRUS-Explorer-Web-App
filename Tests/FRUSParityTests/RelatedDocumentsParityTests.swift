@@ -922,7 +922,7 @@ enum RefiledIndex {
         #expect(rail.contains(#"defaultValue: "Find related documents by archival provenance, cross-references, date, and shared people")"#))
         #expect(related.contains("tileHelp: 'Find related documents by archival provenance, cross-references, date, and shared people'"))
         #expect(view.contains(#"defaultValue: "%lld more related — raise a weight or narrow the scope to refine.")"#))
-        #expect(related.contains("overflow: (count: number) => `${count} more related — raise a weight or narrow the scope to refine.`"))
+        #expect(related.contains("overflow: (count: number) => `${count.toLocaleString('en-US')} more related — raise a weight or narrow the scope to refine.`"))
         // The slider's word for a missing subject index, said of the server where the app says the device, in the words
         // the app's subject data has had since FRUS-Explorer#1930.
         #expect(row.contains(#"defaultValue: "Subject data is unavailable on this device.")"#))

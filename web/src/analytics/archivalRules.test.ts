@@ -185,7 +185,8 @@ describe('every chart’s spec', () => {
     const plate = { fileName: 'figure', lines: [{ role: 'title', text: 'Documents' }], method: '', software: '' } as AnalyticsPlate;
     for (const [each, width] of [[spec, 700], [spec, 288], [spec, 160], [figureSpec(spec, plate, []), 900]] as const) {
       const { numbers, wide } = await drawnNumbers(each, width);
-      expect(numbers.map((number) => number.text)).toEqual(['1640', '598', '1']);
+      // Its thousands with their comma, as the app's chart writes them (`Text(row.value, format: .number)`).
+      expect(numbers.map((number) => number.text)).toEqual(['1,640', '598', '1']);
       // A digit of 11 pixels' text is between six and seven wide.
       for (const { text, left } of numbers) expect(left + text.length * 7, `${text} at ${width}`).toBeLessThanOrEqual(wide);
       // Each still starts where its bar ends, the longest bar's furthest along.

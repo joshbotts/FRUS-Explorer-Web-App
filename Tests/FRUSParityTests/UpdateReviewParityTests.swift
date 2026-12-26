@@ -291,11 +291,11 @@ import Testing
             (section, #"let lead = CountCopy.phrase(v.annotatedDocuments, one: String(localized: "settings.updateReview.volume.lead.one", defaultValue: "%1$@ of %2$@ carries your research"), many: String(localized: "settings.updateReview.volume.lead.many", defaultValue: "%1$@ of %2$@ carry your research"), then: [CountCopy.phrase(v.changedDocuments, one: String(localized: "settings.updateReview.volume.changed.one", defaultValue: "%@ changed document"), many: String(localized: "settings.updateReview.volume.changed.many", defaultValue: "%@ changed documents"))])"#,
              admin, "changedAnnotated: (annotated: number, changed: number) => `${annotated.toLocaleString('en-US')} of ${changed === 1 ? '1 changed document' : `${changed.toLocaleString('en-US')} changed documents`} ${annotated === 1 ? 'carries' : 'carry'} research`,"),
             (section, #"String(localized: "settings.updateReview.part.body %lld", defaultValue: "\(v.body) with changed text")"#, admin,
-             "changedBody: (count: number) => `${count} with changed text`"),
+             "changedBody: (count: number) => `${count.toLocaleString('en-US')} with changed text`"),
             (section, #"String(localized: "settings.updateReview.part.apparatus %lld", defaultValue: "\(v.apparatus) with changed footnotes, source note, or heading")"#,
-             admin, "changedApparatus: (count: number) => `${count} with changed footnotes, source note, or heading`"),
+             admin, "changedApparatus: (count: number) => `${count.toLocaleString('en-US')} with changed footnotes, source note, or heading`"),
             (section, #"String(localized: "settings.updateReview.part.vanished %lld", defaultValue: "\(v.vanished) no longer in the volume")"#, admin,
-             "changedVanished: (count: number) => `${count} no longer in the volume`"),
+             "changedVanished: (count: number) => `${count.toLocaleString('en-US')} no longer in the volume`"),
         ]
         for format in formats {
             #expect(format.source.contains(NoteViewParityTests.flattened(format.line)), "the app holds \(format.line)")
