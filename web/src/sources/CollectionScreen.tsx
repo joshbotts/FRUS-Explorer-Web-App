@@ -1,16 +1,19 @@
 // An archival collection's record (PLAN's S22d and its follow-up), at /archival-collection?id=…: the app's
-// `CollectionDetailView`, every section in its order. The record's name, its FRUS-text chip, its repository, record
-// group and lot, and up to six of the forms FRUS also cites it by; its NARA Catalog link, where the server's central
-// files do not mark its NAID as a mis-resolution; In Your Library, the documents of this server's index that cite
-// it, with their Archival Neighbors; Related Collections, each opening its own record, with its shared volumes and
-// its overlap's meter; Cited Over Time, its citing volumes by coverage era, drawn as the search timeline draws its
-// chart, with the kit's reading beneath and its table; Divided at NARA, the series NARA divided its lot across;
-// Pointed At, Not Printed, the volumes whose footnotes point at it; Cited Across the Series, the volumes that cite
-// it; and its Sub-Series, each with its neighbours when it names a class. Each capped list shows the kit's
+// `CollectionDetailView`, every section in its order. The record's name, its FRUS-text chip, its repository and its
+// lot by the names a reader knows rather than the authority's keys, its record group, and up to six of the forms FRUS
+// also cites it by; its NARA Catalog link, where the server's central files do not mark its NAID as a mis-resolution;
+// In Your Library, the documents of this server's index that cite it, with their Archival Neighbors;
+// Related Collections, each opening its own record, with its shared volumes and its overlap's meter; Cited Over Time,
+// its citing volumes by coverage era, drawn as the search timeline draws its chart, with the kit's reading beneath and
+// its table; Divided at NARA, the series NARA divided its lot across; Unprinted Material, the volumes whose footnotes
+// cite unprinted records in it; Cited Across the Series, the volumes that cite it; and its Sub-Series, each with its
+// neighbours when it names a class. Each capped list shows the kit's
 // `CollectionRelations.previewRowCap` rows, which the server sends, until Show all, and the lists shown whole are in
 // the address, as the app's Browse keeps them for its host (`CollectionDetailView.Expansions`), so Back from a citing
 // volume returns them as the reader left them, while a related record opens with each at its cap. The way back is
-// the web's own. From PLAN's S30d In Your Library's unit-grain add, Add the N citing documents to an Archives Visit…, its
+// the web's own, and so is what an address made before an update answers (PLAN's S38a): where the kit's rules lead its
+// id to the record as the authority now lists it, a link to that, and otherwise where to look for the collection.
+// From PLAN's S30d In Your Library's unit-grain add, Add the N citing documents to an Archives Visit…, its
 // count on the control: every indexed document drawn from the record, fetched to the app's ceiling, opens the plan
 // picker with the source alone and the record's name for a plan made from them, on a server that keeps user data.
 import { useQuery } from '@tanstack/react-query';
@@ -20,7 +23,9 @@ import { ApiError, errorMessage } from '../api/client';
 import { type ArchivalCollection, archivalCollectionQuery, type CoverageEra, type LotClaimant } from '../api/sources';
 import { meQuery } from '../api/userData';
 import { recordSeeds } from '../api/visits';
+import { counted } from '../browse/annotationRules';
 import { copy } from '../copy';
+import { isPreparingIndex } from '../noIndex';
 import { columnPath, niceStep, useWidth } from '../search/Readings';
 import { announce } from '../shell/announce';
 import { handBack } from '../shell/focus';
@@ -71,7 +76,8 @@ function CollectionPage({ id }: { id: string }) {
   useHeadingReady(!named || !collection.isPending);
   const code = collection.error instanceof ApiError ? collection.error.code : undefined;
   const missing = !named || code === 'COLLECTION_NOT_FOUND';
-  const preparing = code === 'INDEX_NOT_READY';
+  const successor = collection.error instanceof ApiError ? collection.error.problem?.successor : undefined;
+  const preparing = isPreparingIndex(collection.error);
 
   return (
     <div className="collection-record">
@@ -87,7 +93,26 @@ function CollectionPage({ id }: { id: string }) {
       <h1 tabIndex={-1} data-loading={named && collection.isPending ? 'true' : undefined}>
         {missing ? words.unavailable : words.title}
       </h1>
-      {missing && <p>{words.unavailableDetail}</p>}
+      {missing &&
+        (successor ? (
+          <>
+            <p>{words.moved}</p>
+            <p>
+              <Link to="/archival-collection" search={{ id: successor.id }}>
+                {successor.name}
+              </Link>
+            </p>
+          </>
+        ) : (
+          <>
+            <p>{words.unavailableDetail}</p>
+            <p>
+              <Link to="/analytics/archives" search={{}}>
+                {copy.archivalAnalytics.title}
+              </Link>
+            </p>
+          </>
+        ))}
       {/* The record and its counts come in one answer, so the line for the counts is the page's while it comes. */}
       <p className="note" role="status">
         {preparing ? copy.archivalNeighbors.preparing : named && collection.isFetching ? words.localLoading : ''}
@@ -122,6 +147,21 @@ function ShowAll({ shown, label, toggle }: { shown: boolean; label: string; togg
   );
 }
 
+/** A count of volumes in words (`CountCopy.volumes`), for a sentence whose form another count chooses. */
+function volumeCount(count: number): string {
+  return counted(count, copy.annotations.volumesOne, copy.annotations.volumesMany);
+}
+
+/** Unprinted Material's line: its form is the citations', and the volumes they stand in are counted in words. */
+function unprintedCounts(total: number, volumes: number): string {
+  const inVolumes = volumeCount(volumes);
+  return counted(
+    total,
+    () => words.unprintedCountsOne(inVolumes),
+    (citations) => words.unprintedCountsMany(citations, inVolumes),
+  );
+}
+
 export function Record({ collection }: { collection: ArchivalCollection }) {
   const { all } = route.useSearch();
   const navigate = route.useNavigate();
@@ -141,7 +181,7 @@ export function Record({ collection }: { collection: ArchivalCollection }) {
   const rows: [string, string | undefined][] = [
     [words.repository, collection.repository],
     [words.recordGroup, collection.recordGroup && `RG ${collection.recordGroup}`],
-    [words.lot, collection.lotFileNorm],
+    [words.lot, collection.lotNumber],
   ];
   return (
     <div className="se-sections">
@@ -167,7 +207,7 @@ export function Record({ collection }: { collection: ArchivalCollection }) {
               ))}
             </ul>
             {collection.aliases.length > aliasDisplayCap && (
-              <p className="se-dates">{words.aliasesMore(collection.aliases.length - aliasDisplayCap)}</p>
+              <p className="se-dates">{counted(collection.aliases.length - aliasDisplayCap, words.aliasesMoreOne, words.aliasesMoreMany)}</p>
             )}
           </div>
         )}
@@ -186,7 +226,11 @@ export function Record({ collection }: { collection: ArchivalCollection }) {
       <Section title={words.local} footer={words.localFooter}>
         {collection.documentCount > 0 ? (
           <>
-            <p className="se-text">{words.localCounts(collection.documentCount, collection.volumeCount)}</p>
+            <p className="se-text">
+              {counted(collection.documentCount, words.localCountsOne, (documents) =>
+                words.localCountsMany(documents, volumeCount(collection.volumeCount)),
+              )}
+            </p>
             <Link className="se-link" to="/archival-neighbors" search={{ collection: collection.id }} title={words.neighboursHint}>
               {words.neighbours}
             </Link>
@@ -213,7 +257,9 @@ export function Record({ collection }: { collection: ArchivalCollection }) {
                           {caption && <span className="se-dates">{caption}</span>}
                         </span>
                         <span className="se-related-figures">
-                          <span className="se-related-shared">{words.relatedShared(item.sharedVolumeCount)}</span>
+                          <span className="se-related-shared">
+                            {counted(item.sharedVolumeCount, words.relatedSharedOne, words.relatedSharedMany)}
+                          </span>
                           {/* The meter shows the coefficient the list is ranked by; a screen reader hears it said. */}
                           <span className="se-meter" aria-hidden="true">
                             <span style={{ width: `${overlapMeterWidth(item.overlap)}px` }} />
@@ -226,7 +272,11 @@ export function Record({ collection }: { collection: ArchivalCollection }) {
                 })}
               </ul>
               {collection.related.length > cap && (
-                <ShowAll shown={shown('related')} label={words.relatedShowAll(collection.related.length)} toggle={() => toggle('related')} />
+                <ShowAll
+                  shown={shown('related')}
+                  label={counted(collection.related.length, words.relatedShowAllOne, words.relatedShowAllMany)}
+                  toggle={() => toggle('related')}
+                />
               )}
             </>
           )}
@@ -238,9 +288,12 @@ export function Record({ collection }: { collection: ArchivalCollection }) {
         </Section>
       )}
       {collection.divided && (
-        <Section title={words.divided} footer={words.dividedFooter(collection.divided.dividedLots)}>
+        <Section
+          title={words.divided}
+          footer={counted(collection.divided.dividedLots, words.dividedFooterOne, words.dividedFooterMany)}
+        >
           <ProvenanceChip source="naraCatalog" />
-          <p className="se-text">{words.dividedIntro(collection.divided.claimants.length)}</p>
+          <p className="se-text">{words.dividedIntro(collection.divided.claimants.length.toLocaleString('en-US'))}</p>
           {collection.divided.includesRecordsNAID && <p className="se-caption">{words.dividedOneOfThem}</p>}
           <ul className="se-claimants">
             {collection.divided.claimants.map((claimant, index) => (
@@ -251,7 +304,7 @@ export function Record({ collection }: { collection: ArchivalCollection }) {
       )}
       {collection.pointers && (
         <Section title={words.unprinted} footer={words.unprintedFooter}>
-          <p className="se-text">{words.unprintedCounts(collection.pointers.total, collection.pointers.volumes.length)}</p>
+          <p className="se-text">{unprintedCounts(collection.pointers.total, collection.pointers.volumes.length)}</p>
           <ul className="se-volumes se-pointers">
             {(shown('pointers') ? collection.pointers.volumes : collection.pointers.volumes.slice(0, cap)).map((volume) => (
               <li key={volume.volumeId}>
@@ -268,13 +321,13 @@ export function Record({ collection }: { collection: ArchivalCollection }) {
           {collection.pointers.volumes.length > cap && (
             <ShowAll
               shown={shown('pointers')}
-              label={words.showAllVolumes(collection.pointers.volumes.length)}
+              label={counted(collection.pointers.volumes.length, words.showAllVolumesOne, words.showAllVolumesMany)}
               toggle={() => toggle('pointers')}
             />
           )}
         </Section>
       )}
-      <Section title={words.volumes(collection.volumes.length)}>
+      <Section title={counted(collection.volumes.length, words.volumesOne, words.volumesMany)}>
         <ul className="se-volumes">
           {volumes.map((volume) => (
             <li key={volume.volumeId}>
@@ -286,7 +339,11 @@ export function Record({ collection }: { collection: ArchivalCollection }) {
           ))}
         </ul>
         {collection.volumes.length > cap && (
-          <ShowAll shown={shown('volumes')} label={words.showAllVolumes(collection.volumes.length)} toggle={() => toggle('volumes')} />
+          <ShowAll
+            shown={shown('volumes')}
+            label={counted(collection.volumes.length, words.showAllVolumesOne, words.showAllVolumesMany)}
+            toggle={() => toggle('volumes')}
+          />
         )}
       </Section>
       {collection.children.length > 0 && (
@@ -295,7 +352,9 @@ export function Record({ collection }: { collection: ArchivalCollection }) {
             {collection.children.map((child) => (
               <li key={child.name}>
                 <p className="se-text">{child.name}</p>
-                {child.volumeCount > 1 && <p className="se-dates">{words.childVolumes(child.volumeCount)}</p>}
+                {child.volumeCount > 1 && (
+                  <p className="se-dates">{counted(child.volumeCount, words.childVolumesOne, words.childVolumesMany)}</p>
+                )}
                 {child.decimalClass && (
                   <Link
                     className="se-link"
@@ -356,7 +415,7 @@ function AddCitingToVisit({ collection }: { collection: ArchivalCollection }) {
   return (
     <>
       <button ref={button} type="button" className="link-button se-link" aria-disabled={fetching || undefined} onClick={() => void fetchSeeds()}>
-        {words.addToVisit(collection.documentCount)}
+        {counted(collection.documentCount, words.addToVisitOne, words.addToVisitMany)}
       </button>
       {failure && (
         <p className="error" role="alert">

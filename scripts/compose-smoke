@@ -291,12 +291,12 @@ wrong = [name for name, shard in shards.items() if digests[name] != shard["sha25
 assert not wrong, wrong[:5]
 print(f"   {len(shards)} shards, {sum(s['bytes'] for s in shards.values()):,} bytes, each of its manifest length and SHA-256, mode 0444")
 PY
-vectors_held() {  # $1, frus-teams semantic's output: every shard in the image, checked, none refused
+vectors_held() {  # $1, frus-teams semantic's output: every volume's match file in the image, checked, none refused
   grep -qx "  In image    553 of 553: 162.4 MB of 162.4 MB on this server, in $shards_folder" "$1" \
-    && grep -qx '  Problems    Nothing has gone wrong. The server checked all 553 files in its image against the bundled manifest.' "$1"
+    && grep -qx '  Problems    The server found no problems. It checked all 553 match files in its image against the bundled manifest.' "$1"
 }
 docker compose exec -T frus frus-teams semantic > "$work/vectors.txt" || fail "frus-teams semantic failed: $(cat "$work/vectors.txt")"
-vectors_held "$work/vectors.txt" || fail "frus-teams semantic does not hold the 553 shards: $(sed -n '/^Semantic Vectors/,$p' "$work/vectors.txt")"
+vectors_held "$work/vectors.txt" || fail "frus-teams semantic does not hold the 553 match files: $(sed -n '/^Match Files/,$p' "$work/vectors.txt")"
 curl -s --max-time 60 -H "Host: localhost:8080" -o "$work/vectors.json" "$base/api/v1/admin/semantic" || fail "Administration ▸ Semantic did not answer"
 curl -s --max-time 30 -o "$work/status.json" "$base/api/v1/status" || fail "/api/v1/status did not answer"
 python3 - "$work/vectors.json" "$work/status.json" <<'PY' || fail "the pane's Vectors or the status do not count the 553: $(head -c 400 "$work/vectors.json")"
@@ -313,7 +313,7 @@ print("   the pane's Vectors: 553 of 553, each checked, none refused; the status
 PY
 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp "$FRUS_IMAGE" semantic \
   > "$work/vectors-offline.txt" 2>&1 || fail "frus-teams semantic failed with no network: $(tail -5 "$work/vectors-offline.txt")"
-vectors_held "$work/vectors-offline.txt" || fail "with no network, the image does not hold the 553 shards: $(sed -n '/^Semantic Vectors/,$p' "$work/vectors-offline.txt")"
+vectors_held "$work/vectors-offline.txt" || fail "with no network, the image does not hold the 553 match files: $(sed -n '/^Match Files/,$p' "$work/vectors-offline.txt")"
 echo "   frus-teams semantic: $(grep '^  In image' "$work/vectors.txt" | sed 's/^  In image *//'), online and with no network"
 # Check 9's kernel half on the fixtures, in frus-parity's release build, with no network: each fixture document's ten
 # nearest by the kit's two stages over the bundled tier and fixtures/semantic's shards, through the server's store,
@@ -617,7 +617,7 @@ echo "   under FRUS_OFFLINE: the Library says so, a download is refused, and the
 # Every semantic vector is the image's, so a Standalone server under FRUS_OFFLINE holds the 553 too (PLAN's S26c).
 library_compose exec -T frus frus-teams semantic > "$work/vectors-standalone.txt" || fail "frus-teams semantic failed: $(cat "$work/vectors-standalone.txt")"
 vectors_held "$work/vectors-standalone.txt" \
-  || fail "a Standalone server under FRUS_OFFLINE does not hold the 553 shards: $(sed -n '/^Semantic Vectors/,$p' "$work/vectors-standalone.txt")"
+  || fail "a Standalone server under FRUS_OFFLINE does not hold the 553 match files: $(sed -n '/^Match Files/,$p' "$work/vectors-standalone.txt")"
 echo "   under FRUS_OFFLINE: frus-teams semantic holds the 553 shards, each checked"
 
 FRUS_OFFLINE=false library_compose up -d frus
@@ -792,7 +792,7 @@ assert draft["sideloaded"] and not draft["catalogued"] and draft["status"] == "i
 curl -s --max-time 10 -o "$work/draft-citation.json" "$library_base/api/v1/volumes/smoke-draft/documents/d1/citation"
 python3 -c 'import json, sys
 cited = json.load(open(sys.argv[1], encoding="utf-8"))
-assert cited["provenanceNote"].startswith("This volume was side-loaded, not downloaded from the published catalogue. This server cannot confirm it is published"), cited
+assert cited["provenanceNote"].startswith("An admin added this volume from a file; it wasn’t downloaded from the published catalog. This server can’t confirm it’s published"), cited
 assert "canonicalURL" not in cited and "history.state.gov" not in cited["bibtex"], cited' "$work/draft-citation.json" \
   || fail "the side-loaded volume's citation does not carry the app's sentence: $(head -c 400 "$work/draft-citation.json")"
 probe=$(curl -s --max-time 10 "$library_base/api/v1/search?keywords=smokeprobe" | sed -nE 's/.*"total":([0-9]+).*/\1/p')
@@ -883,7 +883,7 @@ import json, sys
 cloud = json.load(open(sys.argv[1], encoding="utf-8"))
 reading = cloud["distinctive"]
 assert cloud["source"] == "live" and reading["state"] == "ranked" and reading["wordForm"] == "dictionary", reading.get("reason")
-assert reading["rankedAmongTopFrequent"] and len(reading["scores"]) > 20 and reading["caveat"].startswith("Ranked among this scope’s 1000"), reading["caveat"]
+assert reading["rankedAmongTopFrequent"] and len(reading["scores"]) > 20 and reading["caveat"].startswith("Ranked among this scope’s 1,000"), reading["caveat"]
 near = json.load(open(sys.argv[2], encoding="utf-8"))
 assert near["state"] == "ranked" and near["items"] and set(near["orders"]) == {"evidence", "effect"}, near.get("reason")
 assert sorted(near["orders"]["effect"]) == list(range(len(near["items"]))) and near["anchorCount"] > 0, near["orders"]
@@ -1034,7 +1034,8 @@ plan = answer["plan"]
 assert answer["topic"] == "unchanged" and answer["added"] == 3, (answer["topic"], answer["added"])
 assert [s["heading"] for s in plan["sections"]] == ["National Archives at College Park", "Confirm before you travel"], plan["sections"]
 lots = [t["label"] for t in plan["sections"][0]["targets"]]
-assert lots == ["Files, Lot 66 D 204, RG 59, Department of State", "Files, Lot 77 D 163, RG 59, Department of State"], lots
+assert lots == ["Presidential Correspondence, Lot 66 D 204, RG 59, Department of State",
+                "Presidential Correspondence, Lot 77 D 163, RG 59, Department of State"], lots
 assert plan["sections"][0]["links"] and not plan["sections"][1]["links"], "College Park's verified links alone"
 assert plan["summary"] == "3 targets across 1 repository." and plan["indexedDocumentCount"] == 3, plan["summary"]
 print(f"   {plan['summary']} {[len(s['targets']) for s in plan['sections']]} in {[s['heading'] for s in plan['sections']]}")
@@ -1054,10 +1055,10 @@ python3 - "$work/packet.json" "$work/packet.txt" "$work/packet.txt.headers" <<'P
 import json, sys
 packet = json.load(open(sys.argv[1], encoding="utf-8"))
 text = packet["text"]
-for heading in ["# Archive visit packet: Untitled Archives Visit", "## National Archives at College Park", "Plan your visit:",
+for heading in ["# Archives Visit packet: Untitled Archives Visit", "## National Archives at College Park", "Plan your visit:",
                 "## Advance inquiry", "### National Archives at College Park", "### Confirm before you travel",
                 "## What this packet covers", "FRUS Explorer made this packet on November 25, 2026.",
-                "Files, Lot 66 D 204, RG 59, Department of State"]:
+                "Presidential Correspondence, Lot 66 D 204, RG 59, Department of State"]:
     assert heading in text, heading
 assert packet["repositories"] == ["National Archives at College Park"], packet["repositories"]
 assert packet["drafts"][0]["text"].startswith("## Advance inquiry"), packet["drafts"][0]["text"][:80]
@@ -1734,8 +1735,8 @@ answer=$(curl -s --max-time 330 "${as_app[@]}" -D "$work/packet.pdf.headers" -o 
 grep -qi "^content-disposition: attachment; .*filename\*=UTF-8''Archives%20Visit%20%E2%80%94%20Smoke%20packet.pdf" "$work/packet.pdf.headers" \
   || fail "the packet's PDF is not named by the kit's rule: $(grep -i '^content-disposition' "$work/packet.pdf.headers")"
 [ "$(head -c 5 "$work/packet.pdf")" = "%PDF-" ] || fail "the packet's PDF is no PDF"
-python3 scripts/pdf-text "$work/packet.pdf" --contains "# Archive visit packet: Smoke packet" --contains "## Advance inquiry" \
-  --contains "## What this packet covers" --contains "All 2 documents this plan is built from are indexed on this device." \
+python3 scripts/pdf-text "$work/packet.pdf" --contains "# Archives Visit packet: Smoke packet" --contains "## Advance inquiry" \
+  --contains "## What this packet covers" --contains "All 2 documents this plan is built from are indexed on this server." \
   || fail "the packet's PDF does not hold its headings: $(python3 scripts/pdf-text "$work/packet.pdf" | head -8)"
 code=$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' -X DELETE "${as_app[@]}" -H "X-CSRF-Token: $token" \
   "$base/api/v1/me/visits/$packet_plan" || true)

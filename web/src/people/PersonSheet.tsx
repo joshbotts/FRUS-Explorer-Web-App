@@ -2,8 +2,8 @@
 // under its source's chip; the lifespan line, the kit's (`PersonLifespan`), and the register's role, under the
 // register's chip; the reconciled mark; Mentions and Active; Subjects, the kit's ranking of the subjects of the volumes
 // the person is mentioned in, each a chip that opens its pivot, the volumes covering it (SubjectVolumesSheet.tsx); Find
-// all mentions, the VIAF and Wikidata links; Career, the register's posts, each its title, dates and note, over the
-// register's sentence and chip (S21g's follow-up); and for a curator the app's corrections: Merge with another
+// all mentions, the VIAF and Wikidata links; Career, the register's posts, each its title and dates, how it ended and
+// the register's note on it, a post declined or never confirmed among them, over the register's sentence and chip (S21g's follow-up); and for a curator the app's corrections: Merge with another
 // person…, its picker (`PersonMergePickerSheet`) and its question; Possibly the Same Person, each with Merge; and the
 // identity's records, each with Separate. A correction ends the sheet, as the app's dismisses it, once the server has
 // answered, and the screen says what it did.
@@ -326,10 +326,17 @@ function SheetBody({
                     <span className="meta post-dates">{post.dates}</span>
                   </>
                 )}
+                {/* As easy to read as the dates: either may be all that tells a post held from one that wasn't. */}
+                {post.ending && (
+                  <>
+                    {' '}
+                    <span className="meta post-ending">{post.ending}</span>
+                  </>
+                )}
                 {post.note && (
                   <>
                     {' '}
-                    <span className="note post-note">{post.note}</span>
+                    <span className="meta post-note">{post.note}</span>
                   </>
                 )}
               </li>

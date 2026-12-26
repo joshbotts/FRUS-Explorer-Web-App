@@ -30,10 +30,10 @@ describe('Archival Neighbors’ add', () => {
       [`POST /api/v1/me/visits/${planId}/documents`]: { id: planId },
     });
     renderAt('/archival-neighbors?volumeId=frus1961-63v06&documentId=d3');
-    const add = await screen.findByRole('button', { name: 'Add the 3 shown to an Archives Visit…' });
+    const add = await screen.findByRole('button', { name: 'Add the 3 documents shown to an Archives Visit…' });
     await userEvent.click(add);
     const picker = await screen.findByRole('dialog', { name: 'Add to Archives Visit' });
-    expect(within(picker).getByText('Adding 3 documents: archival sources — the 3 neighbors shown')).toBeTruthy();
+    expect(within(picker).getByText('Adding 3 documents: their archival sources, from the 3 neighbors shown')).toBeTruthy();
     await userEvent.click(await within(picker).findByRole('button', { name: /Berlin/ }));
     await waitFor(() => expect(stub.mock.calls.some(([url]) => String(url).endsWith(`/visits/${planId}/documents`))).toBe(true));
     const added = stub.mock.calls.find(([url]) => String(url).endsWith(`/visits/${planId}/documents`));
@@ -69,7 +69,7 @@ describe('a record’s add of its citing documents', () => {
     renderAt(`/archival-collection?id=${encodeURIComponent(collection.id)}`);
     await userEvent.click(await screen.findByRole('button', { name: `Add the ${collection.documentCount} citing documents to an Archives Visit…` }));
     const picker = await screen.findByRole('dialog', { name: 'Add to Archives Visit' });
-    expect(within(picker).getByText(`Adding 2 documents: archival sources — the documents citing “${collection.name}”`)).toBeTruthy();
+    expect(within(picker).getByText(`Adding 2 documents: their archival sources, from the documents that cite “${collection.name}”`)).toBeTruthy();
     await userEvent.click(within(picker).getByRole('button', { name: 'New Archives Visit' }));
     await waitFor(() => expect(stub.mock.calls.some(([url, init]) => String(url).endsWith('/api/v1/me/visits') && init?.method === 'POST')).toBe(true));
     const made = stub.mock.calls.find(([url, init]) => String(url).endsWith('/api/v1/me/visits') && init?.method === 'POST');
@@ -87,7 +87,7 @@ describe('a record’s add of its citing documents', () => {
     renderAt(`/archival-collection?id=${encodeURIComponent(collection.id)}`);
     await userEvent.click(await screen.findByRole('button', { name: /citing documents to an Archives Visit…/ }));
     const picker = await screen.findByRole('dialog', { name: 'Add to Archives Visit' });
-    expect(within(picker).getByText('Adding 1 document: archival sources — the first 1 of 20001 documents citing “Central Files”')).toBeTruthy();
+    expect(within(picker).getByText('Adding 1 document: its archival source, from the first 1 of 20,001 documents that cite “Central Files”')).toBeTruthy();
   });
 });
 

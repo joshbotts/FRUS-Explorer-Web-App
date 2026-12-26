@@ -1,12 +1,13 @@
 // Archival Analytics (PLAN's S24h), at /analytics/archives: the app's `ArchivalAnalyticsView` as a page, in its four
 // modes. Collections ranks the archival units each era's volumes drew on, from the bundled authority, with nothing
-// indexed; Network draws one collection's co-citation neighbourhood in custodian wedges; Flows maps the editors'
-// hand-offs between collections, and their pointers to material they did not print; Your Library profiles the served
-// index's volumes. Every series, word and table is the kit's or the view's, from the server; the ranking is drawn by
-// Vega-Lite with its table beside it, its CSV from the server and its figure, PNG or SVG, drawn here with the kit's
-// caption band; the other exports are CSVs, as the app's are. The web's own: the mode, the controls and the network's
-// focus and trail in the address; the uncapped list shown below the ranking rather than in a sheet; and a collection or
-// a class opening the server's own record and neighbours pages.
+// indexed; Network draws the collections cited in the same volumes as one, in custodian wedges; Flows maps the editors'
+// references from one collection to another, and their citations of material they did not print; Your Library profiles
+// the served index's volumes. Every series, word and table is the kit's or the view's, from the server; the ranking is
+// drawn by Vega-Lite with its table beside it, its CSV from the server and its figure, PNG or SVG, drawn here with the
+// kit's caption band; the other exports are CSVs, as the app's are. The web's own: the mode, the controls and the
+// network's focus and trail in the address; the full list shown below the ranking rather than in a sheet; where a list
+// to choose from stops said under it, and to a screen reader as it comes; and a collection or a class opening the
+// server's own record and neighbours pages.
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { type KeyboardEvent, lazy, type ReactNode, type RefObject, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -37,6 +38,7 @@ import type { AnalyticsContext, AnalyticsScope } from '../api/analytics';
 import { volumeScopesQuery } from '../api/searchSets';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { noIndexTitle } from '../noIndex';
 import { useAnswerSaid } from '../shell/announce';
 import { useScheme } from '../shell/AppShell';
 import { focusIsAt, noteFocus } from '../shell/focus';
@@ -55,6 +57,7 @@ import {
   diagramHeight,
   focusFrame,
   markdownRuns,
+  markdownText,
   rankingSpec,
   ribbonOpacity,
   ribbonPath,
@@ -87,7 +90,7 @@ function archivalScope(search: ArchivalSearch): ArchivalScope | undefined {
 }
 
 /** A body of Markdown as the app sets it: strong and emphasis. */
-function Markdown({ body }: { body: string }) {
+export function Markdown({ body }: { body: string }) {
   return (
     <>
       {markdownRuns(body).map((run, index) =>
@@ -240,7 +243,10 @@ function CollectionsMode({
   const options = groups.flatMap((group) => group.options);
   const ids = { band: useId(), lens: useId(), weight: useId() };
   const answer = collections.data;
-  useAnswerSaid(JSON.stringify(ask), collections.isPlaceholderData || !answer ? undefined : (answer.ranking.empty ?? copy.said.chartsUpdated));
+  useAnswerSaid(
+    JSON.stringify(ask),
+    collections.isPlaceholderData || !answer ? undefined : answer.ranking.empty ? markdownText(answer.ranking.empty) : copy.said.chartsUpdated,
+  );
   const spec = useMemo(
     () => (answer && answer.ranking.rows.length > 0 ? rankingSpec(answer, scheme === 'dark', customNames(answer)) : undefined),
     [answer, scheme],
@@ -341,7 +347,11 @@ function CollectionsMode({
           {answer.denominator && (
             <div className="archival-denominator">
               <p>{answer.denominator.sentence}</p>
-              {answer.denominator.pointer && <p>{answer.denominator.pointer}</p>}
+              {answer.denominator.pointer && (
+                <p>
+                  <Markdown body={answer.denominator.pointer} />
+                </p>
+              )}
             </div>
           )}
           <div className="analytics-section-head">
@@ -355,7 +365,9 @@ function CollectionsMode({
           </div>
           <p className="analytics-caption">{answer.ranking.caption}</p>
           {answer.ranking.empty ? (
-            <p className="analytics-note">{answer.ranking.empty}</p>
+            <p className="analytics-note">
+              <Markdown body={answer.ranking.empty} />
+            </p>
           ) : (
             <div className="analytics-pane">
               <div className="analytics-figure">
@@ -386,7 +398,7 @@ function CollectionsMode({
             </button>
           )}
           {allUnits && answer.showAllUnits && (
-            <EveryUnit
+            <AllUnits
               ask={ask}
               lens={lens}
               onClose={() => {
@@ -408,7 +420,7 @@ function CollectionsMode({
                   <ul>
                     {family.leaves.map((leaf) => (
                       <li key={leaf.key}>
-                        <code>{leaf.key}</code> {leaf.gloss && <span className="gloss">{leaf.gloss}</span>} <span className="tag">{leaf.tag}</span>{' '}
+                        <code>{leaf.key}</code> {leaf.gloss && <span className="gloss">{leaf.gloss}</span>}{' '}
                         <span className="count">{leaf.value.toLocaleString('en-US')}</span>
                       </li>
                     ))}
@@ -419,7 +431,7 @@ function CollectionsMode({
           )}
           {answer.caveats.map((caveat) => (
             <p key={caveat} className="analytics-note">
-              {caveat}
+              <Markdown body={caveat} />
             </p>
           ))}
           <p className="analytics-footnote">{answer.timingPointer}</p>
@@ -465,17 +477,19 @@ function RowLink({ lens, id, opens, label, children }: { lens: string; id: strin
   );
 }
 
-/** The uncapped list (`ArchivalAllUnitsSheet`), below the chart it was opened from. */
-function EveryUnit({ ask, lens, onClose, onCSV }: { ask: CollectionsAsk; lens: string; onClose: () => void; onCSV: () => void }) {
+/** The full list (`ArchivalAllUnitsSheet`), below the chart it was opened from. */
+function AllUnits({ ask, lens, onClose, onCSV }: { ask: CollectionsAsk; lens: string; onClose: () => void; onCSV: () => void }) {
   const units = useQuery(unitsQuery(ask, true));
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
   const answer = units.data;
+  // Named for what the lens lists, as its answer names it, so the heading the keyboard goes to stands as it is read.
+  const title = answer?.title ?? (lens === 'centralFileClasses' ? words.allClasses : words.allCollections);
   return (
-    <section className="archival-units" aria-label={answer?.title ?? words.everyUnit}>
+    <section className="archival-units" aria-label={title}>
       <div className="analytics-section-head">
         <h3 ref={heading} tabIndex={-1}>
-          {answer?.title ?? words.everyUnit}
+          {title}
         </h3>
         <ExportMenu canExport={!!answer && answer.rows.length > 0} canDraw={false} onCSV={onCSV} />
         <button type="button" onClick={onClose}>
@@ -493,7 +507,7 @@ function EveryUnit({ ask, lens, onClose, onCSV }: { ask: CollectionsAsk; lens: s
       ) : (
         <>
           <p className="analytics-caption">{answer.header}</p>
-          <div className="archival-units-list" tabIndex={0} role="region" aria-label={words.everyUnitList(answer.header)}>
+          <div className="archival-units-list" tabIndex={0} role="region" aria-label={words.allUnitsList(title, answer.header)}>
             <ol>
               {answer.rows.map((row) => (
                 <li key={row.id}>
@@ -751,7 +765,7 @@ function NetworkMode({
           <div className="analytics-pane">
             <div ref={frame} className="archival-network-frame">
               {answer?.empty ? (
-                <Empty title={answer.empty.title} detail={answer.empty.detail} />
+                <Empty title={answer.empty.title} detail={<Markdown body={answer.empty.detail} />} />
               ) : answer ? (
                 <>
                   <Suspense fallback={<div className="network-cy" aria-hidden="true" />}>
@@ -956,7 +970,7 @@ function NodeList({
   );
 }
 
-/** The focus picker (`focusPicker`): a search field over the candidates, most cited first, the first two hundred. */
+/** The focus picker (`focusPicker`): a search field over the candidates, the most cited first, and where the list stops. */
 function FocusPicker({
   query,
   onPick,
@@ -987,9 +1001,6 @@ function FocusPicker({
       </label>
       <input ref={field} id={fieldId} type="search" value={text} placeholder={answer?.prompt ?? words.pickerPrompt}
              onChange={(event) => setText(event.target.value)} />
-      <p className="visually-hidden" role="status">
-        {answer ? words.candidateCount(answer.candidates.length) : ''}
-      </p>
       <ul className="archival-candidates">
         {(answer?.candidates ?? []).map((candidate) => (
           <li key={candidate.id}>
@@ -1000,6 +1011,10 @@ function FocusPicker({
           </li>
         ))}
       </ul>
+      {/* How many the list has, which it shows, for a screen reader; or that it stops before the last, for everyone. */}
+      <p className={answer?.stops ? 'analytics-caption' : 'visually-hidden'} role="status">
+        {answer ? (answer.stops ?? words.candidateCount(answer.candidates.length)) : ''}
+      </p>
       <button type="button" onClick={onCancel}>
         {words.cancel}
       </button>
@@ -1163,7 +1178,7 @@ function FlowsMode({
 }
 
 /** The ribbon diagram (`diagramCard`): the focus's block on the left, each destination's on the right, a ribbon to each as
- *  thick as its share of the largest, the blocks buttons that select a hand-off or unfold the remainder. */
+ *  thick as its share of the largest, the blocks buttons that select a flow or unfold the remainder. */
 function FlowsDiagram({
   diagram,
   selected,
@@ -1264,9 +1279,9 @@ function LibraryMode({ onCSV }: { onCSV: (chart: ArchivalChart) => void }) {
   const answer = library.data;
   const composition = useMemo(() => (answer ? compositionSpec(answer.composition, scheme === 'dark') : undefined), [answer, scheme]);
   const bands = useMemo(() => (answer ? bandsSpec(answer.bands, scheme === 'dark') : undefined), [answer, scheme]);
-  const unavailable = library.error instanceof ApiError && library.error.code === 'INDEX_NOT_READY';
-  if (unavailable) return <Empty title={words.libraryEmptyTitle} detail={words.libraryEmptyDetail} />;
-  if (library.error) return <Empty failed title={corpus.errorTitle} detail={errorMessage(library.error)} />;
+  if (library.error) {
+    return <Empty failed title={noIndexTitle(library.error, corpus.preparing) ?? corpus.errorTitle} detail={errorMessage(library.error)} />;
+  }
   if (!answer) {
     return (
       <p className="analytics-loading" role="status">
@@ -1312,30 +1327,23 @@ function LibraryMode({ onCSV }: { onCSV: (chart: ArchivalChart) => void }) {
           <ExportMenu canExport={answer.collections.table.rows.length > 0} canDraw={false} onCSV={() => onCSV('collections')} />
         </div>
         <p className="analytics-caption">{answer.collections.caption}</p>
-        {answer.collections.empty ? (
-          <p className="analytics-note">{answer.collections.empty}</p>
-        ) : (
-          <ul className="archival-library-collections">
-            {answer.collections.rows.map((row) => (
-              <li key={row.id}>
-                <Link to="/archival-neighbors" search={{ collection: row.id }} title={answer.collections.hint}>
-                  <span>{row.name}</span>
-                  {row.repository && <span className="analytics-caption"> {row.repository}</span>}
-                </Link>{' '}
-                <span className="count">{row.count}</span>
-              </li>
-            ))}
-          </ul>
+        {/* With no collection to list, the caption says so. */}
+        {answer.collections.rows.length > 0 && (
+          <>
+            <ul className="archival-library-collections">
+              {answer.collections.rows.map((row) => (
+                <li key={row.id}>
+                  <Link to="/archival-neighbors" search={{ collection: row.id }} title={answer.collections.hint}>
+                    <span>{row.name}</span>
+                    {row.repository && <span className="analytics-caption"> {row.repository}</span>}
+                  </Link>{' '}
+                  <span className="count">{row.count}</span>
+                </li>
+              ))}
+            </ul>
+            <DataTable table={answer.collections.table} />
+          </>
         )}
-        {!answer.collections.empty && <DataTable table={answer.collections.table} />}
-      </div>
-      <div className="archival-caveats">
-        <h3>{answer.footer.title}</h3>
-        {answer.footer.lines.map((line) => (
-          <p key={line} className="analytics-note">
-            {line}
-          </p>
-        ))}
       </div>
     </section>
   );

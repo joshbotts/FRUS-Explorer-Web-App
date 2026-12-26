@@ -306,6 +306,8 @@ enum ArchivePacketRoutes {
         exporter.facilityScope = scope
         exporter.deliverables = deliverables
         exporter.overlay = derived.overlay
+        // The coverage report says what this server has indexed, where the app's says what the reader's device has.
+        exporter.place = .server
         exporter.seededDocumentCount = derived.seededDocumentCount
         exporter.resolvedDocumentCount = derived.indexedDocumentCount
         exporter.generatedOn = day

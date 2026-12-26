@@ -22,7 +22,7 @@ test('the Query Inspector follows the text as it is typed, counts each term in s
   const terms = strip.getByRole('listitem');
   await expect(terms).toHaveCount(2);
   await expect(terms.nth(0)).toContainText('negotiating 2 across everything this server has indexed');
-  await expect(terms.nth(0)).toContainText('“negotiating” is searched as “negoti”, so other words with that root match too');
+  await expect(terms.nth(0)).toContainText('“negotiating” is searched as “negoti” and finds other words with that root too');
   await expect(terms.nth(1)).toContainText('canal EXCLUDED excluded');
   await expect(strip).toContainText('Counts are over the 3 volumes indexed on this server, not the whole published series.');
   await strip.getByRole('button', { name: 'Count each term in scope…' }).click();

@@ -1,21 +1,21 @@
 {
   "format" : 1,
   "provenance" : {
-    "appBuild" : 1865,
-    "indexVersion" : 78,
+    "appBuild" : 1867,
+    "indexVersion" : 81,
     "inputs" : {
       "fixtures/parity/queries.jsonl#records" : "f75bc7b9e75cf052af539d4c10a9fabef152f0d7f3ff750a4816d18ae0e04189"
     },
     "platform" : {
       "arch" : "arm64",
       "locale" : "en_US",
-      "os" : "macOS 27.2.1",
+      "os" : "macOS 27.3.0",
       "sqlite" : "3.54.0",
       "timeZone" : "America/New_York"
     },
-    "sourceDigest" : "7921da263b5943b7c0c817b0e783eb0527ffb70f8f7b3ab243023e72f52e7ccb",
+    "sourceDigest" : "9d4474fe2ed953940170578af678ce653d54e3df8202f74708ecd27d6f776e8e",
     "tool" : "tools/mac-golden expressions",
-    "upstreamCommit" : "a07411b731b946a6c20db096873da33a29539b84"
+    "upstreamCommit" : "4313ab3ae6bafaf2393423157df1a65df9bc6ff5"
   },
   "queries" : [
     {
@@ -16746,16 +16746,26 @@
         "exactTerms" : [
 
         ],
+        "expression" : "\"1962-63\"",
         "isApproximate" : false,
         "operands" : [
-
+          {
+            "isExact" : false,
+            "isExactApplied" : false,
+            "isNegated" : false,
+            "kind" : "word",
+            "rendered" : "\"1962-63\"",
+            "source" : "typed",
+            "text" : "1962-63"
+          }
         ]
       },
       "search" : {
-        "error" : "emptyQuery",
+        "corpus" : "\"1962-63\"",
         "exactTerms" : [
 
-        ]
+        ],
+        "userContent" : "\"1962-63\""
       }
     },
     {
@@ -16767,16 +16777,26 @@
         "exactTerms" : [
 
         ],
+        "expression" : "\"5,000\"",
         "isApproximate" : false,
         "operands" : [
-
+          {
+            "isExact" : false,
+            "isExactApplied" : false,
+            "isNegated" : false,
+            "kind" : "word",
+            "rendered" : "\"5,000\"",
+            "source" : "typed",
+            "text" : "5,000"
+          }
         ]
       },
       "search" : {
-        "error" : "emptyQuery",
+        "corpus" : "\"5,000\"",
         "exactTerms" : [
 
-        ]
+        ],
+        "userContent" : "\"5,000\""
       }
     },
     {
@@ -16788,7 +16808,7 @@
         "exactTerms" : [
 
         ],
-        "expression" : "\"khrushchev\"",
+        "expression" : "\"khrushchev\" AND \"1962-63\"",
         "isApproximate" : false,
         "operands" : [
           {
@@ -16799,15 +16819,24 @@
             "rendered" : "\"khrushchev\"",
             "source" : "typed",
             "text" : "khrushchev"
+          },
+          {
+            "isExact" : false,
+            "isExactApplied" : false,
+            "isNegated" : false,
+            "kind" : "word",
+            "rendered" : "\"1962-63\"",
+            "source" : "typed",
+            "text" : "1962-63"
           }
         ]
       },
       "search" : {
-        "corpus" : "\"khrushchev\"",
+        "corpus" : "\"khrushchev\" AND \"1962-63\"",
         "exactTerms" : [
 
         ],
-        "userContent" : "\"khrushchev\""
+        "userContent" : "\"khrushchev\" AND \"1962-63\""
       }
     },
     {

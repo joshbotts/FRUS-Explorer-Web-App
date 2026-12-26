@@ -99,6 +99,20 @@ public actor ServerState: ImportObserver {
     /// Whether the index found at start is being opened still: the library's indexing waits for it (S21d).
     public var isOpeningIndexAtStart: Bool { openingAtStart }
 
+    /// Whether a job of the library's is writing the index, from before its first write until it has closed the file.
+    private var indexingUnderWay = false
+
+    /// Whether an index is on its way: one is being imported, the one found at start is being opened, or a Standalone
+    /// server's first is being written, which is served once its first volume is stored. A server that waits for an export,
+    /// or that refused the index it found, has none coming.
+    public var isPreparingIndex: Bool { importing != nil || openingAtStart || (indexingUnderWay && index == nil) }
+
+    /// Why a request found no index to read, in one step: what `/readyz` says, and whether an index is on its way.
+    public func whyNoIndex() -> (readiness: Readiness, preparing: Bool) { (readiness(), isPreparingIndex) }
+
+    /// Told as each job of the library's begins to write the index and once it has closed it (`isPreparingIndex`).
+    public func setIndexingUnderWay(_ underWay: Bool) { indexingUnderWay = underWay }
+
     /// Opens the live index if there is one, off the cooperative pool. A restart copies nothing.
     public func openExistingIndex(files: any FileStore) async {
         defer { openingAtStart = false }
@@ -163,6 +177,11 @@ public actor ServerState: ImportObserver {
         }
         if let startupProblem {
             return Readiness(step: startupProblem.step, detail: startupProblem.reason)
+        }
+        // A Standalone server's first index (S38a): its volumes are downloaded, so nobody is told to download any.
+        if indexingUnderWay {
+            return Readiness(step: .waitingForExport,
+                             detail: "The library's first volume is being indexed, and search answers once it is stored")
         }
         // A Standalone server may be seeded from an export at its version (PLAN's S21c), and its reader reads
         // the volumes its library downloads meanwhile.

@@ -187,7 +187,7 @@ test('stops the trail with Log Research Sessions, reads the Session Log, and del
     await tabTo(page, deleteAll);
     await page.keyboard.press('Enter');
     const ask = page.getByRole('alertdialog', { name: 'Delete Recorded Sessions?' });
-    await expect(textIn(ask, /^1 event will be permanently deleted/)).toBeVisible();
+    await expect(textIn(ask, /^The app permanently deletes 1 event:/)).toBeVisible();
     await axeCheck(page);
     await ask.getByRole('button', { name: 'Delete' }).click();
     await expect(ask).toHaveCount(0);

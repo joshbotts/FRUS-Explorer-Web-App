@@ -2,7 +2,8 @@
 // of its rail's Document tools, and the rail's `applyReclassification`, `DocumentView/ResearchRailView.swift`): the
 // document's classification as the index gives it, Editorial note or Document; when this server keeps a correction
 // of it, what FRUS says, the TEI's own, or that FRUS now agrees; and for a curator, the flip, Reclassify as Document…
-// or Reclassify as Editorial Note…, or Restore FRUS's Classification, each after the app's question. The web's own:
+// or Reclassify as Editorial Note…, or Restore FRUS's Classification, each after the app's question, which has one text
+// for a correction and another for a restore (`ClassificationQuestion`). The web's own:
 // the section, which the web's rail has in place of the app's info popover; a document the index does not hold, for
 // which the app shows nothing; who made the correction; and a correction or a restore that waits, for an Import
 // server's next export or a job, which the section shows as the document will be once it is applied, with a line
@@ -122,6 +123,7 @@ export function ClassificationSection({
       {asking && (
         <ClassificationQuestion
           title={title}
+          restores={!!data.correction}
           importMode={data.mode === 'import'}
           onClose={(confirmed) => {
             setAsking(false);
@@ -135,7 +137,18 @@ export function ClassificationSection({
 }
 
 /** The app's confirmation: the action's title, its warning, the action and Cancel; on an Import server, when. */
-function ClassificationQuestion({ title, importMode, onClose }: { title: string; importMode: boolean; onClose: (confirmed: boolean) => void }) {
+function ClassificationQuestion({
+  title,
+  restores,
+  importMode,
+  onClose,
+}: {
+  title: string;
+  /** Whether it restores FRUS's classification, and not corrects it. */
+  restores: boolean;
+  importMode: boolean;
+  onClose: (confirmed: boolean) => void;
+}) {
   const headingId = useId();
   const messageId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
@@ -154,7 +167,7 @@ function ClassificationQuestion({ title, importMode, onClose }: { title: string;
           {title}
         </h2>
         <p id={messageId}>
-          {copy.classification.warning}
+          {restores ? copy.classification.restoreWarning : copy.classification.warning}
           {importMode && ` ${copy.classification.warningImport}`}
         </p>
         <div className="actions">

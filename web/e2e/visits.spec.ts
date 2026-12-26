@@ -69,7 +69,7 @@ test('makes, names, copies and deletes an Archives Visit from the list by keyboa
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/visits\/[0-9A-F-]{36}$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Archives Visit' })).toBeFocused();
-  const name = page.getByRole('textbox', { name: 'Archive visit name' });
+  const name = page.getByRole('textbox', { name: 'Archives Visit name' });
   await tabTo(page, name);
   await page.keyboard.type('Spec visit');
   await page.keyboard.press('Enter');
@@ -154,7 +154,7 @@ test('plans a visit by keyboard: seeds it from its project, adds a tier, sets a 
     await expect(sheet).toHaveCount(0);
 
     // The first lot: its tier, then its note.
-    const lot = 'Files, Lot 66 D 204, RG 59, Department of State';
+    const lot = 'Presidential Correspondence, Lot 66 D 204, RG 59, Department of State';
     const tier = page.getByRole('button', { name: `Tier of ${lot}: Set tier` });
     await reach(page, tier);
     await page.keyboard.press('Enter');
@@ -179,7 +179,7 @@ test('plans a visit by keyboard: seeds it from its project, adds a tier, sets a 
     await expect(page.getByRole('button', { name: `Actions for ${lot}` })).toBeFocused();
 
     // The other lot, excluded from the packet.
-    const other = 'Files, Lot 77 D 163, RG 59, Department of State';
+    const other = 'Presidential Correspondence, Lot 77 D 163, RG 59, Department of State';
     await reach(page, page.getByRole('button', { name: `Actions for ${other}` }));
     await page.keyboard.press('Enter');
     await page.keyboard.press('ArrowDown');
@@ -226,7 +226,7 @@ test('adds a document from its sources, opens the packet and saves it, by keyboa
     // Add to Archives Visit ▸ Add archival source, then the picker's New row: a plan made with d10 alone.
     await choose(page, add, 'Add archival source');
     const picker = page.getByRole('dialog', { name: 'Add to Archives Visit' });
-    await expect(textIn(picker, 'Adding 1 document: archival sources — from Source Explorer')).toBeVisible();
+    await expect(textIn(picker, 'Adding 1 document: its archival source, from Source Explorer')).toBeVisible();
     await expect(picker.getByRole('button', { name: 'Cancel' })).toBeFocused();
     await axeCheck(page);
     const made = page.waitForResponse((response) => response.request().method() === 'POST' && /api\/v1\/me\/visits$/.test(response.url()));
@@ -244,7 +244,7 @@ test('adds a document from its sources, opens the packet and saves it, by keyboa
     const sheet = page.getByRole('dialog', { name: 'Archives Visit' });
     const text = sheet.getByRole('region', { name: 'The packet' });
     await expect(text).toContainText('## National Archives at College Park');
-    await expect(text).toContainText('Files, Lot 66 D 204, RG 59, Department of State');
+    await expect(text).toContainText('Presidential Correspondence, Lot 66 D 204, RG 59, Department of State');
     await expect(text).toContainText('## What this packet covers');
     await axeCheck(page);
     // It fits a window of 320 pixels, the repository's name and all (WCAG 1.4.10).
@@ -259,7 +259,7 @@ test('adds a document from its sources, opens the packet and saves it, by keyboa
     await expect(textIn(sheet, 'The inquiry drafts include what you write here.')).toBeVisible();
 
     // What to Include: the citation guidance, by Space.
-    const crib = sheet.getByRole('checkbox', { name: 'Include NARA citation guidance' });
+    const crib = sheet.getByRole('checkbox', { name: 'NARA citation guidance' });
     await reach(page, crib);
     await page.keyboard.press('Space');
     await expect(text).toContainText('## Citing what you find');

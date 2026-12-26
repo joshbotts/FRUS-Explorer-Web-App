@@ -119,15 +119,18 @@ public final class ServedIndex: Sendable {
                                                       citedPageMap: resources.citedPages)
         }
         service = SearchService(fts5Store: fts5, pipeline: pipeline)
-        analytics = CorpusAnalyticsService(fts5Store: fts5, pipeline: pipeline)
+        // A page with no date counts in the first year its volume covers, by the catalogue the app's service is given
+        // (`ManifestStore.browsableEntries`): the published volumes and those side-loaded here.
+        analytics = CorpusAnalyticsService(fts5Store: fts5, pipeline: pipeline, firstYears: {
+            CorpusAnalyticsService.firstYears(of: resources.manifest + resources.localVolumes)
+        })
         attachesUserStore = userStore != nil
         indexedVolumeIds = Set(corpus.documentsByVolume.filter { $0.value > 0 }.keys)
         citations = CitationMatchingEngine(manifestStore: FixedVolumeCatalogue(entries: resources.manifest),
                                            searchService: service, pageRangeStore: pages,
                                            downloadedVolumeIds: indexedVolumeIds)
         guard let expected = corpus.file, before == expected, FileIdentity(corpus.url) == expected else {
-            throw APIProblem(.serviceUnavailable, code: "INDEX_NOT_READY",
-                             detail: "A new index is being installed; ask again in a moment.")
+            throw APIProblem.indexNotReady("A new index is being installed; ask again in a moment.", preparing: true)
         }
     }
 
@@ -220,9 +223,11 @@ public actor ServedIndexProvider {
             // An index reset (PLAN's S20d) leaves none: the stack over the file it removed is let go, so
             // that its space comes back once the requests that hold it finish.
             current = nil
-            let readiness = await state.readiness()
-            throw APIProblem(.serviceUnavailable, code: "INDEX_NOT_READY",
-                             detail: "No index is being served yet (\(readiness.step.rawValue)): \(readiness.detail)")
+            let (readiness, preparing) = await state.whyNoIndex()
+            // One came while this request looked for it, and answers it.
+            if readiness.step == .ready { return try await served() }
+            throw APIProblem.indexNotReady("No index is being served yet (\(readiness.step.rawValue)): \(readiness.detail)",
+                                           preparing: preparing)
         }
         let key = ObjectIdentifier(corpus)
         if let current, current.corpus == key { return current.served }

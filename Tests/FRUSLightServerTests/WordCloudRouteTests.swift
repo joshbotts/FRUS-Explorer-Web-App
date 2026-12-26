@@ -49,12 +49,13 @@ import Testing
             #expect(try await Self.cloud(client, "?lens=descriptors").terms.count == 50)
 
             // A names lens (S34f), of which the family holds no list: with no index served there is nothing to count, in the
-            // app's words for a scope with no indexed text, the corpus's at the family's settings too.
+            // app's words for a scope with no indexed documents, the server in the device's place, the corpus's at the
+            // family's settings too.
             for query in ["?scope=vol:frus1961-63v06&lens=people", "?lens=places"] {
                 let names = try await Self.cloud(client, query)
                 #expect(names.state == "noIndexedText" && names.source == "live" && names.terms.isEmpty && names.countLine == nil, "\(query)")
                 #expect(names.message == .init(title: "No Terms",
-                                               detail: "There’s no indexed text in this scope yet. Download and index the relevant volumes, then try again."))
+                                               detail: "This scope has no indexed documents. Either it’s empty, or its volumes aren’t indexed on this server yet."))
             }
 
             let refusals: [(String, HTTPResponse.Status, String)] = [
@@ -105,7 +106,7 @@ import Testing
             let ranked = try await Self.cloud(client, "?scope=vol:frus1961-63v06&lens=topics&measure=keyness&hidden=soviet")
             #expect(ranked.source == "family" && ranked.state == "terms" && ranked.terms.count == 50, "Frequency's list stands beside it")
             #expect(ranked.distinctive?.state == "unavailable" && ranked.distinctive?.reason == "noIndex" && ranked.distinctive?.scores.isEmpty == true)
-            #expect(ranked.distinctive?.message?.title == "No Distinctiveness Ranking")
+            #expect(ranked.distinctive?.message?.title == "No Distinctive Ranking")
             #expect(ranked.distinctive?.message?.detail.contains("this server serves no index at the moment") == true, "not that the index holds none")
             #expect(try await Self.cloud(client, "?scope=vol:frus1961-63v06&lens=topics").distinctive == nil, "Frequency carries no ranking")
             // A names lens has nothing to count without an index, and so nothing to rank (S34f).
@@ -144,7 +145,7 @@ import Testing
 
             _ = try await owner.send(.patch, "/api/v1/me/preferences", #"{"wordCloud": {"minLength": 2, "foldPlurals": false, "excludeBoilerplate": false, "filterMarkings": true}}"#)
             let adding = try await Self.cloud(client, "?lens=topics")
-            #expect(adding.settingsNotShown == "These clouds were counted once, at the standard settings, so your settings can take words out of them but cannot count them differently: plural folding differs; “Hide common diplomatic words” is off; your minimum word length is shorter.",
+            #expect(adding.settingsNotShown == "These clouds were counted once, at the standard settings, so your settings can take words out of them but can’t count them differently: “Merge plural and singular forms” is off; “Hide common diplomatic words” is off; “Minimum word length” is below 3.",
                     "\(adding.settingsNotShown ?? "none")")
             #expect(try fixture.rows.column("SELECT wc_fold_plurals || wc_exclude_boilerplate || wc_filter_markings FROM preferences") == ["001"])
 
@@ -245,7 +246,7 @@ import Testing
             let kept = standard.kept.map(\.term)
             #expect(standard.sampleSize == 23 && standard.summary == "Keeps \(kept.count) of 23 terms in this sample")
             #expect(!kept.contains("telegram") && !kept.contains("confidential") && kept.contains("war") && kept.contains("rapprochement"))
-            #expect(standard.provenance.hasPrefix("A stand-in sample"))
+            #expect(standard.provenance == "These are example words, not words counted from this server’s volumes.")
             _ = try await owner.send(.patch, "/api/v1/me/preferences", #"{"wordCloud": {"excludeBoilerplate": false, "filterMarkings": false}}"#)
             let open = try await sample()
             #expect(open.kept.map(\.term).contains("telegram") && open.kept.map(\.term).contains("confidential"))
@@ -327,17 +328,21 @@ import Testing
                 ("tag:\(tag)", "Canal", 1),
                 ("search:\(search)", "Treaties", 2),
                 ("scope:\(scope)", "Kennedy", 2),
-                ("daterange:1960-11-01..1960-11-30", WordCloudScope.dateRangeTitle(startISO: "1960-11-01", endISO: "1960-11-30"), 2),
-                ("daterange:1894-01-01..1894-12-31", WordCloudScope.dateRangeTitle(startISO: "1894-01-01", endISO: "1894-12-31"), 1),
+                ("daterange:1960-11-01..1960-11-30", "Nov 1, 1960 – Nov 30, 1960", 2),
+                ("daterange:1894-01-01..1894-12-31", "Jan 1, 1894 – Dec 31, 1894", 1),
             ]
             for each in cases {
                 let answer = try await Self.cloud(client, Self.query(each.scope))
                 #expect(answer.source == "live" && answer.state == "terms" && answer.documentCount == each.documents, "\(each.scope): \(answer.state)")
                 #expect(answer.scope.signature == each.scope && answer.scope.title.hasPrefix(each.title), "\(each.scope): \(answer.scope.title)")
                 #expect(!answer.terms.isEmpty && answer.listed == answer.terms.count && answer.removed == 0 && answer.settingsNotShown == nil)
+                #expect(answer.searchCut == nil, "a saved search is cut short past its first 1,000 results alone: \(each.scope)")
                 #expect(answer.countLine == CloudRules.countLine(terms: answer.terms.count, documents: each.documents), "\(each.scope)")
                 #expect(answer.account == "This cloud was counted from its scope’s \(each.documents == 1 ? "1 document" : "\(each.documents) documents") by this server’s own tagger, \(WordCloudLive.tagger.identity), at the standard settings.")
             }
+            // A range of one day is titled by the day alone.
+            let day = try await Self.cloud(client, Self.query("daterange:1960-11-09..1960-11-09"))
+            #expect(day.scope.title == "Nov 9, 1960" && day.documentCount == 1, "\(day.scope.title)")
             // The scoped hand-off: a volume scope's indexed members; none for a document, a collection or a search.
             #expect(try await Self.cloud(client, Self.query("scope:\(scope)")).analyzeWithin
                     == .init(label: "Analyze within this scope", volumeIds: ["frus1961-63v06"], scopeLabel: "Kennedy"))
@@ -361,6 +366,27 @@ import Testing
             let untitled = try await Self.cloud(client, Self.query("scope:\(unnamed)"))
             #expect(untitled.scope.title == "Untitled" && untitled.documentCount == 1 && untitled.analyzeWithin?.scopeLabel == "Volume Scope")
         }
+    }
+
+    /// A saved search with more results than its cloud counts (FRUS-Explorer#2335): its first results, in the search's own
+    /// order, and the kit's sentence of how many of how many, which the page says under the count; none where every result
+    /// is counted. The kit's limit is 1,000 results, more documents than this export holds, so the documents are read here
+    /// under a limit of the test's own.
+    @Test func aSavedSearchCutShortSaysHowMuchIsCounted() async throws {
+        let fixture = try await UserDataFixture(indexed: true)
+        defer { withExtendedLifetime(fixture) {} }
+        let served = try await ServedIndexProvider(state: fixture.server.state, resources: fixture.server.resources,
+                                                   volumesDirectory: fixture.server.files.volumesDirectory,
+                                                   userStore: fixture.store.searchDatabase).served()
+        let treaties = CloudResolution(scope: .savedSearch(id: UUID()), title: "Treaties",
+                                       documents: .search(SearchParameters(keywords: "treaties"), user: "owner"), owner: "owner", members: nil)
+        let all = try await WordCloudLive.documents(treaties, served: served, services: fixture.services)
+        #expect(all.keys.count == 2 && all.searchCut == nil, "short of the limit, all there are")
+        let first = try await WordCloudLive.documents(treaties, served: served, services: fixture.services, searchLimit: 1)
+        #expect(first.keys == Array(all.keys.prefix(1)))
+        #expect(first.searchCut?.sentence(locale: SearchItem.locale) == "Counts the first 1 of this search’s 2 results.")
+        let exact = try await WordCloudLive.documents(treaties, served: served, services: fixture.services, searchLimit: 2)
+        #expect(exact.keys == all.keys && exact.searchCut == nil, "as many as the limit, and all of them")
     }
 
     /// A working corpus as the cloud's scope (L65, PLAN's S34a): its record by its id, titled as its rows name it, counted
@@ -438,7 +464,7 @@ import Testing
             let counting = try decode(CloudAnswer.self, response)
             let job = try #require(counting.job)
             #expect(counting.state == "counting" && counting.source == "live" && counting.terms.isEmpty)
-            #expect(counting.message?.detail.contains("leaving this page does not stop it") == true)
+            #expect(counting.message?.detail.contains("leaving this page doesn’t stop it") == true)
             let again = try decode(CloudAnswer.self, try await owner.get("/api/v1/cloud\(Self.query("corpus"))"))
             #expect(again.job?.id == job.id || again.state == "terms", "asked again while it runs, the same job")
             await fixture.jobs.waitUntilIdle()

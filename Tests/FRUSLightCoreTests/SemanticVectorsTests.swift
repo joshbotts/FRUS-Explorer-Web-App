@@ -113,13 +113,13 @@ import Testing
         #expect(report.checked == 2 && report.verified == 0 && report.missing == ["frus1969-76ve09p1"])
         #expect(report.refused == [
             .init(volumeId: "frus1894Nicaragua",
-                  reason: "This file was made for a different version of the app, so it cannot be used with this one.",
+                  reason: "This file was made for a different version of the app, so this one can’t use it.",
                   detail: "Its header names the vectors 76481b18; the bundled index's are 89481b18."),
-            .init(volumeId: "frus1961-63v06", reason: "The file did not arrive intact, so the server does not use it.",
+            .init(volumeId: "frus1961-63v06", reason: "The file didn’t arrive intact, so the server doesn’t use it.",
                   detail: "The bundled manifest names \(expected); the file is \(found)."),
         ])
         #expect(SemanticStorageWords.problemsCaption(report.refused.count + report.missing.count, checked: report.checked)
-            == "3 found. The server checked all 2 files in its image against the bundled manifest.")
+            == "The server found problems with 3 match files. It checked all 2 match files in its image against the bundled manifest.")
     }
 
     @Test func aShardCutShortOrOfAnotherCountIsRefusedAsDamaged() async throws {
@@ -128,7 +128,7 @@ import Testing
         let vectors = SemanticVectors(resources: resources.url, shards: shards.url)
         let report = try #require(await vectors.report().shards)
         #expect(report.verified == 1 && report.refused.map(\.volumeId) == ["frus1894Nicaragua", "frus1961-63v06"])
-        #expect(report.refused.allSatisfy { $0.reason == "The file in the image is damaged and was not used." })
+        #expect(report.refused.allSatisfy { $0.reason == "The file is damaged, so the server doesn’t use it." })
         #expect(report.refused.map(\.detail) == [
             "Expected 71272 bytes for 138 rows, found 71268.",
             "Shard holds 119 rows, index says 120.",
@@ -200,7 +200,10 @@ import Testing
         #expect(SemanticStorageWords.heldValue(553, of: 553) == "553 of 553")
         #expect(SemanticStorageWords.heldDetail(162_377_248, of: 162_377_248) == "162.4 MB of 162.4 MB on this server.")
         #expect(SemanticStorageWords.problemsCaption(0, checked: 553)
-            == "Nothing has gone wrong. The server checked all 553 files in its image against the bundled manifest.")
-        #expect(SemanticStorageWords.problemsCaption(1, checked: 1) == "1 found. The server checked the one file in its image against the bundled manifest.")
+            == "The server found no problems. It checked all 553 match files in its image against the bundled manifest.")
+        #expect(SemanticStorageWords.problemsCaption(1, checked: 1)
+            == "The server found a problem with 1 match file. It checked the one match file in its image against the bundled manifest.")
+        #expect(SemanticStorageWords.problemsCaption(1_200, checked: 0)
+            == "The server found problems with 1,200 match files. The image holds none of the match files the bundled manifest names.")
     }
 }

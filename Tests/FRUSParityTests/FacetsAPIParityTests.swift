@@ -50,6 +50,7 @@ import Testing
         let kit = try await FixtureIndex.value().index.service
         try await ServedFixture.run { client, _ in
             var sectionsWithRows: Set<FacetSection> = []
+            var withEditorsPages = 0
             for keywords in Self.queries {
                 let parameters = SearchParameters(keywords: keywords)
                 for section in FacetSection.allCases {
@@ -77,7 +78,8 @@ import Testing
                     #expect(api.selection == (FacetSelectionApplier.stagedSections.contains(section) ? "staged"
                         : section == .provenance ? "descriptive" : "immediate"), "\(context)")
                     // What the panel says beside the rows: the kit's sentences (FRUS-Explorer#2202, Copy-6m), by the rules
-                    // the app's panel draws each by, held below, and where the kit names the app as the doer, the server.
+                    // the app's panel draws each by, held below, and where the kit names the app as the doer, the server
+                    // (whole in `ServerWordsParityTests`).
                     let english = Locale(identifier: "en_US")
                     let server = { (sentence: String) in
                         sentence.replacingOccurrences(of: "The app read the source notes of ", with: "The server read the source notes of ")
@@ -85,29 +87,37 @@ import Testing
                                                   with: "The server is still preparing subjects for its library")
                     }
                     let share = facets.topVolumeShare(3)
-                    // A section with no rows says nothing but that, in the browser's own words.
-                    let said: SearchFacetSection.Words = page.totalCount == 0 ? .init() : .init(
+                    // The matches in neither of Document type's rows: front matter that the volumes' editors wrote. A section
+                    // with no rows says nothing but that every match is such a page, or, in the browser's own words, that
+                    // there is nothing to break down.
+                    let inNoRow = section == .documentType ? FacetPanelCopy.editorsFrontMatter(facets, locale: english) : nil
+                    if inNoRow != nil { withEditorsPages += 1 }
+                    let said: SearchFacetSection.Words = page.totalCount == 0 ? .init(editorsFrontMatter: inNoRow) : .init(
                         range: (page.hasMultiplePages || page.isFiltered) && !page.rows.isEmpty ? FacetPanelCopy.pageRange(page, locale: english) : nil,
                         filterMatchesNothing: page.rows.isEmpty && page.totalCount > 0
                             ? FacetPanelCopy.filterMatchesNothing(totalCount: page.totalCount, locale: english) : nil,
                         undated: section == .years && facets.undatedCount > 0 ? FacetPanelCopy.undated(facets.undatedCount, locale: english) : nil,
+                        editorsFrontMatter: inNoRow,
                         stoppedAt: facets.bounds[section].flatMap { $0.isTruncated ? FacetPanelCopy.stoppedAt($0, locale: english) : nil },
                         provenanceCoverage: section == .provenance
                             ? server(FacetPanelCopy.provenanceCoverage(facets.provenanceCoverage, locale: english)) : nil,
                         provenanceDescriptiveOnly: section == .provenance ? FacetPanelCopy.provenanceDescriptiveOnly : nil,
                         subjectsCoverage: section == .subjects ? server(FacetPanelCopy.subjectsCoverage(facets, locale: english)) : nil,
-                        concentration: section == .volumes && facets.matchCount < 7_500 && (share ?? 0) >= 0.25
+                        concentration: section == .volumes && facets.matchCount <= 7_500 && (share ?? 0) >= 0.25
                             ? share.map(FacetPanelCopy.concentration) : nil)
                     #expect(api.words == said, "\(context)")
                     if !api.rows.isEmpty { sectionsWithRows.insert(section) }
                 }
             }
-            // Each section is tested on rows, not on an empty breakdown.
+            // Each section is tested on rows, not on an empty breakdown, and Document type on matches in neither of its rows.
             #expect(sectionsWithRows == Set(FacetSection.allCases))
+            #expect(withEditorsPages > 0, "no search here matches front matter that a volume's editors wrote")
         }
         // The panel's rules for each line, as the app's view draws them.
         NoteViewParityTests.expect(try SearchSetParityTests.app("Search/FacetPanelView.swift"), holds: [
-            #"if buckets.isEmpty { Text(String(localized: "facets.none", defaultValue: "Nothing to break down here."))"#,
+            "let inNoRow = kind == .documentType ? FacetPanelCopy.editorsFrontMatter(facets) : nil if buckets.isEmpty {",
+            #"if buckets.isEmpty { Text(inNoRow ?? String(localized: "facets.none", defaultValue: "Nothing to break down here."))"#,
+            "if let inNoRow { // Reported for the same reason: the two rows add up to less than the match. Text(inNoRow)",
             "if page.rows.isEmpty { // Only reachable through the filter field",
             "Text(FacetPanelCopy.filterMatchesNothing(totalCount: page.totalCount))",
             "if kind == .years, facets.undatedCount > 0 {", "if let bound = facets.bounds[kind], bound.isTruncated {",
@@ -117,21 +127,28 @@ import Testing
             "if kind == .volumes, !isPartialEvidence, let share = facets.topVolumeShare(3) {", "if share >= 0.25 { Text(FacetPanelCopy.concentration(share))",
             "let isShowingEverything = !page.hasMultiplePages && !page.isFiltered if !isShowingEverything, !page.rows.isEmpty {",
         ], file: "FacetPanelView.swift")
+        let panel = try SearchSetParityTests.web("search/FacetPanel.tsx")
+        #expect(panel.contains(#"if (page.totalCount === 0) return <p className="caption">{words.editorsFrontMatter ?? copy.facets.none}</p>;"#))
+        #expect(panel.contains(#"{words.editorsFrontMatter !== undefined && <p className="caption">{words.editorsFrontMatter}</p>}"#))
         // Partial evidence, over which the panel claims no concentration, is a fetch cut short or a search inside a working
-        // corpus whose capture was (`aCorpusCutShortAtCaptureHasNoConcentrationLine`).
+        // corpus whose capture was (`aCorpusCutShortAtCaptureHasNoConcentrationLine`). A fetch is cut short where the match
+        // holds more than the list kept, so a match of exactly as many is whole; the server keeps 7,500 where the app's list
+        // now holds 15,000 (`ReadingsAPIParityTests`), and draws the line for a match of no more than it keeps.
         let scope = try SearchSetParityTests.kit("FRUSCoreKit/Search/ResultSetScope.swift")
         #expect(scope.contains("if didHitFetchLimit { return true } if case .truncated = appliedCorpusTruncation { return true }"))
+        #expect(scope.contains("if let totalMatchCount { return totalMatchCount > loaded } return loaded >= fetchLimit"))
+        #expect(try SearchSetParityTests.server("Sources/FRUSLightAPI/Facets.swift")
+            .contains("isPartialEvidence: facets.matchCount > SearchRequest.retainedLimit || insideTruncated)"))
         // Over the sections, the kit's headline for a keyword search and the line under it (Copy-6m), which the browser
         // keeps word for word: its count is the search's, another answer than a section's. It says the headline once the
         // search has its count; the kit's sentence for a total it couldn't count is not one a loading search has earned.
         let screenCopy = try SearchSetParityTests.kit("FRUSCoreKit/Search/SearchScreenCopy.swift")
         let copy = try NoteViewParityTests.block("facets", of: try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts"))
-        #expect(screenCopy.contains(#"String(localized: "facets.preamble.one", defaultValue: "Describing the 1 match")"#))
-        #expect(screenCopy.contains(#"String(localized: "facets.preamble", defaultValue: "Describing all \(matchCount.formatted(.number.locale(locale))) matches")"#))
+        #expect(screenCopy.contains(#"return CountCopy.phrase(matchCount, one: String(localized: "facets.preamble.one", defaultValue: "Describing the 1 match"), many: String(localized: "facets.preamble", defaultValue: "Describing all %@ matches"), locale: locale)"#))
         #expect(copy.contains("count === 1 ? 'Describing the 1 match' : `Describing all ${count.toLocaleString('en-US')} matches`"))
-        #expect(screenCopy.contains(#"String(localized: "facets.preamble.detail", defaultValue: "Facets read the whole match, before any narrowing you apply below.")"#))
-        #expect(copy.contains("wholeMatch: 'Facets read the whole match, before any narrowing you apply below.'"))
-        #expect(try SearchSetParityTests.web("search/FacetPanel.tsx").contains(
+        #expect(screenCopy.contains(#"String(localized: "facets.preamble.detail", defaultValue: "These counts cover every result your search found, including any the list doesn’t show.")"#))
+        #expect(copy.contains("wholeMatch: 'These counts cover every result your search found, including any the list doesn’t show.'"))
+        #expect(panel.contains(
             #"{total !== undefined && <p className="caption">{copy.facets.describing(total)}</p>} <p className="caption">{copy.facets.wholeMatch}</p>"#))
     }
 

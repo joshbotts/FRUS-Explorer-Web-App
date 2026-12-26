@@ -331,7 +331,22 @@ describe('the facet panel', () => {
     await waitFor(() => expect(facetRequests(fetch).some((url) => /[?&]facetPage=1(&|$)/.test(url))).toBe(true));
 
     await userEvent.click(within(panel).getByRole('button', { name: 'Volumes' }));
-    expect((await within(panel).findByRole('alert')).textContent).toContain('This breakdown could not be computed.');
+    expect((await within(panel).findByRole('alert')).textContent).toBe('This breakdown could not be computed. The breakdown failed.');
+  });
+
+  it('says what it means that the search filters by a tag the user does not have, with no id (S38a)', async () => {
+    const gone = 'C0000000-0000-4000-8000-000000000001';
+    server({
+      '/api/v1/me': { userId: 'owner', displayName: 'Owner', auth: 'none', roles: ['reader'], userData: true, csrfToken: 't' },
+      '/api/v1/me/tags': { total: 0, items: [] },
+      '/api/v1/search/facets': new ProblemAnswer(404, 'TAG_NOT_FOUND', `You have no tag with the id ${gone}.`),
+    });
+    renderAt(`/search?keywords=canal&userTagIds=${gone}&panel=facets`);
+    const panel = await screen.findByRole('complementary', { name: 'Result-set facets' });
+    await userEvent.click(within(panel).getByRole('button', { name: 'Years' }));
+    expect((await within(panel).findByRole('alert')).textContent).toBe(
+      'This breakdown could not be computed. This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing. Clear the Tags filter to search without it.',
+    );
   });
 
   it('turns a section’s pages with the focus kept on Next page, held off at the last, and says which rows it shows (S36c)', async () => {
@@ -384,12 +399,45 @@ describe('the facet panel', () => {
 
   it('says there is nothing to break down for a query with nothing left to search', async () => {
     server({
-      '/api/v1/search/facets': new ProblemAnswer(400, 'EMPTY_QUERY', 'Nothing is left to search.'),
+      '/api/v1/search/facets': new ProblemAnswer(400, 'EMPTY_QUERY', 'A search needs a word to find. Add a term to search for.'),
     });
     renderAt('/search?keywords=negotiating+OR+canal&panel=facets');
     const panel = await screen.findByRole('complementary', { name: 'Result-set facets' });
     await userEvent.click(within(panel).getByRole('button', { name: 'Years' }));
     expect(await within(panel).findByText('Nothing to break down here.')).toBeTruthy();
+  });
+
+  it('says which matches are front matter the volumes’ editors wrote, under Document type’s rows and in place of them', async () => {
+    let allEditors = false;
+    server({
+      '/api/v1/search/facets': () =>
+        allEditors
+          ? section({
+              ...documentTypes,
+              rows: [],
+              page: { matchingCount: 0, totalCount: 0, pageIndex: 0, pageCount: 1, firstRowNumber: 0 },
+              words: { editorsFrontMatter: 'All 3 matches are front matter that the volumes’ editors wrote, such as prefaces.' },
+            })
+          : section({
+              ...documentTypes,
+              words: { editorsFrontMatter: 'Another match is front matter that a volume’s editors wrote, such as a preface. Choosing Documents leaves it out.' },
+            }),
+    });
+    renderAt('/search?keywords=negotiating+OR+canal&panel=facets');
+    let panel = await screen.findByRole('complementary', { name: 'Result-set facets' });
+    await userEvent.click(within(panel).getByRole('button', { name: 'Document type' }));
+    expect(
+      await within(panel).findByText('Another match is front matter that a volume’s editors wrote, such as a preface. Choosing Documents leaves it out.'),
+    ).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: /^Documents 3/ })).toBeTruthy();
+    cleanup();
+
+    allEditors = true;
+    renderAt('/search?keywords=negotiating+OR+canal&panel=facets');
+    panel = await screen.findByRole('complementary', { name: 'Result-set facets' });
+    await userEvent.click(within(panel).getByRole('button', { name: 'Document type' }));
+    expect(await within(panel).findByText('All 3 matches are front matter that the volumes’ editors wrote, such as prefaces.')).toBeTruthy();
+    expect(within(panel).queryByText('Nothing to break down here.')).toBeNull();
   });
 
   it('says how much the three largest volumes hold where the server says it, and nothing where it does not', async () => {
@@ -403,7 +451,7 @@ describe('the facet panel', () => {
           rows: [{ key: 'frus1961-63v06', label: 'Volume VI', count: 2 }],
           topVolumeShare: 0.6,
           matchCount,
-          words: matchCount < 7_500 ? { concentration: 'The top three volumes hold 60% of the match.' } : {},
+          words: matchCount <= 7_500 ? { concentration: 'The top three volumes hold 60% of the match.' } : {},
         }),
     });
     renderAt('/search?keywords=treaty&panel=facets');
@@ -412,8 +460,8 @@ describe('the facet panel', () => {
     await waitFor(() => expect(panel.textContent).toContain('The top three volumes hold 60% of the match.'));
     cleanup();
 
-    // A match of 7,500 or more is more than the server keeps, and the server says nothing of it.
-    matchCount = 7_500;
+    // A match of more than 7,500 is more than the server keeps, and the server says nothing of it.
+    matchCount = 7_501;
     renderAt('/search?keywords=treaty&panel=facets');
     panel = await screen.findByRole('complementary', { name: 'Result-set facets' });
     await userEvent.click(within(panel).getByRole('button', { name: 'Volumes' }));

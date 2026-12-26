@@ -24,23 +24,37 @@ import Testing
 @Suite struct ReadIndexParityTests {
     /// The app's Browse: a section `canReadDirectly` passes opens the reader on its id, under its title,
     /// before the persons and sources lists route to views of their own, in `CompilationView` and in the
-    /// Mac's corpus browser alike.
+    /// Mac's corpus browser alike. Those two lists the index holds, so each waits for its volume's pass, which stores
+    /// them last, and a section Read opens waits for nothing.
     @Test func theAppsReadOpensASectionByItsIdInTheReader() throws {
         NoteViewParityTests.expect(try SearchSetParityTests.app("Browser/CompilationDocumentsPresentation.swift"), holds: [
-            "if canReadDirectly { return .readDirectly } if isPersonsList { return .personsList } if isSourcesList { return .sourcesList }",
+            // Whole, comments and all, since the order of its cases is what it says.
+            """
+            if canReadDirectly { return .readDirectly }
+            // Indexing takes priority over the index check: mid-run `isIndexed` flips partway and the
+            // reader should watch the progress bar rather than the banner it is about to replace.
+            if isIndexing { return .indexingProgress }
+            // Before the load state, deliberately — see "The order of the branches is the contract".
+            if !isIndexed { return .indexRequired }
+            // After both, since the index is what holds the two lists. Until row L175 they came first: an unindexed volume's
+            // Persons said that its editors published none, and neither list appeared when indexing ended.
+            if isPersonsList { return .personsList }
+            if isSourcesList { return .sourcesList }
+            switch loadState {
+            """,
         ], file: "CompilationDocumentsPresentation.swift")
         let compilation = try SearchSetParityTests.app("Browser/CompilationView.swift")
         NoteViewParityTests.expect(compilation, holds: [
             "canReadDirectly: section.canReadDirectly, isPersonsList: section.isPersonsList, isSourcesList: section.isSourcesList,",
             "case .readDirectly: // Prose-only section (front matter, or a chapter of prose alone, #1535): open directly. readSectionDirectlySection",
-            "case .personsList: // Persons list — rendered by FrontMatterPersonsView without requiring indexing. FrontMatterPersonsView(",
+            "case .personsList: // Persons list — rendered by FrontMatterPersonsView from the indexed table. FrontMatterPersonsView(volumeId: volumeId, selectedPerson: $selectedPerson)",
             "case .sourcesList: // Archival sources list — rendered by VolumeSourcesView from the indexed table. VolumeSourcesView(",
             "let entry = DocumentBrowserEntry( documentId: section.sectionId, volumeId: volumeId, documentNumber: nil, header: section.title,",
             #"format: String(localized: "browser.compilation.readSection", defaultValue: "Read %@"), section.title"#,
         ], file: "CompilationView.swift")
         NoteViewParityTests.expect(try SearchSetParityTests.app("App/MacCorpusBrowserWindow.swift"), holds: [
             "private var canReadSectionDirectly: Bool { section.canReadDirectly }",
-            "if canReadSectionDirectly { proseSectionView } else if isPersonsSection {",
+            "if canReadSectionDirectly { proseSectionView } else if (isPersonsSection || isSourcesSection) && !volumeIndexed { listNeedsIndex } else if isPersonsSection {",
             "appState.openDocument(DocumentBrowserEntry( documentId: section.sectionId, volumeId: volumeId, documentNumber: nil, header: section.title,",
         ], file: "MacCorpusBrowserWindow.swift")
     }
@@ -64,7 +78,8 @@ import Testing
             "// tables of its own (persons, sources, a table of contents, an index), a div of no",
             "// structural kind, or, on a second reading, a section the index leaves out",
             "// (`targetIsLeftOut`). Captured whole, with everything inside it but its documents,",
-            "let doc = FRUSDocumentAST(documentId: docId, nodes: frame.children)",
+            // A section, which a head's number doesn't number: it is the chapter's.
+            "let doc = FRUSDocumentAST(documentId: docId, nodes: frame.children, isSection: true)",
         ], file: "FRUSDocumentParser.swift")
     }
 

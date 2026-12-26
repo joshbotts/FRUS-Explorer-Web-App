@@ -4,9 +4,11 @@
 // the kit's `layout(_:in:captionSize:)` for the canvas the browser draws in, with a caption measure of the server's
 // own, the package's estimate of the canvas's 9-point semibold (0.55 em a character, 1.25 em a line, rounded up), since
 // the server has no font to measure with; and its labels are placed by the kit's `GraphNodeLabels.place`, avoiding the
-// layout's captions, at the same estimate of the canvas's 8- and 9-point labels. What the view decides between those
-// calls is mirrored under its names: the threshold's range and default, the measure's fallback, the first focus, the
-// picker's candidates, "Show only this group", the dock's summary and cards, and the export's table.
+// layout's captions, at the same estimate of the canvas's 8- and 9-point labels. The dock's sentences, a partner's, a
+// group's and an empty network's are the kit's as well (`ArchivalNetworkBuilder.cardDetail`, `ArchivalCounts`). What the
+// view decides between those calls is mirrored under its names: the threshold's range and default, the measure's
+// fallback, the first focus, the picker's candidates and where its list stops, "Show only this group", the cards, and the
+// export's table.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -152,15 +154,18 @@ public struct ArchivalNetworkAnswer: Codable, Equatable, Sendable, ResponseEncod
 
     public struct Empty: Codable, Equatable, Sendable {
         public var title: String
+        /// Markdown, for the names of the menu and the choice it sends the reader to.
         public var detail: String
     }
 }
 
-/// The focus picker's candidates (`focusCandidates`).
+/// The focus picker's candidates (`focusCandidates`), the first of them that the list shows.
 public struct ArchivalFocusCandidates: Codable, Equatable, Sendable, ResponseEncodable {
     public var title: String
     public var prompt: String
     public var candidates: [Candidate]
+    /// Where the list stops and how to reach the rest, when there are more than it shows.
+    public var stops: String?
 
     public struct Candidate: Codable, Equatable, Sendable {
         public var id: String
@@ -196,19 +201,28 @@ enum ArchivalNetworkRoutes {
                 return ArchivalNetworkView.noFocus(usageAvailable: resources.bundledAnalytics.usage.value(in: resources.directory) != nil)
             }
             let graph = try await graph(ask, collections: collections, resources: resources)
-            return ArchivalNetworkView(ask: ask, graph: graph, usage: resources.bundledAnalytics.usage.value(in: resources.directory)).answer()
+            var view = ArchivalNetworkView(ask: ask, graph: graph, usage: resources.bundledAnalytics.usage.value(in: resources.directory))
+            // Read only where the empty state says it: for a focus with partners, none of which shares a document with it.
+            if graph.nodes.isEmpty, graph.partnersTotal > 0 {
+                view.isMatched = try await matchedCollectionIds(resources).contains(ask.focus.id)
+            }
+            return view.answer()
         }
         router.get("/api/v1/analytics/archives/network/candidates") { request, _ -> ArchivalFocusCandidates in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(["q"])
             let collections = try await authority(resources)
-            let text = try query.single("q") ?? ""
+            let candidates = ArchivalNetworkView.focusCandidates(collections, searchText: try query.single("q") ?? "")
             return ArchivalFocusCandidates(
                 title: appWords("archival.network.picker.title", "Focus Collection"),
                 prompt: appWords("archival.network.picker.prompt", "Set focus collection…"),
-                candidates: ArchivalNetworkView.focusCandidates(collections, searchText: text).map {
+                candidates: candidates.prefix(ArchivalNetworkView.pickerCap).map {
                     .init(id: $0.id, name: $0.name, caption: ArchivalNetworkView.pickerCaption($0))
-                })
+                },
+                stops: candidates.count > ArchivalNetworkView.pickerCap
+                    ? appWords("archival.network.picker.stops",
+                               "The list stops at 200 collections, the ones that the most volumes cite. To find another, search for its name.")
+                    : nil)
         }
     }
 
@@ -221,8 +235,7 @@ enum ArchivalNetworkRoutes {
             return resources.collectionAuthority?.collections ?? []
         }
         guard !collections.isEmpty else {
-            throw APIProblem(.notFound, code: "NO_AUTHORITY",
-                             detail: appWords("archival.network.unavailable", "The bundled collection authority is unavailable in this build, so the network cannot be drawn."))
+            throw APIProblem(.notFound, code: "NO_AUTHORITY", detail: serverCouldNotRead("its data on archival collections"))
         }
         return collections
     }
@@ -231,10 +244,7 @@ enum ArchivalNetworkRoutes {
     static func ask(_ query: FormQuery, collections: [AuthorityCollectionRecord], resources: ServerResources) throws -> ArchivalNetworkAsk? {
         let focus: AuthorityCollectionRecord
         if let id = try query.single("focus") {
-            guard let record = collections.first(where: { $0.id == id }) else {
-                throw APIProblem(.notFound, code: "COLLECTION_NOT_FOUND", detail: "The authority holds no collection \(id).")
-            }
-            focus = record
+            focus = try resources.collectionInFocus(id)
         } else if let seeded = ArchivalNetworkView.seedFocus(collections) {
             focus = seeded
         } else {
@@ -280,6 +290,17 @@ enum ArchivalNetworkRoutes {
         }
     }
 
+    /// The collections that the app matched a document to, as the usage index's `hasRow(forCollectionId:)` says of one.
+    /// The kit keeps that to itself, so the server reads it from what the Collections mode ranks by the same counts, over
+    /// the whole series: a collection has a row there when a document of some era was matched to it.
+    static func matchedCollectionIds(_ resources: ServerResources) async throws -> Set<String> {
+        let data = try await ArchivalAnalyticsRoutes.collections(.whole, resources: resources)
+        return try await Blocking.run {
+            Set(data.ranking(bands: ArchivalEraBand.all, lens: .namedCollections, weight: .documents,
+                             hidingUmbrella: false, limit: .max).rows.map(\.id))
+        }
+    }
+
     /// The neighbourhood's table and statement (`exportNeighbourhood(_:)`), refused for an empty network, where the
     /// app offers no export.
     static func export(query: FormQuery, resources: ServerResources) async throws -> (ChartInspectorData, AnalyticsProvenance) {
@@ -308,10 +329,15 @@ struct ArchivalNetworkView {
     /// The slider's stops, 5% to 60% in steps of 5% (`Slider(value:in: 0.05...0.60, step: 0.05)`), and where it opens.
     static let thresholds: [Double] = stride(from: 5, through: 60, by: 5).map { Double($0) / 100 }
     static let defaultThreshold = 0.25
+    /// How many collections the picker lists, the most widely cited first; the line that says so names the number.
+    static let pickerCap = 200
 
     let ask: ArchivalNetworkAsk
     let graph: ArchivalNetworkGraph
     let usage: CollectionUsageIndex?
+    /// Whether the app matched a document to the focus (`ArchivalNetworkRoutes.matchedCollectionIds(_:)`), which the empty
+    /// state's sentence says.
+    var isMatched = false
 
     /// The measure in force: shared documents needs the usage index.
     static func measure(_ stored: ArchivalEdgeMeasure, usage: CollectionUsageIndex?) -> ArchivalEdgeMeasure {
@@ -321,6 +347,8 @@ struct ArchivalNetworkView {
     var measure: ArchivalEdgeMeasure { Self.measure(ask.storedMeasure, usage: usage) }
     var selectedSector: ArchivalRepositoryCategory? { ask.selectedSector }
     var showsOnlySelectedSector: Bool { ask.showsOnlySelectedSector }
+    /// Whether the slider "Show links above" can go lower than it is.
+    var canLowerThreshold: Bool { ask.threshold > 0.05 }
 
     /// The collection the network opens on: the most widely cited one, the umbrella aside, ties to the lower id.
     static func seedFocus(_ collections: [AuthorityCollectionRecord]) -> AuthorityCollectionRecord? {
@@ -334,7 +362,8 @@ struct ArchivalNetworkView {
             }
     }
 
-    /// The picker's candidates: collections cited by enough volumes to link, matching the search, most cited first.
+    /// The picker's candidates: collections cited by enough volumes to link, matching the search, most cited first. The
+    /// list shows the first `pickerCap`.
     static func focusCandidates(_ collections: [AuthorityCollectionRecord], searchText: String) -> [AuthorityCollectionRecord] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return collections
@@ -349,15 +378,15 @@ struct ArchivalNetworkView {
                 }
                 return a.id < b.id
             }
-            .prefix(200)
-            .map { $0 }
     }
 
     /// A candidate's line under its name: its holder and how many volumes cite it.
     static func pickerCaption(_ record: AuthorityCollectionRecord) -> String {
-        String(format: appWords("archival.network.picker.caption %@ %lld", "%1$@ · cited by %2$lld volumes"),
-               record.repository ?? ArchivalRepositoryCategory.from(record).displayName,
-               Int64(record.volumeIds.count))
+        CountCopy.phrase(record.volumeIds.count,
+                         one: appWords("archival.network.picker.caption.one", "%2$@ · cited by %1$@ volume"),
+                         many: appWords("archival.network.picker.caption.many", "%2$@ · cited by %1$@ volumes"),
+                         then: [record.repository ?? ArchivalRepositoryCategory.from(record).displayName],
+                         locale: SearchItem.locale)
     }
 
     /// The graph drawn: every partner, or the selected group's alone while "Show Only This Group" is on.
@@ -373,7 +402,8 @@ struct ArchivalNetworkView {
             partnersTotal: graph.partnersTotal,
             strongestMeasureValue: kept.map(\.measureValue).max() ?? graph.strongestMeasureValue,
             expandedUmbrella: graph.expandedUmbrella,
-            expansion: graph.expansion)
+            expansion: graph.expansion, expansionNotDrawn: graph.expansionNotDrawn,
+            measure: graph.measure, minimumRelativeStrength: graph.minimumRelativeStrength)
     }
 
     /// The canvas's wedges: State Department from 180°, lot files from 270°, libraries from 0°, others from 90°.
@@ -392,68 +422,23 @@ struct ArchivalNetworkView {
                                      documents: node.sharedDocumentCount))
     }
 
-    static func dockSummarySentence(drawn: Int, aboveThreshold: Int, strongest: String) -> String {
-        String(format: appWords("archival.network.dock.summary.v3 %@ %@ %@",
-                                "%1$@ of the %2$@ above the current threshold drawn. Distance from the center shows link strength. The dashed rings mark three quarters, one half, and one quarter of the strongest link here (%3$@)."),
-               drawn.formatted(.number.locale(SearchItem.locale)),
-               CountCopy.phrase(aboveThreshold,
-                                one: appWords("archival.network.dock.nodes.one", "%@ node"),
-                                many: appWords("archival.network.dock.nodes.many", "%@ nodes"),
-                                locale: SearchItem.locale),
-               strongest)
-    }
-
-    func dockSummary(_ graph: ArchivalNetworkGraph) -> String {
-        let strongest: String
-        switch measure {
-        case .sharedVolumes:
-            strongest = graph.strongestMeasureValue
-                .formatted(.percent.precision(.fractionLength(0)).locale(SearchItem.locale))
-        case .sharedDocuments:
-            strongest = Int(graph.strongestMeasureValue).formatted(.number.locale(SearchItem.locale))
-        }
-        var text = Self.dockSummarySentence(drawn: graph.nodes.count,
-                                            aboveThreshold: graph.nodesAboveThreshold,
-                                            strongest: strongest)
-        text += " " + ArchivalCounts.networkPartners(graph.partnersTotal, locale: SearchItem.locale)
-        if graph.isCapped {
-            text += " " + ArchivalCounts.networkHeldBack(graph.withheldCount, locale: SearchItem.locale)
-        }
-        if graph.classNodeCount > 0 {
-            text += " " + ArchivalCounts.networkClassSquares(graph.classNodeCount, locale: SearchItem.locale)
-        }
-        return text
-    }
-
     func sectorPartners(_ graph: ArchivalNetworkGraph) -> [ArchivalNetworkNode] {
         guard let selectedSector else { return [] }
         return graph.nodes.filter { $0.category == selectedSector }
     }
 
+    /// A group's card: the kit's sentence for what the wedge holds, of the whole graph whatever the canvas draws. A group
+    /// with no partner offers no toggle, which would blank the canvas.
     func groupCard(_ category: ArchivalRepositoryCategory, in graph: ArchivalNetworkGraph) -> ArchivalNetworkAnswer.GroupCard {
         let partners = sectorPartners(graph)
-        let strongest = partners.max { $0.sharedVolumeCount < $1.sharedVolumeCount }
-        let detail: String
-        if partners.isEmpty {
-            detail = String(format: appWords("archival.network.group.none %@",
-                                             "None of this focus’s partners above the link threshold are held by %@. Lowering the threshold may bring some in."),
-                            category.displayName.lowercased())
-        } else {
-            detail = String(format: appWords("archival.network.group.detail %lld %lld %@ %@ %lld",
-                                             "%1$lld of this focus’s %2$lld partners are held by %3$@. Strongest: %4$@, %5$lld shared volumes."),
-                            Int64(partners.count), Int64(graph.nodes.count),
-                            category.displayName.lowercased(),
-                            ArchivalNetworkBuilder.sentenceName(strongest?.label ?? ""),
-                            Int64(strongest?.sharedVolumeCount ?? 0))
-        }
         return ArchivalNetworkAnswer.GroupCard(
             category: category.rawValue, name: category.displayName,
             caption: appWords("archival.network.group.caption",
-                              "Group — select any wedge to inspect it on its own, or a node for one collection."),
-            detail: detail,
+                              "Select another group to see its partners, or a circle for one collection."),
+            detail: ArchivalCounts.networkGroup(category, in: graph, canLowerThreshold: canLowerThreshold, locale: SearchItem.locale),
             rescaled: !partners.isEmpty && showsOnlySelectedSector
                 ? appWords("archival.network.group.rescaled",
-                           "Only this group is drawn, and the rings have re-scaled to its strongest link — distances are not comparable with the full graph.")
+                           "Only this group is drawn, and the rings now mark shares of its own strongest link. So don’t compare these distances with the full graph’s.")
                 : nil,
             toggle: partners.isEmpty ? nil
                 : (showsOnlySelectedSector
@@ -470,19 +455,16 @@ struct ArchivalNetworkView {
                 ? node.category.displayName
                 : appWords("archival.network.class.caption.v2",
                            "Central-file class — a subject heading inside one of the State Department’s central filing systems, not a collection"),
-            detail: ArchivalNetworkBuilder.cardDetail(for: node, in: graph, usage: usage),
+            detail: ArchivalNetworkBuilder.cardDetail(for: node, in: graph, usage: usage, locale: SearchItem.locale),
             isCollection: node.kind == .collection)
     }
 
+    /// Why nothing is drawn around the focus, and where its partners show all the same (the kit's `networkNothingToDraw`).
     var emptyState: ArchivalNetworkAnswer.Empty {
         ArchivalNetworkAnswer.Empty(
-            title: appWords("archival.network.none.title", "No Co-Cited Collections"),
-            detail: String(format: appWords("archival.network.none.detail.v2 %@ %@",
-                                            "No other collection shares two or more volumes with %1$@ above the current threshold. %2$@"),
-                           ask.focus.name,
-                           ask.threshold > 0.05
-                               ? appWords("archival.network.none.lower", "Lower the threshold, or choose a more widely cited collection.")
-                               : appWords("archival.network.none.floor", "The threshold is already at its lowest, so this collection simply shares no volumes with another — choose a more widely cited one.")))
+            title: appWords("archival.network.none.title", "No Links to Show"),
+            detail: ArchivalCounts.networkNothingToDraw(graph.focus, partners: graph.partnersTotal, isMatched: isMatched,
+                                                        locale: SearchItem.locale))
     }
 
     /// The answer for a server whose authority gives no focus to seed: the view's "Choose a Collection".
@@ -506,23 +488,20 @@ struct ArchivalNetworkView {
     var neighbourhoodTable: ChartInspectorData {
         ChartInspectorData(
             id: "archival.network",
-            title: String(format: appWords("archival.export.title.network %@", "Co-cited with %@"), graph.focusLabel),
+            title: ArchivalAnalyticsExport.networkTitle(graph),
             columns: [
                 appWords("archival.table.unit", "Archival unit"),
                 appWords("archival.export.column.kind", "Kind"),
                 appWords("archival.table.custodian", "Custodian"),
                 appWords("archival.export.column.sharedVolumes", "Shared volumes"),
-                appWords("archival.export.column.sharedDocuments", "Jointly supplied documents"),
+                appWords("archival.export.column.sharedDocuments", "Shared documents"),
                 appWords("archival.export.column.strength", "Share of strongest link"),
             ],
             rowCells: graph.nodes.map(ArchivalNetworkBuilder.exportCells(for:)))
     }
 
     func neighbourhoodProvenance(counted: AnalyticsProvenance.SeriesCount?) -> AnalyticsProvenance {
-        ArchivalAnalyticsExport.network(
-            focusName: graph.focusLabel, measure: measure, drawn: graph.nodes.count,
-            aboveThreshold: graph.nodesAboveThreshold, partnersTotal: graph.partnersTotal,
-            counted: counted, locale: SearchItem.locale)
+        ArchivalAnalyticsExport.network(graph, counted: counted, place: .server, locale: SearchItem.locale)
     }
 
     // The canvas.
@@ -575,8 +554,8 @@ struct ArchivalNetworkView {
         // The dock reads the whole graph, as `infoDock(graph)` does, whatever the canvas draws.
         let dockNode = graph.nodes.first(where: { $0.id == ask.selectedNodeId })
         let dock = ArchivalNetworkAnswer.Dock(
-            title: appWords("archival.network.dock.title", "Select a node to see the link"),
-            summary: dockSummary(graph),
+            title: appWords("archival.network.dock.title", "Select a circle or a square to see its link"),
+            summary: ArchivalCounts.networkSummary(graph, locale: SearchItem.locale),
             legend: [appWords("archival.network.legend.collection", "Collection"),
                      appWords("archival.network.legend.class", "Central-file class")],
             node: dockNode.map { selectedCard($0, in: graph) },

@@ -166,11 +166,15 @@ jobs:
         run: swift build --build-tests --scratch-path .build/linux
 
       # Every test at the pin must run, and a skip fails the job. SPEC's check 1 allows a Linux-only
-      # skip only if it is named, and there are three, allowed here by their suites and functions, each
+      # skip only if it is named, and there are two, allowed here by their suites and functions, each
       # of which upstream disables where Darwin is missing, with a reason that begins "Linux: ":
       # FTS5StoreTests' backup-exclusion test; and since S32a's pin, ManifestFetchFailureTests' truncated
-      # header, which Linux's XMLParser.parse() passes, and ThreeBlocksGapTests' Chronology heading, whose
-      # date the container's en_001 locale writes day first (FRUS-Explorer#2198).
+      # header, which Linux's XMLParser.parse() passes (FRUS-Explorer#2198). That pin's third, a Chronology
+      # heading whose date the container's en_001 locale writes day first, runs here again since S38a's: the
+      # Chronology heads no day of its own any more (FRUS-Explorer#2334).
+      # The kit's tests that scripts/kit-tests-left-out names are left out of this step by name, as
+      # scripts/swift test leaves them out: they can't hold on the image's SQLite, and upstream runs them
+      # everywhere, so no trait skips them here. The step after this one holds that list to its reasons.
       # Swift Testing's skips are counted in the results it writes to a file of its own (--xunit-output),
       # where each is a <skipped> element under its test's suite and function, a disabled suite's once
       # for each of its tests. The log can lose lines: on 13 October a run on main lost about 240, the
@@ -206,7 +210,9 @@ jobs:
           fi
           export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=$((2 * $(nproc)))
           echo "Swift Testing's parallelization width: $SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH test cases of a target at once, twice the $(nproc) CPUs."
-          swift test --skip-build --scratch-path .build/linux --xunit-output test-results.xml 2>&1 | tee test.log
+          left_out=()
+          while IFS= read -r name; do left_out+=(--skip "$name"); done < <(grep -v '^ *\(#\|$\)' scripts/kit-tests-left-out)
+          swift test --skip-build --scratch-path .build/linux "${left_out[@]}" --xunit-output test-results.xml 2>&1 | tee test.log
           results=test-results-swift-testing.xml
           if [ ! -s "$results" ]; then
             echo "::error::swift test wrote no Swift Testing results to $results, so this step cannot count the skips."
@@ -215,7 +221,6 @@ jobs:
           named=(
             '<testcase classname="FTS5StoreTests.FTS5StoreTests" name="backupExclusion()">'
             '<testcase classname="ManifestGeneratorTests.ManifestFetchFailureTests" name="anUnparseableHeaderWritesNothing()">'
-            '<testcase classname="FRUSCoreKitTests.ThreeBlocksGapTests" name="chronologyByAdministration()">'
           )
           skipped=$(grep -ac '<skipped' "$results" || true)
           allowed=0
@@ -231,7 +236,6 @@ jobs:
           logged=(
             -e 'Test "Database file has isExcludedFromBackupKey set after creation" skipped: "Linux: '
             -e 'Test "A header that does not parse leaves the previous file and names the volume" skipped: "Linux: '
-            -e "Test \"The Chronology heads each president's documents, and gives 12 April 1945 a heading of its own\" skipped: \"Linux: "
           )
           skips='(Test|Suite) (".*"|[^ "]+) (skipped([.:]|$)|was cancelled)|Test Case .* skipped \('
           if grep -aE "$skips" test.log | grep -avF "${logged[@]}"; then
@@ -239,6 +243,40 @@ jobs:
             exit 1
           fi
           echo "Named Linux-only skips (SPEC, check 1): $allowed"
+
+      # Each test scripts/kit-tests-left-out names must still be at the pin, and must still fail here, each issue
+      # it records for the reason the list gives. So what else it asks still holds on the image: an issue of any
+      # other kind is a fault that the list would hide. One that passes, by a pin move that brings a fix or a
+      # newer SQLite in the image, runs with the rest again once its name is out of the list; a name that matches
+      # nothing would leave out nothing; and one that upstream skips on Linux belongs with the skips above.
+      - name: The kit's tests left out
+        run: |
+          names=$(grep -v '^ *\(#\|$\)' scripts/kit-tests-left-out || true)
+          if [ -z "$names" ]; then
+            echo "The kit's tests left out by name: none"
+            exit 0
+          fi
+          named=$(printf '%s\n' "$names" | wc -l)
+          swift test --skip-build --scratch-path .build/linux --filter "$(printf '%s\n' "$names" | paste -sd'|' -)" --xunit-output left-out.xml > left-out.log 2>&1 || true
+          results=left-out-swift-testing.xml
+          ran=$(grep -ac '<testcase ' "$results" || true)
+          skipped=$(grep -ac '<skipped' "$results" || true)
+          # A test that passes is one self-closing element; one with failures in it, or skipped, has an end tag.
+          failed=$(( $(grep -ac '</testcase>' "$results" || true) - skipped ))
+          if [ "$ran" != "$named" ] || [ "$failed" != "$named" ]; then
+            echo "::error::scripts/kit-tests-left-out names $named tests that fail on the image's SQLite: $ran of them are at the pin, $failed failed, and $skipped were skipped. Take out the name of one that passes or is skipped, and put right one that matches no test."
+            grep -a '<testcase ' "$results" || tail -20 left-out.log
+            exit 1
+          fi
+          reasons=(
+            -e 'message="Expectation failed: plan.contains(&quot;USE TEMP B-TREE FOR LAST&quot;)'
+            -e 'vtable constructor failed: frus_documents"'
+          )
+          if grep -a '<failure ' "$results" | grep -avF "${reasons[@]}"; then
+            echo "::error::A test scripts/kit-tests-left-out names failed for a reason the list doesn't give."
+            exit 1
+          fi
+          echo "The kit's tests left out by name, each failing still, and only as its reason says: $failed"
 
       - name: Test count per target
         run: swift test list --skip-build --scratch-path .build/linux | cut -d. -f1 | sort | uniq -c

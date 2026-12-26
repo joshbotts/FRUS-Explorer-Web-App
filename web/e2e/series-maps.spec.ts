@@ -2,10 +2,11 @@
 // keyboard, with no axe violations, against the image, which carries the bundled series maps. Show, by keyboard, turns
 // the page from Meaning to the Timeline, under its header and the kit's line saying what it is drawn from: a strip a
 // decade, fourteen from the 1860s, each a button named by its decade, its documents and its labels, drawn once its
-// counts have come, beside the table that holds what they draw. Enter on the 1960s' strip opens its busiest day's card,
-// the Right arrow moves to the next day with documents, and Escape closes the card, the focus back on the strip; a click
-// on a strip opens the card of the nearest day with documents, with Open in Chronology around it. Kennedy's term as the
-// scope holds the documents dated in it, 10,374 in 31 volumes, and the Timeline is drawn again under it.
+// counts have come, with the decade's line under it, beside the table that holds what they draw. Enter on the 1960s'
+// strip opens its busiest day's card, the Right arrow moves to the next day with documents, and Escape closes the card,
+// the focus back on the strip; a click on a strip opens the card of the nearest day with documents, with Open in
+// Chronology around it, and a step to a decade out of view scrolls its row into view. Kennedy's term as the scope holds
+// the documents dated in it, 10,376 in 31 volumes, and the Timeline is drawn again under it.
 //
 // S34e's done-when: Playwright reads the Cross-References, their most cited and a document's card on Chromium, by pointer
 // and by keyboard, with no axe violations, and a frame keeps S28b's budget, measured as S28b measured the map's. Show, by
@@ -55,7 +56,7 @@ test('shows the Timeline by keyboard, opens a decade’s busiest day and steps f
   await expect(show.getByRole('radio', { name: 'Timeline' })).toBeChecked();
   await expect(page).toHaveURL(/[?&]show=chronology(&|$)/);
   await expect(page.getByRole('heading', { level: 2, name: 'A timeline of the entire series' })).toBeVisible();
-  await expect(textIn(page, 'Every document on the day the editors dated it. 11,166 dated only to a span are counted, not drawn.')).toBeVisible();
+  await expect(textIn(page, 'Each document is on the day the editors dated it, if that’s a single day from 1860 on.')).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'A model’s reading of the series' })).toHaveCount(0);
 
   // A strip a decade, each named for a screen reader, and the caption the kit writes under them.
@@ -66,7 +67,25 @@ test('shows the Timeline by keyboard, opens a decade’s busiest day and steps f
   await expect(rows.getByRole('button').first()).toHaveAccessibleName(/^1860s: [\d,]+ documents\. Densest month: /);
   const sixties = rows.getByRole('button', { name: /^1960s: [\d,]+ documents\. Densest month: [A-Z][a-z]+ 196\d, [\d,]+ documents\. Busiest days?: / });
   await expect(sixties).toHaveCount(1);
-  await expect(page.locator('.series-timeline-caption')).toHaveText(/^303,030 documents placed on the day each is dated\. Not drawn: 11,166 dated to a span/);
+  // The series' figures: series-maps-index.json's 303,476 dated to a day, less 420 before 1860, and its 11,140 to a span.
+  await expect(page.locator('.series-timeline-caption')).toHaveText(
+    'The timeline draws 303,056 documents, each on the day it is dated. It leaves out 420 dated before 1860 and 11,140 dated to a span of days, months, or years.',
+  );
+  // Each decade's line under its own strip, and nearer it than the next.
+  const lines = await rows.getByRole('listitem').evaluateAll((items) =>
+    items.map((item) => {
+      const strip = item.querySelector('.series-timeline-strip')?.getBoundingClientRect();
+      const line = item.querySelector('.series-timeline-labels')?.getBoundingClientRect();
+      return { stripTop: strip?.top ?? NaN, stripBottom: strip?.bottom ?? NaN, lineTop: line?.top ?? NaN, lineBottom: line?.bottom ?? NaN };
+    }),
+  );
+  expect(lines).toHaveLength(14);
+  lines.forEach((row, index) => {
+    const under = row.lineTop - row.stripBottom;
+    expect(under, `row ${index}’s line is under its strip`).toBeGreaterThanOrEqual(0);
+    const next = lines[index + 1];
+    if (next) expect(next.stripTop - row.lineBottom, `row ${index}’s line is nearer its strip than the next`).toBeGreaterThan(under);
+  });
 
   // The table that holds what the strips draw, a row a decade.
   const table = page.getByRole('table', { name: 'The series’ chronology, by decade' });
@@ -123,17 +142,39 @@ test('opens the nearest day a click finds, and draws the Timeline under a presid
   await card.getByRole('button', { name: 'Dismiss' }).click();
   await expect(card).toHaveCount(0);
 
+  // A step out of the decades in view: from the 1980s' last day with documents, its row the last the frame shows, to the
+  // 1990s' first, whose row comes into view whole.
+  const eighties = rows.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^1980s: / }) });
+  const nineties = rows.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^1990s: / }) });
+  /** How far the 1990s' row ends below the frame's foot, in pixels. */
+  const below = () =>
+    nineties.evaluate((row) => row.getBoundingClientRect().bottom - (row.closest('.series-timeline-frame')?.getBoundingClientRect().bottom ?? NaN));
+  await eighties.evaluate((row) => {
+    const frame = row.closest('.series-timeline-frame');
+    if (frame) frame.scrollTop += row.getBoundingClientRect().bottom - frame.getBoundingClientRect().bottom;
+  });
+  // The strip's last pixel, which is about a week of a decade: two of them would reach back past December 20 to the 18th.
+  const strip = eighties.getByRole('button');
+  await strip.click({ position: { x: ((await strip.boundingBox())?.width ?? 0) - 1, y: 24 } });
+  await expect(name).toHaveText('December 20, 1989');
+  expect(await below(), 'the 1990s are out of view before the step').toBeGreaterThan(1);
+  await card.getByRole('button', { name: 'Next day with documents' }).click();
+  await expect(name).toHaveText('January 4, 1990');
+  await expect.poll(below, { message: 'the 1990s’ row in view, whole, after the step' }).toBeLessThanOrEqual(0.5);
+  await card.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(card).toHaveCount(0);
+
   // Kennedy's term: the documents dated in it, whatever their volume, and the strips drawn again under it, the series'
   // columns grey beneath the term's.
   await typeScope(page, 'Analysis scope', 'kennedy', 'John F. Kennedy');
   await expect(page).toHaveURL(/[?&]administration=kennedy(&|$)/);
   await expect(page.locator('.semantic-scope-summary')).toHaveText(
-    /^In scope: the 10,374 documents on the map dated in the term, January 20, 1961, to November 21, 1963, in 31 volumes\./,
+    /^In scope: the 10,376 documents on the map dated in the term, January 20, 1961, to November 22, 1963, in 31 volumes\./,
   );
   await drawn(page, before);
-  await expect(page.locator('.series-timeline-caption')).toHaveText(/^In scope: [\d,]+ documents placed on the day each is dated\./);
+  await expect(page.locator('.series-timeline-caption')).toHaveText(/^In scope: the timeline draws [\d,]+ documents, each on the day it is dated\./);
   await expect(rows.getByRole('button', { name: /^1960s: / })).toHaveAccessibleName(/^1960s: [\d,]+ documents\. Densest month: [A-Z][a-z]+ 196[1-3], /);
-  await expect(rows.getByRole('button', { name: /^1950s: / })).toHaveAccessibleName('1950s: 0 documents. No document placed in this decade');
+  await expect(rows.getByRole('button', { name: /^1950s: / })).toHaveAccessibleName('1950s: 0 documents. No document in scope placed in this decade');
   await axeCheck(page);
 });
 

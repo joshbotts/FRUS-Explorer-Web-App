@@ -1,10 +1,11 @@
 // An Archives Visit's editor (PLAN's S30c), at /visits/$planId, as the app's `ArchiveVisitEditorView` draws it: its name,
 // committed on Return or on leaving the field, never at each key, an empty one put back; About research targets; the More
 // menu's Priority Tiers…, Duplicate, Re-seed from Project while the plan's project exists, and Delete; and its two tabs.
-// Targets: the kit's count of what derives, amber when this server lacks some of the documents, the four filters, then
-// each repository's section with its verified links and "Confirm before you travel", each target's lines, its tier's
-// control and its menu, Edit Note… and Include or Exclude, its seedings under a disclosure, and the stored targets a change
-// has orphaned or another row is shown over, each with Remove Stored State, which asks first. Documents: each seed with its
+// Targets: the kit's count of what derives, a warning when this server lacks some of the documents, the four filters, then
+// each repository's section with its verified links, "Still at the Department of State" with what it says of its records,
+// and "Confirm before you travel", each target's lines, its tier's control and its menu, Edit Note… and Include or Exclude,
+// its seedings under a disclosure, eight of each list until its Show all button is pressed, and the stored targets a change
+// has orphaned or another row is shown over, each with Remove Stored Target, which asks first. Documents: each seed with its
 // two switches, or the caption where a half is absent, Open Document and Remove. The tiers' sheet adds, renames, moves by a
 // step and deletes tiers. Every write is the server's, by the kit's rules, and answers the plan as it then stands. From
 // PLAN's S30d the toolbar's Export packet, disabled for a plan with no documents, opens the packet's sheet over the plan
@@ -23,6 +24,7 @@ import {
   removeSeed,
   removeStoredTarget,
   reseedVisit,
+  targetSeedingsQuery,
   visitQuery,
   writeSeed,
   writeTarget,
@@ -34,6 +36,7 @@ import {
   type VisitTier,
 } from '../api/visits';
 import { copy } from '../copy';
+import { insideQuotes } from '../quotes';
 import { announce, useAnswerSaid } from '../shell/announce';
 import { focusIsLost, handBack, restoreFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
@@ -52,24 +55,35 @@ import {
   hasActiveFilters,
   noFilters,
   noTargetsExplanation,
+  planCoverage,
+  removeStoredMessage,
+  seedHalves,
+  seedingList,
+  seedingRowLimit,
+  shownSeedings,
   tierName,
   visibleSections,
   type ClaimFilter,
+  type SeedHalf,
+  type SeedingKind,
   type TargetFilters,
 } from './visitRules';
 
 const editorRoute = getRouteApi('/visits/$planId');
 
-/** The packet's cap on each claim's list (`TripPacketExporter.seedingRowLimit`), which the server sends the first of. */
-const seedingRowLimit = 8;
-
 type Dialog =
   | { kind: 'note'; key: string; label: string; note: string }
-  | { kind: 'removeStored'; key: string; label: string }
+  | { kind: 'removeStored'; key: string; label: string; partOf: string | null }
   | { kind: 'delete' }
   | { kind: 'tiers' }
   | { kind: 'topic'; question: string; current: string }
   | { kind: 'packet' };
+
+/** The targets' lists the reader has asked for whole (`SeedingLists`), each by its `seedingList` name, and what adds one. */
+interface WholeLists {
+  has: (list: string) => boolean;
+  add: (list: string) => void;
+}
 
 export function VisitEditorScreen() {
   const { planId } = editorRoute.useParams();
@@ -86,6 +100,9 @@ export function VisitEditorScreen() {
   const [status, setStatus] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [showInfo, setShowInfo] = useState(false);
+  // A list opened whole stays so while the editor is open, through its row's closing and a filter that hides it.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  const whole: WholeLists = { has: (list) => opened.has(list), add: (list) => setOpened((lists) => new Set([...lists, list])) };
   const returnFocus = useRef<{ button: HTMLElement; place: number } | null>(null);
   /** The target whose control a write was chosen from, whose row the answer may move or a filter may hide. */
   const restore = useRef<{ key: string; control: 'tier' | 'menu' } | null>(null);
@@ -270,9 +287,12 @@ export function VisitEditorScreen() {
               filters={filters}
               onFilters={setFilters}
               tierEntries={tierEntries}
+              whole={whole}
               onTarget={writeTo}
               onNote={(key, label, note) => open({ kind: 'note', key, label, note })}
-              onRemoveStored={(key) => open({ kind: 'removeStored', key, label: plan.storedTargets.find((target) => target.key === key)?.label ?? '' })}
+              onRemoveStored={(stored) =>
+                open({ kind: 'removeStored', key: stored.key, label: stored.label, partOf: stored.kind === 'superseded' ? (stored.partOf ?? stored.label) : null })
+              }
             />
           ) : (
             <DocumentsTab
@@ -282,7 +302,7 @@ export function VisitEditorScreen() {
                 run(async () => {
                   const removed = plan.documents.find((seed) => seed.key === key);
                   await removeSeed(client, plan.id, key);
-                  if (removed) announce(copy.said.removed(removed.header ?? removed.key));
+                  if (removed) announce(copy.said.removed(removed.header ?? removed.label));
                 })
               }
             />
@@ -299,7 +319,7 @@ export function VisitEditorScreen() {
           {dialog?.kind === 'removeStored' && (
             <ConfirmDialog
               title={copy.visits.removeStoredTitle}
-              message={copy.visits.removeStoredMessage}
+              message={removeStoredMessage(dialog.partOf)}
               confirm={copy.visits.removeStored}
               onConfirm={() => removeStoredTarget(client, plan.id, dialog.key)}
               onClose={() => {
@@ -411,6 +431,7 @@ function TargetsTab({
   filters,
   onFilters,
   tierEntries,
+  whole,
   onTarget,
   onNote,
   onRemoveStored,
@@ -419,15 +440,16 @@ function TargetsTab({
   filters: TargetFilters;
   onFilters: (filters: TargetFilters) => void;
   tierEntries: (onTier: (tierId: string | null) => void) => MenuEntry[];
+  whole: WholeLists;
   onTarget: (key: string, write: { tierId: string | null } | { included: boolean }, control: 'tier' | 'menu') => Promise<void>;
   onNote: (key: string, label: string, note: string) => void;
-  onRemoveStored: (key: string) => void;
+  onRemoveStored: (stored: VisitStoredTarget) => void;
 }) {
   if (!plan.served) return <p className="note">{copy.visits.noIndex}</p>;
   if (plan.documents.length === 0) return <NoSeeds />;
   const sections = visibleSections(plan, filters);
   return <TargetsList plan={plan} filters={filters} onFilters={onFilters} sections={sections} tierEntries={tierEntries}
-    onTarget={onTarget} onNote={onNote} onRemoveStored={onRemoveStored} />;
+    whole={whole} onTarget={onTarget} onNote={onNote} onRemoveStored={onRemoveStored} />;
 }
 
 /** The Targets list over its sections: the summary and filters, the empty states, the sections and the stored targets. */
@@ -437,6 +459,7 @@ function TargetsList({
   onFilters,
   sections,
   tierEntries,
+  whole,
   onTarget,
   onNote,
   onRemoveStored,
@@ -446,11 +469,13 @@ function TargetsList({
   onFilters: (filters: TargetFilters) => void;
   sections: VisitSection[];
   tierEntries: (onTier: (tierId: string | null) => void) => MenuEntry[];
+  whole: WholeLists;
   onTarget: (key: string, write: { tierId: string | null } | { included: boolean }, control: 'tier' | 'menu') => Promise<void>;
   onNote: (key: string, label: string, note: string) => void;
-  onRemoveStored: (key: string) => void;
+  onRemoveStored: (stored: VisitStoredTarget) => void;
 }) {
   const storedId = useId();
+  const coverage = planCoverage(plan.indexedDocumentCount, plan.documentCount);
   useAnswerSaid(
     JSON.stringify(filters),
     hasActiveFilters(filters) ? copy.said.matches(sections.reduce((sum, section) => sum + section.targets.length, 0)) : '',
@@ -459,9 +484,7 @@ function TargetsList({
     <>
       <div className="visit-summary">
         {plan.summary && <p className="meta">{plan.summary}</p>}
-        {plan.indexedDocumentCount < plan.documentCount && (
-          <p className="count warning">{copy.visits.editorCoverage(plan.indexedDocumentCount, copy.visits.seeding(plan.documentCount))}</p>
-        )}
+        {coverage !== null && <p className="count warning">{coverage}</p>}
         {plan.sections.length > 0 && <Filters plan={plan} filters={filters} onFilters={onFilters} />}
       </div>
       {plan.sections.length === 0 ? (
@@ -480,6 +503,7 @@ function TargetsList({
             section={section}
             plan={plan}
             tierEntries={tierEntries}
+            whole={whole}
             onTarget={onTarget}
             onNote={onNote}
           />
@@ -496,7 +520,7 @@ function TargetsList({
                 stored={stored}
                 tierEntries={tierEntries((tierId) => void onTarget(stored.key, { tierId }, 'tier'))}
                 onNote={() => onNote(stored.key, stored.label, stored.note ?? '')}
-                onRemove={() => onRemoveStored(stored.key)}
+                onRemove={() => onRemoveStored(stored)}
               />
             ))}
           </ul>
@@ -506,17 +530,19 @@ function TargetsList({
   );
 }
 
-/** A repository's section, or Confirm before you travel: its heading, its verified links and its targets. */
+/** A repository's section, or a group none serves: its heading, what the group says of its records, its verified links and its targets. */
 function SectionBlock({
   section,
   plan,
   tierEntries,
+  whole,
   onTarget,
   onNote,
 }: {
   section: VisitSection;
   plan: VisitPlan;
   tierEntries: (onTier: (tierId: string | null) => void) => MenuEntry[];
+  whole: WholeLists;
   onTarget: (key: string, write: { tierId: string | null } | { included: boolean }, control: 'tier' | 'menu') => Promise<void>;
   onNote: (key: string, label: string, note: string) => void;
 }) {
@@ -524,6 +550,7 @@ function SectionBlock({
   return (
     <section className="visit-section" aria-labelledby={headingId}>
       <h2 id={headingId}>{section.heading}</h2>
+      {section.note && <p className="note">{section.note}</p>}
       {section.links.length > 0 && (
         <ul className="visit-links">
           {section.links.map((link) => (
@@ -542,6 +569,7 @@ function SectionBlock({
             plan={plan}
             target={target}
             tierEntries={tierEntries((tierId) => void onTarget(target.key, { tierId }, 'tier'))}
+            whole={whole}
             onNote={() => onNote(target.key, target.label, target.note ?? '')}
             onIncluded={(included) => void onTarget(target.key, { included }, 'menu')}
           />
@@ -566,7 +594,7 @@ function clearFilters(onFilters: (filters: TargetFilters) => void) {
   handBack(() => document.querySelector<HTMLElement>('.visit-filters select'));
 }
 
-/** The four filters: repository, tier, claim, and Included only. */
+/** The four filters: repository, tier, where the target is named, and Included only. */
 function Filters({ plan, filters, onFilters }: { plan: VisitPlan; filters: TargetFilters; onFilters: (filters: TargetFilters) => void }) {
   const tierValue = filters.tier.kind === 'tier' ? `tier:${filters.tier.id}` : filters.tier.kind;
   return (
@@ -636,17 +664,32 @@ function Citation({ text }: { text: string }) {
   );
 }
 
+/**
+ * A line on a digitized or filmed copy, after the ⇄ the app marks it with for the eye, which a screen reader passes over
+ * (`ArchiveVisitCopy.spoken`).
+ */
+function SubstituteLine({ line }: { line: string }) {
+  return (
+    <p className="meta small">
+      <span aria-hidden="true">⇄ </span>
+      {line}
+    </p>
+  );
+}
+
 /** A target's row (`targetRow`): its label, which opens its seedings, its tier's control and its menu, and its lines. */
 function TargetRow({
   plan,
   target,
   tierEntries,
+  whole,
   onNote,
   onIncluded,
 }: {
   plan: VisitPlan;
   target: VisitTarget;
   tierEntries: MenuEntry[];
+  whole: WholeLists;
   onNote: () => void;
   onIncluded: (included: boolean) => void;
 }) {
@@ -681,7 +724,7 @@ function TargetRow({
       </div>
       {target.recordsLine && <p className="meta">{target.recordsLine}</p>}
       <p className="meta">{claimCountsLine(target)}</p>
-      {target.substitute && <p className="meta small">{copy.visits.substitute}</p>}
+      {target.substitute && <SubstituteLine line={copy.visits.substitute} />}
       {/* The packet's own English sentences, which quote NARA's words, as the app's row reads them. */}
       {target.accessLines.map((line) => (
         <p key={line} className="note warning small">
@@ -708,37 +751,75 @@ function TargetRow({
       )}
       {target.excluded && <p className="meta small">{copy.visits.excluded}</p>}
       <div id={seedingsId} hidden={!open} className="visit-seedings">
-        {open && <Seedings target={target} />}
+        {open && <Seedings planId={plan.id} target={target} whole={whole} />}
       </div>
     </li>
   );
 }
 
-/** The expanded row: the seedings under their claims, verbatim, each list the packet's capped one. */
-function Seedings({ target }: { target: VisitTarget }) {
+/**
+ * The expanded row (`seedingRows`): the seedings under their claims, verbatim, each list opening on the packet's first eight,
+ * which the plan's answer carries, with a button that asks the server for every one.
+ */
+function Seedings({ planId, target, whole }: { planId: string; target: VisitTarget; whole: WholeLists }) {
+  const client = useQueryClient();
+  const documentList = useRef<HTMLUListElement>(null);
+  const citationList = useRef<HTMLUListElement>(null);
+  const [asking, setAsking] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const everyDocument = whole.has(seedingList('documents', target.key));
+  const everyCitation = whole.has(seedingList('citations', target.key));
+  // The two lists come in one answer, read again where the plan's documents have changed since; the first eight stand until
+  // it comes.
+  const lists = useQuery({ ...targetSeedingsQuery(planId, target.key), enabled: everyDocument || everyCitation });
+  const documents = shownSeedings(target.drawnFrom, target.drawnFromCount, everyDocument ? lists.data?.drawnFrom : undefined);
+  const citations = shownSeedings(target.pointedAt, target.pointedAtCount, everyCitation ? lists.data?.pointedAt : undefined);
+  const said = failure ?? (lists.isError && !lists.data ? errorMessage(lists.error) : null);
+
+  /** Lists every entry of a list from now on, the focus going to the first it had not shown, since the button goes. */
+  async function showAll(kind: SeedingKind) {
+    setFailure(null);
+    setAsking(true);
+    try {
+      await client.fetchQuery(targetSeedingsQuery(planId, target.key));
+      whole.add(seedingList(kind, target.key));
+      const list = kind === 'documents' ? documentList : citationList;
+      restoreFocus(() => list.current?.children[seedingRowLimit]?.querySelector('a'));
+    } catch (error) {
+      setFailure(errorMessage(error));
+    } finally {
+      setAsking(false);
+    }
+  }
+
   return (
     <>
       {target.drawnFromCount > 0 && (
         <>
           <h3>{copy.visits.drawnFromHeader(target.drawnFromCount)}</h3>
-          <ul>
-            {target.drawnFrom.map((document) => (
+          <ul ref={documentList}>
+            {documents.entries.map((document) => (
               <li key={`${document.volumeId}/${document.documentId}`}>
                 <Link to="/doc/$volumeId/$documentId" params={{ volumeId: document.volumeId, documentId: document.documentId }}>
                   <Citation text={document.citation} />
                 </Link>
                 <p className="meta small">{copy.visits.quoted(document.sourceNote)}</p>
+                {document.digitized && <SubstituteLine line={copy.visits.digitized} />}
               </li>
             ))}
           </ul>
-          {target.drawnFromCount > seedingRowLimit && <p className="meta small">{copy.visits.seedingsMore(target.drawnFromCount - seedingRowLimit)}</p>}
+          {documents.hasMore && (
+            <HeldButton type="button" className="link-button small" off={asking} onClick={() => void showAll('documents')}>
+              {copy.visits.showAllDocuments(target.drawnFromCount)}
+            </HeldButton>
+          )}
         </>
       )}
       {target.pointedAtCount > 0 && (
         <>
-          <h3>{copy.visits.pointedAtHeader(target.pointedAtCount)}</h3>
-          <ul>
-            {target.pointedAt.map((seeding, index) => (
+          <h3>{copy.visits.pointedAtHeader(target.footnoteCount)}</h3>
+          <ul ref={citationList}>
+            {citations.entries.map((seeding, index) => (
               <li key={index}>
                 <Link
                   to="/doc/$volumeId/$documentId"
@@ -752,8 +833,17 @@ function Seedings({ target }: { target: VisitTarget }) {
               </li>
             ))}
           </ul>
-          {target.pointedAtCount > seedingRowLimit && <p className="meta small">{copy.visits.seedingsMore(target.pointedAtCount - seedingRowLimit)}</p>}
+          {citations.hasMore && (
+            <HeldButton type="button" className="link-button small" off={asking} onClick={() => void showAll('citations')}>
+              {copy.visits.showAllCitations(target.pointedAtCount)}
+            </HeldButton>
+          )}
         </>
+      )}
+      {said && (
+        <p className="error" role="alert">
+          {said}
+        </p>
       )}
     </>
   );
@@ -795,7 +885,7 @@ function StoredRow({
         />
       </div>
       <p className="meta small">
-        {stored.kind === 'orphan' ? copy.visits.orphanCaption : copy.visits.supersededCaption(stored.partOf ?? stored.label)}
+        {stored.kind === 'orphan' ? copy.visits.orphanCaption : insideQuotes(copy.visits.supersededCaption(stored.partOf ?? stored.label))}
       </p>
       {stored.kind === 'superseded' && stored.excludedWhenOwn && <p className="meta small">{copy.visits.supersededExcluded}</p>}
       {stored.note && (
@@ -841,7 +931,17 @@ function DocumentsTab({
   );
 }
 
-/** A seed's row (`documentRow`): its head and volume, its two halves, Open Document and Remove. */
+/** One half of a document's row (`half(_:isOn:)`): its switch, or the sentence that says there is nothing of it to switch on. */
+function Half({ half, checked, onSwitch }: { half: SeedHalf; checked: boolean; onSwitch: (on: boolean) => void }) {
+  if ('nothing' in half) return <p className="meta">{half.nothing}</p>;
+  return (
+    <label>
+      <input type="checkbox" checked={checked} onChange={(event) => onSwitch(event.target.checked)} /> {half.offered}
+    </label>
+  );
+}
+
+/** A seed's row (`documentRow`): its head, or its number where there is none to read, its volume, its two halves, Open Document and Remove. */
 function SeedRow({
   seed,
   onSwitch,
@@ -851,39 +951,32 @@ function SeedRow({
   onSwitch: (key: string, write: { includeSource: boolean } | { includeExternalRefs: boolean }) => Promise<void>;
   onRemove: () => void;
 }) {
-  const title = seed.header ?? seed.key;
+  const title = seed.header ?? seed.label;
+  // Its volume by its short form where there's no title to show, as while the server serves no index: "Document 10" alone
+  // would name no document. The app's row shows the volume's title or nothing.
+  const volume = seed.volumeTitle ?? seed.volumeId;
+  const halves = seedHalves(seed);
   return (
     <li className="visit-document">
       <p className="visit-document-title">{title}</p>
-      {seed.volumeTitle && <p className="meta">{seed.volumeTitle}</p>}
+      {volume && <p className="meta">{volume}</p>}
       {!seed.includeSource && !seed.includeExternalRefs && <p className="count warning">{copy.visits.nothing}</p>}
-      {seed.hasSourceNote !== false ? (
-        <label>
-          <input type="checkbox" checked={seed.includeSource} onChange={(event) => void onSwitch(seed.key, { includeSource: event.target.checked })} />{' '}
-          {copy.visits.source}
-        </label>
-      ) : (
-        <p className="meta">{copy.visits.noSource}</p>
-      )}
-      {seed.referenceCount === 0 ? (
-        <p className="meta">{copy.visits.noRefs}</p>
-      ) : (
-        <label>
-          <input
-            type="checkbox"
-            checked={seed.includeExternalRefs}
-            onChange={(event) => void onSwitch(seed.key, { includeExternalRefs: event.target.checked })}
-          />{' '}
-          {seed.referenceCount != null ? copy.visits.refsCounted(seed.referenceCount) : copy.visits.refs}
-        </label>
-      )}
+      {seed.indexed === false && <p className="meta">{copy.visits.notIndexed}</p>}
+      <Half half={halves.source} checked={seed.includeSource} onSwitch={(on) => void onSwitch(seed.key, { includeSource: on })} />
+      <Half half={halves.references} checked={seed.includeExternalRefs} onSwitch={(on) => void onSwitch(seed.key, { includeExternalRefs: on })} />
       <div className="visit-document-actions">
         {seed.volumeId && seed.documentId && (
           <Link to="/doc/$volumeId/$documentId" params={{ volumeId: seed.volumeId, documentId: seed.documentId }}>
             {copy.visits.open}
           </Link>
         )}
-        <button type="button" className="remove" data-seed={seed.key} aria-label={copy.visits.removeSeed(title)} onClick={onRemove}>
+        <button
+          type="button"
+          className="remove"
+          data-seed={seed.key}
+          aria-label={copy.visits.removeSeed(volume ? `${title}, ${volume}` : title)}
+          onClick={onRemove}
+        >
           {copy.visits.remove}
         </button>
       </div>

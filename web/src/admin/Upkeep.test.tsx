@@ -58,7 +58,7 @@ describe('Administration ▸ Library, a Standalone server’s side-load and remo
       '/api/v1/me': alice,
       '/api/v1/admin/library': () => library(volumes),
       'POST /api/v1/admin/library/sideload': () => {
-        if (refuse) return new ProblemAnswer(409, 'VOLUME_EXISTS', 'Volume ‘draft-volume’ is already present. Delete it first to replace it.');
+        if (refuse) return new ProblemAnswer(409, 'VOLUME_EXISTS', 'You already have draft-volume. To replace it, remove it first.');
         volumes = [...volumes, volume({ volumeId: 'draft-volume', status: 'downloaded', downloaded: true, sideloaded: true, catalogued: false, subseries: 'sideloaded' })];
         return { volumeId: 'draft-volume', catalogued: false, job: job({ id: 'J2', kind: 'libraryIndex', subject: 'draft-volume' }) };
       },
@@ -93,7 +93,7 @@ describe('Administration ▸ Library, a Standalone server’s side-load and remo
     refuse = true;
     await userEvent.upload(within(section).getByLabelText('TEI file'), file);
     await userEvent.click(within(section).getByRole('button', { name: 'Side-Load' }));
-    await waitFor(() => expect(within(section).getByRole('alert').textContent).toBe('Volume ‘draft-volume’ is already present. Delete it first to replace it.'));
+    await waitFor(() => expect(within(section).getByRole('alert').textContent).toBe('You already have draft-volume. To replace it, remove it first.'));
   });
 
   it('removes an indexed volume through a job after a question that says it leaves the index, and says how far an upgrade is', async () => {
@@ -188,9 +188,9 @@ describe('Administration ▸ Status, a Standalone server’s index upkeep', () =
 });
 
 describe('Cite, a side-loaded volume’s document', () => {
-  it('says that the server cannot confirm the volume is published, and offers no link', async () => {
+  it('says that the server can’t confirm the volume is published, and offers no link', async () => {
     const note =
-      'This volume was side-loaded, not downloaded from the published catalogue. This server cannot confirm it is published, so no history.state.gov link is included — check the citation before using it.';
+      'An admin added this volume from a file; it wasn’t downloaded from the published catalog. This server can’t confirm it’s published, so the citation has no history.state.gov link. Check the citation before you use it.';
     const cited: DocumentCitation = {
       volumeId: 'draft-volume',
       documentId: 'd1',

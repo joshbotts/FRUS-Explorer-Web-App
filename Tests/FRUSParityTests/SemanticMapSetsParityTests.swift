@@ -1,6 +1,6 @@
 // The map's own sets through the API (PLAN's S34b; L77, L80 and L81, FRUS-Explorer#2123, #2128 and #2129), held to the
 // kit's rules over the same files, computed here apart from the server: a set of each kind, made through the API by the
-// server's single reader over the fixture index, masked by the kit (`scopeMask(documentKeys:map:index:)`) and said by it
+// server's single reader over the fixture index, masked by the kit (`scopeMask(documentKeys:map:index:eraForVolume:)`) and said by it
 // (`scopeSummary(reading:mask:indexedVolumeIDs:locale:)`) in a server's words, with its regions, its flags and its
 // markers (`SemanticMapMarkers.rows`); its frame the kit's camera (`SemanticMapFraming`) on the map and on a slice; and the
 // CSV's and the figure's statements, each ending with the set's line, and the figure's sentence of its markers. With them
@@ -38,7 +38,7 @@ import Testing
             let page = try await SemanticMapReadingParityTests.json(SearchResultList.self, client, "/api/v1/search",
                                                                    "\(search)&limit=50&offset=\(keys.count)")
             keys += page.items.map { "\($0.volumeId)/\($0.documentId)" }
-            if page.items.isEmpty || keys.count >= min(page.total, SmartCollectionSnapshot.resultLimit) { return keys }
+            if page.items.isEmpty || keys.count >= min(page.total, SavedSearchCut.limit) { return keys }
         }
     }
 
@@ -72,8 +72,8 @@ import Testing
         let smart = try ServedFixture.decode(CollectionDetail.self, try await send(client, .post, "/api/v1/me/collections", #"{"name": "Smart"}"#)).id
         _ = try await send(client, .patch, "/api/v1/me/collections/\(smart)", #"{"savedSearchId": "\#(search)"}"#)
         let ran = SemanticMapScopeReading.Source.search(
-            searchedVolumes: served.count, keptFirst: found.count >= SmartCollectionSnapshot.resultLimit ? SmartCollectionSnapshot.resultLimit : nil)
-        #expect(!corpusKeys.isEmpty && !found.isEmpty && found.count < SmartCollectionSnapshot.resultLimit)
+            searchedVolumes: served.count, keptFirst: found.count >= SavedSearchCut.limit ? SavedSearchCut.limit : nil)
+        #expect(!corpusKeys.isEmpty && !found.isEmpty && found.count < SavedSearchCut.limit)
         return [
             Made(query: "scopeRecord=tag:\(tag.id)", name: "Kennedy and the canal",
                  reading: SemanticMapScopeReading(kind: .tag, documentKeys: tagged.map { "\($0.0)/\($0.1)" }, source: .record)),
@@ -107,16 +107,21 @@ import Testing
         let slice = try SemanticMapToolsParityTests.slice(kit, from: "frus1961-63v06", to: "frus1969-76ve09p1")
         try await ServedFixture.run { client, _ in
             for made in try await Self.make(client) {
-                let mask = SemanticMapColouring.scopeMask(documentKeys: made.reading.documentKeys, map: kit.map.vectors, index: kit.index)
+                let mask = kit.mask(documents: made.reading.documentKeys)
                 let answer = try await SemanticMapReadingParityTests.json(SemanticMapScopeAnswer.self, client, "/api/v1/semantic/map/scope", made.query)
                 #expect(answer.label == made.name && answer.volumeIds == nil, "\(made.name): \(answer.label ?? "")")
                 #expect(answer.documentCount == mask.documentCount && answer.volumeCount == mask.volumeCount && mask.documentCount > 0, "\(made.name)")
                 #expect(answer.summary == Self.line(made.reading, mask), "\(made.name): \(answer.summary ?? "")")
                 #expect(answer.regionCounts == Dictionary(uniqueKeysWithValues: mask.regionCounts.map { (String($0.key), $0.value) }))
-                let labelled = SemanticMapLabelLayout.labelledClusters(kit.clusters, scope: mask).sorted {
-                    $0.documentCount == $1.documentCount ? $0.id < $1.id : $0.documentCount > $1.documentCount
+                // Every region that holds one of the set's documents, so that a set of three has its regions listed, where the
+                // map names none of so few (L126).
+                let listed = SemanticMapReadingParityTests.listed(kit, mask)
+                #expect(answer.regions.map(\.id) == listed.map(\.id) && answer.regions.map(\.documentCount) == listed.map(\.documentCount))
+                #expect(answer.regions.map(\.accessibilityValue) == listed.map(SemanticMapReadingParityTests.spoken), "\(made.name)")
+                #expect(answer.inRegions == listed.reduce(0) { $0 + $1.documentCount } && answer.inRegions + answer.betweenRegions == mask.documentCount)
+                if made.reading.documentKeys.count == 3 {
+                    #expect(SemanticMapLabelLayout.labelledClusters(kit.clusters, scope: mask).isEmpty && !listed.isEmpty, "\(made.name)")
                 }
-                #expect(answer.regions.map(\.id) == labelled.map(\.id) && answer.regions.map(\.documentCount) == labelled.map(\.documentCount))
                 #expect(answer.markers == SemanticMapMarkers.rows(scopeFlags: mask.flags).map(Int.init), "\(made.name)'s markers")
                 let flags = try await SemanticMapReadingParityTests.get(client, "/api/v1/semantic/map/scope/flags", made.query)
                 #expect(Array(flags.body.readableBytesView) == mask.flags, "\(made.name)'s mask is the kit's")
@@ -140,18 +145,18 @@ import Testing
         try await ServedFixture.run { client, _ in
             let made = try await Self.make(client)
             for (each, lens) in zip(made, [SemanticMapLens.cluster, .era, .availability, .provenance, .cluster]) {
-                let mask = SemanticMapColouring.scopeMask(documentKeys: each.reading.documentKeys, map: kit.map.vectors, index: kit.index)
+                let mask = kit.mask(documents: each.reading.documentKeys)
                 let line = Self.line(each.reading, mask)
                 // The regions' CSV: its statement ends with the set's line.
                 let before = Date()
                 let response = try await SemanticMapReadingParityTests.get(
                     client, "/api/v1/semantic/map/export", "\(each.query)&lens=\(lens.rawValue)&timeZone=\(zone)")
                 let after = Date()
-                let table = SemanticMapExport.regionsTable(clusters: SemanticMapLabelLayout.labelledClusters(kit.clusters, scope: mask))
+                let table = SemanticMapExport.regionsTable(clusters: SemanticMapLabelLayout.listedClusters(kit.clusters, scope: mask))
                 func csv(_ moment: Date) -> String {
                     var provenance = SemanticMapExport.provenance(
                         index: kit.map.index, scopeLabel: each.name, scopedDocumentCount: mask.documentCount, lens: lens,
-                        indexedVolumeCount: Self.served.count, scopeDescription: line)
+                        indexedVolumeCount: Self.served.count, scopeDescription: line, place: .server, locale: SearchItem.locale)
                     provenance.exportDate = moment
                     return table.provenancedCSV(provenance, for: SemanticMapToolsParityTests.host(timeZone))
                 }
@@ -167,15 +172,20 @@ import Testing
                     "\(each.query)&lens=era&x=\(camera.centre.x)&y=\(camera.centre.y)&halfExtent=\(camera.halfExtent)&timeZone=\(zone)")
                 let end = Date()
                 let labels = SemanticMapLabelLayout.labels(for: SemanticMapLabelLayout.labelledClusters(kit.clusters, scope: mask), camera: camera, size: size)
-                let marked = SemanticMapMarkers.rows(scopeFlags: mask.flags).count
+                let ringed = SemanticMapMarkers.rows(scopeFlags: mask.flags).count
+                // What the figure shows of the map and of the set, and the markers it says it draws: none where none of the set
+                // is in it (L126), as all of it is at the set's own frame.
+                let frame = SemanticMapExport.FigureFrame(camera: camera, size: size, labelledRegionCount: labels.count,
+                                                          positions: kit.positions, scopeFlags: mask.flags)
+                let marked = SemanticMapMarkers.explainedCount(ringed, in: frame)
                 // The app's `exportMapFigure` under a set: the kit's short plate calls the scope by the set's kind and name, and
                 // says its markers after the scope's sentence (L81); the method ends with the set's line and the markers'.
                 func lines(_ moment: Date) -> [AnalyticsPlate.Line] {
                     var provenance = SemanticMapExport.provenance(
                         index: kit.map.index, scopeLabel: each.name, scopedDocumentCount: mask.documentCount, lens: .era,
                         indexedVolumeCount: Self.served.count, figureTitle: "Semantic map",
-                        frame: SemanticMapExport.FigureFrame(camera: camera, size: size, labelledRegionCount: labels.count),
-                        scopeDescription: line, plateScope: .set(each.reading.kind, name: each.name), locale: SearchItem.locale)
+                        frame: frame, scopeDescription: line, plateScope: .set(each.reading.kind, name: each.name),
+                        place: .server, locale: SearchItem.locale)
                     if let markers = SemanticMapMarkers.figureCaveat(markedDocumentCount: marked, locale: SearchItem.locale) {
                         provenance.extraCaveats.append(markers)
                     }
@@ -192,7 +202,7 @@ import Testing
                 #expect(figure.labels.map(\.id) == labels.map(\.id))
                 // Its documents ringed while it has the kit's 100 at most: the tag, the collection and the corpus, but not the
                 // search for Khrushchev, nor the collection that follows it.
-                #expect(marked == (mask.documentCount <= SemanticMapMarkers.documentLimit ? mask.documentCount : 0), "\(each.name)'s rings")
+                #expect(marked == ringed && ringed == (mask.documentCount <= SemanticMapMarkers.documentLimit ? mask.documentCount : 0), "\(each.name)'s rings")
                 #expect((marked > 0) == ["Kennedy and the canal", "Treaty talks", "Canal corpus"].contains(each.name), "\(each.name)")
             }
         }
@@ -203,8 +213,8 @@ import Testing
     /// kit says it.
     @Test func aServersWordsStandForADevicesAndAGoneRecordIsTheKits() throws {
         let kit = try Kit.open()
-        let some = SemanticMapColouring.scopeMask(documentKeys: ["frus1961-63v06/d1", "frus1894Nicaragua/d1"], map: kit.map.vectors, index: kit.index)
-        let none = SemanticMapColouring.scopeMask(documentKeys: [], map: kit.map.vectors, index: kit.index)
+        let some = kit.mask(documents: ["frus1961-63v06/d1", "frus1894Nicaragua/d1"])
+        let none = kit.mask(documents: [])
         func said(_ kind: SemanticMapScopeRecord.Kind, _ source: SemanticMapScopeReading.Source, _ mask: SemanticMapColouring.ScopeMask) -> String {
             SemanticMapSets.summary(SemanticMapScopeReading(kind: kind, documentKeys: [], source: source), mask: mask)
         }
@@ -252,7 +262,16 @@ import Testing
              sets, #"workingCorpora: read.map { .init(id: $0.id.uuidString, name: WorkingCorpusRoutes.displayName($0)) },"#),
             (resolver, #"search.name.isEmpty ? String(localized: "semanticMap.scope.research.untitled", defaultValue: "Untitled") : search.name"#,
              sets, #"saved.name.isEmpty ? appWords("semanticMap.scope.research.untitled", "Untitled") : saved.name"#),
-            // A saved search keeps the app's hard limit of results, and says where it stopped.
+            // A saved search's set keeps as many of its results as the app's, which is fewer than Search lists, and says where
+            // it stopped. The app first finds the search's person again among its index's people (FRUS-Explorer#2269); here a
+            // saved search runs by the person's number it was saved with, wherever it runs.
+            (resolver, #"let limit = SavedSearchCut.limit do {"#, sets, #"static let searchLimit = SavedSearchCut.limit"#),
+            (resolver, #"""
+             let results = try await searchService.search(
+                 parameters: saved.searchParameters.findingPerson(using: personMentionStore), limit: limit)
+             """#,
+             "Sources/FRUSLightAPI/SemanticMapReading.swift",
+             #"return .success(try await search.service.search(parameters: parameters, limit: SemanticMapSets.searchLimit)"#),
             (resolver, #"keptFirst: results.count >= limit ? limit : nil))"#,
              sets, #"keptFirst: keys.count >= searchLimit ? searchLimit : nil))"#),
             // The point's card opens its region in Browse, under the map's layout (L79).

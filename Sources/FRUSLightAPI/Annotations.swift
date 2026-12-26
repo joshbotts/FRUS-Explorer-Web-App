@@ -766,11 +766,11 @@ final class VolumeAnnotationsFile: @unchecked Sendable {
 
 enum AnnotationRoutes {
     static func add(to router: Router<APIRequestContext>, resources: ServerResources) {
-        /// The file, or the problem a page says when the server could not read it.
+        /// The file, or what a page says when the server couldn't read it: missing, not decoded, or with no volume in it.
         @Sendable func annotations() throws -> VolumeAnnotationsData {
             guard let data = resources.volumeAnnotations else {
                 throw APIProblem(.serviceUnavailable, code: "ANNOTATIONS_UNAVAILABLE",
-                                 detail: "\(VolumeAnnotationsFile.name) is missing from the app's data files, does not decode, or holds no volume.")
+                                 detail: serverCouldNotRead("its data on the editors’ annotations"))
             }
             return data
         }

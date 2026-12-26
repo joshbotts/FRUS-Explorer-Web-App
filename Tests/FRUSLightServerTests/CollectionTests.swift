@@ -424,7 +424,7 @@ import Testing
             #expect(all.collection.includeWordCloud && all.collection.tocStyle == "citation")
             #expect(all.collection.apparatusSummary == everything.summary)
             #expect(all.sentence == CollectionApparatusChange(from: none, to: everything).sentence)
-            #expect(all.sentence.hasPrefix("Added Bibliography, Chronology, ") && all.sentence.hasSuffix(" Word-cloud overview on."))
+            #expect(all.sentence.hasPrefix("Added Bibliography; Chronology; ") && all.sentence.hasSuffix(" Word-cloud overview on."))
             #expect(all.undo.removed.isEmpty && all.undo.added.count == 9)
             #expect(all.collection.projectIds.isEmpty, "a change of step 2's files the collection under no project")
             let again = try await apparatus(#"{"shortcut": "all"}"#)
@@ -524,19 +524,25 @@ import Testing
             _ = try await Self.edit(owner, "\(path)/documents", try Self.documents(["d1"]))
             #expect(try await shown().blockCoverage.isEmpty, "the fixture's volume gives each block its layer")
 
-            // A document of 1861, whose volume the editors tagged no person, abbreviation or reference in, and gave source
-            // notes: a line under the three blocks that read those, in the kit's words for the export's locale.
+            // A document of 1861, whose volume the editors tagged no person, abbreviation or reference in, and which gives no
+            // source note: the volumes of 1906 and earlier print none, and what their files tag as one is a mark of the book's
+            // own, which the kit has read as none since index version 81 (L171). So a line under the four blocks that read
+            // those, in the kit's words for the export's locale.
             _ = try await Self.edit(owner, "\(path)/documents", try Self.documents(["d1"], volume: "frus1861"))
             let two = try await shown()
             let index = try #require(try TestResources.value().volumeAnnotations).index
-            #expect(two.blockCoverage.map(\.type) == ["personsIndex", "documentsCited", "abbreviations"])
+            #expect(index["frus1861"]?.sourceNotes == 0 && (index[Self.volume]?.sourceNotes ?? 0) > 0)
+            #expect(two.blockCoverage.map(\.type) == ["archivalSources", "personsIndex", "documentsCited", "abbreviations"])
             for coverage in two.blockCoverage {
                 let layer = try #require(CollectionGeneratedBlockType(rawValue: coverage.type)?.coverageLayer)
                 let kit = CollectionBlockCoverage(layer: layer, volumeIds: [Self.volume, "frus1861"], index: index)?
                     .line(locale: CollectionExportRoutes.locale)
                 #expect(coverage.line == kit, "\(coverage.type)")
             }
-            #expect(two.blockCoverage.first?.line
+            let lines = Dictionary(two.blockCoverage.map { ($0.type, $0.line) }, uniquingKeysWith: { first, _ in first })
+            #expect(lines["archivalSources"]
+                    == "The editors wrote source notes in 1 of this collection’s 2 volumes, and only that volume’s sources are listed.")
+            #expect(lines["personsIndex"]
                     == "The editors tagged people in 1 of this collection’s 2 volumes, and only that volume’s people are listed.")
 
             // The Note: nothing to say while the documents print in full with their footnotes and no headnote.
@@ -607,7 +613,7 @@ import Testing
             #expect(fresh.bodyDepthsWithoutText == ["summaryOnly", "index"], "the kit's depths that print no text")
             #expect(fresh.documentsSummary == "Like Full text as printed · 2 differ"
                     && fresh.documentsSummary == CollectionSavedTemplates.summary(of: new, saved: []))
-            #expect(fresh.documentsDifferences == "Like Full text as printed, except Archival source note, Off and Research notes, On."
+            #expect(fresh.documentsDifferences == "Like Full text as printed, except Archival source note, Off; and Research notes, On."
                     && fresh.documentsDifferences == CollectionDocumentsState(new).differencesSentence(new))
             let unset = ["volumeHeading", "full", "all", "-", "-", "1", "0", "0"]
             #expect(try stored() == unset, "a new collection's footnote flags read from its legacy style")
@@ -703,6 +709,26 @@ import Testing
             let refused = try await owner.send(.post, "\(path)/sort", #"{"scope": "byTitle"}"#)
             #expect(refused.status == .badRequest && problemCode(refused) == "INVALID_FIELD")
         }
+    }
+
+    /// Sort by Date writes nothing where the documents are in date order already (S38a): each entry keeps the number it
+    /// has, gaps included, as an import or another device left it. A sort that moves one numbers them all from 0.
+    @Test func aSortThatMovesNothingLeavesEachEntryAsItWas() throws {
+        let dates = ["\(Self.volume)/d1": "1960-11-09", "\(Self.volume)/d2": "1960-11-10"]
+        var collection = CollectionRoutes.newCollection(name: "Berlin", projectIds: [], at: Date(timeIntervalSince1970: 0))
+        for (document, order) in [("d1", 2), ("d2", 5)] {
+            collection.entries.append(CollectionEditing.newEntry(documentId: document, volumeId: Self.volume, sortOrder: order,
+                                                                 at: Date(timeIntervalSince1970: 0)))
+        }
+        let before = collection
+        for scope in CollectionEditing.DateSortScope.allCases {
+            CollectionEditing.sortByDate(scope, in: &collection, documentDates: dates, manifest: [])
+            #expect(collection == before, "\(scope)")
+        }
+        collection.entries.reverse()
+        CollectionEditing.sortByDate(.wholeCollection, in: &collection, documentDates: dates, manifest: [])
+        #expect(collection.entries.map(\.documentId) == ["d1", "d2"])
+        #expect(collection.entries.map(\.sortOrder) == [0, 1])
     }
 
     /// The inspector shows a document's notes and highlights with what the entry includes, each named by its
@@ -814,6 +840,44 @@ import Testing
             #expect(detail.entries[1].dateLine == nil)
             let dateLineOnHeading = try await owner.send(.patch, "\(path)/entries/\(heading)", #"{"dateLine": "Moscow"}"#)
             #expect(dateLineOnHeading.status == .badRequest)
+        }
+    }
+
+    /// A summary prompt the user holds no more, or never did, as a standard one of the app's, which an export leaves out,
+    /// reads *Prompt not found* wherever a choice names it (L174): what a section and a document follow, a document's own in
+    /// its setting's list, and the settings it would give to others. *None* is said only where no prompt is chosen.
+    @Test func aSummaryPromptTheUserDoesNotHoldReadsPromptNotFound() async throws {
+        let fixture = try await UserDataFixture(volumes: [Self.volume])
+        defer { withExtendedLifetime(fixture) {} }
+        let brief = "AA000000-0000-4000-8000-000000000001", record = "AA000000-0000-4000-8000-000000000002"
+        try fixture.rows.addPrompt(brief, name: "Brief")
+        try fixture.rows.addPrompt(record, name: "Meeting Record")
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let made = try await Self.made(owner, "Prompts")
+            let path = "\(Self.base)/\(made.id)"
+            let heading = try await Self.edit(owner, "\(path)/blocks", #"{"kind": "heading"}"#).entryIds[0]
+            let letters = try await Self.edit(owner, "\(path)/documents", try Self.documents(["d1", "d2"])).entryIds
+            _ = try await Self.detail(owner, .patch, path, #"{"summaryPromptId": "\#(brief)"}"#)
+            _ = try await Self.detail(owner, .patch, "\(path)/entries/\(letters[0])", #"{"summaryPromptIdOverride": "\#(record)"}"#)
+
+            /// What the section follows, what the second document does, and the first's own, in the list and in the sheet.
+            func names() async throws -> [String?] {
+                let section = try decode(EntryInspector.self, try await owner.get("\(path)/entries/\(heading)/inspector"))
+                let second = try decode(EntryInspector.self, try await owner.get("\(path)/entries/\(letters[1])/inspector"))
+                let own = try await Self.detail(owner, .get, path).ownSettings.first { $0.setting == "summaryPrompt" }
+                let sheet = try decode(SameSettingsSheet.self, try await owner.get("\(path)/entries/\(letters[0])/same-settings"))
+                return [section.follows["summaryPrompt"], second.follows["summaryPrompt"], own?.rows.first?.value,
+                        sheet.settings.first { $0.setting == "summaryPrompt" }?.value]
+            }
+            #expect(try await names() == ["Follow the collection: Brief", "Follow the collection: Brief", "Meeting Record", "Meeting Record"])
+
+            try fixture.rows.run("DELETE FROM prompts")
+            #expect(try await names() == ["Follow the collection: Prompt not found", "Follow the collection: Prompt not found",
+                                          "Prompt not found", "Prompt not found"])
+            _ = try await Self.detail(owner, .patch, path, #"{"summaryPromptId": null}"#)
+            _ = try await Self.detail(owner, .patch, "\(path)/entries/\(letters[0])", #"{"summaryPromptIdOverride": null}"#)
+            #expect(try await names() == ["Follow the collection: None", "Follow the collection: None", nil, "Follow the collection: None"])
         }
     }
 

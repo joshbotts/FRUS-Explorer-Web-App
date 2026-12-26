@@ -1,26 +1,28 @@
 // Chronology (PLAN's S24f): the documents of the served index dated within a range, as the app's `ChronologyView`
 // lists them, loaded as its view model's `reload()` loads them: the pipeline's `documentsInDateRange`, at most
 // `ChronologyGrouping.loadLimit` (5,000) rows; the spanning documents apart (`partition`), then those whose dates
-// reach past the range (`splitOverflow`); the range's granularity (`bucket(forDaysBetween:and:calendar:)`), its
-// sections (`group`), the chart's domain, and the distribution chart from the sections, or, when the list is
-// capped, from the aggregate counts (`dateBucketVolumeCounts`, `makeChart(fromCounts:viewBucket:maxSeries:)`), with
-// the true total. Every rule is the kit's `ChronologyGrouping` (FRUS-Explorer#1899), compiled from the submodule.
-// The view's own rules are mirrored here and held to the app's source by `ChronologyParityTests`: the default
-// range, the legend's filter of the list (`rowMatchesFilter`, `displayedGroups`), the summary line, the span and
-// direction labels, a section's aggregate line (`ChronologyAggregateText`), the series' titles and the words. The
+// reach past the range (`splitOverflow`), or, when the list is capped, both kinds read whole by reads of their own,
+// since the capped rows hold only some of each (FRUS-Explorer#2292); the range's granularity
+// (`bucket(forDaysBetween:and:calendar:)`), its sections (`group`), the chart's domain, and the distribution chart from
+// the sections, or, when the list is capped, from the aggregate counts (`dateBucketVolumeCounts`,
+// `makeChart(fromCounts:viewBucket:maxSeries:)`), with the true total. Every rule is the kit's `ChronologyGrouping`
+// (FRUS-Explorer#1899), compiled from the submodule. The view's own rules are mirrored here and held to the app's
+// source by `ChronologyParityTests` and `AnalyticsMirrorParityTests`: the default range, the legend's filter of the list
+// (`rowMatchesFilter`, `displayedGroups`), the summary line (`ChronologyCopy.summary`), the span and direction labels, a
+// section's aggregate line (`ChronologyAggregateText`), the series' titles and the words. The
 // kit writes a section's and a bar's label in the locale it is given (FRUS-Explorer#1912), `SearchItem.locale`,
 // US English as the browser app's dates are, where it wrote the process's, World English on Linux. A row's
 // summary is its reader's, read from the rows of the user the request searches as in the store the served index
 // attaches, or the index's own for no one (FRUS-Explorer#1927), as the app reads its reader's from its index.
 //
 // The hover magnifier is the Mac's alone, and the word cloud for the range waits for the Word Cloud (PLAN's S24i).
-// The chart's table and its CSV with the kit's method block, and its figure, are the web's own: the app's
-// Chronology exports nothing.
+// The chart's table and its CSV with the kit's method block, and its figure, are the web's own, and so are the lines of
+// that block that say what the chart leaves out: the app's Chronology exports nothing.
 //
 // Since PLAN's S34c the range is saved as a working corpus, as the app's This Range ▸ Save as Working Corpus… saves the
 // range its screen loaded (FRUS-Explorer#2051, L56): every document whose dates overlap it, read by the pipeline's
 // `documentDatesInDateRange`, which the list's limit does not cut, through the kit's rule
-// (`ChronologyRangeSave.plan(entries:startISO:endISO:limit:)`), which cuts a range of more than the 7,500 documents a
+// (`ChronologyRangeSave.plan(entries:startISO:endISO:limit:)`), which cuts a range of more than the 15,000 documents a
 // corpus keeps at the last whole day that fits, and saves nothing of a range whose first day with documents already
 // holds more. The question before the save says what it holds, and the kit's sentence is said in its place where it
 // saves nothing; the save writes the record the app's `WorkingCorpusCapture.save(in:indexedVolumeCount:name:)` writes.
@@ -51,7 +53,7 @@ public struct ChronologyAnswer: Codable, Equatable, Sendable, ResponseEncodable 
     public var totalShown: Int
     public var isCapped: Bool
     public var chartShowsFullDistribution: Bool
-    /// The line above the list, "1,204 documents", with what the cap leaves out.
+    /// The line above the chart, "1,204 documents", and over the cap what the chart and the list show of them.
     public var summary: String
     /// The chart's buckets and its legend's series, with the colours' count.
     public var buckets: [Bucket]
@@ -59,7 +61,8 @@ public struct ChronologyAnswer: Codable, Equatable, Sendable, ResponseEncodable 
     public var colors: Int
     /// The legend's filter of the list, when one is on, and its banner.
     public var filter: Filter?
-    /// The sections, each its rows; the spanning documents and those reaching past the range, apart.
+    /// The sections, each its rows; the spanning documents and those reaching past the range, apart, every one of both
+    /// over the cap too.
     public var groups: [Group]
     public var spanning: Apart?
     public var overflow: Apart?
@@ -174,7 +177,7 @@ enum ChronologyRoutes {
             }
             let csv = CorpusAnalyticsRoutes.inspectorData(answer.table)
                 .provenancedCSV(provenance, for: CorpusAnalyticsRoutes.host(timeZone: timeZone))
-            return AnalyticsFigures.csv(csv, name: CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: now))
+            return AnalyticsFigures.csv(csv, name: CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: now, timeZone: timeZone))
         }
         router.get("/api/v1/chronology/plate") { request, _ -> AnalyticsPlate in
             let query = try FormQuery(request.uri.query)
@@ -356,27 +359,37 @@ enum ChronologyRoutes {
 
         let rows = try await pipeline.documentsInDateRange(range, scopeVolumeIds: nil, ascending: ask.ascending,
                                                            limit: ChronologyGrouping.loadLimit, userSource: summaries)
-        let isCapped = rows.count >= ChronologyGrouping.loadLimit
-        let viewBucket = ChronologyGrouping.bucket(forDaysBetween: startDay, and: endDay, calendar: cal)
+        guard rows.count >= ChronologyGrouping.loadLimit else {
+            return assemble(ask, rows: rows, counts: [], startDay: startDay, endDay: endDay, resources: resources)
+        }
+        // Over the cap the rows are the range's first or last `loadLimit` by date, and hold only some of the documents the
+        // two sections set apart. Each kind is read whole, by the list's own rules, in the order the sections list them.
+        let spanning = try await pipeline.documentsInDateRange(range, scopeVolumeIds: nil, ascending: true, limit: .max,
+                                                               userSource: summaries, kind: .spansMoreThanAYear)
+        let overflow = try await pipeline.documentsInDateRange(range, scopeVolumeIds: nil, ascending: true, limit: .max,
+                                                               userSource: summaries, kind: .extendsBeyond)
         // The list is truncated to `loadLimit`, but the distribution chart reflects the whole range: from an aggregate
         // count (no row materialisation), as `reload()` takes it.
-        let counts = isCapped ? ((try? await pipeline.dateBucketVolumeCounts(range, bucket: viewBucket, scopeVolumeIds: nil)) ?? []) : []
-        return assemble(ask, rows: rows, counts: counts, startDay: startDay, endDay: endDay, resources: resources)
+        let viewBucket = ChronologyGrouping.bucket(forDaysBetween: startDay, and: endDay, calendar: cal)
+        let counts = (try? await pipeline.dateBucketVolumeCounts(range, bucket: viewBucket, scopeVolumeIds: nil)) ?? []
+        return assemble(ask, rows: rows, whole: (spanning, overflow), counts: counts, startDay: startDay, endDay: endDay, resources: resources)
     }
 
-    /// The answer from the rows `documentsInDateRange` gave and, for a capped list, the aggregate counts, as
-    /// `reload()` makes its state of them, with the legend's filter applied to the list: apart from the pipeline, so a
-    /// test reaches the capped path, which the fixtures' 393 documents cannot.
-    static func assemble(_ ask: ChronologyAsk, rows: [ChronologyRow], counts: [(bucketKey: String, volumeId: String, count: Int)],
+    /// The answer from the rows `documentsInDateRange` gave and, for a capped list, the two kinds it sets apart, read
+    /// `whole`, and the aggregate counts, as `reload()` makes its state of them, with the legend's filter applied to the
+    /// list: apart from the pipeline, so a test reaches the capped path, which the fixtures' 393 documents cannot. With no
+    /// `whole`, the rows are the range's own, and hold every document of both kinds.
+    static func assemble(_ ask: ChronologyAsk, rows: [ChronologyRow], whole: (spanning: [ChronologyRow], overflow: [ChronologyRow])? = nil,
+                         counts: [(bucketKey: String, volumeId: String, count: Int)],
                          startDay: Date, endDay: Date, resources: ServerResources) -> ChronologyAnswer {
         let cal = Calendar(identifier: .gregorian)
         let startISO = ChronologyGrouping.isoDay(startDay)
         let endISO = ChronologyGrouping.isoDay(endDay)
         let isCapped = rows.count >= ChronologyGrouping.loadLimit
         let (placed, spanning) = ChronologyGrouping.partition(rows)
-        let spanningRows = spanning.sorted { $0.dateISO < $1.dateISO }
+        let spanningRows = whole?.spanning ?? spanning.sorted { $0.dateISO < $1.dateISO }
         let (inRange, overflow) = ChronologyGrouping.splitOverflow(placed, startISO: startISO, endISO: endISO)
-        let overflowRows = overflow.sorted { $0.dateISO < $1.dateISO }
+        let overflowRows = whole?.overflow ?? overflow.sorted { $0.dateISO < $1.dateISO }
         var totalShown = inRange.count
 
         let viewBucket = ChronologyGrouping.bucket(forDaysBetween: startDay, and: endDay, calendar: cal)
@@ -494,15 +507,17 @@ enum ChronologyRoutes {
         "\(ChronologyViewRules.title), \(answer.from) to \(answer.to)"
     }
 
-    /// The chart's statement, written by the kit's method block: the documents placed on the chart, by the
-    /// range's granularity, with the app's Chronology words for how its dates work, what it lists apart and
-    /// what it leaves out, as its caveats. Its corpus line says what the server's volumes cover of the series, as every
-    /// statement counted from the index does since L118 (`ServerResources.indexedVolumes`).
+    /// The chart's statement, written by the kit's method block: the documents placed on the chart, by the range's
+    /// granularity, with the app's Chronology words for how its dates work, and the web's own for what the chart leaves
+    /// out, since the app's name what its screen lists ("so they’re listed here, not on the chart"), which a file does not
+    /// hold. Its corpus line says what the server's volumes cover of the series, as every statement counted from the index
+    /// does since L118 (`ServerResources.indexedVolumes`).
     static func provenance(_ answer: ChronologyAnswer, indexedVolumes: AnalyticsProvenance.IndexedVolumes,
                            exportDate: Date) -> AnalyticsProvenance {
         let axis: AnalyticsChartAxis = answer.granularity == "day" ? .byDay : answer.granularity == "month" ? .byMonth : .byYear
-        var caveats = [ChronologyViewRules.spanningFooter, ChronologyViewRules.overflowFooter, ChronologyViewRules.undatedNote]
-        if answer.isCapped { caveats.append(ChronologyViewRules.capDetail) }
+        var caveats = ChronologyViewRules.leftOut
+        // The chart counts the whole range over the list's cap too, but where the counts could not be read.
+        if answer.isCapped, !answer.chartShowsFullDistribution { caveats.append(ChronologyViewRules.partOfTheRange) }
         return AnalyticsProvenance(
             figureTitle: figureTitle(answer), terms: [], axisLabel: axis.pickerLabel, scopeLabel: nil,
             indexedVolumeCount: indexedVolumes.count, seriesCoverage: indexedVolumes.coverage,
@@ -604,19 +619,18 @@ struct ChronologyViewRules {
         return parts.joined(separator: " \u{00b7} ")
     }
 
-    /// The line above the list (`summaryLine`).
+    /// The line above the chart: how many documents are dated inside the range and, for a range of more than the list
+    /// holds, what the chart and the list show of them (`ChronologyCopy.summary(_:chartShowsAll:isCapped:locale:)`).
     static func summaryLine(totalShown: Int, isCapped: Bool, chartShowsFullDistribution: Bool) -> String {
-        // #1422: through `CountCopy`, like the chips below — it printed ungrouped, and "1 documents".
-        let base = CountCopy.documents(totalShown, locale: SearchItem.locale)
-        if chartShowsFullDistribution {
-            return base + " " + appWords(
-                "chronology.summary.chartFull",
-                "(chart shows all; list shows the first \(grouped(ChronologyGrouping.loadLimit)) — narrow the range to browse them)")
-        }
-        return isCapped
-            ? base + " " + appWords("chronology.summary.capped",
-                                    "(showing the first \(grouped(ChronologyGrouping.loadLimit)) — narrow the range)")
-            : base
+        let count = CountCopy.documents(totalShown, locale: SearchItem.locale)
+        guard chartShowsFullDistribution || isCapped else { return count }
+        let limit = grouped(ChronologyGrouping.loadLimit)
+        return String(format: chartShowsFullDistribution
+                        ? appWords("chronology.summary.chartFull.v2 %@ %@",
+                                   "%1$@. The chart shows them all, and the list the first %2$@. Choose fewer days to see the rest.")
+                        : appWords("chronology.summary.capped.v2 %@ %@",
+                                   "%1$@. The list shows the first %2$@. Choose fewer days to see the rest."),
+                      count, limit)
     }
 
     /// A dense section's expander: "Show all 30 documents on this date".
@@ -657,12 +671,19 @@ struct ChronologyViewRules {
     static let overflowHeader = appWords("chronology.overflow.header", "Extends beyond this range")
     static let overflowFooter = appWords(
         "chronology.overflow.footer",
-        "These documents overlap your range but their dates are imprecise enough to reach before or after it, so they’re listed here rather than placed on the chart.")
-    static let undatedNote = appWords("chronology.undated.note", "Documents without a machine-readable date are not shown.")
+        "These documents are dated to a span that starts before your range or ends after it, so they’re listed here, not on the chart.")
     static let datesDetail = appWords(
         "chronology.info.dates.detail",
         "Each document sits at its TEI date, and is shown no more precisely than its source supports — with the editor’s annotated precision (day/month/year) and certainty (exact vs. approximate) preserved.")
-    static let capDetail = appWords(
-        "chronology.info.cap.detail",
-        "The document list is capped at 5,000, but the chart still reflects the whole range; the summary line reports the true total so you can narrow the range.")
+
+    // MARK: The statement's own words
+
+    /// What the chart leaves out, each a line of the exported statement.
+    static let leftOut = [
+        "The chart leaves out documents whose dates span more than a year, most of them editorial notes.",
+        "The chart leaves out documents dated to a span that starts before the range or ends after it.",
+        "The chart leaves out documents with no date.",
+    ]
+    /// What it counts of a range the list holds only a part of, where the whole range's counts could not be read.
+    static let partOfTheRange = "The chart counts only the first \(grouped(ChronologyGrouping.loadLimit)) documents listed for the range."
 }

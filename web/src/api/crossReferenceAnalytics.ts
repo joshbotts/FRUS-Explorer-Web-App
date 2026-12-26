@@ -1,5 +1,5 @@
-// Cross-Reference Analytics (PLAN's S24g): the most-referenced documents, the degree distribution, the volume heat
-// matrix and the PageRank landmarks, with the broken references excluded and said, computed on the server by the kit's
+// Cross-Reference Analytics (PLAN's S24g): the most-referenced documents, the references per document, the volume heat
+// matrix and the PageRank landmarks, with what the counts leave out said, computed on the server by the kit's
 // `CrossReferenceStore`, `CrossReferenceStats` and `PageRank` over the served index, with the method block's CSV and a
 // figure's caption band.
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
@@ -18,6 +18,8 @@ export interface ReferencedDocument {
   volumeId: string;
   documentId: string;
   label: string;
+  /** Its volume and its number, under the label: "FRUS, 1943, vol. I · Document 684". */
+  place: string;
   isIndexed: boolean;
 }
 
@@ -30,7 +32,9 @@ export interface DegreeBucket {
 export interface CrossReferenceAnswer {
   years: { start: number; end: number; isCustom: boolean };
   scope: { label: string; volumeIds?: string[] };
+  /** What the charts count, with the references that name a page, a chapter or a volume and no one document counted. */
   resolvedCaption: string;
+  unmatchedCount: number;
   excludedBrokenCount: number;
   excludedBrokenCaption?: string;
   emptyTitle: string;

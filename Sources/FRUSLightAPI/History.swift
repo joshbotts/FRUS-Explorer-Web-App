@@ -432,7 +432,8 @@ enum HistoryRoutes {
     struct Run {
         let count: Int
         let loaded: Int
-        /// The ceiling the rows were fetched under: the 7,500 a keyword search keeps, or a meaning search's hundred.
+        /// The ceiling the rows were fetched under: the 7,500 the server keeps of a keyword search, or a meaning
+        /// search's hundred.
         var fetchLimit = SearchRequest.retainedLimit
         let indexedVolumeCount: Int
         let signature: String
@@ -453,8 +454,9 @@ enum HistoryRoutes {
     /// The user's search by meaning `asked`, as the server runs it, recorded as the Mac's window records a Meaning run
     /// (`MacSearchViewModel.recordSearchHistory`, PLAN's S27d): its list whole, as its count and the rows it loaded, since
     /// a list of the nearest documents is the whole of its ranking; the engine's hundred as its ceiling
-    /// (`SemanticSearchBackend.hitLimit`); the Meaning route's signature, with the documents it ranked inside a working
-    /// corpus (`SearchScopeSignature.semanticSignature(for:)`); and the kit's rendered expression, which names the
+    /// (`SemanticSearchBackend.hitLimit`); the Meaning route's signature, with the filters it ran under, how many of the
+    /// closest matches those reached and the documents it ranked inside a working corpus
+    /// (`SearchScopeSignature.semanticSignature(for:route:askedOf:)`); and the kit's rendered expression, which names the
     /// bundled generation's model. A search the server refuses throws.
     static func ranMeaning(_ asked: SearchRequest, for space: SpaceID, in store: any UserDataStore, provider: ServedIndexProvider,
                            resources: ServerResources, engine: MeaningSearchRoutes.MeaningEngine) async throws -> Run {
@@ -485,7 +487,7 @@ enum HistoryRoutes {
     }
 
     /// The user's search `asked`, as the server runs it: its exact count with their half, the rows it
-    /// keeps of it, up to the Mac's ceiling, which it fetches whole for an order of the date or
+    /// keeps of it, up to its ceiling, which it fetches whole for an order of the date or
     /// Checklist Mode alone; the parameters it ran with, a corpus's documents in their gate, whose
     /// signature is the scope's (`SearchScopeSignature.signature(for:)`); and the expression it
     /// compiled to (`SearchService.matchExpressions(for:)`). A search the server refuses throws.
@@ -582,10 +584,13 @@ enum HistoryRoutes {
     }
 
     /// What the appendix is rendered for, here: the server's name and version on its Generated line,
-    /// its data files, US English, the Gregorian calendar and the browser's time zone. A collection's
-    /// export prints it for the same host (S18e).
+    /// its data files, US English, the Gregorian calendar and the browser's time zone; and a server for the
+    /// place its words speak of (`LibraryPlace.server`, FRUS-Explorer#2197), so that its coverage counts what
+    /// this server records and its caveats name the server or the device that ran each search, since the
+    /// trail can hold searches a device ran and an import brought. A collection's export prints it for the
+    /// same host (S18e).
     static func appendixHost(resources: ServerResources, timeZone: TimeZone) -> QueryMethodAppendix.Host {
-        QueryMethodAppendix.Host(appVersion: "for Teams \(FRUSLightVersion.string)", resources: resources.indexing,
+        QueryMethodAppendix.Host(appVersion: "for Teams \(FRUSLightVersion.string)", resources: resources.indexing, place: .server,
                                  locale: SearchItem.locale, calendar: Calendar(identifier: .gregorian), timeZone: timeZone)
     }
 

@@ -19,7 +19,7 @@ const sample: CloudSample = {
   kept: ['negotiation', 'ambassador', 'settlement', 'negotiations', 'sovereignty'].map((term, index) => ({ term, count: 84 - index * 10 })),
   sampleSize: 23,
   summary: 'Keeps 5 of 23 terms in this sample',
-  provenance: 'A stand-in sample: this server counts no clouds of its own for the sample to come from.',
+  provenance: 'These are example words, not words counted from this server’s volumes.',
 };
 
 /** A server that keeps the reader's preferences as the routes do: the criteria by a change, the hidden words by their routes. */
@@ -69,6 +69,7 @@ describe('Settings ▸ Word Cloud', () => {
     const kept = await screen.findByLabelText('Sample of kept terms: negotiation, ambassador, settlement, negotiations, sovereignty');
     expect(Array.from(kept.querySelectorAll('span')).map((span) => span.style.fontSize)).toEqual(['20px', '17.75px', '15.5px', '13.25px', '11px']);
     expect(screen.getByText('Keeps 5 of 23 terms in this sample')).toBeTruthy();
+    expect(screen.getByText('These are example words, not words counted from this server’s volumes.')).toBeTruthy();
     expect((screen.getByRole('checkbox', { name: 'Hide common diplomatic words' }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole('spinbutton', { name: 'Minimum word length' }) as HTMLInputElement).value).toBe('3');
     expect(screen.getByText('No custom words yet.')).toBeTruthy();
@@ -162,6 +163,7 @@ describe('Settings ▸ Word Cloud', () => {
     await waitFor(() => expect(held().wordCloud.globalStopwords).toEqual(['telegram']));
     expect(await screen.findByRole('button', { name: 'Remove telegram' })).toBeTruthy();
     expect((field as HTMLInputElement).value).toBe('');
+    expect(screen.getByText('The app leaves these words out of every word cloud, as it does common words like “the” and “which.”')).toBeTruthy();
     const appliesTo = screen.getByRole('combobox', { name: 'Applies to' }) as HTMLSelectElement;
     expect(Array.from(appliesTo.options).map((option) => option.textContent)).toEqual([
       'Every cloud',
@@ -176,7 +178,7 @@ describe('Settings ▸ Word Cloud', () => {
       'Sentiment',
     ]);
     await user.selectOptions(appliesTo, 'topics');
-    expect(screen.getByText(/Words hidden only when the selected lens is active/)).toBeTruthy();
+    expect(screen.getByText(/^The app leaves these words out only in the lens you chose\./)).toBeTruthy();
     await user.type(field, 'meeting');
     await user.click(screen.getByRole('button', { name: 'Add hidden word' }));
     await waitFor(() => expect(held().wordCloud.lensStopwords).toEqual({ topics: ['meeting'] }));

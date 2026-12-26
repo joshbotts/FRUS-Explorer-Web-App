@@ -6,7 +6,8 @@
 // indentation; Move Up and Move Down in visible-row coordinates (`moveVisibleRowUp`,
 // `canMoveVisibleRowDown`, `moveVisibleRowDown`, `movedBlockEnd`); a document row's status chips
 // (`entryStatusChips`), Selected passages' among them since S33d (`EntryPassagesChip`, over what the server reads);
-// the pickers' body depths (`bodyDepthOptions`); and the Add to Collection
+// the pickers' body depths (`bodyDepthOptions`); whether a collection's Summary prompt is shown and Sort by Date
+// offered (`printsASummary`, `CollectionDateSort.isOffered`, PLAN's S38a); and the Add to Collection
 // picker's rows, order and search (`CollectionPickerRow`, `CollectionPickerOrder.held`, the kit's
 // `listNameMatches`); and a row's question before its delete (`CollectionEntryDeletion`), over what
 // the server says the entry holds. The outline itself, each entry's depth and each heading's section,
@@ -154,6 +155,25 @@ export function entryChips(
   if (headnoteResolvedOn(entry, collection)) chips.push({ kind: 'headnote' });
   if (entry.includeRelatedDocuments === true) chips.push({ kind: 'seeAlso' });
   return chips;
+}
+
+/**
+ * `CollectionOwnSettings.printsASummary(_:outline:)` (L174): whether anything in the collection prints a summary, by its
+ * own Body depth or by a section's or a document's, so that its Summary prompt has something to say.
+ */
+export function printsASummary(collection: Pick<CollectionDetail, 'defaultBodyDepth' | 'entries'>): boolean {
+  return (
+    collection.defaultBodyDepth === 'summaryOnly' ||
+    collection.entries.some((entry) => (entry.kind === 'heading' || entry.kind === 'document') && entry.bodyDepthOverride === 'summaryOnly')
+  );
+}
+
+/**
+ * `CollectionDateSort.isOffered(for:savedSearchId:)` (L173): whether Sort by Date has documents to put in order, two of
+ * them, in a collection that lists its own.
+ */
+export function sortIsOffered(collection: Pick<CollectionDetail, 'takesHandAddedEntries' | 'entries'>): boolean {
+  return collection.takesHandAddedEntries && collection.entries.filter((entry) => entry.kind === 'document').length > 1;
 }
 
 /** Each collection's `passagesSignature`, worked out once for the detail the editor holds. */

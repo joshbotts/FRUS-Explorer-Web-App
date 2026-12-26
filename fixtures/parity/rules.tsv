@@ -65,11 +65,11 @@ R58-volume-filter	macOS-User-Manual.md §7.4, Volume / Subseries scope; SearchMo
 R59-year-filter	macOS-User-Manual.md §7.5, Years; SearchModels.swift, SearchParameters.yearKeys	yearKeys keeps the documents whose start year is listed, and an empty list matches nothing.
 R60-date-range-overlap	07-Search-and-Browse.md §7.13, Dates note; macOS-User-Manual.md §7.4 and §7.5	A date range keeps documents whose dates overlap it, and either end of the range may be open.
 R61-date-range-undated	07-Search-and-Browse.md §7.13, Dates note	A date range leaves out documents with no date.
-R62-document-type	macOS-User-Manual.md §7.4, Type	The type filter keeps primary documents, editorial notes, or both.
+R62-document-type	macOS-User-Manual.md §7.4, Type	The type filter keeps primary documents, editorial notes, or both. Primary documents alone leave out front matter.
 R63-front-matter	macOS-User-Manual.md §7.4, Front matter	Excluding front matter leaves out prefaces, introductions, lists of abbreviations and the like.
 R64-tokenizer-apostrophe	FTS5Types.swift: the porter unicode61 tokenizer	An apostrophe splits a word, so Khrushchev's is searched as the phrase khrushchev s.
 R65-tokenizer-hyphen	FTS5Types.swift: the porter unicode61 tokenizer	A hyphen inside a word splits it into a phrase of its parts.
 R66-tokenizer-dotted	FTS5Types.swift: the porter unicode61 tokenizer	A dotted abbreviation is a phrase of its letters, so U.S.S.R. does not find ussr.
-R67-tokenizer-digits	FTS5Types.swift: the porter unicode61 tokenizer; FTS5InlineQueryParser.swift, stemBareWord	Numbers are words, but a token of digits and punctuation with no letter is dropped.
+R67-tokenizer-digits	FTS5Types.swift: the porter unicode61 tokenizer; FTS5InlineQueryParser.swift, stemBareWord	Numbers are words. A number written with marks, such as 1962-63, is searched as its parts in order.
 R68-tokenizer-diacritics	FTS5Types.swift: the porter unicode61 tokenizer	Accents are folded, so Argüello finds Arguello; letters such as ł are not folded.
 R69-sanitized-characters	FTS5InlineQueryParser.swift, sanitizeBareToken and stemPhrase	The characters : ^ { } / + are stripped from a word and < > from a phrase, so typed text cannot become FTS5 syntax.

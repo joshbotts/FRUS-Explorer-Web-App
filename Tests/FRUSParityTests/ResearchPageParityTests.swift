@@ -111,13 +111,21 @@ import Testing
             #expect(NoteViewParityTests.writes(view, word.key, word.value), "ResearchView writes \(word.key) as \(word.value)")
             #expect(block.contains(word.web), "copy.ts's researchPage block holds \(word.web)")
         }
-        // The words with a count or a colour, printed as `String(format:)` prints a number, ungrouped, and
-        // the sidebar's counts, which SwiftUI's `Text` groups for the locale.
+        // The words with a count or a colour: a row's summaries and notes through the kit's `CountCopy`, one and more than one
+        // (#2229, L139); the highlights a row leaves out as `String(format:)` prints a number, ungrouped; and the sidebar's
+        // counts, which SwiftUI's `Text` groups for the locale.
         let sentences: [(source: String, web: String)] = [
-            (#"String(localized: "research.row.summaries %lld", defaultValue: "%lld summaries")"#, "summaries: (count: number) => `${count} summaries`"),
+            (#"Label(Self.summaryCountLine(entry.summaryCount), systemImage: "text.alignleft")"#, "summaries: (count: number) =>"),
+            (#"one: String(localized: "research.row.summaries.one", defaultValue: "%@ summary"),"#,
+             "summaries: (count: number) => (count === 1 ? '1 summary'"),
+            (#"many: String(localized: "research.row.summaries.many", defaultValue: "%@ summaries"))"#,
+             "(count === 1 ? '1 summary' : `${count.toLocaleString('en-US')} summaries`)"),
             (#"String(localized: "research.row.moreHighlights %lld", defaultValue: "and %lld more")"#,
              "moreHighlights: (count: number) => `and ${count} more`"),
-            (#"String(localized: "research.row.noteCount %lld", defaultValue: "%lld notes")"#, "noteCount: (count: number) => `${count} notes`"),
+            (#"Text(CountCopy.phrase(entry.noteCount, one: String(localized: "research.row.noteCount.one", defaultValue: "%@ note"),"#,
+             "noteCount: (count: number) => (count === 1 ? '1 note'"),
+            (#"many: String(localized: "research.row.noteCount.many", defaultValue: "%@ notes")))"#,
+             "(count === 1 ? '1 note' : `${count.toLocaleString('en-US')} notes`)"),
             (#"color.displayName + " " + String(localized: "research.list.highlights", defaultValue: "Highlights")"#,
              "highlightList: (color: string) => `${color} Highlights`"),
             (#"Text("\(allAnnotatedDocumentCount)")"#, "count: (count: number) => count.toLocaleString('en-US')"),

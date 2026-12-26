@@ -49,7 +49,7 @@ import Testing
                 ("/api/v1/semantic/map/regions/3?layout=00000000:2026-01-01:1", 409, "LAYOUT_CHANGED"),
                 ("/api/v1/semantic/map/regions/3?limit=0", 400, "INVALID_PARAMETER"),
                 ("/api/v1/semantic/map/regions/3?limit=201", 400, "INVALID_PARAMETER"),
-                ("/api/v1/semantic/map/regions/3?offset=7501", 400, "INVALID_PARAMETER"),
+                ("/api/v1/semantic/map/regions/3?offset=15001", 400, "INVALID_PARAMETER"),
             ] {
                 let (answered, named) = try await Self.status(client, uri)
                 #expect(answered == expected && named == code, "\(uri) answered \(answered) \(named)")
@@ -72,8 +72,36 @@ import Testing
             let card = try decode(SemanticMapRegionCard.self, try await client.execute(
                 uri: "/api/v1/semantic/map/regions/3?limit=5", method: .get))
             #expect(card.documents.count == 5 && card.documents.allSatisfy { !$0.served && $0.title == nil })
-            #expect(card.total == card.kept || card.kept == 7_500)
+            // Of its 37,899 documents a saved corpus keeps the first 15,000, by volume, and the card names the volume it stops in.
+            #expect(card.total == 37_899 && card.kept == 15_000 && card.stopsIn == "FRUS, 1933, vol. III", "\(card.stopsIn ?? "none")")
+            let last = try decode(SemanticMapRegionCard.self, try await client.execute(
+                uri: "/api/v1/semantic/map/regions/3?limit=5&offset=14999", method: .get))
+            #expect(last.documents.map(\.volumeId) == ["frus1933v03"], "the last document kept, \(last.documents.map(\.volumeId))")
+            // One of 10,914 is kept whole, and its card names none.
+            let whole = try decode(SemanticMapRegionCard.self, try await client.execute(
+                uri: "/api/v1/semantic/map/regions/115?limit=1", method: .get))
+            #expect(whole.total == 10_914 && whole.kept == 10_914 && whole.stopsIn == nil)
         }
+    }
+
+    /// A page the map has no point for is told so with the day the map was made, whose documents are the ones it places.
+    @Test func aPageWithNoPointIsToldTheDayTheMapWasMade() async throws {
+        let fixture = try await ServerFixture()
+        try await fixture.app.test(.router) { client in
+            let answer = try decode(SemanticMapRequestAnswer.self, try await client.execute(
+                uri: "/api/v1/semantic/map/request?document=frus1961-63v06/ch1", method: .get))
+            let reveal = try #require(answer.reveal)
+            #expect(!reveal.revealed && reveal.point == nil)
+            #expect(reveal.detail == "The map has a point for each document in the series as of October 15, 2026. "
+                    + "Front matter, chapter openings, and other pages that aren’t documents have none.")
+            let found = try decode(SemanticMapRequestAnswer.self, try await client.execute(
+                uri: "/api/v1/semantic/map/request?document=frus1961-63v06/d1", method: .get))
+            #expect(found.reveal?.revealed == true && found.reveal?.detail == nil)
+            // The point names its volume by its short citation, as the axis's card and the slice name it.
+            #expect(found.reveal?.point?.volumeName == "FRUS, 1961–1963, vol. VI", "\(found.reveal?.point?.volumeName ?? "none")")
+        }
+        // A map whose stamp is no day says it another way.
+        #expect(SemanticMapReading.noPoint(mapMadeOn: "soon").hasPrefix("The map has a point for each document in the series when it was made. "))
     }
 
     @Test func aLensAndAMaskRevalidateByTheirBytes() async throws {

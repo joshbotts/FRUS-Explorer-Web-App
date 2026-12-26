@@ -1,9 +1,10 @@
 // Archival Analytics' Your Library mode (PLAN's S24h): the archival profile of the volumes the served index holds, as
 // the app's `ArchivalAnalyticsView` counts it in the volumes its reader has indexed. The profile is the kit's
 // `ArchivalLibraryProfile.make` over the pipeline's two grouped queries (`archivalLibraryGroups()`,
-// `archivalLibraryCollectionGroups()`), the series' coverage and the authority, as the view's `loadLibraryIfNeeded()`
-// loads it, computed once for the served index and kept (`ServedIndex.archivalLibrary`); a query that fails leaves the
-// profile empty, as the view's does. The cards, their tables and words are the view's, mirrored under its names.
+// `archivalLibraryCollectionGroups()`), the years of every volume the index can hold and the authority, as the view's
+// `loadLibraryIfNeeded()` loads it, computed once for the served index and kept (`ServedIndex.archivalLibrary`); a query
+// that fails leaves the profile empty, as the view's does. The page's first sentences and the collections' caption are the
+// kit's (`ArchivalCounts`); the cards, their tables and their other words are the view's, mirrored under its names.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -14,12 +15,11 @@ import Hummingbird
 public struct ArchivalLibraryAnswer: Codable, Equatable, Sendable, ResponseEncodable {
     /// "No Source Notes Yet", when the index holds no source note.
     public var empty: Empty?
-    /// The intro, whose `**…**` the browser sets in bold, as the app's Markdown body does.
+    /// What the charts count, whose `**…**` the browser sets in bold, as the app's Markdown body does.
     public var intro: String
     public var composition: Composition
     public var bands: Bands
     public var collections: Collections
-    public var footer: Footer
 
     public struct Empty: Codable, Equatable, Sendable {
         public var title: String
@@ -62,8 +62,8 @@ public struct ArchivalLibraryAnswer: Codable, Equatable, Sendable, ResponseEncod
 
     public struct Collections: Codable, Equatable, Sendable {
         public var title: String
+        /// What the list has, of how many, and the source notes it can't list; with nothing to list, that.
         public var caption: String
-        public var empty: String?
         public var hint: String
         public var rows: [Row]
         public var table: CorpusAnalyticsAnswer.Table
@@ -75,11 +75,6 @@ public struct ArchivalLibraryAnswer: Codable, Equatable, Sendable, ResponseEncod
             public var count: String
         }
     }
-
-    public struct Footer: Codable, Equatable, Sendable {
-        public var title: String
-        public var lines: [String]
-    }
 }
 
 enum ArchivalLibraryRoutes {
@@ -88,23 +83,23 @@ enum ArchivalLibraryRoutes {
             try FormQuery(request.uri.query).refuseUnknown([])
             let served = try await provider.served()
             let profile = try await profile(served: served, resources: resources)
-            let answer = ArchivalLibraryView(profile: profile, indexedVolumeCount: served.indexedVolumeIds.count,
-                                             corpusVolumeCount: resources.manifest.count,
-                                             indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds)).answer()
+            let answer = ArchivalLibraryView(profile: profile, indexedVolumeIds: served.indexedVolumeIds, resources: resources).answer()
             withExtendedLifetime(served) {}
             return answer
         }
     }
 
     /// The view's `loadLibraryIfNeeded()`, once for the served index and kept: the pipeline's two grouped queries over
-    /// the series' coverage and the authority, or the empty profile when a query fails. A failure is not kept, so the
+    /// the volumes' years and the authority, or the empty profile when a query fails. A failure is not kept, so the
     /// next visit asks again, as the app's view does.
     static func profile(served: ServedIndex, resources: ServerResources) async throws -> ArchivalLibraryProfile {
         do {
             return try await served.archivalLibrary.value(for: 0) {
                 let pipeline = served.pipeline
                 let (coverage, authority) = try await Blocking.run {
-                    let coverage = ArchivalVolumeCoverage.map(from: resources.manifest, limitedTo: nil)
+                    // Every volume this server can hold, those side-loaded from a file among them (`localVolumes`): the
+                    // total has their source notes, so the chart by era has them too.
+                    let coverage = ArchivalVolumeCoverage.map(from: resources.manifest + resources.localVolumes)
                     let authority = resources.collectionAuthority
                     return (coverage, authority)
                 }
@@ -124,24 +119,42 @@ enum ArchivalLibraryRoutes {
 /// test.
 struct ArchivalLibraryView {
     let profile: ArchivalLibraryProfile
-    /// The served index's volumes, the footer's "you have indexed" and the statement's.
+    /// The served index's volumes, "the volumes this server has indexed".
     let indexedVolumeCount: Int
-    /// The series' volumes (`corpusVolumeCount`).
-    let corpusVolumeCount: Int
+    /// The series' volumes the served index lacks, "the series has N more".
+    let seriesVolumesNotIndexed: Int?
     /// The served index's volumes set against the series as the library last checked it (`indexedVolumes`, row L118),
     /// which the statements read.
     let indexedVolumes: AnalyticsProvenance.IndexedVolumes
 
-    static func percentString(_ value: Int, of total: Int) -> String {
-        guard total > 0 else { return "0%" }
-        return (Double(value) / Double(total))
-            .formatted(.percent.precision(.fractionLength(0...1)).locale(SearchItem.locale))
+    init(profile: ArchivalLibraryProfile, indexedVolumeIds: Set<String>, resources: ServerResources) {
+        self.profile = profile
+        indexedVolumeCount = indexedVolumeIds.count
+        seriesVolumesNotIndexed = Self.seriesVolumesNotIndexed(indexedVolumeIds, scopableVolumeIds: ArchivalAnalyticsRoutes.scopableVolumeIds(resources))
+        indexedVolumes = resources.indexedVolumes(indexedVolumeIds)
     }
 
+    /// The volumes of the series that the index lacks, or nil where the server has no catalogue. A volume side-loaded from
+    /// a file is indexed and is none of the series', so the two counts can't be subtracted.
+    static func seriesVolumesNotIndexed(_ indexedVolumeIds: Set<String>, scopableVolumeIds: Set<String>) -> Int? {
+        let series = scopableVolumeIds
+        guard !series.isEmpty else { return nil }
+        return series.subtracting(indexedVolumeIds).count
+    }
+
+    /// A count's share of a total, to one decimal at most, written for `locale`.
+    static func percentString(_ value: Int, of total: Int, locale: Locale = SearchItem.locale) -> String {
+        guard total > 0 else { return "0%" }
+        return (Double(value) / Double(total))
+            .formatted(.percent.precision(.fractionLength(0...1)).locale(locale))
+    }
+
+    /// The kit's sentence, of the volumes this server has indexed, where the app's are the reader's own.
     var intro: String {
-        String(format: appWords("archival.library.intro %lld %lld",
-                                "The archival profile of **your** library — computed from the %1$lld source notes across the %2$lld indexed volumes that carry them, not from the bundled corpus-wide aggregates."),
-               Int64(profile.noteCount), Int64(profile.volumeCount))
+        ArchivalCounts.libraryIntro(
+            notes: profile.noteCount, volumes: profile.volumeCount,
+            indexed: indexedVolumeCount, others: seriesVolumesNotIndexed, locale: SearchItem.locale)
+            .replacingOccurrences(of: "you’ve indexed", with: "this server has indexed")
     }
 
     static let compositionTitle = appWords("archival.library.composition.title", "Where your documents come from")
@@ -157,10 +170,13 @@ struct ArchivalLibraryView {
                 appWords("archival.table.documents", "Documents"),
                 appWords("archival.table.share", "Share"),
             ],
-            rowCells: profile.composition.map {
+            locale: SearchItem.locale
+        ) { locale in
+            profile.composition.map {
                 [$0.category.displayName, "\($0.documentCount)",
-                 Self.percentString($0.documentCount, of: profile.noteCount)]
-            })
+                 Self.percentString($0.documentCount, of: profile.noteCount, locale: locale)]
+            }
+        }
     }
 
     var bandsTable: ChartInspectorData {
@@ -206,28 +222,14 @@ struct ArchivalLibraryView {
         switch chart {
         case .bands:
             return (bandsTable, provenance(title: Self.bandsTitle,
-                                           axisLabel: appWords("archival.export.axis.bands", "Divided by coverage era and kind of collection")))
+                                           axisLabel: appWords("archival.export.axis.bands", "Era and kind of source")))
         case .collections:
             return (collectionsTable, provenance(title: Self.collectionsTitle,
-                                                 axisLabel: appWords("archival.export.axis.collections", "Ranked by documents drawn from the collection")))
+                                                 axisLabel: appWords("archival.export.axis.collections", "Collection")))
         default:
             return (compositionTable, provenance(title: Self.compositionTitle,
-                                                 axisLabel: appWords("archival.export.axis.composition", "Divided by kind of archival collection")))
+                                                 axisLabel: appWords("archival.export.axis.composition", "Kind of source")))
         }
-    }
-
-    var footer: ArchivalLibraryAnswer.Footer {
-        let indexed = indexedVolumeCount
-        let total = corpusVolumeCount
-        return .init(title: appWords("archival.caveats.measured", "Measured here"), lines: [
-            String(format: appWords("archival.library.footer %lld %lld",
-                                    "Counted from the %1$lld volumes you have indexed. %2$lld more exist in the series."),
-                   Int64(indexed), Int64(max(total - indexed, 0))),
-            String(format: appWords("archival.library.footer.detail %lld %lld",
-                                    "%1$lld notes cite the central files, counted in the composition above. Another %2$lld name something the app’s archival authority list does not recognize."),
-                   Int64(profile.centralFileNoteCount),
-                   Int64(profile.unresolvedCollectionNoteCount)),
-        ])
     }
 
     func answer() -> ArchivalLibraryAnswer {
@@ -236,23 +238,28 @@ struct ArchivalLibraryView {
         return ArchivalLibraryAnswer(
             empty: profile.isEmpty
                 ? .init(title: appWords("archival.library.empty.title", "No Source Notes Yet"),
-                        detail: appWords("archival.library.empty.detail", "Download and index a volume and this page will show where its documents came from. The Collections mode works without any downloads."))
+                        // The app’s tells its reader to download and index a volume, which a server’s reader can’t; and
+                        // some volumes have no source notes, such as those the server has indexed when it says this.
+                        detail: "Once this server has indexed a volume with source notes, this page shows where its documents came from. The Collections mode works without one.")
                 : nil,
             intro: intro,
             composition: .init(
                 title: Self.compositionTitle,
-                caption: appWords("archival.library.composition.caption", "Every source note in your index, divided among the kinds of archival collection they cite."),
+                caption: appWords("archival.library.composition.caption", "Every source note in your index, by the kind of source it cites."),
                 axisLabel: documents, legendTitle: provenanceLegend,
                 items: profile.composition.map {
                     .init(category: $0.category.rawValue, categoryName: $0.category.displayName, documents: $0.documentCount,
                           share: Self.percentString($0.documentCount, of: profile.noteCount),
-                          accessibilityValue: String(format: appWords("archival.library.composition.a11y %lld %@", "%1$lld documents, %2$@"),
-                                                     Int64($0.documentCount), Self.percentString($0.documentCount, of: profile.noteCount)))
+                          accessibilityValue: CountCopy.phrase(
+                            $0.documentCount,
+                            one: appWords("archival.library.composition.a11y.one", "%1$@ document, %2$@"),
+                            many: appWords("archival.library.composition.a11y.many", "%1$@ documents, %2$@"),
+                            then: [Self.percentString($0.documentCount, of: profile.noteCount)], locale: SearchItem.locale))
                 },
                 table: ArchivalTables.table(compositionTable)),
             bands: .init(
                 title: Self.bandsTitle,
-                caption: appWords("archival.library.bands.caption", "The same composition, split by the era your volumes cover. Read left to right it is the shift from the State Department’s decimal file, through the postwar bureau lot files, to the presidential libraries."),
+                caption: appWords("archival.library.bands.caption", "The same source notes, by era. Each volume counts in one era, by the middle year it covers."),
                 xLabel: appWords("archival.filter.era", "Era"), yLabel: documents, legendTitle: provenanceLegend,
                 items: profile.bands.flatMap { band in
                     band.categories.map {
@@ -263,19 +270,15 @@ struct ArchivalLibraryView {
                 table: ArchivalTables.table(bandsTable)),
             collections: .init(
                 title: Self.collectionsTitle,
-                caption: String(format: appWords("archival.library.collections.caption.v2 %lld %lld",
-                                                 "Matched from your own source notes against the archival authority list in the app. %1$lld notes cite the central files, which are filing systems rather than collections. Another %2$lld name something the list does not recognize. Neither group is listed here."),
-                                Int64(profile.centralFileNoteCount),
-                                Int64(profile.unresolvedCollectionNoteCount)),
-                empty: profile.collections.isEmpty
-                    ? appWords("archival.library.collections.empty", "None of your volumes’ source notes name a collection the bundled authority recognizes.")
-                    : nil,
+                caption: ArchivalCounts.libraryCollections(profile, locale: SearchItem.locale),
                 hint: appWords("archival.library.collections.hint", "Shows the documents in your index drawn from this collection"),
                 rows: profile.collections.map {
                     .init(id: $0.record.id, name: $0.record.name, repository: $0.record.repository,
-                          count: String(format: appWords("archival.library.collections.count %lld", "%lld docs"), Int64($0.documentCount)))
+                          count: CountCopy.phrase($0.documentCount,
+                                                  one: appWords("archival.library.collections.count.one", "%@ doc"),
+                                                  many: appWords("archival.library.collections.count.many", "%@ docs"),
+                                                  locale: SearchItem.locale))
                 },
-                table: ArchivalTables.table(collectionsTable)),
-            footer: footer)
+                table: ArchivalTables.table(collectionsTable)))
     }
 }

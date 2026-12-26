@@ -104,6 +104,8 @@ function held(fields: Partial<HeldListSummary> = {}): HeldListSummary {
   };
 }
 
+const scoreNote = 'The percentage is how close a match’s meaning is to your question, not a probability.';
+
 const ranked: LayeredSearchResult = {
   ...list([
     item('d2', 'Memorandum of Conversation', { semanticScore: 0.61, chip: 'Semantic match · 61%', bm25Score: -0.61 }),
@@ -120,6 +122,7 @@ const ranked: LayeredSearchResult = {
       'Meaning search (experimental): ranked by what an AI model detects your question to mean, inside the 2 documents you’re searching within — your exact words may not appear. Front matter and chapter headings aren’t reachable this way.',
     ],
     disclosure,
+    scoreNote,
     swap: {
       direction: 'wordsInMatches',
       listQuery: 'the Soviet note on Berlin',
@@ -177,6 +180,7 @@ describe('search within these results', () => {
     expect(asked.get('within')).toBe('keywords=treaties&members=abc');
     expect(screen.getByRole('region', { name: 'About this Meaning search' }).textContent).toContain('inside the 2 documents you’re searching within');
     const results = within(screen.getByRole('list', { name: 'Results' }));
+    expect(screen.getByText(scoreNote).nextElementSibling).toBe(screen.getByRole('list', { name: 'Results' }));
     expect(results.getByText('Semantic match · 61%')).toBeTruthy();
     expect(results.getByText('1 result not ranked by meaning')).toBeTruthy();
     const swap = within(row).getByRole('button', { name: 'Swap the two searches' });
@@ -199,7 +203,7 @@ describe('search within these results', () => {
       meaning: {
         question: 'Berlin',
         strip: ['Meaning search (experimental)'],
-        emptyStatement: '',
+        emptyTitle: 'No Results',
         disclosure,
         beyondLibrary: [],
         missingShards: [],
@@ -470,6 +474,25 @@ describe('search within these results', () => {
     expect(query(calls(fetch, 'GET', '/api/v1/search/fallback')[0]![0]).get('dateRangeEarliest')).toBe('1962-01-01');
     // They come under a count already said, so they are said too (S36c).
     await waitFor(() => expect(said()).toBe('Semantic matches (experimental): 2 matches found.'), { timeout: 2000 });
+  });
+
+  it('says only that there are no semantic matches where every match file is held, and why where some are missing', async () => {
+    const caption = 'Ranked by meaning, not keywords, across the whole series, so your exact words may not appear.';
+    const none: MeaningFallback = { question: 'zeppelin', caption, hits: [], unscoredCandidates: 0, unscoredVolumes: 0, missingShards: [] };
+    const why = 'Match files for 1 volume are required. This server does not hold them.';
+    let fallback = none;
+    server({ '/api/v1/search': list([]), '/api/v1/search/fallback': () => fallback });
+    renderAt('/search?keywords=zeppelin');
+    let section = await screen.findByRole('region', { name: 'No semantic matches yet' });
+    expect(within(section).getByRole('heading', { name: 'No semantic matches yet' }).nextElementSibling).toBeNull();
+    await waitFor(() => expect(said()).toBe('No semantic matches yet'), { timeout: 2000 });
+    cleanup();
+
+    fallback = { ...none, emptyStatement: why, unscoredCandidates: 4, unscoredVolumes: 1 };
+    renderAt('/search?keywords=zeppelin');
+    section = await screen.findByRole('region', { name: 'No semantic matches yet' });
+    expect(within(section).getByText(why)).toBeTruthy();
+    await waitFor(() => expect(said()).toBe(why), { timeout: 2000 });
   });
 
   it('says why there are no semantic matches for a search too long for the model, as the page does (S36c)', async () => {

@@ -30,6 +30,8 @@ export interface PeopleList {
   version: string;
   count: number;
   sections: { letter: string; people: PersonRow[] }[];
+  /** Whether it has no one in it while the server indexes volumes, whose people it lists once it has finished. */
+  gathering: boolean;
 }
 
 /** A subject of the volumes a person is mentioned in, the kit's ranking's, as the sheet's chip draws it. */
@@ -59,8 +61,11 @@ export interface PersonSheet {
   subjects: PersonSubject[];
   viafURL?: string | null;
   wikidataURL?: string | null;
-  /** Career, the register's posts in its order, each the kit's title and dates; none where the sheet shows no section. */
-  career: { title: string; dates?: string | null; note?: string | null }[];
+  /**
+   * Career, the register's posts in its order, each the kit's title and dates, how it ended and the register's note on the
+   * post itself, as that it was declined; none where the sheet shows no section.
+   */
+  career: { title: string; dates?: string | null; ending?: string | null; note?: string | null }[];
   candidates: { rollupId: number; name: string; reason?: string | null }[];
   records: { volumeId: string; ref: string; name: string }[];
 }
@@ -103,10 +108,6 @@ export interface DocumentClassification {
   mode: 'import' | 'standalone';
 }
 
-/**
- * The served rollup's people, some 18,000 on a full corpus: read once, and again only after a correction, or when a
- * correction finds the rollup rebuilt since (`PEOPLE_CHANGED`).
- */
 /** One entry of the log, as an admin reads it. */
 export interface CorrectionLogEntry {
   id: string;
@@ -138,10 +139,16 @@ export const correctionLogQuery = queryOptions({
   retry: false,
 });
 
+/**
+ * The served rollup's people, some 18,000 on a full corpus: read once, and again only after a correction, or when a
+ * correction finds the rollup rebuilt since (`PEOPLE_CHANGED`); and every fifteen seconds while the server is still
+ * gathering them, since the rollup is built after the job's last volume, with no count of `/readyz`'s to say so.
+ */
 export const peopleQuery = queryOptions({
   queryKey: ['people'],
   queryFn: ({ signal }) => getJSON<PeopleList>('/api/v1/people', undefined, signal),
   staleTime: Infinity,
+  refetchInterval: (query) => (query.state.data?.gathering ? 15_000 : false),
   retry: retryServerFaults,
 });
 

@@ -101,6 +101,52 @@ import Testing
         }
     }
 
+    /// A match names its document as the app's rows do (`CitationMatchName`, L173): its heading without the number it
+    /// opens with, that number, and its volume's title, by a link, by a page and in Batch alike. One that names only its
+    /// volume has none of the three, each written as null.
+    @Test func aMatchNamesItsDocumentByItsHeadingItsNumberAndItsVolume() async throws {
+        let fixture = try await servingSyntheticExport(volumes: ["frus1961-63v06"])
+        let volume = try #require(fixture.resources.volume("frus1961-63v06")?.displayTitle)
+        #expect(volume.hasPrefix("Foreign Relations of the United States, 1961–1963, Volume VI,"))
+        let telegram = "Telegram From the Embassy in the Soviet Union"
+        let link = "https://history.state.gov/historicaldocuments/frus1961-63v06/d1"
+        try await fixture.app.test(.router) { client in
+            let linked = try #require(try await Self.lookup(client, [("text", link)]).first)
+            #expect(linked.rowTitle == telegram && linked.numberLabel == "Document 1" && linked.volumeTitle == volume)
+            let paged = try #require(try await Self.lookup(client, [("text", "FRUS, 1961–1963, vol. VI, p. 2")]).first)
+            #expect(paged.rowTitle == "Memorandum of Conversation" && paged.numberLabel == "Document 2" && paged.volumeTitle == volume)
+
+            let response = try await client.execute(uri: "/api/v1/citation-lookup?\(Self.query([("text", "FRUS, 1961–1963, vol. V, doc. 84")]))", method: .get)
+            let elsewhere = try #require(try decode([CitationLookupMatch].self, response).first)
+            #expect(elsewhere.documentId.isEmpty && elsewhere.rowTitle == nil && elsewhere.numberLabel == nil && elsewhere.volumeTitle == nil)
+            let json = try #require(try JSONSerialization.jsonObject(with: Data(buffer: response.body)) as? [[String: Any]]).first
+            #expect(json?["rowTitle"] is NSNull && json?["numberLabel"] is NSNull && json?["volumeTitle"] is NSNull)
+
+            let batch = try decode(CitationBatch.self, try await Self.batch(client, "1. \(link)\n2. FRUS, 1961–1963, vol. V, doc. 84."))
+            #expect(batch.items.map(\.matches.first?.rowTitle) == [telegram, nil] && batch.items.first?.matches.first?.numberLabel == "Document 1")
+        }
+    }
+
+    /// The same names from what an index holds of a document, over the app's own cases (its `CitationMatchNameTests`): a
+    /// document the volume prints without a number, an editorial note its heading does not name, a document with no
+    /// heading at all, and one the index does not hold, whose id is its title, given once where it spells no number.
+    @Test func aDocumentNothingElseNamesKeepsItsId() {
+        func named(_ documentId: String, _ header: String?, _ number: String?, note: Bool = false, held: Bool = true) -> [String?] {
+            let match = CitationMatch(documentId: documentId, volumeId: "frus1861", rank: 1, matchStrategy: .pageRange, confidenceLabel: "")
+            let facts = DocumentDisplayTitle.Facts(header: header, documentNumber: number, isEditorialNote: note)
+            let row = CitationLookupMatch(match, facts: held ? facts : nil, volumeTitle: "1861")
+            return [row.numberLabel, row.rowTitle, row.volumeTitle]
+        }
+        let israel = "Telegram From the Embassy in Israel to the Department of State"
+        #expect(named("d23", "23. \(israel)", "23") == ["Document 23", israel, "1861"])
+        let potsdam = "The Secretary of State to the Acting Secretary of State"
+        #expect(named("d710a-1", potsdam, "[Unnumbered document following Document 710 (#1)]") == ["Unnumbered (d710a-1)", potsdam, "1861"])
+        #expect(named("d304", "Editorial Note", "304", note: true) == ["Document 304", "Editorial Note 304", "1861"])
+        #expect(named("d7", nil, "7") == ["Document 7", "d7", "1861"])
+        #expect(named("d23", nil, nil, held: false) == ["Document 23", "d23", "1861"])
+        #expect(named("eta_d1", nil, nil, held: false) == [nil, "eta_d1", "1861"])
+    }
+
     /// Structured Entry reads its five fields as the app's form reads them: white space around a
     /// number is dropped, a volume may be Arabic, and a document or page that is no whole number is
     /// none, never a refusal.

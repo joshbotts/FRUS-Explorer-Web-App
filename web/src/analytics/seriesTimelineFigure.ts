@@ -1,8 +1,8 @@
 // The Timeline's figure (PLAN's S34d), as the app's `exportChronologyFigure` makes it: the decades' rows drawn again at
 // the figure's width, 1,144 points less nothing, inset twelve points on the dark ground, each with its decade's name, its
-// labels, its strip and its busiest days' marks, and the kit's caption band around them, its title and facts above and
-// its caveats, the attribution and the pointer to the CSV below. Drawn here at the app's twice-size raster
-// (`AnalyticsFigureExporter.scale`), each strip's day columns squeezed to the strip's width as the app's image is.
+// strip under its busiest days' marks, and its labels under the strip, and the kit's caption band around them, its title
+// and facts above and its caveats, the attribution and the pointer to the CSV below. Drawn here at the app's twice-size
+// raster (`AnalyticsFigureExporter.scale`), each strip's day columns squeezed to the strip's width as the app's image is.
 import type { SeriesTimelineAnswer, SeriesTimelineFigure } from '../api/seriesMaps';
 import { type ChartSpec, figureSpec } from './analyticsRules';
 import { figureScale } from './semanticMapFigure';
@@ -11,9 +11,11 @@ import {
   drawStrip,
   ground,
   labelColumn,
-  labelSpacing,
+  lineGap,
+  markerLane,
   markerLift,
   markerSize,
+  rowSpacing,
   rowStripHeight,
   spacing,
   stripHeight,
@@ -25,8 +27,14 @@ import {
 /** The figure's inset, and the line of a decade's labels, in points. */
 const inset = 12;
 const labelLine = 13;
-/** The rows' spacing, as the app's stack sets it. */
-const rowSpacing = 10;
+
+/** Where a decade's strip stands and its line's baseline under it, in points from the figure's top, for its place among
+ *  the rows (`SeriesChronologyRows`): the mark's lane, the strip, the space under it and the line. */
+export function rowPlace(index: number): { stripTop: number; baseline: number } {
+  const top = inset + index * (markerLane + rowStripHeight + lineGap + labelLine + rowSpacing);
+  const stripTop = top + markerLane;
+  return { stripTop, baseline: stripTop + rowStripHeight + lineGap + 10 };
+}
 
 /** The rows' text: the app's white and its dimmer white. */
 const text = 'rgb(235, 235, 235)';
@@ -55,13 +63,12 @@ export function drawTimelinePlate(answer: SeriesTimelineAnswer, days: readonly (
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = 'medium';
   answer.rows.forEach((row, index) => {
-    const top = inset + index * (labelLine + labelSpacing + rowStripHeight + rowSpacing);
-    const stripTop = top + labelLine + labelSpacing;
+    const { stripTop, baseline } = rowPlace(index);
     context.textBaseline = 'alphabetic';
     context.fillStyle = dimText;
     context.font = '10px system-ui, -apple-system, sans-serif';
     context.textAlign = 'left';
-    context.fillText(row.labels.join('  ·  '), left, top + 10, width);
+    context.fillText(row.labels.join('  ·  '), left, baseline, width);
     context.fillStyle = text;
     context.font = '500 11px system-ui, -apple-system, sans-serif';
     context.textAlign = 'right';

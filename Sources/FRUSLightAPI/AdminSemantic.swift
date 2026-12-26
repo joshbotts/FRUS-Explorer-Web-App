@@ -2,8 +2,8 @@
 // the image, its size and its SHA-256 held to the bundled index's, the engine that runs it, and the encoder's
 // setting and state, on and loaded or idle, or off, with nothing to download or remove, since the image holds
 // the model; and one query embedded through the server's own path, as the smoke test and `frus-parity embed`
-// ask, check 9's encoder half. An admin's, behind `AdminRoutes`' guard. Since S26c, Vectors beside it: the
-// bundled generation, its model and its count, the shards in the image of those the bundled manifest
+// ask, check 9's encoder half. An admin's, behind `AdminRoutes`' guard. Since S26c, Match Files beside it: the
+// bundled generation, its model and its count, the volumes' match files in the image of those the bundled manifest
 // publishes, each checked before the answer, and any refused, with why, in the app's storage sentences.
 //   GET /api/v1/admin/semantic
 //   GET /api/v1/admin/semantic/embedding?query=…

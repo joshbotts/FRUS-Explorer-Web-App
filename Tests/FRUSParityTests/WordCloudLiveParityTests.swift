@@ -9,7 +9,9 @@
 // a space at every tag), named here one by one so that any other difference fails. A volume's own cloud reads every
 // document the index holds of it, as the app's resolver reads them, the front matter it promotes to documents
 // (index version 70: a preface, the terms, a note on covert actions) among them, which the family's scan never counted;
-// that cloud is held to the kit's count over the same rows.
+// that cloud is held to the kit's count over the same rows. The tally each count keeps of the scope's documents of the
+// series, which Distinctive ranks (PLAN's S38a), is the kit's count of those documents alone, and they are the documents
+// the family counted.
 
 import FRUSCoreKit
 import FRUSLanguage
@@ -20,6 +22,7 @@ import Foundation
 import Hummingbird
 import HummingbirdTesting
 import ParityFormat
+import SemanticVectorsKit
 import Testing
 import WordCloudKit
 
@@ -34,6 +37,8 @@ import WordCloudKit
         let served: ServedIndex
         let resources: ServerResources
         let pipeline: IndexingPipeline
+        /// The series' documents: the bundled semantic index, as a server gives it to each count.
+        let seriesList: SemanticVectorIndex
     }
 
     static let shared = Task<Fixture, any Error> {
@@ -45,7 +50,9 @@ import WordCloudKit
         _ = WordCloudLive.tagger.identity
         _ = resources.familyClouds.stopwords(in: resources.directory)
         _ = resources.familyClouds.lexicons(in: resources.directory)
-        return Fixture(served: served, resources: resources, pipeline: built.index.pipeline)
+        let bundled = try SemanticBundledTiers(indexAt: ServedFixture.resources.appendingPathComponent("semantic-vectors-index.json"),
+                                               binaryAt: ServedFixture.resources.appendingPathComponent("semantic-vectors-binary.bin"))
+        return Fixture(served: served, resources: resources, pipeline: built.index.pipeline, seriesList: bundled.index)
     }
 
     /// The lenses the family's files carry, `CloudVectorsRunner.baselineLenses`'.
@@ -81,16 +88,23 @@ import WordCloudKit
     }
 
     /// The kit's count of `keys`, made apart from the server: the tokenizer the kit assembles over the lists a host
-    /// decodes, the web's tagger, over the fixture index's own pipeline.
+    /// decodes, the web's tagger, over the fixture index's own pipeline; with its tally of the documents on `seriesList`
+    /// where a test ranks it.
     static func kitsCount(_ keys: [WordCloudDocumentKey], lens: WordCloudLens, tuning: WordCloudTuning = .standard,
-                          includeDiplomatic: Bool = true, hidden: Set<String> = [], pipeline: IndexingPipeline) async throws -> WordCloudResult {
+                          includeDiplomatic: Bool = true, hidden: Set<String> = [], seriesList: SemanticVectorIndex? = nil,
+                          pipeline: IndexingPipeline) async throws -> WordCloudResult {
         let host = try WordCloudParityTests.Host.open()
         let tagger = FRUSWordCloudTagger()
         let tokenizer = WordCloudTokenizer.configured(tuning: tuning, lens: lens, includeDiplomatic: includeDiplomatic, extraStopwords: hidden,
                                                       wordForm: tagger.health.wordForm, stopwords: host.stopwords, lexicons: host.lexicons)
         return try await WordCloudCount.count(keys: keys, pipeline: pipeline, tokenizer: tokenizer, tagger: tagger, countedUnder: tagger.health,
                                               indexVersion: IndexCompatibility.supportedIndexVersion, limit: 1_000,
-                                              minimumCount: tuning.minimumCount)
+                                              minimumCount: tuning.minimumCount, seriesList: seriesList)
+    }
+
+    /// The documents of `keys` that are the series', those the bundled semantic index lists.
+    static func seriesDocuments(_ keys: [WordCloudDocumentKey], on seriesList: SemanticVectorIndex) -> [WordCloudDocumentKey] {
+        keys.filter { seriesList.row(documentID: $0.documentId, volumeID: $0.volumeId) != nil }
     }
 
     static func lines(_ terms: [TermCount]) -> [String] { terms.map { "\($0.term) \($0.count)" } }
@@ -106,9 +120,13 @@ import WordCloudKit
             let documents = rows.filter { divisions.contains($0.documentId) }
             #expect(documents.count == divisions.count, "\(volume): the index holds every document the family counted")
             #expect(rows.count > documents.count, "\(volume): the index holds front matter as documents too, which the family's scan leaves out")
+            // The series' list names the documents the family counted and no other row, so that what Distinctive ranks and
+            // what it is ranked against count the same documents.
+            #expect(Set(fixture.seriesList.documentIDs(forVolume: volume) ?? []) == divisions, "\(volume): the series' list")
+            #expect(Self.seriesDocuments(rows, on: fixture.seriesList) == documents, "\(volume): the rows on the series' list")
             for lens in Self.familyLenses {
                 let live = try await WordCloudLive.count(documents, lens: lens, settings: .standard, served: fixture.served,
-                                                         resources: fixture.resources)
+                                                         resources: fixture.resources, seriesList: fixture.seriesList)
                 let stored = try #require(host.volumes.scopes[volume]?.lists[lens.rawValue], "\(volume) \(lens)")
                 let file = WordCloudParityTests.Host.list(host.volumes, volume, lens)
                 #expect(file.count == 50, "\(volume) \(lens): the family keeps fifty words")
@@ -124,6 +142,8 @@ import WordCloudKit
                 let drift = abs(Double(live.totalTokenCount - stored.total)) / Double(stored.total)
                 #expect(drift < 0.0005, "\(volume) \(lens): \(live.totalTokenCount) tokens, the family's \(stored.total)")
                 #expect(live.lens == lens && live.languageAnalysis == WordCloudLive.tagger.health)
+                #expect(live.series.map { Self.lines($0.terms) } == Self.lines(live.terms) && live.series?.documentCount == live.documentCount
+                        && live.series?.totalTokenCount == live.totalTokenCount, "\(volume) \(lens): every document counted is the series'")
                 compared += file.count
             }
         }
@@ -139,14 +159,24 @@ import WordCloudKit
             let rows = try await Self.rows(volume, in: fixture.served.pipeline)
             let resolution = try await WordCloudRoutes.resolve(.volume(volumeId: volume), reader: .init(settings: settings, space: nil, person: nil),
                                                                services: nil, resources: fixture.resources)
-            let keys = try await WordCloudLive.keys(resolution, served: fixture.served, services: nil)
-            #expect(keys == rows, "\(volume): the resolver reads the volume's rows, as the app's `keys(forVolume:)`")
+            let (keys, cut) = try await WordCloudLive.documents(resolution, served: fixture.served, services: nil)
+            #expect(keys == rows && cut == nil, "\(volume): the resolver reads the volume's rows, as the app's `keys(forVolume:)`")
             // All terms, the lens every word passes through: the others are held over the family's documents above.
             for lens in [WordCloudLens.allTerms] {
-                let live = try await WordCloudLive.count(keys, lens: lens, settings: settings, served: fixture.served, resources: fixture.resources)
+                let live = try await WordCloudLive.count(keys, lens: lens, settings: settings, served: fixture.served, resources: fixture.resources,
+                                                         seriesList: fixture.seriesList)
+                // Counted by the kit with no list: Frequency's words are the same with one.
                 let kits = try await Self.kitsCount(rows, lens: lens, hidden: hidden, pipeline: fixture.pipeline)
-                #expect(Self.lines(live.terms) == Self.lines(kits.terms) && live.documentCount == kits.documentCount
+                #expect(kits.series == nil && Self.lines(live.terms) == Self.lines(kits.terms) && live.documentCount == kits.documentCount
                         && live.totalTokenCount == kits.totalTokenCount, "\(volume) \(lens)")
+                // The count's own tally of the series' documents: the kit's count of those rows alone, the front matter left out.
+                let listed = Self.seriesDocuments(rows, on: fixture.seriesList)
+                #expect(!listed.isEmpty && listed.count < rows.count, "\(volume): \(listed.count) of \(rows.count) rows are the series'")
+                let alone = try await Self.kitsCount(listed, lens: lens, hidden: hidden, pipeline: fixture.pipeline)
+                let series = try #require(live.series, "\(volume) \(lens): counted with the series' list")
+                #expect(Self.lines(series.terms) == Self.lines(alone.terms) && series.documentCount == alone.documentCount
+                        && series.totalTokenCount == alone.totalTokenCount && series.totalTokenCount < live.totalTokenCount, "\(volume) \(lens): the series'")
+                #expect(!series.holdsWholeSeries && !series.holdsNoSeriesDocument, "\(volume) \(lens): some of the series")
                 #expect(!live.terms.contains { $0.term == "president" } && live.terms.count == 1_000, "\(volume) \(lens)")
             }
         }
@@ -227,9 +257,11 @@ import WordCloudKit
             let ranked = try ServedFixture.decode(CloudAnswer.self, ranking)
             #expect(ranking.status == .ok && ranked.state == "terms" && ranked.distinctive?.state == "unavailable")
             #expect(ranked.distinctive?.reason == "lensNotPriced" && ranked.distinctive?.scores.isEmpty == true)
-            #expect(ranked.distinctive?.message?.detail.contains("lens has no corpus reference") == true, "\(String(describing: ranked.distinctive))")
+            #expect(ranked.distinctive?.message?.detail == "Distinctive can’t rank names, because the app has no count of them for the whole series. Choose Frequency, or a lens that doesn’t show names.",
+                    "\(String(describing: ranked.distinctive))")
 
-            // A saved search: its results, run as the reader's search at the app's 1,000.
+            // A saved search: its results, run as the reader's search at the app's 1,000 (`SavedSearchCut.limit`), which these
+            // are short of, so that the cloud says nothing of a cut.
             let saved = try await Self.send(client, .post, "/api/v1/me/saved-searches", #"{"name":"Treaties","search":"keywords=treaty"}"#)
             #expect(saved.status == .created)
             let search = try ServedFixture.decode(SavedSearch.self, saved).id
@@ -240,7 +272,7 @@ import WordCloudKit
             let kits = try await Self.kitsCount(results, lens: .allTerms, pipeline: pipeline)
             #expect(answer.terms.map { "\($0.term) \($0.count)" } == Self.lines(kits.terms) && answer.documentCount == results.count,
                     "the saved search's \(results.count) results")
-            #expect(answer.scope.title == "Treaties")
+            #expect(answer.scope.title == "Treaties" && results.count < SavedSearchCut.limit && answer.searchCut == nil)
 
             // The reader's settings are counted: words hidden from the lens, and a longer word, a count of their own.
             let patched = try await Self.send(client, .patch, "/api/v1/me/preferences", #"{"wordCloud":{"minLength":5}}"#)

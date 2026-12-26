@@ -20,7 +20,9 @@ import {
 } from '../api/clusters';
 import type { WorkingCorpusDetail } from '../api/searchSets';
 import { meQuery } from '../api/userData';
+import { onePeriod } from '../analytics/semanticMapRules';
 import { copy } from '../copy';
+import { insideQuotes } from '../quotes';
 import { useHeadingReady } from '../shell/headingFocus';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { BrowseAxes } from './BrowseAxes';
@@ -59,9 +61,9 @@ function EraHistogram({ bars }: { bars: readonly ClusterEraBar[] }) {
 }
 
 /**
- * Why there is no list or no region, as the app's unavailable view says it: the server's sentence for the map's files,
- * the app's for a region it cannot load, and the web's for a link from another layout. A region's page says
- * Clusters Unavailable in its heading; the index says it here.
+ * Why there is no list or no region, as the app's unavailable view says it, in one sentence for both: the server's, that
+ * it couldn't read its data on the clusters, or that the map has no region of the address's id; and the web's for a link
+ * from another layout. A region's page says Clusters Unavailable in its heading; the index says it here.
  */
 function ClustersProblem({ error, drill = false }: { error: unknown; drill?: boolean }) {
   const code = error instanceof ApiError ? error.code : undefined;
@@ -72,8 +74,6 @@ function ClustersProblem({ error, drill = false }: { error: unknown; drill?: boo
         <p>
           {copy.clusters.otherLayout} <Link to="/browse/clusters">{copy.clusters.title}</Link>
         </p>
-      ) : code === 'CLUSTER_NOT_FOUND' || (drill && code !== 'CLUSTERS_UNAVAILABLE') ? (
-        <p>{copy.clusters.drillUnavailable}</p>
       ) : (
         <p>{errorMessage(error)}</p>
       )}
@@ -215,13 +215,13 @@ function ClusterDrill({ clusterId, layout }: { clusterId: string; layout: string
     setFailure(null);
     try {
       const corpus = await saveClusterCorpus(client, region.id, region.layoutIdentity);
-      const truncated = corpus.wasTruncatedAtCapture === true && corpus.totalMatchCountAtCapture !== undefined;
-      setSaved({
-        line: truncated
-          ? copy.clusters.savedTruncated(corpus.name, corpus.documentCount, corpus.totalMatchCountAtCapture ?? corpus.documentCount)
-          : copy.clusters.saved(corpus.name),
-        warns: truncated,
-      });
+      const line = insideQuotes(copy.clusters.saved(corpus.name));
+      const { totalMatchCountAtCapture: total, wasTruncatedAtCapture: cut } = corpus;
+      setSaved(
+        cut === true && total !== undefined && region.stopsIn !== undefined
+          ? { line: `${line} ${onePeriod(copy.clusters.savedCutShort(corpus.documentCount, total, region.stopsIn))}`, warns: true }
+          : { line, warns: false },
+      );
     } catch (error) {
       setFailure(errorMessage(error));
     } finally {

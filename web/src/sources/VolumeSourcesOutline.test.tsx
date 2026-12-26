@@ -2,9 +2,9 @@
 // stubbed server answering with the server's own outline for frus1961-63v06 (sourcesFixtures.ts): the app's three
 // groups in its order and words, the outline rebuilt from the rows' depths as the app rebuilds it, every branch
 // open at first, Expand All and Collapse All, each disclosure by keyboard, the catalogue links and the entry
-// numbers; each row's Archival Neighbors button and Collection link; and the empty state, a flat outline and the
-// lines the fixture's rows do not reach: the button's other two states, the line for a lot NARA divides, and a
-// heading's volumes in the Cross-Volume Provenance dialog.
+// numbers; each row's Archival Neighbors button and Collection link; and the empty state, a volume this server has not
+// indexed, a flat outline and the lines the fixture's rows do not reach: the button's other two states, the line for a
+// lot NARA divides, and a heading's volumes in the Volumes with This Heading dialog.
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -93,11 +93,11 @@ describe('a volume’s Sources outline', () => {
     expect(within(published).queryByRole('link')).toBeNull();
 
     const collections = screen.getByRole('region', { name: 'Archival Collections' });
-    const links = within(collections).getAllByRole('link', { name: 'View in National Archives Catalog' });
+    const links = within(collections).getAllByRole('link', { name: 'View in NARA Catalog' });
     expect(links.map((link) => link.getAttribute('href'))).toEqual(
       ['2538452', '622626', '1164', '1154', '567979'].map((naId) => `https://catalog.archives.gov/id/${naId}`),
     );
-    expect(links[0]!.getAttribute('title')).toBe('View this collection in the National Archives Catalog');
+    expect(links[0]!.getAttribute('title')).toBe('View this collection in the NARA Catalog');
     expect(links[0]!.getAttribute('target')).toBe('_blank');
     expect(within(collections).getByText('HMS/MLR Entry: A1 1590')).toBeTruthy();
     expect(within(collections).getByText('HMS/MLR Entry: A1 5196')).toBeTruthy();
@@ -120,7 +120,7 @@ describe('a volume’s Sources outline', () => {
     // The top-level rows stay; what is beneath them is hidden.
     expect(shown(within(collections).getByText('John F. Kennedy Library, Boston, Massachusetts'))).toBe(true);
     expect(shown(within(collections).getByText('National Security Files'))).toBe(false);
-    expect(within(collections).queryByRole('link', { name: 'View in National Archives Catalog' })).toBeNull();
+    expect(within(collections).queryByRole('link', { name: 'View in NARA Catalog' })).toBeNull();
 
     // One branch by keyboard: its disclosure is named by its row.
     const kennedy = within(collections).getByRole('button', { name: 'John F. Kennedy Library, Boston, Massachusetts', expanded: false });
@@ -142,6 +142,7 @@ describe('a volume’s Sources outline', () => {
   it('offers no Expand All for a flat outline, and shows the lines the fixture’s rows do not reach', async () => {
     await open({
       volumeId: v06,
+      indexed: true,
       rows: [
         item(0, 'Defense Department, Washington National Records Center', {
           note: 'Records of the Office of the Secretary of Defense.',
@@ -181,7 +182,7 @@ describe('a volume’s Sources outline', () => {
     const target = new URL(record.getAttribute('href')!, 'http://localhost');
     expect(target.pathname).toBe('/archival-collection');
     expect(target.searchParams.get('id')).toBe(row.collection!.id);
-    expect(record.getAttribute('title')).toBe('Opens the collection’s cross-volume detail');
+    expect(record.getAttribute('title')).toBe('Opens this collection’s page');
     // Every row the server gives a button or a record has it, and only those.
     expect(within(collections).getAllByRole('link', { name: /^Archival Neighbors/ })).toHaveLength(outline.rows.filter((each) => each.neighbours).length);
     expect(within(collections).getAllByRole('link', { name: /^Collection · cited in/ })).toHaveLength(outline.rows.filter((each) => each.collection).length);
@@ -191,6 +192,7 @@ describe('a volume’s Sources outline', () => {
     const user = userEvent.setup();
     await open({
       volumeId: v06,
+      indexed: true,
       rows: [
         item(0, 'Executive Secretariat Files: Lot 62 D 430', { neighbours: { lotFile: '62 D 430', count: 0 }, dividedSeriesCount: 4 }),
         item(0, 'Bundy Files', { neighbours: { series: 'Bundy Files', repository: 'Johnson Library' } }),
@@ -198,27 +200,32 @@ describe('a volume’s Sources outline', () => {
           isHeading: true,
           crossVolume: [{ volumeId: 'frus1961-63v05', title: 'Foreign Relations of the United States, 1961–1963, Volume V' }, { volumeId: 'frus1961-63v07' }],
         }),
+        item(0, 'Dulles Papers', { collection: { id: 'txt:|dulles paper', volumeCount: 1 } }),
+        item(0, 'Naval Archives', { isHeading: true, crossVolume: [{ volumeId: 'frus1961-63v07' }] }),
       ],
     });
     const collections = await screen.findByRole('region', { name: 'Archival Collections' });
-    // None cite it: quiet, and said so.
-    const none = within(collections).getByRole('link', {
-      name: 'Archival Neighbors — no documents in your indexed volumes cite this collection; indexing more volumes may surface some',
-    });
+    // None cite it: quiet, its count said as any other is, and its help saying what the count means.
+    const none = within(collections).getByRole('link', { name: 'Archival Neighbors, 0 indexed documents' });
     expect(none.className).toContain('vs-none');
     expect(none.textContent).toBe('Archival Neighbors0');
-    expect(none.getAttribute('title')).toBe('No documents in your indexed volumes cite this collection — indexing more volumes may surface some');
-    expect(within(collections).getByText('NARA divides this lot across 4 series — open Collection to see them.')).toBeTruthy();
+    expect(none.getAttribute('title')).toBe(
+      'No document in the volumes this server has indexed cites this source as it’s listed here. The list also tries any other names the app knows for it.',
+    );
+    expect(within(collections).getByText('NARA divided this lot file across 4 series. Choose Collection below to see them.')).toBeTruthy();
     // No count known: the button drawn plain.
     const plain = within(collections).getByRole('link', { name: 'Archival Neighbors' });
     expect(plain.querySelector('.vs-count')).toBeNull();
     expect(new URL(plain.getAttribute('href')!, 'http://localhost').searchParams.get('repository')).toBe('Johnson Library');
-    // A heading the authority has no record for: its volumes, in the Cross-Volume Provenance sheet.
-    const cited = within(collections).getByRole('button', { name: 'Cited in 2 volumes' });
-    expect(cited.getAttribute('title')).toBe('Lists the other volumes that cite this collection');
+    // One volume cites a record, and one has a heading: each count in its form for one.
+    expect(within(collections).getByRole('link', { name: 'Collection · cited in 1 volume' })).toBeTruthy();
+    expect(within(collections).getByRole('button', { name: 'Listed in 1 volume' })).toBeTruthy();
+    // A heading the authority has no record for: its volumes, in the Volumes with This Heading sheet.
+    const cited = within(collections).getByRole('button', { name: 'Listed in 2 volumes' });
+    expect(cited.getAttribute('title')).toBe('Shows the volumes whose Sources have this heading');
     await user.click(cited);
-    const dialog = screen.getByRole('dialog', { name: 'Cross-Volume Provenance' });
-    const list = within(dialog).getByRole('region', { name: 'Volumes Citing This Collection' });
+    const dialog = screen.getByRole('dialog', { name: 'Volumes with This Heading' });
+    const list = within(dialog).getByRole('region', { name: '2 volumes' });
     const links = within(list).getAllByRole('link');
     expect(links.map((link) => link.textContent)).toEqual(['Foreign Relations of the United States, 1961–1963, Volume V', 'frus1961-63v07']);
     expect(links[0]!.getAttribute('href')).toBe('/browse/frus1961-63v05');
@@ -230,8 +237,16 @@ describe('a volume’s Sources outline', () => {
   });
 
   it('says so when the index lists no sources for the volume', async () => {
-    await open({ volumeId: v06, rows: [] });
+    await open({ volumeId: v06, indexed: true, rows: [] });
     expect(await screen.findByRole('heading', { level: 2, name: 'No Sources Listed' })).toBeTruthy();
-    expect(screen.getByText('Index this volume to load its archival sources list.')).toBeTruthy();
+    // The volume is indexed, so nothing is said of an index that would list them.
+    expect(screen.queryByText(/when this server has indexed the volume/)).toBeNull();
+  });
+
+  it('says so when this server has not indexed the volume, whose sources it cannot list yet (S38a)', async () => {
+    await open({ volumeId: v06, indexed: false, rows: [] });
+    expect(await screen.findByRole('heading', { level: 2, name: 'Not Indexed Yet' })).toBeTruthy();
+    expect(screen.getByText('This volume lists its sources. You’ll see them here when this server has indexed the volume.')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'No Sources Listed' })).toBeNull();
   });
 });

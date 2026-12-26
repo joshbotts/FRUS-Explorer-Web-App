@@ -13,6 +13,7 @@ import { volumeScopesQuery } from '../api/searchSets';
 import type { Project } from '../api/types';
 import { meQuery, projectsQuery, tagsQuery } from '../api/userData';
 import { copy } from '../copy';
+import { insideQuotes } from '../quotes';
 import { applyOrder, type MoveStep, moving } from '../research/listOrder';
 import { announce } from '../shell/announce';
 import { restoreFocus } from '../shell/focus';
@@ -417,8 +418,9 @@ function ProjectEditor({
           </div>
         </div>
       </Modal>
-      {confirming && (
+      {project && confirming && (
         <DeleteProjectConfirmation
+          name={project.name}
           busy={busy}
           onDelete={() => void remove()}
           onCancel={() => {
@@ -431,8 +433,18 @@ function ProjectEditor({
   );
 }
 
-/** "Delete Project?", as the app's confirmation asks it. */
-function DeleteProjectConfirmation({ busy, onDelete, onCancel }: { busy: boolean; onDelete: () => void; onCancel: () => void }) {
+/** Delete Project's question, which names the project, as the app's asks it (`DeleteQuestion.project(named:)`). */
+function DeleteProjectConfirmation({
+  name,
+  busy,
+  onDelete,
+  onCancel,
+}: {
+  name: string;
+  busy: boolean;
+  onDelete: () => void;
+  onCancel: () => void;
+}) {
   const headingId = useId();
   const messageId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
@@ -447,7 +459,7 @@ function DeleteProjectConfirmation({ busy, onDelete, onCancel }: { busy: boolean
       onClose={() => {}}
     >
       <h2 id={headingId} tabIndex={-1}>
-        {copy.projects.deleteTitle}
+        {copy.projects.deleteTitle(name)}
       </h2>
       <p id={messageId}>{copy.projects.deleteMessage}</p>
       <div className="actions">
@@ -507,7 +519,7 @@ function MergeProjectDialog({ source, others, onClose }: { source: Project; othe
             </label>
           ))}
         </fieldset>
-        <p className="note">{copy.projects.mergeExplanation(source.name)}</p>
+        <p className="note">{insideQuotes(copy.projects.mergeExplanation(source.name))}</p>
         {failure && (
           <p className="error" role="alert">
             {failure}

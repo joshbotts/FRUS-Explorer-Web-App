@@ -1,7 +1,8 @@
 // The user's Archives Visit plans (PLAN's S30c), /api/v1/me/visits: the list, a plan's editor state, and every write
 // the editor makes, each answering the plan as it then stands, which the editor shows at once. From PLAN's S30d the
 // ways in, an add of documents to a plan or a plan made with them, Project Home's Plan a Visit, a collection's reading
-// list and a collection authority's record's citing documents; and the packet's sheet, its writes and its files.
+// list and a collection authority's record's citing documents; and the packet's sheet, its writes and its files. A target's
+// two lists come with the plan by their first eight, and whole in a read of their own (PLAN's S38a).
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { getFile, getJSON } from './client';
 import { fromVersion, inTurnOf, versionToSend } from './recordVersions';
@@ -48,6 +49,8 @@ export interface VisitDrawnFrom {
   /** The citation, its series' title in Markdown's italics. */
   citation: string;
   sourceNote: string;
+  /** Whether NARA has digitized or filmed the file its note names. */
+  digitized: boolean;
 }
 
 export interface VisitPointedAt {
@@ -70,10 +73,13 @@ export interface VisitTarget {
   label: string;
   form: string;
   recordsLine?: string | null;
+  /** The documents published from it, the first eight, and how many in all. */
   drawnFrom: VisitDrawnFrom[];
   drawnFromCount: number;
+  /** The citations of it in footnotes, the first eight, how many in all, and how many footnotes they are in. */
   pointedAt: VisitPointedAt[];
   pointedAtCount: number;
+  footnoteCount: number;
   substitute: boolean;
   accessLines: string[];
   lots: VisitLot[];
@@ -85,6 +91,8 @@ export interface VisitTarget {
 export interface VisitSection {
   heading: string;
   unplaced: boolean;
+  /** What the records still at the Department of State say once, under their heading. */
+  note?: string | null;
   links: VisitLink[];
   targets: VisitTarget[];
 }
@@ -104,7 +112,11 @@ export interface VisitSeed {
   volumeId?: string | null;
   documentId?: string | null;
   header?: string | null;
+  /** What it is called where the index holds no head for it: "Document 114". */
+  label: string;
   volumeTitle?: string | null;
+  /** Whether the served index holds its volume; none while no index is served. */
+  indexed?: boolean | null;
   hasSourceNote?: boolean | null;
   referenceCount?: number | null;
   includeSource: boolean;
@@ -135,6 +147,13 @@ export interface VisitPlan {
   version?: RecordStamp;
 }
 
+/** A target's two lists whole (`GET …/targets?key=`). */
+export interface VisitTargetSeedings {
+  key: string;
+  drawnFrom: VisitDrawnFrom[];
+  pointedAt: VisitPointedAt[];
+}
+
 export interface VisitReseed {
   topic: 'unchanged' | 'filled' | 'needsConfirmation';
   question?: string | null;
@@ -160,14 +179,31 @@ export function visitQuery(id: string) {
   });
 }
 
+/** A target's documents and citations whole, which its row's Show all buttons ask for. */
+export function targetSeedingsQuery(id: string, key: string) {
+  return queryOptions({
+    queryKey: ['visitTarget', id.toUpperCase(), key],
+    queryFn: ({ signal }) => getJSON<VisitTargetSeedings>(path(id, '/targets'), new URLSearchParams({ key }), signal),
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+/** What of a plan its targets' lists follow: its documents, and which of each one's annotations it reads. */
+const seedsOf = (plan: VisitPlan) => plan.documents.map((seed) => `${seed.key} ${seed.includeSource} ${seed.includeExternalRefs}`).join('\n');
+
 /**
  * Each write answers the plan as it then stands: its editor shows it at once, and the list is read again, as is its
- * packet, which reads its seeds, stored state, topic and deliverables (S30d).
+ * packet, which reads its seeds, stored state, topic and deliverables (S30d). A target's lists held whole are read again
+ * once the plan's documents or their switches change, and not for a tier or a note.
  */
 function changed(client: QueryClient, plan: VisitPlan): VisitPlan {
-  client.setQueryData(visitQuery(plan.id).queryKey, plan);
+  const { queryKey } = visitQuery(plan.id);
+  const held = client.getQueryData(queryKey);
+  client.setQueryData(queryKey, plan);
   void client.invalidateQueries({ queryKey: ['visits'] });
   void client.invalidateQueries({ queryKey: ['visitPacket', plan.id.toUpperCase()] });
+  if (!held || seedsOf(held) !== seedsOf(plan)) void client.invalidateQueries({ queryKey: ['visitTarget', plan.id.toUpperCase()] });
   return plan;
 }
 

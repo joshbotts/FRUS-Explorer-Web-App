@@ -8,9 +8,10 @@
 //                                              the series and its eras' rows (`SemanticMapRegionRows.eraRows`), what the
 //                                              served index holds of its members (`WorkingCorpusResolver`), and the first
 //                                              `shown` of its members (`membershipRows`, `documentKeys`), in volume order,
-//                                              a section a volume, each section by date (`CorporaAxis`, app code mirrored)
+//                                              a section a volume, each section by date, and a day's by number
+//                                              (`CorporaAxis`, app code mirrored)
 //   POST /api/v1/me/working-corpora/cluster    Save as Working Corpus: the region's members as the kit captures them
-//                                              (`capture(keys:cluster:)`), at the app's 7,500 with the whole count beside
+//                                              (`capture(keys:cluster:)`), at the app's 15,000 with the whole count beside
 //                                              them, named by the map's rule at the reader's time (`SemanticMapCapture.
 //                                              corpusName`, `stamp(for:locale:timeZone:)`), and described as the kit
 //                                              describes a browse (`corpusSourceDescription`)
@@ -76,6 +77,8 @@ public struct ClusterDocuments: Codable, Equatable, Sendable, ResponseEncodable 
     public var eraRows: [SemanticMapRegionCard.EraRow]
     /// Every member, as the kit finds them (`membershipRows`): what Save as Working Corpus captures from.
     public var total: Int
+    /// For a region of more members than a corpus holds, the volume a saved corpus stops in, by its short citation.
+    public var stopsIn: String?
     /// What the served index holds of the members, by the kit's resolver; absent while no index is served.
     public var coverage: CorpusCoverage?
     /// How many volumes the served index held when the page was listed, nil while none is served: the count the app's
@@ -87,8 +90,9 @@ public struct ClusterDocuments: Codable, Equatable, Sendable, ResponseEncodable 
     /// How many were listed before, whose volumes' sections this answer leaves out where none of the members after them is theirs.
     public var after: Int
     /// The listed members, a section a volume, the volumes by id (`CorporaAxis.volumeSections`), each section's documents
-    /// by date, then their volume's first day of coverage, then none, ties by id (`CorporaAxis.ordered`): every section,
-    /// or with `after`, those of the volumes with a member listed after it.
+    /// by date, then their volume's first day of coverage, then none, the documents of one day by number, 9 before 10
+    /// (`CorporaAxis.ordered`, the kit's `DocumentPlace`): every section, or with `after`, those of the volumes with a
+    /// member listed after it.
     public var sections: [WorkingCorpusDetail.Section]
 }
 
@@ -190,7 +194,7 @@ actor ClustersReading {
             id: cluster.id, label: ClustersAxis.rowLabel(cluster), name: ClustersAxis.mapStyleName(cluster),
             layoutIdentity: plane.map.index.layoutIdentity, documentCount: cluster.documentCount,
             eraRows: SemanticMapRegionRows.eraRows(cluster, locale: SearchItem.locale).map { .init(label: $0.label, count: $0.count) },
-            total: keys.count,
+            total: keys.count, stopsIn: reading.stopsIn(ClustersAxis.capture(keys: keys, cluster: cluster)),
             coverage: served.map { CorpusCoverage(WorkingCorpusResolver(indexedVolumeIds: $0.indexedVolumeIds).resolve(documentKeys: keys)) },
             indexedVolumes: served?.indexedVolumeIds.count, shown: shown, after: after, sections: sections)
     }
@@ -284,20 +288,18 @@ enum ClustersRoutes {
         APIProblem(.notFound, code: "CLUSTER_NOT_FOUND", detail: "The map has no cluster \(id).")
     }
 
-    /// The map's refusal in the clusters' words, as the app's `ClustersIndexView` says why it has no list: the map's
-    /// files and the bundled vectors from different releases, or the map not read, in a server's words, with the reason.
+    /// The map's refusal in the clusters' words: the app's one sentence, on the list and on a cluster's page, for whichever
+    /// way the files can't be read (`SemanticMapCopy.clustersUnreadable`), in place of the map's, and after it the file and
+    /// the reason the map's refusal gives the person who runs the server.
     static func refusal(_ problem: APIProblem) -> APIProblem {
         guard problem.code == "SEMANTIC_MAP_UNAVAILABLE" else { return problem }
-        if problem.detail.hasPrefix(SemanticMapFiles.mismatchWords) {
-            return APIProblem(problem.status, code: "CLUSTERS_UNAVAILABLE", detail: mismatchWords)
-        }
-        return APIProblem(problem.status, code: "CLUSTERS_UNAVAILABLE", detail: "\(unreadableWords) \(problem.detail)")
+        let maps = SemanticMapFiles.unreadableWords
+        let reason = problem.detail.hasPrefix(maps) ? String(problem.detail.dropFirst(maps.count)) : " " + problem.detail
+        return APIProblem(problem.status, code: "CLUSTERS_UNAVAILABLE", detail: unreadableWords + reason)
     }
 
-    /// The app's `browser.clusters.mismatch`.
-    static let mismatchWords = "The cluster data and the semantic vectors come from different releases, so the list is not shown."
-    /// The app's `browser.clusters.missing`, a server's: "This build’s cluster data could not be read."
-    static let unreadableWords = "This server’s cluster data could not be read."
+    /// The app's `browser.clusters.missing`, a server's.
+    static let unreadableWords = serverCouldNotRead("its data on semantic clusters")
 
     /// A key's volume, or nil for a key that is no `volumeId/documentId`.
     static func volume(of key: String) -> String? {
@@ -308,9 +310,9 @@ enum ClustersRoutes {
     /// The drill's sections of `keys`, as `ClusterDocumentsView` draws them from `CorporaAxis`, app code mirrored (as
     /// `WorkingCorpusRoutes.detail` mirrors it for a corpus): a section a volume, the volumes by id, a key that is no
     /// `volumeId/documentId` passed over (`volumeSections(from:)`); each section's documents by the day the index dates
-    /// each by, then the volume's first day of coverage, then none last, a tie by id (`ordered`, `sortKey`); and a
-    /// volume the served index holds titled and dated from it, its documents opening in the reader (`rowState`). With
-    /// `onlyVolumes`, the sections of those volumes alone.
+    /// each by, then the volume's first day of coverage, then none last, the documents of one day by number (`ordered`,
+    /// `sortKey`, the kit's `DocumentPlace`); and a volume the served index holds titled and dated from it, its documents
+    /// opening in the reader (`rowState`). With `onlyVolumes`, the sections of those volumes alone.
     static func sections(of keys: [String], onlyVolumes: Set<String>?, served: ServedIndex?,
                          resources: ServerResources) async throws -> [WorkingCorpusDetail.Section] {
         var byVolume: [String: [String]] = [:]
@@ -335,11 +337,15 @@ enum ClustersRoutes {
             }
             let earliest = entry?.dateRange.earliest
             func sortKey(_ id: String) -> String { dates["\(volumeId)/\(id)"] ?? earliest ?? "9999" }
-            let ordered = documentIds.sorted { a, b in
-                let (x, y) = (sortKey(a), sortKey(b))
-                return x != y ? x < y : a < b
+            // Each document's date and place are read once, before the sort: a section can hold thousands.
+            typealias Placed = (id: String, date: String, place: DocumentPlace)
+            let placed: [Placed] = documentIds.map { id in
+                (id, sortKey(id), DocumentPlace(volumeId: volumeId, documentId: id))
             }
-            sections.append(.init(volumeId: volumeId, title: entry?.displayTitle, indexed: indexed, documents: ordered.map {
+            let ordered = placed.sorted { (a: Placed, b: Placed) -> Bool in
+                a.date == b.date ? a.place < b.place : a.date < b.date
+            }
+            sections.append(.init(volumeId: volumeId, title: entry?.displayTitle, indexed: indexed, documents: ordered.map(\.id).map {
                 .init(volumeId: volumeId, documentId: $0, displayTitle: titles[$0], dateISO: dates["\(volumeId)/\($0)"])
             }))
         }

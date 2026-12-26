@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { AnalyticsContext, AnalyticsPlate, ChronologyAnswer, CorpusAnswer } from '../api/analytics';
 import { corpusParams } from '../api/analytics';
 import type { VolumeScope } from '../api/searchSets';
-import { cutOff, drawnAxes, overlap } from '../test/figure';
+import { cutOff, drawnAxes, drawnNumbers, drawnShapes, overlap } from '../test/figure';
 import {
   addressScope,
   axisSections,
@@ -20,6 +20,7 @@ import {
   scopeGroups,
   scopeValue,
   seriesColor,
+  shareText,
   shortListPlace,
   stackedPeriodSpec,
   validateChronologySearch,
@@ -33,8 +34,7 @@ function answer(fields: Partial<CorpusAnswer> = {}): CorpusAnswer {
     axis: 'byYear',
     axisLabel: 'By Year',
     state: 'chart',
-    heading: '"cold" — by Year',
-    figureTitle: '"cold" — By Year',
+    figureTitle: '“cold” — by Year',
     valueAxisLabel: 'Documents',
     periodLabel: 'Year',
     measure: { chosen: 'documents', effective: 'documents', applies: true, available: true },
@@ -52,14 +52,14 @@ function answer(fields: Partial<CorpusAnswer> = {}): CorpusAnswer {
       { key: 'frus1961-63v06', title: 'Kennedy-Khrushchev · 1961-63 v06', total: 5, totalLabel: '5 docs', isOther: false },
       { key: '__other__', title: 'Other volumes', total: 1, totalLabel: '1 docs', isOther: true },
     ],
-    fit: [
-      { period: 1961, value: 2 },
-      { period: 1962, value: 4 },
+    curve: [
+      { period: 1961, value: 2, run: 0 },
+      { period: 1962, value: 4, run: 0 },
     ],
     points: [],
     bars: [],
     matchedDocumentCount: 6,
-    table: { title: '"cold" — By Year', columns: ['Term', 'Year', 'Matching documents'], rows: [['cold', '1961', '2']] },
+    table: { title: '“cold” — by Year', columns: ['Term', 'Year', 'Matching documents'], rows: [['cold', '1961', '2']] },
     ...fields,
   };
 }
@@ -183,7 +183,7 @@ describe('the addresses', () => {
 });
 
 describe('the charts', () => {
-  it('stack By Year’s segments in the legend’s order, leave out a period with no share, and centre the fit line', () => {
+  it('stack By Year’s segments in the legend’s order, leave out a period with no share, and draw the curve over their middles', () => {
     const spec = stackedPeriodSpec(answer(), { fitLine: true, dark: false }) as { layer: { data: { values: Record<string, unknown>[] } }[] };
     const bars = spec.layer[0]?.data.values ?? [];
     expect(bars).toEqual([
@@ -192,20 +192,136 @@ describe('the charts', () => {
       expect.objectContaining({ start: 1962, end: 1963, y0: 3, y1: 4, series: '__other__', volume: 'Other volumes' }),
     ]);
     expect(spec.layer[1]?.data.values).toEqual([
-      { x: 1961.5, y: 2 },
-      { x: 1962.5, y: 4 },
+      { x: 1961.5, y: 2, run: 0 },
+      { x: 1962.5, y: 4, run: 0 },
     ]);
-    const unfitted = stackedPeriodSpec(answer(), { fitLine: false, dark: false }) as { layer: unknown[] };
-    expect(unfitted.layer).toHaveLength(1);
+    const uncurved = stackedPeriodSpec(answer(), { fitLine: false, dark: false }) as { layer: unknown[] };
+    expect(uncurved.layer).toHaveLength(1);
   });
 
-  it('draw a decade ten years wide, and a share with a per cent sign', () => {
-    const spec = corpusSpec(answer({ axis: 'byDecade', values: { chosen: 'percentOfDocuments', applies: true, enabled: true, isNormalized: true },
-      segments: [{ period: 1960, seriesKey: 'frus1961-63v06', count: 3, plotted: 12.5 }] }), { fitLine: false, dark: false }) as {
-      layer: { data: { values: Record<string, unknown>[] }; encoding: { y: { axis: Record<string, unknown> } } }[];
-    };
-    expect(spec.layer[0]?.data.values[0]).toMatchObject({ start: 1960, end: 1970, y1: 12.5 });
-    expect(spec.layer[0]?.encoding.y.axis).toEqual({ labelExpr: "datum.label + '%'" });
+  it('take the curve to zero in a year that held documents of which none matched, and break it where a year held none', async () => {
+    const chart = answer({
+      years: { start: 1950, end: 1959, isCustom: true, applies: true },
+      segments: [1950, 1953, 1957].map((period) => ({ period, seriesKey: 'frus1961-63v06', count: 2, plotted: 2 })),
+      curve: [
+        { period: 1950, value: 2, run: 0 },
+        { period: 1951, value: 0, run: 0 },
+        { period: 1952, value: 0, run: 0 },
+        { period: 1953, value: 2, run: 0 },
+        { period: 1956, value: 0, run: 1 },
+        { period: 1957, value: 2, run: 1 },
+      ],
+    });
+    const { lines, marks } = await drawnShapes(stackedPeriodSpec(chart, { fitLine: true, dark: false }), 640);
+    expect(marks).toHaveLength(3);
+    const floor = Math.max(...lines.flat().map((point) => point.y));
+    // Down to the axis at once and along it, not across it from one match to the next.
+    expect(lines.map((line) => line.map((point) => (point.y === floor ? 'zero' : 'matched')))).toEqual([['matched', 'zero', 'zero', 'matched'], ['zero', 'matched']]);
+    // Each match's point is over the middle of its bar.
+    const matched = lines.flat().filter((point) => point.y !== floor);
+    marks.forEach((bar, index) => expect(Math.abs((bar.left + bar.right) / 2 - matched[index]!.x)).toBeLessThanOrEqual(1));
+  });
+
+  it('draw a decade’s bar about its first year, under its label, over an axis of whole decades', async () => {
+    // The years chosen start and end partway through a decade, and By Decade counts each whole one.
+    const chart = answer({
+      axis: 'byDecade',
+      periodLabel: 'Decade',
+      years: { start: 1953, end: 1961, isCustom: true, applies: true },
+      decadeAxis: { start: 1945, end: 1965, decades: [1950, 1960] },
+      segments: [
+        { period: 1950, seriesKey: 'frus1961-63v06', count: 1, plotted: 1 },
+        { period: 1960, seriesKey: 'frus1961-63v06', count: 3, plotted: 3 },
+      ],
+      curve: [
+        { period: 1950, value: 1, run: 0 },
+        { period: 1960, value: 3, run: 0 },
+      ],
+    });
+    const spec = corpusSpec(chart, { fitLine: true, dark: false }) as { layer: { data: { values: Record<string, unknown>[] } }[] };
+    expect(spec.layer[0]?.data.values).toEqual([
+      expect.objectContaining({ period: 1950, start: 1946, end: 1954 }),
+      expect.objectContaining({ period: 1960, start: 1956, end: 1964 }),
+    ]);
+    const { lines, marks } = await drawnShapes(spec, 640);
+    const decades = (await drawnAxes(spec, 640)).find((axis) => axis.title?.text === 'Decade')!;
+    expect(decades.names.map((name) => name.text)).toEqual(['1950', '1960']);
+    decades.names.forEach((name, index) => {
+      const middle = (marks[index]!.left + marks[index]!.right) / 2;
+      expect(Math.abs((name.left + name.right) / 2 - middle), `${name.text}’s label under its bar`).toBeLessThanOrEqual(2);
+      expect(Math.abs(lines[0]![index]!.x - middle), `the curve over ${name.text}’s bar`).toBeLessThanOrEqual(1);
+    });
+  });
+
+  it('leave out a decade’s label that has no room, and never cut one short', async () => {
+    const decades = Array.from({ length: 22 }, (_, index) => 1770 + index * 10);
+    const chart = answer({ axis: 'byDecade', periodLabel: 'Decade', decadeAxis: { start: 1765, end: 1985, decades }, curve: [], segments: [{ period: 1960, seriesKey: 'frus1961-63v06', count: 3, plotted: 3 }] });
+    const shown = async (width: number) => (await drawnAxes(corpusSpec(chart, { fitLine: false, dark: false }), width)).find((axis) => axis.title?.text === 'Decade')!.names;
+    expect(await shown(1_200)).toHaveLength(22);
+    const few = await shown(300);
+    expect(few.length).toBeLessThan(22);
+    for (const name of few) expect(name.text).toMatch(/^1[789]\d0$/);
+    few.slice(1).forEach((name, index) => expect(overlap(few[index]!, name)).toBe(false));
+  });
+
+  it('write a share in full on the axis, and beside a bar as the table does', async () => {
+    const shares = (plotted: number) =>
+      corpusSpec(
+        answer({
+          values: { chosen: 'percentOfDocuments', applies: true, enabled: true, isNormalized: true },
+          valueAxisLabel: '% of documents',
+          segments: [{ period: 1962, seriesKey: 'frus1961-63v06', count: 3, plotted }],
+          curve: [],
+        }),
+        { fitLine: false, dark: false },
+      );
+    const labels = async (plotted: number) => (await drawnAxes(shares(plotted), 640)).find((axis) => axis.title?.text === '% of documents')!.names.map((name) => name.text);
+    // A term in few of a year's documents has an axis of small shares, each of which one decimal would write as 0.
+    const small = await labels(0.012);
+    expect(small).toContain('0%');
+    expect(small).toContain('0.01%');
+    expect(new Set(small).size).toBe(small.length);
+    expect(await labels(100)).toContain('100%');
+    const value = (plotted: number) => (shares(plotted) as { layer: { data: { values: Record<string, unknown>[] } }[] }).layer[0]?.data.values[0]?.value;
+    expect([12.5, 12.25, 100, 2, 0.1449, 0.00713].map(value)).toEqual(['12.5', '12.2', '100', '2', '0.14', '0.0071']);
+    expect(shareText(0)).toBe('0');
+  });
+
+  it('mark By Month’s and By Day’s matches alone, and take their curve to zero between them', async () => {
+    const chart = (axis: 'byMonth' | 'byDay') =>
+      answer({
+        axis,
+        periodLabel: axis === 'byMonth' ? 'Month' : 'Date',
+        years: { start: 1961, end: 1961, isCustom: true, applies: true },
+        segments: [],
+        series: [],
+        curve: [],
+        points: (axis === 'byMonth' ? ['1961-01', '1961-02', '1961-05', '1961-09'] : ['1961-01-03', '1961-01-04', '1961-01-05', '1961-09-01']).map((label, index) => ({
+          label,
+          count: [4, 0, 2, 1][index]!,
+          run: [0, 0, 0, 1][index]!,
+        })),
+      });
+    for (const axis of ['byMonth', 'byDay'] as const) {
+      const { lines, marks } = await drawnShapes(corpusSpec(chart(axis), { fitLine: true, dark: false }), 640);
+      expect(marks, axis).toHaveLength(3);
+      expect(lines.map((line) => line.length), axis).toEqual([3, 1]);
+      const heights = lines[0]!.map((point) => point.y);
+      expect(heights[1], axis).toBe(Math.max(...lines.flat().map((point) => point.y)));
+      expect(heights[1], axis).toBeGreaterThan(heights[2]!);
+      expect((await drawnShapes(corpusSpec(chart(axis), { fitLine: false, dark: false }), 640)).lines, axis).toEqual([]);
+    }
+  });
+
+  it('draw a curve with no rise over a bar and no dip below zero', () => {
+    // `monotone`, which stays between the points it joins: `catmull-rom` rises past them.
+    const curve = (spec: unknown) => (spec as { layer: { mark: { type: string; interpolate?: string } }[] }).layer.filter((layer) => layer.mark.type === 'line').map((layer) => layer.mark.interpolate);
+    const points = [
+      { label: '1961-01', count: 4, run: 0 },
+      { label: '1961-02', count: 0, run: 0 },
+    ];
+    expect(curve(corpusSpec(answer(), { fitLine: true, dark: false }))).toEqual(['monotone']);
+    expect(curve(corpusSpec(answer({ axis: 'byMonth', points }), { fitLine: true, dark: false }))).toEqual(['monotone']);
   });
 
   it('draw a breakdown’s bars in the server’s order, each with its index for its drill', () => {
@@ -230,6 +346,27 @@ describe('the charts', () => {
     const bars = [1_640, 598, 1].map((count, index) => ({ label: `Foreign Relations of the United States, 1961–1963, Volume ${index + 1}`, count, volumeIds: [] }));
     const spec = breakdownSpec(answer({ axis: 'byVolume', periodLabel: 'Volume', bars }), { dark: false });
     for (let width = 160; width <= 900; width += 20) expect(await cutOff(spec, width), `${width} wide`).toEqual([]);
+    expect((await drawnNumbers(spec, 900)).numbers.map((number) => number.text)).toEqual(['1,640', '598', '1']);
+  });
+
+  it('say each bar’s and each dot’s count with its thousands set apart, as the app writes them', async () => {
+    const says = async (spec: ReturnType<typeof corpusSpec>) => (await drawnShapes(spec, 640)).marks[0]?.says;
+    const years = { start: 1961, end: 1961, isCustom: true, applies: true };
+    const segments = [{ period: 1961, seriesKey: 'frus1961-63v06', count: 1_640, plotted: 1_640 }];
+    const volume = 'Kennedy-Khrushchev · 1961-63 v06';
+    expect(await says(corpusSpec(answer({ years, segments }), { fitLine: false, dark: false }))).toEqual({ Year: '1961', Volume: volume, Documents: '1,640' });
+    const points = [{ label: '1961-02', count: 1_640, run: 0 }];
+    expect(await says(corpusSpec(answer({ axis: 'byMonth', periodLabel: 'Month', years, points }), { fitLine: false, dark: false }))).toEqual({ Month: '1961-02', Documents: '1,640' });
+    const bars = [{ label: '1961-63', count: 1_640, volumeIds: [] }];
+    expect(await says(corpusSpec(answer({ axis: 'bySubseries', periodLabel: 'Subseries', bars }), { fitLine: false, dark: false }))).toEqual({ Subseries: '1961-63', Documents: '1,640' });
+    const chronology = {
+      granularity: 'year',
+      domainFrom: '1961-01-01',
+      domainTo: '1961-12-31',
+      buckets: [{ key: '1961', label: '1961', date: '1961-01-01', segments: [{ seriesKey: 'v', count: 1_640 }], total: 1_640 }],
+      series: [{ key: 'v', title: 'V', total: 1_640, totalPhrase: '1,640 documents', isOther: false }],
+    } as ChronologyAnswer;
+    expect(await says(chronologySpec(chronology, { dark: false }))).toEqual({ Date: '1961', Volume: 'V', Documents: '1,640' });
   });
 
   it('draw Chronology’s buckets stacked by volume over the range rounded out', () => {
@@ -258,11 +395,11 @@ describe('the exported figure', () => {
 
   it('carries the plate’s title and facts above the chart and its other lines below', () => {
     const plate: AnalyticsPlate = {
-      fileName: 'FRUS-Analytics-cold-By-Year-2026-11-14',
+      fileName: 'FRUS-Analytics-cold-by-Year-2026-11-14',
       lines: [
-        { role: 'title', text: '"cold" — By Year' },
+        { role: 'title', text: '“cold” — by Year' },
         { role: 'facts', text: 'Whole corpus · 1861–1992 · Raw count · FRUS Explorer for Teams 0.1 · Nov 14, 2026' },
-        { role: 'caveat', text: 'Corpus: counts cover only the 3 volumes indexed on this device.' },
+        { role: 'caveat', text: 'Corpus: counts cover only the 3 volumes indexed on this server.' },
         { role: 'attribution', text: 'Public domain.' },
         { role: 'dataPointer', text: 'The underlying numbers are available as a CSV export.' },
       ],
@@ -273,7 +410,7 @@ describe('the exported figure', () => {
       title: { text: string; subtitle: string[] };
       vconcat: { data?: { values: { text?: string }[] } }[];
     };
-    expect(spec.title).toMatchObject({ text: '"cold" — By Year', subtitle: [plate.lines[1]?.text] });
+    expect(spec.title).toMatchObject({ text: '“cold” — by Year', subtitle: [plate.lines[1]?.text] });
     expect(spec.vconcat).toHaveLength(3);
     expect(spec.vconcat[2]?.data?.values.map((row) => row.text)).toEqual([plate.lines[2]?.text, plate.lines[3]?.text, plate.lines[4]?.text]);
   });

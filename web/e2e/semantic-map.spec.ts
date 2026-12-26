@@ -91,7 +91,7 @@ test('opens the map from the Analytics menu, zooms and pans it by keyboard, fits
   await expect(keys).toHaveAccessibleDescription(/Shift with an arrow key moves across the map, \+ and − zoom in and out, and 0 fits the whole map/);
   await expect(page.getByRole('status').filter({ hasText: 'The whole map.' })).toBeVisible();
   await expect(textIn(page, 'Between regions', { exact: true })).toBeVisible();
-  await expect(textIn(page, 'Color separates neighboring regions rather than naming them; the names are on the map.')).toBeVisible();
+  await expect(textIn(page, 'Each color marks several regions, so go by the names on the map.')).toBeVisible();
   await expect(map).toHaveAttribute('data-names', 'laid-out');
   await axeCheck(page);
 
@@ -168,12 +168,12 @@ test('opens the map from the Analytics menu, zooms and pans it by keyboard, fits
   await keys.focus();
   expect(await press(page, map, '0')).toBe('1.000 0 0');
 
-  // The regions' table: the 140 regions, largest first, with the app's summary over it.
+  // The regions' table: the 140 regions, largest first, with the app's summary over it, whose third sentence is the caveat
+  // under the map, and here is a screen reader's alone.
+  const caveat = 'Documents near each other are alike in meaning, but distance between far-apart regions means nothing.';
+  await expect(page.locator('.semantic-map-caveat')).toHaveText(caveat);
   await expect(
-    textIn(
-      page,
-      'Semantic map: 140 regions covering 226,557 documents. 88,059 more sit between regions and are not listed. Position shows similarity, not time; distances between far-apart regions are not meaningful.',
-    ),
+    textIn(page, `Semantic map: 140 regions covering 226,557 documents. Not listed: 88,059 documents that sit between regions. ${caveat}`),
   ).toBeVisible();
   const table = page.getByRole('table', { name: 'Semantic map regions' });
   const rows = await table

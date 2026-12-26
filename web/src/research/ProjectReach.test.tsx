@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectReach } from '../api/reach';
 import type { ProjectHome } from '../api/research';
 import type { ProjectList } from '../api/types';
+import { copy } from '../copy';
 import { me } from '../test/notes';
 import { preferences } from '../test/research';
 import { type Answer, ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
@@ -56,7 +57,7 @@ describe('Project Home’s Beyond your library', () => {
     expect(suggested.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(
       within(section).getByText(
-        "32 documents in volumes this server does not serve read as close to one of this project's 1 document as that document's nearest neighbours on this server.",
+        "32 documents in volumes this server does not serve read as close to this project's 1 document as that document's nearest neighbors on this server.",
       ),
     ).toBeTruthy();
     const soviet = within(section).getByRole('link', { name: 'Foreign Relations, 1961–1963, Volume V, Soviet Union' });
@@ -68,9 +69,16 @@ describe('Project Home’s Beyond your library', () => {
     expect(fetch.mock.calls.some(([url]) => String(url).endsWith(`${path}?weights=semanticSimilarity%3A0.9`))).toBe(true);
   });
 
+  it.each([
+    [1, 3, "1 document in volumes this server does not serve reads as close to one of this project's 3 documents as that document's nearest neighbors on this server."],
+    [1_204, 1_050, "1,204 documents in volumes this server does not serve read as close to one of this project's 1,050 documents as that document's nearest neighbors on this server."],
+  ])('counts %i found from %i of the project’s, each in the singular at one', (documents, seeds, sentence) => {
+    expect(copy.projectHome.reachCaption(documents, seeds)).toBe(sentence);
+  });
+
   it.each<[string, Answer]>([
     ['the reach found no volume', { volumes: [], documentCount: 0, seedsProbed: 0 }],
-    ['the reach could not be read', new ProblemAnswer(503, 'SEMANTIC_UNAVAILABLE', 'This server’s semantic vectors are refused.')],
+    ['the reach could not be read', new ProblemAnswer(503, 'INDEX_NOT_READY', 'Waiting for an export.')],
   ])('shows nothing where %s', async (_case, answer) => {
     const fetch = stubServer({ ...base, [`/api/v1/me/projects/${grain}/home`]: home, [path]: answer });
     renderAt(`/projects/${grain}`);

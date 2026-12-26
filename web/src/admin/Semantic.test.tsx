@@ -1,7 +1,7 @@
 // Administration ▸ Semantic (PLAN's S27b): Search Model, the model in the image and the encoder, in each of its
 // states: idle with the model verified, loaded with its memory and when it stops, off by FRUS_ENCODER, and a
-// model that is not the bundled vectors' index's; with nothing to download or remove. Then Vectors (S26c): the
-// bundled generation and every shard in the image, checked; a shard refused and one missing, each with why; and
+// model that is not the bundled vectors' index's; with nothing to download or remove. Then Match Files (S26c): the
+// bundled generation and every match file in the image, checked; one refused and one missing, each with why; and
 // vectors the server refused whole; with nothing to download or remove either.
 import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -108,7 +108,7 @@ describe('Administration ▸ Semantic', () => {
       Encoder: 'On, and idle: it starts at the next search by meaning.',
       Searches: '0 queries embedded since the server started, in 0 starts',
     });
-    expect(screen.getByText(/Google’s EmbeddingGemma 2, 310 MB in the image\. The feature is experimental\.$/)).toBeTruthy();
+    expect(screen.getByText(/^Meaning searches rank .+ The model, Google’s EmbeddingGemma 2, is 310 MB in the image and runs entirely on this server\. The feature is experimental\.$/)).toBeTruthy();
     expect(within(screen.getByRole('region', { name: 'Search Model' })).queryByRole('button')).toBeNull();
   });
 
@@ -159,26 +159,26 @@ describe('Administration ▸ Semantic', () => {
     expect(read.Problem).toBe('This server cannot search by meaning: its search model is not the one the bundled vectors were made with.');
   });
 
-  it('gives Vectors: the bundled generation, and every shard in the image, each held to the bundled manifest', async () => {
+  it('gives Match Files: the bundled generation, and every volume’s file in the image, each held to the bundled manifest', async () => {
     const both: SemanticReport = { ...report(), vectors: vectors() };
     stubServer({ '/readyz': ready, '/api/v1/me': alice, '/api/v1/admin/semantic': both });
     renderAt('/admin/semantic');
-    expect(await screen.findByRole('heading', { level: 2, name: 'Semantic Vectors' })).toBeTruthy();
-    expect(factsOf('Semantic Vectors')).toEqual({
+    expect(await screen.findByRole('heading', { level: 2, name: 'Match Files' })).toBeTruthy();
+    expect(factsOf('Match Files')).toEqual({
       Generation: `89481b18, made on October 15, 2026 ${generation}`,
       Model: 'embeddinggemma-2-Q8_0, its 768 dimensions cut to 512',
       Documents: '314,616 in 553 volumes',
       'In the Image': '553 of 553 — 162.4 MB of 162.4 MB on this server.',
-      Problems: 'Nothing has gone wrong. The server checked all 553 files in its image against the bundled manifest.',
+      Problems: 'The server found no problems. It checked all 553 match files in its image against the bundled manifest.',
     });
-    const section = screen.getByRole('region', { name: 'Semantic Vectors' });
+    const section = screen.getByRole('region', { name: 'Match Files' });
     expect(within(section).getByText(/^The server can find documents on the same subject/)).toBeTruthy();
-    // Nothing to download or remove: every shard is the image's.
+    // Nothing to download or remove: every match file is the image's.
     expect(within(section).queryByRole('button')).toBeNull();
     expect(within(section).queryByRole('table')).toBeNull();
   });
 
-  it('lists a shard refused and one missing, each with why', async () => {
+  it('lists a match file refused and one missing, each with why', async () => {
     const refused = vectors({
       held: 552,
       heldBytes: 162_305_976,
@@ -187,7 +187,7 @@ describe('Administration ▸ Semantic', () => {
       refused: [
         {
           volumeId: 'frus1961-63v06',
-          reason: 'This file was made for a different version of the app, so it cannot be used with this one.',
+          reason: 'This file was made for a different version of the app, so this one can’t use it.',
           detail: 'Its header names the vectors 00000000; the bundled index’s are 89481b18.',
         },
       ],
@@ -195,16 +195,16 @@ describe('Administration ▸ Semantic', () => {
     });
     stubServer({ '/readyz': ready, '/api/v1/me': alice, '/api/v1/admin/semantic': { ...report(), vectors: refused } });
     renderAt('/admin/semantic');
-    await screen.findByRole('heading', { level: 2, name: 'Semantic Vectors' });
-    const read = factsOf('Semantic Vectors');
+    await screen.findByRole('heading', { level: 2, name: 'Match Files' });
+    const read = factsOf('Match Files');
     expect(read['In the Image']).toBe('552 of 553 — 162.3 MB of 162.4 MB on this server.');
-    expect(read.Problems).toBe('2 found. The server checked all 552 files in its image against the bundled manifest.');
-    expect(read.Missing).toBe('1: frus1894Nicaragua. The file is not in the image.');
-    const table = screen.getByRole('table', { name: 'The shards this server refused, by volume' });
+    expect(read.Problems).toBe('The server found problems with 2 match files. It checked all 552 match files in its image against the bundled manifest.');
+    expect(read.Missing).toBe('1: frus1894Nicaragua. The file isn’t in the image.');
+    const table = screen.getByRole('table', { name: 'The match files this server refused, by volume' });
     const rows = within(table).getAllByRole('row');
     expect(rows.map((row) => row.textContent)).toEqual([
       'VolumeWhy',
-      'frus1961-63v06This file was made for a different version of the app, so it cannot be used with this one. Its header names the vectors 00000000; the bundled index’s are 89481b18.',
+      'frus1961-63v06This file was made for a different version of the app, so this one can’t use it. Its header names the vectors 00000000; the bundled index’s are 89481b18.',
     ]);
   });
 
@@ -215,12 +215,19 @@ describe('Administration ▸ Semantic', () => {
     };
     stubServer({ '/readyz': ready, '/api/v1/me': alice, '/api/v1/admin/semantic': { ...report(), vectors: whole } });
     renderAt('/admin/semantic');
-    await screen.findByRole('heading', { level: 2, name: 'Semantic Vectors' });
-    expect(factsOf('Semantic Vectors')).toEqual({
+    await screen.findByRole('heading', { level: 2, name: 'Match Files' });
+    expect(factsOf('Match Files')).toEqual({
       'Not available':
-        'This server cannot match documents by subject, so that part of Related Documents is unavailable. Nothing is wrong with its library.',
+        'This server can’t match documents by subject, so Meaning searches and the semantic matches in Related Documents aren’t available. Nothing is wrong with its library.',
       Problem: 'The bundled vectors are refused: semantic-vectors-binary.bin is not among this server’s data files.',
     });
+  });
+
+  it('counts the problems as the server’s command does, one and none among them', () => {
+    const caption = copy.admin.semantic.vectors.problemsCaption;
+    expect(caption(0, 553)).toBe('The server found no problems. It checked all 553 match files in its image against the bundled manifest.');
+    expect(caption(1, 1)).toBe('The server found a problem with 1 match file. It checked the one match file in its image against the bundled manifest.');
+    expect(caption(1_200, 0)).toBe('The server found problems with 1,200 match files. The image holds none of the match files the bundled manifest names.');
   });
 
   it('writes a size as the app’s section does', () => {

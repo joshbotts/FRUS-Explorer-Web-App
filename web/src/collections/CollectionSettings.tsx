@@ -49,7 +49,7 @@ import { closeAtOnce, Modal } from '../shell/Modal';
 import { useActiveProjectId } from '../shell/ProjectPicker';
 import { focusIsAt, handBack, noteFocus, restoreFocus, useKeptFocus } from '../shell/focus';
 import { ChosenCheckbox, ChosenSelect } from './chosen';
-import { bodyDepthChoices } from './collectionRules';
+import { bodyDepthChoices, printsASummary } from './collectionRules';
 import { useSaver } from './useSaver';
 
 const RichTextEditor = lazy(() => import('../editor/RichTextEditor'));
@@ -850,6 +850,9 @@ function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: (
   const [failure, setFailure] = useState<string | null>(null);
   // Summary only, which the server offers only where a document has a summary stored, and the collection does not hold.
   const summaryOnlyRefused = !detail.bodyDepths.includes('summaryOnly') && detail.defaultBodyDepth !== 'summaryOnly';
+  const summaries = printsASummary(detail);
+  // The prompt chosen here is one this server lacks (L174). Without an item for it the menu would read as if none were.
+  const promptGone = detail.summaryPromptId !== undefined && !detail.prompts.some((held) => held.id === detail.summaryPromptId);
   // `.disabled(!bodyDepth.wrappedValue.printsText)`: by the depth shown, which a change sets at once (L46).
   const bodyPrintsText = !detail.bodyDepthsWithoutText.includes(detail.defaultBodyDepth);
   const rows = templateRows(detail.presets);
@@ -1012,7 +1015,11 @@ function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: (
           )}
         </div>
         {own('bodyDepth', words.bodyDepth)}
-        {detail.defaultBodyDepth === 'summaryOnly' && (
+        {/*
+          * Shown too where a section or a document alone prints a summary, which follows this prompt unless it sets its own
+          * (L174): an export that lacks a prompt sends the reader here.
+          */}
+        {summaries && (
           <div className="field">
             <label htmlFor={promptId}>{words.summaryPrompt}</label>
             <ChosenSelect
@@ -1027,13 +1034,14 @@ function DocumentsStep({ detail, onNext }: { detail: CollectionDetail; onNext: (
                   {prompt.name}
                 </option>
               ))}
+              {promptGone && <option value={detail.summaryPromptId}>{words.promptNotFound}</option>}
             </ChosenSelect>
             <p id={`${promptId}-hint`} className="note">
               {words.summaryPromptHint}
             </p>
           </div>
         )}
-        {detail.defaultBodyDepth === 'summaryOnly' && own('summaryPrompt', words.summaryPrompt)}
+        {summaries && own('summaryPrompt', words.summaryPrompt)}
         <Switch label={words.footnotes} checked={detail.includeFootnotes} onChange={(on) => void change({ includeFootnotes: on })} />
         {own('footnotes', words.footnotes)}
         <Switch label={words.sourceNote} checked={detail.includeSourceNote} onChange={(on) => void change({ includeSourceNote: on })} />
@@ -1655,7 +1663,13 @@ function SmartCollectionRows({ detail }: { detail: CollectionDetail }) {
               {words.smartUnlink}
             </button>
           </div>
-          <p className="note">{detail.savedSearchName === undefined ? words.smartMissingExplanation : words.smartExplanation}</p>
+          <p className="note">
+            {detail.savedSearchName === undefined
+              ? words.smartMissingExplanation
+              : detail.savedSearchTagDeleted
+                ? words.smartDeletedTag
+                : words.smartExplanation}
+          </p>
         </>
       ) : (
         <>

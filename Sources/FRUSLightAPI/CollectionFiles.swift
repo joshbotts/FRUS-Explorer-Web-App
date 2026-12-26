@@ -291,6 +291,13 @@ enum CollectionFileRoutes {
         return text
     }
 
+    /// Why the kit refused a file, in its words, but for one that a newer version made: the app's says "Update the app to
+    /// open it.", and a server is not its reader's to update.
+    static func inServersWords(_ refusal: NativeCollectionError) -> String {
+        (refusal.errorDescription ?? "\(refusal)")
+            .replacingOccurrences(of: "Update the app to open it.", with: "Ask the person who runs this server to update it.")
+    }
+
     // MARK: - The collection a file makes
 
     /// `importCollection(from:into:)`: the file decoded and checked by the kit, refused in its words, a
@@ -306,10 +313,10 @@ enum CollectionFileRoutes {
             file = try NativeCollectionSerializer.decode(data)
         } catch let error as NativeCollectionError {
             let code = if case .unsupportedVersion = error { "COLLECTION_FILE_TOO_NEW" } else { "NOT_A_COLLECTION_FILE" }
-            throw APIProblem(.unprocessableContent, code: code, detail: error.errorDescription ?? "\(error)")
+            throw APIProblem(.unprocessableContent, code: code, detail: inServersWords(error))
         } catch {
             throw APIProblem(.unprocessableContent, code: "NOT_A_COLLECTION_FILE",
-                             detail: NativeCollectionError.notACollectionFile.errorDescription ?? "\(error)")
+                             detail: inServersWords(NativeCollectionError.notACollectionFile))
         }
         let values = NativeCollectionSerializer.importedValues(from: file)
         guard values.collection.entries.count <= entryLimit, values.notes.count <= entryLimit else {

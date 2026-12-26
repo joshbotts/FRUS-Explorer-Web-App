@@ -1,6 +1,6 @@
 # Upstream: a host's place in the kit's device sentences (FRUS-Explorer#2197)
 
-Written by S38g on 19 December 2026 for [FRUS-Explorer#2311](https://github.com/joshbotts/FRUS-Explorer/pull/2311), the pull request it opened for #2197 and #2273, cut from `v2` at `c5f27b39`. Not merged yet. When it is: the merge commit `[merge commit]`, and the names below as merged. The web's call sites and tests are read at `main` `6fbfa74`, pinned at `a07411b7` (`1.1-release`). The same pull request makes `CollectionExportTally.init(documents:options:)` public, with its own hand-over in `upstream-export-tally-init.md`.
+Written by S38g on 19 December 2026 for [FRUS-Explorer#2311](https://github.com/joshbotts/FRUS-Explorer/pull/2311), the pull request it opened for #2197 and #2273, cut from `v2` at `c5f27b39` and merged on 20 December as `bb54ab91`, with the names below. The web's call sites and tests are read at `main` `6fbfa74`, pinned at `a07411b7` (`1.1-release`). The same pull request makes `CollectionExportTally.init(documents:options:)` public, with its own hand-over in `upstream-export-tally-init.md`.
 
 ## What it adds
 
@@ -27,7 +27,7 @@ The as-printed notes (`collection.wordCloud.distinctive.comparedAsPrinted`, `col
 
 ## The web's steps
 
-1. **The pin move** (S38a), to a `v2` commit at or past `[merge commit]`, by COORDINATION §5's checklist.
+1. **The pin move** (S38a), to a `v2` commit at or past `bb54ab91`, by COORDINATION §5's checklist.
 2. **The server gives `.server`** where it makes these calls:
    - Beyond your library: `RelatedDocuments.swift` :389.
    - The map's exports: `SemanticMapTools.swift` :505 and :532.
@@ -56,3 +56,31 @@ The as-printed notes (`collection.wordCloud.distinctive.comparedAsPrinted`, `col
    - `upstream-copy-6m-strings.md`'s In the server's words: the coverage phrase's row, and the paragraph on the export text;
    - SPEC's lines on the map, the packet and Related Documents;
    - the pin move's DEVLOG entry, which names this hand-over.
+
+## Taken
+
+By S38a's pin move to `1.1.1-release` (the log's entry, Session 38a), steps 1 to 5:
+- **Step 2:** each call the web makes of the table's gives `.server`. So every export the web writes says "this server" where the app's says "this device": the analytics' and the semantic map's statements and short plates, About the Series' and Archival Analytics' corpus lines, the method appendix, the packet's coverage and a collection page's citation-only card. Two have no call yet, `WordCloudAnalyticsExport`'s and `CollectionWordCloud`'s, since the web puts no word cloud in a file.
+- **Step 3:** the On This Server lens takes its name and its key from the kit, so `onThisServer` and `onThisServerLegend` are gone, and the save's question takes its coverage from it. The browser still writes the coverage phrase itself, from the counts it has. `SearchSetParityTests` and `CorpusDerivationParityTests` hold it to `coverageDescription(for: .server)`, which costs less than a sentence sent beside each count.
+- **Step 4:** the tests it names hold the server's words, and the parity tests give their own exports `.server`, so an export that lost its place would fail them.
+- **Step 5:** the four records say so.
+
+## What still speaks of a device
+
+At `4313ab3a`, these of the kit's sentences take no place, and the server says each in its own words by replacing the phrase in the finished sentence. A parity test holds each phrase to the kit's, so a pin move that rewords one fails until the web follows. A change upstream would give each the parameter that #2311 gave the rest. None is filed.
+
+| The kit's | The device's phrase | Where the server replaces it |
+| --- | --- | --- |
+| `SourceExplorerCopy.noNeighbors(_:)` and `emptyNeighborsList(_:isScoped:)` | "in your indexed volumes", "everything you’ve indexed", "You can index more volumes and look again." | `ArchivalNeighborsWords` (`ArchivalNeighbors.swift`) |
+| Search's sentences for a search that found nothing or was refused (`ZeroResultCopy`, `QueryInspectorCopy`) | "you’ve indexed", "on this device", "The app refused" | `SearchScreenWords` (`Search.swift`) |
+| The facet panel's (`FacetPanelCopy`) | "The app read the source notes of", "The app is still preparing subjects for your library" | the table in `Facets.swift` |
+| A Meaning search's (`SemanticSearchCopy`, and a held list's row, `SearchLayering`) | "this device’s index", "volumes you haven’t downloaded", and the match files to download | `MeaningSearchWords` (`MeaningSearch.swift`) |
+| The line for one of the reader's own sets on the semantic map | "on this device" | `SemanticMapSets.swift` |
+| What a visit of the graph's documents lists (`visitBasis`) | "On this device" | `CrossReferenceGraph.swift` |
+| Your Library's introduction (`ArchivalCounts.libraryIntro`) | "you’ve indexed" | `ArchivalLibrary.swift` |
+| The quotation check before an export (`ExcerptVerifier`), and a preview's missing volumes (`CollectionScreenCopy.previewMissingVolumes`) | "its volume is not downloaded", "not downloaded" | `CollectionExports.swift`, `Collections.swift` |
+| What a review's check of a quotation found (`ExcerptReview.findingLine`) | "on this device" | `DocumentChangeWords` (`Reviews.swift`) |
+| A collection's file from a newer version (`NativeCollectionError.unsupportedVersion`) | "Update the app to open it." | `CollectionFiles.swift` |
+| A template saved (`CollectionSavedTemplates.savedSentence`) | ", on each of your devices." | `CollectionWords` (`Collections.swift`) |
+| Why Source Explorer's pre-1906 section wasn't checked (`CentralFilesClassifier.NotCheckedReason.message`) | "on this device", "Close Source Explorer and open it again." | the browser's own words, `copy.sources.notChecked` |
+| A word cloud's caveat in a file (`WordCloudAnalyticsExport.kindOfWordCaveat`) | the tagger of the reader's device | nowhere yet: the web exports no cloud, and would need this first |

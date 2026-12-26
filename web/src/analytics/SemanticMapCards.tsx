@@ -2,15 +2,16 @@
 // web's page: a region's card, its name, the kit's headline and era rows, what a region is and the era's caveat, to
 // which the web adds the region's documents in the scope, the set the app's card saves, each of which shows its point
 // on the map; and a point's card, its headline, its ids, its heading where the server serves it, its region or Between
-// regions, and Open Document, or that its volume is not on this server. And the notice for a document a link names that
-// has no place on the map. Every count, name and row is the server's, the kit's.
+// regions, and Open Document, or that its volume is not on this server. And the notice for a page a link names that has no
+// point on the map, which says what the map has a point for as of the day it was made. Every count, name and row is the
+// server's, the kit's.
 //
 // Since S28e (the map's tools): a region's card saves its region as a working corpus, as the app's does, the keyboard's
 // path to a corpus; a point's card offers the axis's two poles, "Axis: from here" and "…to here", with what a slice adds,
-// and lists its ten nearest in language, each showing its point; the axis's card says what the slice runs between, or the
-// pole set so far, with the app's refusals, and goes back to the map; and the lasso's card says what a lasso caught, as
-// the app's: its count, its regions, that its membership is the model's, the capture's cap, what the server holds of it,
-// and Save as Working Corpus.
+// and lists its ten nearest in meaning, each showing its point; the axis's card says what the slice runs between, or the
+// pole set so far, each volume by its short citation, with the app's refusals, and goes back to the map; and the lasso's
+// card says what a lasso caught, as the app's: its count, its regions, that its membership is the model's, where a corpus
+// of it would stop, what the server holds of it, and Save as Working Corpus.
 //
 // Since S34b a point's card opens its region in Browse, Show Cluster in Browse, as the app's does (L79): the region the
 // point's row is placed in, on Browse's Semantic Clusters axis, under the layout its id was minted in; none between
@@ -29,10 +30,12 @@ import {
 } from '../api/semanticMap';
 import type { WorkingCorpus } from '../api/searchSets';
 import { copy } from '../copy';
+import { insideQuotes } from '../quotes';
 import { ProvenanceChip } from '../sources/Chips';
 import { announce, useAnswerSaid } from '../shell/announce';
 import { focusIsLost, noteFocus } from '../shell/focus';
 import { HeldButton } from '../shell/HeldButton';
+import { onePeriod } from './semanticMapRules';
 
 const words = copy.semanticAnalytics;
 
@@ -87,7 +90,7 @@ export function RegionCard({
   useEffect(() => {
     if (!saved) return;
     if (focusIsLost()) savedLine.current?.focus();
-    else announce(words.regionSave.saved(saved.name));
+    else announce(insideQuotes(words.regionSave.saved(saved.name)));
   }, [saved]);
   const pages = card.data?.pages ?? [];
   const answer = pages[0]?.id === region ? pages[0] : undefined;
@@ -139,15 +142,17 @@ export function RegionCard({
             <div className="semantic-card-save">
               {saved ? (
                 <p ref={savedLine} tabIndex={-1} className="semantic-card-note">
-                  {words.regionSave.saved(saved.name)}
+                  {insideQuotes(words.regionSave.saved(saved.name))}
                 </p>
               ) : (
                 <button type="button" aria-disabled={saving ? 'true' : undefined} onClick={() => void save()}>
                   {words.regionSave.save}
                 </button>
               )}
-              {saved?.wasTruncatedAtCapture && saved.totalMatchCountAtCapture !== undefined && (
-                <p className="semantic-card-absent">{words.regionSave.truncated(saved.documentCount, saved.totalMatchCountAtCapture)}</p>
+              {saved?.wasTruncatedAtCapture && saved.totalMatchCountAtCapture !== undefined && answer.stopsIn !== undefined && (
+                <p className="semantic-card-absent">
+                  {onePeriod(words.regionSave.truncated(saved.documentCount, saved.totalMatchCountAtCapture, answer.stopsIn))}
+                </p>
               )}
               {saveFailure && (
                 <p className="analytics-alert" role="alert">
@@ -220,7 +225,7 @@ export function PointCard({
   onDismiss: () => void;
   /** The axis's poles, from S28e. */
   poles?: PoleControls;
-  /** Shows a neighbour's point on the map; with it, the card lists the point's nearest in language. */
+  /** Shows a neighbour's point on the map; with it, the card lists the point's nearest in meaning. */
   onShow?: (key: string) => void;
   /** What the point's colour says under the lens, for one who cannot tell it by the colour (S36c). */
   lens?: string;
@@ -274,8 +279,8 @@ export function PointCard({
   );
 }
 
-/** That a document a link names has no place on the map, until the reader picks another or dismisses it. */
-export function NotOnMap({ volumeTitle, onDismiss }: { volumeTitle: string; onDismiss: () => void }) {
+/** That a page a link names has no point on the map, and what has one, until the reader picks a point or dismisses it. */
+export function NotOnMap({ detail, onDismiss }: { detail: string; onDismiss: () => void }) {
   const heading = useId();
   return (
     <section className="semantic-card semantic-card-notice" aria-labelledby={heading}>
@@ -285,20 +290,21 @@ export function NotOnMap({ volumeTitle, onDismiss }: { volumeTitle: string; onDi
           ×
         </button>
       </div>
-      <p className="semantic-card-note">{words.notOnMap.detail(volumeTitle)}</p>
+      <p className="semantic-card-note">{detail}</p>
     </section>
   );
 }
 
 /**
- * A point's ten nearest in language (`nearestSection`): the semantic source's, each its heading and the score the app's
- * row prints, a button that shows its point; with the sentence that they are drawn from the volumes this server serves,
- * and, for none, why: the anchor's vectors not here, no index served, or none found.
+ * A point's ten nearest in meaning (`nearestSection`): the semantic source's, each its heading and the score the app's
+ * row prints, a button that shows its point; with the sentence that they come from the volumes this server has indexed;
+ * and, for none, why, under the same heading: no volume indexed, or a match file not here. Where neither is so, nothing.
  */
 function Nearest({ point, onShow }: { point: SemanticMapPoint; onShow: (key: string) => void }) {
   const heading = useId();
   const nearest = useQuery(semanticMapNearestQuery(`${point.volumeId}/${point.documentId}`));
   const answer = nearest.data;
+  if (answer && answer.neighbours.length === 0 && answer.empty === undefined) return null;
   return (
     <div className="semantic-card-nearest">
       {nearest.isPending ? (
@@ -328,18 +334,21 @@ function Nearest({ point, onShow }: { point: SemanticMapPoint; onShow: (key: str
           <p className="semantic-card-note">{words.nearest.fence}</p>
         </>
       ) : (
-        <p className="semantic-card-note">
-          {answer?.empty === 'noShard' ? words.nearest.noShard : answer?.empty === 'noIndex' ? words.nearest.noIndex : words.nearest.none}
-        </p>
+        // The sentence says "this list", so it stands under the list's name.
+        <>
+          <h3 id={heading}>{words.nearest.header}</h3>
+          <p className="semantic-card-note">{answer?.empty === 'noIndex' ? words.nearest.noIndex : words.nearest.noShard}</p>
+        </>
       )}
     </div>
   );
 }
 
 /**
- * The axis's card (`sliceCard`): the two volumes the slice runs between, with the way back to the map; or the one pole
- * set so far, with what the second costs; and a refusal's notice, said when it comes. The slice's scale, drawn over its
- * points, is said here too, for a screen reader, which the canvas and its overlay are hidden from.
+ * The axis's card (`sliceCard`): the two volumes the slice runs between, by their short citations, with the way back to
+ * the map; or the one pole set so far, with what the second costs; and a refusal's notice, said when it comes. The
+ * slice's scale, drawn over its points, is said here too, for a screen reader, which the canvas and its overlay are
+ * hidden from.
  */
 export function AxisCard({
   slice,
@@ -349,9 +358,11 @@ export function AxisCard({
   laying,
   onClear,
 }: {
+  /** The slice's two volumes, each by its short citation. */
   slice?: { from: string; to: string };
   /** The slice's years and its undated documents. */
   scale?: { minYear: number; maxYear: number; undatedCount: number; hasDatedYears: boolean };
+  /** The one volume set so far, by its short citation. */
   pole?: string;
   notice?: string;
   /** Whether the slice is being laid out. */
@@ -389,7 +400,7 @@ export function AxisCard({
       )}
       {/* There before its words, so that a refusal, or the slice's coming, is said when it comes. */}
       <p className={notice ? 'semantic-card-absent' : 'semantic-card-note'} role="status">
-        {notice ?? (laying ? words.axis.laying : slice ? words.axis.laid(slice.from, slice.to) : '')}
+        {notice ?? (laying ? words.axis.laying : slice ? onePeriod(words.axis.laid(slice.from, slice.to)) : '')}
       </p>
     </section>
   );
@@ -397,8 +408,8 @@ export function AxisCard({
 
 /**
  * The lasso's card (`lassoCard`): what it caught, its count or that nothing in the scope is there, the regions it caught
- * most of, that the set is the model's reading (the chip), the capture's cap said before the corpus is made, what the
- * server holds of it, and Save as Working Corpus, where the server keeps user data.
+ * most of, that the set is the model's reading (the chip), where a corpus would stop short of it, said before the corpus
+ * is made, what the server holds of it, and Save as Working Corpus, where the server keeps user data.
  */
 export function LassoCard({
   capture,
@@ -446,7 +457,9 @@ export function LassoCard({
       </div>
       {capture.regionNames.length > 0 && <p className="semantic-card-region">{capture.regionNames.join(' · ')}</p>}
       {!empty && <ProvenanceChip source="appModel" />}
-      {capture.total > capture.kept && <p className="semantic-card-absent">{words.lasso.truncated(capture.kept, capture.total)}</p>}
+      {capture.stopsIn !== undefined && (
+        <p className="semantic-card-absent">{onePeriod(words.lasso.truncated(capture.kept, capture.total, capture.stopsIn))}</p>
+      )}
       {empty ? (
         <p className="semantic-card-note">{words.lasso.emptyInScopeDetail}</p>
       ) : (

@@ -139,12 +139,18 @@ import Testing
         ] {
             #expect(display.contains(line), "\(line)")
         }
-        #expect(Self.flattened(try Self.read("Search/IndexingPipeline+App.swift")).contains("responseText: summary.indexedText"))
-        let launch = Self.flattened(try Self.read("App/FRUSExplorerApp.swift"))
-        #expect(launch.components(separatedBy: "let text = summary.indexedText try? await pipeline.updateSummaryText(volumeId: vid, documentId: did, responseText: text)").count == 2,
+        let pipeline = Self.flattened(try Self.read("Search/IndexingPipeline+App.swift"))
+        #expect(pipeline.contains("responseText: summary.indexedText"))
+        // A volume's summaries go back into its rows as a pass stores them (FRUS-Explorer#2332, L173), which until then the app
+        // pushed once the volume was indexed: `StoredUserContent`, asked by the kit's pipeline for each volume.
+        #expect(pipeline.contains(
+            "for summary in GeneratedSummary.newestNonDraftPerDocument(summaries) { written[summary.documentId, default: (nil, nil, nil)].summary = summary.indexedText }"),
                 "the summaries' re-push writes the summary's indexedText")
-        // The launch's sync, since FRUS-Explorer#1951 (L24) the model's `reconcileSummaryText`, which the import runs too.
+        let launch = Self.flattened(try Self.read("App/FRUSExplorerApp.swift"))
+        // The launch's sync, since FRUS-Explorer#1951 (L24) the model's `reconcileSummaryText`, which the import runs too, and
+        // an iCloud import once it has settled (L173).
         #expect(launch.contains("GeneratedSummary.reconcileSummaryText( container: container, pipeline: pipeline)"))
+        #expect(launch.contains("GeneratedSummary.reconcileSummaryText( container: modelContainer, pipeline: pipeline)"))
         let reconcile = Self.flattened(try Self.read("Models/GeneratedSummary.swift"))
         #expect(reconcile.contains("(volumeId: $0.volumeId, documentId: $0.documentId, text: $0.indexedText)")
                 && reconcile.contains("try? await pipeline.updateSummaryText(volumeId: row.volumeId, documentId: row.documentId, responseText: row.text)"),

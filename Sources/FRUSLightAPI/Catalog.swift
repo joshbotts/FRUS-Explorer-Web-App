@@ -374,8 +374,8 @@ public struct VolumeSectionPage: Codable, Equatable, Sendable {
 
 /// A document in a section's list: the index's entry when it holds the document, else what the
 /// TEI's parse gives, its header the kit's label for a document by its number ("Document 3"), the
-/// number the reader gives it (`readersNumber(of:)`), and its name the head the reader heads it by
-/// (`parsedTitle(of:)`), so the row reads as the heading it opens.
+/// number the reader gives it (`IndexingPipeline.documentNumber(of:)`), and its name the head the
+/// reader heads it by (`parsedTitle(of:)`), so the row reads as the heading it opens.
 public struct SectionDocument: Codable, Equatable, Sendable {
     public var documentId: String
     public var header: String
@@ -402,7 +402,7 @@ public struct SectionDocument: Codable, Equatable, Sendable {
 
     init(documentId: String, ast: FRUSDocumentAST?, structure: [VolumeSection], readable: Bool?) {
         self.documentId = documentId
-        let printed = ast.flatMap(readersNumber(of:))
+        let printed = ast.flatMap { IndexingPipeline.documentNumber(of: $0) }
         header = teiHeader(documentId: documentId, printed: printed, structure: structure)
         documentNumber = CitableDocumentNumber.resolve(printed: printed, documentId: documentId)
         isEditorialNote = ast?.isShapedAsEditorialNote ?? false
@@ -559,25 +559,21 @@ func teiHeader(documentId: String, printed: String?, structure: [VolumeSection])
 /// index would store, with the number the document prints; none for a document with no head that is not
 /// shaped as an editorial note, which the reader leaves to the title it was opened with. The reader's
 /// heading for a document the index does not hold and History's title of a visit to one both take it
-/// (S25c), so the two name it alike. Its number is the reader's (`readersNumber(of:)`), which a title
-/// shows only for a note with no `@n` whose first head names nothing, as a later head numbers it.
+/// (S25c), so the two name it alike.
+///
+/// Its number is the one the app's reader gives it and the index would store, the kit's one rule for
+/// both (`IndexingPipeline.documentNumber(of:)`): its `@n`, else the number that opens its first head
+/// that has one, and none for a section, whose head's number is the chapter's. A title shows it only
+/// for a note with no `@n` whose first head names nothing, as a later head numbers it. From S36d the
+/// entry and the list row of a document the index does not hold take it too, and the citation of one
+/// cited from its TEI. Every shipped document carries `@n`, so the head numbers only TEI without one,
+/// such as a side-loaded volume's.
 func parsedTitle(of ast: FRUSDocumentAST) -> String? {
     let extracted = IndexingPipeline.extractHeader(from: ast.nodes)
     let isEditorialNote = ast.isShapedAsEditorialNote
     guard !extracted.isEmpty || isEditorialNote else { return nil }
-    return displayTitle(header: extracted, documentNumber: readersNumber(of: ast), isEditorialNote: isEditorialNote,
-                        documentId: ast.documentId)
-}
-
-/// The number the app's reader gives a document it parsed (`DocumentViewModel.load`'s
-/// `resolvedDocumentNumber`), the indexer's rule for the number it stores: the one the document prints,
-/// its `@n`, else the first head that begins with one (`IndexingPipeline.extractDocumentNumber(from:)`,
-/// public since FRUS-Explorer#1902). The parsed title takes it, and from S36d so do the entry and the
-/// list row of a document the index does not hold, and the citation of one cited from its TEI, as the
-/// index would number them. Every shipped document carries `@n`, so the fallback numbers only TEI
-/// without one, such as a side-loaded volume's.
-func readersNumber(of ast: FRUSDocumentAST) -> String? {
-    ast.printedNumber ?? IndexingPipeline.extractDocumentNumber(from: ast.nodes)
+    return displayTitle(header: extracted, documentNumber: IndexingPipeline.documentNumber(of: ast),
+                        isEditorialNote: isEditorialNote, documentId: ast.documentId)
 }
 
 extension DocumentDetail {
@@ -585,10 +581,10 @@ extension DocumentDetail {
     /// document it parsed: by its parsed head (`parsedTitle(of:)`), "Index" for a back-of-volume index,
     /// and by its label from the TEI (`teiHeader`), a section's title or "Document 3", where it has no
     /// head and no note's shape, as the app's reader keeps the title Browse opened it with. Its header
-    /// is that label, and its number the reader's (`readersNumber(of:)`). No neighbours: the route adds
-    /// them where the index's reading order holds it.
+    /// is that label, and its number the reader's (`IndexingPipeline.documentNumber(of:)`). No
+    /// neighbours: the route adds them where the index's reading order holds it.
     init(teiOnly ast: FRUSDocumentAST, structure: [VolumeSection], volumeId: String) {
-        let printed = readersNumber(of: ast)
+        let printed = IndexingPipeline.documentNumber(of: ast)
         let number = CitableDocumentNumber.resolve(printed: printed, documentId: ast.documentId)
         document = DocumentEntry(documentId: ast.documentId, volumeId: volumeId, documentNumber: number,
                                  header: teiHeader(documentId: ast.documentId, printed: printed, structure: structure),

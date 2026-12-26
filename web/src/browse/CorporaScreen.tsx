@@ -464,7 +464,7 @@ function DeleteCorpusDialog({ corpus, onClose }: { corpus: WorkingCorpus; onClos
       onClose={() => onClose(deleted.current)}
     >
       <h2 id={headingId} tabIndex={-1}>
-        {copy.corpora.deleteTitle}
+        {copy.corpora.deleteTitle(corpusName(corpus))}
       </h2>
       <p id={messageId}>{copy.corpora.deleteMessage}</p>
       {failure && (

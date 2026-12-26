@@ -60,14 +60,13 @@ export function validateAnnotationSearch(raw: Record<string, unknown>): Annotati
   return { from: typeof raw.from === 'string' && raw.from !== '' ? raw.from : undefined };
 }
 
-/** What a page says when the server could not answer: the app's words for a file it cannot read, else the problem. */
+/** What a page says when the server couldn't answer: of its own data unread, the app's title over the server's sentence. */
 function AnnotationsProblem({ error }: { error: unknown }) {
   if (error instanceof ApiError && error.code === 'ANNOTATIONS_UNAVAILABLE') {
     return (
-      <div className="empty">
+      <div className="empty" role="alert">
         <h2>{words.unavailableTitle}</h2>
-        <p>{words.unavailableDetail}</p>
-        <p className="note">{error.message}</p>
+        <p>{error.message}</p>
       </div>
     );
   }

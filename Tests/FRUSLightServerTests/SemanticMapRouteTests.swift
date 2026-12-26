@@ -97,8 +97,11 @@ import Testing
             }
             let regions = try await client.execute(uri: "/api/v1/semantic/map/regions", method: .get)
             #expect(regions.headers[.contentType] == "application/json; charset=utf-8")
+            // A document counts in the era of the middle of the years its volume covers, which are its title's, narrowed to its
+            // documents' own (TEIHeaderKit's `VolumeYears`, the app's answer 793): 25 of this region's 698 are in 1945's
+            // volume II, whose earliest document is from 1943, and count in 1945–1990.
             #expect(String(buffer: regions.body).contains(
-                #"{"centreX":-2259,"centreY":-10310,"documentCount":698,"eraCounts":{"1":134,"2":564},"id":0,"terms":["spanish","salazar","spain","lagen"]}"#))
+                #"{"centreX":-2259,"centreY":-10310,"documentCount":698,"eraCounts":{"1":106,"2":592},"id":0,"terms":["spanish","salazar","spain","lagen"]}"#))
             return tags
         }
         #expect(tags.count == 2 && tags["/api/v1/semantic/map"] != tags["/api/v1/semantic/map/regions"])
@@ -151,33 +154,36 @@ import Testing
             #expect(response.status == .ok, "the files rewritten as they are")
         }
         let otherVectors = String(repeating: "0", count: 64)
+        // One sentence for a reader, whichever way the files can't be read, and after it the file and the reason, for the person
+        // who runs the server.
+        let unread = "This server couldn’t read its data for this map. Ask the person who runs it to restart or update it. "
         let cases: [(String, TemporaryDirectory, String)] = [
             ("the index names other vectors", try Self.folder(index: { $0["provenanceDigest"] = otherVectors }),
-             "The map and the vectors come from different releases, so the map is not being drawn. semantic-map-index.json was made from the vectors 00000000, this server's are 89481b18."),
+             "semantic-map-index.json was made from the vectors 00000000, and this server’s are 89481b18."),
             ("the binary names other vectors", try Self.folder(binary: { $0[20] ^= 0xFF }),
-             "The map and the vectors come from different releases, so the map is not being drawn. semantic-map.bin was made from the vectors 76481b18, this server's are 89481b18."),
+             "semantic-map.bin was made from the vectors 76481b18, and this server’s are 89481b18."),
             ("the vectors count other documents", try Self.folder(vectors: { $0["documentCount"] = 314_615 }),
-             "The semantic map could not be read. semantic-map.bin: map places 314616 documents, the vectors have 314615."),
+             "semantic-map.bin: map places 314616 documents, the vectors have 314615."),
             ("the binary is cut short", try Self.folder(binary: { $0.removeLast(6) }),
-             "The semantic map could not be read. semantic-map.bin: expected 1887760 bytes for 314616 placements, found 1887754."),
+             "semantic-map.bin: expected 1887760 bytes for 314616 placements, found 1887754."),
             ("the index's grid is another", try Self.folder(index: { $0["gridExtent"] = 25_000 }),
-             "The semantic map could not be read. semantic-map-index.json describes 314616 documents in 140 regions on a grid of 25000, semantic-map.bin 314616 in 140 on 30000."),
+             "semantic-map-index.json describes 314616 documents in 140 regions on a grid of 25000, semantic-map.bin 314616 in 140 on 30000."),
             ("the index is not one", try Self.folder(index: { $0["clusters"] = "none" }),
-             "The semantic map could not be read. semantic-map-index.json could not be decoded"),
+             "semantic-map-index.json could not be decoded"),
             ("the binary is missing", try Self.folder(leaving: "semantic-map.bin"),
-             "This server does not carry the semantic map. semantic-map.bin is not among its data files."),
+             "semantic-map.bin is not among its data files."),
             ("the vectors' index is missing", try Self.folder(leaving: "semantic-vectors-index.json"),
-             "This server does not carry the semantic map. semantic-vectors-index.json is not among its data files."),
+             "semantic-vectors-index.json is not among its data files."),
             ("the vectors' binary is missing", try Self.folder(leaving: "semantic-vectors-binary.bin"),
-             "This server does not carry the semantic map. semantic-vectors-binary.bin is not among its data files."),
+             "semantic-vectors-binary.bin is not among its data files."),
             ("the vectors' binary names other vectors than their index", try Self.folder(vectorsBinary: { $0[20] ^= 0xFF }),
-             "The semantic map could not be read. The bundled vectors are refused: semantic-vectors-binary.bin was made from the vectors 76481b18, where the bundled index names 89481b18."),
+             "The bundled vectors are refused: semantic-vectors-binary.bin was made from the vectors 76481b18, where the bundled index names 89481b18."),
         ]
-        for (what, folder, detail) in cases {
+        for (what, folder, reason) in cases {
             try await Self.app(folder.url).test(.router) { client in
                 for path in ["/api/v1/semantic/map", "/api/v1/semantic/map/regions"] {
                     let body = try problem(try await client.execute(uri: path, method: .get), .serviceUnavailable)
-                    #expect(body.code == "SEMANTIC_MAP_UNAVAILABLE" && body.detail.hasPrefix(detail), "\(what), \(path): \(body.detail)")
+                    #expect(body.code == "SEMANTIC_MAP_UNAVAILABLE" && body.detail.hasPrefix(unread + reason), "\(what), \(path): \(body.detail)")
                 }
             }
         }

@@ -1,7 +1,7 @@
 // The cross-reference graph's route (PLAN's S23e), over the synthetic export: what a request may ask and
 // what is refused, the canvas a timeline is laid out on, at any width since the kit lays one out at any
-// (FRUS-Explorer#1893, fixed by #1934), and the answer while no index is served. The graph itself is held to the kit's over the fixture index in
-// `CrossReferenceGraphParityTests`.
+// (FRUS-Explorer#1893, fixed by #1934), a gathered volume by its name, and the answer while no index is served. The graph
+// itself is held to the kit's over the fixture index in `CrossReferenceGraphParityTests`.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -58,6 +58,40 @@ import Testing
         }
     }
 
+    /// References gathered by volume, over 30 of them: the export's d1 cited by 31 documents of one volume and by one of a
+    /// volume no catalogue lists, and citing one of another.
+    static let gathered = """
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 31)
+            INSERT INTO cross_references (source_volume_id, source_document_id, target_volume_id, target_document_id)
+            SELECT 'frus1952-54v02p1', 'd' || i, 'frus1961-63v06', 'd1' FROM n;
+        INSERT INTO cross_references (source_volume_id, source_document_id, target_volume_id, target_document_id)
+            VALUES ('frus1800nowhere', 'd1', 'frus1961-63v06', 'd1'), ('frus1961-63v06', 'd1', 'frus1955-57v24', 'd12');
+        """
+
+    /// A gathered volume's documents are said to be from the volume by the name a reader knows it by, by its id where the
+    /// catalogue doesn't list it, and one of them as one (the app's row L176); opened, the volume's documents stand in its place.
+    @Test func aGatheredVolumeIsNamed() async throws {
+        let fixture = try await UserDataFixture(indexed: true, edits: Self.gathered)
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            let base = "/api/v1/volumes/\(Self.volume)/documents/d1/graph?degree=1&layout=network"
+            let graph = try decode(DocumentGraph.self, try await client.execute(uri: base, method: .get))
+            let clusters = Dictionary(uniqueKeysWithValues: graph.nodes.filter { $0.kind.hasPrefix("cluster") }.map { ($0.id, $0) })
+            for (key, volume, label, title) in [
+                ("cluster/inbound/frus1952-54v02p1", "frus1952-54v02p1", "31 inbound documents from FRUS, 1952–1954, vol. II, pt. 1", "31 docs"),
+                ("cluster/inbound/frus1800nowhere", "frus1800nowhere", "1 inbound document from frus1800nowhere", "1 doc"),
+                ("cluster/outbound/frus1955-57v24", "frus1955-57v24", "1 outbound document to FRUS, 1955–1957, vol. XXIV", "1 doc"),
+            ] {
+                let cluster = try #require(clusters[key], "\(clusters.keys.sorted())")
+                #expect(cluster.label == label && cluster.title == title && cluster.volumeId == volume, "\(cluster)")
+            }
+            let opened = try decode(DocumentGraph.self, try await client.execute(
+                uri: "\(base)&expand=cluster/inbound/frus1952-54v02p1", method: .get))
+            #expect(opened.nodes.count { $0.kind == "inbound" && $0.volumeId == "frus1952-54v02p1" } == 31)
+            #expect(!opened.nodes.contains { $0.id == "cluster/inbound/frus1952-54v02p1" })
+        }
+    }
+
     /// The request's state as the route reads it: the canvas, the clusters and the brushed window.
     @Test func aRequestsStateIsReadAsTheViewModelHoldsIt() throws {
         let plain = try CrossReferenceGraphRoutes.graphRequest(try FormQuery(nil))
@@ -111,6 +145,10 @@ import Testing
         #expect(CrossReferenceGraphRoutes.labelText(for: node(.inbound, bare)) == nil)
         #expect(CrossReferenceGraphRoutes.labelText(for: node(.clusterInbound(volumeId: "v", count: 31), nil)) == "31 docs")
         #expect(CrossReferenceGraphRoutes.labelText(for: node(.dateCluster(label: "Jun 1967", count: 5, memberKeys: []), nil)) == "5 docs · Jun 1967")
+        // One document as one, and thousands grouped.
+        #expect(CrossReferenceGraphRoutes.labelText(for: node(.clusterOutbound(volumeId: "v", count: 1), nil)) == "1 doc")
+        #expect(CrossReferenceGraphRoutes.labelText(for: node(.dateCluster(label: "Jun 1967", count: 1, memberKeys: []), nil)) == "1 doc · Jun 1967")
+        #expect(CrossReferenceGraphRoutes.labelText(for: node(.clusterInbound(volumeId: "v", count: 1_234), nil)) == "1,234 docs")
         #expect(CrossReferenceGraphRoutes.labelText(for: node(.unit(collectionId: "c1", name: "Lot 59 D 95"), nil)) == nil)
         #expect(CrossReferenceGraphRoutes.opensEntry(numbered) && CrossReferenceGraphRoutes.opensEntry(headed))
         #expect(!CrossReferenceGraphRoutes.opensEntry(page) && !CrossReferenceGraphRoutes.opensEntry(bare) && !CrossReferenceGraphRoutes.opensEntry(nil))

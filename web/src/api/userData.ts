@@ -132,6 +132,8 @@ function tagsChanged(client: QueryClient) {
   // Project Home names its focus tags, and shows them once the reader has a tag (S17f); a deleted or merged tag moves each
   // project that carried it on to its next version (S38d), which the projects' lists then show.
   for (const key of ['projectHome', 'projects']) void client.invalidateQueries({ queryKey: [key] });
+  // A smart collection whose saved search filters by a deleted tag says so, and has no documents (PLAN's S38a).
+  for (const key of ['collection', 'collectionResults']) void client.invalidateQueries({ queryKey: [key] });
   searchesChanged(client);
 }
 

@@ -80,7 +80,7 @@ function cloud(url: URL): CloudAnswer {
   };
 }
 
-/** A ranking as the server gives it: three words of the lens, less `hidden`, the last unpriced. */
+/** A ranking as the server gives it: three words of the lens, less `hidden`, the last unpriced, from 393 documents of the series. */
 function ranking(lens: string, hidden: string[] = []): NonNullable<CloudAnswer['distinctive']> {
   const scores = [
     { term: `khrushchev-${lens}`, scopeCount: 412, referenceCount: 9_310, logLikelihood: 3806.44, logRatio: 8.32, fold: 319.5, unpriced: false },
@@ -92,6 +92,7 @@ function ranking(lens: string, hidden: string[] = []): NonNullable<CloudAnswer['
     scores,
     layout: scores.map((score) => ({ term: score.term, count: Math.round(score.logLikelihood * 100) })),
     countLine: `${scores.length} terms from 393 documents`,
+    documentCount: 393,
     caveat:
       'Ranked over every word occurring at least 3 times here. Unpriced: a word used fewer than 114 times in the whole series has no series-wide count, so it scores as if the series never used it.',
     candidateCount: 900,
@@ -225,7 +226,7 @@ describe('the Word Cloud', () => {
     await waitFor(() => expect(said()).toBe('5 terms'));
   });
 
-  it('sizes the cloud by Distinctive, the server’s ranking with its caveat and each word’s keyness, and keeps the measure in this browser', async () => {
+  it('sizes the cloud by Distinctive, the server’s ranking with its caveat and each word’s score, and keeps the measure in this browser', async () => {
     const fetch = server();
     const user = userEvent.setup();
     renderAt('/cloud');
@@ -233,7 +234,7 @@ describe('the Word Cloud', () => {
     await screen.findByRole('table', { name: 'Terms by count' });
     await user.click(within(measure).getByRole('radio', { name: 'Distinctive' }));
     const table = await screen.findByRole('table', { name: 'Terms by distinctiveness' });
-    expect(within(table).getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['Rank', 'Term', 'Keyness', 'Actions']);
+    expect(within(table).getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['Rank', 'Term', 'Score', 'Actions']);
     const cells = (row: HTMLElement, selector: string) => row.querySelector(selector)?.textContent;
     expect(
       within(table)
@@ -248,7 +249,7 @@ describe('the Word Cloud', () => {
     // A word is read with the app's reading of its row.
     const word = within(table).getByRole('button', { name: 'khrushchev-allTerms' });
     expect(document.getElementById(word.getAttribute('aria-describedby')!)?.textContent).toBe(
-      'keyness 3,806.4; 320× more often here; 412 here · 9,310 series-wide',
+      'score 3,806.4; 320× more often here; 412 here · 9,310 series-wide',
     );
     // The header counts the words ranked, and the caveat sits under the measure.
     expect(screen.getByText('3 terms from 393 documents')).toBeTruthy();
@@ -278,6 +279,28 @@ describe('the Word Cloud', () => {
     expect(await screen.findByText('2 terms from 393 documents')).toBeTruthy();
   });
 
+  it('counts the documents ranked, those of the series, where the cloud’s own count has its front matter too (S38a)', async () => {
+    window.localStorage.setItem('frus.wordcloud.measure', 'keyness');
+    let asked = 0;
+    server({
+      '/api/v1/cloud': (url: URL) => {
+        const answer = { ...cloud(url), source: 'live', countLine: '5 terms from 400 documents', documentCount: 400 };
+        // The ranking without the word hidden never comes, so the page counts what it still shows.
+        return ++asked === 1 ? answer : new Promise(() => {});
+      },
+    });
+    const user = userEvent.setup();
+    renderAt('/cloud');
+    const table = await screen.findByRole('table', { name: 'Terms by distinctiveness' });
+    expect(screen.getByText('3 terms from 393 documents')).toBeTruthy();
+    await user.click(within(table).getByRole('button', { name: 'More for berlin-allTerms' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Hide in this word cloud' }));
+    expect(await screen.findByText('2 terms from 393 documents')).toBeTruthy();
+    expect(screen.queryByText(/from 400 documents/)).toBeNull();
+    await user.click(within(screen.getByRole('group', { name: 'Size words by' })).getByRole('radio', { name: 'Frequency' }));
+    expect(screen.queryByText(/from 393 documents/)).toBeNull();
+  });
+
   it('says why a scope has no ranking, in the server’s words', async () => {
     window.localStorage.setItem('frus.wordcloud.measure', 'keyness');
     server({
@@ -285,18 +308,33 @@ describe('the Word Cloud', () => {
         ...cloud(url),
         distinctive: {
           state: 'unavailable',
-          reason: 'configurationMismatch',
-          message: { title: 'No Distinctiveness Ranking', detail: 'Your settings count words differently from the bundled corpus reference, so the two can’t be compared: plural folding differs.' },
-          mismatches: ['foldPlurals'],
+          reason: 'wholeSeries',
+          message: { title: 'No Distinctive Ranking', detail: 'Distinctive compares a scope with the whole series. This scope holds every document in the series, so there’s nothing to compare it with.' },
           scores: [],
           layout: [],
         },
       }),
     });
     renderAt('/cloud');
-    expect(await screen.findByRole('heading', { name: 'No Distinctiveness Ranking' })).toBeTruthy();
-    expect(screen.getByText(/so the two can’t be compared: plural folding differs\./)).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'No Distinctive Ranking' })).toBeTruthy();
+    expect(screen.getByText(/This scope holds every document in the series, so there’s nothing to compare it with\./)).toBeTruthy();
     expect(screen.queryByRole('table')).toBeNull();
+    // The header keeps the cloud's own count over the reason, as the app's does.
+    expect(screen.getByText('5 terms', { selector: '.cloud-header p' })).toBeTruthy();
+  });
+
+  it('says under a saved search’s count how many of its results the cloud counts, where that isn’t all of them (S38a)', async () => {
+    const sentence = 'Counts the first 1,000 of this search’s 2,431 results.';
+    server({
+      '/api/v1/cloud': (url: URL) => ({ ...cloud(url), source: 'live', countLine: '5 terms from 1,000 documents', documentCount: 1000,
+        ...(url.searchParams.get('scope') === `search:${recordId}` ? { searchCut: sentence } : {}) }),
+    });
+    renderAt('/cloud');
+    expect(await screen.findByText('5 terms from 1,000 documents')).toBeTruthy();
+    expect(screen.queryByText(sentence)).toBeNull();
+    pickScope('Scope', `search:${recordId}`);
+    const cut = await screen.findByText(sentence);
+    expect(cut.previousElementSibling?.textContent).toBe('5 terms from 1,000 documents');
   });
 
   it('shows a document’s own cloud from the rail, counted live, with the way back (S29e)', async () => {
@@ -373,13 +411,13 @@ describe('the Word Cloud', () => {
       '/api/v1/cloud': (url: URL) =>
         url.searchParams.get('lens') === 'people'
           ? { ...cloud(url), source: 'live', state: 'lensUnavailable', terms: [], countLine: undefined,
-              message: { title: 'Lens Unavailable on This Server', detail: 'This server’s tagger does not recognize names.' } }
+              message: { title: 'Lens Unavailable on This Server', detail: 'This server’s tagger doesn’t recognize names.' } }
           : cloud(url),
     });
     const user = userEvent.setup();
     const { router } = renderAt('/cloud?scope=daterange%3A1962-10-01..1962-10-31&lens=people');
     expect(await screen.findByRole('heading', { level: 3, name: 'Lens Unavailable on This Server' })).toBeTruthy();
-    expect(screen.getByText('This server’s tagger does not recognize names.')).toBeTruthy();
+    expect(screen.getByText('This server’s tagger doesn’t recognize names.')).toBeTruthy();
     expect(scopeShown('Scope')).toBe('daterange');
     expect((screen.getByLabelText('Range start') as HTMLInputElement).value).toBe('1962-10-01');
     expect((screen.getByLabelText('Range end') as HTMLInputElement).value).toBe('1962-10-31');
@@ -408,7 +446,7 @@ describe('the Word Cloud', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'question-allTerms' }));
     expect(screen.getByText('meeting-allTerms hidden from this word cloud')).toBeTruthy();
     expect(screen.getByText('4 terms')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Show 1 hidden words' }));
+    await user.click(screen.getByRole('button', { name: 'Show 1 hidden word' }));
     expect(screen.getByRole('button', { name: 'meeting-allTerms' })).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 3, name: 'Terms by count' }));
     expect(fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
@@ -595,12 +633,12 @@ describe('the Word Cloud', () => {
 
   it('draws the state a lens gives before asking whether it can be ranked by distinctiveness', async () => {
     server({
-      '/api/v1/cloud': (url: URL) => ({ ...cloud(url), state: 'insufficientSignal', terms: [], message: { title: 'Not Enough Signal', detail: 'Too few concepts.' } }),
+      '/api/v1/cloud': (url: URL) => ({ ...cloud(url), state: 'insufficientSignal', terms: [], message: { title: 'Not Enough Words', detail: 'Too few concepts.' } }),
     });
     window.localStorage.setItem('frus.wordcloud.measure', 'keyness');
     renderAt('/cloud');
-    expect(await screen.findByRole('heading', { name: 'Not Enough Signal' })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'No Distinctiveness Ranking' })).toBeNull();
+    expect(await screen.findByRole('heading', { name: 'Not Enough Words' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'No Distinctive Ranking' })).toBeNull();
   });
 
   it('offers no list of the reader’s on a server that keeps none, and draws the states the server gives', async () => {

@@ -2,9 +2,9 @@
 // Administration is refused, as one with FRUS_USER_DATA=off: the model in the image, its size and its
 // SHA-256 held to the bundled index's, the engine, and the encoder's setting and state. The command is not
 // the server, so it holds no encoder of its own: it reads the server's from the process table, loaded once
-// its health answers. Since S26c, the pane's Vectors too: the bundled generation, its model and its count, and
-// the shards in the image of those the bundled manifest publishes, each checked as the server checks it, with
-// any refused and why.
+// its health answers. Since S26c, the pane's Match Files too: the bundled generation, its model and its count,
+// and the match files in the image, a shard a volume, of those the bundled manifest publishes, each checked as
+// the server checks it, with any refused and why.
 //   docker compose exec frus frus-teams semantic
 
 import FRUSLightCore
@@ -31,7 +31,7 @@ enum SemanticCommand {
         return report.state == "unavailable" ? 1 : 0
     }
 
-    /// The vectors' report in lines, as the pane lays out Vectors.
+    /// The vectors' report in lines, as the pane lays out Match Files.
     static func lines(_ report: SemanticVectorsReport) -> [String] {
         var lines = [SemanticStorageWords.header]
         func row(_ label: String, _ value: String) { lines.append("  \(label.padding(toLength: 10, withPad: " ", startingAt: 0))  \(value)") }

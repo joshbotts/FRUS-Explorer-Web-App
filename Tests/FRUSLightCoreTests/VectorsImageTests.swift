@@ -1,5 +1,5 @@
 // The semantic vectors in the image (PLAN's S26c), held to the pinned app: docker/Dockerfile's vectors' host to the
-// repository the app's shard fetcher names, and the generation its address names to the bundled index's provenance,
+// repository and the commit the app's shard fetcher names, and the generation its address names to the bundled index's provenance,
 // so that a pin move that moves the bundled tier to another generation moves the image's folder with it; the
 // runtime's two layers at the server's folder, as docker/fetch-vectors lays them out; and the fixture shards
 // committed under fixtures/semantic, the host's own, as the bundled manifest names them.
@@ -12,18 +12,19 @@ import Testing
 @testable import FRUSLightCore
 
 @Suite struct VectorsImageTests {
+    /// The app's address has named a commit since S38a's pin, where it named `main`, so the image fetches the very files
+    /// the app does.
     @Test func theHostIsTheOneTheAppsFetcherNamesAtTheBundledGeneration() throws {
         let fetcher = try EncoderImageTests.read("FRUSExplorer/Semantic/SemanticShardFetcher.swift", in: EncoderImageTests.app)
         let address = try #require(fetcher.firstMatch(of: /static let defaultBaseURL = URL\(\s*string: "([^"]+)"\)!/)?.1)
-        let parts = try #require(address.wholeMatch(of: /https:\/\/raw\.githubusercontent\.com\/([^\/]+\/[^\/]+)\/main\/generations\/([0-9a-f]{8})\/shards/))
+        let parts = try #require(address.wholeMatch(of: /https:\/\/raw\.githubusercontent\.com\/([^\/]+\/[^\/]+)\/([0-9a-f]{40})\/generations\/([0-9a-f]{8})\/shards/))
         #expect(try EncoderImageTests.dockerArgument("VECTORS_REPOSITORY") == String(parts.1))
+        #expect(try EncoderImageTests.dockerArgument("VECTORS_COMMIT") == String(parts.2))
         let tiers = try SemanticBundledTiers(indexAt: RepositoryFiles.resources.appendingPathComponent(SemanticVectors.indexFile),
                                              binaryAt: RepositoryFiles.resources.appendingPathComponent(SemanticVectors.binaryFile))
-        #expect(String(parts.2) == String(tiers.index.provenance.digestHex.prefix(8)))
-        // A commit is named whole, so that the build fetches the one the plan names.
-        for name in ["VECTORS_COMMIT", "VECTORS_BASE_COMMIT"] {
-            #expect(try EncoderImageTests.dockerArgument(name).wholeMatch(of: /[0-9a-f]{40}/) != nil, "\(name)")
-        }
+        #expect(String(parts.3) == String(tiers.index.provenance.digestHex.prefix(8)))
+        // The base's commit is named whole too, so that the build fetches the one the plan names.
+        #expect(try EncoderImageTests.dockerArgument("VECTORS_BASE_COMMIT").wholeMatch(of: /[0-9a-f]{40}/) != nil)
     }
 
     /// The vectors stage holds the shards through docker/fetch-vectors, given CI's cache or fetching, and the runtime

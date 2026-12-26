@@ -165,7 +165,7 @@ import Testing
             let tooNew = try await Self.importing(owner, try NativeCollectionSerializer.encode(newer))
             #expect(tooNew.status == .unprocessableContent && problemCode(tooNew) == "COLLECTION_FILE_TOO_NEW")
             #expect(try decode(APIProblem.Body.self, tooNew).detail
-                == "This collection was made with a newer version of FRUS Explorer (format 3). Update the app to open it.")
+                == "This collection was made with a newer version of FRUS Explorer (format 3). Ask the person who runs this server to update it.")
             var nul = try NativeCollectionSerializer.decode(exported)
             nul.entries[0].text = "Let\u{0}ters"
             let refusedText = try await Self.importing(owner, try NativeCollectionSerializer.encode(nul))
@@ -188,10 +188,10 @@ import Testing
     /// text (L46, `passagesForFile`), since its highlights do not travel: those chosen for it, else all of them, none for a
     /// document with none, and nothing at another depth. An import keeps them on the entry as the kit keeps them, where
     /// they print, under the document's heading and dateline with *Left out of this collection.* where its text is left
-    /// out, until a highlight of the reader's is chosen, and stay kept after, unprinted once that highlight is unchecked
-    /// too, as FRUS-Explorer#2217 has it at the pin. The kit's other four blocks, which S33b prints, are kept where the file
-    /// places them. `CollectionFileParityTests` holds the file to the kit's byte for byte, and `CollectionExportParityTests`
-    /// each export of passages.
+    /// out, until a highlight of the reader's is chosen; they stay kept after, and print again once that highlight is
+    /// unchecked too (FRUS-Explorer#2217). The kit's other four blocks, which S33b prints, are kept where the file places
+    /// them. `CollectionFileParityTests` holds the file to the kit's byte for byte, and `CollectionExportParityTests` each
+    /// export of passages.
     @Test func aFileCarriesADocumentsPassagesAndAnImportPrintsThem() async throws {
         let fixture = try await UserDataFixture(volumes: [Self.volume])
         defer { withExtendedLifetime(fixture) {} }
@@ -271,19 +271,25 @@ import Testing
             let exported = String(buffer: try await CollectionExportTests.export(owner, imported.id, "html").body)
             #expect(section(exported, "d1")?.contains("Allow me to congratulate you") == true, "and so in an export")
 
-            // FRUS-Explorer#2217, as the app has it at the pin: unchecking that highlight, the last chosen, stores the none-chosen
-            // mark, so the document prints its heading only, while the kept passages' line says they print again with none of
-            // the reader's selected. The issue is open, for after 1.1; a pin move that takes its fix changes this.
+            // Unchecking that highlight, the last chosen, leaves the selection empty, and the file's passages print again, as
+            // their line says they do (FRUS-Explorer#2217).
             imported = try await CollectionTests.detail(owner, .patch, "\(importedPath)/entries/\(letter)",
                                                         #"{"highlight": {"id": "\#(green.id)", "included": false}}"#)
-            #expect(imported.entries[0].selectedHighlightIds == [CollectionSelectedPassages.noneChosen.uuidString])
-            #expect(imported.entries[0].passages?.chip == "No passages")
-            inspector = try decode(EntryInspector.self, try await owner.get("\(importedPath)/entries/\(letter)/inspector"))
-            #expect(inspector.passages?.fromFilePrints == false && inspector.passages?.fromFile.map(\.text) == [second])
-            #expect(inspector.passages?.sentence == "No passage of this document is chosen, so it prints its heading only.")
-            page = String(buffer: try await owner.get("\(importedPath)/preview").body)
-            printed = try #require(section(page, "d1"))
-            #expect(!printed.contains("Allow me to congratulate you") && !printed.contains("the eyes of many people are fixed"))
+            #expect(imported.entries[0].selectedHighlightIds.isEmpty && imported.entries[0].passages?.chip == "1 passage")
+            func printsTheFilesAgain(_ what: String) async throws {
+                let inspector = try decode(EntryInspector.self, try await owner.get("\(importedPath)/entries/\(letter)/inspector"))
+                #expect(inspector.passages?.fromFilePrints == true && inspector.passages?.fromFile.map(\.text) == [second], "\(what)")
+                #expect(inspector.highlights.allSatisfy { !$0.included }, "\(what)")
+                #expect(inspector.passages?.sentence == "1 passage prints, under the document’s heading and dateline.", "\(what)")
+                let page = String(buffer: try await owner.get("\(importedPath)/preview").body)
+                let printed = try #require(section(page, "d1"), "\(what)")
+                #expect(printed.contains("the eyes of many people are fixed") && !printed.contains("Allow me to congratulate you"), "\(what)")
+            }
+            try await printsTheFilesAgain("unchecked")
+            // And so does an entry that keeps the none-chosen mark, which unchecking the last stored until then.
+            try fixture.rows.run("UPDATE collection_entries SET selected_highlight_ids = ? WHERE upper(id) = upper(?)",
+                                 [.text(#"["\#(CollectionSelectedPassages.noneChosen.uuidString)"]"#), .text(letter)])
+            try await printsTheFilesAgain("the mark")
         }
     }
 
@@ -291,8 +297,8 @@ import Testing
     /// results: in the preview, capped, with no volume named as missing; counted for its bar; in each
     /// export, whose history counts them; and a snapshot freezes them as a collection of their documents,
     /// with the smart one's apparatus blocks and settings since FRUS-Explorer#2029, filed under the project worked in,
-    /// leaving the smart one as it is. A link names a search the user
-    /// holds, Unlink takes it away, and a search gone is the kit's sentence.
+    /// leaving the smart one as it is. The export sheet's sentences count the results, for each format but the collection
+    /// file. A link names a search the user holds, Unlink takes it away, and a search gone is the kit's sentence.
     @Test func aSmartCollectionResolvesItsSavedSearch() async throws {
         let fixture = try await UserDataFixture(volumes: [Self.volume], indexed: true)
         defer { withExtendedLifetime(fixture) {} }
@@ -325,6 +331,11 @@ import Testing
             let ris = String(buffer: try await CollectionExportTests.export(owner, treaties.id, "zoteroJSON").body)
             #expect(CollectionExportTests.count("TY  - ", in: ris) == 2)
             #expect(try decode(HistoryPage.self, try await owner.get("/api/v1/me/history")).exports.map(\.documentCount) == [2, 2])
+            let said = try decode(CollectionExportRoutes.Sentences.self, try await owner.get("\(path)/export-sentences")).formats
+            #expect(said.map(\.format) == ["pdf", "html", "docx", "bibtex", "zoteroJSON"])
+            #expect(said.map(\.sentence) == ["The full text of 2 documents.", "The full text of 2 documents.", "The full text of 2 documents.",
+                                             "A citation for each of 2 documents.", "A citation for each of 2 documents."])
+            #expect(said.allSatisfy { $0.lacks == nil })
 
             let project = try decode(Project.self, try await owner.send(.post, "/api/v1/me/projects", #"{"name": "Berlin crisis"}"#))
             let response = try await owner.send(.post, "\(path)/snapshot")
@@ -349,6 +360,49 @@ import Testing
             #expect(String(buffer: try await owner.get("\(path)/preview").body).contains("The linked saved search could not be found."))
             let unlinked = try await CollectionTests.detail(owner, .patch, path, #"{"savedSearchId": null}"#)
             #expect(unlinked.savedSearchId == nil && unlinked.takesHandAddedEntries && unlinked.projectIds == [project.id])
+        }
+    }
+
+    /// A saved search that filters by a tag deleted since finds nothing (L174, FRUS-Explorer#2283): the collection's view says
+    /// it, and its preview, results, sentences, exports and snapshot are refused in the kit's sentence. A search with a tag
+    /// the user has is neither, whatever it finds, and one that is gone altogether is the missing search's.
+    @Test func aSmartCollectionSaysThatATagOfItsSearchWasDeleted() async throws {
+        let fixture = try await UserDataFixture(volumes: [Self.volume], indexed: true)
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let tag = try await WordCloudRouteTests.tag(owner, "Vienna", on: [(Self.volume, "d1")])
+            let search = try await SearchSetTests.saved(owner, "Vienna treaties", "keywords=treaties&userTagIds=\(tag)")
+            let treaties = try await CollectionTests.made(owner, "Treaties")
+            let path = "\(Self.base)/\(treaties.id)"
+            let linked = try await CollectionTests.detail(owner, .patch, path, try CollectionTests.json(["savedSearchId": search.id]))
+            #expect(linked.savedSearchName == "Vienna treaties" && linked.savedSearchTagDeleted == nil)
+            let results = try decode(CollectionExportRoutes.Results.self, try await owner.get("\(path)/results"))
+            #expect(results.items.map(\.documentId) == ["d1"], "the tagged document alone")
+
+            // With no document tagged the search finds none, and says no tag was deleted.
+            _ = try await owner.send(.put, "/api/v1/me/volumes/\(Self.volume)/documents/d1/tags", #"{"tagIds": []}"#)
+            #expect(try decode(CollectionExportRoutes.Results.self, try await owner.get("\(path)/results")).total == 0)
+            #expect(try await CollectionTests.detail(owner, .get, path).savedSearchTagDeleted == nil)
+
+            _ = try await owner.send(.delete, "/api/v1/me/tags/\(tag)")
+            let detail = try await CollectionTests.detail(owner, .get, path)
+            #expect(detail.savedSearchName == "Vienna treaties" && detail.savedSearchTagDeleted == true)
+            let sentence = "The linked saved search filters by a tag that has been deleted, here or on another device, so this collection has no documents."
+            let answers = try await [("results", owner.get("\(path)/results")), ("sentences", owner.get("\(path)/export-sentences")),
+                                     ("export", CollectionExportTests.export(owner, treaties.id, "html")),
+                                     ("snapshot", owner.send(.post, "\(path)/snapshot"))]
+            for (what, answer) in answers {
+                #expect(answer.status == .conflict && problemCode(answer) == "SAVED_SEARCH_TAG_DELETED", "\(what): \(String(buffer: answer.body))")
+                #expect(try decode(APIProblem.Body.self, answer).detail == sentence, "\(what)")
+            }
+            #expect(String(buffer: try await owner.get("\(path)/preview").body).contains("filters by a tag that has been deleted"))
+            #expect(try decode(CollectionList.self, try await owner.get(Self.base)).total == 1, "no snapshot is made")
+
+            _ = try await owner.send(.delete, "/api/v1/me/saved-searches/\(search.id)")
+            let missing = try await CollectionTests.detail(owner, .get, path)
+            #expect(missing.savedSearchName == nil && missing.savedSearchTagDeleted == nil)
+            #expect(problemCode(try await owner.get("\(path)/results")) == "SAVED_SEARCH_MISSING")
         }
     }
 
@@ -549,7 +603,7 @@ import Testing
             let missing = try await CollectionExportTests.export(owner, brief.id, "docx")
             #expect(missing.status == .conflict && problemCode(missing) == "SUMMARY_NOT_STORED")
             let detail = try decode(APIProblem.Body.self, missing).detail
-            #expect(detail.hasPrefix("“") && detail.hasSuffix(", and 1 other document have no summary stored for this prompt. \(SummariesNotStored.appsReason)"),
+            #expect(detail.hasPrefix("“") && detail.hasSuffix(",” and 1 other document have no summary stored for this prompt. \(SummariesNotStored.appsReason)"),
                     "\(detail)")
             #expect(SummariesNotStored.appsReason
                 == "Summaries are generated on demand for documents that don’t already have one for this prompt. Requires Apple Intelligence.")

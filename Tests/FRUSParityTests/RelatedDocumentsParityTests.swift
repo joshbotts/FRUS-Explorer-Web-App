@@ -9,9 +9,11 @@
 // volumes' shards each opened through the kit's `SemanticShard`; and the list's Beyond your library and each row's
 // semantic score are the kit's too, over the fixture index and over an index of two of the three volumes, whose
 // third's shard is held. A project seeded through the API, by its notes and a focus tag, has the leads the
-// kit's `ProjectLeadsAggregator` makes of the kit's rankings of its seed, as the app's `ProjectLeadsService`
-// makes them, and a lead dismissed stays hidden while the next fills its place; and its reach is the kit's
-// `SemanticProjectReach` of the same seed. And the server's and the browser app's mirrors of the app's rules and
+// kit's `ProjectLeadsAggregator` makes of the kit's rankings of its seed, each document from its own year, as the
+// app's `ProjectLeadsService` makes them, and a lead dismissed stays hidden while the next fills its place; and its
+// reach is the kit's `SemanticProjectReach` of the same seed. Over an index of made-up documents, a file number is
+// looked for in its own filing period, and a document printed in both editions of a volume is one document (PLAN's
+// S38a). And the server's and the browser app's mirrors of the app's rules and
 // words, held to the app's source. Since PLAN's S29g a row matched by meaning or by wording names the words it shares
 // with the anchor, and the kit's names them in every list here too: its `SemanticSharedTerms` pass over the rows either
 // axis scored, as the app's view runs it, with the language family's references read apart by URL, the web's tagger and
@@ -144,6 +146,63 @@ enum TwoVolumeIndex {
     }
 }
 
+/// Ten documents made up for two rules of a project's leads that no fixture volume can show (PLAN's S38a, the app's row
+/// L172), indexed by the kit once a process: a decimal file's number given again in later filing periods, filed here as
+/// the kit's `RelatedDocumentsHostTests` files it, and a document printed in both editions of a volume.
+enum RefiledIndex {
+    /// `611.61` of 1941 and of the year before, and again of 1950 and of 1961; and `788.00` of 1952 in both editions of
+    /// Iran's volume for 1951–54, the first of which withholds its d3, so that its page gives no file number.
+    static let documents: [(volume: String, id: String, date: String, file: String?)] = [
+        ("frus1941v01", "d877", "1941-05-23", "611.61/27b"),
+        ("frus1940v03", "d210", "1940-11-02", "611.61/24"),
+        ("frus1950v04", "d592", "1950-01-24", "611.61/1–2450"),
+        ("frus1961-63v05", "d61", "1961-02-20", "611.61/2–2061"),
+        ("frus1951-54Iran", "d1", "1952-01-15", "788.00/1–1552"),
+        ("frus1951-54Iran", "d2", "1952-02-12", "788.00/2–1252"),
+        ("frus1951-54Iran", "d3", "1952-03-01", nil),
+        ("frus1951-54IranEd2", "d1", "1952-01-15", "788.00/1–1552"),
+        ("frus1951-54IranEd2", "d2", "1952-02-12", "788.00/2–1252"),
+        ("frus1951-54IranEd2", "d3", "1952-03-01", "788.00/3–152"),
+    ]
+
+    static func value() async throws -> FixtureIndex.Built { try await shared.value }
+
+    /// A document as FRUS prints it, its file number in the note above its heading; or, with none, the heading and the
+    /// bracketed source note FRUS prints in place of pages that were not declassified.
+    private static func page(_ id: String, date: String, file: String?) -> String {
+        let head = "<head>The Ambassador to the Secretary</head>"
+        let printed = file.map { "<note rend=\"inline\" type=\"source\">\($0): Telegram</note>\(head)<p>The talks went on.</p>" }
+        let withheld = "\(head)<note rend=\"inline\" type=\"source\">[Source: Department of State. Secret. 2 pages not declassified.]</note>"
+        return "<div type=\"document\" xml:id=\"\(id)\" frus:doc-dateTime-min=\"\(date)\" frus:doc-dateTime-max=\"\(date)\">\(printed ?? withheld)</div>"
+    }
+
+    private static let shared = Task<FixtureIndex.Built, any Error> {
+        let directory = try TemporaryDirectory()
+        let tei = directory.url.appendingPathComponent("Volumes", isDirectory: true)
+        try FileManager.default.createDirectory(at: tei, withIntermediateDirectories: true)
+        let volumes = documents.map { $0.volume }.reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } }
+        for volume in volumes {
+            let pages = documents.filter { $0.volume == volume }.map { page($0.id, date: $0.date, file: $0.file) }.joined(separator: "\n")
+            try Data("""
+                <?xml version="1.0" encoding="UTF-8"?>
+                <TEI xmlns="http://www.tei-c.org/ns/1.0" xmlns:frus="http://history.state.gov/frus/ns/1.0">
+                  <teiHeader><fileDesc><titleStmt><title>\(volume)</title></titleStmt>
+                  <publicationStmt><date>1965</date></publicationStmt>
+                  <sourceDesc><p>Test fixture</p></sourceDesc></fileDesc></teiHeader>
+                  <text><body>
+                \(pages)
+                  </body></text>
+                </TEI>
+                """.utf8).write(to: tei.appendingPathComponent("\(volume).xml"))
+        }
+        let index = try await ParityIndex.build(volumes: volumes, tei: tei, resources: ServedFixture.resources,
+                                                database: directory.url.appendingPathComponent("frus.db"))
+        let copy = directory.url.appendingPathComponent("copy.db")
+        try IndexCopy.rollbackJournal(of: index.database, to: copy)
+        return FixtureIndex.Built(directory: directory, index: index, copy: copy)
+    }
+}
+
 @Suite struct RelatedDocumentsParityTests {
     static let locale = Locale(identifier: "en_US")
 
@@ -264,15 +323,16 @@ enum TwoVolumeIndex {
         /// The kit's leads for a seed, as `ProjectLeadsService.recompute` makes them.
         @MainActor
         func leads(seed: [String], dismissed: Set<String>) async -> [ProjectLeadCandidate] {
+            let years = await RelatedDocumentsEngine.anchorYears(of: seed.prefix(40).compactMap(DocumentKey.init(compositeString:)), in: pipeline)
             var perSeed: [(seed: String, related: [(key: String, score: Double)])] = []
             for key in seed.prefix(40) {
                 guard let anchor = DocumentKey(compositeString: key) else { continue }
-                let result = await RelatedDocumentsEngine.rank(anchor: anchor, anchorYear: nil, weights: .default, scopeVolumeIds: nil,
+                let result = await RelatedDocumentsEngine.rank(anchor: anchor, anchorYear: years[anchor], weights: .default, scopeVolumeIds: nil,
                                                                limit: 30, includeSnippets: false, includeOffIndexLeads: false,
                                                                dependencies: dependencies())
                 perSeed.append((seed: key, related: result.rows.map { ($0.key.compositeString, $0.totalScore) }))
             }
-            return ProjectLeadsAggregator.aggregate(perSeedRelated: perSeed, seedKeys: Set(seed), dismissedKeys: dismissed, limit: 24)
+            return await ProjectLeadsAggregator.leads(perSeedRelated: perSeed, seedKeys: Set(seed), dismissedKeys: dismissed, limit: 24, in: pipeline)
         }
 
         /// The kit's reach of a seed, as `ProjectLeadsService.recompute` asks it: its first forty.
@@ -298,15 +358,15 @@ enum TwoVolumeIndex {
 
     static func score(_ value: Double) -> String { String(format: "%.12f", value) }
 
-    /// Beyond your library as the app's section shows the kit's leads (`offIndexSection`), in the kit's words: its
-    /// sentence, its counts, the documents it names, each with whether `served` holds its volume, its first five volumes
-    /// and the line for the rest. Each volume is named as its citation names it, the entry's `displayTitle`, as the app's
+    /// Beyond your library as the app's section shows the kit's leads (`offIndexSection`), in the kit's words for a
+    /// server: its sentence, its counts, the documents it names, each with whether `served` holds its volume, its first
+    /// five volumes and the line for the rest. Each volume is named as its citation names it, the entry's `displayTitle`, as the app's
     /// section names it since FRUS-Explorer#2188 (L119), where it named the manifest's title.
     static func beyond(_ leads: SemanticOffIndexLeads, titles: [String: VolumeManifestEntry], served: Set<String>) -> [String] {
         guard leads.documentCount > 0 else { return [] }
         func title(_ id: String) -> String { titles[id]?.displayTitle ?? id }
         return [RelatedDocumentsCounts.offIndexCaption(documents: leads.documentCount, volumes: leads.volumes.count,
-                                                       isCapped: leads.isCapped, locale: locale),
+                                                       isCapped: leads.isCapped, place: .server, locale: locale),
                 "\(leads.documentCount) in \(leads.volumes.count) capped=\(leads.isCapped)"]
             + leads.documents.map { "\($0.volumeID)/\($0.documentID) \(score($0.score)) \(SemanticSimilarityGenerator.evidenceLabel(for: $0.score)) \(title($0.volumeID)) served=\(served.contains($0.volumeID))" }
             + leads.volumes.prefix(5).map { "\($0.volumeID) \($0.count) \(RelatedDocumentsCounts.offIndexVolumeCount($0.count, locale: locale)) \(title($0.volumeID))" }
@@ -529,9 +589,48 @@ enum TwoVolumeIndex {
         }
     }
 
-    /// Project Home once the computation a Refresh queued has run to its end, and succeeded.
-    static func refreshed(_ session: CollectionExportParityTests.Session, _ project: String) async throws -> ProjectHome {
-        let response = try await session.send(.post, "/api/v1/me/projects/\(project)/leads/refresh", "{}")
+    /// Two rules of a project's leads through the API, which the app has had since its row L172, with the archival axis
+    /// alone raised. Each of a project's documents is ranked from its own year, so its file number is looked for in its own
+    /// filing period: `611.61` of 1941 finds 1940's document, and not those of 1950 and 1961, when the number was used
+    /// again. And a document printed in both editions of a volume is one document: one the project has, or has dismissed,
+    /// is not offered in the other edition, but for a page the project's edition withholds, whose text the other prints;
+    /// and one it has in neither is offered once.
+    @Test func aProjectsLeadsReadEachDocumentsYearAndTwoEditionsAsOne() async throws {
+        let built = try await RefiledIndex.value()
+        let archivalAlone = SimilarityAxis.allCases.map { "\($0.rawValue):\($0 == .archivalProvenance ? "1.0" : "0.0")" }.joined(separator: ",")
+        let (filed, printedTwice, afterDismissal) = try await ServedFixture.run(index: built.copy, volumes: []) { client, _ in
+            let session = try await CollectionExportParityTests.Session.open(client)
+            func project(_ name: String, on documents: [(volume: String, id: String)]) async throws -> String {
+                let project = try await session.json(Project.self, .post, "/api/v1/me/projects", ["name": name])
+                for document in documents {
+                    _ = try await session.send(.post, "/api/v1/me/volumes/\(document.volume)/documents/\(document.id)/notes",
+                                               try CollectionExportParityTests.json(["bodyText": "", "runs": nil, "userTagIds": [String](),
+                                                                                     "projectIds": [project.id], "selectedSummaryIds": [String]()]))
+                }
+                return project.id
+            }
+            let trade = try await project("Trade", on: [("frus1941v01", "d877")])
+            let iran = try await project("Iran", on: [("frus1951-54Iran", "d1"), ("frus1951-54Iran", "d3")])
+            let filed = try await Self.refreshed(session, trade, weights: archivalAlone)
+            let printedTwice = try await Self.refreshed(session, iran, weights: archivalAlone)
+            for lead in printedTwice.leads where lead.documentId == "d2" {
+                _ = try await session.send(.post, "/api/v1/me/projects/\(iran)/leads/\(lead.id)/dismiss")
+            }
+            return (filed, printedTwice, try await Self.refreshed(session, iran, weights: archivalAlone))
+        }
+        func keys(_ home: ProjectHome) -> [String] { home.leads.map { "\($0.volumeId)/\($0.documentId)" }.sorted() }
+        #expect(keys(filed) == ["frus1940v03/d210"], "the filing period of 1941, and neither later one: \(keys(filed))")
+        #expect(keys(printedTwice) == ["frus1951-54Iran/d2", "frus1951-54IranEd2/d3"],
+                "d1 in neither edition, d2 in one, and d3 where it is printed: \(keys(printedTwice))")
+        #expect(keys(afterDismissal) == ["frus1951-54IranEd2/d3"],
+                "a lead dismissed is not offered again in the other edition: \(keys(afterDismissal))")
+    }
+
+    /// Project Home once the computation a Refresh queued, under the tuning a browser brings or none, has run to its end,
+    /// and succeeded.
+    static func refreshed(_ session: CollectionExportParityTests.Session, _ project: String, weights: String? = nil) async throws -> ProjectHome {
+        let response = try await session.send(.post, "/api/v1/me/projects/\(project)/leads/refresh",
+                                              weights.map { "{\"weights\": \"\($0)\"}" } ?? "{}")
         #expect(response.status == .accepted)
         let asked = try ServedFixture.decode(LeadsRefresh.self, response)
         for _ in 0..<600 {
@@ -715,12 +814,12 @@ enum TwoVolumeIndex {
         let screen = try ProjectHistoryParityTests.app("Settings/SemanticFeedbackView.swift")
         NoteViewParityTests.expect(screen, holds: [
             "static let address = \"feedback@frusexplorer.app\"", "static let fileName = \"frus-semantic-feedback.json\"",
-            "guard let value = Int(raw), let era = CoverageEra(rawValue: value) else { return String(localized: \"settings.semanticFeedback.era.unknown\", defaultValue: \"Undated anchor\") } return era.label",
+            "guard let value = Int(raw), let era = CoverageEra(rawValue: value) else { return String(localized: \"settings.semanticFeedback.era.unknown\", defaultValue: \"Undated documents\") } return era.label",
             ".disabled((summary?.total ?? 0) == 0)",
         ], file: "SemanticFeedbackView.swift")
         NoteViewParityTests.expect(try ProjectHistoryParityTests.server("Sources/FRUSLightAPI/SemanticFeedback.swift"), holds: [
             "static let fileName = \"frus-semantic-feedback.json\"", "static let address = \"feedback@frusexplorer.app\"",
-            "static let undatedAnchor = \"Undated anchor\"",
+            "static let undatedAnchor = appWords(\"settings.semanticFeedback.era.unknown\", \"Undated documents\")",
             "era: year.map { CoverageEra.bucket(year: $0).rawValue.description }, sameVolume: neighbour.volumeId == anchor.volumeId, provenanceDigest: bundle.provenance.digestHex)",
             "for row in rows { eras[row.era ?? \"unknown\", default: 0] += 1 }",
             "helpful: rows.filter { $0.verdict == .helpful }.count, byEra: eras.map { (era: $0.key, count: $0.value) }.sorted { $0.era < $1.era }",
@@ -744,9 +843,11 @@ enum TwoVolumeIndex {
             "where focusTags.contains(assignment.tagId) && !assignment.volumeId.isEmpty && !assignment.documentId.isEmpty {",
             "where !Set(note.userTagIds).isDisjoint(with: focusTags) && !note.volumeId.isEmpty && !note.documentId.isEmpty {",
             ".union(noteSeedKeys(forProject: projectId, in: context)) .union(taggedSeedKeys(forTags: focusTags, in: context)) return (seed.sorted(), raw)",
+            // Each seed ranked from its own year, and a document of two editions one lead (row L172, S38a).
+            "let seedYears = await RelatedDocumentsEngine.anchorYears(of: seedKeys.prefix(seedCap).compactMap(DocumentKey.init(compositeString:)), in: appState.indexingPipeline)",
             "for seedKey in seedKeys.prefix(seedCap) {",
-            "anchor: anchor, anchorYear: nil, weights: weights, scopeVolumeIds: nil, limit: perSeedRelatedLimit, includeSnippets: false, includeOffIndexLeads: false, appState: appState)",
-            "perSeedRelated: perSeed, seedKeys: seedSet, dismissedKeys: dismissedKeys, limit: leadLimit)",
+            "anchor: anchor, anchorYear: seedYears[anchor], weights: weights, scopeVolumeIds: nil, limit: perSeedRelatedLimit, includeSnippets: false, includeOffIndexLeads: false, appState: appState)",
+            "let candidates = await ProjectLeadsAggregator.leads(perSeedRelated: perSeed, seedKeys: seedSet, dismissedKeys: dismissedKeys, limit: leadLimit, in: appState.indexingPipeline) // After the last wait before the upsert, so that a superseded pass writes nothing. if Task.isCancelled {",
             "clearVisibleLeads(forProject: projectId, in: context) return .none",
             "if !entry.dismissed { entry.aggregateScore = candidate.aggregateScore entry.contributingSeedKeys = candidate.contributingSeedKeys if let record {",
             "for entry in existing where !candidateKeys.contains(entry.documentKey) { context.delete(entry) }",
@@ -771,8 +872,10 @@ enum TwoVolumeIndex {
             "merged[axis] = base.weights[axis] ?? axis.defaultWeight",
             "guard !focusTags.isEmpty else { return [] }",
             "let ranked = Array(seed.prefix(ProjectLeadsSeed.seedCap))",
-            "anchor: anchor, anchorYear: nil, weights: weights, scopeVolumeIds: nil, limit: ProjectLeadsSeed.perSeedRelatedLimit, includeSnippets: false, includeOffIndexLeads: false,",
-            "ProjectLeadsAggregator.aggregate(perSeedRelated: perSeed, seedKeys: Set(seed), dismissedKeys: dismissed, limit: ProjectLeadsSeed.leadLimit)",
+            "let seedYears = await RelatedDocumentsEngine.anchorYears(of: ranked.compactMap(DocumentKey.init(compositeString:)), in: served.pipeline)",
+            "let result = await rank(anchor, year: seedYears[anchor], weights: weights, served: served,",
+            "anchor: anchor, anchorYear: year, weights: weights, scopeVolumeIds: nil, limit: ProjectLeadsSeed.perSeedRelatedLimit, includeSnippets: false, includeOffIndexLeads: false,",
+            "let candidates = await ProjectLeadsAggregator.leads(perSeedRelated: perSeed, seedKeys: Set(seed), dismissedKeys: dismissed, limit: ProjectLeadsSeed.leadLimit, in: served.pipeline) // After the last wait before the leads are written, so that a cancelled computation writes none. try await job.checkpoint()",
         ], file: "ProjectLeads.swift")
         NoteViewParityTests.expect(try ProjectHistoryParityTests.web("related/relatedRules.ts"), holds: [
             "return row.header === '' ? row.documentId : row.header;",
@@ -802,9 +905,10 @@ enum TwoVolumeIndex {
             (view, "RelatedDocumentsView", "related.weights.reset", "Reset to app defaults", related, "reset: 'Reset to app defaults'"),
             (view, "RelatedDocumentsView", "related.preparingIndex", "Preparing your index…", related, "preparing: 'Preparing your index…'"),
             (view, "RelatedDocumentsView", "related.empty", "No Related Documents", related, "empty: 'No Related Documents'"),
+            // The app's reader can index more volumes. Here the server indexes them, as Archival Neighbors says it (PLAN's S38a).
             (view, "RelatedDocumentsView", "related.empty.detail",
              "No indexed documents share this document’s archival provenance or cross-references — indexing more volumes may surface some.", related,
-             "emptyDetail: 'No indexed documents share this document’s archival provenance or cross-references — indexing more volumes may surface some.'"),
+             "emptyDetail: 'No indexed documents share this document’s archival provenance or cross-references. This server may index more volumes later.'"),
             (view, "RelatedDocumentsView", "related.empty.detail.scoped",
              "No related documents in this scope — switch to All volumes to search the whole index.", related,
              "emptyDetailScoped: 'No related documents in this scope — switch to All volumes to search the whole index.'"),
@@ -819,7 +923,7 @@ enum TwoVolumeIndex {
         #expect(rail.contains(#"defaultValue: "Find related documents by archival provenance, cross-references, date, and shared people")"#))
         #expect(related.contains("tileHelp: 'Find related documents by archival provenance, cross-references, date, and shared people'"))
         #expect(view.contains(#"defaultValue: "%lld more related — raise a weight or narrow the scope to refine.")"#))
-        #expect(related.contains("overflow: (count: number) => `${count} more related — raise a weight or narrow the scope to refine.`"))
+        #expect(related.contains("overflow: (count: number) => `${count.toLocaleString('en-US')} more related — raise a weight or narrow the scope to refine.`"))
         // The slider's word for a missing subject index, said of the server where the app says the device, in the words
         // the app's subject data has had since FRUS-Explorer#1930.
         #expect(row.contains(#"defaultValue: "Subject data is unavailable on this device.")"#))
@@ -835,18 +939,18 @@ enum TwoVolumeIndex {
             (view, "RelatedDocumentsView", "related.semantic.notHelpful", "Semantic match: not useful", related,
              "notHelpful: 'Semantic match: not useful'"),
             (view, "RelatedDocumentsView", "related.offIndex.header", "Beyond your library", related, "beyond: 'Beyond your library'"),
-            (view, "RelatedDocumentsView", "related.weights.semantic.off",
-             "Off. Raise it to also match documents whose meaning an AI model measured as alike, even when they share no words, citations or archive. Experimental, and untested on nineteenth-century prose.",
+            (view, "RelatedDocumentsView", "related.weights.semantic.off.v2",
+             "Off. Raise it to also match documents whose meaning an AI model measured as alike, even when they share no words, citations, or archive. It’s experimental, and no one knows yet how well it works on nineteenth-century material.",
              related,
-             "semanticOff: 'Off. Raise it to also match documents whose meaning an AI model measured as alike, even when they share no words, citations or archive. Experimental, and untested on nineteenth-century prose.'"),
+             "semanticOff: 'Off. Raise it to also match documents whose meaning an AI model measured as alike, even when they share no words, citations, or archive. It’s experimental, and no one knows yet how well it works on nineteenth-century material.'"),
             (view, "RelatedDocumentsView", "related.weights.semantic.on",
-             "Matches carry a “Semantic match” score. Consider providing feedback to say whether it helped. Those verdicts are how this axis gets judged.",
+             "Each match shows the distinctive words it shares with this document. If there are none, a percentage shows how close its meaning is. Consider providing feedback to say whether it helped. Those verdicts are how this axis gets judged.",
              related,
-             "semanticOn: 'Matches carry a “Semantic match” score. Consider providing feedback to say whether it helped. Those verdicts are how this axis gets judged.'"),
+             "semanticOn: 'Each match shows the distinctive words it shares with this document. If there are none, a percentage shows how close its meaning is. Consider providing feedback to say whether it helped. Those verdicts are how this axis gets judged.'"),
             (projectHome, "ProjectHomeView", "project.reach.header", "Beyond your library", home, "reachTitle: 'Beyond your library'"),
             (screen, "SemanticFeedbackView", "settings.semanticFeedback.title", "Semantic Match Feedback", feedback, "title: 'Semantic Match Feedback'"),
-            (screen, "SemanticFeedbackView", "settings.semanticFeedback.about.header", "About this experiment", feedback,
-             "aboutHeader: 'About this experiment'"),
+            (screen, "SemanticFeedbackView", "settings.semanticFeedback.about.header", "About the “Semantically similar” axis", feedback,
+             "aboutHeader: 'About the “Semantically similar” axis'"),
             (screen, "SemanticFeedbackView", "settings.semanticFeedback.how.header", "How to give feedback", feedback,
              "howHeader: 'How to give feedback'"),
             (screen, "SemanticFeedbackView", "settings.semanticFeedback.total", "Verdicts recorded", feedback, "total: 'Verdicts recorded'"),
@@ -877,22 +981,31 @@ enum TwoVolumeIndex {
                                            "Volume not downloaded — its documents are shown without titles until you download it."))
         #expect(related.contains("beyondNotServed: 'Volume not on this server — its documents are shown without titles.'"))
         // The reach's caption and a volume's line, of the volumes this server does not serve where the app's speaks of those
-        // not downloaded, and of this server where it speaks of this device, with a count of one said in the singular, as
-        // the kit's Beyond your library says it since #1618.
-        #expect(projectHome.contains("%lld documents in volumes you have not downloaded read as close to one of this \\ project's %lld documents as that document's nearest neighbours already on this device."))
-        #expect(home.contains("reachCaption: (documents: number, seeds: number) => `${documents.toLocaleString('en-US')} ${documents === 1 ? 'document' : 'documents'} in volumes this server does not serve ${documents === 1 ? 'reads' : 'read'} as close to one of this project's ${seeds.toLocaleString('en-US')} ${seeds === 1 ? 'document' : 'documents'} as that document's nearest neighbours on this server.`"))
-        #expect(projectHome.contains(#"defaultValue: "%lld documents · reached from %lld of yours")"#))
+        // not downloaded, and of this server where it speaks of this device; each of the caption's two counts in the singular
+        // at one, as the app counts them.
+        for (key, value) in [
+            ("project.reach.caption.one", "%1$@ document in volumes you have not downloaded reads as close to %2$@ as that document's nearest neighbors already on this device."),
+            ("project.reach.caption.many", "%1$@ documents in volumes you have not downloaded read as close to %2$@ as that document's nearest neighbors already on this device."),
+            ("project.reach.caption.seeds.one", "this project's %@ document"), ("project.reach.caption.seeds.many", "one of this project's %@ documents"),
+            ("project.reach.volumeDetail.one", "%1$@ document · reached from %2$@ of yours"),
+            ("project.reach.volumeDetail.many", "%1$@ documents · reached from %2$@ of yours"),
+        ] {
+            #expect(NoteViewParityTests.writes(projectHome, key, value), "ProjectHomeView writes \(key) as \(value)")
+        }
+        #expect(home.contains("reachCaption: (documents: number, seeds: number) => `${documents.toLocaleString('en-US')} ${documents === 1 ? 'document' : 'documents'} in volumes this server does not serve ${documents === 1 ? 'reads' : 'read'} as close to ${seeds === 1 ? `this project's ${seeds} document` : `one of this project's ${seeds.toLocaleString('en-US')} documents`} as that document's nearest neighbors on this server.`"))
         #expect(home.contains("reachVolume: (documents: number, seeds: number) => `${documents.toLocaleString('en-US')} ${documents === 1 ? 'document' : 'documents'} · reached from ${seeds.toLocaleString('en-US')} of yours`"))
         // Semantic Match Feedback's prose, the app's paragraphs, which it writes over several lines.
         func continued(_ text: String) -> String { text.replacingOccurrences(of: " \\ ", with: " ") }
-        let what = "The “Semantically similar (experimental)” axis in Related Documents finds documents by an AI model’s scoring of the meaning of their language rather than by citations or archival provenance. It contributes to every Related Documents list unless you lower its weight there. It is still experimental: how well it works on nineteenth-century material is not established, which is what the verdicts below are for."
-        let unknown = "What we do not know is how good it is before 1900. The automatic check we can run relies on the editors’ cross-references, and that citation style only becomes common after 1945 — so it reaches barely 500 early documents out of the whole corpus. Nineteenth-century volumes are exactly where this axis is meant to help most, and exactly where nothing has measured it."
+        let what = "The “Semantically similar (experimental)” axis in Related Documents finds documents whose language an AI model scores as close in meaning, rather than by citations or archival provenance. It contributes to every Related Documents list unless you lower its weight there to zero. It’s still experimental: no one knows yet how well it works on nineteenth-century material, and that’s what your verdicts below are for."
+        let unknown = "An automatic check can’t answer that question. It relies on the editors’ cross-references, and that citation style was rare before 1900, so the check reaches fewer than 1,000 early documents in the whole series. Nineteenth-century volumes are where the axis should help most, and where it has been measured least."
         #expect(continued(screen).contains(what) && feedback.contains("what: '\(what)'"))
         #expect(continued(screen).contains(unknown) && feedback.contains("unknown: '\(unknown)'"))
-        // How to give one, by the web's menu where the app's is a long press on a row with the magnifier, which the web has
-        // not; the verdicts kept with the user's account, where the app keeps them on the device.
-        #expect(continued(screen).contains("Long-press (or right-click) any related document that shows the magnifier icon, then choose whether the match was helpful. Nineteenth-century verdicts are worth the most."))
-        #expect(feedback.contains("how: 'Open the Feedback menu of any related document that shows a Semantic match score, then choose whether the match was helpful. Nineteenth-century verdicts are worth the most.'"))
+        // How to give one: the web's row matched by meaning has a menu of its own, where the app's has a mark to press on, or
+        // to right-click on the Mac; the verdicts kept with the user's account, where the app keeps them on the device.
+        for (key, press) in [("settings.semanticFeedback.how", "long-press"), ("settings.semanticFeedback.how.mac", "right-click")] {
+            #expect(NoteViewParityTests.writes(screen, key, "In Related Documents, \(press) a document marked with seven dots in a circle, then choose whether the match was helpful. Verdicts are worth the most when you start from a nineteenth-century document."))
+        }
+        #expect(feedback.contains("how: 'In Related Documents, open the Feedback menu of a document matched by meaning, then choose whether the match was helpful. Verdicts are worth the most when you start from a nineteenth-century document.'"))
         #expect(NoteViewParityTests.writes(screen, "settings.semanticFeedback.recorded.header", "Recorded on this device"))
         #expect(feedback.contains("recordedHeader: 'Recorded with your account'"))
         #expect(NoteViewParityTests.writes(screen, "settings.semanticFeedback.clear.confirm", "Delete every recorded verdict on this device?"))
@@ -901,7 +1014,7 @@ enum TwoVolumeIndex {
         // verdicts are kept and how the file is had.
         #expect(NoteViewParityTests.writes(screen, "settings.semanticFeedback.export", "Prepare Feedback File"))
         #expect(feedback.contains("download: 'Download Feedback File'"))
-        #expect(continued(screen).contains("Stored on-device and not synced to iCloud. Each verdict records the two documents, your judgement, the match score, which release of the vectors it applies to, and when you made it. The app shares none of this on its own: to contribute your verdicts, choose Prepare Feedback File, then send the file to"))
-        #expect(feedback.contains("footer: (address: string) => `Kept on this server with your account, and in no research export. Each verdict records the two documents, your judgement, the match score, which release of the vectors it applies to, and when you made it. The server shares none of this on its own: to contribute your verdicts, choose Download Feedback File, then send the file to ${address}.`"))
+        #expect(continued(screen).contains("String(localized: \"settings.semanticFeedback.privacy.v2\", defaultValue: \"\"\" Stored on-device and not synced to iCloud. Each verdict records the two documents, your judgment, the match score, which release of the match files it applies to, and when you made it. The app shares none of this on its own: to contribute your verdicts, choose Prepare Feedback File, then send the file to \\(address)."))
+        #expect(feedback.contains("footer: (address: string) => `Kept on this server with your account, and in no research export. Each verdict records the two documents, your judgment, the match score, which release of the match files it applies to, and when you made it. The server shares none of this on its own: to contribute your verdicts, choose Download Feedback File, then send the file to ${address}.`"))
     }
 }

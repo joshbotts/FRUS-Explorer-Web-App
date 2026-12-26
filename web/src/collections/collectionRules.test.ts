@@ -1,8 +1,10 @@
 // The app's collection view rules S18d mirrors: the list's project scope, the rows Contents lists, Move
-// Up and Move Down, a document row's chips, a row's question before its delete, the pickers' depths and
-// the Add to Collection picker's order and search; CollectionParityTests holds each to the app's source.
+// Up and Move Down, a document row's chips, whether the Summary prompt is shown and Sort by Date offered (PLAN's S38a),
+// a row's question before its delete, the pickers' depths and the Add to Collection picker's order and search;
+// CollectionParityTests holds each to the app's source.
 import { describe, expect, it } from 'vitest';
 import type { CollectionEntry, CollectionListItem } from '../api/collections';
+import { copy } from '../copy';
 import {
   bodyDepthOptions,
   canMoveDown,
@@ -18,6 +20,8 @@ import {
   moveRequest,
   moveUp,
   outlineSteps,
+  printsASummary,
+  sortIsOffered,
   visibleCollections,
 } from './collectionRules';
 
@@ -118,6 +122,29 @@ describe('Move Up and Move Down', () => {
   });
 });
 
+describe('what a collection’s own rows decide (S38a)', () => {
+  it('shows the Summary prompt where the collection, a section or a document prints a summary, and nowhere else', () => {
+    expect(printsASummary({ defaultBodyDepth: 'summaryOnly', entries: [] })).toBe(true);
+    expect(printsASummary({ defaultBodyDepth: 'full', entries: outline })).toBe(false);
+    // One section's own depth, or one document's, is enough.
+    for (const id of ['berlin', 'd3']) {
+      const entries = outline.map((each) => (each.id === id ? { ...each, bodyDepthOverride: 'summaryOnly' } : each));
+      expect(printsASummary({ defaultBodyDepth: 'full', entries })).toBe(true);
+    }
+    // Neither another depth, nor a row that prints none of its own.
+    expect(printsASummary({ defaultBodyDepth: 'full', entries: [entry('d', 'document', 0, { bodyDepthOverride: 'index' })] })).toBe(false);
+    expect(printsASummary({ defaultBodyDepth: 'full', entries: [entry('p', 'prose', 0, { bodyDepthOverride: 'summaryOnly' })] })).toBe(false);
+  });
+
+  it('offers Sort by Date for two documents listed by hand, and not for one, or a smart collection', () => {
+    expect(sortIsOffered({ takesHandAddedEntries: true, entries: outline })).toBe(true);
+    expect(sortIsOffered({ takesHandAddedEntries: false, entries: outline })).toBe(false);
+    // A section and one document leave nothing to put in order.
+    expect(sortIsOffered({ takesHandAddedEntries: true, entries: outline.slice(0, 3) })).toBe(false);
+    expect(sortIsOffered({ takesHandAddedEntries: true, entries: [] })).toBe(false);
+  });
+});
+
 describe('a document row’s chips', () => {
   const collection = { defaultIncludeHeadnote: false };
 
@@ -141,6 +168,13 @@ describe('a document row’s chips', () => {
     expect(entryChips(entry('d', 'document', 0, { noteCount: 7, selectedNoteIds: ['a', 'b'] }), collection)).toEqual([{ kind: 'notes', count: 2 }]);
     expect(entryChips(entry('d', 'document', 0, { noteCount: 7, researchNoteId: 'a' }), collection)).toEqual([{ kind: 'notes', count: 1 }]);
     expect(entryChips(entry('d', 'document', 0, { noteCount: 7, includeNotesOverride: false }), collection)).toEqual([{ kind: 'notesOff' }]);
+  });
+
+  it('puts a comma in a count of a thousand or more (S38a)', () => {
+    expect(copy.collectionEditor.chips.notes(1)).toBe('1 note');
+    expect(copy.collectionEditor.chips.notes(1204)).toBe('1,204 notes');
+    expect(copy.collectionInspector.highlightCount(1204)).toBe('1,204 highlights');
+    expect(copy.collectionEditor.deleteSectionMessage(1204)).toBe('Deletes this heading and the 1,204 entries it contains.');
   });
 
   it('shows what a document at Selected passages prints (L46), once read, else what its entry offers', () => {

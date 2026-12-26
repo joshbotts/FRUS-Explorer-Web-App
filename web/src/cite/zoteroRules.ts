@@ -5,6 +5,7 @@
 // (`zoteroResultMessage`), a finish's notes alone, and the documents a finish left in the library. Held to the
 // app's source by ZoteroSendParityTests.
 import type { ZoteroSent, ZoteroStopped } from '../api/nara';
+import { counted } from '../browse/annotationRules';
 import { copy } from '../copy';
 
 const words = copy.zotero;
@@ -39,17 +40,27 @@ export function documentStopSentence(stopped: ZoteroStopped): string {
   return stopped.writtenItemCount > 0 ? words.stoppedAtNotes : words.stoppedAtDocument;
 }
 
+/** What any send added, each count in its own form: the documents in words (`CountCopy.documents`), and the notes. */
+function added(sent: ZoteroSent): string {
+  const documents = counted(sent.addedItems, copy.annotations.documentsOne, copy.annotations.documentsMany);
+  return counted(
+    sent.addedNotes,
+    (notes) => words.resultOne(notes, documents),
+    (notes) => words.resultMany(notes, documents),
+  );
+}
+
 /** What a document's send added (the Mac popover's `zoteroResultMessage`): a finish's notes alone in their own words. */
 export function documentResult(sent: ZoteroSent): string {
   if (sent.addedItems === 0 && sent.failedItems === 0 && sent.addedNotes > 0) {
     return (sent.addedNotes === 1 ? words.notesOne : words.notesMany)(grouped(sent.addedNotes));
   }
-  return words.documentResult(sent.addedItems, sent.addedNotes);
+  return added(sent);
 }
 
 /** What a collection's send added (the sheet's `zoteroResultMessage`): what failed, and what a finish left in the library. */
 export function collectionResult(sent: ZoteroSent): string {
-  const sentences = [words.collectionResult(sent.addedItems, sent.addedNotes)];
+  const sentences = [added(sent)];
   if (sent.failedItems > 0) sentences.push(words.failed(sent.failedItems));
   if (sent.itemsLeftInLibrary > 0) {
     sentences.push((sent.itemsLeftInLibrary === 1 ? words.leftInLibraryOne : words.leftInLibraryMany)(grouped(sent.itemsLeftInLibrary)));

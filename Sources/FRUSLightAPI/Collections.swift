@@ -83,6 +83,9 @@ public struct CollectionDetail: Codable, Equatable, Sendable, ResponseEncodable 
     /// The linked saved search's name, which Collection settings' Smart Collection rows show; absent for
     /// none, or for a link to a search the user no longer has, "Saved search not found".
     public var savedSearchName: String?
+    /// Whether the linked saved search filters by a tag the user has deleted since, which leaves it with no documents:
+    /// the line under the link says so (L174). Absent where every tag it filters by is held.
+    public var savedSearchTagDeleted: Bool?
     /// Whether it takes documents, headings, note blocks and passages by hand: not a smart one.
     public var takesHandAddedEntries: Bool
     /// The composition: a `CollectionBodyDepth`, the effective footnote flags, a `CollectionToCStyle`.
@@ -1053,9 +1056,14 @@ enum CollectionRoutes {
             (try store.prompts(for: space.id), try store.noteCounts(of: space.id), namesHeadnote ? try store.headnoteDraftIds(of: space.id) : [])
         }
         var savedSearchName: String?
+        var savedSearchTagDeleted: Bool?
         if let id = collection.savedSearchId,
            let row = try await Blocking.run({ try store.searchSet(.savedSearches, id: id.uuidString, of: space.id) }) {
-            savedSearchName = try? SavedSearchRoutes.read(row).name
+            let saved = try? SavedSearchRoutes.read(row)
+            savedSearchName = saved?.name
+            if let saved, try await CollectionSmartSearch.filtersByDeletedTag(saved.parameters.userTagIds, of: space, in: store) {
+                savedSearchTagDeleted = true
+            }
         }
         let summarized = try await summarizedDocuments(of: space, in: store)
         let available = summariesAvailable(collection, summarized: summarized)
@@ -1105,6 +1113,7 @@ enum CollectionRoutes {
             includeProjectProvenance: collection.includeProjectProvenance ?? false,
             includeMethodAppendix: collection.includeMethodAppendix ?? false, projectIds: collection.projectIds.map(\.uuidString),
             savedSearchId: collection.savedSearchId?.uuidString, savedSearchName: savedSearchName,
+            savedSearchTagDeleted: savedSearchTagDeleted,
             takesHandAddedEntries: CollectionEditing.takesHandAddedEntries(collection),
             defaultBodyDepth: collection.defaultBodyDepth ?? CollectionBodyDepth.full.rawValue,
             includeFootnotes: CollectionEditing.effectiveIncludeFootnotes(collection),
@@ -1154,7 +1163,7 @@ enum CollectionRoutes {
                 guard !rows.isEmpty else { return nil }
                 return .init(setting: setting.rawValue, count: CollectionEditing.countPhrase(rows.count), rows: rows.map { row in
                     .init(entryId: row.id.uuidString, name: CollectionEditing.rowName(row, headers: headers),
-                          value: CollectionEditing.valueName(setting, of: row) { prompts[$0.uuidString] ?? CollectionEditing.promptNone })
+                          value: CollectionEditing.valueName(setting, of: row) { prompts[$0.uuidString] ?? CollectionEditing.promptNotFound })
                 })
             },
             prompts: prompts.map { .init(id: $0.key, name: $0.value) }.sorted {

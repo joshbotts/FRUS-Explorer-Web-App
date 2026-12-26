@@ -21,6 +21,7 @@ import FRUSLightCore
 import FRUSRichText
 import Foundation
 import Hummingbird
+import SourceNoteKit
 import Synchronization
 
 /// A collection after a change that added entries, with the ids of those it added, in order.
@@ -889,7 +890,8 @@ enum CollectionEntryRoutes {
             excerpts: collection.entries.filter {
                 $0.entryKind == .excerpt && $0.volumeId == entry.volumeId && $0.documentId == entry.documentId
             }.map { .init(id: $0.id.uuidString, text: $0.text ?? "") },
-            sourceNote: facts?.sourceNote,
+            // As the export asks for it (PLAN's S38a).
+            sourceNote: SourceNoteParser.sourceNote(facts?.sourceNote, inVolume: entry.volumeId),
             summaryOnlyOffered: !shown.isEmpty,
             headnote: headnote.map {
                 let authorship = $0.authorship.flatMap(SummaryAuthorship.init(rawValue:)) ?? .aiGenerated
@@ -913,12 +915,12 @@ enum CollectionEntryRoutes {
     }
 
     /// What each of the settings a section or a document sets for itself follows at the entry at `index`, its choice's
-    /// first item (`followText(_:)`), by `CollectionSetting` raw value; a prompt named by the user's prompts, *None*
-    /// where they hold none by its id (`promptName(_:)`).
+    /// first item (`followText(_:)`), by `CollectionSetting` raw value; a prompt named by the user's prompts, *Prompt
+    /// not found* where they hold none by its id (`promptName(_:)`).
     static func follows(of index: Int, in collection: CollectionExport, prompts: [String: String]) -> [String: String] {
         Dictionary(uniqueKeysWithValues: CollectionEditing.cascadingSettings.map { setting in
             (setting.rawValue, CollectionEditing.followedWords(setting, of: index, in: collection) { id in
-                prompts[id.uuidString] ?? CollectionEditing.promptNone
+                prompts[id.uuidString] ?? CollectionEditing.promptNotFound
             })
         })
     }
@@ -1086,8 +1088,9 @@ enum CollectionEntryRoutes {
         APIProblem(.conflict, code: "NOT_A_HEADING", detail: "The entry \(entryId) is not a section heading.")
     }
 
-    /// `UnrecognizedEntryRow`'s line: an entry a newer build wrote, which this one neither edits nor deletes.
+    /// `UnrecognizedEntryRow`'s line, in a server's words: an entry a newer build wrote, which this one neither edits nor
+    /// deletes. The row itself says so too (`copy.ts`'s `unrecognizedDetail`).
     static func unsupported() -> APIProblem {
-        APIProblem(.conflict, code: "ENTRY_NOT_SUPPORTED", detail: "Update FRUS Explorer to view this entry.")
+        APIProblem(.conflict, code: "ENTRY_NOT_SUPPORTED", detail: "This server needs an update to show this entry.")
     }
 }

@@ -1,39 +1,14 @@
 // The lines of the app's preview and export sheet the browser app mirrors (PLAN's S18e), held to the
-// app's source by FRUSParityTests' CollectionExportParityTests: the sheet's sentence of what an export
-// carries (`Collection.compositionSummarySentence`), the bar the preview shows past its cap
+// app's source by FRUSParityTests' CollectionExportParityTests: the bar the preview shows past its cap
 // (`CollectionPreviewView.capBar`'s condition) and the time the preview waits for edits to settle; and
 // from S18f the grid's formats for a smart collection (`ExportFormat.gridFormats(smartCollection:)`),
 // with PDF from S25a while the server's PDF service answers; from S33e the paper the PDF and the Word
 // file are laid out on (`CollectionPaperSizeMemory`), which this browser keeps where the app's device does; and from
 // S33f the format each collection last exported as (`CollectionExportFormatMemory`), kept in this browser too.
-import {
-  exportFormats,
-  paperSizes,
-  previewDocumentCap,
-  type CollectionDetail,
-  type ExportFormat,
-  type PaperSize,
-} from '../api/collections';
+import { exportFormats, paperSizes, previewDocumentCap, type ExportFormat, type PaperSize } from '../api/collections';
 import { copy } from '../copy';
 
 const words = copy.collectionExport;
-
-/**
- * `Collection.compositionSummarySentence`: the default body depth, then what the composition turns on,
- * in its order, joined as the app's `ListFormatter` joins them in US English.
- */
-export function compositionSentence(detail: CollectionDetail): string {
-  const lead = words.lead[detail.defaultBodyDepth] ?? words.lead.full!;
-  const included: string[] = [];
-  if (detail.defaultIncludeHeadnote) included.push(words.included.headnotes);
-  if (detail.includeNotes) included.push(words.included.notes);
-  if (detail.includeFootnotes) included.push(words.included.footnotes);
-  if (detail.includeSourceNote) included.push(words.included.sourceNotes);
-  if (detail.applyHighlights) included.push(words.included.highlights);
-  if (detail.includeWordCloud) included.push(words.included.wordCloud);
-  if (included.length === 0) return `${lead}.`;
-  return words.withIncluded(lead, new Intl.ListFormat('en-US', { style: 'long', type: 'conjunction' }).format(included));
-}
 
 /**
  * `CollectionPreviewView`'s cap bar: shown until Render All, for more documents than the preview resolves,

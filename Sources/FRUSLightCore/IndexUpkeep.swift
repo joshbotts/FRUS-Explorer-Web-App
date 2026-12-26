@@ -4,11 +4,11 @@
 // kit's pass over every volume, which an upgrade and a reset run, as the app's launch and its Rebuild From
 // Scratch run it; and, at a start, the index brought to this build: its schema, its full-text tables rebuilt
 // from the documents it holds when they are of an earlier generation, a removal or a reset a stop cut short
-// finished, and an upgrade to the kit's date-index version begun, which the start's pass does while search
-// answers. Every rule is the kit's, compiled from the submodule: `removeVolume(_:)`, `vacuumIndex()`,
-// `indexPageStatistics()`, `checkIndexIntegrity()`, `removeAllVolumesFromIndex()`, `indexAllVolumes()`,
-// `rebuildSearchIndexFromCache()`, `needsDateReindex`, `installedDateIndexVersion`, the stamps and the passes
-// after indexing; but whether a compaction is worth offering, the app's (`IndexCompaction`, app code), which
+// finished, the people a stop left ungrouped grouped, and an upgrade to the kit's date-index version begun, which
+// the start's pass does while search answers. Every rule is the kit's, compiled from the submodule:
+// `removeVolume(_:)`, `vacuumIndex()`, `indexPageStatistics()`, `checkIndexIntegrity()`,
+// `removeAllVolumesFromIndex()`, `indexAllVolumes()`, `rebuildSearchIndexFromCache()`, `hasUngroupedPeople()`,
+// `needsDateReindex`, `installedDateIndexVersion`, the stamps and the passes after indexing; but whether a compaction is worth offering, the app's (`IndexCompaction`, app code), which
 // `IndexCompactionRule` mirrors and `IndexUpkeepParityTests` holds to the app's source, beside the room the
 // server's own copy needs, as its import's strip reckons it.
 
@@ -504,8 +504,9 @@ extension LibraryIndexer {
     /// then, through the writer, the index brought to this build as the app's launch brings its own: the kit's
     /// schema migrated by its read-write open, full-text tables of an earlier generation, which that open
     /// makes again empty, rebuilt from the documents the index holds (`rebuildSearchIndexFromCache()`), the
-    /// emptying of a reset a stop cut short made again, the index part of a removal a stop cut short finished,
-    /// and an upgrade begun when the stamps' date-index version is behind the kit's (`needsDateReindex`),
+    /// emptying of a reset a stop cut short made again, the index part of a removal a stop cut short finished, the
+    /// people grouped that a stop between a job's last volume and the passes after it left ungrouped
+    /// (`hasUngroupedPeople()`), and an upgrade begun when the stamps' date-index version is behind the kit's (`needsDateReindex`),
     /// which the start's job then does with the kit's pass over every volume, while search answers and
     /// `/readyz` names the volumes still to go. A stamp of 0, as an index seeded from an export has, reads as
     /// the lowest version its documents were indexed at. Then the files of each removal whose index part is
@@ -581,6 +582,10 @@ extension LibraryIndexer {
             }
         }
         if !removals.isEmpty {
+            await postIndexPasses(pipeline)
+        } else if !stamps.isResetting(), await pipeline.hasUngroupedPeople() {
+            // A list of people would show no one until a volume was next indexed: the app's launch groups them too.
+            log("The index holds people a stop of the server left ungrouped: they are grouped before it is served")
             await postIndexPasses(pipeline)
         } else if !stamps.isResetting() {
             // The person corrections the store keeps, which a stop may have kept a job from giving the rollup

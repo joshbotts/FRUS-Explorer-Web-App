@@ -1,10 +1,24 @@
 // The Timeline's drawing (PLAN's S34d): the counts' answer read decade by decade and refused where it runs on; the
 // lens's colours made opaque over the ground as the app's bars draw them; a strip's pixels, the series' columns stacked by
 // slot, under a scope the series' column grey with the scope's over it, the densest month's band, the years' lines and
-// the baseline; and a click's column and reach.
+// the baseline; a click's column and reach; how far the rows scroll to show a decade; and the figure's rows, each
+// strip over its own line.
 import { describe, expect, it } from 'vitest';
 import type { SeriesTimelineRow } from '../api/seriesMaps';
-import { clickedColumn, decodeCounts, drawStrip, opaqueColours, pack, rowsHeight, stripHeight, stripWidth, stripWidthForRows } from './seriesTimelineRules';
+import { rowPlace } from './seriesTimelineFigure';
+import {
+  clickedColumn,
+  decodeCounts,
+  drawStrip,
+  opaqueColours,
+  pack,
+  rowsHeight,
+  rowStripHeight,
+  scrollToShow,
+  stripHeight,
+  stripWidth,
+  stripWidthForRows,
+} from './seriesTimelineRules';
 
 /** The counts' answer for decades of days, each day its offset, heights and slot counts. */
 function encode(decades: { offset: number; whole: number; scoped: number; counts: [number, number][] }[][]): Uint8Array {
@@ -91,5 +105,27 @@ describe('The Timeline’s rules', () => {
     expect(clickedColumn(2000, 1826.5).column).toBe(3652);
     expect(stripWidthForRows(1120)).toBe(1060);
     expect(rowsHeight(17)).toBe(17 * 88 + 8);
+  });
+
+  it('draws each decade’s line in the figure under its own strip, nearer it than the next, and inside the figure', () => {
+    const rows = Array.from({ length: 14 }, (_, index) => rowPlace(index));
+    rows.forEach(({ stripTop, baseline }, index) => {
+      const under = baseline - (stripTop + rowStripHeight);
+      expect(under).toBeGreaterThan(0);
+      const next = rows[index + 1];
+      if (next) expect(next.stripTop - baseline).toBeGreaterThan(under);
+    });
+    // The figure's rows stand 12 points in from its edges.
+    expect(rows.at(-1)!.baseline).toBeLessThan(12 + rowsHeight(rows.length));
+  });
+
+  it('scrolls the rows as little as shows a decade whole, and not at all where it is in view', () => {
+    const frame = { top: 100, bottom: 700 };
+    expect(scrollToShow({ top: 100, bottom: 185 }, frame)).toBe(0);
+    expect(scrollToShow({ top: 615, bottom: 700 }, frame)).toBe(0);
+    expect(scrollToShow({ top: 40, bottom: 125 }, frame)).toBe(-60);
+    expect(scrollToShow({ top: 690, bottom: 775 }, frame)).toBe(75);
+    // A row that cannot be shown whole, from its top.
+    expect(scrollToShow({ top: 150, bottom: 235 }, { top: 100, bottom: 160 })).toBe(50);
   });
 });

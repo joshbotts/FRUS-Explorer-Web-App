@@ -60,7 +60,7 @@ func buildRouter(state: ServerState, resources: ServerResources, reader: ReaderS
     }
     CatalogRoutes.add(to: router, state: state, provider: provider, resources: resources, reader: reader)
     AnnotationRoutes.add(to: router, resources: resources)
-    PeopleRoutes.add(to: router, provider: provider, resources: resources)
+    PeopleRoutes.add(to: router, provider: provider, resources: resources, indexer: indexer)
     SearchRoutes.add(to: router, provider: provider, resources: resources, users: users)
     // Search by meaning (PLAN's S27d), the kit's Meaning engine over the served index, the vectors and the encoder.
     MeaningSearchRoutes.add(to: router, provider: provider, resources: resources, users: users, engine: meaning)
@@ -69,7 +69,7 @@ func buildRouter(state: ServerState, resources: ServerResources, reader: ReaderS
     FacetRoutes.add(to: router, provider: provider, resources: resources, users: users)
     ReadingRoutes.add(to: router, provider: provider, resources: resources, users: users)
     ReaderRoutes.add(to: router, reader: reader, provider: provider, resources: resources, base: base)
-    CitationRoutes.add(to: router, reader: reader, provider: provider, resources: resources)
+    CitationRoutes.add(to: router, reader: reader, provider: provider, resources: resources, library: library)
     SourceExplorerRoutes.add(to: router, provider: provider, resources: resources, reader: reader)
     // Look Up's readings of a selection (PLAN's S22e), which need no key.
     LookUpRoutes.add(to: router, provider: provider, resources: resources, reader: reader)
@@ -81,8 +81,9 @@ func buildRouter(state: ServerState, resources: ServerResources, reader: ReaderS
     // data.
     CrossReferenceGraphRoutes.add(to: router, provider: provider, resources: resources, userData: userData)
     // The Word Cloud (PLAN's S24i), from the family's clouds and, since S29e, counted live over the served index, with the
-    // reader's own settings where a request acts for one.
-    WordCloudRoutes.add(to: router, provider: provider, resources: resources, users: users)
+    // reader's own settings where a request acts for one; the vectors' bundled index lists the series' documents, which
+    // Distinctive ranks (S38a).
+    WordCloudRoutes.add(to: router, provider: provider, resources: resources, users: users, vectors: vectors)
     // The semantic map's points and regions (PLAN's S28b), from the bundled map, read on first use, and its reading (S28c),
     // with the reader's own sets as its scopes (S34b).
     let mapReading = SemanticMapRoutes.add(to: router, map: map, provider: provider, resources: resources, users: users)
@@ -90,7 +91,7 @@ func buildRouter(state: ServerState, resources: ServerResources, reader: ReaderS
     SeriesMapsRoutes.add(to: router, reading: mapReading, users: users)
     // Browse's clusters (PLAN's S28d), over the map's reading, saved as a working corpus where the server keeps user data.
     ClustersRoutes.add(to: router, reading: mapReading, provider: provider, resources: resources, userData: userData)
-    // The map's tools (PLAN's S28e): the lasso, the two-pole axis, Nearest in language and the export, the saves where
+    // The map's tools (PLAN's S28e): the lasso, the two-pole axis, Nearest in meaning and the export, the saves where
     // the server keeps user data.
     SemanticMapToolsRoutes.add(to: router, reading: mapReading, vectors: vectors, provider: provider, resources: resources,
                                userData: userData, users: users)
@@ -98,7 +99,7 @@ func buildRouter(state: ServerState, resources: ServerResources, reader: ReaderS
     ArchivalAnalyticsRoutes.add(to: router, provider: provider, resources: resources)
     AboutSeriesRoutes.add(to: router, provider: provider, resources: resources)
     // Person and Cross-Reference Analytics (PLAN's S24g).
-    PersonAnalyticsRoutes.add(to: router, provider: provider, resources: resources)
+    PersonAnalyticsRoutes.add(to: router, provider: provider, resources: resources, indexer: indexer)
     CrossReferenceAnalyticsRoutes.add(to: router, provider: provider, resources: resources)
     // Corpus Analytics and Chronology (PLAN's S24f), with, since S34c, a range saved as a working corpus where the server
     // keeps user data.

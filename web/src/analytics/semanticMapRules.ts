@@ -330,6 +330,14 @@ export function thinnedLasso<T>(path: readonly T[], limit: number): T[] {
   return Array.from({ length: limit }, (_, at) => path[Math.floor((at * path.length) / limit)] as T);
 }
 
+/**
+ * A sentence that ends on a volume's short citation, with one period: a citation that ends in a period of its own takes
+ * no second (`SemanticMapCopy.cutShort`), as where a capture says the volume it stops in.
+ */
+export function onePeriod(sentence: string): string {
+  return sentence.replaceAll('.. ', '. ').replaceAll('..', '.');
+}
+
 /** A point's place in a points answer, six bytes a point, int16 x and y little-endian: the map's or a slice's. */
 export function pointAt(points: ArrayBuffer, row: number): [number, number] | undefined {
   const offset = row * 6;

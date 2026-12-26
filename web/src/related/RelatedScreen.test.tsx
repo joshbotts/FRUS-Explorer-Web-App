@@ -1,6 +1,6 @@
 // Related Documents (PLAN's S23d), as the app's list shows it, over a stubbed server: the scope, the
 // weights kept for the next list, the rows with their chips, the lines under them, and the list's states; since
-// S26d the experimental axes' captions, a semantic row's verdicts, Beyond your library and the missing vectors' line.
+// S26d the experimental axes' captions, a semantic row's verdicts, Beyond your library and the missing match files' line.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -75,7 +75,7 @@ const semanticRow: RelatedDocuments['rows'][number] = {
 };
 
 const beyond: NonNullable<RelatedDocuments['beyondLibrary']> = {
-  caption: '94 documents in 19 volumes you have not downloaded read as close to this one as the matches ranked above.',
+  caption: '94 documents in 19 volumes this server does not serve read as close to this one as the matches ranked above.',
   documentCount: 94,
   volumeCount: 19,
   isCapped: false,
@@ -169,7 +169,9 @@ describe('Related Documents', () => {
     // Every axis ranks since S26d; the two experimental ones say what they are, as their weights stand.
     const meaning = screen.getByRole('slider', { name: 'Semantically similar (experimental)' }) as HTMLInputElement;
     expect(meaning.disabled).toBe(false);
-    expect(globalThis.document.getElementById(meaning.getAttribute('aria-describedby')!)?.textContent).toMatch(/^Matches carry a “Semantic match” score/);
+    expect(globalThis.document.getElementById(meaning.getAttribute('aria-describedby')!)?.textContent).toMatch(
+      /^Each match shows the distinctive words it shares with this document\. If there are none, a percentage shows how close its meaning is\. /,
+    );
     const wording = screen.getByRole('slider', { name: 'Similar wording (experimental)' }) as HTMLInputElement;
     expect(wording.disabled).toBe(false);
     expect(globalThis.document.getElementById(wording.getAttribute('aria-describedby')!)?.textContent).toMatch(/^Off\. Raise it to also match documents that reuse/);
@@ -281,9 +283,16 @@ describe('Related Documents', () => {
     expect(screen.getByText(/switch to All volumes to search the whole index/)).toBeTruthy();
     cleanup();
 
-    stubServer({ '/readyz': ready, [anchor]: document, [path]: new ProblemAnswer(503, 'INDEX_NOT_READY', 'Waiting for an export.') });
+    stubServer({ '/readyz': ready, [anchor]: document, [path]: new ProblemAnswer(503, 'INDEX_NOT_READY', 'The index is starting.', { preparing: true }) });
     renderAt('/related/frus1961-63v06/d1');
     expect(await screen.findByText('Preparing your index…')).toBeTruthy();
+    cleanup();
+
+    // A server that waits for an export prepares none, and says so itself (S38a).
+    stubServer({ '/readyz': ready, [anchor]: document, [path]: new ProblemAnswer(503, 'INDEX_NOT_READY', 'Waiting for an export.', { preparing: false }) });
+    renderAt('/related/frus1961-63v06/d1');
+    expect((await screen.findByRole('alert')).textContent).toContain('Waiting for an export.');
+    expect(screen.queryByText('Preparing your index…')).toBeNull();
   });
   it('sets the semantic axis aside, saying why, on a server whose vectors are refused', async () => {
     const refused = axes.map((axis) => (axis.id === 'semanticSimilarity' ? { ...axis, available: false } : axis));
@@ -291,7 +300,7 @@ describe('Related Documents', () => {
     renderAt('/related/frus1961-63v06/d1');
     await screen.findByRole('link', { name: 'Memorandum From the President' });
     expect((screen.getByRole('slider', { name: 'Semantically similar (experimental)' }) as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByText('This server’s semantic vectors are unavailable, so it does not rank by meaning.')).toBeTruthy();
+    expect(screen.getByText('This server can’t match documents by subject, so this axis isn’t available.')).toBeTruthy();
   });
 
   it('gives a row the semantic axis scored the app’s two verdicts, which it then says, and no other row', async () => {
@@ -408,7 +417,7 @@ describe('Related Documents', () => {
     expect(within(row).getByText('Marked not useful')).toBeTruthy();
   });
 
-  it('shows Beyond your library after the rows, each volume opening its page in Browse, and the missing vectors’ line', async () => {
+  it('shows Beyond your library after the rows, each volume opening its page in Browse, and the missing match files’ line', async () => {
     const served = { volumeId: 'frus1894Nicaragua', documentId: 'd3', volumeTitle: 'Nicaragua', score: 0.61, chip: 'Semantic match · 61%', served: true };
     stubServer({
       '/readyz': ready,
@@ -433,7 +442,7 @@ describe('Related Documents', () => {
     expect(volume.closest('li')!.textContent).toContain('14 matching documents');
     expect(within(section).getByText('and 18 more volumes')).toBeTruthy();
     expect(
-      screen.getByText('One volume this server serves is missing its semantic vectors, so its documents were not matched by meaning.'),
+      screen.getByText('One volume this server serves has no match file, so its documents weren’t matched by meaning.'),
     ).toBeTruthy();
   });
 

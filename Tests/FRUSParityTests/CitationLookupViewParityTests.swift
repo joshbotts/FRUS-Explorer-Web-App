@@ -4,8 +4,9 @@
 // Find by Citation and the kit's names for the modes, each in copy.ts's `lookup` block; its format
 // strings as functions; and, in web/src/lookup, the modes' order, each result's colour, symbol,
 // headline and action, a Batch row's label, colour and symbol, the row a tap opens, and Needs work
-// first's order. A pin move that changes one fails here until the web follows it. Every label of a
-// match and every count is the kit's, which the server sends: CitationLookupAPIParityTests holds those.
+// first's order; and, in the server, what a row names its document by. A pin move that changes one
+// fails here until the web follows it. Every label of a match and every count is the kit's, which the
+// server sends: CitationLookupAPIParityTests holds those.
 
 import FRUSLightTestSupport
 import Foundation
@@ -70,36 +71,71 @@ import Testing
         }
     }
 
-    /// The window's format strings, each a function in copy.ts that writes what the format writes: a
-    /// `%lld` ungrouped, as `String(format:)` prints it, and a count interpolated into a localized
-    /// string, which a count this small never groups.
+    /// The window's format strings, each a function in copy.ts that writes what the format writes: in the
+    /// singular at one, as `CountCopy.phrase` picks it, and a count ungrouped, since a lookup finds ten
+    /// documents at most.
     @Test func theAppsFormatsAreTheWebs() throws {
         let copy = try NoteViewParityTests.block("lookup", of: try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts"))
-        let formats: [(key: String, value: String, web: String)] = [
-            ("citation.results.header", #"Results (\(matches.count) found)"#, "results: (count: number) => `Results (${count} found)`,"),
-            ("citation.results.count.a11y", "%lld matches found", "matchesFound: (count: number) => `${count} matches found`,"),
-            ("citation.batch.resolved %@", "Resolved — %@", "resolved: (identity: string) => `Resolved — ${identity}`,"),
-            ("citation.batch.ambiguous %lld", "%lld possible documents", "possibleDocuments: (count: number) => `${count} possible documents`,"),
+        let formats: [(words: [(key: String, value: String)], web: String)] = [
+            ([("citation.results.header", #"Results (\(matches.count) found)"#)], "results: (count: number) => `Results (${count} found)`,"),
+            ([("citation.results.count.a11y.one", "%@ match found"), ("citation.results.count.a11y.many", "%@ matches found")],
+             "matchesFound: (count: number) => (count === 1 ? '1 match found' : `${count} matches found`),"),
+            ([("citation.batch.resolved %@", "Resolved — %@")], "resolved: (title: string) => `Resolved — ${title}`,"),
+            ([("citation.batch.ambiguous.one", "%@ possible document"), ("citation.batch.ambiguous.many", "%@ possible documents")],
+             "possibleDocuments: (count: number) => (count === 1 ? '1 possible document' : `${count} possible documents`),"),
         ]
         let view = try NoteViewParityTests.Sources().app(Self.view)
         for format in formats {
-            #expect(NoteViewParityTests.writes(view, format.key, format.value), "\(Self.view) writes \(format.key) as \(format.value)")
+            for word in format.words {
+                #expect(NoteViewParityTests.writes(view, word.key, word.value), "\(Self.view) writes \(word.key) as \(word.value)")
+            }
             #expect(copy.contains(NoteViewParityTests.flattened(format.web)), "copy.lookup holds \(format.web)")
         }
-        // A resolved row names its match by its volume and its document.
-        #expect(view.contains(#"row.primaryMatch.map { "\($0.volumeId) \($0.documentId)" } ?? """#))
+        #expect(view.contains(#"announcement = CountCopy.phrase(matches.count, one: String(localized: "citation.results.count.a11y.one", defaultValue: "%@ match found"), many:"#))
+        // A resolved row names the document it found by its heading, as a result does.
+        #expect(view.contains(#"let found = row.primaryMatch.map { name(of: $0) }"#) && view.contains(#"defaultValue: "Resolved — %@"), found?.title ?? "")"#))
         NoteViewParityTests.expect(try NoteViewParityTests.Sources().web("lookup/lookupRules.ts"), holds: [
-            "copy.lookup.resolved(primary ? `${primary.volumeId} ${primary.documentId}` : '')",
+            "const found = row.matches[0] && matchName(row.matches[0]);",
+            "copy.lookup.resolved(found?.title ?? '')",
+        ], file: "lookupRules.ts")
+    }
+
+    /// How a row names the document it found, the app's `CitationMatchName` (L173): its heading without the number it
+    /// opens with, or its id; and its number, then its volume's title, or its id where the catalogue has none, on the
+    /// line below, the number left out where the id is the title already. The server reads what the index holds of each
+    /// document once for the whole answer and names it by the rule a Research row's name follows, and the browser app
+    /// joins the two lines. The app reads the headings before it draws a row, so none shows its id first, and so does the
+    /// server, which answers with them; and the app opens the document under its whole heading, which the web's reader
+    /// takes from the document itself.
+    @Test func aRowNamesItsDocumentAsTheAppsDoes() throws {
+        let sources = NoteViewParityTests.Sources()
+        NoteViewParityTests.expect(try sources.app(Self.view), holds: [
+            "let naming = ResearchDocumentRowText.parts(facts: facts, documentId: documentId) title = naming.title // An id that spells no number is the title already. detail = [naming.label == naming.title ? nil : naming.label, volumeTitle ?? volumeId] .compactMap(\\.self).joined(separator: \" · \")",
+            #"CitationMatchName(volumeId: match.volumeId, documentId: match.documentId, facts: documentFacts["\(match.volumeId)/\(match.documentId)"], volumeTitle: appState.manifestStore.entry(forVolumeId: match.volumeId)?.displayTitle)"#,
+            #"let keys = matches.filter { !$0.documentId.isEmpty }.map { "\($0.volumeId)/\($0.documentId)" } guard let facts = await ResearchRowHeads.facts(for: keys, from: appState.crossReferenceStore) else { return }"#,
+            "await readHeadings(of: matches) isSearching = false",
+            "await readHeadings(of: Array(row.matches.prefix(1))) batchRows.append(row)",
+        ], file: Self.view)
+        NoteViewParityTests.expect(try SearchSetParityTests.server("Sources/FRUSLightAPI/CitationLookup.swift"), holds: [
+            "guard !match.documentId.isEmpty else { return } let naming = ResearchDocumentRowText.parts(facts: facts, documentId: match.documentId) numberLabel = naming.label == naming.title ? nil : naming.label rowTitle = naming.title self.volumeTitle = volumeTitle",
+            #"CitationLookupMatch(match, facts: facts["\(match.volumeId)/\(match.documentId)"], volumeTitle: resources.volume(match.volumeId)?.displayTitle)"#,
+            "facts = await ResearchRoutes.titleFacts(matches.filter { !$0.documentId.isEmpty }.map { (volumeId: $0.volumeId, documentId: $0.documentId) }, provider: provider)",
+            "let matches = try await engine.match(input: input) let names = await CitationMatchNames(matches, provider: provider, resources: resources) return matches.map(names.row)",
+            "return CitationBatch(rows, names: await CitationMatchNames(rows.flatMap(\\.matches), provider: provider, resources: resources))",
+        ], file: "CitationLookup.swift")
+        NoteViewParityTests.expect(try sources.web("lookup/lookupRules.ts"), holds: [
+            "title: plainTitle(match.rowTitle ?? match.documentId), detail: [match.numberLabel, plainTitle(match.volumeTitle ?? match.volumeId)].filter((part) => part !== null).join(' · '),",
         ], file: "lookupRules.ts")
     }
 
     /// Each result as the app's result row draws it, and the triage table as the app's lays it out, in
     /// web/src/lookup: every strategy's colour and symbol; the volume's title and id for a row naming
-    /// a volume, else the document's id and the volume's; a volume to download's own action, else View
-    /// Document for a document, else none; each outcome's label, colour and symbol, a lone candidate's
-    /// own label in place of a count; the row a tap opens; Needs work first, on at first, by the kit's
-    /// triage order and the paste's within one; the modes in the kit's order; and Parsed Fields shown
-    /// in every mode but Batch.
+    /// a volume, else the document's name; a volume to download's own action, else View Document for a
+    /// document, else none; each outcome's label, colour and symbol, a lone candidate's own label in
+    /// place of a count, a resolved note's document on two lines, which the web cuts no more than a
+    /// result's; the row a tap opens; Needs work first, on at first, by the kit's triage order and the
+    /// paste's within one; the modes in the kit's order; and Parsed Fields shown in every mode but Batch.
+    /// The app's warning color, which it keeps readable in each appearance, is the web's orange tone.
     @Test func theResultRowAndTheTableAreTheApps() throws {
         let sources = NoteViewParityTests.Sources()
         let view = try sources.app(Self.view)
@@ -132,13 +168,13 @@ import Testing
             // The volume as its citation names it since L119 (FRUS-Explorer#2188), which the server sends as `displayTitle`.
             "if let entry = match.volumeManifestEntry { // Manifest-only result Text(entry.displayTitle)",
             "Text(entry.volumeId) .font(.caption)",
-            "} else { Text(match.documentId) .font(.headline) Text(match.volumeId)",
+            "} else { // Neither is cut: there are ten results at most, and these are what the reader // checks the citation against. Text(name.title) .font(.headline) Text(name.detail)",
             "if let note = match.correctionNote {",
             "if match.requiresDownload { Button { onDownload() }",
             "} else if !match.documentId.isEmpty { Button { onNavigate() }",
-            #"case .resolved: Label(String(format: String(localized: "citation.batch.resolved %@", defaultValue: "Resolved — %@"), row.primaryMatch.map { "\($0.volumeId) \($0.documentId)" } ?? ""), systemImage: "checkmark.circle.fill") .font(.caption).foregroundStyle(.green)"#,
-            #"case .ambiguous(let count): // A lone candidate the engine does not vouch for says what it is (#1474). Label(row.loneCandidateLabel ?? String(format: String(localized: "citation.batch.ambiguous %lld", defaultValue: "%lld possible documents"), Int64(count)), systemImage: "questionmark.circle.fill") .font(.caption).foregroundStyle(.orange)"#,
-            #"Label(row.loneCandidateLabel ?? "", systemImage: "lightbulb") .font(.caption).foregroundStyle(.orange)"#,
+            #"let found = row.primaryMatch.map { name(of: $0) } Label { VStack(alignment: .leading, spacing: 2) { Text(String(format: String(localized: "citation.batch.resolved %@", defaultValue: "Resolved — %@"), found?.title ?? "")) .foregroundStyle(Color.green.mix(with: .primary, by: 0.45)) if let found { Text(found.detail) .foregroundStyle(.secondary) } } .lineLimit(2) } icon: { Image(systemName: "checkmark.circle.fill") .foregroundStyle(.green) } .font(.caption)"#,
+            #"case .ambiguous(let count): // A lone candidate the engine does not vouch for says what it is (#1474). Label(row.loneCandidateLabel ?? CountCopy.phrase(count, one: String(localized: "citation.batch.ambiguous.one", defaultValue: "%@ possible document"), many: String(localized: "citation.batch.ambiguous.many", defaultValue: "%@ possible documents")), systemImage: "questionmark.circle.fill") .font(.caption).foregroundStyle(FRUSTheme.warningText)"#,
+            #"Label(row.loneCandidateLabel ?? "", systemImage: "lightbulb") .font(.caption).foregroundStyle(FRUSTheme.warningText)"#,
             #"case .missing: Label(String(localized: "citation.batch.missing", defaultValue: "No match"), systemImage: "minus.circle") .font(.caption).foregroundStyle(.secondary)"#,
             #"Label(reason, systemImage: "exclamationmark.triangle.fill") .font(.caption).foregroundStyle(.red)"#,
             "Text(verbatim: row.entry.marker ?? \"\\(row.entry.index)\")",
@@ -151,7 +187,7 @@ import Testing
         NoteViewParityTests.expect(rules, holds: [
             "if (match.requiresDownload) return 'volume'; return match.documentId !== '' ? 'document' : null;",
             "return primary && primary.documentId !== '' ? primary : undefined;",
-            "return { label: copy.lookup.resolved(primary ? `${primary.volumeId} ${primary.documentId}` : ''), tone: 'green', symbol: 'checkmark.circle.fill' };",
+            "return { label: copy.lookup.resolved(found?.title ?? ''), detail: found?.detail, tone: 'green', symbol: 'checkmark.circle.fill' };",
             "return { label: row.loneCandidateLabel ?? copy.lookup.possibleDocuments(row.count ?? 0), tone: 'orange', symbol: 'questionmark.circle.fill' };",
             "return { label: row.loneCandidateLabel ?? '', tone: 'orange', symbol: 'lightbulb' };",
             "return { label: copy.lookup.noMatch, tone: 'secondary', symbol: 'minus.circle' };",
@@ -161,8 +197,10 @@ import Testing
         ], file: "lookupRules.ts")
         NoteViewParityTests.expect(try sources.web("lookup/LookupScreen.tsx"), holds: [
             "const modes: CitationLookupMode[] = ['paste', 'structured', 'batch'];",
-            "const title = entry ? plainTitle(match.displayTitle ?? entry.title) : match.documentId;",
-            "const volumeId = entry?.volumeId ?? match.volumeId;",
+            "const title = entry ? plainTitle(match.displayTitle ?? entry.title) : name.title;",
+            "const detail = entry ? entry.volumeId : name.detail;",
+            "<h3>{title}</h3> <p className=\"meta\">{detail}</p>",
+            "{outcome.detail && <p className=\"meta batch-found\">{outcome.detail}</p>}",
             "{match.correctionNote && <p className=\"match-note\">{match.correctionNote}</p>}",
             "<span className=\"batch-marker\">{row.marker ?? row.index}</span>",
             "{form.mode !== 'batch' && <ParsedFields fields={shownFields(form)} />}",

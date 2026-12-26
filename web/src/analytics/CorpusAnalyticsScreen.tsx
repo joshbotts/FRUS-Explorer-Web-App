@@ -1,16 +1,17 @@
 // Corpus Analytics (PLAN's S24f), at /analytics/corpus: the app's `AnalyticsView` as a page, for one committed term.
 // Its field and Search; its filter row's chips, the scope (`AnalyticsScopeBar`, By Subject among them), the
 // year range with its Reset, Group by with its two sections, and the administration presets; its toolbar's
-// Measure, Values, fit line, colours and Export; the hand-off link with Search's count and the dispersion line;
-// the occurrence notice; and the chart, drawn by Vega-Lite from the server's series, with its legend, caption and
-// footnote, and beside it the chart's table, the kit's. Every series, share, word and table is the kit's or the
-// view's, from the server. The web's own: the chart and its table at once, where the app switches between them;
+// Measure, Values, curve, colours and Export; the hand-off link with Search's count and the dispersion line;
+// the occurrence notice; and the chart, drawn by Vega-Lite from the server's series, with its legend, caption,
+// footnote and note of the whole decades it counts, and beside it the chart's table, the kit's. Every series, share,
+// word and table is the kit's or the view's, from the server. The web's own: the chart and its table at once, where the
+// app switches between them;
 // the state in the address, so Back returns to a chart as it was; the measure, values and colours kept in this
 // browser under the app's own keys, as the app keeps them on each device; the years typed and kept when the
 // field is left; and a breakdown's bar opened from its row of the table by the keyboard.
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
-import { type FormEvent, lazy, Suspense, useId, useMemo, useRef, useState } from 'react';
+import { type FormEvent, lazy, type ReactNode, Suspense, useId, useMemo, useRef, useState } from 'react';
 import {
   analyticsContextQuery,
   type AnalyticsAxis,
@@ -29,6 +30,7 @@ import { ApiError, errorMessage } from '../api/client';
 import { volumeScopesQuery } from '../api/searchSets';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { noIndexTitle } from '../noIndex';
 import { announce, useAnswerSaid } from '../shell/announce';
 import { useScheme } from '../shell/AppShell';
 import { useHeadingReady } from '../shell/headingFocus';
@@ -91,7 +93,7 @@ export function CorpusAnalyticsScreen() {
   const answer = ask && chart.data?.term === ask.term ? chart.data : undefined;
   useAnswerSaid(
     JSON.stringify({ ...ask, colors: undefined }),
-    chart.isPlaceholderData || !answer ? undefined : (answer.stateTitle ?? answer.notice?.title ?? answer.heading),
+    chart.isPlaceholderData || !answer ? undefined : (answer.stateTitle ?? answer.notice?.title ?? answer.figureTitle),
   );
   const counted = answer?.state === 'chart' && ask !== undefined;
   const documents = useQuery({ ...corpusDocumentsQuery(ask ?? { term: '', axis: 'byYear', measure: 'documents', values: 'raw' }), enabled: counted });
@@ -151,7 +153,6 @@ export function CorpusAnalyticsScreen() {
     }
   }
 
-  const unavailable = context.error instanceof ApiError && context.error.code === 'INDEX_NOT_READY';
   return (
     <div className="analytics-page">
       <h1 tabIndex={-1} data-loading={context.isPending ? 'true' : undefined}>
@@ -172,10 +173,8 @@ export function CorpusAnalyticsScreen() {
           {words.search}
         </HeldButton>
       </form>
-      {unavailable ? (
-        <Empty failed title={words.unavailableTitle} detail={words.unavailableDetail} />
-      ) : context.error ? (
-        <Empty failed title={words.errorTitle} detail={errorMessage(context.error)} />
+      {context.error ? (
+        <Empty failed title={noIndexTitle(context.error, words.preparing) ?? words.errorTitle} detail={errorMessage(context.error)} />
       ) : !ask ? (
         <Empty title={words.promptTitle} detail={words.promptDetail} />
       ) : (
@@ -231,7 +230,7 @@ export function CorpusAnalyticsScreen() {
  * An empty state's title and words, as the app's `ContentUnavailableView`. A failure, which comes once the page has opened
  * or a choice was made on it, is said as it comes, and one under a section's heading is a heading below it (PLAN's S36c).
  */
-export function Empty({ title, detail, failed, level = 2 }: { title: string; detail: string; failed?: boolean; level?: 2 | 3 | 4 }) {
+export function Empty({ title, detail, failed, level = 2 }: { title: string; detail: ReactNode; failed?: boolean; level?: 2 | 3 | 4 }) {
   const Title = `h${level}` as const;
   return (
     <div className="analytics-empty" role={failed ? 'alert' : undefined}>
@@ -280,7 +279,7 @@ function Filters({
         lists={groups}
         value={chosen}
         unlisted={answer?.scope.label ?? words.allIndexed}
-        hint={words.scopeHelpIndexed}
+        hint={words.scopeHelp}
         onChoose={chooseScope}
       />
       <YearRange
@@ -332,6 +331,7 @@ export function YearRange({
   context,
   disabled,
   isCustom,
+  resetsVolumes = false,
   onChange,
   onReset,
 }: {
@@ -340,6 +340,8 @@ export function YearRange({
   context: AnalyticsContext;
   disabled: boolean;
   isCustom: boolean;
+  /** Whether `onReset` clears the page's volumes as well, as it does on three of the About the Series pages: Reset then says so. */
+  resetsVolumes?: boolean;
   onChange: (from: number, to: number) => void;
   /** What Reset does, where it does more than restore the years (S24h's About the Series resets the scope too). */
   onReset?: () => void;
@@ -419,7 +421,7 @@ export function YearRange({
         <button
           type="button"
           className="link"
-          title={words.resetHelp}
+          title={resetsVolumes ? words.resetHelpVolumes : words.resetHelp}
           onClick={() => {
             // The button goes with the years it resets: the keyboard stays with the range, not in a field, which would keep
             // what is in it.
@@ -435,7 +437,7 @@ export function YearRange({
   );
 }
 
-/** The toolbar's chart controls: Measure and Values on the axes they apply to, the fit line, the colours, Export. */
+/** The toolbar's chart controls: Measure and Values on the axes they apply to, the curve, the colours, Export. */
 function Options({
   ask,
   answer,
@@ -502,7 +504,8 @@ function Options({
           onChange={(value) => values(value as AnalyticsValues)}
         />
       )}
-      <label className="analytics-check" title={words.fitLineHelp}>
+      {/* By Day draws a point for each day, where the other charts over time draw bars (`curveHelp(_:)`). */}
+      <label className="analytics-check" title={ask.axis === 'byDay' ? words.fitLineHelpPoints : words.fitLineHelp}>
         <input type="checkbox" checked={fitLine} disabled={!dated} onChange={(event) => onChange({ fit: event.target.checked ? undefined : 'off' })} />
         {words.fitLine}
       </label>
@@ -528,6 +531,7 @@ function Options({
       <MenuButton
         label={words.export}
         accessibleLabel={words.export}
+        hint={words.exportHelp}
         entries={[
           { kind: 'item', label: words.exportCSV, onSelect: () => onExport('csv'), disabled: !canExport },
           // The app exports a figure of the date axes alone (`canExportFigure`).
@@ -570,7 +574,7 @@ export function Segmented({
   );
 }
 
-/** The chart and its table, beside each other, with the legend, the notes and the footnote. */
+/** The chart and its table, beside each other, with the legend, the footnote and the notes. */
 function Chart({ answer, ask, fitLine, dark, busy }: { answer: CorpusAnswer; ask: CorpusAsk; fitLine: boolean; dark: boolean; busy: boolean }) {
   const navigate = useNavigate();
   const spec = useMemo(() => corpusSpec(answer, { fitLine, dark }), [answer, fitLine, dark]);
@@ -590,7 +594,7 @@ function Chart({ answer, ask, fitLine, dark, busy }: { answer: CorpusAnswer; ask
           {answer.measure.notice}
         </p>
       )}
-      <h2 id={headingId}>{answer.heading}</h2>
+      <h2 id={headingId}>{answer.figureTitle}</h2>
       <div className="analytics-pane">
         <div className="analytics-figure">
           {answer.series.length > 0 && (
@@ -612,7 +616,7 @@ function Chart({ answer, ask, fitLine, dark, busy }: { answer: CorpusAnswer; ask
             <Suspense fallback={<div className="analytics-chart" aria-hidden="true" />}>
               <VegaChart
                 spec={spec}
-                label={words.chartDescription(answer.heading)}
+                label={words.chartDescription(answer.figureTitle)}
                 onChoose={
                   categorical
                     ? (datum) => {
@@ -629,9 +633,10 @@ function Chart({ answer, ask, fitLine, dark, busy }: { answer: CorpusAnswer; ask
           {answer.footnote && (
             <p className="analytics-footnote">
               {answer.footnote}
-              {answer.fullCorpusTotal && <span className="analytics-total"> · {answer.fullCorpusTotal}</span>}
+              {answer.allYearsTotal && <span className="analytics-total"> · {answer.allYearsTotal}</span>}
             </p>
           )}
+          {answer.wholeDecades && <p className="analytics-caption">{answer.wholeDecades}</p>}
         </div>
         {/* A region the keyboard reaches, since a long table scrolls within it. */}
         <div className="analytics-table" tabIndex={0} role="region" aria-label={words.table}>

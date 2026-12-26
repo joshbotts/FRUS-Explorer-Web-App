@@ -80,7 +80,7 @@ describe('Browse’s Working Corpora', () => {
             documentCount: 7500,
             sourceQuery: '"long telegram"',
             quotableSourceQuery: 'long telegram',
-            truncationLine: 'Saved 7500 of 9,000 matches',
+            truncationLine: 'Saved 7,500 of 9,000 matches',
             truncationWarns: true,
           }),
         ],
@@ -92,7 +92,7 @@ describe('Browse’s Working Corpora', () => {
     expect(rows[0]!.querySelector('.meta')?.textContent).toBe('2 documents · Search results (years 1960) · Oct 24, 2026');
     expect(within(rows[1]!).getByRole('link').textContent).toBe('Untitled Corpus');
     expect(rows[1]!.querySelectorAll('.meta')[0]?.textContent).toBe('7,500 documents · captured from “long telegram”');
-    expect(rows[1]!.querySelector('.meta.warning')?.textContent).toBe('Saved 7500 of 9,000 matches');
+    expect(rows[1]!.querySelector('.meta.warning')?.textContent).toBe('Saved 7,500 of 9,000 matches');
     cleanup();
     server();
     renderAt('/browse/corpora');
@@ -139,7 +139,12 @@ describe('Browse’s Working Corpora', () => {
     expect(sections[1]!.textContent).toContain('frus1969-76v01 · d5Not indexed on this server');
 
     await userEvent.click(screen.getByRole('button', { name: 'Delete Corpus' }));
-    const confirm = await screen.findByRole('alertdialog', { name: 'Delete Working Corpus?' });
+    const confirm = await screen.findByRole('alertdialog', { name: 'Delete “Talks”?' });
+    expect(
+      within(confirm).getByText(
+        'The corpus is deleted. Its documents, and searches saved inside it, are not. Any corpora you made from it stay as they are.',
+      ),
+    ).toBeTruthy();
     expect(document.activeElement).toBe(within(confirm).getByRole('button', { name: 'Cancel' }));
     await userEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/browse/corpora'));
@@ -173,7 +178,7 @@ describe('Browse’s Working Corpora', () => {
     await userEvent.type(field, 'Berlin talks{Enter}');
     expect(await screen.findByRole('heading', { level: 1, name: 'Berlin talks' })).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Delete Corpus' }));
-    await userEvent.click(within(await screen.findByRole('alertdialog', { name: 'Delete Working Corpus?' })).getByRole('button', { name: 'Delete' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog', { name: 'Delete “Berlin talks”?' })).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Working Corpora' })).toBeTruthy();
     expect(askedFor(fetch, `/api/v1/me/working-corpora/${address}`)).toEqual(['GET', 'GET']);
     router.history.back();
@@ -222,8 +227,8 @@ describe('Browse’s My Scopes', () => {
       [`/api/v1/me/volume-scopes/${scopeId}`]: scope({ id: scopeId, name: 'Cuba', volumeIds: ['frus-gone', 'frus1961-63v10'], cataloguedCount: 1 }),
     });
     renderAt(`/browse/scopes/${scopeId}`);
-    expect(await screen.findByText(/1 volumes in this scope, by volume number\./)).toBeTruthy();
-    expect(screen.getByText(/Entries referencing volumes outside this server’s catalogue: 1\./)).toBeTruthy();
+    expect(await screen.findByText(/1 volume in this scope, by volume number\./)).toBeTruthy();
+    expect(screen.getByText(/Entries referencing volumes outside this server’s catalog: 1\./)).toBeTruthy();
     expect(within(screen.getByRole('list', { name: 'Cuba' })).getAllByRole('link').map((link) => link.textContent)).toEqual(['Cuba, 1961–1962']);
   });
 
@@ -250,7 +255,7 @@ describe('Browse’s My Scopes', () => {
     expect((name as HTMLInputElement).value).toBe('Cuba');
     await userEvent.type(name, ' crisis{Enter}');
     await waitFor(() => expect(edits).toContainEqual({ name: 'Cuba crisis' }));
-    expect(screen.getByText('Not in this server’s catalogue')).toBeTruthy();
+    expect(screen.getByText('Not in this server’s catalog')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Volumes (2)' })).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Remove frus-gone from this scope' }));
     await waitFor(() => expect(edits).toContainEqual({ volumeIds: ['frus1961-63v10'] }));

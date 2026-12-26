@@ -1,9 +1,10 @@
-// What the index summary hashes in an index-78 database, table by table, and how it classifies
+// What the index summary hashes in an index-81 database, table by table, and how it classifies
 // every other object, so that nothing in the file goes unhashed or unexplained.
 //
-// Verified against Tests/FRUSLightTestSupport/Fixtures/export-v78-schema.sql, the schema of the
-// owner's three-volume export from FRUS Explorer 1.1 (1864), FRUS-Explorer 8795fd3c (index version 78),
-// S32a's pin move. Index versions 76 to 78 added two columns to cross_references (cited_page_id and
+// Verified against Tests/FRUSLightTestSupport/Fixtures/export-v81-schema.sql, the schema of the
+// owner's three-volume export from FRUS Explorer 1.1.1 (1867), FRUS-Explorer 4313ab3a (index version 81),
+// S38a's pin move. Index versions 79 to 81 changed no table. Index versions 76 to 78 (S32a's pin move)
+// added two columns to cross_references (cited_page_id and
 // page_resolution, decision 190), two to document_cache (document_order, #1978, and dateline_apparent_typo,
 // #2071) and three tables (term_mentions, decision 172; division_start_pages, decision 178;
 // page_break_holders, #2075). Index version 75 (S12d's pin move) had added volume_structures' two columns.

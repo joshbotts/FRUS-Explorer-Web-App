@@ -94,7 +94,7 @@ test('opens Related from the reader by keyboard, changes its scope and a weight,
     await expect(proximity).toBeFocused();
     // Every axis ranks since S26d, the experimental ones saying what they are where their sliders are.
     await expect(page.getByRole('slider', { name: 'Semantically similar (experimental)' })).toBeEnabled();
-    await expect(textIn(page, /^Matches carry a “Semantic match” score/)).toBeVisible();
+    await expect(textIn(page, /^Each match shows the distinctive words it shares with this document\. If there are none, a percentage shows /)).toBeVisible();
     await expect(page.getByRole('slider', { name: 'Similar wording (experimental)' })).toBeEnabled();
     await expect(page.getByRole('slider', { name: 'Cross-references' })).toBeEnabled();
     await axeCheck(page);
@@ -189,6 +189,7 @@ test('raises the semantic axis’s weight and marks a match by keyboard, and Set
     // Beyond your library follows the rows: the volumes this server does not serve, each opening its page in Browse.
     const beyond = page.getByRole('region', { name: 'Beyond your library' });
     await expect(beyond).toBeVisible();
+    await expect(textIn(beyond, /documents in [\d,]+ volumes this server does not serve read as close to this one as the matches ranked above\.$/)).toBeVisible();
     await expect(beyond.getByRole('link').first()).toHaveAttribute('href', /\/browse\/frus/);
     await axeCheck(page);
 

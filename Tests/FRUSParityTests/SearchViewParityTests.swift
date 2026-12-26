@@ -3,10 +3,11 @@
 // that reads the app's source at the pin"), read from the app's source and from web/src at once: the
 // Mac's Search in row (`ScopeChip`, `SearchSheet.scopeRow`) and its refusal with every scope off; the
 // filter's My Tags section, its summary, its counts' sentence and their spoken words; the Tags token's
-// field and value (`tagFilterLabel`); and a result row's ◆ chips, the first three of
-// `UserTag.chips(for:among:)`, which web/src/search/tagRules.ts mirrors. A pin move that changes one
-// fails here until the web follows it.
+// field and value (`tagFilterLabel`), and what a search by a tag that is gone says; and a result row's
+// ◆ chips, the first three of `UserTag.chips(for:among:)`, which web/src/search/tagRules.ts mirrors. A
+// pin move that changes one fails here until the web follows it.
 
+import FRUSCoreKit
 import FRUSLightTestSupport
 import Foundation
 import Testing
@@ -63,10 +64,11 @@ import Testing
         // The words with a count in them, as functions of it.
         #expect(filter.contains(#"String(localized: "search.scope.selectedCount %lld", defaultValue: "%lld selected"), Int64(count))"#))
         #expect(copy.contains("`${count.toLocaleString('en-US')} selected`"))
-        #expect(model.contains(#"String(localized: "search.filter.tags.count", defaultValue: "\(parameters.userTagIds.count) tags")"#))
+        // Several tags by how many; one is named, so the web's function has no singular.
+        #expect(model.contains(#"guard parameters.userTagIds.count == 1 else { return CountCopy.phrase(parameters.userTagIds.count, one: String(localized: "search.filter.tags.count.one", defaultValue: "%@ tag"), many: String(localized: "search.filter.tags.count.many", defaultValue: "%@ tags"))"#))
         #expect(copy.contains("count: (count: number) => `${count.toLocaleString('en-US')} tags`"))
-        #expect(filter.contains(#"String(localized: "search.usertags.a11y", defaultValue: "\(tag.name): \(count) documents in your current results")"#))
-        #expect(copy.contains("myTagCount: (name: string, count: number) => `${name}: ${count.toLocaleString('en-US')} documents in your current results`"))
+        #expect(filter.contains(#"return CountCopy.phrase(count, one: String(localized: "search.usertags.a11y.one", defaultValue: "%2$@: %1$@ document in your current results"), many: String(localized: "search.usertags.a11y.many", defaultValue: "%2$@: %1$@ documents in your current results"), then: [tag.name])"#))
+        #expect(copy.contains("myTagCount: (name: string, count: number) => `${name}: ${count.toLocaleString('en-US')} ${count === 1 ? 'document' : 'documents'} in your current results`"))
         // What a narrowing made of the match, the kit's since Copy-6m (FRUS-Explorer#2202), after the web's own count of the
         // match: the web draws the clause's middle dot between the two, as it draws it between every part of the line.
         let count = try SearchSetParityTests.kit("FRUSCoreKit/Search/SearchScreenCopy.swift")
@@ -75,9 +77,47 @@ import Testing
         #expect(try Self.web("search/SearchScreen.tsx").contains("{narrowedFrom !== undefined && <> · {copy.search.narrowedFrom(narrowedFrom)}</>}"))
     }
 
+    /// A search by a tag that is gone, which finds nothing (L174): the kit's words for a deleted tag (`DeletedTagCopy`), but
+    /// "unknown" for its "deleted", and "or belongs to someone else" for its "here or on another device". The web shares one
+    /// server among several people, a link one of them sends can name a tag of theirs, and the server refuses that tag as it
+    /// refuses a deleted one. It ends with the way on, where the app has the Search Without It button.
+    @Test func aTagThatIsGoneIsSaidFirst() throws {
+        let copy = try NoteViewParityTests.block("search", of: try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts"))
+        let english = Locale(identifier: "en_US")
+        for (chosen, unknown, template) in [
+            (1, 1, "'Unknown tag'"), (2, 2, "`${unknown.toLocaleString('en-US')} unknown tags`"),
+            (3, 1, "`${chosen.toLocaleString('en-US')} tags, ${unknown.toLocaleString('en-US')} unknown`"),
+        ] {
+            #expect(copy.contains(template), "copy.ts's search block holds \(template)")
+            let kit = try #require(DeletedTagCopy.filterLabel(chosen: chosen, deleted: unknown, locale: english))
+            let browsers = template.replacingOccurrences(of: "${chosen.toLocaleString('en-US')}", with: String(chosen))
+                .replacingOccurrences(of: "${unknown.toLocaleString('en-US')}", with: String(unknown))
+                .trimmingCharacters(in: CharacterSet(charactersIn: "`'"))
+            #expect(browsers == kit.replacingOccurrences(of: "Deleted", with: "Unknown").replacingOccurrences(of: "deleted", with: "unknown"))
+        }
+        #expect(DeletedTagCopy.emptyResult(deleted: 1, locale: english)
+                == "This search filters by a tag that has been deleted, here or on another device, so it finds nothing.")
+        #expect(copy.contains("'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing. Clear the Tags filter to search without it.'"))
+        #expect(DeletedTagCopy.emptyResult(deleted: 2, locale: english)
+                == "This search filters by 2 tags that have been deleted, here or on another device, so it finds nothing.")
+        #expect(copy.contains("`This search filters by ${count.toLocaleString('en-US')} tags that have been deleted or belong to someone else, so it finds nothing. Clear the Tags filter to search without them.`"))
+        // In place of the zero-result line, which would lay it to the words or the filters.
+        #expect(try Self.app("App/SearchSheet.swift").contains(
+            "!searchVM.deletedTagFilterIds.isEmpty { // L174: before both zero-states below, as on iPhone and iPad. The deleted tag is why nothing was found. DeletedTagZeroResultView(deleted: searchVM.deletedTagFilterIds.count) {"))
+        #expect(try Self.web("search/tagRules.ts").contains(
+            "? copy.search.unknownTags(Math.max(1, unknownTags(tagIds ?? [], tags).length)) : errorMessage(error);"))
+        // Wherever a search is refused for it: over the results, in the facet panel and as it is saved.
+        for (page, call) in [("search/SearchScreen.tsx", ": searchFailure(error, state.userTagIds, userTags)}"),
+                             ("search/FacetPanel.tsx", "{copy.facets.failed} {searchFailure(query.error, state.userTagIds, userTags)}"),
+                             ("search/SavedSearches.tsx", "setFailure(searchFailure(error, state.userTagIds, userTags));")] {
+            #expect(try Self.web(page).contains(call), "\(page)")
+        }
+    }
+
     /// The chips' rule and the token's value, as the app's code says them and tagRules.ts mirrors them:
     /// a chip for each id the tag list names, each once, in the row's order, three drawn, each as ◆ and
-    /// the name; and one tag's name, "1 tag" for one the list does not name, and a count for several.
+    /// the name; and first a tag that is gone, then one tag's name, "1 tag" for one while the list is not known, and a
+    /// count for several.
     @Test func theRowsChipsAndTheTokensValueAreTheMirrors() throws {
         let chips = try Self.app("Models/UserTag.swift")
         NoteViewParityTests.expect(chips, holds: [
@@ -93,14 +133,14 @@ import Testing
         ], file: "SearchSheet.swift")
         let model = try Self.app("App/MacSearchViewModel.swift")
         NoteViewParityTests.expect(model, holds: [
-            "guard !parameters.userTagIds.isEmpty else { return nil } guard parameters.userTagIds.count == 1 else {",
+            #"guard !parameters.userTagIds.isEmpty else { return nil } // A deleted tag is said first: until L174 it read "1 tag", over a list with nothing in it. if let deleted = DeletedTagCopy.filterLabel(chosen: parameters.userTagIds.count, deleted: deletedTagFilterIds.count) { return deleted } guard parameters.userTagIds.count == 1 else {"#,
             "if let name = filterVM?.availableUserTags.first(where: { $0.id.uuidString == id })?.name { return name }",
         ], file: "MacSearchViewModel.swift")
         let rules = try Self.web("search/tagRules.ts")
         NoteViewParityTests.expect(rules, holds: [
             "if (tag === undefined || seen.has(key)) continue;",
             "export const rowChipLimit = 3;",
-            "if (tagIds.length !== 1 || only === undefined) return copy.search.tagsToken.count(tagIds.length);",
+            "if (unknown > 0) return copy.search.tagsToken.unknown(unknown, tagIds.length); const [only] = tagIds; if (tagIds.length !== 1 || only === undefined) return copy.search.tagsToken.count(tagIds.length);",
             "return tags?.find((tag) => caseFolded(tag.id) === key)?.name ?? copy.search.tagsToken.unresolved;",
         ], file: "tagRules.ts")
         let screen = try Self.web("search/SearchScreen.tsx")

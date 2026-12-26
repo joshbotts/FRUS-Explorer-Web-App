@@ -7,15 +7,16 @@
 // while a range loads (PLAN's S34c), is aria-disabled too, keeps its place for the keyboard, and opens nothing; one
 // disabled while it is open closes, the keyboard back on its button. A menu opens from its button's edge, and is moved in
 // where the window, its dialog or the scrolling box around it has no room for it there, as on a narrow screen or at large
-// text (S36c).
+// text (S36c). An item may have a second line under its label, as the app's two-line items have, which describes the item
+// and is no part of its name (PLAN's S38a).
 import { type ReactNode, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 
 export type MenuEntry =
-  | { kind: 'item'; label: string; onSelect: () => void; disabled?: boolean; hint?: string; destructive?: boolean }
+  | { kind: 'item'; label: string; detail?: string; onSelect: () => void; disabled?: boolean; hint?: string; destructive?: boolean }
   | { kind: 'separator' }
   | { kind: 'group'; label: string; items: { label: string; onSelect: () => void; disabled?: boolean; hint?: string }[] };
 
-type Item = { label: string; onSelect: () => void; disabled?: boolean; hint?: string; destructive?: boolean };
+type Item = { label: string; detail?: string; onSelect: () => void; disabled?: boolean; hint?: string; destructive?: boolean };
 
 /** The box around `element` that scrolls by itself, within its dialog if it is in one; nothing where the page does. */
 function scrollingBox(element: Element): Element | undefined {
@@ -133,6 +134,7 @@ export function MenuButton({
   const places = new Map<Item, number>(flat.map((item, at) => [item, at]));
   function itemButton(item: Item, key: string) {
     const at = places.get(item) ?? 0;
+    const lineId = `${menuId}-${at}`;
     return (
       <button
         key={key}
@@ -144,10 +146,21 @@ export function MenuButton({
         tabIndex={-1}
         className={item.destructive ? 'destructive' : undefined}
         aria-disabled={item.disabled || undefined}
+        aria-labelledby={item.detail ? `${lineId}-label` : undefined}
+        aria-describedby={item.detail ? `${lineId}-detail` : undefined}
         title={item.hint}
         onClick={() => choose(item)}
       >
-        {item.label}
+        {item.detail ? (
+          <>
+            <span id={`${lineId}-label`}>{item.label}</span>
+            <span id={`${lineId}-detail`} className="menu-detail">
+              {item.detail}
+            </span>
+          </>
+        ) : (
+          item.label
+        )}
       </button>
     );
   }

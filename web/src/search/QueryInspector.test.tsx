@@ -333,6 +333,19 @@ describe('a search that found nothing', () => {
     expect(asked.every((url) => url.searchParams.get('volumeIds') === 'frus1961-63v06')).toBe(true);
   });
 
+  it('leaves out the line on what was searched where the server gives none, as the app does for filters alone', async () => {
+    const explanation = 'No document passes all of your filters. Try changing or removing one.';
+    server((url) =>
+      url.searchParams.get('emptyConjuncts') === 'true'
+        ? { inspection: inspection({}), emptyConjuncts: [], zeroResult: { explanation } }
+        : { inspection: inspection({ showsStrip: false }) },
+    );
+    renderAt('/search?keywords=%22&volumeIds=frus1961-63v06');
+    const view = (await screen.findByRole('heading', { name: 'No Results' })).parentElement as HTMLElement;
+    await waitFor(() => expect(view.textContent).toBe(`No Results${explanation}`));
+    expect(view.querySelector('.caption')).toBeNull();
+  });
+
   it('waits for the search shown to be the one made before it says why that one found nothing', async () => {
     const next = heldBack<SearchResultList>();
     const fetch = stubServer({

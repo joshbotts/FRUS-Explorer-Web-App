@@ -1,8 +1,10 @@
+import { parse, View } from 'vega';
+import { compile, type TopLevelSpec } from 'vega-lite';
 import { describe, expect, it } from 'vitest';
 import type { CrossReferenceAnswer } from '../api/crossReferenceAnalytics';
 import type { NetworkAnswer, PersonAnswer } from '../api/personAnalytics';
 import { cutOff, drawnAxes, drawnKey, drawnNumbers, overlap } from '../test/figure';
-import { chartPalette } from './analyticsRules';
+import { type ChartSpec, chartPalette, inColumn } from './analyticsRules';
 import {
   edgeStyle,
   heatOpacity,
@@ -10,7 +12,9 @@ import {
   networkLayout,
   nodeRadius,
   personColor,
+  personShapes,
   referenceRankingSpec,
+  relationshipSpec,
   runPhysics,
   trajectorySpec,
   validateCrossReferenceSearch,
@@ -75,12 +79,15 @@ describe('a ranking’s numbers', () => {
 });
 
 describe('the comparison on a narrow screen', () => {
-  it('keeps its key under the plot, which keeps most of the column, and counts in whole mentions', async () => {
+  it('keeps its key under the plot, which keeps most of the column, and counts in whole documents', async () => {
     const people = ['Khrushchev, Nikita Sergeyevich', 'Kennedy, John F.', 'Thompson, Llewellyn E., Jr.'].map((name, index) => ({ rollupId: index + 1, name }));
     const points = people.flatMap(({ rollupId, name }) => [1961, 1962].map((period) => ({ rollupId, name, period, value: rollupId })));
     const answer = {
-      years: { start: 1961, end: 1963 },
-      comparison: { people, points, isNormalized: false, xAxisLabel: 'Year', valueAxisLabel: 'Mentions' },
+      chartYears: { start: 1961, end: 1963 },
+      comparison: {
+        people, points, lines: points.map((point) => ({ ...point, stretch: `${point.rollupId}/0` })), isNormalized: false, byDecade: false,
+        xAxisLabel: 'Year', valueAxisLabel: 'Documents',
+      },
     } as unknown as PersonAnswer;
     const spec = trajectorySpec(answer, { person: 'Person', description: '' }, false);
     const { plot } = await drawnNumbers(spec, 288);
@@ -88,10 +95,93 @@ describe('the comparison on a narrow screen', () => {
     const axes = await drawnAxes(spec, 288);
     const years = axes.find((axis) => axis.title?.text === 'Year')!;
     const key = await drawnKey(spec, 288);
+    // One key, whose colours and shapes are each person's.
     expect(key.map((name) => name.text)).toEqual(people.map((person) => person.name));
     for (const name of key) expect(name.top, name.text).toBeGreaterThan(years.title!.bottom);
-    const mentions = axes.find((axis) => axis.title?.text === 'Mentions')!;
-    expect(mentions.names.map((name) => name.text)).toEqual(['0', '1', '2', '3']);
+    const documents = axes.find((axis) => axis.title?.text === 'Documents')!;
+    expect(documents.names.map((name) => name.text)).toEqual(['0', '1', '2', '3']);
+  });
+});
+
+/** What `spec` draws 600 wide, as SVG, and the numbers its scales give each place of the plot. */
+async function drawn(spec: ChartSpec) {
+  const view = new View(parse(compile(inColumn({ ...spec, width: 600 }, 600) as unknown as TopLevelSpec).spec), { renderer: 'none' });
+  await view.runAsync();
+  const svg = new DOMParser().parseFromString(await view.toSVG(), 'image/svg+xml').documentElement;
+  const at = (axis: 'x' | 'y', place: number) => Math.round((view.scale(axis) as unknown as { invert(place: number): number }).invert(place) * 100) / 100;
+  /** Each line's corners, in the chart's own numbers. */
+  const lines = [...svg.querySelectorAll('.mark-line.role-mark path')].map((path) =>
+    [...(path.getAttribute('d') ?? '').matchAll(/[ML](-?[\d.e-]+),(-?[\d.e-]+)/g)].map(([, x, y]) => [at('x', Number(x)), at('y', Number(y))]),
+  );
+  const marks = [...svg.querySelectorAll('.mark-symbol.role-mark path')];
+  return { lines, marks: marks.map((mark) => mark.getAttribute('aria-label') ?? ''), shapes: new Set(marks.map((mark) => mark.getAttribute('d'))).size };
+}
+
+describe('the charts of people over time', () => {
+  const people = [{ rollupId: 9, name: 'Khrushchev' }, { rollupId: 4, name: 'Kennedy' }];
+  const answer = (fields: Partial<PersonAnswer['comparison']>, chartYears = { start: 1950, end: 1956 }) =>
+    ({ chartYears, comparison: { people, points: [], lines: [], isNormalized: false, byDecade: false, xAxisLabel: 'Year', valueAxisLabel: 'Documents', ...fields } }) as unknown as PersonAnswer;
+
+  it('draw a line at zero where a document could have named the person, and break it where the editors tagged no one', async () => {
+    const at = (rollupId: number, name: string) => (period: number, value: number, run: number) => ({ rollupId, name, period, value, stretch: `${rollupId}/${run}` });
+    const khrushchev = at(9, 'Khrushchev');
+    const kennedy = at(4, 'Kennedy');
+    const { lines, marks } = await drawn(
+      trajectorySpec(
+        answer({
+          points: [khrushchev(1950, 4, 0), khrushchev(1952, 2, 0), khrushchev(1955, 3, 1), kennedy(1955, 1, 0)],
+          lines: [khrushchev(1950, 4, 0), khrushchev(1951, 0, 0), khrushchev(1952, 2, 0), khrushchev(1955, 3, 1), khrushchev(1956, 0, 1), kennedy(1955, 1, 0), kennedy(1956, 0, 0)],
+        }),
+        { person: 'Person', description: '' },
+        false,
+      ),
+    );
+    expect(lines).toHaveLength(3);
+    expect(lines).toContainEqual([[1950, 4], [1951, 0], [1952, 2]]);
+    expect(lines).toContainEqual([[1955, 3], [1956, 0]]);
+    expect(lines).toContainEqual([[1955, 1], [1956, 0]]);
+    // A mark for each year that names a person, and none for a zero.
+    expect(marks).toHaveLength(4);
+  });
+
+  it('mark each of the five people the comparison holds with a shape of their own', async () => {
+    const five = ['One', 'Two', 'Three', 'Four', 'Five'].map((name, index) => ({ rollupId: index + 1, name }));
+    const points = five.map(({ rollupId, name }) => ({ rollupId, name, period: 1950 + rollupId, value: 2 }));
+    const { marks, shapes } = await drawn(trajectorySpec(answer({ people: five, points }), { person: 'Person', description: '' }, false));
+    expect(marks).toHaveLength(5);
+    expect(shapes).toBe(5);
+    expect(personShapes).toHaveLength(5);
+  });
+
+  it('write a share under one percent in full', async () => {
+    const points = [{ rollupId: 9, name: 'Khrushchev', period: 1950, value: 0.0004 }];
+    const spec = trajectorySpec(answer({ points, isNormalized: true, valueAxisLabel: '% of documents' }), { person: 'Person', description: '' }, false);
+    const shares = (await drawnAxes(spec, 600)).find((axis) => axis.title?.text === '% of documents')!.names.map((name) => name.text);
+    expect(shares[0]).toBe('0%');
+    expect(new Set(shares).size).toBe(shares.length);
+    for (const share of shares.slice(1)) expect(Number(share.replace('%', '')), share).toBeGreaterThan(0);
+  });
+
+  it('set a decade’s bar about its first year, on an axis that names decades alone', async () => {
+    const byDecade = {
+      ...answer({ byDecade: true, periodLabel: 'Decade' }, { start: 1945, end: 1965 }),
+      relationship: { points: [{ period: 1950, coMentions: 3 }, { period: 1960, coMentions: 1 }], xAxisLabel: 'Decade', valueAxisLabel: 'Shared documents' },
+    } as unknown as PersonAnswer;
+    const spec = relationshipSpec(byDecade, '', false);
+    expect((spec.data as { values: unknown[] }).values).toEqual([
+      { period: 1950, coMentions: 3, from: 1946, to: 1954 },
+      { period: 1960, coMentions: 1, from: 1956, to: 1964 },
+    ]);
+    for (const each of [spec, trajectorySpec(answer({ byDecade: true, xAxisLabel: 'Decade' }, { start: 1945, end: 1965 }), { person: 'Person', description: '' }, false)]) {
+      const decades = (await drawnAxes(each, 600)).find((axis) => axis.title?.text === 'Decade')!;
+      expect(decades.names.map((name) => name.text)).toEqual(['1950', '1960']);
+    }
+    // A year's bar runs to the next year, the last's past the years asked.
+    const byYear = { ...byDecade, chartYears: { start: 1950, end: 1960 }, comparison: { ...byDecade.comparison, byDecade: false } } as PersonAnswer;
+    expect((relationshipSpec(byYear, '', false).data as { values: unknown[] }).values).toEqual([
+      { period: 1950, coMentions: 3, from: 1950, to: 1951 },
+      { period: 1960, coMentions: 1, from: 1960, to: 1961 },
+    ]);
   });
 });
 

@@ -15,7 +15,7 @@
 // once, and keep their place and the focus while the server ranks, which a status line says; a slider of an axis this
 // server cannot rank by is shown set aside, and says so; a chip names its axis in words, where the app draws the
 // axis's symbol; the verdicts' menu is a button of its own, where the app's is a row's context menu; a line says when
-// served volumes' vectors are missing; and a document Beyond your library names in a volume this server serves, as a
+// served volumes' match files are missing; and a document Beyond your library names in a volume this server serves, as a
 // scoped list's leads, which look past its scope, may, opens itself, where the app calls its volume not downloaded.
 // Since S29g a row matched by meaning or by wording names the words it shares with the anchor in its chip, "shares: …",
 // the kit's words on the server, where it said Semantic match alone; and a row's link is described by its chips, so
@@ -24,7 +24,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
-import { ApiError, errorMessage } from '../api/client';
+import { errorMessage } from '../api/client';
 import { documentQuery } from '../api/endpoints';
 import {
   type BeyondLibrary,
@@ -40,6 +40,7 @@ import {
 } from '../api/related';
 import { meQuery } from '../api/userData';
 import { copy } from '../copy';
+import { isPreparingIndex } from '../noIndex';
 import { useAnswerSaid } from '../shell/announce';
 import { useHeadingReady } from '../shell/headingFocus';
 import { HeldButton } from '../shell/HeldButton';
@@ -99,7 +100,7 @@ export function RelatedScreen() {
     void navigate({ search: (previous: RelatedSearch) => ({ ...previous, weights: next }), replace: true });
   }
 
-  const preparing = related.isError && related.error instanceof ApiError && related.error.code === 'INDEX_NOT_READY';
+  const preparing = isPreparingIndex(related.error);
   let list;
   if (related.isError) {
     list = preparing ? null : (

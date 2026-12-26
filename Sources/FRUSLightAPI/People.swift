@@ -4,13 +4,15 @@
 // `PersonMentionStore.allPersonsSortedByName()` in its order, grouped by the first letter of the name as the app's
 // `PersonIndexSection.makeSections` groups them, each row's line the app's `PersonIndexRow.subtitle` (the kit's
 // `roleEraSubtitle` and the volume count), its mention count and whether a "possibly the same person" suggestion
-// waits (`rollupIdsWithCandidates()`); GET /api/v1/people/{rollupId} gives the sheet: the name, the volumes'
+// waits (`rollupIdsWithCandidates()`), and, of a list with no one in it, whether this server is still working to fill it
+// (the app's `AppState.isGatheringPeople`); GET /api/v1/people/{rollupId} gives the sheet: the name, the volumes'
 // description; the lifespan line, the kit's `PersonLifespan.text(authority:career:)`, the bundled name authority's
 // years with a year it lacks filled from the register of principal officers and chiefs of mission (POCOM), with the
 // authority's role and the reconciled mark, as the app's sheet reads them; the mentions and Active (the kit's
 // `eraText`); Subjects, the kit's `PersonSubjectAffinity.rank` of the person's mentions in each volume over the
 // bundled volume profiles; the VIAF and Wikidata links; Career, the register's posts for the authority's slug
-// (`POCOMIndex.career(forSlug:)`), each its kit title, dates and note; the suggestions and the records the identity
+// (`POCOMIndex.career(forSlug:)`), each its kit title and dates, how it ended (the kit's `endNoteText`) and the
+// register's note on the post itself (`pn`), as that it was declined; the suggestions and the records the identity
 // holds (S21g's follow-up, after FRUS-Explorer#1906). GET /api/v1/subjects/{ref}/volumes is a subject chip's pivot,
 // the app's `VolumeSubjectVolumesSheet` (`Browser/VolumeSubjectsView.swift`): every volume covering the subject.
 // The rules the views apply are the app's, mirrored as `PeopleRules` and `SubjectPivot` and held to its source by
@@ -29,12 +31,24 @@ import Hummingbird
 /// The app's views' rules over the rollup's rows and the sheet's sections, mirrored from `Browser/PersonIndexView.swift`.
 /// The kit's rules the sheet reads, the lifespan line's, the subjects' ranking and a post's words, are the kit's calls.
 enum PeopleRules {
-    /// `PersonIndexRow.subtitle`: `role · era · N volumes`, leaving out whichever is absent, the count only past one.
+    /// `PersonIndexRow.subtitle`: `role · era · N volumes`, leaving out whichever is absent, the count only past one,
+    /// grouped as the kit's `CountCopy` groups it.
     static func subtitle(_ entry: PersonIndexEntry) -> String? {
         var parts: [String] = []
         if let roleEra = entry.entry.roleEraSubtitle { parts.append(roleEra) }
-        if entry.volumeCount > 1 { parts.append("\(entry.volumeCount) volumes") }
+        if entry.volumeCount > 1 {
+            parts.append(CountCopy.phrase(entry.volumeCount, one: appWords("people.row.volumeCount.one", "%@ volume"),
+                                          many: appWords("people.row.volumeCount.many", "%@ volumes"), locale: SearchItem.locale))
+        }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// The app's `AppState.isGatheringPeople`, whether a list with no one in it is one that is still being filled: a
+    /// Standalone server stores a volume's people as it indexes the volume, and groups them into the people a list shows
+    /// once its job's last volume is stored, which over the whole series is hours after its first.
+    static func isGathering(_ indexer: LibraryIndexer?) async -> Bool {
+        guard let indexer, indexer.mode == .standalone else { return false }
+        return await indexer.status().jobActive
     }
 
     /// `PersonIndexSection.makeSections`'s letter: the name's first character, uppercased; `#` for no name.
@@ -57,7 +71,7 @@ enum PeopleRules {
     }
 
     /// Career's rows, drawn only for a career that holds a post (`if let career, !career.a.isEmpty`), in the
-    /// register's order, each the kit's title and dates and the register's note where it has one.
+    /// register's order, each the kit's title and dates, how the post ended and the register's note on it, where it has them.
     static func posts(_ career: POCOMCareer?) -> [PersonSheet.Post] {
         guard let career, !career.a.isEmpty else { return [] }
         return career.a.map(PersonSheet.Post.init)
@@ -85,8 +99,8 @@ enum PeopleRules {
         return role
     }
 
-    /// The sheet's Mentions: "1 document", "12 documents".
-    static func mentions(_ count: Int) -> String { "\(count) document\(count == 1 ? "" : "s")" }
+    /// The sheet's Mentions: "1 document", "1,234 documents", its thousands with a comma, as the app's text writes a number.
+    static func mentions(_ count: Int) -> String { "\(grouped(count)) document\(count == 1 ? "" : "s")" }
 
     /// The digest a list's rows give, which says whether two answers came from one rollup.
     static func version(_ entries: [PersonIndexEntry]) -> String {
@@ -165,6 +179,8 @@ struct PeopleList: ResponseEncodable, Codable, Equatable, Sendable {
     let version: String
     let count: Int
     let sections: [Section]
+    /// Whether the list has no one in it while this server is indexing volumes, whose people it lists once it has finished.
+    let gathering: Bool
 }
 
 /// An identity's sheet.
@@ -198,20 +214,24 @@ struct PersonSheet: ResponseEncodable, Codable, Equatable, Sendable {
         }
     }
 
-    /// A post of Career (`POCOMAssignment`), known by its place in the list: the kit's `id` is not one, since the
-    /// register gives one career two posts of one title, place and dates that end apart (`taylor-francis-xavier`).
+    /// A post of Career (`POCOMAssignment`), known by its place in the list. Not always one the person held: the
+    /// register lists a post that was declined or never confirmed too, and says so in its note.
     struct Post: Codable, Equatable, Sendable {
         /// The kit's `titleText`: "Under Secretary of State" or "Ambassador — France".
         let title: String
         /// The kit's `dateRangeText`, the register's dates as it writes them; nil where it has none.
         let dates: String?
-        /// The register's note on the post's end ("Left Tehran on"), nil where it has none.
+        /// How the post ended, the kit's `endNoteText`, the register's words without their loose "on" ("Died at post"); nil
+        /// where the dates say as much, or the register says nothing.
+        let ending: String?
+        /// The register's note on the post itself, word for word ("Declined appointment."); nil where it has none.
         let note: String?
 
         init(_ assignment: POCOMAssignment) {
             title = assignment.titleText
             dates = assignment.dateRangeText
-            note = assignment.nt.flatMap { $0.isEmpty ? nil : $0 }
+            ending = assignment.endNoteText
+            note = assignment.pn
         }
     }
 
@@ -296,15 +316,19 @@ final class PeopleFiles: Sendable {
 }
 
 enum PeopleRoutes {
-    static func add(to router: Router<APIRequestContext>, provider: ServedIndexProvider, resources: ServerResources) {
+    static func add(to router: Router<APIRequestContext>, provider: ServedIndexProvider, resources: ServerResources,
+                    indexer: LibraryIndexer? = nil) {
         router.get("/api/v1/people") { request, _ -> PeopleList in
             try FormQuery(request.uri.query).refuseUnknown([])
+            // Asked before the index is: a job that ends in between leaves the index it finished to be read, people and all.
+            let gathering = await PeopleRules.isGathering(indexer)
             let served = try await provider.served()
             let list = try await served.people.list(served.persons)
             let sections = PeopleRules.sections(list.entries).map {
                 PeopleList.Section(letter: $0.letter, people: $0.entries.map { PersonRow($0, candidates: list.candidates) })
             }
-            return PeopleList(version: list.version, count: sections.reduce(0) { $0 + $1.people.count }, sections: sections)
+            return PeopleList(version: list.version, count: sections.reduce(0) { $0 + $1.people.count }, sections: sections,
+                              gathering: gathering && list.entries.isEmpty)
         }
 
         router.get("/api/v1/people/:rollupId") { request, context -> PersonSheet in

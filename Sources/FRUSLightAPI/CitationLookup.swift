@@ -13,7 +13,7 @@ import Hummingbird
 /// A candidate the kit's matcher gives, by the draft's `CitationMatch` (FRUS-API.openapi.yaml), with
 /// the three values the draft's schema leaves out: `isBestGuess`, the kit's own reading of whether
 /// the engine labels the match a best guess, and the two values a strategy carries,
-/// `bestGuessExplanation` and `sharedPageDocuments`.
+/// `bestGuessExplanation` and `sharedPageDocuments`; and what the app's row names the document by.
 public struct CitationLookupMatch: Codable, Equatable, Sendable {
     public var documentId: String
     public var volumeId: String
@@ -38,8 +38,16 @@ public struct CitationLookupMatch: Codable, Equatable, Sendable {
     public var bestGuessExplanation: String?
     /// What `MatchStrategy.sharedPage(documents:)` carries, for a `sharedPage` match alone.
     public var sharedPageDocuments: Int?
+    /// The document found, as the app's `CitationMatchName` names it (CitationLookupView.swift's L173): its number, as a
+    /// Research row prints it, "Document 23"; its heading without that number, or its id where the index holds no
+    /// heading; and its volume's title. All null for a match that names only its volume. The number is null too where
+    /// the id is the title and spells none, so that a row says the id once, and the volume's title where the catalogue
+    /// has none, where a row gives the volume's id.
+    public var numberLabel: String?
+    public var rowTitle: String?
+    public var volumeTitle: String?
 
-    init(_ match: CitationMatch) {
+    init(_ match: CitationMatch, facts: DocumentDisplayTitle.Facts? = nil, volumeTitle: String? = nil) {
         documentId = match.documentId
         volumeId = match.volumeId
         rank = match.rank
@@ -65,6 +73,11 @@ public struct CitationLookupMatch: Codable, Equatable, Sendable {
         sharedPageTotal = match.sharedPageTotal
         volumeIsBestGuess = match.volumeIsBestGuess
         isBestGuess = match.isBestGuess
+        guard !match.documentId.isEmpty else { return }
+        let naming = ResearchDocumentRowText.parts(facts: facts, documentId: match.documentId)
+        numberLabel = naming.label == naming.title ? nil : naming.label
+        rowTitle = naming.title
+        self.volumeTitle = volumeTitle
     }
 
     /// Each field, one with no value as null.
@@ -85,6 +98,28 @@ public struct CitationLookupMatch: Codable, Equatable, Sendable {
         try container.encode(isBestGuess, forKey: .isBestGuess)
         try container.encode(bestGuessExplanation, forKey: .bestGuessExplanation)
         try container.encode(sharedPageDocuments, forKey: .sharedPageDocuments)
+        try container.encode(numberLabel, forKey: .numberLabel)
+        try container.encode(rowTitle, forKey: .rowTitle)
+        try container.encode(volumeTitle, forKey: .volumeTitle)
+    }
+}
+
+/// What an answer's rows name their documents by: each one's heading and number in the served index, read once for the
+/// whole answer, as the app's window reads its rows' (`readHeadings(of:)`), and its volume's title in the catalogue.
+struct CitationMatchNames {
+    private let facts: [String: DocumentDisplayTitle.Facts]
+    private let resources: ServerResources
+
+    init(_ matches: [CitationMatch], provider: ServedIndexProvider, resources: ServerResources) async {
+        facts = await ResearchRoutes.titleFacts(
+            matches.filter { !$0.documentId.isEmpty }.map { (volumeId: $0.volumeId, documentId: $0.documentId) }, provider: provider)
+        self.resources = resources
+    }
+
+    /// `match`, with what its row names its document by.
+    func row(_ match: CitationMatch) -> CitationLookupMatch {
+        CitationLookupMatch(match, facts: facts["\(match.volumeId)/\(match.documentId)"],
+                            volumeTitle: resources.volume(match.volumeId)?.displayTitle)
     }
 }
 
@@ -131,7 +166,7 @@ public struct CitationBatch: Codable, Equatable, Sendable, ResponseEncodable {
         public var loneCandidateLabel: String?
         public var matches: [CitationLookupMatch]
 
-        init(_ row: BatchCitationRow) {
+        init(_ row: BatchCitationRow, names: CitationMatchNames) {
             index = row.entry.index
             marker = row.entry.marker
             text = row.entry.text
@@ -148,7 +183,7 @@ public struct CitationBatch: Codable, Equatable, Sendable, ResponseEncodable {
             }
             triageOrder = row.outcome.triageOrder
             loneCandidateLabel = row.loneCandidateLabel
-            matches = row.matches.map(CitationLookupMatch.init)
+            matches = row.matches.map(names.row)
         }
 
         /// Each field, one with no value as null.
@@ -166,9 +201,9 @@ public struct CitationBatch: Codable, Equatable, Sendable, ResponseEncodable {
         }
     }
 
-    init(_ rows: [BatchCitationRow]) {
+    init(_ rows: [BatchCitationRow], names: CitationMatchNames) {
         summary = BatchCitationOutcome.summary(of: rows.map(\.outcome), locale: SearchItem.locale)
-        items = rows.map(Row.init)
+        items = rows.map { Row($0, names: names) }
     }
 }
 
@@ -284,7 +319,9 @@ enum CitationLookupRoutes {
             let engine = try await engine()
             let input = lookup.input
             return try await context.whileClientConnected {
-                try await engine.match(input: input).map(CitationLookupMatch.init)
+                let matches = try await engine.match(input: input)
+                let names = await CitationMatchNames(matches, provider: provider, resources: resources)
+                return matches.map(names.row)
             }
         }
         router.get("/api/v1/citation-lookup", use: lookup)
@@ -306,7 +343,8 @@ enum CitationLookupRoutes {
             }
             let engine = try await engine()
             return try await context.whileClientConnected {
-                CitationBatch(try await BatchRows.collect(entries, engine: engine))
+                let rows = try await BatchRows.collect(entries, engine: engine)
+                return CitationBatch(rows, names: await CitationMatchNames(rows.flatMap(\.matches), provider: provider, resources: resources))
             }
         }
     }

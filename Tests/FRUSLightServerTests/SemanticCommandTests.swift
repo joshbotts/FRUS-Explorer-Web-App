@@ -80,23 +80,23 @@ import Testing
                                                 semanticShards: RepositoryFiles.semanticShards)
         let run = await Self.run(configuration)
         #expect(run.status == 0)
-        let vectors = Array(run.lines.drop { $0 != "Semantic Vectors" })
+        let vectors = Array(run.lines.drop { $0 != "Match Files" })
         #expect(vectors == [
-            "Semantic Vectors",
+            "Match Files",
             "  Generation  89481b18, made on 2026-10-15: embeddinggemma-2-Q8_0, its 768 dimensions cut to 512",
             "  Documents   314,616 in 553 volumes; the Hamming stage gives the int8 rerank 800, at a recall@10 of 0.9021",
             "  In image    3 of 553: 199 KB of 162.4 MB on this server, in \(RepositoryFiles.semanticShards.path)",
-            "  Problems    550 found. The server checked all 3 files in its image against the bundled manifest.",
-            "  Missing     550: frus1861, frus1862, frus1863p1, frus1863p2, frus1864p1 and 545 more. The file is not in the image.",
+            "  Problems    The server found problems with 550 match files. It checked all 3 match files in its image against the bundled manifest.",
+            "  Missing     550: frus1861, frus1862, frus1863p1, frus1863p2, frus1864p1 and 545 more. The file isn’t in the image.",
         ])
 
         // With the bundled vectors refused, the section says so, and the status stays the encoder's.
         let other = try TemporaryDirectory()
         let refused = await Self.run(try Self.configuration(other, encoder: false))
         #expect(refused.status == 0)
-        #expect(Array(refused.lines.drop { $0 != "Semantic Vectors" }) == [
-            "Semantic Vectors",
-            "  Vectors     Not available: This server cannot match documents by subject, so that part of Related Documents is unavailable. Nothing is wrong with its library.",
+        #expect(Array(refused.lines.drop { $0 != "Match Files" }) == [
+            "Match Files",
+            "  Vectors     Not available: This server can’t match documents by subject, so Meaning searches and the semantic matches in Related Documents aren’t available. Nothing is wrong with its library.",
             "  Problem     The bundled vectors are refused: semantic-vectors-binary.bin is not among this server's data files.",
         ])
     }

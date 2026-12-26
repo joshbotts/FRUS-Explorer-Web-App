@@ -16,7 +16,10 @@
 // over it at each answer (`overlay(for:over:)`); its sections, their order and the words the server writes are the app's view's, mirrored and held
 // to its source by `ArchiveVisitMirrorParityTests`. A duplicated plan's stored targets keep their creation dates, as the
 // app's do since FRUS-Explorer#1989, so a target several rows answer for, none under its own key, shows the same row in the
-// copy as in its source.
+// copy as in its source. A stored target follows its documents' notes where an index version gives their file another key:
+// the kit's join, which both the derivation and the overlay make, answers for the target the notes are in now
+// (`ArchiveVisitTargetKeys.resolve(storedKeys:derivedKeys:textKeys:)`), and the row keeps the key it was stored under, for a
+// Mac still on the older index.
 //
 // PLAN's S30d adds the ways in and the packet's writes: Add to an Archives Visit, the app's plan picker, adds documents
 // to a plan by the kit's one add (`addingSeeds`, its halves turned on and never off), or makes one with them, New then
@@ -24,6 +27,9 @@
 // the four deliverables to the plan, as its Done and its toggles do. The topic is not read by the derivation's key: a
 // topic edited in the sheet costs no derivation, as the app's sheet re-renders the model it holds, the plan's topic set
 // over the kept model by the kit's rule (`derive`'s). The packet itself is ArchivePacket.swift's.
+//
+// A target's two lists open on their first eight, as the app's do, and the whole of them is a read of its own (PLAN's
+// S38a), since every write answers the plan: a unit's 17,000 documents in each answer would be megabytes for a tier set.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -88,7 +94,7 @@ public struct VisitPlanDetail: Codable, Equatable, Sendable, ResponseEncodable {
     public var sections: [Section]
     /// The stored targets the derivation does not show: the orphans, then the rows another stored row is shown over.
     public var storedTargets: [StoredTarget]
-    /// The seeds, by their keys, as the Documents tab lists them.
+    /// The seeds, by volume and in a volume by document number (`DocumentPlace`), as the Documents tab lists them.
     public var documents: [Seed]
     /// The served index's own count of documents whose footnotes cite unprinted material (`externalCitationSparsity()`).
     public var sparsity: Sparsity?
@@ -122,6 +128,9 @@ public struct VisitPlanDetail: Codable, Equatable, Sendable, ResponseEncodable {
         public var heading: String
         /// Whether it is the group no repository serves, "Confirm before you travel".
         public var unplaced: Bool
+        /// What the group says once, under its heading: why the Department of State still holds its records, and how to ask
+        /// for them (`ArchiveVisitCounts.stateDepartmentSectionNote`). None for a repository or the group above.
+        public var note: String?
         /// The repository's verified links, as the section's header draws them.
         public var links: [Link]
         /// Its targets, by tier, Unprioritized last, then by label: the app's order within a section.
@@ -141,13 +150,17 @@ public struct VisitPlanDetail: Codable, Equatable, Sendable, ResponseEncodable {
         public var form: String
         /// RG · entry · series · NAID · years, the kit's.
         public var recordsLine: String?
-        /// The documents published from it, the first eight, the packet's cap, and how many in all.
+        /// The documents published from it, the first eight, the packet's cap, and how many in all. The rest are the target's
+        /// own read (`VisitTargetSeedings`).
         public var drawnFrom: [DrawnFrom]
         public var drawnFromCount: Int
-        /// The footnotes citing it unprinted, the first eight, and how many in all.
+        /// The citations of it, unprinted, in footnotes, the first eight, and how many in all.
         public var pointedAt: [PointedAt]
         public var pointedAtCount: Int
-        /// Whether part of it is digitized or filmed, to be read that way instead of pulled.
+        /// How many footnotes those citations are in, which the row and the list's heading count: one footnote may hold
+        /// several (`TripPacketModel.Target.footnoteCount`).
+        public var footnoteCount: Int
+        /// Whether some of its records are digitized or on microfilm, to be read that way instead of pulled.
         public var substitute: Bool
         /// The packet's access lines, its own English sentences (`TripPacketExporter.restrictionLines`).
         public var accessLines: [String]
@@ -166,6 +179,8 @@ public struct VisitPlanDetail: Codable, Equatable, Sendable, ResponseEncodable {
         public var citation: String
         /// The source note as printed.
         public var sourceNote: String
+        /// Whether the file its note names is in a range NARA has digitized, or on a filmed roll.
+        public var digitized: Bool
     }
 
     public struct PointedAt: Codable, Equatable, Sendable {
@@ -189,7 +204,8 @@ public struct VisitPlanDetail: Codable, Equatable, Sendable, ResponseEncodable {
     public struct StoredTarget: Codable, Equatable, Sendable {
         /// The key the row was minted under, which its writes name.
         public var key: String
-        /// The key's identity, past its form, as the app labels a stored row.
+        /// What its key names it, since no target derives under it here (`ArchiveVisitCopy.storedTargetName(forKey:)`):
+        /// "Lot 54 D 423", not `54D423`.
         public var label: String
         /// `orphan`: no target derives under its key; `superseded`: it answers for a target another row is shown on.
         public var kind: String
@@ -208,9 +224,14 @@ public struct VisitPlanDetail: Codable, Equatable, Sendable, ResponseEncodable {
         public var documentId: String?
         /// The document's head, as the served index holds it.
         public var header: String?
+        /// What it is called where the index holds no head for it: "Document 114", or its id alone where the id gives no
+        /// number (`CitableDocumentNumber.rowLabel(printed:documentId:)`).
+        public var label: String
         public var volumeTitle: String?
-        /// Whether it carries a source note, and how many of its footnotes cite unprinted material; absent while no index
-        /// is served, when the row offers both switches.
+        /// Whether the served index holds its volume, without which the two below say nothing; absent, as they are, while
+        /// no index is served.
+        public var indexed: Bool?
+        /// Whether it carries a source note, and how many of its footnotes cite unprinted material.
         public var hasSourceNote: Bool?
         public var referenceCount: Int?
         public var includeSource: Bool
@@ -221,6 +242,14 @@ public struct VisitPlanDetail: Codable, Equatable, Sendable, ResponseEncodable {
         public var withReferences: Int
         public var indexed: Int
     }
+}
+
+/// A target's two lists whole, which its row's Show all buttons ask for: every document published from it, and every
+/// citation of it in a footnote, in the packet's order.
+public struct VisitTargetSeedings: Codable, Equatable, Sendable, ResponseEncodable {
+    public var key: String
+    public var drawnFrom: [VisitPlanDetail.DrawnFrom]
+    public var pointedAt: [VisitPlanDetail.PointedAt]
 }
 
 /// What Re-seed from Project did: the seeds it added, its topic's outcome, and the plan as it then stands.
@@ -269,12 +298,14 @@ struct VisitDerivation: Sendable {
     let sparsity: VisitPlanDetail.Sparsity?
 }
 
-/// What the Documents tab says of a seed: its head and volume, and which of its halves exist.
+/// What the Documents tab says of a seed: its head and volume, which of its halves exist, and whether the served index
+/// holds its volume, without which the halves say nothing.
 struct SeedFacts: Equatable, Sendable {
     let header: String?
     let volumeTitle: String?
     let hasSourceNote: Bool
     let referenceCount: Int
+    let isIndexed: Bool
 }
 
 /// The index's own sparsity read failed: the seeds' facts read beside it are kept for no one.
@@ -546,6 +577,19 @@ enum ArchiveVisitRoutes {
                                          added: reseed?.seeds.mintedCount ?? 0, plan: detail)
             }
         }
+        // A target's documents and citations whole (`SeedingLists.showAll(_:target:)`), over the kept derivation: the plan's
+        // own answer has the first eight of each. A stored target has none, since nothing derives under its key.
+        me.get("visits/:planId/targets") { request, context -> VisitTargetSeedings in
+            let query = try FormQuery(request.uri.query)
+            try query.refuseUnknown(["key"])
+            guard let key = try query.single("key") else { throw APIProblem.invalidParameter("key", "name the target's key") }
+            let access = try context.requireAccess()
+            let model = try await derivedModel(try context.parameters.require("planId"), of: access.space, in: store,
+                                               provider: provider, resources: resources)
+            guard let target = model.targets.first(where: { $0.key == key }) else { throw targetNotFound(key) }
+            return VisitTargetSeedings(key: key, drawnFrom: drawnFrom(target.drawnFrom[...], model: model),
+                                       pointedAt: pointedAt(target.pointedAt[...]))
+        }
         // A target's tier, exclusion or note, through the overlay of the plan as it stands, minting its row (§2a).
         me.patch("visits/:planId/targets") { request, context -> VisitPlanDetail in
             try FormQuery(request.uri.query).refuseUnknown([])
@@ -585,7 +629,7 @@ enum ArchiveVisitRoutes {
             }
             return try await answer(rows, projects: try await projects(of: access.space, in: store), provider: provider, resources: resources)
         }
-        // Remove Stored State: an orphan's or a superseded row's, by its own key (`removingState`).
+        // Remove Stored Target: an orphan's or a superseded row's, by its own key (`removingState`).
         me.delete("visits/:planId/targets") { request, context -> VisitPlanDetail in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(["key"])
@@ -872,7 +916,8 @@ enum ArchiveVisitRoutes {
             let relevant = (citations[key] ?? []).filter(\.isInPacketChannel)
             facts[key] = SeedFacts(header: await dataSource.documentHeader(volumeId: seed.volumeId, documentId: seed.documentId),
                                    volumeTitle: dataSource.volumeTitle(volumeId: seed.volumeId),
-                                   hasSourceNote: noteKeys.contains(key), referenceCount: relevant.count)
+                                   hasSourceNote: noteKeys.contains(key), referenceCount: relevant.count,
+                                   isIndexed: served.indexedVolumeIds.contains(seed.volumeId) || noteKeys.contains(key) || !relevant.isEmpty)
         }
         return .facts(facts, .init(withReferences: measured.documentsWithReferences, indexed: measured.indexedDocuments))
     }
@@ -997,10 +1042,10 @@ enum ArchiveVisitRoutes {
         return detail(plan, version: rows.plan.version, derivation: derivation, projects: projects)
     }
 
-    /// A stored row's label, the identity segment of its form-aware key (`orphanLabel(forKey:)`, app code).
-    static func storedLabel(_ key: String) -> String {
-        guard let bar = key.firstIndex(of: "|") else { return key }
-        return String(key[key.index(after: bar)...])
+    /// What a seed is called where the index holds no head for it, as the app's `documentLabel(forKey:)` names it.
+    static func documentLabel(forKey key: String) -> String {
+        guard let tuple = ArchiveVisitDerivation.documentTuple(fromKey: key) else { return key }
+        return CitableDocumentNumber.rowLabel(printed: nil, documentId: tuple.documentId)
     }
 
     /// The editor's state: the plan, its tiers, and, over a derivation, its sections in the app's order, its stored
@@ -1031,30 +1076,32 @@ enum ArchiveVisitRoutes {
                 let links = RepositoryFactTable.current.row(forHeading: heading)?.links.filter(\.isPrintable) ?? []
                 return VisitPlanDetail.Section(
                     heading: heading, unplaced: heading == ArchiveVisitCounts.unplacedSectionHeading,
+                    note: heading == ArchiveVisitCounts.stateDepartmentSectionHeading ? ArchiveVisitCounts.stateDepartmentSectionNote : nil,
                     links: links.map { VisitPlanDetail.Link(label: $0.label, url: $0.url) },
                     targets: members.map { target(of: $0, model: model, overlay: overlay) })
             }
             stored = overlay.orphanKeys.map { key in
-                VisitPlanDetail.StoredTarget(key: key, label: storedLabel(key), kind: "orphan", tierId: overlay.tier(for: key)?.id.uuidString,
-                                             note: overlay.notes[key], partOf: nil, excludedWhenOwn: false)
+                VisitPlanDetail.StoredTarget(key: key, label: ArchiveVisitCopy.storedTargetName(forKey: key), kind: "orphan",
+                                             tierId: overlay.tier(for: key)?.id.uuidString, note: overlay.notes[key], partOf: nil,
+                                             excludedWhenOwn: false)
             }
             for key in overlay.superseded.keys.sorted() {
                 guard let entry = overlay.superseded[key] else { continue }
                 stored.append(VisitPlanDetail.StoredTarget(
-                    key: key, label: storedLabel(key), kind: "superseded", tierId: overlay.tier(for: key)?.id.uuidString,
-                    note: overlay.notes[key],
-                    partOf: model.targets.first { $0.key == entry.targetKey }?.label ?? storedLabel(entry.targetKey),
+                    key: key, label: ArchiveVisitCopy.storedTargetName(forKey: key), kind: "superseded",
+                    tierId: overlay.tier(for: key)?.id.uuidString, note: overlay.notes[key],
+                    partOf: model.targets.first { $0.key == entry.targetKey }?.label ?? ArchiveVisitCopy.storedTargetName(forKey: entry.targetKey),
                     excludedWhenOwn: entry.excluded))
             }
         }
         let facts = derivation?.facts ?? [:]
-        let documents = plan.documents.map { seed in
+        let documents = DocumentPlace.sorted(plan.documents, byKey: \.documentKey).map { seed in
             let tuple = ArchiveVisitDerivation.documentTuple(fromKey: seed.documentKey)
             let known = facts[seed.documentKey]
             return VisitPlanDetail.Seed(key: seed.documentKey, volumeId: tuple?.volumeId, documentId: tuple?.documentId,
-                                        header: known?.header, volumeTitle: known?.volumeTitle, hasSourceNote: known?.hasSourceNote,
-                                        referenceCount: known?.referenceCount, includeSource: seed.includeSource,
-                                        includeExternalRefs: seed.includeExternalRefs)
+                                        header: known?.header, label: documentLabel(forKey: seed.documentKey), volumeTitle: known?.volumeTitle,
+                                        indexed: known?.isIndexed, hasSourceNote: known?.hasSourceNote, referenceCount: known?.referenceCount,
+                                        includeSource: seed.includeSource, includeExternalRefs: seed.includeExternalRefs)
         }
         return VisitPlanDetail(
             id: plan.id.uuidString, name: plan.name, displayName: ArchiveVisitPlanWrites.displayName(of: plan.name),
@@ -1074,16 +1121,12 @@ enum ArchiveVisitRoutes {
         let limit = TripPacketExporter.seedingRowLimit
         return VisitPlanDetail.Target(
             key: target.key, label: target.label, form: target.form.rawValue, recordsLine: target.recordsLine,
-            drawnFrom: target.drawnFrom.prefix(limit).map {
-                VisitPlanDetail.DrawnFrom(volumeId: $0.volumeId, documentId: $0.documentId, citation: $0.citation, sourceNote: $0.sourceNote)
-            },
+            drawnFrom: drawnFrom(target.drawnFrom.prefix(limit), model: model),
             drawnFromCount: target.drawnFrom.count,
-            pointedAt: target.pointedAt.prefix(limit).map {
-                VisitPlanDetail.PointedAt(volumeId: $0.volumeId, documentId: $0.documentId, line: TripPacketExporter.footnoteLine(for: $0),
-                                          rawText: $0.rawText, inherited: $0.inherited)
-            },
+            pointedAt: pointedAt(target.pointedAt.prefix(limit)),
             pointedAtCount: target.pointedAt.count,
-            substitute: target.drawnFrom.contains { model.substitutes.matchesByDocument[$0.id] != nil },
+            footnoteCount: target.footnoteCount,
+            substitute: target.drawnFrom.contains { hasSubstitute($0, in: model) },
             accessLines: TripPacketExporter.restrictionLines(target.restriction),
             lots: target.lots.map { lot in
                 VisitPlanDetail.Lot(title: String(format: "Lot %1$@ — %2$@", lot.lotAsPrinted, CountCopy.documents(lot.documentCount, locale: locale)),
@@ -1091,6 +1134,27 @@ enum ArchiveVisitRoutes {
             },
             tierId: overlay.tier(for: target.key)?.id.uuidString, excluded: overlay.excludedKeys.contains(target.key),
             note: overlay.notes[target.key])
+    }
+
+    /// The documents of a target's list, each with its note and whether NARA has digitized or filmed the file it names.
+    static func drawnFrom(_ documents: ArraySlice<TripPacketModel.Group.DocumentRef>, model: TripPacketModel) -> [VisitPlanDetail.DrawnFrom] {
+        documents.map {
+            VisitPlanDetail.DrawnFrom(volumeId: $0.volumeId, documentId: $0.documentId, citation: $0.citation, sourceNote: $0.sourceNote,
+                                      digitized: hasSubstitute($0, in: model))
+        }
+    }
+
+    /// The citations of a target's list, each with the footnote the volume printed.
+    static func pointedAt(_ citations: ArraySlice<TripPacketModel.RefSeeding>) -> [VisitPlanDetail.PointedAt] {
+        citations.map {
+            VisitPlanDetail.PointedAt(volumeId: $0.volumeId, documentId: $0.documentId, line: TripPacketExporter.footnoteLine(for: $0),
+                                      rawText: $0.rawText, inherited: $0.inherited)
+        }
+    }
+
+    /// Whether the file that `document`'s source note names is in a range NARA has digitized, or on a filmed roll.
+    static func hasSubstitute(_ document: TripPacketModel.Group.DocumentRef, in model: TripPacketModel) -> Bool {
+        model.substitutes.matchesByDocument[document.id] != nil
     }
 
     /// The locale the server's counts are grouped in, the web's.

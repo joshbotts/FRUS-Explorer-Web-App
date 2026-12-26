@@ -60,6 +60,7 @@ import {
   moveRequest,
   moveUp,
   outlineSteps,
+  sortIsOffered,
   type ContentsRow,
 } from './collectionRules';
 import { EntryInspector } from './EntryInspector';
@@ -138,6 +139,7 @@ function Editor({ detail }: { detail: CollectionDetail }) {
   const rows = contentsRows(detail, collapsed);
   const hand = detail.takesHandAddedEntries;
   const documents = entries.filter((entry) => entry.kind === 'document');
+  const sortable = sortIsOffered(detail);
   const [planning, setPlanning] = useState<PlanPickerRequest | null>(null);
   const [addToVisitError, setAddToVisitError] = useState<string | null>(null);
   // Content or a saved search, the export sheet's own rule: excerpts carry real document provenance, and a smart
@@ -394,15 +396,15 @@ function Editor({ detail }: { detail: CollectionDetail }) {
             {
               kind: 'item',
               label: copy.collectionEditor.sortWhole,
-              hint: copy.collectionEditor.sortWholeHelp,
-              disabled: entries.length === 0,
+              detail: copy.collectionEditor.sortWholeDetail,
+              disabled: !sortable,
               onSelect: () => void sort('wholeCollection'),
             },
             {
               kind: 'item',
               label: copy.collectionEditor.sortSections,
-              hint: copy.collectionEditor.sortSectionsHelp,
-              disabled: entries.length === 0,
+              detail: copy.collectionEditor.sortSectionsDetail,
+              disabled: !sortable,
               onSelect: () => void sort('withinSections'),
             },
           ]}

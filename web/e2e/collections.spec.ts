@@ -329,7 +329,7 @@ test('makes a collection three sections deep, with documents, a note block and a
   await page.keyboard.press('Enter');
   const confirm = page.getByRole('alertdialog', { name: 'Delete “Kennedy–Khrushchev letters, 1961”?' });
   await expect(confirm).toContainText(
-    'Its section headings, note blocks and headnotes go with it, on your other devices too once they sync. The documents in it, and your notes and highlights on them, stay.',
+    'Its section headings, note blocks and headnotes go with it. The documents in it, and your notes and highlights on them, stay.',
   );
   await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await axeCheck(page);
@@ -386,7 +386,7 @@ test('asks before a row’s delete takes the reader’s work, in the app’s wor
   // The note block: Delete Note Block?, Cancel focused; Escape is its Cancel, focus back on the row's menu.
   const blockMenu = await chooseDelete('Note block');
   const noteBlock = page.getByRole('alertdialog', { name: 'Delete Note Block?' });
-  await expect(noteBlock).toContainText('Its text goes with it, on your other devices too once they sync.');
+  await expect(noteBlock).toContainText('Its text goes with it.');
   await expect(noteBlock.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await axeCheck(page);
   await page.keyboard.press('Escape');
@@ -409,7 +409,7 @@ test('asks before a row’s delete takes the reader’s work, in the app’s wor
   await chooseDelete('Europe', 1);
   const headingQuestion = page.getByRole('alertdialog', { name: 'Delete Heading?' });
   await expect(headingQuestion).toContainText(
-    'Its section defaults go with it, on your other devices too once they sync. The entries under it stay.',
+    'Its section defaults go with it. The entries under it stay.',
   );
   await expect(headingQuestion.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await axeCheck(page);
@@ -428,7 +428,7 @@ test('asks before a row’s delete takes the reader’s work, in the app’s wor
   await chooseDelete('The first telegram');
   const documentQuestion = page.getByRole('alertdialog', { name: 'Remove Document?' });
   await expect(documentQuestion).toContainText(
-    'Its settings in this collection go with it, on your other devices too once they sync. The document, and your notes and highlights on it, stay.',
+    'Its settings in this collection go with it. The document, and your notes and highlights on it, stay.',
   );
   await expect(documentQuestion.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await axeCheck(page);
@@ -476,7 +476,7 @@ test('offers the app’s templates in step 1, says what a choice changed and und
     /^Citations with source notes/,
     /^Full text with everything/,
   ]);
-  await expect(textIn(templates, 'Like Full text as printed, except Archival source note, Off and Research notes, On.')).toBeVisible();
+  await expect(textIn(templates, 'Like Full text as printed, except Archival source note, Off; and Research notes, On.')).toBeVisible();
   await expect(settings.getByRole('combobox', { name: 'Opening' })).toHaveValue('volumeHeading');
   await axeCheck(page);
   // Full text with your annotations, the second of its row: its seven, what changed said under the row, and Undo the
@@ -629,7 +629,7 @@ test('ticks step 2’s blocks with their lines, applies its shortcuts and undoes
   await all.click();
   const line = shortcuts.getByRole('status');
   await expect(line).toHaveText(
-    'Added Bibliography, Sources & Archives, Thematic Index, Documents Cited, Not Included, Abbreviations & Terms and Archival Files Cited. Word-cloud overview on.',
+    'Added Bibliography; Sources & Archives; Thematic Index; Documents Cited, Not Included; Abbreviations & Terms; and Archival Files Cited. Word-cloud overview on.',
   );
   for (const name of blockNames) await expect(tick(name)).toBeChecked();
   await expect(settings.getByRole('switch', { name: 'Word-cloud overview' })).toBeChecked();
@@ -1087,7 +1087,7 @@ test('duplicates a collection, renames the copy and deletes it from the list, by
   await list.getByRole('button', { name: 'Delete… Moscow telegrams, second reading', exact: true }).click();
   const confirm = page.getByRole('alertdialog', { name: 'Delete “Moscow telegrams, second reading”?' });
   await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
-  await expect(confirm).toContainText('Its section headings, note blocks and headnotes go with it, on your other devices too once they sync.');
+  await expect(confirm).toContainText('Its section headings, note blocks and headnotes go with it.');
   await axeCheck(page);
   await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(confirm).toHaveCount(0);

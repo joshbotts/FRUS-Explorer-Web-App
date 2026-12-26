@@ -143,7 +143,7 @@ describe('the Research page', () => {
     expect(first!.querySelector('.research-document-number')?.getAttribute('aria-hidden')).toBe('true');
     expect(within(first!).getByRole('link', { name: kennedyLink }).getAttribute('href')).toBe('/doc/frus1961-63v06/d1');
     expect(first!.querySelector('.research-document-volume')?.textContent).toBe('Kennedy-Khrushchev Exchanges2 hours, 23 minutes');
-    expect(first!.querySelector('.research-document-counts')?.textContent).toBe('1 summariesIn a visit plan');
+    expect(first!.querySelector('.research-document-counts')?.textContent).toBe('1 summaryIn a visit plan');
     expect([...first!.querySelectorAll('.research-highlight')].map((item) => item.textContent)).toEqual([
       'Yellow highlight: Allow me to congratulate you',
       'Pink highlight: Highlighted passage',

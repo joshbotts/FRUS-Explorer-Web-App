@@ -49,6 +49,16 @@ export function matchesFilter(volume: Pick<Volume, 'titleMatchText' | 'volumeId'
   return volume.titleMatchText.toLocaleLowerCase('en-US').includes(needle) || volume.volumeId.toLocaleLowerCase('en-US').includes(needle);
 }
 
+/**
+ * What the list says when it is empty, by what emptied it, as the app's Browse does (`EmptySubseriesReason`): the
+ * checkbox, where the text and the subseries let volumes through and it hides them all; both of those, where a
+ * subseries is chosen; and otherwise the text.
+ */
+export function emptyListDetail(matching: number, subseries: string | undefined): string {
+  if (matching > 0) return copy.browse.noneIndexed;
+  return subseries === undefined ? copy.browse.noMatchesDetail : copy.browse.noMatchesFilters;
+}
+
 export function CatalogueScreen() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
@@ -82,12 +92,10 @@ export function CatalogueScreen() {
 
   const items = volumes.data?.items ?? [];
   const subseries = [...new Set(items.map((volume) => volume.subseries))];
-  const shown = items.filter(
-    (volume) =>
-      matchesFilter(volume, text) &&
-      (search.subseries === undefined || volume.subseries === search.subseries) &&
-      (!search.indexed || volume.indexed),
+  const matching = items.filter(
+    (volume) => matchesFilter(volume, text) && (search.subseries === undefined || volume.subseries === search.subseries),
   );
+  const shown = search.indexed ? matching.filter((volume) => volume.indexed) : matching;
 
   return (
     <section className="screen browse">
@@ -149,7 +157,7 @@ export function CatalogueScreen() {
           {volumes.data && shown.length === 0 ? (
             <div className="empty">
               <h2>{copy.browse.noMatches}</h2>
-              <p>{copy.browse.noMatchesDetail}</p>
+              <p>{emptyListDetail(matching.length, search.subseries)}</p>
             </div>
           ) : (
             <ul className="volume-list" aria-label={copy.browse.title}>

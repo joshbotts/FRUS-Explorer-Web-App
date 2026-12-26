@@ -146,7 +146,7 @@ export function reviewChanged(client: QueryClient, volumeId: string, documentId:
 
 // ─── An admin's ────────────────────────────────────────────────────────────
 
-/** `POST /api/v1/admin/library/corrections`: the downloaded volumes changed upstream. */
+/** `POST /api/v1/admin/library/corrections`: the downloaded volumes that differ from their published copies. */
 export interface Corrections {
   checkedAt: string;
   volumes: { volumeId: string; title: string; sideloaded: boolean; indexed: boolean }[];

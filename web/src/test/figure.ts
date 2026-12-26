@@ -19,10 +19,12 @@ export interface DrawnAxis {
 }
 
 interface Drawn {
+  marktype?: string;
   role?: string;
   items?: Drawn[];
   opacity?: number;
   text?: string | string[];
+  tooltip?: Record<string, string>;
   x?: number;
   y?: number;
   bounds?: { x1: number; y1: number; x2: number; y2: number };
@@ -48,6 +50,32 @@ export async function drawnKey(spec: ChartSpec, width: number): Promise<{ text: 
   read(root, 0, 0);
   view.finalize();
   return names;
+}
+
+/** A bar or a dot: its place across, and what pointing at it says, by each fact's title. */
+export interface DrawnMark {
+  left: number;
+  right: number;
+  says: Record<string, string> | undefined;
+}
+
+/** What `spec` draws of its data at `width`: each unbroken line as its points, and the bars and the dots. */
+export async function drawnShapes(spec: ChartSpec, width: number): Promise<{ lines: { x: number; y: number }[][]; marks: DrawnMark[] }> {
+  const { view, root } = await scene(spec, width);
+  const lines: { x: number; y: number }[][] = [];
+  const marks: DrawnMark[] = [];
+  const read = (mark: Drawn) => {
+    if (mark.role === 'mark' && mark.marktype === 'line') {
+      lines.push((mark.items ?? []).map((item) => ({ x: Math.round(item.x ?? 0), y: Math.round(item.y ?? 0) })));
+    } else if (mark.role === 'mark' && (mark.marktype === 'rect' || mark.marktype === 'symbol')) {
+      marks.push(...(mark.items ?? []).map((item) => ({ left: Math.round(item.bounds!.x1), right: Math.round(item.bounds!.x2), says: item.tooltip })));
+    } else {
+      for (const item of mark.items ?? []) item.items?.forEach(read);
+    }
+  };
+  read(root);
+  view.finalize();
+  return { lines, marks };
 }
 
 /** The axes `spec` draws at `width`. */

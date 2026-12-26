@@ -1,6 +1,7 @@
 // S22d's done-when (docs/PLAN.md): Playwright opens a document's sources and a collection's record by keyboard
 // on Chromium with no axe violations. In the main suite, over the synthetic export, the reader's Sources opens
-// a document's Source Explorer by keyboard. With FRUS_E2E_SOURCES, on the smoke test's Standalone server, whose
+// a document's Source Explorer by keyboard, and an address a collection had before the app's 1.1.1 leads to its
+// record (PLAN's S38a). With FRUS_E2E_SOURCES, on the smoke test's Standalone server, whose
 // index holds the three fixture volumes, frus1961-63v06's d3, a lot file the bundled index resolves, is opened
 // from the reader by keyboard, its collection's record followed from it, the record's neighbours, and the
 // document's neighbours in their three scopes, axe at each step; and the volume's Sources outline is opened from
@@ -28,6 +29,24 @@ test('opens a document’s Source Explorer from the reader by keyboard', async (
   await tabTo(page, page.getByRole('link', { name: /^Back to / }), 60, 'Shift+Tab');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/doc\/frus1961-63v06\/d2/);
+});
+
+test('leads an address an update changed to the collection’s record by keyboard', async ({ page, problems }) => {
+  test.skip(standalone, 'the main suite’s: the collections come with the image, whatever its index holds');
+  // Lot 64 D 563 as the app's 1.1 keyed it from one volume's wording, which 1.1.1 reads as the lot alone.
+  await page.goto('archival-collection?id=lot%3A64D563FILESOFTHEPOLICYPLANNINGSTAFF');
+  await expect(page.getByRole('heading', { level: 1, name: 'Collection Unavailable' })).toBeVisible();
+  const record = page.getByRole('main').getByRole('link', { name: 'PPS Files, Lot 64 D 563', exact: true });
+  await expect(record).toBeVisible();
+  await axeCheck(page);
+  await tabTo(page, record);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/archival-collection\?id=lot%3A64D563$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Collection', exact: true })).toBeFocused();
+  await expect(textIn(page.getByRole('region', { name: 'Archival Collection', exact: true }), 'PPS Files, Lot 64 D 563', { exact: true })).toBeVisible();
+  // The server's 404 for the old address is what the first page answers.
+  expect(problems.filter((problem) => !/status of 404/.test(problem))).toEqual([]);
+  problems.splice(0);
 });
 
 test('follows a lot file’s note to its collection’s record and their neighbours by keyboard', async ({ page }) => {
@@ -60,17 +79,20 @@ test('follows a lot file’s note to its collection’s record and their neighbo
   await expect(page.getByRole('heading', { level: 1, name: 'Collection', exact: true })).toBeFocused();
   await expect(textIn(page.getByRole('region', { name: 'Archival Collection', exact: true }), name, { exact: true })).toBeVisible();
   await expect(
-    textIn(page.getByRole('region', { name: 'In Your Library', exact: true }), /of your indexed volumes cite this collection\.$/),
+    textIn(
+      page.getByRole('region', { name: 'In Your Library', exact: true }),
+      /^In the volumes this server has indexed, [\d,]+ documents in \d+ volumes? cite this collection\.$/,
+    ),
   ).toBeVisible();
   await expect(page.getByRole('region', { name: /^Cited Across the Series/ }).getByRole('link').first()).toBeVisible();
   // The sections S22d's follow-up adds, in the app's order: the catalogue's link, the collections cited alongside,
   // and the citing volumes by era, the chart named for assistive technology and its table one keypress away.
-  await expect(page.getByRole('region', { name: 'NARA Catalog', exact: true }).getByRole('link', { name: 'View in National Archives Catalog' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'NARA Catalog', exact: true }).getByRole('link', { name: 'View in NARA Catalog' })).toBeVisible();
   const related = page.getByRole('region', { name: 'Related Collections', exact: true });
   await expect(related.getByRole('link').first()).toBeVisible();
   const timeline = page.getByRole('region', { name: 'Cited Over Time', exact: true });
   await expect(timeline.getByRole('img', { name: `${name} — cited over time` })).toBeVisible();
-  await expect(textIn(timeline, /^Citing volumes by coverage era/)).toBeVisible();
+  await expect(textIn(timeline, /^Each bar counts the volumes that cite this collection, and each volume is in one bar\. /)).toBeVisible();
   const table = textIn(timeline, 'View as table', { exact: true });
   await tabTo(page, table, 120);
   await page.keyboard.press('Enter');
@@ -135,7 +157,7 @@ test('opens a volume’s Sources outline from Browse and closes and opens its br
   await expect(page).toHaveURL(/browse\/frus1961-63v06\/sources/);
   await expect(page.getByRole('heading', { level: 1, name: 'List of Sources' })).toBeFocused();
   const collections = page.getByRole('region', { name: 'Archival Collections', exact: true });
-  await expect(collections.getByRole('link', { name: 'View in National Archives Catalog' }).first()).toBeVisible();
+  await expect(collections.getByRole('link', { name: 'View in NARA Catalog' }).first()).toBeVisible();
   await expect(page.getByRole('region', { name: 'Published Sources', exact: true }).getByRole('listitem').first()).toBeVisible();
   await axeCheck(page);
   // A branch, by its disclosure, named by its row: closed, its rows hidden, then open again.

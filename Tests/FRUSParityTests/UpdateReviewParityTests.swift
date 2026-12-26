@@ -95,7 +95,7 @@ import Testing
         }
         // The count, as the app formats it, and the outcomes it says nothing for.
         NoteViewParityTests.expect(sheet, holds: [
-            #"String(format: String(localized: "document.review.search.ambiguous %lld", defaultValue: "Found %lld times, so the app cannot tell which one is yours."), Int64(count))"#,
+            #"CountCopy.phrase(count, one: String(localized: "document.review.search.ambiguous.one", defaultValue: "Found %@ time, so the app cannot tell which one is yours."), many: String(localized: "document.review.search.ambiguous.many", defaultValue: "Found %@ times, so the app cannot tell which one is yours."))"#,
             "case .noPassage, .refused: return nil",
             "guard case .moved(let match)? = search else { return nil }",
             "let radius = 100",
@@ -103,7 +103,8 @@ import Testing
             ".split(whereSeparator: \\.isNewline)", ".map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }",
             "return revision.changedAt != nil && revision.reviewedAt == nil",
         ], file: "DocumentChangeReviewSheet.swift")
-        #expect(DocumentChangeWords.searchLine(.ambiguous(count: 3)) == "Found 3 times, so the app cannot tell which one is yours.")
+        #expect(DocumentChangeWords.searchLine(.ambiguous(count: 1)) == "Found 1 time, so the app cannot tell which one is yours.")
+        #expect(DocumentChangeWords.searchLine(.ambiguous(count: 1_200)) == "Found 1,200 times, so the app cannot tell which one is yours.")
         #expect(DocumentChangeWords.searchLine(.noPassage) == nil && DocumentChangeWords.searchLine(.refused(.malformed)) == nil)
         #expect(DocumentChangeWords.offeredMove(.foundFar(.init(start: 900, end: 901, shift: 900))) == nil)
         #expect(DocumentChangeWords.offeredMove(.moved(.init(start: 2, end: 3, shift: 2))) == .init(start: 2, end: 3, shift: 2))
@@ -179,7 +180,8 @@ import Testing
     }
 
     /// The words the browser app takes, where the app's source writes each under its key, and in copy.ts's block;
-    /// "this device" the web's "this server", and "your research" an admin's "research on this server".
+    /// "this device" the web's "this server"; and, on an admin's page, "your volumes" the server's and "your research"
+    /// anyone's on it.
     @Test func theWebsWordsAreTheApps() throws {
         let raw = try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts")
         let review = try NoteViewParityTests.block("review", of: raw)
@@ -224,16 +226,19 @@ import Testing
             (keeping, "KeepingCurrentSection", "settings.hub.corrections.button", "Check for Corrections", admin, "checkCorrections: 'Check for Corrections'"),
             (keeping, "KeepingCurrentSection", "settings.hub.corrections.checking", "Checking…", admin, "checkingCorrections: 'Checking…'"),
             (keeping, "KeepingCurrentSection", "settings.hub.corrections.help",
-             "Compares each downloaded volume against the FRUS repository and lists any that changed since you downloaded them", admin,
-             "'Compares each downloaded volume against the FRUS repository and lists any that changed since you downloaded them'"),
+             "Compares your volumes with the published copies, and lists any that differ", admin,
+             "checkCorrectionsHelp: 'Compares this server’s volumes with the published copies, and lists any that differ'"),
             (keeping, "KeepingCurrentSection", "settings.hub.corrections.upToDate", "All downloaded volumes are up to date", admin,
              "upToDate: 'All downloaded volumes are up to date'"),
-            (keeping, "KeepingCurrentSection", "settings.hub.corrections.upToDate.detail", "Nothing has changed upstream since you downloaded them.",
-             admin, "upToDateDetail: 'Nothing has changed upstream since you downloaded them.'"),
+            (keeping, "KeepingCurrentSection", "settings.hub.corrections.upToDate.detail",
+             "Your volumes in the app’s catalog match their published copies.", admin,
+             "upToDateDetail: 'This server’s volumes in its catalog match their published copies.'"),
             (keeping, "KeepingCurrentSection", "settings.hub.corrections.update", "Update", admin, "update: 'Update'"),
             (keeping, "KeepingCurrentSection", "settings.hub.corrections.updateAll", "Update All", admin, "updateAll: 'Update All'"),
-            (model, "KeepingCurrentModel", "settings.hub.corrections.sideloaded", "Your side-loaded copy. Update replaces it with the published volume.",
-             admin, "sideloadedCopy: 'Your side-loaded copy. Update replaces it with the published volume.'"),
+            // An admin reads this of a file any admin may have added.
+            (model, "KeepingCurrentModel", "settings.hub.corrections.sideloaded",
+             "You added this copy from your own file. Update replaces it with the published volume.", admin,
+             "sideloadedCopy: 'An admin added this copy from a file. Update replaces it with the published volume.'"),
             (section, "VolumeUpdateReviewSection", "settings.updateReview.header", "After an Update", admin, "afterUpdate: 'After an Update'"),
             (section, "VolumeUpdateReviewSection", "settings.updateReview.none.label", "No changes waiting", admin, "noChanges: 'No changes waiting'"),
             (section, "VolumeUpdateReviewSection", "settings.updateReview.summary.label", "Updates changed documents", admin,
@@ -252,25 +257,45 @@ import Testing
             #expect(footer.source.contains(footer.value), "the app's file holds \(footer.value.prefix(40))")
             #expect(footer.block.contains(footer.value), "copy.ts holds \(footer.value.prefix(40))")
         }
-        // "This device" is the web's "this server"; "your research", an admin's, everyone's on this server.
+        // "This device" is the web's "this server"; an admin's counts are of everyone's research on it, so its page says
+        // "to review" and not "for you to review", "research on this server" and not "your research", and whose Research
+        // page lists a changed document.
         #expect(NoteViewParityTests.writes(view, "research.empty.noDocs.updated", "No document you have annotated has changed since it was indexed on this device."))
         #expect(research.contains("emptyUpdated: 'No document you have annotated has changed since it was indexed on this server.'"))
-        #expect(NoteViewParityTests.writes(section, "settings.updateReview.none.detail", "No volume update on this device has changed a document since it was last indexed."))
-        #expect(admin.contains("noChangesDetail: 'No volume update on this server has changed a document since it was last indexed.'"))
-        // The words with a count, as the app formats them and copy.ts's functions say them.
+        #expect(NoteViewParityTests.writes(section, "settings.updateReview.none.detail", "There are no changes from volume updates for you to review."))
+        #expect(admin.contains("noChangesDetail: 'There are no changes from volume updates to review.'"))
+        #expect(NoteViewParityTests.writes(section, "settings.updateReview.footer.v3",
+                                           "When a volume update changes a document that carries your research (a note, tag, highlight, quotation, collection, summary, or Archives Visit), Research lists it under “Changed by an update.” Open it to see what changed."))
+        #expect(admin.contains("afterUpdateFooter: 'When a volume update changes a document that carries someone’s research (a note, tag, highlight, quotation, collection, summary, or Archives Visit), that person’s Research page lists it under “Changed by an update” until they review it. "))
+        // The words with a count, as the app forms them, in the singular at one, and copy.ts's functions say them.
         let formats: [(source: String, line: String, block: String, web: String)] = [
-            (sheet, #"String(localized: "document.review.other.notes %lld", defaultValue: "\(notes.count) notes")"#, review, "notesCount: (count: number) => `${count} notes`"),
-            (sheet, #"String(localized: "document.review.other.tags %lld", defaultValue: "\(tagAssignments.count) tags")"#, review, "tagsCount: (count: number) => `${count} tags`"),
-            (sheet, #"String(localized: "document.review.other.collections %lld", defaultValue: "in \(documentEntries) collections")"#, review,
-             "collectionsCount: (count: number) => `in ${count} collections`"),
-            (sheet, #"String(localized: "document.review.other.summaries %lld", defaultValue: "\(liveSummaries) summaries")"#, review,
-             "summariesCount: (count: number) => `${count} summaries`"),
+            (sheet, #"notes.isEmpty ? nil : CountCopy.phrase(notes.count, one: String(localized: "document.review.other.notes.one", defaultValue: "%@ note"), many: String(localized: "document.review.other.notes.many", defaultValue: "%@ notes")),"#,
+             review, "notesCount: (count: number) => (count === 1 ? '1 note' : `${count.toLocaleString('en-US')} notes`),"),
+            (sheet, #"tagAssignments.isEmpty ? nil : CountCopy.phrase(tagAssignments.count, one: String(localized: "document.review.other.tags.one", defaultValue: "%@ tag"), many: String(localized: "document.review.other.tags.many", defaultValue: "%@ tags")),"#,
+             review, "tagsCount: (count: number) => (count === 1 ? '1 tag' : `${count.toLocaleString('en-US')} tags`),"),
+            (sheet, #"documentEntries == 0 ? nil : CountCopy.phrase(documentEntries, one: String(localized: "document.review.other.collections.one", defaultValue: "in %@ collection"), many: String(localized: "document.review.other.collections.many", defaultValue: "in %@ collections")),"#,
+             review, "collectionsCount: (count: number) => (count === 1 ? 'in 1 collection' : `in ${count.toLocaleString('en-US')} collections`),"),
+            (sheet, #"liveSummaries == 0 ? nil : CountCopy.phrase(liveSummaries, one: String(localized: "document.review.other.summaries.one", defaultValue: "%@ summary"), many: String(localized: "document.review.other.summaries.many", defaultValue: "%@ summaries")),"#,
+             review, "summariesCount: (count: number) => (count === 1 ? '1 summary' : `${count.toLocaleString('en-US')} summaries`),"),
+            // The totals' two sentences, the second calling one changed document "it" and saying none of several in words.
+            (section, #"CountCopy.phrase(t.changedDocuments, one: String(localized: "settings.updateReview.summary.detail.one", defaultValue: "%1$@ document changed in %2$@. %3$@"), many: String(localized: "settings.updateReview.summary.detail.many", defaultValue: "%1$@ documents changed in %2$@. %3$@"), then: [CountCopy.phrase(t.volumes, one: String(localized: "settings.updateReview.summary.volumes.one", defaultValue: "%@ updated volume"), many: String(localized: "settings.updateReview.summary.volumes.many", defaultValue: "%@ updated volumes")), yoursSentence(changed: t.changedDocuments, yours: t.annotatedDocuments)])"#,
+             admin, "changesTotals: (changed: number, volumes: number) => `${changed === 1 ? '1 document' : `${changed.toLocaleString('en-US')} documents`} changed in ${volumes === 1 ? '1 updated volume' : `${volumes.toLocaleString('en-US')} updated volumes`}.`,"),
+            (section, #"if changed == 1 { return yours == 0 ? String(localized: "settings.updateReview.summary.yours.it.none", defaultValue: "It doesn’t carry your research.") : String(localized: "settings.updateReview.summary.yours.it", defaultValue: "It carries your research.") }"#,
+             admin, "changed === 1 ? annotated === 0 ? 'It doesn’t carry research on this server.' : 'It carries research on this server.'"),
+            (section, #"if yours == 0 { return String(localized: "settings.updateReview.summary.yours.none", defaultValue: "None of them carry your research.") }"#,
+             admin, ": annotated === 0 ? 'None of them carry research on this server.'"),
+            (section, #"return CountCopy.phrase(yours, one: String(localized: "settings.updateReview.summary.yours.one", defaultValue: "%@ of them carries your research."), many: String(localized: "settings.updateReview.summary.yours.many", defaultValue: "%@ of them carry your research."))"#,
+             admin, ": annotated === 1 ? '1 of them carries research on this server.' : `${annotated.toLocaleString('en-US')} of them carry research on this server.`,"),
+            // A volume's line. The web's list has every changed volume, so one where nothing carries research has words of its
+            // own, `changedAlone`.
+            (section, #"let lead = CountCopy.phrase(v.annotatedDocuments, one: String(localized: "settings.updateReview.volume.lead.one", defaultValue: "%1$@ of %2$@ carries your research"), many: String(localized: "settings.updateReview.volume.lead.many", defaultValue: "%1$@ of %2$@ carry your research"), then: [CountCopy.phrase(v.changedDocuments, one: String(localized: "settings.updateReview.volume.changed.one", defaultValue: "%@ changed document"), many: String(localized: "settings.updateReview.volume.changed.many", defaultValue: "%@ changed documents"))])"#,
+             admin, "changedAnnotated: (annotated: number, changed: number) => `${annotated.toLocaleString('en-US')} of ${changed === 1 ? '1 changed document' : `${changed.toLocaleString('en-US')} changed documents`} ${annotated === 1 ? 'carries' : 'carry'} research`,"),
             (section, #"String(localized: "settings.updateReview.part.body %lld", defaultValue: "\(v.body) with changed text")"#, admin,
-             "changedBody: (count: number) => `${count} with changed text`"),
+             "changedBody: (count: number) => `${count.toLocaleString('en-US')} with changed text`"),
             (section, #"String(localized: "settings.updateReview.part.apparatus %lld", defaultValue: "\(v.apparatus) with changed footnotes, source note, or heading")"#,
-             admin, "changedApparatus: (count: number) => `${count} with changed footnotes, source note, or heading`"),
+             admin, "changedApparatus: (count: number) => `${count.toLocaleString('en-US')} with changed footnotes, source note, or heading`"),
             (section, #"String(localized: "settings.updateReview.part.vanished %lld", defaultValue: "\(v.vanished) no longer in the volume")"#, admin,
-             "changedVanished: (count: number) => `${count} no longer in the volume`"),
+             "changedVanished: (count: number) => `${count.toLocaleString('en-US')} no longer in the volume`"),
         ]
         for format in formats {
             #expect(format.source.contains(NoteViewParityTests.flattened(format.line)), "the app holds \(format.line)")

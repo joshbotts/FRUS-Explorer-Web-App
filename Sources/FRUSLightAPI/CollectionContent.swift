@@ -12,6 +12,8 @@
 // generate is refused, as the app refuses one where Apple Intelligence is not, naming the documents
 // that have none, with the app's reason (PLAN's S18f). A smart collection's documents are its saved
 // search's results, run before the resolve as the app's preview runs them (`CollectionSmartSearch`).
+// The export sheet's count of what an export prints reads the research alone, no document's text
+// (`CollectionContentSource.readsText`), as the app's reads its store alone.
 //
 // A document's cross-references, for its "See also" line, are the kit's `CrossReferenceStore.outboundEdges`
 // over the served index (upstream #1891, since S23c's pin move), which the app's resolver asks of its store.
@@ -26,11 +28,13 @@
 // App code mirrored here, held to its source by CollectionExportParityTests and CollectionFileParityTests:
 // - `ZoteroJSONExporter.fetchTagsAndNotes`'s tags: the names of the document's own tags and of its
 //   notes' tags, sorted;
-// - `CollectionContentResolver.smartRefs(for:)`: the saved search run as it is stored, at
-//   `SearchViewModel.searchHardLimit`, which is the kit's `SmartCollectionSnapshot.resultLimit`, with the
-//   kit's sentence when no index is open or the search is gone;
+// - `CollectionContentResolver.smartRefs(for:)`: the saved search run as it is stored, at the kit's
+//   `SmartCollectionSnapshot.resultLimit`, with the kit's sentence when no index is open, the search is gone, or a tag
+//   it filters by has been deleted and it finds nothing (`AppState.filtersByDeletedTag(_:in:)`);
+// - `CollectionContentResolver`'s `TallySource`, what the export sheet's count reads (`readsText`);
 // - the resolver's `citedReferences(for:)`, `printedPages(for:)`, `volumeAnnotations`, `administrationProfiles` and
-//   `archivalIndexes`, and `ArchivalIndexes.bundledForCollections` (`ArchivalResolver+App.swift`), from PLAN's S33b;
+//   `archivalIndexes`, and `ArchivalIndexes.bundledForCollections` (`ArchivalResolver+App.swift`), from PLAN's S33b, and
+//   its `presidentialHandovers`, by which a document of a day the presidency changed is headed (PLAN's S38a);
 // - `CollectionSelectedPassages.resolution(of:appState:in:)` (`CollectionSelectedPassages+App.swift`, L46): what a
 //   document at Selected passages prints, for a row's chip and a document's settings, from PLAN's S33d.
 
@@ -125,6 +129,11 @@ struct CollectionResearch: Sendable {
 /// The kit's data source for one resolve of one user's collection: the user's research as read before
 /// it, and the library: the manifest, the served index when there is one, the TEI folder's documents,
 /// its figures' folders and the app's archival indexes.
+///
+/// `holdsSummaryPrompt(_:)` is left at the kit's default, that every prompt is held. The store has the reader's own
+/// prompts alone, from an import, since a research export leaves the app's standard ones out; so a prompt it lacks is
+/// most often a standard one, and "The app can’t find … which may have been deleted" would be untrue of it. An export
+/// stops where a summary is missing all the same, naming its document (`SummariesNotStored`).
 @MainActor
 struct CollectionContentSource: CollectionContentDataSource {
     let research: CollectionResearch
@@ -136,13 +145,18 @@ struct CollectionContentSource: CollectionContentDataSource {
     let batch: CollectionDocumentBatch
     /// A smart collection's results, its saved search run before the resolve; none for another.
     var smartRefs: [SmartCollectionDocumentRef]?
+    /// Whether a document's text is read. The export sheet's count (`CollectionExportRoutes.sentences(for:…)`) reads none:
+    /// how each document prints is in the collection and the research, so no volume is parsed to say it, as the app's
+    /// `TallySource` parses none.
+    var readsText = true
 
     var manifestEntries: [VolumeManifestEntry] { resources.manifest }
 
     var indexingPipeline: IndexingPipeline? { served?.pipeline }
 
     func documentAST(volumeId: String, documentId: String) async -> FRUSDocumentAST? {
-        await batch.document(volumeId: volumeId, documentId: documentId, from: parses)
+        guard readsText else { return nil }
+        return await batch.document(volumeId: volumeId, documentId: documentId, from: parses)
     }
 
     func crossReferenceTargets(volumeId: String, documentId: String) async -> [(volumeId: String, documentId: String)]? {
@@ -182,6 +196,10 @@ struct CollectionContentSource: CollectionContentDataSource {
 
     /// `AdministrationProfilesStore`'s index (L54), whose terms head the Chronology's documents.
     var administrationProfiles: AdministrationProfilesIndex? { resources.administrationProfiles }
+
+    /// `PresidentialHandoversStore`'s index (L168), which puts a document of a day the presidency changed under the
+    /// president in office when it was written.
+    var presidentialHandovers: PresidentialHandovers? { resources.presidentialHandovers }
 
     func highlights(volumeId: String, documentId: String) -> [DocumentHighlightExport] {
         research.highlights["\(volumeId)/\(documentId)"] ?? []
@@ -271,30 +289,29 @@ struct SummariesNotStored: Error {
     /// beside the Summary prompt picker.
     static let appsReason = "Summaries are generated on demand for documents that don’t already have one for this prompt. Requires Apple Intelligence."
 
-    /// The refusal: the documents by their titles, three at most, joined as US English joins a list,
-    /// then the app's reason.
+    /// The refusal: the documents by their titles, then the app's reason.
     var detail: String {
-        let titles = documents.prefix(3).map { "“\($0.title)”" }
-        let named = switch documents.count {
-        case 1: "\(titles[0]) has no summary"
-        case 2: "\(titles[0]) and \(titles[1]) have no summary"
-        case 3: "\(titles[0]), \(titles[1]), and \(titles[2]) have no summary"
-        default: "\(titles.joined(separator: ", ")), and \(documents.count - 3) other \(documents.count == 4 ? "document" : "documents") have no summary"
-        }
-        return "\(named) stored for this prompt. \(Self.appsReason)"
+        "\(Self.naming(documents.map(\.title))) \(documents.count == 1 ? "has" : "have") no summary stored for this prompt. \(Self.appsReason)"
+    }
+
+    /// Documents by their names, three at most, and how many others there are, as a list (`quotedList(_:)`).
+    static func naming(_ names: [String]) -> String {
+        let quoted = names.prefix(3).map { "“\($0)”" }
+        let others = names.count - quoted.count
+        return quotedList(others == 0 ? quoted : quoted + ["\(grouped(others)) other \(others == 1 ? "document" : "documents")"])
     }
 }
 
 /// A smart collection's saved search, run as the app's resolver runs it for the preview, an export and
 /// a snapshot (`CollectionContentResolver.smartRefs(for:)`, `snapshotSmartCollection(_:)`): its
 /// parameters as they are stored, with the gates they carry, through the user's search over the served
-/// index, at the kit's `SmartCollectionSnapshot.resultLimit`, 1,000, which is the app's
-/// `SearchViewModel.searchHardLimit`.
+/// index, at the kit's `SmartCollectionSnapshot.resultLimit`, 1,000, which is a smart collection's own
+/// since the app's Search lists 15,000.
 enum CollectionSmartSearch {
     /// The results in relevance order, each its place among them; none for a collection with no saved
     /// search. The kit's sentences while no index is served, which the app says before its search
-    /// service opens, and for a saved search the user no longer has; an index being installed is the
-    /// 503 a search answers then.
+    /// service opens, for a saved search the user no longer has, and for one that finds nothing because
+    /// a tag it filters by has been deleted; an index being installed is the 503 a search answers then.
     static func refs(of collection: CollectionExport, for space: SpaceID, in store: any UserDataStore,
                      provider: ServedIndexProvider) async throws -> [SmartCollectionDocumentRef] {
         guard let searchId = collection.savedSearchId else { return [] }
@@ -308,13 +325,27 @@ enum CollectionSmartSearch {
         let mark = try await Blocking.run { try store.searchMark() }
         let search = try served.search(for: SearchUser(space: space, mark: mark))
         do {
-            return try await SmartCollectionSnapshot.documentRefs(parameters: saved.parameters, searchService: search.service)
+            let refs = try await SmartCollectionSnapshot.documentRefs(parameters: saved.parameters, searchService: search.service)
+            if refs.isEmpty, try await filtersByDeletedTag(saved.parameters.userTagIds, of: space, in: store) {
+                throw CollectionResolveError.savedSearchTagDeleted
+            }
+            return refs
         } catch let error as FTS5Error {
             // A saved search that cannot run, as one left with no terms, is the collection's conflict, in the search's words.
-            let refusal = SearchRoutes.refusal(error)
+            let refusal = SearchRoutes.refusal(error, for: saved.parameters)
             guard let problem = refusal as? APIProblem else { throw refusal }
             throw APIProblem(.conflict, code: problem.code, detail: problem.detail, searchError: problem.searchError)
         }
+    }
+
+    /// `AppState.filtersByDeletedTag(_:in:)` (L174): whether a search filters by a tag `space` no longer has, which every
+    /// document would have to carry. The app asks once iCloud has brought every tag; a server's store always holds them
+    /// all.
+    static func filtersByDeletedTag(_ tagIds: [String], of space: SpaceID, in store: any UserDataStore) async throws -> Bool {
+        let asked = Set(tagIds.compactMap(UUID.init(uuidString:)))
+        guard !asked.isEmpty else { return false }
+        let held = try await Blocking.run { try store.tags(of: space.id).compactMap { UUID(uuidString: $0.id) } }
+        return !asked.subtracting(held).isEmpty
     }
 }
 

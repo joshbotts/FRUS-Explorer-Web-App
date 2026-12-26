@@ -2760,8 +2760,8 @@
     "recognizesNames" : true
   },
   "provenance" : {
-    "appBuild" : 1865,
-    "indexVersion" : 78,
+    "appBuild" : 1867,
+    "indexVersion" : 81,
     "inputs" : {
       "fixtures/tei/SHA256SUMS" : "41609437167f6e54228471ac8f6638d3fe3db6d55045dbcd242b006c7301ae87",
       "fixtures/tei/frus1894Nicaragua.xml" : "c36aa079477928672a8f9cb98b37757a428452824ce15500db62e0636dd2c4cc",
@@ -2771,12 +2771,12 @@
     "platform" : {
       "arch" : "arm64",
       "locale" : "en_US",
-      "os" : "macOS 27.2.1",
+      "os" : "macOS 27.3.0",
       "sqlite" : "3.54.0",
       "timeZone" : "America/New_York"
     },
-    "sourceDigest" : "7921da263b5943b7c0c817b0e783eb0527ffb70f8f7b3ab243023e72f52e7ccb",
+    "sourceDigest" : "9d4474fe2ed953940170578af678ce653d54e3df8202f74708ecd27d6f776e8e",
     "tool" : "tools/mac-golden names",
-    "upstreamCommit" : "a07411b731b946a6c20db096873da33a29539b84"
+    "upstreamCommit" : "4313ab3ae6bafaf2393423157df1a65df9bc6ff5"
   }
 }

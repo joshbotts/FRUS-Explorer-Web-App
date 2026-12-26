@@ -82,13 +82,17 @@ actor WatchedShards: SemanticShardSource {
             let status = try decode(ServerStatus.self, try await client.execute(uri: "/api/v1/status", method: .get))
             #expect(status.semantic?.encoder == true && status.semantic?.vectors == true && status.semantic?.searchByMeaning == true)
         }
-        // Its vectors refused, a server searches nothing by meaning, though its encoder could start.
+        // Its vectors refused, a server searches nothing by meaning, though its encoder could start, and says who can help
+        // and not which file is wrong, which is the administrator's to read.
         let empty = try TemporaryDirectory()
         try await Self.app(fixture, encoder: encoder, vectors: SemanticVectors(resources: empty.url, shards: empty.url)).test(.router) { client in
             let status = try decode(ServerStatus.self, try await client.execute(uri: "/api/v1/status", method: .get))
             #expect(status.semantic?.encoder == true && status.semantic?.searchByMeaning == false)
             let refused = try await client.execute(uri: "/api/v1/search/meaning?keywords=Berlin", method: .get)
             #expect(refused.status == .serviceUnavailable && problemCode(refused) == "SEMANTIC_UNAVAILABLE")
+            #expect(try decode(APIProblem.Body.self, refused).detail
+                    == "This server couldn’t read its match files, so it can’t search by meaning. Ask the person who runs it to restart or update it.")
+            #expect(MeaningSearchRoutes.problem(.vectorsUnavailable).detail == MeaningSearchRoutes.unreadable.detail)
         }
         await encoder.shutdown()
     }
@@ -162,7 +166,9 @@ actor WatchedShards: SemanticShardSource {
             #expect(refused.status == .notFound && problemCode(refused) == "CORPUS_NOT_FOUND")
             let his = try await Self.meaning(bob, "keywords=the%20Soviet%20note%20on%20Berlin")
             #expect(his.items.allSatisfy { $0.userTagIds.isEmpty } && his.meaning.disclosure.rankedWithin == nil)
-            #expect(his.meaning.signature == "route=semantic;engine=on-device", "the series' signature, as every Meaning row's before #1577")
+            // Across the series, with no set to name and no filter: `filters=none` says there was none, since a row without
+            // the part is one an earlier version wrote, whose filters it did not record.
+            #expect(his.meaning.signature == "route=semantic;engine=on-device;filters=none", "the series' signature")
             let filtered = try await bob.get("/api/v1/search/meaning?keywords=Berlin&userTagIds=\(tag.id)")
             #expect(filtered.status == .notFound && problemCode(filtered) == "TAG_NOT_FOUND", "her tag is no filter of his")
             let nobody = try await client.execute(uri: "/api/v1/search/meaning?keywords=Berlin&workingCorpusId=\(corpus.id)", method: .get)
@@ -206,6 +212,39 @@ actor WatchedShards: SemanticShardSource {
             let hers = try decode(WorkingCorpusList.self, try await alice.get("/api/v1/me/working-corpora"))
             let bobs = try decode(WorkingCorpusList.self, try await bob.get("/api/v1/me/working-corpora"))
             #expect(hers.items.map(\.name).sorted() == ["Closest", "Treaties"] && bobs.items.isEmpty)
+        }
+        await encoder.shutdown()
+    }
+
+    /// A corpus saved from a search by meaning says of it what the trail's signature does: its filters alone, and never the
+    /// fields a keyword search looks in, which a search by meaning reads none of, nor front matter left out, which it never
+    /// finds. Its filters met every member of a set it ranked whole, so neither gives a number (one that met only the closest
+    /// matches is in `MeaningSearchParityTests`). The same search by keywords names its fields.
+    @Test func aCorpusSavedFromAFilteredMeaningListNamesItsFiltersAlone() async throws {
+        let fixture = try await UserDataFixture(indexed: true)
+        defer { withExtendedLifetime(fixture) {} }
+        let directory = try TemporaryDirectory()
+        let encoder = try Self.standIn(directory)
+        try await Self.app(fixture, encoder: encoder, vectors: try await Self.warmed(fixture)).test(.router) { client in
+            let owner = Browser(client: client)
+            // Both volumes' documents: Kennedy's two, of 1960, and Nicaragua's one.
+            let corpus = try await SearchSetTests.corpus(owner, "All", "keywords=the")
+            let filters = "workingCorpusId=\(corpus.id)&yearKeys=1960&includeNotes=false&includeFrontMatter=false"
+            let run = try await Self.meaning(owner, "keywords=treaties&\(filters)")
+            #expect(run.total == 2 && run.meaning.disclosure.filteredOut == 1 && run.meaning.disclosure.filtersAskedOf == nil,
+                    "\(run.meaning.disclosure)")
+            #expect(run.meaning.signature.hasPrefix("route=semantic;engine=on-device;docs=3/")
+                    && run.meaning.signature.hasSuffix(";filters=set;years=1960"), "\(run.meaning.signature)")
+            let byMeaning = try decode(CorpusCapturePreview.self, try await SearchSetTests.capture(
+                owner, "/api/v1/me/working-corpora/capture", ["search": "keywords=treaties&\(filters)", "mode": "meaning"]))
+            #expect(byMeaning.documentCount == 2 && byMeaning.narrowing == ["years 1960", "within a set of 3 documents"],
+                    "\(byMeaning.narrowing)")
+            #expect(byMeaning.sourceDescription == "Meaning search — the 2 closest matches (years 1960; within a set of 3 documents)",
+                    "\(byMeaning.sourceDescription)")
+            let byKeywords = try decode(CorpusCapturePreview.self, try await SearchSetTests.capture(
+                owner, "/api/v1/me/working-corpora/capture", ["search": "keywords=treaties&\(filters)"]))
+            #expect(byKeywords.documentCount == 2 && byKeywords.narrowing
+                    == ["searched document text and summaries", "years 1960", "within a set of 3 documents"], "\(byKeywords.narrowing)")
         }
         await encoder.shutdown()
     }

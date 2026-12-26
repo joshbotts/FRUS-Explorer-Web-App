@@ -124,8 +124,8 @@ const contents: [string, string[]][] = [
 
 /** What each of Contents' rows counts in a file, its arrays' lengths, as the app's sheet counts its store. */
 function counted(file: ExportFile): string[][] {
-  // As the app's sheet writes each count, an interpolated number, which groups no digits.
-  return contents.map(([name, keys]) => [name, String(keys.reduce((sum, key) => sum + (file[key] as unknown[]).length, 0))]);
+  // Each count with its commas, as the pane writes it.
+  return contents.map(([name, keys]) => [name, keys.reduce((sum, key) => sum + (file[key] as unknown[]).length, 0).toLocaleString('en-US')]);
 }
 
 /** The saved file, read as JSON. */

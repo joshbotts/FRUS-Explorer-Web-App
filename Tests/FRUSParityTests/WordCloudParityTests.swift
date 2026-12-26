@@ -156,7 +156,8 @@ import WordCloudKit
                             "\(scope.signature) \(lens)")
                     #expect(answer.listed == list.count && answer.removed == 0 && answer.settingsNotShown == nil, "\(scope.signature) \(lens)")
                     #expect(answer.countLine == "\(list.count) terms", "\(scope.signature) \(lens)")
-                    #expect(answer.chip == (fallback.map { "\(answer.lens.shortLabel) · \($0) (era)" } ?? answer.lens.shortLabel), "\(scope.signature) \(lens)")
+                    let years = fallback?.replacingOccurrences(of: "-", with: "–")
+                    #expect(answer.chip == (years.map { "\(answer.lens.shortLabel) · \($0) subseries" } ?? answer.lens.shortLabel), "\(scope.signature) \(lens)")
                     #expect(answer.scope == .init(signature: scope.signature, title: scope.title), "\(scope.signature)")
                     count += 1
                     if answer.fallbackSubseries != nil { fallbacks += 1 }
@@ -201,9 +202,9 @@ import WordCloudKit
                                       lens: #"{"topics":["\#(corpusTopics[1])"],"sentiment":["support","peace"],"concepts":["security"]}"#), nil),
             ("unreadable lists", settings(global: "not json", lens: "[]"), nil),
             ("every setting that adds", settings(minLength: 2, fold: false, markings: false, boilerplate: false),
-             "These clouds were counted once, at the standard settings, so your settings can take words out of them but cannot count them differently: plural folding differs; classification-marking filtering differs; “Hide common diplomatic words” is off; your minimum word length is shorter."),
+             "These clouds were counted once, at the standard settings, so your settings can take words out of them but can’t count them differently: “Merge plural and singular forms” is off; “Filter classification markings” is off; “Hide common diplomatic words” is off; “Minimum word length” is below 3."),
             ("plurals alone", settings(minCount: 2, fold: false),
-             "These clouds were counted once, at the standard settings, so your settings can take words out of them but cannot count them differently: plural folding differs."),
+             "These clouds were counted once, at the standard settings, so your settings can take words out of them but can’t count them differently: “Merge plural and singular forms” is off."),
         ]
         let scopes: [CloudScope] = [.corpus, .subseries("1969-76"), .subseries("1861"), .volume(volumeId: "frus1961-63v06", subseries: "1961-63"),
                                     .volume(volumeId: "frus1969-76ve09p1", subseries: "1969-76"), .volume(volumeId: "frus1894Nicaragua", subseries: "1894")]
@@ -265,6 +266,11 @@ import WordCloudKit
         #expect(CloudSettings(initial).notShown(byCloudsOf: hosted).isEmpty, "a file's own tokenizer is not another's")
         #expect(CloudSettings(settings(minLength: 2)).notShown(byCloudsOf: hosted) == [.minimumLength])
         #expect(CloudRules.mismatchDescription([.tokenizer]) == "the reference was counted by another tokenizer")
+        // Each setting by the name Settings gives it, and as it stands; the two word lists share one phrase.
+        #expect(CloudRules.settingDifferences([.minimumLength, .foldPlurals, .lexicons, .stopwords])
+                == ["“Minimum word length” is below 3", "“Merge plural and singular forms” is off", "the bundled word lists have changed since the reference was built"])
+        #expect(CloudRules.mismatchDescription([.diplomaticLayer, .filterMarkings])
+                == "“Hide common diplomatic words” is off; “Filter classification markings” is off")
     }
 
     /// The hidden words are lowercased by the settings that keep them, and compared with each term lowercased; a word
@@ -306,7 +312,7 @@ import WordCloudKit
     }
 
     /// What the shipped files need not reach, held over values: a volume whose
-    /// own list is thin, missing or unread takes its subseries' list, and the chip names the era; an index outside the
+    /// own list is thin, missing or unread takes its subseries' list, and the chip names the subseries; an index outside the
     /// vocabulary is dropped; and the states of a list kept too thin or emptied.
     @Test func aThinVolumeTakesItsErasListAndTheChipSaysSo() {
         let provenance = CloudVectorsFile.Provenance(volumeCount: 2, documentCount: 9, tuning: .standard, topTermsPerList: 50)
@@ -333,7 +339,7 @@ import WordCloudKit
         #expect(terms(.volume(volumeId: "frus1969-76v02", subseries: "1969-76"), volumes: nil) == "détente 7, sovereignty 3 (1969-76)", "unread")
         #expect(terms(.volume(volumeId: "frus1969-76v02", subseries: "1961-63"), volumes: nil) == "none")
         #expect(terms(.subseries("1961-63"), volumes: nil) == "none")
-        #expect(CloudRules.chip(lens: .concepts, fallbackSubseries: "1969-76") == "Concepts · 1969-76 (era)")
+        #expect(CloudRules.chip(lens: .concepts, fallbackSubseries: "1969-76") == "Concepts · 1969–76 subseries")
         #expect(CloudRules.chip(lens: .topics, fallbackSubseries: nil) == "Topics")
 
         let three = [TermCount(term: "a", count: 3), TermCount(term: "b", count: 2), TermCount(term: "c", count: 1)]
@@ -342,8 +348,12 @@ import WordCloudKit
         #expect(CloudRules.state(kept: three, lens: .concepts) == "insufficientSignal")
         #expect(CloudRules.state(kept: three, lens: .actions) == "terms", "a lens that needs no signal draws any word")
         #expect(CloudRules.state(kept: three + [TermCount(term: "d", count: 1)], lens: .sentiment) == "terms")
-        #expect(CloudRules.message(state: "insufficientSignal", lens: .sentiment)?.detail
-                == "There aren’t enough sentiment in this scope to fill a cloud. Try a broader scope or a different lens.")
+        // Too few words of a lens's own list, or too few names recognized; any other lens says what it says of finding nothing.
+        #expect(CloudRules.message(state: "insufficientSignal", lens: .sentiment)
+                == .init(title: "Not Enough Words", detail: "This scope uses too few words from the Sentiment list to fill a cloud. Try a broader scope or a different lens."))
+        #expect(CloudRules.message(state: "insufficientSignal", lens: .people)?.detail
+                == "The app recognized too few names of people in this scope to fill a cloud. Try a broader scope or a different lens.")
+        #expect(WordCloudLens.allCases.allSatisfy { $0.isSignalDependent != (CloudRules.insufficientDetail(for: $0) == CloudRules.noTermsDetail(for: $0)) })
         #expect(CloudRules.message(state: "noTerms", lens: .topics)?.title == "Nothing Found for This Lens")
         #expect(CloudRules.countLine(terms: 1) == "1 term" && CloudRules.countLine(terms: 1_000) == "1,000 terms")
     }

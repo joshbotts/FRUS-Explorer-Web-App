@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PeopleList, PersonCorrections, PersonSheet, SubjectVolumes } from '../api/people';
@@ -22,6 +22,7 @@ const reader: Me = { userId: 'bob', displayName: 'bob', auth: 'header', roles: [
 const list: PeopleList = {
   version: 'v1',
   count: 3,
+  gathering: false,
   sections: [
     {
       letter: 'A',
@@ -78,8 +79,13 @@ const thompson: PersonSheet = {
   viafURL: null,
   wikidataURL: null,
   career: [
-    { title: 'Ambassador Extraordinary and Plenipotentiary — Soviet Union', dates: '1957-07-16 – 1962-07-27', note: null },
-    { title: 'Ambassador-at-Large', dates: null, note: 'Left post' },
+    { title: 'Ambassador Extraordinary and Plenipotentiary — Soviet Union', dates: '1957-07-16 – 1962-07-27', ending: null, note: null },
+    { title: 'Ambassador-at-Large', dates: null, ending: 'Left post', note: null },
+    {
+      title: 'Envoy Extraordinary and Minister Plenipotentiary — Bulgaria', dates: '1966-10-26 – 1967-04-19',
+      ending: 'Promoted to Ambassador Extraordinary and Plenipotentiary', note: 'Commissioned during a recess of the Senate.',
+    },
+    { title: 'Ambassador Extraordinary and Plenipotentiary — Bangladesh', dates: 'Appointed 1972-09-11', ending: null, note: 'Declined appointment.' },
   ],
   candidates: [],
   records: [],
@@ -116,7 +122,7 @@ describe('the People screen', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'People' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'People' }).getAttribute('aria-current')).toBe('page');
     expect(await screen.findByRole('heading', { level: 2, name: 'A' })).toBeTruthy();
-    const row = screen.getByRole('button', { name: 'Adzhubei, Aleksei I., Editor in Chief of Izvestia, 3 mentions, Possible duplicate' });
+    const row = screen.getByRole('button', { name: 'Adzhubei, Aleksei I., Editor in Chief of Izvestia, 3 documents, Possible duplicate' });
     expect(row.getAttribute('title')).toBe('May be the same as another person — open to review');
     expect(screen.getByText(/only those volumes' people appear here/).textContent).toContain('288 of 553 volumes');
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search people' }), 'khru');
@@ -126,6 +132,49 @@ describe('the People screen', () => {
     expect(screen.getByRole('heading', { name: 'No Results for “khruzz”' })).toBeTruthy();
     // A reader corrects nothing.
     expect(screen.queryByRole('button', { name: 'Corrections' })).toBeNull();
+  });
+
+  it('says the people are still being gathered while the server indexes, asks again, and lists them once they are there', async () => {
+    let answer: PeopleList = { version: 'v0', count: 0, gathering: true, sections: [] };
+    const fetch = server(reader, { '/api/v1/people': () => answer });
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      renderAt('/people');
+      expect(await screen.findByRole('heading', { level: 2, name: 'Still Gathering People' })).toBeTruthy();
+      expect(screen.getByText('This server is indexing its volumes. When it has finished, it lists the people in them here.')).toBeTruthy();
+      expect(screen.queryByText('No People Indexed')).toBeNull();
+      const asked = () => fetch.mock.calls.filter(([url]) => new URL(String(url), 'http://localhost').pathname === '/api/v1/people').length;
+      expect(asked()).toBe(1);
+      answer = list;
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(await screen.findByRole('button', { name: /^Adenauer, Conrad/ })).toBeTruthy();
+      expect(screen.queryByText('Still Gathering People')).toBeNull();
+      expect(asked()).toBe(2);
+      // With people to list it asks no more.
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(asked()).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says that no one is indexed once nothing is being gathered', async () => {
+    server(reader, { '/api/v1/people': { version: 'v0', count: 0, gathering: false, sections: [] } satisfies PeopleList });
+    renderAt('/people');
+    expect(await screen.findByRole('heading', { level: 2, name: 'No People Indexed' })).toBeTruthy();
+    expect(screen.queryByText('Still Gathering People')).toBeNull();
+  });
+
+  it.each([
+    [true, 'The server is copying its index.', 'Preparing your index…'],
+    // A server that waits for an export prepares nothing (S38a).
+    [false, 'This server is waiting for an export.', 'The search index isn’t ready'],
+  ])('says whether an index is on its way while none is served (%s), over the server’s own sentence', async (preparing, detail, title) => {
+    server(reader, { '/api/v1/people': new ProblemAnswer(503, 'INDEX_NOT_READY', detail, { preparing }) });
+    renderAt('/people');
+    const said = await screen.findByRole('alert');
+    expect(within(said).getByRole('heading', { level: 2, name: title })).toBeTruthy();
+    expect(within(said).getByText(detail)).toBeTruthy();
   });
 
   it('opens a person’s sheet, the app’s, with no correction for a reader', async () => {
@@ -153,7 +202,7 @@ describe('the People screen', () => {
 
   it('draws Subjects and Career as the app’s sheet does, and a chip opens the volumes covering its subject, by keyboard', async () => {
     server(reader, {
-      '/api/v1/people': { version: 'v1', count: 1, sections: [{ letter: 'T', people: [thompsonRow] }] } satisfies PeopleList,
+      '/api/v1/people': { version: 'v1', count: 1, gathering: false, sections: [{ letter: 'T', people: [thompsonRow] }] } satisfies PeopleList,
       '/api/v1/people/7': thompson,
       '/api/v1/subjects/berlin-crisis/volumes': berlin,
     });
@@ -183,12 +232,17 @@ describe('the People screen', () => {
     expect(described(chips[1]!)).toBe('Arms Control and Disarmament, in 2 volumes mentioning this person Shows other volumes covering this subject');
     expect(chips[0]!.getAttribute('title')).toBe('Subject of volumes where this person is mentioned — click to see all volumes covering it');
     expect(within(subjects).getByText(/^Volume-level: subjects characteristic of the volumes/)).toBeTruthy();
-    // Career's posts in order, each its title, its dates where the register has them and its note, over its sentence.
+    // Career's posts in order, each its title, its dates, how it ended and the register's note on it where it has them,
+    // so that a post declined reads as one; over the register's sentence.
     expect(within(career).getAllByRole('listitem').map((post) => post.textContent)).toEqual([
       'Ambassador Extraordinary and Plenipotentiary — Soviet Union 1957-07-16 – 1962-07-27',
       'Ambassador-at-Large Left post',
+      'Envoy Extraordinary and Minister Plenipotentiary — Bulgaria 1966-10-26 – 1967-04-19 Promoted to Ambassador Extraordinary and Plenipotentiary Commissioned during a recess of the Senate.',
+      'Ambassador Extraordinary and Plenipotentiary — Bangladesh Appointed 1972-09-11 Declined appointment.',
     ]);
-    expect(within(career).getByText('From the Department’s Principal Officers and Chiefs of Mission register.')).toBeTruthy();
+    expect(within(career).getByText(
+      'From the Department’s Principal Officers and Chiefs of Mission register. The register lists some older posts under a later title, and some countries under a later name. Check a title in the volumes before you cite it.',
+    )).toBeTruthy();
 
     // The first chip by keyboard: its pivot lists the volumes covering it, each a link to its page, by its title or id.
     chips[0]!.focus();
@@ -215,7 +269,7 @@ describe('the People screen', () => {
 
   it('says a subject no volume carries as the app’s pivot does, and closes on Escape', async () => {
     server(reader, {
-      '/api/v1/people': { version: 'v1', count: 1, sections: [{ letter: 'T', people: [thompsonRow] }] } satisfies PeopleList,
+      '/api/v1/people': { version: 'v1', count: 1, gathering: false, sections: [{ letter: 'T', people: [thompsonRow] }] } satisfies PeopleList,
       '/api/v1/people/7': thompson,
       '/api/v1/subjects/arms-control/volumes': { ref: 'arms-control', volumes: [] } satisfies SubjectVolumes,
     });
@@ -320,10 +374,10 @@ describe('the People screen’s rules', () => {
     expect(pickerRows(list, 1, 'adzhubei').map((row) => row.rollupId)).toEqual([2]);
     expect(pickerRows(list, 1, '').map((row) => row.rollupId)).toEqual([2, 3]);
     expect(rowLabel(list.sections[1]!.people[0]!)).toBe('Khrushchev, Nikita S.');
-    // The mentions in the one form at exactly one, grouped, as the app's `spokenMentionCount` (FRUS-Explorer#2185).
+    // The documents that name them in the one form at exactly one, grouped, as the app's `spokenMentionCount`.
     const row = list.sections[1]!.people[0]!;
-    expect(rowLabel({ ...row, mentionCount: 1 })).toBe('Khrushchev, Nikita S., 1 mention');
-    expect(rowLabel({ ...row, mentionCount: 1_204 })).toBe('Khrushchev, Nikita S., 1,204 mentions');
+    expect(rowLabel({ ...row, mentionCount: 1 })).toBe('Khrushchev, Nikita S., 1 document');
+    expect(rowLabel({ ...row, mentionCount: 1_204 })).toBe('Khrushchev, Nikita S., 1,204 documents');
     expect(mergeQuestion({ name: 'B', authorityId: 1 }, { name: 'A', authorityId: 1 })).not.toContain('different entries');
     expect(mergeQuestion({ name: 'B', authorityId: null }, { name: 'A', authorityId: 1 })).not.toContain('different entries');
     expect(correctionTitle({ kind: 'split', nameA: 'Adzhubei' })).toBe('Adzhubei — separated');
@@ -346,5 +400,7 @@ describe('the People screen’s rules', () => {
     expect(roleEraLine({ ...row, subtitle: 'Ambassador · 1961–1963 · 2 volumes', volumeCount: 2 })).toBe('Ambassador · 1961–1963');
     expect(roleEraLine({ ...row, subtitle: '3 volumes', volumeCount: 3 })).toBeNull();
     expect(roleEraLine({ ...row, subtitle: null, volumeCount: 1 })).toBeNull();
+    // The count grouped, as the server writes it.
+    expect(roleEraLine({ ...row, subtitle: 'Ambassador · 1,204 volumes', volumeCount: 1_204 })).toBe('Ambassador');
   });
 });

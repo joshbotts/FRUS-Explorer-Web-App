@@ -1,8 +1,8 @@
 // Search by meaning in the browser app (S27d): Search by, Keywords or Meaning, where the server says it searches by
 // meaning, opening on Keywords and kept in the address; Keywords alone where it does not; the Meaning mode's strip in
 // place of the Query Inspector's, the count of the closest matches, a row's chip and the hits beyond the library, with
-// no download to offer; the empty state in the kit's sentence; and a run recorded in the trail and saved as a corpus as
-// a search by meaning's.
+// no download to offer; the empty state in the kit's heading and sentence; what the rows' percentage means; and a run
+// recorded in the trail and saved as a corpus as a search by meaning's.
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -98,7 +98,7 @@ function meaningList(items: SearchItem[], fields: Partial<MeaningSearchResult['m
     meaning: {
       question: 'the Soviet note on Berlin',
       strip: [opening],
-      emptyStatement: 'Nothing in the scorable corpus reads close to this search.',
+      emptyTitle: 'No Results',
       disclosure,
       beyondLibrary: [],
       missingShards: [],
@@ -180,18 +180,65 @@ describe('search by meaning', () => {
     expect(screen.getByRole('searchbox').getAttribute('placeholder')).toBe('A question in your own words…');
   });
 
-  it('says No semantic matches yet in the kit’s sentence for a run that listed nothing', async () => {
-    server({
-      '/api/v1/status': status(true),
-      '/api/v1/search/meaning': meaningList([], {
-        emptyStatement:
-          'Match files for 3 volumes are required. This server does not hold them.',
-        disclosure: { ...disclosure, unscoredCandidates: 12, unscoredVolumes: 3 },
-      }),
-    });
+  it('says a run that listed nothing under the kit’s heading, with its sentence where it has one', async () => {
+    let meaning: Partial<MeaningSearchResult['meaning']> = {
+      emptyTitle: 'No semantic matches yet',
+      emptyStatement: 'Match files for 3 volumes are required. This server does not hold them.',
+      disclosure: { ...disclosure, unscoredCandidates: 12, unscoredVolumes: 3 },
+    };
+    server({ '/api/v1/status': status(true), '/api/v1/search/meaning': () => meaningList([], meaning) });
     renderAt('/search?keywords=Berlin&by=meaning');
     expect(await screen.findByRole('heading', { name: 'No semantic matches yet' })).toBeTruthy();
     expect(screen.getByText('Match files for 3 volumes are required. This server does not hold them.')).toBeTruthy();
+    cleanup();
+
+    // Every match file held, and every match left out by the filters: nothing more would come of waiting.
+    meaning = {
+      emptyTitle: 'No Results',
+      emptyStatement: 'None of the matches the app found passes all of your filters. Try changing or removing one.',
+      disclosure: { ...disclosure, filtersApplied: true, filteredOut: 100, filtersAskedOf: 100 },
+    };
+    renderAt('/search?keywords=Berlin&by=meaning');
+    expect(await screen.findByRole('heading', { name: 'No Results' })).toBeTruthy();
+    expect(screen.getByText('None of the matches the app found passes all of your filters. Try changing or removing one.')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'No semantic matches yet' })).toBeNull();
+    cleanup();
+
+    // A run with no reason to give says No Results, and no more.
+    meaning = {};
+    renderAt('/search?keywords=Berlin&by=meaning');
+    const heading = await screen.findByRole('heading', { name: 'No Results' });
+    expect(heading.parentElement?.textContent).toBe('No Results');
+  });
+
+  it('says what the rows’ percentage means above the first of them, and over the hits beyond the library where there is no row', async () => {
+    const scoreNote =
+      'The percentage is how close a match’s meaning is to your question, not a probability. The best match is usually 50% to 70% if the series covers your subject, and 20% to 40% if it doesn’t.';
+    const beyond = {
+      beyondLibrary: [
+        { volumeId: 'frus1958-60v10p1', documentId: 'd44', volumeTitle: 'Eastern Europe Region', score: 0.58, chip: 'Semantic match · 58%' },
+      ],
+      beyondHeader: 'In volumes this server does not serve (1)',
+    };
+    let answer = meaningList(rows, { scoreNote });
+    server({ '/api/v1/status': status(true), '/api/v1/search/meaning': () => answer });
+    renderAt('/search?keywords=Berlin&by=meaning');
+    await screen.findByRole('link', { name: 'Telegram From the Embassy' });
+    expect(screen.getByText(scoreNote).nextElementSibling).toBe(screen.getByRole('list', { name: 'Results' }));
+    cleanup();
+
+    answer = meaningList([], { ...beyond, scoreNote });
+    renderAt('/search?keywords=Berlin&by=meaning');
+    await screen.findByRole('link', { name: 'Document d44 in Eastern Europe Region' });
+    const region = screen.getByRole('region', { name: 'In volumes this server does not serve (1)' });
+    expect(screen.getByText(scoreNote).compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    cleanup();
+
+    // A later page has none: the server gives it on the first.
+    answer = meaningList(rows);
+    renderAt('/search?keywords=Berlin&by=meaning');
+    await screen.findByRole('link', { name: 'Telegram From the Embassy' });
+    expect(screen.queryByText(scoreNote)).toBeNull();
   });
 
   it('says the heading over the hits beyond the library where a run listed no row, as the app’s finished search says it', async () => {
@@ -267,7 +314,7 @@ describe('search by meaning', () => {
     renderAt('/search?keywords=Berlin&by=meaning');
     await screen.findByRole('link', { name: 'Telegram From the Embassy' });
     await userEvent.click(screen.getByText('My Tags'));
-    await screen.findByRole('checkbox', { name: 'Berlin: 1 documents in your current results' });
+    await screen.findByRole('checkbox', { name: 'Berlin: 1 document in your current results' });
     expect(calls(fetch, 'GET', '/api/v1/me/search/tags')[0]![0]).toBe('/api/v1/me/search/tags?keywords=Berlin&mode=meaning');
   });
 

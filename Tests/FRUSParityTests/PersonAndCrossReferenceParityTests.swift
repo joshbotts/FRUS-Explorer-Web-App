@@ -1,11 +1,12 @@
 // Person and Cross-Reference Analytics (PLAN's S24g), over the kit's fixture index imported as an export. Every
 // series the API gives is held to the kit's own over the same index, computed here by a host's own
 // `PersonMentionStore` and `CrossReferenceStore`, opened as a host opens them, apart from the server: the ranking
-// (`topPeopleByMentions(inYearRange:)`), the trajectories and the relationship (`PersonAnalyticsMath`,
-// `PersonRelationshipMath` over the store's trajectories, totals and timeline), the co-mention network
-// (`PersonCoMentionNetwork`), the most-referenced documents, the degree distributions (`CrossReferenceStats`), the
-// heat matrix's volumes and cells, the PageRank landmarks (`PageRank`) and the broken references excluded, with each
-// table the kit's `AnalyticsChartTables` builds; and each CSV's method block, line for line, is the kit's
+// (`topPeopleByMentions(inYearRange:)`), the trajectories, their lines and the relationship (`PersonAnalyticsMath`,
+// `PersonRelationshipMath` over the store's trajectories, totals, tagged years and timeline), the years they are drawn
+// over and what is said under them (`WholeDecades`, `PersonTagging`), the co-mention network (`PersonCoMentionNetwork`),
+// the most-referenced documents, the degree distributions (`CrossReferenceStats`), the heat matrix's volumes and cells,
+// the PageRank landmarks (`PageRank`), and the references left out, those that name no one document and the broken ones,
+// with each table the kit's `AnalyticsChartTables` builds; and each CSV's method block, line for line, is the kit's
 // `AnalyticsProvenance.csvPreambleLines(for:)` for the statement the app's views write.
 
 import FRUSLightCore
@@ -42,9 +43,10 @@ import Testing
                         catalogue: catalogue)
         }
 
-        func title(_ volumeId: String) -> String {
-            catalogue.first { $0.volumeId == volumeId }?.title ?? volumeId
-        }
+        func entry(_ volumeId: String) -> VolumeManifestEntry? { catalogue.first { $0.volumeId == volumeId } }
+
+        /// A volume's title as a screen shows it, the one its citation names (`VolumeManifestEntry.displayTitle`).
+        func title(_ volumeId: String) -> String { entry(volumeId)?.displayTitle ?? volumeId }
 
         var corpusMaxYear: Int { CorpusAnalyticsRoutes.corpusMaxYear(catalogue) }
     }
@@ -95,36 +97,49 @@ import Testing
     static func kit(_ host: Host, _ ask: PersonAsk) async throws -> [String] {
         let range = min(ask.start, ask.end)...max(ask.start, ask.end)
         let store = host.persons
+        // The years both charts over time are drawn over, and what is said under them.
+        let axis = ask.decade ? WholeDecades.axis(for: range) : range
+        let isCustom = ask.start != 1861 || ask.end != host.corpusMaxYear
+        let wholeDecades = ask.decade && isCustom && WholeDecades.areCut(by: range)
+            ? ["note By decade, this chart counts whole decades, so it includes years outside \(WholeDecades.text(range))."] : []
+        let sparseTagging = PersonTagging.isSparse(in: range)
+            ? ["note The editors tagged people in few volumes for the years before 1952, so people from those years are missing or undercounted."] : []
+        var lines = ["axis \(axis.lowerBound)–\(axis.upperBound)"]
         let ranking = try await store.topPeopleByMentions(inYearRange: range, limit: 15, volumeIds: ask.volumes)
         let labels = disambiguatedRankingLabels(ranking.map { (id: String($0.rollupId), name: $0.canonicalName, shortSuffix: String($0.rollupId)) })
-        var lines = ranking.map { "rank \($0.rollupId) \($0.canonicalName) \(labels[String($0.rollupId)] ?? "?") \($0.mentionCount)" }
+        lines += ranking.map {
+            "rank \($0.rollupId) \($0.canonicalName) \(labels[String($0.rollupId)] ?? "?") \($0.mentionCount) \(CountCopy.documents($0.mentionCount, locale: english))"
+        }
+        if !ranking.isEmpty { lines += sparseTagging }
         lines += Self.lines(AnalyticsChartTables.personRankingTable(
             title: "Most-Mentioned People",
             rows: ranking.map { (rollupId: $0.rollupId, name: $0.canonicalName, axisLabel: labels[String($0.rollupId)] ?? $0.canonicalName,
-                                 mentions: $0.mentionCount) }))
+                                 documents: $0.mentionCount) }))
         let period = ask.decade ? "Decade" : "Year"
         if !ask.people.isEmpty {
             let ids = ask.people.map(\.id)
-            let raw = try await store.mentionTrajectories(rollupIds: ids, volumeIds: ask.volumes)
             let documents = try await store.mentioningDocumentTrajectories(rollupIds: ids, volumeIds: ask.volumes)
             let totals = try await store.datedDocumentTotalsByYear(volumeIds: ask.volumes)
+            let taggedYears = try await store.datedYearsInTaggedVolumes(volumeIds: ask.volumes)
             let names = Dictionary(uniqueKeysWithValues: ask.people.map { ($0.id, $0.name) })
-            let base = ask.share
-                ? PersonAnalyticsMath.sharePoints(mentioningDocs: documents, totals: totals, names: names, range: range)
-                : PersonAnalyticsMath.rawPoints(trajectories: raw, names: names, range: range)
-            let points = ask.decade ? PersonAnalyticsMath.bucketByDecade(base, isShare: ask.share) : base
+            let points = PersonAnalyticsMath.points(documents: documents, datedTotals: totals, names: names, range: range,
+                                                    byDecade: ask.decade, isShare: ask.share)
             lines += points.map { "point \($0.rollupId) \($0.name) \($0.year) \(number($0.value))" }
-            // The export's series, each person's plotted periods with the counts behind them, as the view's
-            // `trajectorySeriesBody()` builds them, in the order the people were added.
+            // Everyone's line, in the order the people were added, with its zeros and its breaks.
             let byPerson = Dictionary(grouping: points, by: \.rollupId)
+            for person in ask.people {
+                lines += PersonAnalyticsMath.line(through: byPerson[person.id] ?? [], taggedYears: taggedYears, range: range, byDecade: ask.decade)
+                    .map { "line \(person.id) \(person.name) \($0.period) \(number($0.value)) \(person.id)/\($0.run)" }
+            }
+            if !points.isEmpty { lines += wholeDecades + sparseTagging }
+            // The export's series, each person's plotted periods with the counts behind them, as the view's
+            // `trajectoryExportSeries()` builds them, in the order the people were added.
             let series = ask.people.map { person in
                 (rollupId: person.id, name: person.name,
                  points: (byPerson[person.id] ?? []).sorted { $0.year < $1.year }.map { point in
-                     let years = PersonAnalyticsMath.sourceYears(forPeriod: point.year, byDecade: ask.decade, range: range)
-                     let docs = years.compactMap { documents[person.id]?[$0] }
+                     let years = PersonAnalyticsMath.sourceYears(forPeriod: point.year, byDecade: ask.decade)
                      let dated = years.compactMap { totals[$0] }
-                     return (period: point.year, mentions: years.reduce(0) { $0 + (raw[person.id]?[$1] ?? 0) },
-                             mentioningDocs: docs.isEmpty ? nil : docs.reduce(0, +),
+                     return (period: point.year, documents: years.reduce(0) { $0 + (documents[person.id]?[$1] ?? 0) },
                              datedTotal: dated.isEmpty ? nil : dated.reduce(0, +), plotted: point.value)
                  })
             }
@@ -133,9 +148,9 @@ import Testing
         }
         if ask.people.count == 2 {
             let timeline = try await store.coMentionTimeline(rollupA: ask.people[0].id, rollupB: ask.people[1].id, volumeIds: ask.volumes)
-            let base = PersonRelationshipMath.points(timeline: timeline, range: range)
-            let points = ask.decade ? PersonRelationshipMath.bucketByDecade(base) : base
+            let points = PersonRelationshipMath.points(timeline: timeline, range: range, byDecade: ask.decade)
             lines += points.map { "together \($0.year) \($0.coMentions)" }
+            if !points.isEmpty { lines += wholeDecades }
             lines += Self.lines(AnalyticsChartTables.personRelationshipTable(
                 title: "Relationship Dynamics", periodColumn: period, personA: ask.people[0].name, personB: ask.people[1].name,
                 points: points.map { (period: $0.year, coMentions: $0.coMentions) }))
@@ -145,21 +160,27 @@ import Testing
 
     /// The same lines, of the API's answer.
     static func api(_ answer: PersonAnalyticsAnswer) -> [String] {
-        var lines = answer.ranking.rows.map { "rank \($0.rollupId) \($0.name) \($0.axisLabel) \($0.mentions)" }
+        var lines = ["axis \(answer.chartYears.start)–\(answer.chartYears.end)"]
+        lines += answer.ranking.rows.map { "rank \($0.rollupId) \($0.name) \($0.axisLabel) \($0.documents) \($0.documentsLabel)" }
+        lines += answer.ranking.notes.map { "note \($0)" }
         lines += Self.lines(answer.ranking.table)
         if !answer.comparison.people.isEmpty {
             lines += answer.comparison.points.map { "point \($0.rollupId) \($0.name) \($0.period) \(number($0.value))" }
+            lines += answer.comparison.lines.map { "line \($0.rollupId) \($0.name) \($0.period) \(number($0.value)) \($0.stretch)" }
+            lines += answer.comparison.notes.map { "note \($0)" }
             lines += Self.lines(answer.comparison.table)
         }
         if let relationship = answer.relationship {
             lines += relationship.points.map { "together \($0.period) \($0.coMentions)" }
+            lines += relationship.notes.map { "note \($0)" }
             lines += Self.lines(relationship.table)
         }
         return lines
     }
 
     /// The asks: each range and scope with no one compared, one, two and five people of the host's own ranking, by
-    /// year and by decade, raw and as shares.
+    /// year and by decade, raw and as shares; and, by decade, years that reach back before 1952 and cut the decades of both
+    /// volumes that tag people.
     static func personAsks(_ host: Host) async throws -> [PersonAsk] {
         let maxYear = host.corpusMaxYear
         let top = try await host.persons.topPeopleByMentions(inYearRange: 1861...maxYear, limit: 15, volumeIds: nil)
@@ -177,10 +198,14 @@ import Testing
                 }
             }
         }
+        for compared in comparisons where !compared.isEmpty {
+            for share in [false, true] { asks.append(PersonAsk(start: 1945, end: 1975, people: compared, decade: true, share: share)) }
+        }
         return asks
     }
 
-    /// Every Trends answer the API gives for the fixtures is the kit's series.
+    /// Every Trends answer the API gives for the fixtures is the kit's series, with its lines, the years it is drawn over and
+    /// what is said under it.
     @Test func everyPersonSeriesIsTheKits() async throws {
         let host = try await Host.open()
         let asks = try await Self.personAsks(host)
@@ -194,6 +219,7 @@ import Testing
             return read
         }
         var tally = (ranked: 0, points: 0, shares: 0, decades: 0, relationships: 0, together: 0, empty: 0)
+        var drawn = (zeros: 0, breaks: 0, wholeDecades: 0, sparseTagging: 0)
         for (ask, answer) in zip(asks, read) {
             let api = Self.api(answer)
             let kit = try await Self.kit(host, ask)
@@ -208,6 +234,12 @@ import Testing
                 if ask.decade { tally.decades += 1 }
             }
             if !ask.people.isEmpty, answer.comparison.points.isEmpty { tally.empty += 1 }
+            if answer.comparison.lines.contains(where: { $0.value == 0 }) { drawn.zeros += 1 }
+            if Dictionary(grouping: answer.comparison.lines, by: \.rollupId).values.contains(where: { Set($0.map(\.stretch)).count > 1 }) {
+                drawn.breaks += 1
+            }
+            if answer.comparison.notes.contains(where: { $0.hasPrefix("By decade") }) { drawn.wholeDecades += 1 }
+            if answer.comparison.notes.contains(where: { $0.hasPrefix("The editors tagged people in few volumes") }) { drawn.sparseTagging += 1 }
             if let relationship = answer.relationship {
                 tally.relationships += 1
                 if !relationship.points.isEmpty { tally.together += 1 }
@@ -217,6 +249,9 @@ import Testing
         // The comparison reached every kind of answer the fixtures give.
         #expect(tally.ranked > 20 && tally.points > 20 && tally.shares > 0 && tally.decades > 0 && tally.relationships > 0
                 && tally.together > 0 && tally.empty > 0, "\(tally)")
+        // And every kind of line: down to zero in a year whose documents name someone else, broken over the years between the
+        // two volumes that tag people, by whole decades that hold years outside those asked, and before 1952.
+        #expect(drawn.zeros > 0 && drawn.breaks > 0 && drawn.wholeDecades > 0 && drawn.sparseTagging > 0, "\(drawn)")
     }
 
     /// Every network the API gives is the kit's choice of nodes and edges around the person asked for, the focus first.
@@ -252,7 +287,9 @@ import Testing
             let capApplied = PersonCoMentionNetwork.capApplied(partnerCount: partners.count, totalPartnerCount: ego.totalPartnerCount)
             #expect(answer.capApplied == capApplied && answer.totalPartnerCount == ego.totalPartnerCount)
             if capApplied {
-                #expect(answer.footer == PersonCoMentionNetwork.capDisclosure(partnerCount: partners.count, totalPartnerCount: ego.totalPartnerCount))
+                #expect(answer.footer == PersonCoMentionNetwork.capDisclosure(partnerCount: partners.count))
+            } else if partners.count > 1 {
+                #expect(answer.footer == "These are all \(partners.count) people who share a document with the focus person. A thicker line means more documents that name both people.")
             }
             #expect(answer.state == (partners.isEmpty ? "empty" : "graph"))
             if !partners.isEmpty { graphs += 1 }
@@ -285,15 +322,24 @@ import Testing
         return ("Document \(number) — \(host.title(volumeId))", false)
     }
 
+    /// The line under a row's title: its volume as a citation of it says, and its number.
+    static func place(_ host: Host, volumeId: String, documentId: String,
+                      facts: [String: CrossReferenceStore.DocumentTitleFacts]) -> String {
+        let number = CitableDocumentNumber.rowLabel(printed: facts["\(volumeId)/\(documentId)"]?.documentNumber, documentId: documentId)
+        return "\(ReaderCopy.volumeName(volumeId, entry: host.entry(volumeId))) · \(number)"
+    }
+
     static func kit(_ host: Host, _ ask: CrossReferenceAsk) async throws -> [String] {
         let store = host.crossReferences
         let range: ClosedRange<Int>? = ask.start != 1861 || ask.end != host.corpusMaxYear ? ask.start...ask.end : nil
-        var lines = ["excluded \(try await store.excludedBrokenCount(yearRange: range, volumeIds: ask.volumes))"]
+        var lines = ["excluded \(try await store.excludedBrokenCount(yearRange: range, volumeIds: ask.volumes))",
+                     "unmatched \(try await store.referencesToNoDocumentCount(yearRange: range, volumeIds: ask.volumes))"]
         let top = try await store.topDocumentsByInDegree(limit: 15, yearRange: range, volumeIds: ask.volumes)
         let facts = try await store.documentTitleFacts(for: top.map { (volumeId: $0.volumeId, documentId: $0.documentId) })
         let rows = top.map { row -> (volumeId: String, documentId: String, label: String, inDegree: Int) in
             let (label, indexed) = Self.label(host, volumeId: row.volumeId, documentId: row.documentId, facts: facts)
-            lines.append("ranked \(row.volumeId) \(row.documentId) \(label) \(indexed) \(row.inDegree)")
+            let place = Self.place(host, volumeId: row.volumeId, documentId: row.documentId, facts: facts)
+            lines.append("ranked \(row.volumeId) \(row.documentId) \(label) \(place) \(indexed) \(row.inDegree)")
             return (row.volumeId, row.documentId, label, row.inDegree)
         }
         lines += Self.lines(AnalyticsChartTables.crossRefRankingTable(title: "Most-Referenced Documents", rows: rows))
@@ -303,15 +349,15 @@ import Testing
         lines += outDistribution.map { "out \($0.degree) \($0.label) \($0.documentCount)" }
         let outByLabel = Dictionary(outDistribution.map { ($0.label, $0.documentCount) }, uniquingKeysWith: { first, _ in first })
         lines += Self.lines(AnalyticsChartTables.crossRefDistributionTable(
-            title: "Citation Degree Distribution",
+            title: "References per Document",
             rows: inDistribution.map { (bucket: $0.label, inDegreeDocuments: $0.documentCount,
                                         outDegreeDocuments: ask.outDegree ? outByLabel[$0.label] : nil) }))
         let edges = try await store.volumeLevelConnections(limitToVolumeIds: ask.volumes, yearRange: range)
         let volumes = CrossReferenceStats.topVolumesByTotalDegree(edges, limit: 15)
         let cells = edges.filter { volumes.contains($0.sourceVolumeId) && volumes.contains($0.targetVolumeId) }
         for volume in volumes {
-            let entry = host.catalogue.first { $0.volumeId == volume }
-            let parts = VolumeLabels.distilledVolumeLabelParts(volumeId: volume, subseries: entry?.subseries ?? "", title: entry?.title ?? "")
+            let entry = host.entry(volume)
+            let parts = VolumeLabels.distilledVolumeLabelParts(volumeId: volume, subseries: entry?.subseries ?? "", title: entry?.displayTitle ?? "")
             lines.append("volume \(volume) \(parts.topic) | \(parts.tag)")
         }
         for source in volumes {
@@ -328,16 +374,20 @@ import Testing
         let landmarkFacts = try await store.documentTitleFacts(for: scored.map { (volumeId: $0.key.volumeId, documentId: $0.key.documentId) })
         let landmarks = scored.map { node -> (volumeId: String, documentId: String, label: String, score: Double) in
             let (label, indexed) = Self.label(host, volumeId: node.key.volumeId, documentId: node.key.documentId, facts: landmarkFacts)
-            lines.append("landmark \(node.key.volumeId) \(node.key.documentId) \(label) \(indexed) \(number(node.score))")
+            let place = Self.place(host, volumeId: node.key.volumeId, documentId: node.key.documentId, facts: landmarkFacts)
+            let spoken = "influence score " + node.score.formatted(.number.precision(.significantDigits(2)).locale(english))
+            lines.append("landmark \(node.key.volumeId) \(node.key.documentId) \(label) \(place) \(indexed) \(number(node.score)) \(spoken)")
             return (node.key.volumeId, node.key.documentId, label, node.score)
         }
-        lines += Self.lines(AnalyticsChartTables.crossRefLandmarkTable(title: "Landmark Documents (Influence)", rows: landmarks))
+        lines += Self.lines(AnalyticsChartTables.crossRefLandmarkTable(title: "Landmark Documents (Influence)", rows: landmarks, locale: english))
         return lines
     }
 
     static func api(_ answer: CrossReferenceAnalyticsAnswer) -> [String] {
-        var lines = ["excluded \(answer.excludedBrokenCount)"]
-        lines += answer.ranking.rows.map { "ranked \($0.document.volumeId) \($0.document.documentId) \($0.document.label) \($0.document.isIndexed) \($0.inDegree)" }
+        var lines = ["excluded \(answer.excludedBrokenCount)", "unmatched \(answer.unmatchedCount)"]
+        lines += answer.ranking.rows.map {
+            "ranked \($0.document.volumeId) \($0.document.documentId) \($0.document.label) \($0.document.place) \($0.document.isIndexed) \($0.inDegree)"
+        }
         lines += Self.lines(answer.ranking.table)
         lines += answer.distribution.inDegree.map { "in \($0.degree) \($0.label) \($0.documentCount)" }
         lines += answer.distribution.outDegree.map { "out \($0.degree) \($0.label) \($0.documentCount)" }
@@ -348,13 +398,15 @@ import Testing
         }
         lines.append("max \(answer.matrix.maxCount)")
         lines += Self.lines(answer.matrix.table)
-        lines += answer.landmarks.rows.map { "landmark \($0.document.volumeId) \($0.document.documentId) \($0.document.label) \($0.document.isIndexed) \(number($0.score))" }
+        lines += answer.landmarks.rows.map {
+            "landmark \($0.document.volumeId) \($0.document.documentId) \($0.document.label) \($0.document.place) \($0.document.isIndexed) \(number($0.score)) \($0.scoreLabel)"
+        }
         lines += Self.lines(answer.landmarks.table)
         return lines
     }
 
-    /// Every Cross-Reference Analytics answer the API gives for the fixtures is the kit's series, the broken references
-    /// excluded counted as the kit counts them and said when there are any.
+    /// Every Cross-Reference Analytics answer the API gives for the fixtures is the kit's series, the references that name no
+    /// one document and the broken ones counted as the kit counts them, and each said when there are any.
     @Test func everyCrossReferenceSeriesIsTheKits() async throws {
         let host = try await Host.open()
         var asks: [CrossReferenceAsk] = []
@@ -375,7 +427,7 @@ import Testing
             }
             return read
         }
-        var tally = (ranked: 0, notIndexed: 0, excluded: 0, matrices: 0, landmarks: 0, out: 0)
+        var tally = (ranked: 0, notIndexed: 0, excluded: 0, unmatched: 0, allMatched: 0, matrices: 0, landmarks: 0, out: 0)
         for (ask, answer) in zip(asks, read) {
             let api = Self.api(answer)
             let kit = try await Self.kit(host, ask)
@@ -383,9 +435,16 @@ import Testing
             // The broken references excluded are said when there are any, in the kit's count phrase.
             #expect((answer.excludedBrokenCaption != nil) == (answer.excludedBrokenCount > 0), "\(ask)")
             if let caption = answer.excludedBrokenCaption {
-                #expect(caption.hasPrefix(answer.excludedBrokenCount.formatted(.number.locale(Self.english)) + " unresolvable reference"), "\(caption)")
+                let count = answer.excludedBrokenCount.formatted(.number.locale(Self.english))
+                #expect(caption.hasPrefix("The app also leaves out \(count) reference"), "\(caption)")
                 tally.excluded += 1
             }
+            // So are those that name no one document, between what the documents' charts count and what the matrix does.
+            let unmatched = answer.unmatchedCount.formatted(.number.locale(Self.english))
+            #expect(answer.resolvedCaption.contains("in the same volume or a different one. They leave out \(unmatched) that point")
+                    == (answer.unmatchedCount > 0), "\(ask): \(answer.resolvedCaption)")
+            #expect(answer.resolvedCaption.contains("They leave out") == (answer.unmatchedCount > 0), "\(ask): \(answer.resolvedCaption)")
+            if answer.unmatchedCount > 0 { tally.unmatched += 1 } else { tally.allMatched += 1 }
             if !answer.ranking.rows.isEmpty { tally.ranked += 1 }
             if answer.ranking.rows.contains(where: { !$0.document.isIndexed }) || answer.landmarks.rows.contains(where: { !$0.document.isIndexed }) {
                 tally.notIndexed += 1
@@ -396,8 +455,9 @@ import Testing
             #expect((answer.distribution.table.columns.count == 3) == (ask.outDegree && !answer.distribution.inDegree.isEmpty), "\(ask)")
         }
         // Whether the fixtures hold a broken reference or cite a volume they lack is theirs; the captions' rule over any
-        // count is `CrossReferenceAnalyticsRouteTests`'.
-        #expect(tally.ranked > 4 && tally.landmarks > 4 && tally.out > 0 && tally.matrices > 0, "\(tally)")
+        // count is `PersonAndCrossReferenceRouteTests`'.
+        #expect(tally.ranked > 4 && tally.landmarks > 4 && tally.out > 0 && tally.matrices > 0 && tally.unmatched > 0 && tally.allMatched > 0,
+                "\(tally)")
     }
 
     // MARK: - The method blocks
@@ -411,41 +471,52 @@ import Testing
         let two = top.prefix(2).map { "&people=\($0.rollupId)" }.joined()
         let zone = "America/New_York"
         let timeZone = try #require(TimeZone(identifier: zone))
-        // The volumes the fixture index holds, set against the volumes the server offers, with no listing read (row L118).
+        // The volumes the fixture index holds, set against the volumes the server offers, with no listing read (row L118), and
+        // indexed on the server.
         let indexed = AnalyticsProvenance.IndexedVolumes(
             indexedVolumeIds: Set(ParityFixtures.volumes),
-            catalog: AnalyticsProvenance.SeriesCatalog(offeredVolumeIds: Set(host.catalogue.map(\.volumeId)), listing: nil))
+            catalog: AnalyticsProvenance.SeriesCatalog(offeredVolumeIds: Set(host.catalogue.map(\.volumeId)), listing: nil),
+            place: .server)
+        /// What an answer gives its chart's statement: the references left out, and the volumes the matrix draws.
+        struct Counts: Sendable {
+            var excluded = 0
+            var unmatched = 0
+            var matrixVolumes = 0
+        }
         // Each export: its route and request, and the statement the app's view writes for it, by the kit's builders. A
-        // figure's statement carries its short plate (FRUS-Explorer#2201, decision 633) and leaves the decade shares'
-        // caveat to the CSV, as the app's figures do; a chart the app exports as a CSV alone has no figure.
+        // figure's statement carries its short plate (FRUS-Explorer#2201, decision 633); a chart the app exports as a CSV
+        // alone has no figure.
         struct Export: Sendable {
             var path: String
             var query: String
-            var statement: @Sendable (_ excluded: Int, _ matrixVolumes: Int, _ date: Date, _ figure: Bool) -> AnalyticsProvenance
+            var statement: @Sendable (_ counts: Counts, _ date: Date, _ figure: Bool) -> AnalyticsProvenance
             var hasFigure = true
         }
-        func person(_ title: String, axis: String?, value: String?, decadeShares: Bool = false, scope: String? = nil,
+        /// A chart by decade whose years cut one says so; the ranking has no periods and counts the years asked.
+        func person(_ title: String, axis: String?, value: String?, decadesAreCut: Bool = false, scope: String? = nil,
                     years: ClosedRange<Int>, figure: PersonAnalyticsExport.Figure?)
-            -> @Sendable (Int, Int, Date, Bool) -> AnalyticsProvenance {
-            { _, _, date, plated in
+            -> @Sendable (Counts, Date, Bool) -> AnalyticsProvenance {
+            { _, date, plated in
                 var statement = PersonAnalyticsExport.provenance(
                     figureTitle: title, periodGrain: axis, valueMode: value, scopeLabel: scope, indexedVolumes: indexed,
-                    yearRange: years,
-                    extra: plated ? [] : PersonAnalyticsExport.decadeShareCaveat(byDecade: decadeShares, isNormalized: decadeShares),
-                    figure: plated ? figure : nil, locale: Self.english, timeZone: timeZone)
+                    yearRange: years, decadesAreCut: decadesAreCut, figure: plated ? figure : nil, locale: Self.english,
+                    timeZone: timeZone)
                 statement.exportDate = date
                 return statement
             }
         }
-        /// The matrix's figure is of the volumes its answer draws, whose count the statement is given.
-        func crossReference(_ title: String, axis: String, extra: [String] = [], scope: String? = nil, years: ClosedRange<Int>,
+        /// The matrix counts every reference between two volumes, and the other charts those from one document to another. Its
+        /// figure is of the volumes its answer draws, whose count the statement is given. The years are those the counts were
+        /// read with, none where the request narrows none.
+        func crossReference(_ title: String, axis: String, volumes: Bool = false, extra: [String] = [], scope: String? = nil,
+                            years: ClosedRange<Int>?,
                             figure: @escaping @Sendable (_ matrixVolumes: Int) -> CrossReferenceAnalyticsExport.Figure?)
-            -> @Sendable (Int, Int, Date, Bool) -> AnalyticsProvenance {
-            { excluded, matrixVolumes, date, plated in
+            -> @Sendable (Counts, Date, Bool) -> AnalyticsProvenance {
+            { counts, date, plated in
                 var statement = CrossReferenceAnalyticsExport.provenance(
-                    figureTitle: title, axisLabel: axis, excludedCount: excluded, scopeLabel: scope, indexedVolumes: indexed,
-                    yearRange: years, extra: extra, locale: Self.english, figure: plated ? figure(matrixVolumes) : nil,
-                    timeZone: timeZone)
+                    figureTitle: title, axisLabel: axis, counting: volumes ? .volumes : .documents(unmatched: counts.unmatched),
+                    excludedCount: counts.excluded, scopeLabel: scope, indexedVolumes: indexed, yearRange: years, extra: extra,
+                    locale: Self.english, figure: plated ? figure(counts.matrixVolumes) : nil, timeZone: timeZone)
                 statement.exportDate = date
                 return statement
             }
@@ -460,47 +531,55 @@ import Testing
                    statement: person("Mention Trajectories", axis: "Year", value: "Raw count", years: 1861...maxYear,
                                      figure: .trajectories(byDecade: false, isNormalized: false))),
             Export(path: "people", query: "chart=trajectories\(two)&decade=true&values=percentOfDocuments",
-                   statement: person("Mention Trajectories", axis: "Decade", value: "% of documents", decadeShares: true, years: 1861...maxYear,
+                   statement: person("Mention Trajectories", axis: "Decade", value: "% of documents", years: 1861...maxYear,
                                      figure: .trajectories(byDecade: true, isNormalized: true))),
+            // Years that cut a decade: the charts by decade count it whole and say so, and the ranking does neither.
+            Export(path: "people", query: "chart=trajectories\(two)&decade=true&from=1945&to=1975",
+                   statement: person("Mention Trajectories", axis: "Decade", value: "Raw count", decadesAreCut: true, years: 1945...1975,
+                                     figure: .trajectories(byDecade: true, isNormalized: false))),
+            Export(path: "people", query: "chart=ranking&decade=true&from=1945&to=1975",
+                   statement: person("Most-Mentioned People", axis: nil, value: nil, years: 1945...1975, figure: .ranking)),
             Export(path: "people", query: "chart=relationship\(two)&decade=true",
                    statement: person("Relationship Dynamics", axis: "Decade", value: nil, years: 1861...maxYear, figure: nil),
                    hasFigure: false),
+            Export(path: "people", query: "chart=relationship\(two)&decade=true&from=1945&to=1975",
+                   statement: person("Relationship Dynamics", axis: "Decade", value: nil, decadesAreCut: true, years: 1945...1975, figure: nil),
+                   hasFigure: false),
             Export(path: "cross-references", query: "chart=ranking",
-                   statement: crossReference("Most-Referenced Documents", axis: "Ranked by inbound references", years: 1861...maxYear,
+                   statement: crossReference("Most-Referenced Documents", axis: "Ranked by references received", years: nil,
                                              figure: { _ in .ranking })),
             Export(path: "cross-references", query: "chart=distribution&outDegree=true&from=1955&to=1970",
-                   statement: crossReference("Citation Degree Distribution", axis: "Grouped by references received", years: 1955...1970,
+                   statement: crossReference("References per Document", axis: "Grouped by references received", years: 1955...1970,
                                              figure: { _ in .distribution(showsOutbound: true) })),
             // The matrix of the whole corpus: its volumes are those the fixtures cite, which no scope of theirs holds both
             // ends of.
             Export(path: "cross-references", query: "chart=matrix",
-                   statement: crossReference("Volume Citation Heat Matrix", axis: "Cross-volume citation counts",
+                   statement: crossReference("Volume Citation Heat Matrix", axis: "Cross-volume citation counts", volumes: true,
                                              extra: CrossReferenceAnalyticsExport.matrixCaveats(volumeLimit: 15),
-                                             years: 1861...maxYear, figure: { .matrix(volumes: $0) })),
+                                             years: nil, figure: { .matrix(volumes: $0) })),
             Export(path: "cross-references", query: "chart=landmarks&volumes=frus1961-63v06&scopeLabel=Mine",
                    statement: crossReference("Landmark Documents (Influence)", axis: "Ranked by PageRank influence score",
                                              extra: [CrossReferenceAnalyticsExport.pageRankCaveat],
-                                             scope: "Mine", years: 1861...maxYear, figure: { _ in nil }),
+                                             scope: "Mine", years: nil, figure: { _ in nil }),
                    hasFigure: false),
         ]
         let read = try await ServedFixture.run { client, _ in
-            var read: [(csv: String, excluded: Int, matrixVolumes: Int, moments: ClosedRange<Date>, disposition: String?,
+            var read: [(csv: String, counts: Counts, moments: ClosedRange<Date>, disposition: String?,
                         table: CorpusAnalyticsAnswer.Table, plate: (lines: [AnalyticsPlate.Line], moments: ClosedRange<Date>)?)] = []
             for export in exports {
                 // The chart's own answer, whose table the CSV writes.
                 let answer = try await client.execute(uri: "/api/v1/analytics/\(export.path)?\(export.query.replacingOccurrences(of: #"chart=[a-z]+&?"#, with: "", options: .regularExpression))", method: .get)
                 guard answer.status == .ok else { throw APIParityError("\(export.query): \(answer.status.code) \(String(buffer: answer.body))") }
                 var table: CorpusAnalyticsAnswer.Table
-                var excluded = 0
-                var matrixVolumes = 0
+                var counts = Counts()
                 if export.path == "people" {
                     let decoded = try ServedFixture.decode(PersonAnalyticsAnswer.self, answer)
                     table = export.query.hasPrefix("chart=ranking") ? decoded.ranking.table
                         : export.query.hasPrefix("chart=trajectories") ? decoded.comparison.table : try #require(decoded.relationship).table
                 } else {
                     let decoded = try ServedFixture.decode(CrossReferenceAnalyticsAnswer.self, answer)
-                    excluded = decoded.excludedBrokenCount
-                    matrixVolumes = decoded.matrix.volumes.count
+                    counts = Counts(excluded: decoded.excludedBrokenCount, unmatched: decoded.unmatchedCount,
+                                    matrixVolumes: decoded.matrix.volumes.count)
                     table = export.query.hasPrefix("chart=ranking") ? decoded.ranking.table
                         : export.query.hasPrefix("chart=distribution") ? decoded.distribution.table
                         : export.query.hasPrefix("chart=matrix") ? decoded.matrix.table : decoded.landmarks.table
@@ -519,18 +598,18 @@ import Testing
                 } else {
                     plate = (try ServedFixture.decode(AnalyticsPlate.self, plated).lines, figureBefore...figureAfter)
                 }
-                read.append((String(buffer: response.body), excluded, matrixVolumes, before...after, response.headers[.contentDisposition],
-                             table, plate))
+                read.append((String(buffer: response.body), counts, before...after, response.headers[.contentDisposition], table, plate))
             }
             return read
         }
-        let english = AnalyticsProvenance.Host(appVersion: "for Teams \(FRUSLightVersion.string)", locale: Locale(identifier: "en_US"),
-                                               calendar: Calendar(identifier: .gregorian), timeZone: timeZone)
-        for (export, (csv, excluded, matrixVolumes, moments, disposition, table, plate)) in zip(exports, read) {
+        let english = AnalyticsProvenance.Host(appVersion: "for Teams \(FRUSLightVersion.string)", place: .server,
+                                               locale: Locale(identifier: "en_US"), calendar: Calendar(identifier: .gregorian),
+                                               timeZone: timeZone)
+        for (export, (csv, counts, moments, disposition, table, plate)) in zip(exports, read) {
             // The figure's band is the kit's for the statement the app's figure writes.
             if let plate {
                 let expected = [plate.moments.lowerBound, plate.moments.upperBound].map {
-                    export.statement(excluded, matrixVolumes, $0, true).plateLines(for: english).map(\.text)
+                    export.statement(counts, $0, true).plateLines(for: english).map(\.text)
                 }
                 #expect(expected.contains(plate.lines.map(\.text)), "\(export.query): \(plate.lines.map(\.text))")
             }
@@ -538,9 +617,20 @@ import Testing
             let written = Array(lines.prefix { $0.hasPrefix("#") })
             // The moment is the export's, between the request's start and end: either minute's rendering.
             let expected = [moments.lowerBound, moments.upperBound].map {
-                export.statement(excluded, matrixVolumes, $0, false).csvPreambleLines(for: english)
+                export.statement(counts, $0, false).csvPreambleLines(for: english)
             }
             #expect(expected.contains(written), "\(export.query): \(written)")
+            // What it says of the volumes, of a decade counted whole and of a reference that names no one document, in the words
+            // a reader of the file meets.
+            let method = written.joined(separator: "\n")
+            #expect(method.contains("the 3 volumes indexed on this server") && !csv.contains("on this device"), "\(export.query): \(written)")
+            let periods = export.query.hasPrefix("chart=trajectories") || export.query.hasPrefix("chart=relationship")
+            #expect(method.contains("counted in whole decades (1940–1979)") == (periods && export.query.contains("from=1945")),
+                    "\(export.query): \(written)")
+            if export.path == "cross-references" {
+                #expect(method.contains("every year, and documents with no date") == !export.query.contains("from="), "\(export.query): \(written)")
+                #expect(method.contains("It leaves out") == (counts.unmatched > 0 && !export.query.hasPrefix("chart=matrix")), "\(export.query): \(written)")
+            }
             let data = ChartInspectorData(id: "chart", title: table.title, columns: table.columns, rowCells: table.rows)
             #expect(Array(lines.dropFirst(written.count)).joined(separator: "\n") == data.csv + "\n", "\(export.query)")
             #expect(!table.rows.isEmpty, "\(export.query) exports a table with rows")

@@ -589,7 +589,9 @@ enum ZoteroRoutes {
     /// its notes alone, `StoppedZoteroSend.notesOnlyMessage`'s.
     static func resultLine(_ sent: ZoteroSent, collection: Bool) -> String {
         if collection {
-            var line = "Added \(sent.addedItems) documents and \(sent.addedNotes) notes to Zotero."
+            var line = CountCopy.phrase(sent.addedNotes, one: appWords("export.zotero.result.one", "Added %2$@ and %1$@ note to Zotero."),
+                                        many: appWords("export.zotero.result.many", "Added %2$@ and %1$@ notes to Zotero."),
+                                        then: [CountCopy.documents(sent.addedItems, locale: SearchItem.locale)], locale: SearchItem.locale)
             if sent.failedItems > 0 { line += " \(sent.failedItems) failed." }
             if sent.itemsLeftInLibrary > 0 {
                 line += " " + CountCopy.phrase(
@@ -604,7 +606,9 @@ enum ZoteroRoutes {
             return CountCopy.phrase(sent.addedNotes, one: "Added %@ note to Zotero.", many: "Added %@ notes to Zotero.",
                                     locale: SearchItem.locale)
         }
-        return "Added \(sent.addedItems) document and \(sent.addedNotes) notes to Zotero."
+        return CountCopy.phrase(sent.addedNotes, one: appWords("document.share.zotero.result.one", "Added %2$@ and %1$@ note to Zotero."),
+                                many: appWords("document.share.zotero.result.many", "Added %2$@ and %1$@ notes to Zotero."),
+                                then: [CountCopy.documents(sent.addedItems, locale: SearchItem.locale)], locale: SearchItem.locale)
     }
 
     /// Why a send ended, in the server's words: a Zotero error's, as `problem(_:)` gives them, a problem's own, and for

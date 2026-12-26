@@ -24,6 +24,9 @@ final class BundledAnalytics: Sendable {
     let subjectNumericLabels = DecodedFile("subject-numeric-labels.json") { try SubjectNumericLabelTable(contentsOf: $0) }
     /// `SourceProvenanceStore`'s index: the source notes' provenance by decade and volume, which Archival Sourcing reads.
     let sourceProvenance = DecodedFile("source-provenance-index.json") { try SourceProvenanceIndex(contentsOf: $0) }
+    /// `PresidentialHandoversStore.shared`: the moment the presidency changed on each of its days, and the documents of
+    /// those days the app's owner placed, which decide whose administration a document of such a day is in (PLAN's S38a).
+    let handovers = DecodedFile("presidential-handovers.json") { try PresidentialHandovers(contentsOf: $0) }
 
     /// The Collections derivation for each scope (`ArchivalCollectionsData.make`), which Archival Analytics' ranking and
     /// Archival Sourcing's top collections read: about twelve thousand memberships and usage rows a scope, so fewer kept.

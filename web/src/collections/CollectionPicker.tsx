@@ -17,6 +17,7 @@ import {
   type DocumentRef,
 } from '../api/collections';
 import { copy } from '../copy';
+import { insideQuotes } from '../quotes';
 import { useMatchesSaid } from '../shell/announce';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { handBack } from '../shell/focus';
@@ -120,7 +121,7 @@ export function CollectionPicker({
           </label>
           <input id={searchId} type="search" value={search} placeholder={words.pickerSearch} onChange={(event) => setSearch(event.target.value)} />
           {shown.length === 0 ? (
-            <p>{words.pickerNoResults(search)}</p>
+            <p>{insideQuotes(words.pickerNoResults(search))}</p>
           ) : (
             <ul className="picker-list" aria-label={words.title}>
               {shown.map((item) => (

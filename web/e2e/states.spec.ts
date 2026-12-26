@@ -161,7 +161,7 @@ test('states: the collections of a project, and those outside it', async ({ page
   await expect(outside).toHaveCount(0);
   const all = page.getByRole('button', { name: 'Show All' });
   await expect(all).toBeFocused();
-  await expect(said(page)).toHaveText(/^Showing collections for “States: the first winter”\./);
+  await expect(said(page)).toHaveText(/^Showing collections for “States: the first winter\.”/);
   await axeCheck(page);
   await page.keyboard.press('Enter');
   await expect(outside).toBeVisible();
@@ -184,7 +184,7 @@ test('states: a corpus renamed and deleted', async ({ page }) => {
   await expect(said(page)).toHaveText('Renamed to States: pacts.');
 
   const remove = page.getByRole('button', { name: 'Delete Corpus' });
-  const deleting = page.getByRole('alertdialog', { name: 'Delete Working Corpus?' });
+  const deleting = page.getByRole('alertdialog', { name: 'Delete “States: pacts”?' });
   await opened(page, deleting, remove, () => press(page, remove));
   await press(page, deleting.getByRole('button', { name: 'Delete' }));
   await expect(page).toHaveURL(/browse\/corpora$/);
@@ -236,6 +236,7 @@ test('states: an Archives Visit’s stored target removed, and its topic replace
     drawnFromCount: 0,
     pointedAt: [],
     pointedAtCount: 0,
+    footnoteCount: 0,
     substitute: false,
     accessLines: [],
     lots: [],
@@ -256,7 +257,7 @@ test('states: an Archives Visit’s stored target removed, and its topic replace
       summary: '1 target · 1 repository',
       sections: [{ heading: 'National Archives, College Park', unplaced: false, links: [], targets: [target] }],
       storedTargets: stored,
-      documents: [{ key: `${volume}/d1`, volumeId: volume, documentId: 'd1', header: '1. Telegram', volumeTitle: 'Volume VI', hasSourceNote: true, referenceCount: 1, includeSource: true, includeExternalRefs: true }],
+      documents: [{ key: `${volume}/d1`, volumeId: volume, documentId: 'd1', header: '1. Telegram', label: 'Document 1', volumeTitle: 'Volume VI', indexed: true, hasSourceNote: true, referenceCount: 1, includeSource: true, includeExternalRefs: true }],
     } as Plan);
   const at = new RegExp(`/api/v1/me/visits/${visit.id}$`, 'i');
   await changed<Plan>(page, at, full);
@@ -278,8 +279,8 @@ test('states: an Archives Visit’s stored target removed, and its topic replace
 
   const first = page.getByRole('button', { name: 'Actions for Lot File 70 D 199' });
   const removing = page.getByRole('alertdialog', { name: 'Remove this stored target?' });
-  await opened(page, removing, first, () => choose(page, first, 'Remove Stored State'));
-  await press(page, removing.getByRole('button', { name: 'Remove Stored State' }));
+  await opened(page, removing, first, () => choose(page, first, 'Remove Stored Target'));
+  await press(page, removing.getByRole('button', { name: 'Remove Stored Target' }));
   await expect(removing).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Actions for Lot File 77 D 163' })).toBeFocused();
   await expect(said(page)).toHaveText('Removed Lot File 70 D 199.');
@@ -872,6 +873,27 @@ test('states: at 320 pixels, what the keyboard reaches behind the rail, and the 
   expect(menu.y + menu.height).toBeLessThanOrEqual(around.y + around.height);
   expect(menu.x).toBeGreaterThanOrEqual(around.x);
   expect(menu.x + menu.width).toBeLessThanOrEqual(around.x + around.width);
+});
+
+test('states: at 320 pixels, a long classification wraps in its document’s note, after the words that say what it is', async ({ page }) => {
+  // On one line it is wider than the screen, and made the text scroll sideways until FRUS-Explorer#2275.
+  const marking = 'Secret; Verbatim Text; Operational Immediate; Eyes Only';
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(`doc/${volume}/d96`);
+  await settled(page);
+  const frame = page.frameLocator('iframe.reader-frame');
+  await expect(frame.locator('.fn-list .classification-chip')).toHaveText(marking);
+  // The words before it are the note's own text, in the list and in the note over its mark, for a screen reader: a name on the
+  // chip itself, which has no role, may be passed over.
+  for (const note of [frame.locator('.fn-list li', { hasText: marking }), frame.locator('aside.fn-source')]) {
+    await expect(note).toContainText(`Classification markings: ${marking}`);
+  }
+  await expect(frame.locator('.classification-chip[aria-label]')).toHaveCount(0);
+  // Neither the text nor the page around it scrolls sideways (WCAG 1.4.10).
+  for (const root of [frame.locator('html'), page.locator('html')]) {
+    expect(await root.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+  }
+  await axeCheck(page);
 });
 
 test('states: a chart drawn again in its column as a larger text narrows it', async ({ page }) => {

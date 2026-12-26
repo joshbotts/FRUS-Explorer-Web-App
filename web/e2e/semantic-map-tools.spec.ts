@@ -2,9 +2,10 @@
 // Chromium with no axe violations. Against the image with the synthetic export imported, which serves frus1961-63v06's d1
 // and d2, both in the region the bundled map names "edc nato nuclear", the largest of the 79 of that volume's documents in
 // a region of their own. Scoped to the volume, the region's card saves its 79 as a working corpus, named by the map's
-// rule and described as a Semantic map selection scoped to the volume, which Working Corpora lists. From d1's card, its
-// volume is the axis's low end; the largest region's first document, of another volume, is its high end; the two lay the
-// series out as a slice, which the address carries; and Back to the map draws the map again. With Lasso on, a drag
+// rule and described as a Semantic map selection from the volume's documents, which Working Corpora lists. From d1's card,
+// its volume is the axis's low end; the largest region's first document, of another volume, is its high end; the two lay
+// the series out as a slice, which the address carries and the page names by the volumes' short citations; and Back to the
+// map draws the map again. With Lasso on, a drag
 // around d1 gathers what it encloses, which its card saves; and Export writes the regions' CSV with the kit's method block
 // and the figure as PNG, drawn in the browser.
 import { readFile } from 'node:fs/promises';
@@ -43,16 +44,16 @@ test('saves a region as a working corpus from its card, by keyboard', async ({ p
   const save = region.getByRole('button', { name: 'Save as Working Corpus' });
   await tabTo(page, save);
   await page.keyboard.press('Enter');
-  const saved = textIn(region, /^Saved as “edc nato nuclear — .+”\. Find it under Working Corpora, where it can scope a search\.$/);
+  const saved = textIn(region, /^Saved as “edc nato nuclear — .+\.” Find it under Working Corpora, where it can scope a search\.$/);
   await expect(saved).toBeFocused();
   await expect(save).toHaveCount(0);
   await axeCheck(page);
-  const name = /^Saved as “(.+)”\./.exec((await saved.textContent()) ?? '')?.[1] ?? '';
+  const name = /^Saved as “(.+)\.” Find/.exec((await saved.textContent()) ?? '')?.[1] ?? '';
   try {
     // Working Corpora lists it: the region's 79, described by the map's capture and its scope.
     await page.goto('browse/corpora');
     const row = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: `${name}, 79 documents` }) });
-    await expect(row.locator('.meta').first()).toHaveText(/^79 documents · Semantic map selection, scoped to .+ · /);
+    await expect(row.locator('.meta').first()).toHaveText(/^79 documents · Semantic map selection from the documents in “.+” · /);
     await axeCheck(page);
   } finally {
     await forget(page, [name]);
@@ -61,7 +62,8 @@ test('saves a region as a working corpus from its card, by keyboard', async ({ p
 
 test('sets the axis’s two poles from points’ cards and resets them, by keyboard', async ({ page }) => {
   test.setTimeout(150_000);
-  // d1's card, as the rail's On the Map opens it: its volume the axis's low end.
+  // d1's card, as the rail's On the Map opens it: its volume the axis's low end, which the axis's card names by its short
+  // citation.
   await page.goto('analytics/semantic?document=frus1961-63v06%2Fd1');
   const map = await drawn(page, '33.333 -19710 -219');
   const d1 = page.getByRole('region', { name: /· d1$/ });
@@ -70,8 +72,8 @@ test('sets the axis’s two poles from points’ cards and resets them, by keybo
   await tabTo(page, d1.getByRole('button', { name: 'Axis: from here' }));
   await page.keyboard.press('Enter');
   const axis = page.getByRole('region', { name: 'Axis', exact: true });
-  await expect(textIn(axis, 'frus1961-63v06', { exact: true })).toBeVisible();
-  await expect(textIn(axis, /^Select a document in a different volume and choose “…to here”\./)).toBeVisible();
+  await expect(textIn(axis, 'FRUS, 1961–1963, vol. VI', { exact: true })).toBeVisible();
+  await expect(textIn(axis, /^Select a document in a different volume and choose “…to here\.” The map will then/)).toBeVisible();
   await axeCheck(page);
 
   // The largest region's first document, of another volume, from its card by keyboard: the map's list box is above the
@@ -93,14 +95,27 @@ test('sets the axis’s two poles from points’ cards and resets them, by keybo
   await tabTo(page, other.getByRole('button', { name: '…to here' }));
   await page.keyboard.press('Enter');
 
-  // The slice: the address carries both ends, the card names them, the map is laid out again with no names, the caveat is
-  // the slice's, and a point's card no longer says what a slice adds.
+  // The slice: the address carries both ends by their ids, and the card names each by its short citation, the server's; the
+  // map is laid out again with no names, the caveat is the slice's, and a point's card no longer says what a slice adds.
   await expect(page).toHaveURL(new RegExp(`[?&]from=frus1961-63v06&to=${volume}(&|$)`));
-  await expect(textIn(axis, `frus1961-63v06 → ${volume}`, { exact: true })).toBeVisible();
+  const { fromName, toName } = await getJSON<{ fromName: string; toName: string }>(page, `api/v1/semantic/map/slice?from=frus1961-63v06&to=${volume}`);
+  expect(fromName).toBe('FRUS, 1961–1963, vol. VI');
+  expect(toName).toMatch(/^FRUS, \d{4}/);
+  await expect(textIn(axis, `${fromName} → ${toName}`, { exact: true })).toBeVisible();
   await expect(map).toHaveAttribute('data-layout', `slice:frus1961-63v06|${volume}`, { timeout: 60_000 });
   await drawn(page, '1.000 0 0', 'none');
-  await expect(textIn(page, new RegExp(`^Left to right is how far each document leans from frus1961-63v06 toward ${volume}\\.`))).toBeVisible();
-  await expect(page.locator('.semantic-slice-pole').first()).toHaveText('← frus1961-63v06');
+  await expect(page.locator('.semantic-map-caveat')).toContainText(`Left to right is how far each document leans in meaning from ${fromName}, toward ${toName}`);
+  // The two ends share the map's foot, each in its own half, inside the frame.
+  await expect(page.locator('.semantic-slice-pole')).toHaveText([`← ${fromName}`, `${toName} →`]);
+  const frame = (await map.boundingBox())!;
+  const middle = frame.x + frame.width / 2;
+  const low = (await page.locator('.semantic-slice-pole').first().boundingBox())!;
+  const high = (await page.locator('.semantic-slice-pole').last().boundingBox())!;
+  expect(low.x).toBeGreaterThanOrEqual(frame.x);
+  expect(low.x + low.width).toBeLessThanOrEqual(middle);
+  expect(high.x).toBeGreaterThanOrEqual(middle);
+  expect(high.x + high.width).toBeLessThanOrEqual(frame.x + frame.width);
+  expect(Math.max(low.y + low.height, high.y + high.height)).toBeLessThanOrEqual(frame.y + frame.height);
   await expect(page.locator('.semantic-slice-tick').first()).toHaveText(/^\d{4}$/);
   await expect(textIn(other, /^On the map no direction has a meaning\./)).toHaveCount(0);
   await axeCheck(page);
@@ -113,7 +128,9 @@ test('sets the axis’s two poles from points’ cards and resets them, by keybo
   await expect(keys).toBeFocused();
   await expect(map).toHaveAttribute('data-layout', 'map');
   await drawn(page, '1.000 0 0');
-  await expect(textIn(page, 'Layout preserves local similarity; distances between far regions are not meaningful.')).toBeVisible();
+  await expect(page.locator('.semantic-map-caveat')).toHaveText(
+    'Documents near each other are alike in meaning, but distance between far-apart regions means nothing.',
+  );
   await axeCheck(page);
 });
 
@@ -196,7 +213,8 @@ test('draws a lasso by pointer around a document, saves what it caught, and expo
     const csv = await csvSaving;
     expect(csv.suggestedFilename()).toMatch(/^FRUS-Analytics-Semantic-map-regions-\d{4}-\d{2}-\d{2}\.csv$/);
     const text = await readFile(await csv.path(), 'utf8');
-    expect(text).toContain('# Figure: Semantic map regions\n');
+    // Each line of the method in one cell, after a mark that a script can be told to skip.
+    expect(text).toContain('#,"Figure: Semantic map regions"\n');
     expect(text).toContain('\nRegion,Terms,Documents,Center X,Center Y,');
     await expect(exportMenu).toBeFocused();
     await page.keyboard.press('Enter');

@@ -5,15 +5,16 @@
 // The lists are the kit's three public queries (`IndexingPipeline.archivalNeighbors(forVolumeId:…)`,
 // `archivalNeighbors(forLotFile:…)` and `collectionNeighbors(…)`), which order the rows, cut them at thirty,
 // leave out the document itself, try the collection authority's aliases when nothing else matches, count the rows
-// in the scope and write the line that names the source. The request's shape and the picker's rules are the
-// sheet's (`ArchivalNeighborsRequest`, `ArchivalNeighborsContent.availableScopes`, `resolvedScopeVolumeIds`),
-// mirrored, the scopes through Related Documents' mirror of the same rule (`RelatedDocumentsRoutes.scopes`), and
-// held to the app's source by `SourceExplorerParityTests`.
+// in the scope and write the line that names the source. The request's shape, the picker's rules and why a list is
+// empty are the sheet's (`ArchivalNeighborsRequest`, `ArchivalNeighborsContent.availableScopes`,
+// `resolvedScopeVolumeIds`, `ArchivalNeighborsResult`), mirrored, the scopes through Related Documents' mirror of the
+// same rule (`RelatedDocumentsRoutes.scopes`), and held to the app's source by `SourceExplorerParityTests`.
 
 import FRUSCoreKit
 import FRUSLightCore
 import Foundation
 import Hummingbird
+import SourceNoteKit
 
 /// One archival source's neighbours in one scope.
 public struct ArchivalNeighborsAnswer: Codable, Equatable, Sendable, ResponseEncodable {
@@ -25,10 +26,19 @@ public struct ArchivalNeighborsAnswer: Codable, Equatable, Sendable, ResponseEnc
     public var anchorVolumeId: String?
     /// The documents, at most thirty, in the kit's order.
     public var documents: [Row]
-    /// How many share the source in the scope, which may exceed the rows: the sheet's overflow line.
+    /// How many share the source in the scope, which may exceed the rows.
     public var totalCount: Int
+    /// The kit's line under a list that stops short: how many more documents share the source.
+    public var notShown: String?
     /// The line under the title, the kit's.
     public var basis: String?
+    /// Why the list is empty (`SourceExplorerCopy.EmptyNeighborsList`): `document`, where no other document shares its
+    /// source; `source`, where none cites it; `documentUnmatched`, where the document gives nothing to match on; or
+    /// `failed`, where the search index didn't answer.
+    public var whyEmpty: String?
+    /// The kit's sentence for it, by the scope, in the server's words (`ArchivalNeighborsWords`). None for `failed`, which
+    /// the browser says in its own words, since the app's asks the reader to close the list and open it again.
+    public var emptyMessage: String?
 
     /// A row, as the sheet's draws it: the head, or the document's id for none, its volume and dateline.
     public struct Row: Codable, Equatable, Sendable {
@@ -36,6 +46,22 @@ public struct ArchivalNeighborsAnswer: Codable, Equatable, Sendable, ResponseEnc
         public var documentId: String
         public var title: String
         public var dateline: String?
+    }
+}
+
+/// The kit's sentences for a list of archival neighbors with nothing in it (`SourceExplorerCopy`), in the server's words, for
+/// the neighbours' page and for Source Explorer's own list. The app speaks to a reader who indexed the volumes and can index
+/// more. A reader here does neither, so the volumes are the ones that this server has indexed, and what comes next is the
+/// server's too (PLAN's S38a).
+enum ArchivalNeighborsWords {
+    static let replacements: [(app: String, server: String)] = [
+        ("in your indexed volumes", "in the volumes this server has indexed"),
+        ("to search everything you’ve indexed.", "to search everything this server has indexed."),
+        ("You can index more volumes and look again.", "This server may index more volumes later."),
+    ]
+
+    static func server(_ sentence: String) -> String {
+        replacements.reduce(sentence) { $0.replacingOccurrences(of: $1.app, with: $1.server) }
     }
 }
 
@@ -72,15 +98,30 @@ enum ArchivalNeighborsRoutes {
             }
             let found = await load(asked, scopeVolumeIds: scopeVolumeIds, pipeline: served.pipeline)
             withExtendedLifetime(served) {}
-            return ArchivalNeighborsAnswer(
-                scopes: offered.count > 1 ? offered.map(\.rawValue) : [], scope: scope.rawValue,
-                anchorVolumeId: asked.anchorVolumeId,
-                documents: found.documents.map {
-                    ArchivalNeighborsAnswer.Row(volumeId: $0.volumeId, documentId: $0.documentId,
-                                                title: $0.header.isEmpty ? $0.documentId : $0.header, dateline: $0.dateline)
-                },
-                totalCount: found.totalCount, basis: found.basis)
+            return answer(found, anchorVolumeId: asked.anchorVolumeId, offered: offered, scope: scope)
         }
+    }
+
+    /// The answer for what a query found in `scope`: its rows, how many more there are, or why there are none.
+    static func answer(_ found: Found, anchorVolumeId: String?, offered: [RelatedScope], scope: RelatedScope) -> ArchivalNeighborsAnswer {
+        var answer = ArchivalNeighborsAnswer(
+            scopes: offered.count > 1 ? offered.map(\.rawValue) : [], scope: scope.rawValue, anchorVolumeId: anchorVolumeId,
+            documents: found.documents.map {
+                ArchivalNeighborsAnswer.Row(volumeId: $0.volumeId, documentId: $0.documentId,
+                                            title: $0.header.isEmpty ? $0.documentId : $0.header, dateline: $0.dateline)
+            },
+            totalCount: found.totalCount, basis: found.basis)
+        if found.totalCount > found.documents.count {
+            answer.notShown = SourceExplorerCopy.neighborsNotShown(found.totalCount - found.documents.count)
+        }
+        if found.documents.isEmpty {
+            answer.whyEmpty = "\(found.whyEmpty)"
+            if found.whyEmpty != .failed {
+                answer.emptyMessage = ArchivalNeighborsWords.server(
+                    SourceExplorerCopy.emptyNeighborsList(found.whyEmpty, isScoped: scope != .all))
+            }
+        }
+        return answer
     }
 
     /// What a sheet is opened for (`ArchivalNeighborsRequest`): a document, a volume's Sources row, a collection's
@@ -150,9 +191,7 @@ enum ArchivalNeighborsRoutes {
         }
         if let id = try value("collection") {
             try refuseMixing(sourceKeys, in: "collection")
-            guard let record = try resources.collectionAuthorityRecord(id) else {
-                throw APIProblem(.notFound, code: "COLLECTION_NOT_FOUND", detail: "The collection authority has no record \(id).")
-            }
+            guard let record = try resources.collectionAuthorityRecord(id) else { throw resources.collectionNotFound(id) }
             return .collection(lotFileNorm: record.lotFileNorm, repository: record.repository, recordGroup: record.recordGroup,
                                names: [record.name] + record.aliases)
         }
@@ -170,9 +209,7 @@ enum ArchivalNeighborsRoutes {
             guard aliasLot == nil, aliasNames.isEmpty else {
                 throw APIProblem.invalidParameter("aliasCollection", "names the fallback's record, so the query names no aliasLot or aliasName")
             }
-            guard let record = try resources.collectionAuthorityRecord(id) else {
-                throw APIProblem(.notFound, code: "COLLECTION_NOT_FOUND", detail: "The collection authority has no record \(id).")
-            }
+            guard let record = try resources.collectionAuthorityRecord(id) else { throw resources.collectionNotFound(id) }
             let fallback = IndexingPipeline.CollectionAliasFallback(record: record)
             aliasLot = fallback.lotFileNorm
             aliasNames = fallback.names
@@ -194,28 +231,51 @@ enum ArchivalNeighborsRoutes {
                              aliasNames: aliasNames, anchorVolumeId: anchor)
     }
 
+    /// What a request's query found (`ArchivalNeighborsResult`): its documents, how many share the source, the line that
+    /// names it, and why there are none where there are none.
+    struct Found: Sendable {
+        var documents: [IndexingPipeline.RelatedDocument] = []
+        var totalCount = 0
+        var basis: String?
+        var whyEmpty: SourceExplorerCopy.EmptyNeighborsList = .source
+    }
+
     /// `ArchivalNeighborsRequest.load(appState:scopeVolumeIds:)`: the kit's query for the request, over the volumes
-    /// the scope names, or all of them; a query that fails lists none, as the app's `try?` does.
-    static func load(_ request: NeighborsRequest, scopeVolumeIds: Set<String>?,
-                     pipeline: IndexingPipeline) async -> (documents: [IndexingPipeline.RelatedDocument], totalCount: Int, basis: String?) {
-        switch request {
-        case .document(let volumeId, let documentId, let documentYear):
-            return (try? await pipeline.archivalNeighbors(
-                forVolumeId: volumeId, documentId: documentId, documentYear: documentYear,
-                scopeVolumeIds: scopeVolumeIds)) ?? ([], 0, nil)
-        case .volumeSource(let lotFile, let recordGroup, let series, let repository, let decimalClass, let jobNumber, _, _, _):
-            return (try? await pipeline.archivalNeighbors(
-                forLotFile: lotFile, recordGroup: recordGroup, series: series, repository: repository,
-                decimalClass: decimalClass, jobNumber: jobNumber, aliasFallback: request.aliasFallback,
-                scopeVolumeIds: scopeVolumeIds)) ?? ([], 0, nil)
-        case .collection(let lotFileNorm, let repository, let recordGroup, let names):
-            return (try? await pipeline.collectionNeighbors(
-                lotFileNorm: lotFileNorm, repository: repository, recordGroup: recordGroup, names: names,
-                scopeVolumeIds: scopeVolumeIds)) ?? ([], 0, nil)
-        case .decimalClass(let cls):
-            return (try? await pipeline.archivalNeighbors(
-                forLotFile: nil, recordGroup: nil, series: nil, repository: nil, decimalClass: cls,
-                scopeVolumeIds: scopeVolumeIds)) ?? ([], 0, nil)
+    /// the scope names, or all of them. A document's empty list says whether the document gives anything to match on, and
+    /// a query that fails says so: a source no document cites is another answer.
+    static func load(_ request: NeighborsRequest, scopeVolumeIds: Set<String>?, pipeline: IndexingPipeline) async -> Found {
+        do {
+            let found: (documents: [IndexingPipeline.RelatedDocument], totalCount: Int, basis: String?)
+            var whyEmpty: SourceExplorerCopy.EmptyNeighborsList = .source
+            switch request {
+            case .document(let volumeId, let documentId, let documentYear):
+                found = try await pipeline.archivalNeighbors(
+                    forVolumeId: volumeId, documentId: documentId, documentYear: documentYear,
+                    scopeVolumeIds: scopeVolumeIds)
+                whyEmpty = .document
+                if found.documents.isEmpty {
+                    switch try await pipeline.archivalNeighborsEmptyState(forVolumeId: volumeId, documentId: documentId) {
+                    case .noNeighbors, .subjectNumericNoNeighbors: break
+                    case .unmatched, .subjectNumericUnkeyed, .noSourceNote: whyEmpty = .documentUnmatched
+                    }
+                }
+            case .volumeSource(let lotFile, let recordGroup, let series, let repository, let decimalClass, let jobNumber, _, _, _):
+                found = try await pipeline.archivalNeighbors(
+                    forLotFile: lotFile, recordGroup: recordGroup, series: series, repository: repository,
+                    decimalClass: decimalClass, jobNumber: jobNumber, aliasFallback: request.aliasFallback,
+                    scopeVolumeIds: scopeVolumeIds)
+            case .collection(let lotFileNorm, let repository, let recordGroup, let names):
+                found = try await pipeline.collectionNeighbors(
+                    lotFileNorm: lotFileNorm, repository: repository, recordGroup: recordGroup, names: names,
+                    scopeVolumeIds: scopeVolumeIds)
+            case .decimalClass(let cls):
+                found = try await pipeline.archivalNeighbors(
+                    forLotFile: nil, recordGroup: nil, series: nil, repository: nil, decimalClass: cls,
+                    scopeVolumeIds: scopeVolumeIds)
+            }
+            return Found(documents: found.documents, totalCount: found.totalCount, basis: found.basis, whyEmpty: whyEmpty)
+        } catch {
+            return Found(whyEmpty: .failed)
         }
     }
 }
@@ -226,5 +286,37 @@ extension ServerResources {
     func collectionAuthorityRecord(_ id: String) throws -> AuthorityCollectionRecord? {
         guard id.utf8.count <= 1_024 else { throw APIProblem.invalidParameter("collection", "is longer than 1,024 bytes") }
         return collectionAuthority?.record(id: id)
+    }
+
+    /// The refusal for an id the authority does not hold, with the record that took its place where the kit's rules lead
+    /// to one, so that an address kept from an earlier release can still be followed.
+    func collectionNotFound(_ id: String) -> APIProblem {
+        var problem = APIProblem(.notFound, code: "COLLECTION_NOT_FOUND", detail: "The collection authority has no record \(id).")
+        problem.successor = collectionAuthoritySuccessor(of: id).map { APIProblem.Successor(id: $0.id, name: $0.name) }
+        return problem
+    }
+
+    /// The record an id that has left the authority now stands for: a record's id is `lot:` and its lot's norm, or `txt:`,
+    /// its repository's, a bar and its name's, and a release can change how either norm is made. So the id's own lot or
+    /// name goes through the kit's rule again, and the record under that id, if there is one, is its successor. None where
+    /// the rule leaves the id as it is, or leads to no record: the app keeps no list of the ids it has given up.
+    func collectionAuthoritySuccessor(of id: String) -> AuthorityCollectionRecord? {
+        let current: String
+        if id.hasPrefix("lot:") {
+            current = "lot:" + SourceNoteParser.lotFileNorm(String(id.dropFirst(4)))
+        } else if id.hasPrefix("txt:"), let bar = id.firstIndex(of: "|") {
+            current = String(id[...bar]) + CollectionKeying.segmentNorm(String(id[id.index(after: bar)...]))
+        } else {
+            return nil
+        }
+        return current == id ? nil : collectionAuthority?.record(id: current)
+    }
+
+    /// The collection that an address puts in Archival Analytics' focus: the authority's record under the id, or the one
+    /// that took its place, so that a graph's address kept from an earlier release opens on the collection it named.
+    func collectionInFocus(_ id: String) throws -> AuthorityCollectionRecord {
+        if let record = try collectionAuthorityRecord(id) ?? collectionAuthoritySuccessor(of: id) { return record }
+        throw APIProblem(.notFound, code: "COLLECTION_NOT_FOUND",
+                         detail: "The app can’t find this collection. Its name may have changed in an update, so look for it under Focus.")
     }
 }

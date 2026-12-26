@@ -4,7 +4,7 @@
 // headers' lines; under each scope, a president's term among them, and two lenses each, the Timeline's rows, their
 // labels, marks, band and years, the line under it and its table, and the strips' counts, each column's height the
 // raster's; a day by its name, a step either way from it and a click's day by its column and reach, each with its card;
-// the Timeline's CSV and its figure's plate; and Kennedy's term, which holds 10,374 documents in 31 volumes.
+// the Timeline's CSV and its figure's plate; and Kennedy's term, which holds 10,376 documents in 31 volumes.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -57,15 +57,15 @@ import Testing
         let term = try #require(kennedy.term)
         #expect(SeriesMapArtifacts.isoDay(term.firstDay) == "1961-01-20" && term.endDay.map(SeriesMapArtifacts.isoDay) == "1963-11-22")
         let mask = try #require(SemanticMapReadingParityTests.mask(kit, kennedy))
-        #expect(mask.documentCount == 10_374 && mask.volumeCount == 31, "\(mask.documentCount) documents in \(mask.volumeCount) volumes")
+        #expect(mask.documentCount == 10_376 && mask.volumeCount == 31, "\(mask.documentCount) documents in \(mask.volumeCount) volumes")
         try await ServedFixture.run { client, _ in
             let answer = try await SemanticMapReadingParityTests.json(SemanticMapScopeAnswer.self, client, "/api/v1/semantic/map/scope",
                                                                       kennedy.query)
-            #expect(answer.label == "John F. Kennedy" && answer.documentCount == 10_374 && answer.volumeCount == 31)
+            #expect(answer.label == "John F. Kennedy" && answer.documentCount == 10_376 && answer.volumeCount == 31)
             let summary = try #require(answer.summary)
             #expect(summary == SemanticMapColouring.scopeSummary(term: term, mask: mask, locale: SearchItem.locale))
             #expect(summary.hasPrefix(
-                "In scope: the 10,374 documents on the map dated in the term, January 20, 1961, to November 21, 1963, in 31 volumes."),
+                "In scope: the 10,376 documents on the map dated in the term, January 20, 1961, to November 22, 1963, in 31 volumes."),
                 "\(summary)")
             // Its volumes are the administration's on the map, which the app's request carries beside the term.
             #expect(answer.volumeIds.map(Set.init) == kennedy.volumes)
@@ -75,13 +75,12 @@ import Testing
     }
 
     @Test func theHeadersLinesAreTheKits() async throws {
-        let kit = try Kit.open()
         try await ServedFixture.run { client, _ in
             let lines = try await SemanticMapReadingParityTests.json(SeriesMapsAnswer.self, client, "/api/v1/semantic/series")
-            #expect(lines.chronologySource == SeriesMapsExport.chronologySource(index: kit.series.index, locale: SearchItem.locale))
-            #expect(lines.graphSource == SeriesMapsExport.graphSource(index: kit.series.index, locale: SearchItem.locale))
-            #expect(lines.chronologySource == "Every document on the day the editors dated it. 11,166 dated only to a span are counted, not drawn.")
-            #expect(lines.graphSource.hasPrefix("Every citation the editors printed from one document to another; 139,285 of 146,699"))
+            #expect(lines.chronologySource == SeriesMapsExport.chronologySource && lines.graphSource == SeriesMapsExport.graphSource)
+            #expect(lines.chronologySource == "Each document is on the day the editors dated it, if that’s a single day from 1860 on.")
+            #expect(lines.graphSource == "Each line joins a document to another that it cites, where the citation is a link in the published "
+                + "volume. A citation printed without a link isn’t drawn.")
         }
     }
 
@@ -89,9 +88,12 @@ import Testing
         let kit = try Kit.open()
         let whole = SeriesChronology(dates: kit.series.dates, colours: nil, scope: nil)
         #expect(whole.rows.map(\.decade) == Array(stride(from: 1860, through: 1990, by: 10)))
-        // The owner's plate's count (copy.md): of the series, the 303,030 dated to a single day from 1860 on are drawn, on
+        // The owner's plate's count (copy.md): of the series, the 303,056 dated to a single day from 1860 on are drawn, on
         // a scale whose busiest day holds 81.
-        #expect(whole.placed == 303_030 && whole.beforeFirstDecade == 420 && whole.span == 11_166 && whole.peakDayDocuments == 81)
+        #expect(whole.placed == 303_056 && whole.beforeFirstDecade == 420 && whole.span == 11_140 && whole.peakDayDocuments == 81)
+        #expect(SeriesMapsExport.chronologySummary(whole, isScoped: false, locale: SearchItem.locale)
+            == "The timeline draws 303,056 documents, each on the day it is dated. It leaves out 420 dated before 1860 and 11,140 dated to "
+                + "a span of days, months, or years.")
         let lenses: [SemanticMapLens] = [.era, .availability, .provenance, .era, .availability, .provenance]
         try await ServedFixture.run { client, _ in
             for (scope, other) in zip(try Self.scopes(kit), lenses) {
@@ -106,7 +108,7 @@ import Testing
                     #expect(answer.summary == SeriesMapsExport.chronologySummary(shown, isScoped: mask != nil, locale: SearchItem.locale),
                             "\(context)")
                     #expect(answer.placed == shown.placed && answer.slots == 16 && answer.stripWidth == 3_653 && answer.stripHeight == 96)
-                    try Self.rows(answer.rows, shown, context)
+                    try Self.rows(answer.rows, shown, isScoped: mask != nil, context)
                     let table = SeriesMapsExport.chronologyTable(shown, locale: SearchItem.locale)
                     #expect(answer.table.title == "The series’ chronology, by decade" && answer.table.title == table.title)
                     #expect(answer.table.columns == table.columns && answer.table.rows == table.rows.map(\.cells), "\(context)'s table")
@@ -119,9 +121,11 @@ import Testing
         }
     }
 
-    /// The decades as the app's rows draw them (`SeriesChronologyRows`, `SeriesChronologyRaster.strip`).
-    static func rows(_ rows: [SeriesTimelineAnswer.Row], _ shown: SeriesChronology, _ context: String) throws {
+    /// The decades as the app's rows draw them (`SeriesChronologyRows`, `SeriesChronologyRaster.strip`). A decade that
+    /// places none of a scope's documents says so of the scope, since its strip still draws the series' in gray.
+    static func rows(_ rows: [SeriesTimelineAnswer.Row], _ shown: SeriesChronology, isScoped: Bool, _ context: String) throws {
         #expect(rows.count == shown.rows.count, "\(context)")
+        #expect(!isScoped || shown.rows.contains { $0.documents == 0 }, "\(context) leaves a decade empty")
         for (row, expected) in zip(rows, shown.rows) {
             let name = SeriesMapsExport.decadeName(expected.decade)
             var labels: [String] = []
@@ -130,7 +134,7 @@ import Testing
                                                           locale: SearchItem.locale) {
                 labels.append(day)
             }
-            if labels.isEmpty { labels.append("No document placed in this decade") }
+            if labels.isEmpty { labels.append(isScoped ? "No document in scope placed in this decade" : "No document placed in this decade") }
             #expect(row.decade == expected.decade && row.name == name && row.name == "\(expected.decade)s", "\(context)")
             #expect(row.firstDay == Int(expected.firstDay) && row.dayCount == expected.dayCount && row.documents == expected.documents)
             #expect(row.labels == labels, "\(context), \(name)")
@@ -279,7 +283,7 @@ import Testing
                             scope.term.map { .term($0, successor: SemanticMapPlateScope.successor(of: $0.administrationID, in: profiles)) }
                                 ?? .volumes(name: label, volumeCount: mask.volumeCount)
                         },
-                        locale: SearchItem.locale)
+                        place: .server, locale: SearchItem.locale)
                     provenance.exportDate = moment
                     return provenance
                 }
@@ -296,8 +300,10 @@ import Testing
                 #expect(response.headers[.contentType] == "text/csv; charset=utf-8")
                 #expect((response.headers[.contentDisposition] ?? "").hasPrefix("attachment; filename=\"FRUS-Analytics-The-series-chronology-"))
                 if scope.term != nil {
-                    #expect(written.contains("In scope: the 10,374 documents on the map dated in the term"), "the term's line in its file")
+                    #expect(written.contains("In scope: the 10,376 documents on the map dated in the term"), "the term's line in its file")
                 }
+                // Of the server that holds the volumes, not of a device a reader downloads them to.
+                #expect(written.contains("They are drawn whether or not a volume is on this server.") && !written.contains("downloaded"))
                 // The figure (`exportChronologyFigure`): the rows' rectangle and the kit's short plate.
                 #expect(figure.width == 1_144 && figure.height == shown.rows.count * 88 + 8 + 24)
                 let made = [before, after].first {

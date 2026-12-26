@@ -32,8 +32,8 @@ import Testing
 
     /// The sections `ClusterDocumentsView` draws of `keys` from `CorporaAxis`, written here from the app's rules apart from
     /// the server's: a section a volume, the volumes by id; each section's documents by the day the index dates them, then
-    /// the volume's first day of coverage, then none, ties by id; a served volume titled and dated from its index. With
-    /// `after`, the sections of the volumes with a key past the first `after`.
+    /// the volume's first day of coverage, then none, those of one day by number (L178); a served volume titled and dated
+    /// from its index. With `after`, the sections of the volumes with a key past the first `after`.
     static func expected(_ keys: [String], after: Int, kit: Kit, pipeline: IndexingPipeline) async throws -> [Section] {
         var byVolume: [String: [String]] = [:]
         for key in keys {
@@ -59,7 +59,7 @@ import Testing
             let earliest = kit.catalogue[volume]?.dateRange.earliest
             let ordered = ids.sorted {
                 let (a, b) = (dates["\(volume)/\($0)"] ?? earliest ?? "9999", dates["\(volume)/\($1)"] ?? earliest ?? "9999")
-                return a != b ? a < b : $0 < $1
+                return a != b ? a < b : DocumentPlace(volumeId: volume, documentId: $0) < DocumentPlace(volumeId: volume, documentId: $1)
             }
             // A volume named by its citation's title, as every screen names it since FRUS-Explorer#2188.
             sections.append(Section(volumeId: volume, title: kit.catalogue[volume]?.displayTitle, indexed: indexed, documents: ordered.map {
@@ -116,7 +116,7 @@ import Testing
         let pipeline = try await FixtureIndex.value().index.pipeline
         let layout = kit.map.index.layoutIdentity
         // The largest region, one under a page, and those that hold the fixture volumes' documents, before the first page
-        // ends and after the capture's 7,500.
+        // ends and after it: the largest two hold more than a corpus's 15,000.
         let ids = [3, 122, 102, 75, 115, 72]
         try await ServedFixture.run { client, _ in
             var listings: [Int: [Section]] = [:]
@@ -137,6 +137,9 @@ import Testing
                     #expect(answer.id == id && answer.label == ClustersAxis.rowLabel(cluster) && answer.name == ClustersAxis.mapStyleName(cluster))
                     #expect(answer.layoutIdentity == layout && answer.documentCount == cluster.documentCount && answer.total == keys.count)
                     #expect(answer.shown == page.shown && answer.after == page.after && answer.indexedVolumes == Self.served.count)
+                    // The volume a saved corpus would stop in, on a cluster of more than a corpus holds, and on no other.
+                    let capture = ClustersAxis.capture(keys: keys, cluster: cluster)
+                    #expect(answer.stopsIn == SemanticMapToolsParityTests.stopsIn(capture, kit) && (answer.stopsIn != nil) == [3, 72].contains(id))
                     let rows = SemanticMapRegionRows.eraRows(cluster, locale: Locale(identifier: "en_US"))
                     #expect(answer.eraRows == rows.map { .init(label: $0.label, count: $0.count) })
                     let coverage = WorkingCorpusResolver(indexedVolumeIds: Self.served).resolve(documentKeys: keys)
@@ -163,12 +166,23 @@ import Testing
                 }
                 if id != 3 && id != 122 { #expect(sections.contains { $0.indexed && $0.documents.contains { $0.displayTitle != nil } }) }
             }
-            // frus1961-63v06's d1 comes first of the volume's 79 in "edc nato nuclear": its earliest day, the tie by id.
+            // frus1961-63v06's d1 comes first of the volume's 79 in "edc nato nuclear": its earliest day, the tie by number.
             let v06 = try #require(listings[115]?.first { $0.volumeId == "frus1961-63v06" })
             let opening = v06.documents.prefix(4).map { "\($0.documentId) \($0.dateISO ?? "undated")" }
             #expect(v06.documents.first?.documentId == "d1" && v06.documents.count == 79, "\(opening)")
             #expect(v06.documents.first?.displayTitle == "1. Message From Chairman Khrushchev to President-elect Kennedy",
                     "\(v06.documents.first?.displayTitle ?? "untitled")")
+            // The documents of a day are in their number's order, d9 before d10, in a volume dated from the index and in one
+            // dated by its first day of coverage alone, whose documents are one after another by number.
+            for section in listings.values.joined() {
+                for (a, b) in zip(section.documents, section.documents.dropFirst()) where a.dateISO == b.dateISO {
+                    #expect(DocumentPlace(volumeId: a.volumeId, documentId: a.documentId) < DocumentPlace(volumeId: b.volumeId, documentId: b.documentId),
+                            "\(section.volumeId): \(a.documentId) before \(b.documentId)")
+                }
+            }
+            #expect(listings.values.joined().contains { section in
+                zip(section.documents, section.documents.dropFirst()).contains { $0.dateISO == $1.dateISO && $0.documentId > $1.documentId }
+            }, "a day whose documents are not in their ids' order")
             // The last page of a region ends it.
             let small = try await Self.documents(client, 122, shown: 500, layout: layout)
             #expect(small.shown == small.total && small.total == 254)
@@ -181,10 +195,11 @@ import Testing
         let york = try #require(TimeZone(identifier: "America/New_York"))
         try await ServedFixture.run { client, _ in
             let session = try await CollectionExportParityTests.Session.open(client)
-            for (id, truncated) in [(3, true), (122, false)] {
+            // One of 37,899, cut short at 15,000; one of 10,914, whole; and one of 254.
+            for (id, truncated) in [(3, true), (115, false), (122, false)] {
                 let cluster = try #require(kit.clusters.first { $0.id == id })
                 let capture = ClustersAxis.capture(keys: Self.members(kit, cluster), cluster: cluster)
-                #expect(capture.isTruncated == truncated && capture.documentKeys.count == min(cluster.documentCount, 7_500))
+                #expect(capture.isTruncated == truncated && capture.documentKeys.count == min(cluster.documentCount, 15_000))
                 let saved = try await session.json(WorkingCorpus.self, .post, "/api/v1/me/working-corpora/cluster",
                                                    ["cluster": id, "layout": layout, "timeZone": "America/New_York"])
                 let time = try #require(saved.capturedAt.flatMap(UserStoreDate.date))

@@ -69,7 +69,7 @@ import Testing
                 if result.dateline == nil, item.drawnDate != nil { drawnInPlaceOfADateline += 1 }
             }
         }
-        #expect(read.count == queries.count - 43, "the kit refuses 43 of the queries")
+        #expect(read.count == queries.count - 41, "the kit refuses 41 of the queries")
         #expect(rows > 1_000 && spans > 0 && drawnInPlaceOfADateline > 0)
         for row in targeted {
             let item = try #require(found[row.document], "\(row.keywords) finds \(row.volume)/\(row.document)")

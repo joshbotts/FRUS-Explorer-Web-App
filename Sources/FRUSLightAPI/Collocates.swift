@@ -1,18 +1,21 @@
 // GET /api/v1/search/collocates (PLAN's S29f): Search's fourth reading, Collocates, the words a search's matches keep
-// company with, as the Mac's window builds it (`SearchSheet.rebuildCollocation`): over the results the app keeps of the
-// search, 7,500 at most, less those Checklist Mode hides, in the order `sort` gives them (`displayedResults`, whose order
-// decides which results a scan the budget stops reads), not the page on screen, the kit's scan
-// (`SearchService.collocation(for:parameters:windowSize:configuration:reference:tagger:maxMatches:)`, S29b) collects the
-// words within a window of each match, the windows merged so that a word near two matches counts once, at most 200
+// company with, as the Mac's window builds it (`SearchSheet.rebuildCollocation`): over the results the server keeps of the
+// search (`SearchRequest.retainedLimit` at most), less those Checklist Mode hides, in the order `sort` gives them
+// (`displayedResults`, whose order decides which results a scan the budget stops reads), not the page on screen, the kit's
+// scan (`SearchService.collocation(for:parameters:windowSize:configuration:reference:tagger:maxMatches:)`, S29b) collects
+// the words within a window of each match, the windows merged so that a word near two matches counts once, at most 200
 // matches a document and the kit's token budget, counts them with the web's tagger (FRUSLanguage's
 // `FRUSWordCloudTagger`, S29d) in its word form, and ranks them through `Keyness` against the language family's reference
 // counted in that form. The configuration is the kit's over the reader's own Word Cloud settings and the app's word
 // lists (`CollocationConfiguration.configured`: All terms, the reader's tuning and diplomatic layer, the tagger's
 // verdict), and the reference the kit's lookup for it (`KeynessReferences.baseline`), whose refusals map to Collocates'
 // as the app's rebuild maps them. What the app's panel says of each refusal is app code (`CollocationView`,
-// `CollocationOrder`), mirrored here under its names and held to the app's source by `CollocatesParityTests`; its note and
-// each row's numbers are the kit's since FRUS-Explorer#2205 (`ResultSetScope.collocationNote`, `CollocationCaveatCopy`),
-// which the server calls as the app does; a count in a form no reference this server holds was counted in is said in the
+// `CollocationOrder`), mirrored here under its names and held to the app's source by
+// `DistinctiveCollocatesMirrorParityTests`; its note and each row's numbers are the kit's since FRUS-Explorer#2205
+// (`ResultSetScope.collocationNote`, `CollocationCaveatCopy`), which the server calls as the app does. The note is the
+// list's first row, and what *unpriced* means a row of its own just above the first word marked so in the order shown
+// (FRUS-Explorer#2218), so the answer gives each apart and the page places them. What a server's reader cannot do, close
+// the panel or open the app again, and a count in a form no reference this server holds was counted in, are said in the
 // server's words, since the app's are a device's (FRUS-Explorer#1972).
 //
 // The scan tags for a second or more over a full index, on its search service's actor: the request has a service of
@@ -29,7 +32,7 @@ import Foundation
 import Hummingbird
 import WordCloudKit
 
-/// A search's collocates (PLAN's S29f): the words near its matches over the results the app keeps of it, ranked by how
+/// A search's collocates (PLAN's S29f): the words near its matches over the results the server keeps of it, ranked by how
 /// distinctive their company is, or why there are none, with what the scan saw, as the Mac's panel says it.
 public struct SearchCollocates: Codable, Equatable, Sendable, ResponseEncodable {
     /// Words either side of each match, and the windows the panel offers, each with the app's label (`±10 words`).
@@ -48,8 +51,14 @@ public struct SearchCollocates: Codable, Equatable, Sendable, ResponseEncodable 
     public var mismatches: [String]?
     /// The row a ranking of printed forms opens with, and a refusal that is a result of such a count (#1608).
     public var printedFormsNote: String?
-    /// What the scan could and could not see, above the list (`CollocationView.caveat`).
+    /// What the scan could and could not see, the list's first row (`CollocationView.scanNote`).
     public var caveat: String?
+    /// What a word's number at the end of its row is, which that first row adds under Evidence alone
+    /// (`CollocationCaveatCopy.score`): Concentration's row ends in its multiple, with its "×".
+    public var scoreNote: String?
+    /// What *unpriced* means, a row of its own just above the first word marked so in the order shown
+    /// (`CollocationListRow.rows(for:order:cutoffCount:)`); none where no word is (PLAN's S38a).
+    public var unpricedNote: String?
     /// The neighbours over-represented beside the matches, most distinctive first, as the kit ranks them.
     public var items: [Neighbour]
     /// Each order of the neighbours, by its raw value, as positions in `items` (`CollocationOrder.apply(to:cutoffCount:)`).
@@ -68,7 +77,7 @@ public struct SearchCollocates: Codable, Equatable, Sendable, ResponseEncodable 
     public var wordForm: String?
     /// Whether the budget stopped the scan short of the results (`CollocationResult.wasBounded`).
     public var wasBounded: Bool?
-    /// The results the app keeps of a search, and how many of this one's it kept, before Checklist Mode.
+    /// The most results the server keeps of a search, and how many of this one's it kept, before Checklist Mode.
     public var retainedLimit: Int
     public var retainedCount: Int
     public var coverage: Coverage
@@ -78,11 +87,11 @@ public struct SearchCollocates: Codable, Equatable, Sendable, ResponseEncodable 
         public var detail: String
     }
 
-    /// A neighbour: the kit's `KeynessScore`, with the multiple the app's row says, and whether it is rarer corpus-wide
-    /// than the reference prices, which the row says plainly.
+    /// A neighbour: the kit's `KeynessScore`, with the multiple the app's row says, and whether it is rarer across the
+    /// series than the reference prices (`CollocationOrder.isUnpriced`), which the row says plainly.
     public struct Neighbour: Codable, Equatable, Sendable {
         public var term: String
-        /// Occurrences within the merged windows, and in the corpus reference.
+        /// Occurrences within the merged windows, and in the whole series.
         public var nearby: Int
         public var corpusWide: Int
         /// Signed log-likelihood, G², Evidence's measure.
@@ -97,7 +106,7 @@ public struct SearchCollocates: Codable, Equatable, Sendable, ResponseEncodable 
     }
 }
 
-/// What the results the panel measured over say of themselves (`ResultSetScope`'s keyword route): how many the app kept,
+/// What the results the panel measured over say of themselves (`ResultSetScope`'s keyword route): how many the server kept,
 /// how many Checklist Mode left, the match's count, and whether the working corpus the search ran inside was itself a
 /// capture cut short. The kit's scope over them decides whether the fetch stopped short and what Checklist Mode excludes.
 struct CollocationScopeFacts: Equatable, Sendable {
@@ -148,7 +157,7 @@ enum CollocatesRoutes {
                                                   insideTruncatedCorpus: insideTruncated)
                 return answer(outcome, window: window, facts: facts, coverage: coverage)
             } catch let error as FTS5Error {
-                throw SearchRoutes.refusal(error)
+                throw SearchRoutes.refusal(error, for: parameters)
             }
         }
     }
@@ -232,7 +241,7 @@ enum CollocatesRoutes {
                 SearchCollocates.Neighbour(term: score.term, nearby: score.scopeCount, corpusWide: score.referenceCount,
                                            logLikelihood: score.logLikelihood, logRatio: score.logRatio,
                                            fold: score.foldOverRepresentation,
-                                           unpriced: score.referenceCount == 0 && result.referenceCutoffCount > 1,
+                                           unpriced: CollocationRules.Order.isUnpriced(score, cutoffCount: result.referenceCutoffCount),
                                            counts: CollocationRules.counts(score, result))
             }
             let position = Dictionary(result.scores.enumerated().map { ($0.element.term, $0.offset) }, uniquingKeysWith: { first, _ in first })
@@ -240,6 +249,10 @@ enum CollocatesRoutes {
                 (order.rawValue, order.apply(to: result.scores, cutoffCount: result.referenceCutoffCount).compactMap { position[$0.term] })
             })
             answer.caveat = CollocationRules.caveat(result, facts: facts)
+            answer.scoreNote = CollocationCaveatCopy.score
+            if answer.items.contains(where: \.unpriced) {
+                answer.unpricedNote = CollocationCaveatCopy.unpriced(cutoff: result.referenceCutoffCount, locale: SearchItem.locale)
+            }
             answer.printedFormsNote = CollocationRules.printedFormsNote(for: result.wordForm)
             answer.documentsScanned = result.documentsScanned
             answer.documentsInScope = result.documentsInScope
@@ -275,7 +288,8 @@ enum CollocationRules {
 
     /// The Within picker's label for a window.
     static func windowLabel(_ size: Int) -> String {
-        String(format: appWords("search.collocation.window %lld", "±%lld words"), Int64(size))
+        CountCopy.phrase(size, one: appWords("search.collocation.window.one", "±%@ word"),
+                         many: appWords("search.collocation.window.many", "±%@ words"), locale: SearchItem.locale)
     }
 
     /// `CollocationOrder`: which number the list is ranked on.
@@ -300,12 +314,19 @@ enum CollocationRules {
             case .evidence:
                 return scores.sorted { $0.logLikelihood == $1.logLikelihood ? $0.term < $1.term : $0.logLikelihood > $1.logLikelihood }
             case .effect:
-                func unpriced(_ s: KeynessScore) -> Bool { s.referenceCount == 0 && cutoffCount > 1 }
+                func unpriced(_ s: KeynessScore) -> Bool { Self.isUnpriced(s, cutoffCount: cutoffCount) }
                 return scores.sorted {
                     if unpriced($0) != unpriced($1) { return !unpriced($0) }
                     return $0.logRatio == $1.logRatio ? $0.term < $1.term : $0.logRatio > $1.logRatio
                 }
             }
+        }
+
+        /// `CollocationOrder.isUnpriced(_:cutoffCount:)`: whether `score` is a word the series' counts leave out, so that
+        /// its multiple is an upper bound, which its row says: the one test the order, a row's numbers and the definition's
+        /// row read.
+        static func isUnpriced(_ score: KeynessScore, cutoffCount: Int) -> Bool {
+            score.referenceCount == 0 && cutoffCount > 1
         }
     }
 
@@ -326,30 +347,37 @@ enum CollocationRules {
         }
     }
 
-    /// `CollocationView.detail(for:)`: what the panel says for each refusal. A count in a form no reference this server
-    /// holds was counted in is the server's words, the kit's health's terms (FRUS-Explorer#1972).
+    /// `CollocationView.detail(for:)`: what the panel says for each refusal. A scan that failed, and counts of the series the
+    /// server could not read, are said in the server's words, since the app's tell its reader to open the panel or the app
+    /// again; and so is a count in a form no reference this server holds was counted in, in the kit's health's terms
+    /// (FRUS-Explorer#1972).
     static func detail(for reason: CollocationAnalysis.Unavailable) -> String {
         switch reason {
         case .pending:
-            appWords("search.collocation.unavailable.pending", "Loading the bundled corpus reference…")
+            return appWords("search.collocation.unavailable.pending", "Loading the series’ word counts…")
         case .scanFailed:
-            appWords("search.collocation.unavailable.scanFailed", "The scan couldn’t finish. Try opening this panel again.")
+            return "This server couldn’t finish reading your results. Reload the page to try again."
         case .noArtifact:
-            appWords("search.collocation.unavailable.noArtifact", "The bundled corpus reference could not be loaded, so there is nothing to measure these neighborhoods against.")
+            return serverCouldNotRead("its word counts for the series", so: "Collocates has nothing to compare your results with")
         case .configurationMismatch(let mismatches):
-            String(format: appWords("search.collocation.unavailable.mismatch %@", "Your Word Cloud settings count words differently from the bundled corpus reference, so the two can’t be compared: %@. Restore that setting to rank these neighbors."),
-                   CloudRules.mismatchDescription(mismatches))
+            let differences = CloudRules.settingDifferences(mismatches)
+            let sentence = differences.count > 1
+                ? appWords("search.collocation.unavailable.mismatch.several %@", "Collocates compares your results with the series’ word counts, and your Word Cloud settings count words differently: %@. To use Collocates, change those back in Settings → Word Cloud.")
+                : appWords("search.collocation.unavailable.mismatch %@", "Collocates compares your results with the series’ word counts, and your Word Cloud settings count words differently: %@. To use Collocates, change that back in Settings → Word Cloud.")
+            return String(format: sentence, differences.joined(separator: "; "))
         case .languageAnalysisUnavailable:
-            "This server’s tagger does not reduce words to their dictionary forms, so the words near your matches were counted as printed, and this server holds no corpus reference counted as printed to compare them with."
+            return "This server’s tagger doesn’t reduce words to their dictionary forms, so the words near your matches were counted as printed, and this server couldn’t read its counts of printed words for the series to compare them with."
         case .noMatches:
-            appWords("search.collocation.unavailable.noMatches", "None of these results contains a whole word this measure can center on. Phrase, wildcard and proximity searches match in ways a word window cannot anchor to.")
+            return appWords("search.collocation.unavailable.noMatches", "Collocates couldn’t find your words in the text of these results. It can’t use an exact-word search (=) or some wildcards, and it doesn’t look in your notes or summaries.")
         case .noNeighboursAboveFloor(let minimum, _):
-            String(format: appWords("search.collocation.unavailable.floor %lld", "No word appears at least %lld times near your matches. A word used once or twice can top a ranking while telling you nothing about the documents, so nothing is ranked. Widen the window or run a broader search to give this more text to read."),
-                   Int64(minimum))
+            return CountCopy.phrase(minimum,
+                                    one: appWords("search.collocation.unavailable.floor.one", "No word appears at least %@ time near your matches, so Collocates ranks nothing: a word used once or twice can top a ranking while telling you nothing about the documents. Widen the window or run a broader search to give Collocates more text to read."),
+                                    many: appWords("search.collocation.unavailable.floor.many", "No word appears at least %@ times near your matches, so Collocates ranks nothing: a word used once or twice can top a ranking while telling you nothing about the documents. Widen the window or run a broader search to give Collocates more text to read."),
+                                    locale: SearchItem.locale)
         case .nothingDistinctive:
             // Said of what the words near the matches are compared with, the family's reference over the whole series,
             // as the app says it since FRUS-Explorer#2187.
-            appWords("search.collocation.unavailable.nothingDistinctive.v2", "Compared with the whole series, no word is used more often near your matches. That is a real result, not an error: this query sits in ordinary FRUS prose.")
+            return appWords("search.collocation.unavailable.nothingDistinctive.v2", "Compared with the whole series, no word is used more often near your matches. That is a real result, not an error: this query sits in ordinary FRUS prose.")
         }
     }
 
@@ -358,7 +386,7 @@ enum CollocationRules {
     /// This server's tagger reduces words to their dictionary forms, so its counts never say it.
     static func printedFormsNote(for wordForm: WordCloudWordForm) -> String? {
         guard wordForm == .printed else { return nil }
-        return "Compared as printed: this server’s tagger does not reduce words to their dictionary forms, so “negotiate” and “negotiated” count as two words, here and in the corpus reference. A device that does reduce them can rank these neighbors differently."
+        return "Compared as printed: this server’s tagger doesn’t reduce words to their dictionary forms, so “negotiate” and “negotiated” count as two words, here and in the series’ word counts. A device that does reduce them can rank these words differently."
     }
 
     /// `Unavailable.printedFormsNote`: only the two refusals reached after the neighbours were counted carry a form.
@@ -371,13 +399,16 @@ enum CollocationRules {
         }
     }
 
-    /// `CollocationView.caveat(_:)`: what the scan could and could not see, stated, never implied by a short list: first
-    /// the reference's cut, below which a word is unpriced, then which set was measured and how much of it the scan read,
-    /// in one sentence, where it stopped, and the occurrences the per-document bound left out, each the kit's sentence
-    /// (`ResultSetScope.collocationNote` and `CollocationCaveatCopy`, FRUS-Explorer#2202 and #2205).
+    /// `CollocationView.scanNote(_:)`: what the scan could and could not see, stated, never implied by a short list: which
+    /// set was measured and how much of it the scan read, in one sentence, how the words of a phrase were read, where the
+    /// scan stopped, and the occurrences the per-document bound left out, each the kit's sentence
+    /// (`ResultSetScope.collocationNote` and `CollocationCaveatCopy`, FRUS-Explorer#2202 and #2205). What a row's number is
+    /// (`scoreNote`) and what *unpriced* means (`unpricedNote`) are the answer's own, which the page places by the order
+    /// shown.
     static func caveat(_ result: CollocationResult, facts: CollocationScopeFacts) -> String {
         var parts: [String] = [
-            facts.scope.collocationNote(occurrences: result.anchorCount, documents: result.documentsScanned),
+            facts.scope.collocationNote(occurrences: result.anchorCount, documents: result.documentsScanned,
+                                        wordsSoughtTogether: result.wordsSoughtTogether),
         ]
         if result.wasBounded {
             parts.append(CollocationCaveatCopy.bounded(offered: result.documentsOffered, inScope: result.documentsInScope,
@@ -385,9 +416,6 @@ enum CollocationRules {
         }
         if result.omittedAnchorCount > 0 {
             parts.append(CollocationCaveatCopy.omitted(result.omittedAnchorCount, locale: SearchItem.locale))
-        }
-        if result.referenceCutoffCount > 1 {
-            parts.insert(CollocationCaveatCopy.unpriced(cutoff: result.referenceCutoffCount, locale: SearchItem.locale), at: 0)
         }
         return parts.joined(separator: " ")
     }
@@ -399,7 +427,7 @@ enum CollocationRules {
         let formatted = fold >= 10
             ? fold.formatted(.number.precision(.fractionLength(0)).locale(SearchItem.locale))
             : fold.formatted(.number.precision(.fractionLength(1)).locale(SearchItem.locale))
-        if score.referenceCount == 0, result.referenceCutoffCount > 1 {
+        if Order.isUnpriced(score, cutoffCount: result.referenceCutoffCount) {
             return CollocationCaveatCopy.rowCountsUnpriced(fold: formatted, nearby: score.scopeCount,
                                                            cutoff: result.referenceCutoffCount, locale: SearchItem.locale)
         }

@@ -247,6 +247,10 @@ import Testing
                         }
                     }
                 }
+                // What the export sheet says each format prints (L35, PLAN's S38a): the kit's sentence over the app's count.
+                let said = try ServedFixture.decode(CollectionExportRoutes.Sentences.self, try await session.get("\(base)/\(collection)/export-sentences"))
+                let theirs = try await kit.sentences(collection)
+                #expect(said.formats == theirs, "what \(collection)'s exports print: \(said.formats)")
                 for renderAll in [false, true] {
                     try await Self.sameDay { day in
                         let served = String(buffer: try await session.get("\(base)/\(collection)/preview?renderAll=\(renderAll)&timeZone=UTC").body)
@@ -268,7 +272,7 @@ import Testing
             }
             let capped = String(buffer: try await session.get("\(base)/\(many.id)/preview").body)
             #expect(capped.components(separatedBy: "<section id=\"doc-").count - 1 == 20)
-            #expect(String(buffer: try await session.get("\(base)/\(away.id)/preview").body).contains("Volume not downloaded — citation only"))
+            #expect(String(buffer: try await session.get("\(base)/\(away.id)/preview").body).contains("Volume not on this server — citation only"))
         }
     }
 
@@ -281,6 +285,23 @@ import Testing
             page[$0..<($0 + close.count)].elementsEqual(close)
         }), end >= script.count, page[(end - script.count)..<end].elementsEqual(script) else { return nil }
         return String(decoding: page[..<(end - script.count)] + page[end...], as: UTF8.self)
+    }
+
+    /// The quotation check's summary names the volumes it couldn't look in as ones this server has not indexed, where the
+    /// kit's are ones its reader has not downloaded: for one quotation, for several, and never the kit's words.
+    @Test func theQuotationChecksSummaryIsInAServersWords() {
+        func summaries(_ texts: [String]) -> (kit: String?, server: String?) {
+            let kit = ExcerptVerificationReport(outcomes: Dictionary(uniqueKeysWithValues: texts.map {
+                (ExcerptVerifier.Request(volumeId: "frus1861", documentId: "d1", text: $0), .documentNotIndexed)
+            })).summary
+            return (kit, kit.map(CollectionExportRoutes.inServersWords))
+        }
+        let one = summaries(["The Trent was stopped."])
+        #expect(one.kit == "1 could not be checked — its volume is not downloaded.")
+        #expect(one.server == "1 could not be checked — this server has not indexed its volume.")
+        let two = summaries(["The Trent was stopped.", "The envoys were taken off."])
+        #expect(two.kit == "2 could not be checked — their volumes are not downloaded.")
+        #expect(two.server == "2 could not be checked — this server has not indexed their volumes.")
     }
 
     /// The preview's links (PLAN's S33g) lead where the app's preview leads them: the app's navigation policy, which the
@@ -329,7 +350,6 @@ import Testing
         let preview = try CollectionParityTests.app("Collections/CollectionPreviewView.swift")
         let sheet = try CollectionParityTests.app("Collections/CollectionExportSheet.swift")
         let formats = try CollectionParityTests.app("Collections/CollectionExporter+App.swift")
-        let model = try CollectionParityTests.app("Models/Collection.swift")
         let editor = try CollectionParityTests.app("Collections/CollectionEditorView.swift")
         let kitExporter = try CollectionParityTests.kit("FRUSCoreKit/Collections/CollectionExporter.swift")
         let words: [(source: String, file: String, key: String, value: String, block: String, web: String)] = [
@@ -369,21 +389,6 @@ import Testing
              "zoteroJSON: { label: 'RIS', caption: 'Zotero / EndNote' }"),
             (formats, "CollectionExporter+App", "export.grid.ris.caption", "Zotero / EndNote", "collectionExport",
              "zoteroJSON: { label: 'RIS', caption: 'Zotero / EndNote' }"),
-            (model, "Collection", "collection.export.summary.lead.full", "Exports the full text of each document", "collectionExport",
-             "full: 'Exports the full text of each document'"),
-            (model, "Collection", "collection.export.summary.lead.summary", "Exports an AI summary of each document", "collectionExport",
-             "summaryOnly: 'Exports an AI summary of each document'"),
-            (model, "Collection", "collection.export.summary.lead.index", "Exports a citation-only index", "collectionExport",
-             "index: 'Exports a citation-only index'"),
-            (model, "Collection", "collection.export.summary.lead.passages", "Exports the passages chosen from each document", "collectionExport",
-             "selectedPassages: 'Exports the passages chosen from each document'"),
-            (model, "Collection", "collection.export.summary.headnotes", "headnotes", "collectionExport", "headnotes: 'headnotes'"),
-            (model, "Collection", "collection.export.summary.notes", "your notes", "collectionExport", "notes: 'your notes'"),
-            (model, "Collection", "collection.export.summary.footnotes", "footnotes", "collectionExport", "footnotes: 'footnotes'"),
-            (model, "Collection", "collection.export.summary.sourceNotes", "source notes", "collectionExport", "sourceNotes: 'source notes'"),
-            (model, "Collection", "collection.export.summary.highlights", "highlights", "collectionExport", "highlights: 'highlights'"),
-            (model, "Collection", "collection.export.summary.wordCloud", "a word-cloud overview", "collectionExport",
-             "wordCloud: 'a word-cloud overview'"),
         ]
         for word in words {
             #expect(NoteViewParityTests.writes(word.source, word.key, word.value), "\(word.file) writes \(word.key) as \(word.value)")
@@ -416,8 +421,6 @@ import Testing
              "capNotice: (shown: number, total: number) => `Showing the first ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} documents`"),
             (sheet, #"String(format: String(localized: "export.button.format %@", defaultValue: "Export %@"), selectedFormat.gridLabel)"#,
              "collectionExport", "exportFormat: (format: string) => `Export ${format}`"),
-            (model, #"String(format: String(localized: "collection.export.summary.with %1$@ %2$@", defaultValue: "%1$@, with %2$@."), lead, list)"#,
-             "collectionExport", "withIncluded: (lead: string, list: string) => `${lead}, with ${list}.`"),
         ]
         for format in counted {
             #expect(format.source.contains(NoteViewParityTests.flattened(format.line)), "the app holds \(format.line)")
@@ -464,17 +467,34 @@ import Testing
             "const file = await exportCollection(client, detail.id, format, { includeNotes, paperSize: paper }); saveFile(file.blob, file.name); setSaved(file.name);",
             "rememberFormat(detail.id, format);",
         ], file: "CollectionExportSheet.tsx")
-        // L35's sheet also says what the export will print from what it counts, and what the device lacks before Export, from
-        // a tally the kit counts since Copy-6m (FRUS-Explorer#2202), whose initializers are internal at the pin. The web's
-        // sheet says `Collection.compositionSummarySentence`'s, held above, until a pin move takes FRUS-Explorer#2273, which
-        // asks for `CollectionExportTally.init(documents:options:)` public (S33f; docs/prep/upstream-export-tally-init.md).
-        // This fails then, so that the web says the kit's sentence and the server's lacks over the server's tally.
-        #expect(sheet.contains("CollectionExportSentence.text(for: $0, format: selectedFormat,"))
-        #expect(sheet.contains("tally.flatMap { CollectionExportSentence.deviceLacks($0, format: selectedFormat, availability: .forExport) }"))
-        let tally = try CollectionParityTests.kit("FRUSCoreKit/Collections/CollectionExportSentence.swift")
-        #expect(tally.contains("init(documents resolved: [CollectionExportDocument], options: CollectionExportOptions) {")
-                    && !tally.contains("public init(documents resolved:"),
-                "the kit's tally is made outside the kit at this pin (FRUS-Explorer#2273): say its sentence and the server's lacks")
+        // L35's sheet also says what the export prints, from what it counts as it opens, and what the device lacks before
+        // Export. The web's says so since PLAN's S38a (FRUS-Explorer#2273): the server counts and says the kit's sentence for
+        // each format, with what it lacks, in `theServersMirrorsAreTheApps`, and the sheet says the chosen format's, or why
+        // it couldn't be counted, then what the server lacks. The app draws a spinner until it has counted, where the web
+        // says that it's counting, for a reader who hears the page; and the app's sentence promises the word cloud its
+        // export draws, where the web's has a note of its own under the formats that would draw one.
+        NoteViewParityTests.expect(sheet, holds: [
+            "if let tallyFailure { return tallyFailure } return tally.map { CollectionExportSentence.text(for: $0, format: selectedFormat, drawsWordCloud: selectedFormat.exportOptions(for: collection).includeWordCloud) }",
+            "tally.flatMap { CollectionExportSentence.deviceLacks($0, format: selectedFormat, availability: .forExport) }",
+            #"if let sentence { Text(sentence) .font(.callout) .fixedSize(horizontal: false, vertical: true) .accessibilityIdentifier("collection.export.sentence") } else { ProgressView()"#,
+            "if let deviceLacks { Label { Text(deviceLacks) .font(.callout) .fixedSize(horizontal: false, vertical: true) } icon: {",
+            #"Image(systemName: "exclamationmark.triangle.fill") .foregroundStyle(FRUSTheme.warningText)"#,
+            ".task { await countWhatWillPrint() }",
+            "} catch is CancellationError { return } catch { tallyFailure = error.localizedDescription }",
+        ], file: "CollectionExportSheet.swift")
+        NoteViewParityTests.expect(try CollectionParityTests.web("collections/CollectionExportSheet.tsx"), holds: [
+            "const sentences = useQuery(exportSentencesQuery(detail.id));",
+            "const prints = sentences.data?.formats.find((each) => each.format === format);",
+            "{sentences.isPending ? words.counting : (prints?.sentence ?? (sentences.error ? errorMessage(sentences.error) : ''))}",
+            #"{prints?.lacks && (<p className="export-lacks"> <span aria-hidden="true">⚠︎ </span> {prints.lacks} </p>)}"#,
+            #"{detail.includeWordCloud && drawsWordCloud(format) && <p className="note">{words.noWordCloud}</p>}"#,
+        ], file: "collections/CollectionExportSheet.tsx")
+        // Counted each time the sheet opens, as the app's counts in its `task`, and never kept from one opening to the next.
+        NoteViewParityTests.expect(try CollectionParityTests.web("api/collections.ts"), holds: [
+            "queryKey: ['collectionExportSentences', keyOf(id)], queryFn: async ({ signal }) => { await whenAnswered(id); return getJSON<ExportSentences>(`${base}/${segment(id)}/export-sentences`, undefined, signal); }, staleTime: 0, gcTime: 0, retry: false,",
+            "export const drawsWordCloud = (format: ExportFormat): boolean => format === 'pdf' || format === 'html' || format === 'docx';",
+        ], file: "api/collections.ts")
+        #expect(try CollectionParityTests.server("web/src/styles/app.css").contains(".export-lacks > span { color: var(--warning); }"))
         let pdf = try CollectionParityTests.app("Collections/PDFCollectionExporter.swift")
         NoteViewParityTests.expect(pdf, holds: [
             #"let url = CollectionExportNaming.temporaryFileURL(savedName: metadata.name, suffix: ".pdf")"#,
@@ -507,7 +527,7 @@ import Testing
             "if let paperSize { defaults.set(paperSize.rawValue, forKey: defaultsKey) } else { defaults.removeObject(forKey: defaultsKey) }",
             "switch (paperSize, format) { case (nil, .docx):",
             "if selectedFormat.printsOnPaper { VStack(alignment: .leading, spacing: 6) { paperOptions } }",
-            "Picker(selection: Binding(get: { paperSize }, set: { paperSize = $0; CollectionPaperSizeMemory.remember($0) })) {",
+            "let choice = Binding(get: { paperSize }, set: { paperSize = $0; CollectionPaperSizeMemory.remember($0) }) Picker(selection: choice) {",
             "Text(CollectionPaperSizeMemory.notChosenName).tag(CollectionPaperSize?.none) ForEach(CollectionPaperSize.allCases) { size in",
             ".pickerStyle(.menu) .disabled(isExporting) .accessibilityIdentifier(\"collection.export.paper\")",
             "Text(CollectionPaperSizeMemory.caption(for: paperSize, format: selectedFormat))",
@@ -592,10 +612,10 @@ import Testing
             ".disabled(entries.isEmpty && collection.savedSearchId == nil)",
             // verifyExcerpts
             "guard entry.entryKind == .excerpt, let text = entry.text, !text.isEmpty, !entry.volumeId.isEmpty, !entry.documentId.isEmpty else { return nil }",
-            "let bodies = (try? await pipeline.documentBodyTextsByKey(forKeys: Array(keys))) ?? [:] let outcomes = ExcerptVerifier.verify(requests, bodyTexts: bodies)",
+            "let bodies = (try? await pipeline?.documentBodyTextsByKey(forKeys: Array(keys))) ?? [:] let outcomes = ExcerptVerifier.verify(requests, bodyTexts: bodies)",
             #"changeKinds[key] = row?.changeKind ?? """#,
             "outcomes: ExcerptVerifier.upgradingVanished(outcomes, changeKinds: changeKinds))",
-            ".foregroundStyle(verification?.hasFailures == true ? Color.orange : Color.secondary)",
+            ".foregroundStyle(verification?.hasFailures == true ? FRUSTheme.warningText : Color.secondary)",
             // forExport
             "let provenance = projectProvenance( enabled: collection.includeProjectProvenance, projectName: activeProject?.name, researchQuestion: activeProject?.researchQuestion)",
             "return CollectionExportMetadata( name: collection.name, note: collection.note, subtitle: collection.subtitle, authorLine: collection.authorLine, projectName: provenance.name, projectResearchQuestion: provenance.question, includeColophon: collection.includeColophon, methodAppendixLines: appendixLines)",
@@ -607,6 +627,43 @@ import Testing
         NoteViewParityTests.expect(sheet, gone: [
             "let url = try await exporter.export( metadata: metadata, items: items, options: selectedFormat.exportOptions(for: collection))",
         ], file: "CollectionExportSheet.swift")
+        // What each export prints, counted as the sheet opens (L35), which the server counts and says since PLAN's S38a
+        // (FRUS-Explorer#2273): the documents, with the headings whose section defaults reach them, or a smart collection's
+        // results, resolved for the preview from the research alone, no document's text read; the kit's sentence for what
+        // the format chosen prints; and, for a format that prints summaries, what the device lacks to write one. The app
+        // reads its store without the manifest, where the server's assembly has it, so that a document with no summary
+        // stored is named by its own title in what the server lacks, as in its export's refusal.
+        let resolving = try CollectionParityTests.app("Collections/CollectionContentResolver.swift")
+        NoteViewParityTests.expect(resolving, holds: [
+            "let counted = collection.savedSearchId == nil ? entries.filter { $0.entryKind == .document || $0.entryKind == .heading } : []",
+            "entries: counted.map { CollectionContentAssembly.Entry(CollectionEntryExport($0), proseParagraphs: nil) }, introduction: nil, purpose: .preview)",
+            "var tally = CollectionExportTally(documents: items.documents, options: CollectionExportOptions(composing: values))",
+            "func documentAST(volumeId: String, documentId: String) async -> FRUSDocumentAST? { nil }",
+            "func smartDocumentRefs() async throws -> [SmartCollectionDocumentRef] { try await resolver.smartRefs(for: collection) }",
+        ], file: "CollectionContentResolver.swift")
+        NoteViewParityTests.expect(sheet, holds: [
+            "tally = try await makeResolver().exportTally(collection: collection, entries: entries, allNotes: allNotes)",
+            "text(for: tally, prints: format.sentencePrints, drawsWordCloud: drawsWordCloud)",
+            "case .fruscollection: return .collectionFile case .bibtex, .zoteroJSON: return .citations case .pdf, .html, .docx: return .renderedText",
+            "case .pdf, .html, .docx: return true case .zoteroJSON, .bibtex, .fruscollection: return false",
+            // What the device lacks: a prompt it can't find first (L174), then Apple Intelligence, in the words the export
+            // stops with. A server writes no summary, and its store holds only the prompts a research import brought, never
+            // the app's own; so it never says that a prompt is gone, and says what its export would, naming the documents.
+            "guard format.printsSummaries else { return nil } if let promptsNotFound = tally.missingPrompts.sentences { return promptsNotFound } guard tally.summariesToWrite > 0, !availability.isAvailable else { return nil } return CollectionSummaryExportError.summariesNeedAppleIntelligence(missing: tally.summariesToWrite, availability: availability).errorDescription",
+        ], file: "CollectionExportSheet.swift")
+        NoteViewParityTests.expect(try CollectionParityTests.server("Sources/FRUSLightAPI/CollectionExports.swift"), holds: [
+            "counted.entries = smartRefs == nil ? collection.entries.filter { $0.entryKind == .document || $0.entryKind == .heading } : []",
+            "let items = try await assembly.resolve(entries: entries, introduction: nil, purpose: .preview) let tally = CollectionExportTally(documents: items.documents, options: CollectionExportOptions(composing: counted))",
+            "resources: resources, parses: parses, readsText: false)",
+            "sentence: CollectionExportSentence.text(for: tally, prints: format.sentencePrints, drawsWordCloud: false, locale: locale), lacks: format.printsSummaries ? lacks : nil)",
+            "case .fruscollection: .collectionFile case .bibtex, .zoteroJSON: .citations case .pdf, .html, .docx: .renderedText",
+            "var printsSummaries: Bool { self == .pdf || self == .html || self == .docx }",
+            "let lacks = tally.summariesToWrite == 0 ? nil : try await summariesLacked(for: items, by: assembly)",
+            "_ = try await assembly.applySummaryPhase(to: items, purpose: .export)",
+        ], file: "CollectionExports.swift")
+        NoteViewParityTests.expect(try CollectionParityTests.server("Sources/FRUSLightAPI/CollectionContent.swift"), holds: [
+            "guard readsText else { return nil } return await batch.document(volumeId: volumeId, documentId: documentId, from: parses)",
+        ], file: "CollectionContent.swift")
         let formats = try CollectionParityTests.app("Collections/CollectionExporter+App.swift")
         NoteViewParityTests.expect(formats, holds: [
             "var options = CollectionExportOptions(composing: collection) options.includeWordCloud = options.includeWordCloud && drawsWordCloud",
@@ -653,6 +710,9 @@ import Testing
             "var volumeAnnotations: VolumeAnnotationsIndex? { VolumeAnnotationsStore.shared }",
             #"guard let store = resolver.appState.pageRangeStore else { return [:] } var pages: [String: ClosedRange<Int>] = [:] for (volumeId, members) in Dictionary(grouping: documents, by: \.volumeId) { let found = await store.printedPages(forDocuments: members.map(\.documentId), inVolume: volumeId) for (documentId, range) in found { pages["\(volumeId)/\(documentId)"] = range } } return pages"#,
             "var administrationProfiles: AdministrationProfilesIndex? { resolver.appState.administrationProfilesStore.index }",
+            // And, since L168, the days the presidency changed, each of whose documents its Chronology heads by the president in
+            // office when it was written.
+            "var presidentialHandovers: PresidentialHandovers? { PresidentialHandoversStore.shared }",
         ], file: "CollectionContentResolver.swift")
         #expect(!resolver.contains("var archivalIndexes: ArchivalIndexes { .bundled }"), "the resolver reads the collection's archival indexes")
         NoteViewParityTests.expect(try CollectionParityTests.app("SourceExplorer/ArchivalResolver+App.swift"), holds: [
@@ -664,6 +724,7 @@ import Testing
             "var volumeAnnotations: VolumeAnnotationsIndex? { resources.volumeAnnotations?.index }",
             #"guard let served else { return [:] } var pages: [String: ClosedRange<Int>] = [:] for (volumeId, members) in Dictionary(grouping: documents, by: \.volumeId) { let found = await served.pages.printedPages(forDocuments: members.map(\.documentId), inVolume: volumeId) for (documentId, range) in found { pages["\(volumeId)/\(documentId)"] = range } } return pages"#,
             "var administrationProfiles: AdministrationProfilesIndex? { resources.administrationProfiles }",
+            "var presidentialHandovers: PresidentialHandovers? { resources.presidentialHandovers }",
             #"var indexes = archivalIndexes indexes.decimalClassLabels = bundledAnalytics.decimalLabels.value(in: directory) indexes.subjectNumericLabels = bundledAnalytics.subjectNumericLabels.value(in: directory) indexes.digitizedRanges = sourceExplorer(\.digitizedRanges) indexes.rollScans = sourceExplorer(\.rollScans) return indexes"#,
         ], file: "CollectionContent.swift")
         NoteViewParityTests.expect(try CollectionParityTests.app("SourceExplorer/ArchivalResolver+App.swift"), holds: [
@@ -677,6 +738,8 @@ import Testing
                              ("SeriesAnalytics/AdministrationProfilesStore", "AdministrationProfilesIndex")] {
             #expect(try CollectionParityTests.app("\(file).swift").contains("JSONDecoder().decode(\(type).self,"), "\(file) decodes with a plain JSONDecoder")
         }
+        #expect(try CollectionParityTests.app("SeriesAnalytics/PresidentialHandoversStore.swift").contains("return try PresidentialHandovers(contentsOf: url)"),
+                "PresidentialHandoversStore decodes with the kit's plain JSONDecoder")
         NoteViewParityTests.expect(try CollectionParityTests.app("Models/ExportHistoryEntry.swift"), holds: [
             "guard AppState.isResearchLoggingEnabled(in: defaults) else {",
             "let name = collectionName?.trimmingCharacters(in: .whitespacesAndNewlines) let record = ExportHistoryEntry( format: format, documentCount: documentCount, collectionName: (name?.isEmpty ?? true) ? nil : name, projectId: projectId )",
@@ -733,21 +796,7 @@ import Testing
     /// The browser app's mirrors of the app's sheet and preview, each held by the lines the app's
     /// source writes them in and the web's own.
     @Test func theBrowsersMirrorsAreTheApps() throws {
-        let model = try CollectionParityTests.app("Models/Collection.swift")
-        NoteViewParityTests.expect(model, holds: [
-            "switch CollectionBodyDepth(rawValue: defaultBodyDepth) ?? .full {",
-            #"if defaultIncludeHeadnote { included.append(String(localized: "collection.export.summary.headnotes", defaultValue: "headnotes")) } if includeNotes {"#,
-            #"if effectiveIncludeFootnotes { included.append(String(localized: "collection.export.summary.footnotes", defaultValue: "footnotes")) } if effectiveIncludeSourceNote {"#,
-            #"if applyHighlights { included.append(String(localized: "collection.export.summary.highlights", defaultValue: "highlights")) } if includeWordCloud {"#,
-            #"guard !included.isEmpty else { return lead + "." } let list = ListFormatter.localizedString(byJoining: included)"#,
-        ], file: "Collection.swift")
         NoteViewParityTests.expect(try CollectionParityTests.web("collections/exportRules.ts"), holds: [
-            "const lead = words.lead[detail.defaultBodyDepth] ?? words.lead.full!;",
-            "if (detail.defaultIncludeHeadnote) included.push(words.included.headnotes); if (detail.includeNotes) included.push(words.included.notes);",
-            "if (detail.includeFootnotes) included.push(words.included.footnotes); if (detail.includeSourceNote) included.push(words.included.sourceNotes);",
-            "if (detail.applyHighlights) included.push(words.included.highlights); if (detail.includeWordCloud) included.push(words.included.wordCloud);",
-            "if (included.length === 0) return `${lead}.`;",
-            "new Intl.ListFormat('en-US', { style: 'long', type: 'conjunction' }).format(included)",
             "return !renderAll && documentCount > previewDocumentCap;",
             "export const previewSettleMilliseconds = 1_000;",
         ], file: "collections/exportRules.ts")
@@ -795,10 +844,12 @@ struct KitReference: Sendable {
     let pages: PageRangeStore
     /// The bundled files a collection's apparatus reads (L50, L54), each decoded once as the app's stores decode theirs:
     /// the archival indexes with the four Sources & Archives reads besides (`ArchivalIndexes.bundledForCollections`), the
-    /// editors' annotations and the administrations.
+    /// editors' annotations, the administrations and the presidential handovers.
     let archivalIndexes: ArchivalIndexes
     let volumeAnnotations: VolumeAnnotationsIndex?
     let administrationProfiles: AdministrationProfilesIndex?
+    /// The days the presidency changed (L168), which a Chronology heads its documents by.
+    let presidentialHandovers: PresidentialHandovers?
 
     /// The project the user works in, as the app's `AppState.activeProjectId` names it.
     let activeProject: ProjectExport?
@@ -831,6 +882,7 @@ struct KitReference: Sendable {
         archivalIndexes = indexes
         volumeAnnotations = Self.decode(VolumeAnnotationsIndex.self, "volume-annotations-index.json")
         administrationProfiles = Self.decode(AdministrationProfilesIndex.self, "administration-profiles-index.json")
+        presidentialHandovers = Self.decode(PresidentialHandovers.self, "presidential-handovers.json")
     }
 
     /// A bundled file, decoded as the app's store decodes it, with a plain `JSONDecoder`; none where it does not decode.
@@ -889,6 +941,7 @@ struct KitReference: Sendable {
             renderer.figureImages = figures
             renderer.citationOnlyVolumeIds = []
             renderer.showsSummaryPlaceholders = true
+            renderer.place = .server
             return renderer.pageHTML(metadata: try metadata(collection, on: day), items: items)
         }
         let all = collection.entries.sorted { $0.sortOrder < $1.sortOrder }
@@ -912,7 +965,33 @@ struct KitReference: Sendable {
             !FileManager.default.fileExists(atPath: files.volumesDirectory.appendingPathComponent("\($0).xml").path)
         }
         renderer.showsSummaryPlaceholders = true
+        // A volume the page has only citations of is one this server doesn't have (upstream #2197), where the app's page
+        // says it isn't downloaded.
+        renderer.place = .server
         return renderer.pageHTML(metadata: try metadata(collection, on: day), items: items)
+    }
+
+    /// What the app's export sheet says each format prints, in the grid's order, with nothing lacking: the kit's sentence
+    /// over the documents, with the headings their settings come from, resolved for the preview over the research alone
+    /// (`CollectionContentResolver.exportTally`), and no word cloud promised, since a server draws none. A smart collection
+    /// exports to no `.fruscollection`.
+    @MainActor
+    func sentences(_ id: String) async throws -> [CollectionExportRoutes.Sentence] {
+        let collection = try collection(id)
+        let counted = collection.savedSearchId == nil
+            ? collection.entries.filter { $0.entryKind == .document || $0.entryKind == .heading }.sorted { $0.sortOrder < $1.sortOrder } : []
+        let items = try await assembly(collection, readsText: false).resolve(entries: counted.map(Self.entry), introduction: nil, purpose: .preview)
+        let tally = CollectionExportTally(documents: items.documents, options: CollectionExportOptions(composing: collection))
+        var formats: [(name: String, prints: CollectionExportSentence.Prints)] = [
+            ("pdf", .renderedText), ("html", .renderedText), ("docx", .renderedText), ("bibtex", .citations), ("zoteroJSON", .citations),
+        ]
+        if collection.savedSearchId == nil { formats.append((name: "fruscollection", prints: .collectionFile)) }
+        return formats.map { format in
+            CollectionExportRoutes.Sentence(
+                format: format.name,
+                sentence: CollectionExportSentence.text(for: tally, prints: format.prints, drawsWordCloud: false, locale: Locale(identifier: "en_US")),
+                lacks: nil)
+        }
     }
 
     /// `previewOptions()`: the HTML export's, `ExportFormat.html.exportOptions(for:)`, which are the composition's, with no
@@ -924,7 +1003,7 @@ struct KitReference: Sendable {
     }
 
     @MainActor
-    private func assembly(_ collection: CollectionExport) -> CollectionContentAssembly {
+    private func assembly(_ collection: CollectionExport, readsText: Bool = true) -> CollectionContentAssembly {
         // The editor's notes, newest first, as `@Query(sort: \ResearchNote.lastModified, order: .reverse)`.
         let notes = envelope.notes.sorted {
             ($0.lastModified ?? .distantPast, $1.id.uuidString) > ($1.lastModified ?? .distantPast, $0.id.uuidString)
@@ -933,7 +1012,7 @@ struct KitReference: Sendable {
                                userTagIds: $0.userTagIds, selectedSummaryIds: [], linkedHighlightIds: [])
         }
         return CollectionContentAssembly(collection: collection, notes: notes,
-                                         source: KitSource(reference: self, savedSearchId: collection.savedSearchId),
+                                         source: KitSource(reference: self, savedSearchId: collection.savedSearchId, readsText: readsText),
                                          locale: Locale(identifier: "en_US"))
     }
 
@@ -1021,11 +1100,14 @@ struct KitSource: CollectionContentDataSource {
     let reference: KitReference
     /// The collection's saved search, for a smart one.
     var savedSearchId: UUID?
+    /// Whether a document's text is read, which the sheet's count reads none of (`TallySource`).
+    var readsText = true
 
     var manifestEntries: [VolumeManifestEntry] { reference.resources.manifest }
     var indexingPipeline: IndexingPipeline? { reference.pipeline }
 
     func documentAST(volumeId: String, documentId: String) async -> FRUSDocumentAST? {
+        guard readsText else { return nil }
         let url = reference.files.volumesDirectory.appendingPathComponent("\(volumeId).xml")
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         return try? await FRUSDocumentParser().parseDocument(documentId: documentId, volumeURL: url)
@@ -1061,6 +1143,9 @@ struct KitSource: CollectionContentDataSource {
 
     /// The administrations (L54), as `AdministrationProfilesStore`'s index.
     var administrationProfiles: AdministrationProfilesIndex? { reference.administrationProfiles }
+
+    /// The days the presidency changed (L168), as `PresidentialHandoversStore.shared`.
+    var presidentialHandovers: PresidentialHandovers? { reference.presidentialHandovers }
 
     func highlights(volumeId: String, documentId: String) -> [DocumentHighlightExport] {
         reference.envelope.highlights.filter { $0.volumeId == volumeId && $0.documentId == documentId }
@@ -1099,7 +1184,7 @@ struct KitSource: CollectionContentDataSource {
     func userTags() -> [UserTagExport] { reference.envelope.tags }
     func tagAssignments() -> [DocumentTagAssignmentExport] { reference.envelope.tagAssignments }
     /// `CollectionContentResolver.smartRefs(for:)`: the saved search the export holds, run as it is stored,
-    /// at the app's `SearchViewModel.searchHardLimit`.
+    /// at the kit's `SmartCollectionSnapshot.resultLimit`, 1,000.
     func smartDocumentRefs() async throws -> [SmartCollectionDocumentRef] {
         guard let savedSearchId else { return [] }
         guard let saved = reference.envelope.savedSearches.first(where: { $0.id == savedSearchId }) else {

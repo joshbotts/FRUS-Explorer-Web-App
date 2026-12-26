@@ -1,7 +1,7 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ConcordanceLine, SearchCollocates, SearchConcordance, SearchItem, SearchResultList, SearchTimeline } from '../api/types';
+import type { CollocatesNeighbour, ConcordanceLine, SearchCollocates, SearchConcordance, SearchItem, SearchResultList, SearchTimeline } from '../api/types';
 import { copy } from '../copy';
 import { hearing } from '../test/access';
 import { coverage, ProblemAnswer, ready, renderAt, sortChoices, stubServer } from '../test/renderRoute';
@@ -97,7 +97,7 @@ function concordance(fields: Partial<SearchConcordance> = {}): SearchConcordance
   };
 }
 
-/** A ranking the server gives (S29f): three neighbours, the last rarer corpus-wide than the reference prices. */
+/** A ranking the server gives (S29f): three neighbours, the last rarer across the series than the reference prices. */
 function collocates(fields: Partial<SearchCollocates> = {}): SearchCollocates {
   return {
     window: 10,
@@ -107,8 +107,11 @@ function collocates(fields: Partial<SearchCollocates> = {}): SearchCollocates {
       { value: 'effect', title: 'Concentration' },
     ],
     state: 'ranked',
-    caveat:
-      'Unpriced: a word used fewer than 114 times in the whole series has no series-wide count, so it scores as if the series never used it. Measured over every result this search loaded, which is every matching document: 12 occurrences of your terms, in 3 documents that had indexed text.',
+    caveat: 'Measured over every result this search loaded, which is every matching document: 12 occurrences of your terms, in 3 documents that had indexed text.',
+    scoreNote:
+      'The score on the right, log-likelihood (G²), measures how strong the evidence is that a word is used more near your matches than across the series.',
+    unpricedNote:
+      'Unpriced: a word used fewer than 114 times in the whole series has no series-wide count, so it scores as if the series never used it.',
     items: [
       {
         term: 'treaty', nearby: 9, corpusWide: 41_234, logLikelihood: 1234.56, logRatio: 4.2, fold: 18.38, unpriced: false,
@@ -262,6 +265,18 @@ describe('the timeline', () => {
       await screen.findByText('These are the highest-scoring matches, not a sample across time, so the whole match may fall differently over the years.'),
     ).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Documents per year: 7,500 in 1961' })).toBeTruthy();
+  });
+
+  it('says nothing of the ranking where a match of exactly what is kept is kept whole', async () => {
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/volumes': volumes,
+      '/api/v1/search': list(7_500, [item({})]),
+      '/api/v1/search/timeline': timeline({ retainedCount: 7500, years: [{ year: '1961', count: 7500 }] }),
+    });
+    renderAt('/search?keywords=soviet&reading=timeline');
+    expect(await screen.findByRole('img', { name: 'Documents per year: 7,500 in 1961' })).toBeTruthy();
+    expect(screen.queryByText(/not a sample across time/)).toBeNull();
   });
 
   it('lists each year’s documents in the order the results are in, from its List mode', async () => {
@@ -469,18 +484,18 @@ describe('Collocates', () => {
     const user = userEvent.setup();
     const { router } = renderAt('/search?keywords=negotiating&reading=collocates&offset=0');
     const words = await screen.findByRole('list', { name: 'Words near your matches' });
-    const rows = within(words).getAllByRole('listitem');
-    expect(rows.map((row) => row.textContent)).toEqual([
+    // The scan's note is the list's first row, what "unpriced" means the row just above the first word marked so (S38a).
+    expect(within(words).getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+      `${collocates().caveat} ${collocates().scoreNote}`,
       '1treaty18× more often here · 9 nearby · 41,234 series-wide1,234.6',
       '2ratify69× more often here · 4 nearby · 2,310 series-wide87.0',
+      collocates().unpricedNote,
       '3zorin630× more often here · 3 nearby · fewer than 114 series-wide (unpriced)40.3',
     ]);
     // The word is a link whose description is its row's numbers, read with it.
     const treaty = within(words).getByRole('link', { name: 'treaty' });
     expect(treaty.getAttribute('href')).toBe('/search?keywords=treaty');
     expect(document.getElementById(treaty.getAttribute('aria-describedby')!)?.textContent).toBe('18× more often here · 9 nearby · 41,234 series-wide');
-    // What the scan saw, in the server's words, the Mac's.
-    expect(screen.getByText(/Measured over every result this search loaded, which is every matching document: 12 occurrences of your terms, in 3 documents/)).toBeTruthy();
     const within10 = within(screen.getByRole('group', { name: 'Within' })).getByRole('button', { name: '±10 words' });
     expect(within10.getAttribute('aria-pressed')).toBe('true');
     expect(within(screen.getByRole('group', { name: 'Rank by' })).getByRole('button', { name: 'Evidence' }).getAttribute('aria-pressed')).toBe('true');
@@ -513,9 +528,12 @@ describe('Collocates', () => {
     const asked = () => fetch.mock.calls.filter(([url]) => new URL(url, 'http://localhost').pathname === '/api/v1/search/collocates').length;
     expect(asked()).toBe(1);
     await user.click(within(screen.getByRole('group', { name: 'Rank by' })).getByRole('button', { name: 'Concentration' }));
-    // Priced words first, by their multiple; the unpriced last, whose multiple is an upper bound.
+    // Priced words first, by their multiple; the unpriced last, whose multiple is an upper bound. The first row no longer
+    // says what G² is, since no row shows it (S38a).
     expect(within(words).getAllByRole('link').map((link) => link.textContent)).toEqual(['ratify', 'treaty', 'zorin']);
-    expect(within(words).getAllByRole('listitem').map((row) => row.querySelector('.collocates-value')?.textContent)).toEqual(['69×', '18×', '630×']);
+    expect(within(words).getAllByRole('listitem').map((row) => row.querySelector('.collocates-value')?.textContent ?? row.textContent)).toEqual([
+      collocates().caveat, '69×', '18×', collocates().unpricedNote, '630×',
+    ]);
     expect(asked()).toBe(1);
     expect(window.localStorage.getItem('frus.search.collocation.order')).toBe('effect');
 
@@ -523,6 +541,40 @@ describe('Collocates', () => {
     await waitFor(() => expect(within(screen.getByRole('list', { name: 'Words near your matches' })).getAllByRole('link').map((link) => link.textContent)).toEqual(['treaty']));
     expect(asked()).toBe(2);
     expect(window.localStorage.getItem('frus.search.collocation.window')).toBe('20');
+  });
+
+  it('gives what “unpriced” means its row above the first word marked so in either order, and no row where none is (S38a)', async () => {
+    const [treaty, ratify, zorin] = collocates().items as [CollocatesNeighbour, CollocatesNeighbour, CollocatesNeighbour];
+    const rare = { ...ratify, corpusWide: 0, unpriced: true };
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/volumes': volumes,
+      '/api/v1/search': threeResults,
+      '/api/v1/search/collocates': (url: URL) =>
+        url.searchParams.get('window') === '5'
+          ? collocates({ window: 5, unpricedNote: undefined, items: [treaty, ratify], orders: { evidence: [0, 1], effect: [1, 0] } })
+          : collocates({
+              // Under Evidence an unpriced word stands wherever its score puts it; Concentration sends both to the end.
+              items: [rare, treaty, zorin],
+              orders: { evidence: [0, 1, 2], effect: [1, 2, 0] },
+              printedFormsNote: 'Compared as printed: this server’s tagger doesn’t reduce words to their dictionary forms.',
+            }),
+    });
+    const user = userEvent.setup();
+    renderAt('/search?keywords=negotiating&reading=collocates');
+    const words = await screen.findByRole('list', { name: 'Words near your matches' });
+    const rows = () =>
+      within(screen.getByRole('list', { name: 'Words near your matches' }))
+        .getAllByRole('listitem')
+        .map((row) => row.querySelector('a')?.textContent ?? row.textContent?.split(/[ :]/, 1)[0]);
+    expect(rows()).toEqual(['Measured', 'Compared', 'Unpriced', 'ratify', 'treaty', 'zorin']);
+    // A note has no rank, and takes none from the words.
+    expect([...words.querySelectorAll('.collocates-rank')].map((rank) => rank.textContent)).toEqual(['1', '2', '3']);
+    await user.click(within(screen.getByRole('group', { name: 'Rank by' })).getByRole('button', { name: 'Concentration' }));
+    expect(rows()).toEqual(['Measured', 'Compared', 'treaty', 'Unpriced', 'zorin', 'ratify']);
+
+    await user.click(within(screen.getByRole('group', { name: 'Within' })).getByRole('button', { name: '±5 words' }));
+    await waitFor(() => expect(rows()).toEqual(['Measured', 'ratify', 'treaty']));
   });
 
   it('opens on the window and order this browser kept', async () => {
@@ -551,7 +603,7 @@ describe('Collocates', () => {
         state: 'unavailable',
         reason: 'noNeighboursAboveFloor',
         message: { title: 'No Collocates', detail: 'No word appears at least 3 times near your matches.' },
-        printedFormsNote: 'Compared as printed: this server’s tagger does not reduce words to their dictionary forms.',
+        printedFormsNote: 'Compared as printed: this server’s tagger doesn’t reduce words to their dictionary forms.',
         caveat: undefined,
         items: [],
         orders: {},

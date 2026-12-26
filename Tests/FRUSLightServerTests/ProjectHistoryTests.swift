@@ -18,7 +18,7 @@ import Testing
 @Suite struct ProjectHistoryTests {
     static let volume = UserHalfSearchTests.volume
     static let stranger = "5E17F000-0000-4000-8000-0000000000FF"
-    static let utc = QueryMethodAppendix.Host(appVersion: "for Teams \(FRUSLightVersion.string)", resources: .none,
+    static let utc = QueryMethodAppendix.Host(appVersion: "for Teams \(FRUSLightVersion.string)", resources: .none, place: .server,
                                               locale: Locale(identifier: "en_US"), calendar: Calendar(identifier: .gregorian),
                                               timeZone: TimeZone(identifier: "UTC")!)
 
@@ -78,7 +78,7 @@ import Testing
             let list = try decode(ProjectList.self, try await owner.get("/api/v1/me/projects"))
             #expect(list.items.map(\.name) == ["Berlin", "Grain"] && list.activeProjectId == berlin.id)
             var listed = list.items[0]
-            #expect(listed.tally == "Nothing filed yet", "the kit's tally of what is filed under it")
+            #expect(listed.tally == "No notes or collections yet", "the kit's tally of what is filed under it")
             listed.tally = nil
             #expect(listed == berlin, "each whole")
 
@@ -213,7 +213,9 @@ import Testing
     /// (`resolvedDocumentNumber`, #1902, S36d): by its first head that begins with a number. A document
     /// titled from its head is cited by that number, where its id spells another; a note whose own head
     /// names nothing is titled by it, in History and the reader alike, where it had no number; and the
-    /// reader's entry and the section's row number and label both by it, as the index would.
+    /// reader's entry and the section's row number and label both by it, as the index would. A chapter
+    /// with words of its own, a page of its own in the reader, takes no number from its head: that one is
+    /// the chapter's, and the volume's document of that number is another (PLAN's S38a).
     @Test func aDocumentWithNoPrintedNumberIsNumberedByItsHeadAsTheAppsReaderNumbersIt() async throws {
         let fixture = try await UserDataFixture()
         defer { withExtendedLifetime(fixture) {} }
@@ -224,7 +226,8 @@ import Testing
               <text><body><div type="chapter" xml:id="ch1"><head>Nicaragua</head>
                 <div type="document" xml:id="d1"><head>7. The Minister in Nicaragua to the Secretary of State</head><p>Printed with no number of its own.</p></div>
                 <div type="document" subtype="editorial-note" xml:id="d2"><head>Editorial Note</head><p>A note.</p><head>8. The Mosquito Reserve</head><p>Its second part.</p></div>
-              </div></body></text>
+              </div>
+              <div type="chapter" xml:id="ch2"><head>7. The Log of the Voyage</head><p>A chapter with words of its own.</p></div></body></text>
             </TEI>
             """
         let directory = fixture.server.files.volumesDirectory
@@ -234,7 +237,11 @@ import Testing
         let printed = try #require(volume.documents["d1"])
         let note = try #require(volume.documents["d2"])
         #expect(printed.printedNumber == nil && note.printedNumber == nil, "no @n")
-        #expect(readersNumber(of: printed) == "7" && readersNumber(of: note) == "8", "the first head that begins with a number")
+        #expect(IndexingPipeline.documentNumber(of: printed) == "7" && IndexingPipeline.documentNumber(of: note) == "8",
+                "the first head that begins with a number")
+        let chapter = try #require(volume.documents["ch2"], "a chapter with words of its own is a page the parse makes")
+        #expect(chapter.isSection && IndexingPipeline.documentNumber(of: chapter) == nil, "the number of its head is the chapter's")
+        #expect(parsedTitle(of: chapter) == "7. The Log of the Voyage", "and its title keeps it")
         #expect(parsedTitle(of: printed) == "7. The Minister in Nicaragua to the Secretary of State", "titled from its head")
         #expect(parsedTitle(of: note) == "Editorial Note 8", "a head that names nothing, numbered by the next")
         try await fixture.app.test(.router) { client in
@@ -253,6 +260,13 @@ import Testing
             let cited = try decode(DocumentCitation.self, try await owner.get(CitationRouteTests.uri("frus1894Nicaragua", document: "d1")))
             #expect(cited.numberSource == "tei" && cited.documentNumber == "7" && cited.documentLabel == "Doc 7")
             #expect(cited.plainText.hasSuffix("Document 7."), "\(cited.plainText)")
+            // The chapter's page is headed as it is printed, numbers no document, and is cited by none.
+            let page = try decode(DocumentDetail.self, try await owner.get("/api/v1/volumes/frus1894Nicaragua/documents/ch2"))
+            #expect(page.document.displayTitle == "7. The Log of the Voyage" && page.document.documentNumber == nil)
+            #expect(page.document.header != "Document 7", "a section is named by its title, not as the volume's Document 7")
+            let chapterCited = try decode(DocumentCitation.self, try await owner.get(CitationRouteTests.uri("frus1894Nicaragua", document: "ch2")))
+            #expect(chapterCited.documentNumber == nil && chapterCited.numberSource == nil, "\(chapterCited.documentLabel)")
+            #expect(!chapterCited.plainText.contains("Document 7"), "\(chapterCited.plainText)")
         }
     }
 
@@ -428,6 +442,10 @@ import Testing
             #expect(markdown.status == .ok && markdown.headers[.contentType] == "text/markdown; charset=utf-8")
             #expect(markdown.headers[.contentDisposition] == #"attachment; filename="frus-query-log.md""#)
             #expect(String(buffer: markdown.body) == expected.markdown(for: Self.utc))
+            // Where a device's appendix speaks of the volumes on it, this one says where its searches ran.
+            #expect(String(buffer: markdown.body).contains(
+                "Each count is what the search found when it ran, in the volumes indexed on the server or device that ran it at the time."))
+            #expect(!String(buffer: markdown.body).contains("this device"))
             #expect(String(buffer: markdown.body).contains("**Generated:** FRUS Explorer for Teams \(FRUSLightVersion.string), "),
                     "the server's name on the Generated line (PLAN's S38e)")
             let csv = try await owner.get("/api/v1/me/history/appendix?format=csv")
@@ -444,7 +462,8 @@ import Testing
             // In Global Context it names no project, and measures the corpus by every search.
             #expect(try await owner.send(.put, "/api/v1/me/active-project", #"{"projectId": null}"#).status == .ok)
             let global = String(buffer: try await owner.get("/api/v1/me/history/appendix?format=markdown").body)
-            #expect(!global.contains("**Project:**") && global.contains("placed in a collection on this device. It does not count what the searches found."))
+            #expect(!global.contains("**Project:**") && global.contains(
+                "that you opened, annotated, or placed in a collection, as this server records them. It does not count what the searches found."))
         }
     }
 

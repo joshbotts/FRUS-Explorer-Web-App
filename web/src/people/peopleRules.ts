@@ -18,8 +18,8 @@ export function displaySections(list: PeopleList, query: string): PeopleList['se
 }
 
 /**
- * `PersonIndexRow.accessibilityLabelText`: the name, the line, the mentions and the suggestion, one stop; the mentions
- * through `PersonIndexView.spokenMentionCount`, "1 mention" at one (FRUS-Explorer#2185).
+ * `PersonIndexRow.accessibilityLabelText`: the name, the line, the documents that name the person and the suggestion, one
+ * stop; the documents through `PersonIndexView.spokenMentionCount`, the kit's `CountCopy.documents`, "1 document" at one.
  */
 export function rowLabel(row: PersonRow): string {
   const parts = [row.name];
@@ -38,7 +38,7 @@ export function rowLabel(row: PersonRow): string {
 export function roleEraLine(row: PersonRow): string | null {
   const line = row.subtitle ?? null;
   if (line == null || row.volumeCount <= 1) return line;
-  const count = `${row.volumeCount} volumes`;
+  const count = `${row.volumeCount.toLocaleString('en-US')} volumes`;
   if (line === count) return null;
   return line.endsWith(` · ${count}`) ? line.slice(0, line.length - count.length - 3) : line;
 }

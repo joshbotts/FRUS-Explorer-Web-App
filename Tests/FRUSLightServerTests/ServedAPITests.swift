@@ -41,6 +41,24 @@ func servingSyntheticExport(volumes: [String] = [], edits: String? = nil, includ
             let response = try await client.execute(uri: "/api/v1/search?keywords=treaties", method: .get)
             let body = try problem(response, .serviceUnavailable)
             #expect(body.code == "INDEX_NOT_READY" && body.detail.contains("waiting_for_export"))
+            // A server that waits for an export has no index on its way, which a page says (S38a).
+            #expect(body.preparing == false)
+        }
+    }
+
+    /// While the index found at start is opened, a request is told that one is on its way (S38a), and once it is open the
+    /// request is answered. A problem of another kind says nothing of it.
+    @Test func aSearchWhileTheStartsIndexOpensIsToldThatOneIsOnItsWay() async throws {
+        let fixture = try await ServerFixture()
+        try SyntheticExport().write(to: fixture.files.liveIndex)
+        await fixture.state.prepareToOpenExistingIndex(files: fixture.files)
+        try await fixture.app.test(.router) { client in
+            let opening = try problem(try await client.execute(uri: "/api/v1/search?keywords=treaties", method: .get), .serviceUnavailable)
+            #expect(opening.code == "INDEX_NOT_READY" && opening.preparing == true && opening.detail.contains("opening_index"), "\(opening.detail)")
+            await fixture.state.openExistingIndex(files: fixture.files)
+            #expect(try await client.execute(uri: "/api/v1/search?keywords=treaties", method: .get).status == .ok)
+            let refused = try await client.execute(uri: "/api/v1/search?keywords=", method: .get)
+            #expect(!String(buffer: refused.body).contains("preparing"))
         }
     }
 
@@ -208,14 +226,30 @@ func servingSyntheticExport(volumes: [String] = [], edits: String? = nil, includ
         }
     }
 
-    /// A query with nothing left to search is the kit's refusal, carried as it names it.
+    /// A query with nothing left to search is the kit's refusal, carried as it names it, with the app's sentence for why:
+    /// nothing typed, exclusions alone, parentheses too deep, a NEAR that holds what it can't, or nowhere left to search.
     @Test func aRefusedQueryIsAProblemCarryingTheKitsRefusal() async throws {
         let fixture = try await servingSyntheticExport()
+        let nested = String(repeating: "%28", count: 33) + "treaties" + String(repeating: "%29", count: 33)
         try await fixture.app.test(.router) { client in
-            for query in ["keywords=", "keywords=treaties&includeDocumentText=false&includeSummaries=false&includeNotes=false"] {
+            for (query, detail) in [
+                ("keywords=", "A search needs a word to find. Add a term to search for."),
+                ("keywords=%22", "A search needs a word to find. Add a term to search for."),
+                ("keywords=-treaties", "A search can’t run on exclusions alone. Add a term to search for."),
+                ("keywords=-treaties+-canal", "A search can’t run on exclusions alone. Add a term to search for."),
+                ("keywords=\(nested)", "A search can’t run with parentheses nested more than 32 deep. Take some out, and search again."),
+                // The NEAR is named as the parser reads it back, a space between its parts.
+                ("keywords=NEAR%28treaties+OR+canal%29", "NEAR( treaties OR canal ) cannot be searched as written: a NEAR(…) holds only words, phrases and prefixes, with an optional distance. OR, NOT, AND, a minus sign and parentheses cannot go inside one. Nothing was searched, because dropping the NEAR would run a different search."),
+                ("keywords=treaties&includeDocumentText=false&includeSummaries=false&includeNotes=false",
+                 "Enable at least one of Documents, Notes, or Summaries to search."),
+            ] {
                 let body = try problem(try await client.execute(uri: "/api/v1/search?\(query)", method: .get), .badRequest)
                 #expect(body.code == "EMPTY_QUERY" && body.searchError == "emptyQuery", "\(query)")
+                #expect(body.detail == detail, "\(query): \(body.detail)")
             }
+            // Thirty-two deep, which the parser takes, is a search.
+            let deep = String(repeating: "%28", count: 32) + "treaties" + String(repeating: "%29", count: 32)
+            #expect(try decode(SearchResultList.self, try await client.execute(uri: "/api/v1/search?keywords=\(deep)", method: .get)).total == 2)
             let bad = try problem(try await client.execute(uri: "/api/v1/search?keywords=x&limit=500", method: .get), .badRequest)
             #expect(bad.code == "INVALID_PARAMETER")
         }
@@ -271,7 +305,7 @@ func servingSyntheticExport(volumes: [String] = [], edits: String? = nil, includ
             #expect(inspection.operands.last?.operand.isNegated == true && cheap.emptyConjuncts == nil)
             // The strip's sentences are the kit's (Copy-6m), in the server's words where the kit's speak of the device.
             #expect(negotiating.countLine == "2 across everything this server has indexed")
-            #expect(negotiating.stemWarning == "\u{201C}negotiating\u{201D} is searched as \u{201C}negoti\u{201D}, so other words with that root match too")
+            #expect(negotiating.stemWarning == "\u{201C}negotiating\u{201D} is searched as \u{201C}negoti\u{201D} and finds other words with that root too")
             #expect(inspection.operands.last?.countLine.hasPrefix("excluded: ") == true && inspection.operands.last?.stemWarning == nil)
             #expect(inspection.words.denominator == "Counts are over the 2 volumes indexed on this server, not the whole published series.")
             #expect(inspection.words.noExpression == nil && inspection.words.approximateCaption == nil && cheap.zeroResult == nil)
@@ -292,6 +326,27 @@ func servingSyntheticExport(volumes: [String] = [], edits: String? = nil, includ
             let none = try decode(SearchInspection.self, try await client.execute(uri: "/api/v1/search/inspect?keywords=negotiating+canal&emptyConjuncts=true", method: .get))
             #expect(none.emptyConjuncts == [], "each term matches something; only the combination matches nothing")
             #expect(none.zeroResult?.explanation == "Each term you searched for matches documents on its own, but no document matches your whole query.")
+            // What the zero counts is what the search ran over: some of the volumes, or the documents its filters left, and
+            // every volume where the ones chosen are all there are (`ZeroResultScope`; a corpus's in `SearchSetTests`).
+            let whole = "No results here means none in what this server has indexed: the 2 volumes."
+            let filtered = "No results here means none in what you searched: the documents that pass all of your filters."
+            for (narrowing, line) in [
+                ("volumeIds=frus1961-63v06", "No results here means none in what you searched: 1 of the 2 volumes on this server."),
+                ("volumeIds=frus1961-63v06&volumeIds=frus1894Nicaragua", whole),
+                ("dateRangeLatest=1960-11-09", filtered),
+                ("volumeIds=frus1961-63v06&dateRangeLatest=1960-11-09", filtered),
+                // Which fields are searched leaves which documents were.
+                ("includeNotes=false", whole),
+            ] {
+                let nothing = try decode(SearchInspection.self, try await client.execute(
+                    uri: "/api/v1/search/inspect?keywords=formosa&\(narrowing)&emptyConjuncts=true", method: .get))
+                #expect(nothing.zeroResult?.denominator == line, "\(narrowing)")
+            }
+            // Filters alone, with no words: the sentence says that no document passes them all, and no line follows it.
+            let alone = try decode(SearchInspection.self, try await client.execute(
+                uri: "/api/v1/search/inspect?keywords=&personRollupId=1&dateRangeLatest=1900-01-01&emptyConjuncts=true", method: .get))
+            #expect(alone.zeroResult?.explanation == "No document passes all of your filters. Try changing or removing one."
+                    && alone.zeroResult?.denominator == nil, "\(String(describing: alone.zeroResult))")
 
             // With the reader's notes out of scope, their summaries are searched with an expression of their own, which
             // the strip says under the expression, as the app's does (`QueryInspectorCopy.expressionsDiffer`).
@@ -335,7 +390,7 @@ func servingSyntheticExport(volumes: [String] = [], edits: String? = nil, includ
         try await fixture.app.test(.router) { client in
             let response = try await client.execute(uri: "/api/v1/search?keywords=treaties", method: .get)
             let body = try problem(response, .serviceUnavailable)
-            #expect(body.code == "INDEX_NOT_READY" && body.detail.contains("being installed"))
+            #expect(body.code == "INDEX_NOT_READY" && body.detail.contains("being installed") && body.preparing == true)
         }
     }
 

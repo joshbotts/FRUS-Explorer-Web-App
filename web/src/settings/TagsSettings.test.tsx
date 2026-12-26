@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { SavedSearch } from '../api/searchSets';
 import type { Me, UserTag } from '../api/types';
 import { heldOff, said } from '../test/access';
 import { preferences } from '../test/research';
@@ -48,7 +49,7 @@ describe('Settings ▸ Tags', () => {
       'Move Up: Cold War',
     ]);
     expect(screen.getByRole('button', { name: 'New Tag…' })).toBeTruthy();
-    expect(screen.getByText('Tags are global labels you apply to research notes and documents. They are not scoped to a project.')).toBeTruthy();
+    expect(screen.getByText('Tags are labels you apply to research notes and documents. They work in every project.')).toBeTruthy();
   });
 
   it('says where tags come from when there are none, and that a read-only server keeps none', async () => {
@@ -118,7 +119,7 @@ describe('Settings ▸ Tags', () => {
     expect(await screen.findByRole('button', { name: 'Cold war' })).toBe(document.activeElement);
   });
 
-  it('deletes a tag after asking, in the app’s words, and focus goes to the pane’s heading', async () => {
+  it('deletes a tag after asking by its name, in the app’s words, and focus goes to the pane’s heading', async () => {
     const { fetch, state } = settings([berlin, cold], {
       [`DELETE /api/v1/me/tags/${berlin.id}`]: () => {
         state.tags = [cold];
@@ -129,8 +130,11 @@ describe('Settings ▸ Tags', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Berlin' }));
     const editor = await screen.findByRole('dialog', { name: 'Edit Tag' });
     await userEvent.click(within(editor).getByRole('button', { name: 'Delete Tag' }));
-    const confirm = await screen.findByRole('alertdialog', { name: 'Delete Tag?' });
-    expect(within(confirm).getByText(/^Deleting removes this tag from every note and document/)).toBeTruthy();
+    const confirm = await screen.findByRole('alertdialog', { name: 'Delete “Berlin”?' });
+    // No saved search filters by it, so nothing is said of one.
+    expect(
+      within(confirm).getByText('Deleting removes this tag from every note and document that carries it; nothing else is deleted.'),
+    ).toBeTruthy();
     expect(document.activeElement).toBe(within(confirm).getByRole('button', { name: 'Cancel' }));
     await userEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -146,13 +150,59 @@ describe('Settings ▸ Tags', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Berlin' }));
     const editor = await screen.findByRole('dialog', { name: 'Edit Tag' });
     await userEvent.click(within(editor).getByRole('button', { name: 'Delete Tag' }));
-    const confirm = await screen.findByRole('alertdialog', { name: 'Delete Tag?' });
+    const confirm = await screen.findByRole('alertdialog', { name: 'Delete “Berlin”?' });
     // Escape, as the browser sends it to the dialog on top.
     fireEvent(confirm, new Event('cancel', { cancelable: true }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(screen.getByRole('dialog', { name: 'Edit Tag' })).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(within(editor).getByRole('button', { name: 'Delete Tag' })));
     expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+  });
+
+  it('says which saved searches filter by a tag before it is deleted or merged, since they will find nothing without it (S38a)', async () => {
+    const saved = (id: string, name: string, userTagIds: string[]): SavedSearch => ({
+      id,
+      name,
+      queryText: 'treaties',
+      search: { keywords: ['treaties'], userTagIds },
+      notRecalled: [],
+    });
+    const only = saved('S1', 'Who began it?', [berlin.id.toLowerCase()]);
+    const untagged: SavedSearch = { id: 'S3', name: 'Canal', queryText: 'canal', search: { keywords: ['canal'] }, notRecalled: [] };
+    const questions = async (items: SavedSearch[]) => {
+      settings([berlin, cold], { '/api/v1/me/saved-searches': { total: items.length, items } });
+      renderAt('/settings/tags');
+      await userEvent.click(await screen.findByRole('button', { name: 'Berlin' }));
+      const editor = await screen.findByRole('dialog', { name: 'Edit Tag' });
+      await userEvent.click(within(editor).getByRole('button', { name: 'Delete Tag' }));
+      const question = await screen.findByRole('alertdialog', { name: 'Delete “Berlin”?' });
+      const line = /This tag is a filter in/;
+      const asked = (await within(question).findByText(line)).textContent;
+      await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+      await userEvent.click(within(editor).getByRole('button', { name: 'Merge into Another Tag…' }));
+      const merge = await screen.findByRole('dialog', { name: 'Merge Tag' });
+      const merging = (await within(merge).findByText(line)).textContent;
+      cleanup();
+      return [asked, merging];
+    };
+    // A name's own mark stands alone inside its quotation marks.
+    expect(await questions([only, untagged, saved('S4', 'Cold War', [cold.id])])).toEqual([
+      'Deleting removes this tag from every note and document that carries it; nothing else is deleted. This tag is a filter in the saved search “Who began it?” which will find nothing without it.',
+      'The app switches every note and document that uses “Berlin” to the tag you choose. Then it deletes “Berlin.” This tag is a filter in the saved search “Who began it?” which will find nothing without it.',
+    ]);
+    expect(await questions([only, saved('S2', 'Berlin talks', [cold.id, berlin.id]), untagged])).toEqual([
+      'Deleting removes this tag from every note and document that carries it; nothing else is deleted. This tag is a filter in 2 saved searches, which will find nothing without it.',
+      'The app switches every note and document that uses “Berlin” to the tag you choose. Then it deletes “Berlin.” This tag is a filter in 2 saved searches, which will find nothing without it.',
+    ]);
+  });
+
+  it('asks to delete a tag with no name as a tag (S38a)', async () => {
+    settings([{ ...berlin, name: ' ' }, cold]);
+    renderAt('/settings/tags');
+    const list = await screen.findByRole('list', { name: 'Tags' });
+    await userEvent.click(within(list).getAllByRole('button').find((button) => button.classList.contains('settings-row'))!);
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Edit Tag' })).getByRole('button', { name: 'Delete Tag' }));
+    expect(await screen.findByRole('alertdialog', { name: 'Delete Tag?' })).toBeTruthy();
   });
 
   it('makes one tag however often New Tag… is pressed while it is made', async () => {
@@ -178,7 +228,10 @@ describe('Settings ▸ Tags', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Cold War' }));
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Edit Tag' })).getByRole('button', { name: 'Merge into Another Tag…' }));
     const merge = await screen.findByRole('dialog', { name: 'Merge Tag' });
-    expect(within(merge).getByRole('group', { name: 'Merge ‘Cold War’ into:' })).toBeTruthy();
+    expect(within(merge).getByRole('group', { name: 'Merge “Cold War” into:' })).toBeTruthy();
+    expect(
+      within(merge).getByText('The app switches every note and document that uses “Cold War” to the tag you choose. Then it deletes “Cold War.”'),
+    ).toBeTruthy();
     expect(within(merge).getAllByRole('radio').map((radio) => radio.closest('label')?.textContent?.trim())).toEqual(['Berlin']);
     expect(heldOff(within(merge).getByRole('button', { name: 'Merge' }))).toBe(true);
     await userEvent.click(within(merge).getByRole('radio', { name: 'Berlin' }));

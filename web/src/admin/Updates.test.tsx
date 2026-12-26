@@ -1,6 +1,7 @@
 // Administration ▸ Library's Keeping Current and After an Update (PLAN's S21f): Check for Corrections lists the
-// volumes changed upstream, a side-loaded copy said, and Update downloads one, or all; After an Update gives the
-// kit's tallies, and an Import server's comparison with its TEI folder.
+// volumes that differ from their published copies, a side-loaded copy said, and Update downloads one, or all; After an
+// Update gives the kit's tallies, each count agreeing with its words, and an Import server's comparison with its TEI
+// folder.
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -61,19 +62,62 @@ describe('Administration ▸ Library’s corrections', () => {
     renderAt('/admin/library');
     const section = await screen.findByRole('region', { name: 'Keeping Current' });
     await userEvent.click(within(section).getByRole('button', { name: 'Check for Corrections' }));
-    expect(await within(section).findByText('2 downloaded volumes changed upstream.')).toBeTruthy();
-    expect(within(section).getByText(/Your side-loaded copy\. Update replaces it with the published volume\./)).toBeTruthy();
+    expect(await within(section).findByText('2 downloaded volumes differ from their published copies.')).toBeTruthy();
+    expect(within(section).getByText(/An admin added this copy from a file\. Update replaces it with the published volume\./)).toBeTruthy();
     await userEvent.click(within(section).getByRole('button', { name: 'Update frus1894Nicaragua' }));
     await waitFor(() => expect(sent(fetch, 'POST', '/api/v1/admin/library/downloads')).toEqual(['{"volumeIds":["frus1894Nicaragua"]}']));
     expect(await within(section).findByText('The update of frus1894Nicaragua is queued as a job, which Jobs follows: its indexing follows it.')).toBeTruthy();
     expect(within(section).queryByRole('button', { name: 'Update frus1894Nicaragua' })).toBeNull();
     // After an Update: the kit's tallies, of everyone's research.
     const after = screen.getByRole('region', { name: 'After an Update' });
-    expect(await within(after).findByText('3 documents changed in 1 updated volumes. 1 of them carry research on this server.')).toBeTruthy();
-    expect(within(after).getByText('1 of 3 changed documents carry research · 1 with changed text')).toBeTruthy();
+    expect(await within(after).findByText('3 documents changed in 1 updated volume. 1 of them carries research on this server.')).toBeTruthy();
+    expect(within(after).getByText('1 of 3 changed documents carries research · 1 with changed text')).toBeTruthy();
   });
 
-  it('says when every downloaded volume is up to date, and gives an Import server’s comparison with its TEI folder', async () => {
+  it('says that every downloaded volume matches its published copy, and that no change waits', async () => {
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/me': me,
+      '/api/v1/admin/library': library(),
+      '/api/v1/admin/library/updates': { mode: 'standalone', totals: { changedDocuments: 0, volumes: 0, annotatedDocuments: 0 }, volumes: [] },
+      'POST /api/v1/admin/library/corrections': { ...corrections, volumes: [] },
+    });
+    renderAt('/admin/library');
+    const section = await screen.findByRole('region', { name: 'Keeping Current' });
+    const check = within(section).getByRole('button', { name: 'Check for Corrections' });
+    expect(document.getElementById(check.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Compares this server’s volumes with the published copies, and lists any that differ',
+    );
+    await userEvent.click(check);
+    expect(await within(section).findByText('All downloaded volumes are up to date')).toBeTruthy();
+    expect(within(section).getByText('This server’s volumes in its catalog match their published copies.')).toBeTruthy();
+    const after = screen.getByRole('region', { name: 'After an Update' });
+    expect(await within(after).findByText('There are no changes from volume updates to review.')).toBeTruthy();
+  });
+
+  it.each([
+    [1, 0, 1, '1 document changed in 1 updated volume. It doesn’t carry research on this server.', '1 changed document, with no research on it'],
+    [1, 1, 1, '1 document changed in 1 updated volume. It carries research on this server.', '1 of 1 changed document carries research'],
+    [1_200, 0, 2, '1,200 documents changed in 2 updated volumes. None of them carry research on this server.', '1,200 changed documents, with no research on them'],
+    [1_200, 1_100, 2, '1,200 documents changed in 2 updated volumes. 1,100 of them carry research on this server.', '1,100 of 1,200 changed documents carry research'],
+  ])('counts %i changed documents, %i of them with research, in words that agree', async (changed, annotated, volumes, totals, row) => {
+    stubServer({
+      '/readyz': ready,
+      '/api/v1/me': me,
+      '/api/v1/admin/library': library(),
+      '/api/v1/admin/library/updates': {
+        mode: 'standalone',
+        totals: { changedDocuments: changed, volumes, annotatedDocuments: annotated },
+        volumes: [{ volumeId: 'frus1894Nicaragua', title: 'Nicaragua', changedDocuments: changed, annotatedDocuments: annotated, body: 0, apparatus: 0, vanished: 0 }],
+      },
+    });
+    renderAt('/admin/library');
+    const after = await screen.findByRole('region', { name: 'After an Update' });
+    expect(await within(after).findByText(totals)).toBeTruthy();
+    expect(within(after).getByText(row)).toBeTruthy();
+  });
+
+  it('gives an Import server’s comparison with its TEI folder', async () => {
     stubServer({
       '/readyz': ready,
       '/api/v1/me': me,

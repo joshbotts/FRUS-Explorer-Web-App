@@ -256,14 +256,15 @@ describe('Browse’s Editors’ Annotations', () => {
     expect(within(crumbs).getAllByRole('listitem').at(-1)?.getAttribute('aria-current')).toBe('page');
   });
 
-  it('says so, in the app’s title, when the server cannot read the bundled file', async () => {
+  it('says so, in the app’s title over the server’s sentence, when the server couldn’t read its data', async () => {
+    const unread = 'This server couldn’t read its data on the editors’ annotations. Ask the person who runs it to restart or update it.';
     stubServer({
       '/readyz': ready,
-      '/api/v1/annotations': new ProblemAnswer(503, 'ANNOTATIONS_UNAVAILABLE', 'volume-annotations-index.json is missing.'),
+      '/api/v1/annotations': new ProblemAnswer(503, 'ANNOTATIONS_UNAVAILABLE', unread),
     });
     renderAt('/browse/annotations');
-    expect(await screen.findByRole('heading', { name: 'Editors’ Annotations Unavailable' })).toBeTruthy();
-    expect(screen.getByText('The bundled annotation data could not be loaded.')).toBeTruthy();
-    expect(screen.getByText('volume-annotations-index.json is missing.')).toBeTruthy();
+    const said = await screen.findByRole('alert');
+    expect(within(said).getByRole('heading', { name: 'Editors’ Annotations Unavailable' })).toBeTruthy();
+    expect(within(said).getByText(unread)).toBeTruthy();
   });
 });

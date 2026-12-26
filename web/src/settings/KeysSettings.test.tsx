@@ -76,7 +76,7 @@ describe('Settings ▸ Keys', () => {
     expect(within(nara).getByText('This server has a NARA Catalog key of its own, which serves you while you have none.')).toBeTruthy();
     expect(
       within(nara).getByText(
-        'A free key from the National Archives Catalog. Source Explorer needs it to search lot files and Presidential Library records; everything else in the app works without it.',
+        'This is a free key from the National Archives. Source Explorer and Look Up in NARA need it to search the NARA Catalog. Everything else in the app works without it.',
       ),
     ).toBeTruthy();
     const getKey = within(nara).getByRole('link', { name: 'Get a free key from NARA' });

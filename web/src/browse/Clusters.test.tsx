@@ -122,7 +122,7 @@ describe('Browse’s Clusters', () => {
     renderAt('/browse/clusters');
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Clusters');
     await screen.findByText(
-      "140 clusters computed from document text. Labels are the most distinctive sampled terms, not subject headings. 88,059 documents (28.0%) belong to no cluster and cannot be reached from this list. Era bars reflect each volume's coverage era, not document dates.",
+      'An AI model and a clustering algorithm grouped the series’ documents into 140 clusters by meaning. Each cluster’s name is the most distinctive words in a sample of its documents, not a subject heading. The semantic map draws each cluster as a colored region. The bars count a cluster’s documents by the era each one’s volume covers, not by its own date. Another 88,059 documents (28.0%) belong to no cluster, so they aren’t in this list.',
     );
     const rows = within(screen.getByRole('list', { name: 'Clusters' })).getAllByRole('listitem');
     expect(rows).toHaveLength(2);
@@ -139,6 +139,19 @@ describe('Browse’s Clusters', () => {
     expect(within(rows[1]!).getByRole('link').getAttribute('aria-label')).toBe('edc · nato · nuclear · soviet, 10,914 documents');
   });
 
+  it('counts one cluster and one document in the singular (S38a)', async () => {
+    server({
+      '/api/v1/clusters': {
+        ...index, clusterCount: 1, documentCount: 2, unclusteredCount: 1,
+        clusters: [{ id: 0, label: 'oil · iran · shah · consortium', documentCount: 1, eras: [{ era: 0, count: 1, isPeak: true }] }],
+      } satisfies ClustersIndex,
+    });
+    renderAt('/browse/clusters');
+    expect(await screen.findByText(/ grouped the series’ documents into 1 cluster by meaning\..* Another 1 document \(50\.0%\) belongs to no cluster, so it isn’t in this list\.$/)).toBeTruthy();
+    const row = screen.getByRole('link', { name: 'oil · iran · shah · consortium, 1 document' });
+    expect(within(row).getByText('1 document')).toBeTruthy();
+  });
+
   it('draws a bar as the app does: its count against the largest, never under two pixels', () => {
     expect(barHeight(26_227, 26_227)).toBe(18);
     expect(barHeight(2_633, 26_227)).toBe(2);
@@ -147,14 +160,19 @@ describe('Browse’s Clusters', () => {
     expect(barHeight(13_000, 26_000)).toBe(9);
   });
 
-  it('says why there is no list, in the server’s words', async () => {
-    server({
-      '/api/v1/clusters': new ProblemAnswer(503, 'CLUSTERS_UNAVAILABLE', 'The cluster data and the semantic vectors come from different releases, so the list is not shown.'),
-    });
+  it('says why there is no list, in the server’s words, and the same of a cluster', async () => {
+    const refusal =
+      'This server couldn’t read its data on semantic clusters. Ask the person who runs it to restart or update it. semantic-map.bin is not among its data files.';
+    const refused = new ProblemAnswer(503, 'CLUSTERS_UNAVAILABLE', refusal);
+    server({ '/api/v1/clusters': refused, '/api/v1/clusters/115': refused });
     renderAt('/browse/clusters');
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByRole('heading', { level: 2 }).textContent).toBe('Clusters Unavailable');
-    expect(within(alert).getByText('The cluster data and the semantic vectors come from different releases, so the list is not shown.')).toBeTruthy();
+    expect(within(alert).getByText(refusal)).toBeTruthy();
+    cleanup();
+    renderAt('/browse/clusters/115');
+    expect((await screen.findByRole('alert')).textContent).toBe(refusal);
+    expect(screen.getByRole('heading', { level: 1, name: 'Clusters Unavailable' })).toBeTruthy();
   });
 });
 
@@ -265,32 +283,39 @@ describe('A cluster’s documents', () => {
     ]);
   });
 
-  it('saves the cluster as a working corpus, as the app’s 7,500 with the whole count said', async () => {
+  it('saves the first 15,000 of a cluster of more as a working corpus, and says the volume it stops in', async () => {
     const corpus: WorkingCorpus = {
       id: 'C0',
-      name: 'edc nato nuclear — Oct 24, 2026 at 8:00 PM',
-      documentCount: 7_500,
+      name: 'nanking shanghai chinese — Oct 24, 2026 at 8:00 PM',
+      documentCount: 15_000,
       sourceDescription: 'Semantic cluster, browsed',
       wasTruncatedAtCapture: true,
-      totalMatchCountAtCapture: 10_914,
+      totalMatchCountAtCapture: 37_899,
       isMeaningCapture: false,
       truncationWarns: true,
     };
     let body: unknown;
     let token: string | undefined;
     server({
+      '/api/v1/clusters/3': (url: URL) => ({
+        ...documents(url), id: 3, label: 'nanking · shanghai · chinese · tientsin', name: 'nanking shanghai chinese', documentCount: 37_899, total: 37_899,
+        stopsIn: 'FRUS, 1914–1920, Lansing Papers, vol. I.',
+      }),
       'POST /api/v1/me/working-corpora/cluster': (_url: URL, init?: RequestInit) => {
         ({ body, token } = sent(init));
         return corpus;
       },
     });
-    renderAt(`/browse/clusters/115?layout=${encodeURIComponent(layout)}`);
+    renderAt(`/browse/clusters/3?layout=${encodeURIComponent(layout)}`);
     await userEvent.click(await screen.findByRole('button', { name: 'Save as Working Corpus' }));
-    const line = await screen.findByText('Saved “edc nato nuclear — Oct 24, 2026 at 8:00 PM” with the first 7,500 of 10,914 documents.');
+    // The period inside the name's quotation marks, and one where the volume's citation ends in its own.
+    const line = await screen.findByText(
+      'Saved “nanking shanghai chinese — Oct 24, 2026 at 8:00 PM.” It has the first 15,000 of the cluster’s 37,899 documents, in order by volume, so it stops in FRUS, 1914–1920, Lansing Papers, vol. I. A working corpus can hold no more.',
+    );
     expect(line.getAttribute('role')).toBe('status');
     expect(line.className).toBe('note warning');
     expect(token).toBe('t');
-    expect(body).toEqual({ cluster: 115, layout, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    expect(body).toEqual({ cluster: 3, layout, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
   });
 
   it('says a whole capture plainly, and offers no save where the server keeps no user data', async () => {
@@ -307,7 +332,7 @@ describe('A cluster’s documents', () => {
     });
     renderAt(`/browse/clusters/115?layout=${encodeURIComponent(layout)}`);
     await userEvent.click(await screen.findByRole('button', { name: 'Save as Working Corpus' }));
-    expect((await screen.findByText('Saved “edc nato nuclear — Oct 24, 2026 at 8:00 PM”.')).className).toBe('note');
+    expect((await screen.findByText('Saved “edc nato nuclear — Oct 24, 2026 at 8:00 PM.”')).className).toBe('note');
     cleanup();
     server({ '/api/v1/me': { ...me, userData: false } });
     renderAt(`/browse/clusters/115?layout=${encodeURIComponent(layout)}`);
@@ -315,7 +340,7 @@ describe('A cluster’s documents', () => {
     expect(screen.queryByRole('button', { name: 'Save as Working Corpus' })).toBeNull();
   });
 
-  it('refuses a link from another layout, and says when a cluster cannot be loaded', async () => {
+  it('refuses a link from another layout, and one to a cluster the map has not, in the server’s words', async () => {
     server({ '/api/v1/clusters/115': new ProblemAnswer(409, 'LAYOUT_CHANGED', 'Cluster 115 was named in another layout of the map.') });
     renderAt('/browse/clusters/115?layout=00000000%3A2026-01-01%3A1');
     expect((await screen.findByRole('heading', { level: 1, name: 'Clusters Unavailable' })).textContent).toBe('Clusters Unavailable');
@@ -325,6 +350,6 @@ describe('A cluster’s documents', () => {
     cleanup();
     server({ '/api/v1/clusters/999': new ProblemAnswer(404, 'CLUSTER_NOT_FOUND', 'The map has no cluster 999.') });
     renderAt('/browse/clusters/999');
-    expect((await screen.findByRole('alert')).textContent).toBe('This cluster’s data could not be loaded.');
+    expect((await screen.findByRole('alert')).textContent).toBe('The map has no cluster 999.');
   });
 });

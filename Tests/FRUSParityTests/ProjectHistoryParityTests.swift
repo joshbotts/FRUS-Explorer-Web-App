@@ -32,12 +32,14 @@ import Testing
     @Test func theAppsWordsAreTheWebs() throws {
         let raw = try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts")
         let blocks = try Dictionary(uniqueKeysWithValues: ["projectPicker", "projects", "listOrder", "projectHome", "history", "sessions",
-                                                           "reading", "dataSettings", "checklist", "settings"].map {
+                                                           "reading", "dataSettings", "checklist", "settings", "mergeTag", "tagEditor"].map {
             ($0, try NoteViewParityTests.block($0, of: raw))
         })
         let picker = try Self.app("ProjectContext/ProjectPickerMenu.swift")
         let settings = try Self.app("Settings/SettingsView.swift")
+        let macSettings = try Self.app("Settings/FRUSSettingsView.swift")
         let editor = try Self.app("ProjectContext/ProjectEditorView.swift")
+        let questions = try Self.app("Settings/DeleteQuestion.swift")
         let merge = try Self.app("ProjectContext/ProjectContextView.swift")
         let components = try Self.app("Settings/SettingsComponents.swift")
         let home = try Self.app("ProjectContext/ProjectHomeView.swift")
@@ -60,24 +62,25 @@ import Testing
             (settings, "SettingsView", "settings.projects.active.label", "Active Project", "projects", "activeLabel: 'Active Project'"),
             (settings, "SettingsView", "settings.projects.active.global", "Global Context", "projects", "global: 'Global Context'"),
             (settings, "SettingsView", "settings.projects.active.footer",
-             "The active project scopes the notes, collections, history, and searches you see. Global Context shows everything.", "projects",
-             "activeFooter: 'The active project scopes the notes, collections, history, and searches you see. Global Context shows everything.'"),
-            (settings, "SettingsView", "settings.projects.empty.where",
-             "No projects yet. A project keeps one line of research — its notes, collections, history and searches — separate from the rest.",
+             "The app files your new notes, collections, Archives Visits, summaries, and history under the active project. Your lists still show everything, whichever project is active. In Global Context, new work belongs to no project.",
              "projects",
-             "empty: 'No projects yet. A project keeps one line of research — its notes, collections, history and searches — separate from the rest.'"),
+             "activeFooter: 'The app files your new notes, collections, Archives Visits, summaries, and history under the active project. Your lists still show everything, whichever project is active. In Global Context, new work belongs to no project.'"),
+            (settings, "SettingsView", "settings.projects.empty.where",
+             "No projects yet. A project gathers the notes, collections, Archives Visits, summaries, and history of one line of research.",
+             "projects",
+             "empty: 'No projects yet. A project gathers the notes, collections, Archives Visits, summaries, and history of one line of research.'"),
             (settings, "SettingsView", "settings.projects.list.header", "All Projects", "projects", "listHeader: 'All Projects'"),
             (settings, "SettingsView", "settings.projects.new", "New Project…", "projects", "new: 'New Project…'"),
             (settings, "SettingsView", "settings.projects.list.footer.order",
-             "This order is also the order of the Active Project picker, the project switcher and the note editor's project list.", "projects",
-             #"listFooter: "This order is also the order of the Active Project picker, the project switcher and the note editor's project list.""#),
+             "This order is also the order of the Active Project picker, the project switcher, and the note editor’s project list.", "projects",
+             "listFooter: 'This order is also the order of the Active Project picker, the project switcher, and the note editor’s project list.'"),
             (settings, "SettingsView", "settings.projects.row.active", "active", "projects", "active: 'active'"),
             (settings, "SettingsView", "settings.projects.related.header", "Related", "projects", "relatedHeader: 'Related'"),
             (settings, "SettingsView", "settings.pane.tags", "Tags", "projects", "tags: 'Tags'"),
             (settings, "SettingsView", "settings.pane.scopes", "Volume Scopes", "projects", "scopes: 'Volume Scopes'"),
             (settings, "SettingsView", "settings.projects.related.footer",
-             "Open Tags to rename, merge or delete a tag. Open Volume Scopes to edit or delete a scope — scopes cannot be merged.", "projects",
-             "relatedFooter: 'Open Tags to rename, merge or delete a tag. Open Volume Scopes to edit or delete a scope — scopes cannot be merged.'"),
+             "Open Tags to rename, merge, or delete a tag. Open Volume Scopes to edit or delete a scope — scopes cannot be merged.", "projects",
+             "relatedFooter: 'Open Tags to rename, merge, or delete a tag. Open Volume Scopes to edit or delete a scope — scopes cannot be merged.'"),
             (settings, "SettingsView", "settings.projects.related.tags.none", "None yet", "projects", "noneYet: 'None yet'"),
             (editor, "ProjectEditorView", "project.editor.title.new", "New Project", "projects", "editorNew: 'New Project'"),
             (editor, "ProjectEditorView", "project.editor.title.edit", "Edit Project", "projects", "editorEdit: 'Edit Project'"),
@@ -99,11 +102,30 @@ import Testing
              "Merging moves everything filed here into the project you choose. Deleting keeps your notes, collections, and history — it only unlinks them from this project.",
              "projects",
              "manageFooter: 'Merging moves everything filed here into the project you choose. Deleting keeps your notes, collections, and history — it only unlinks them from this project.'"),
-            (editor, "ProjectEditorView", "settings.projects.delete.title", "Delete Project?", "projects", "deleteTitle: 'Delete Project?'"),
-            (editor, "ProjectEditorView", "settings.projects.delete.message", "Activity records are kept but unlinked from this project.", "projects",
-             "deleteMessage: 'Activity records are kept but unlinked from this project.'"),
-            (editor, "ProjectEditorView", "settings.projects.delete.confirm", "Delete", "projects", "deleteConfirm: 'Delete'"),
-            (editor, "ProjectEditorView", "settings.projects.delete.cancel", "Cancel", "projects", "deleteCancel: 'Cancel'"),
+            // The question names the project, or asks "Delete Project?" of one with no name (FRUS-Explorer's `DeleteQuestion`).
+            (questions, "DeleteQuestion", "settings.projects.delete.title", "Delete Project?", "projects",
+             "deleteTitle: (name: string) => (name.trim() === '' ? 'Delete Project?' :"),
+            (questions, "DeleteQuestion", "settings.delete.title.named %@", "Delete “%@”?", "projects", "`Delete “${name.trim()}”?`),"),
+            // The web leaves out the app's other devices, which nothing here syncs to.
+            (questions, "DeleteQuestion", "project.delete.message",
+             "Its research question and focus settings go with it, on your other devices too once they sync. Your notes, collections, Archives Visits, summaries, and history stay, but they no longer belong to this project.",
+             "projects",
+             "deleteMessage: 'Its research question and focus settings go with it. Your notes, collections, Archives Visits, summaries, and history stay, but they no longer belong to this project.'"),
+            // A tag's names it as a project's does. The app counts the notes and the documents that carry it, which no answer
+            // here does, so the web says what goes without a number, and then the app's sentence for the saved searches.
+            (questions, "DeleteQuestion", "tag.editor.delete.title", "Delete Tag?", "tagEditor",
+             "deleteTitle: (name: string) => (name.trim() === '' ? 'Delete Tag?' : `Delete “${name.trim()}”?`),"),
+            (questions, "DeleteQuestion", "tag.delete.message.both %@ %@",
+             "The app removes it from %1$@ and %2$@, on your other devices too once they sync. It deletes nothing else.", "tagEditor",
+             "deleteMessage: 'Deleting removes this tag from every note and document that carries it; nothing else is deleted.'"),
+            (questions, "DeleteQuestion", "tag.delete.savedSearch %@",
+             "This tag is a filter in the saved search “%@”, which will find nothing without it.", "tagEditor",
+             "deleteSearch: (name: string) => `This tag is a filter in the saved search “${name}”, which will find nothing without it.`,"),
+            (questions, "DeleteQuestion", "tag.delete.savedSearches.many",
+             "This tag is a filter in %@ saved searches, which will find nothing without it.", "tagEditor",
+             "`This tag is a filter in ${count.toLocaleString('en-US')} saved searches, which will find nothing without it.`,"),
+            (questions, "DeleteQuestion", "common.delete", "Delete", "projects", "deleteConfirm: 'Delete'"),
+            (questions, "DeleteQuestion", "common.cancel", "Cancel", "projects", "deleteCancel: 'Cancel'"),
             (merge, "ProjectContextView", "project.merge.title", "Merge Project", "projects", "mergeTitle: 'Merge Project'"),
             (merge, "ProjectContextView", "project.merge.cancel", "Cancel", "projects", "mergeCancel: 'Cancel'"),
             (merge, "ProjectContextView", "project.merge.confirm", "Merge", "projects", "mergeConfirm: 'Merge'"),
@@ -111,8 +133,19 @@ import Testing
             (components, "SettingsComponents", "settings.listOrder.moveUp", "Move Up", "listOrder", "moveUp: 'Move Up'"),
             (components, "SettingsComponents", "settings.listOrder.moveDown", "Move Down", "listOrder", "moveDown: 'Move Down'"),
             (settings, "SettingsView", "settings.tags.list.footer.order",
-             "This order is also the order of your tags in the note editor, the document tag picker and Search.", "settings",
-             "tagsOrderFooter: 'This order is also the order of your tags in the note editor, the document tag picker and Search.'"),
+             "This order is also the order of your tags in the note editor, the document tag picker, and Search.", "settings",
+             "tagsOrderFooter: 'This order is also the order of your tags in the note editor, the document tag picker, and Search.'"),
+            // The Mac's pane says what a tag is, which the web's does too.
+            (macSettings, "FRUSSettingsView", "settings.tags.pane.subtitle",
+             "Tags are labels you apply to research notes and documents. They work in every project.", "settings",
+             "tagsFooter: 'Tags are labels you apply to research notes and documents. They work in every project.'"),
+            (settings, "SettingsView", "settings.tags.merge.title", "Merge Tag", "mergeTag", "title: 'Merge Tag'"),
+            // The web's names no saved search: `UserStore.mergeTag` moves the tag on notes and documents, and a saved search
+            // that filters by it keeps it.
+            (settings, "SettingsView", "settings.tags.merge.explanation",
+             #"The app switches every note, document, and saved search that uses “\(name)” to the tag you choose. Then it deletes “\(name)”."#,
+             "mergeTag",
+             "`The app switches every note and document that uses “${name}” to the tag you choose. Then it deletes “${name}”.`"),
             (home, "ProjectHomeView", "project.home.title", "Project Home", "projectHome", "title: 'Project Home'"),
             (home, "ProjectHomeView", "project.home.missing.title", "No Project Selected", "projectHome", "missingTitle: 'No Project Selected'"),
             (home, "ProjectHomeView", "project.home.missing.detail", "Choose a project from the project picker to see its workspace.",
@@ -205,8 +238,22 @@ import Testing
             (sessions, "ResearchSessionsView", "settings.sessions.log", "Session Log", "sessions", "log: 'Session Log'"),
             (sessions, "ResearchSessionsView", "settings.sessions.activity.header", "Recorded Activity", "sessions", "activity: 'Recorded Activity'"),
             (sessions, "ResearchSessionsView", "settings.sessions.activity.footer.empty",
-             "Nothing has been recorded yet. Open a document or run a search and it will appear here.", "sessions",
-             "activityEmpty: 'Nothing has been recorded yet. Open a document or run a search and it will appear here.'"),
+             "Nothing has been recorded yet. While the switch is on, the documents you open and the searches you run appear here.", "sessions",
+             "activityEmpty: 'Nothing has been recorded yet. While the switch is on, the documents you open and the searches you run appear here.'"),
+            // Where the records are is the web's own, in these three: on this server, where the app's are on the device and,
+            // with iCloud sync on, in the reader's iCloud database and on their other devices.
+            (sessions, "ResearchSessionsView", "settings.sessions.logging.footer.trail.v3",
+             "Despite its name, this switch covers everything the app can track about your work: the documents you open, the text of the searches you run, and the collections you export. The app keeps one record of each. The History screen, a project’s Recently Read and Recent Searches cards, its Documents Visited and Searches Run counts, and the Session Log all read those same records. The Session Log groups them into sessions, and a session ends after 30 minutes without activity. The records stay on this device, and in your private iCloud database if iCloud sync is on. When you turn the switch off, the recording stops. Anything recorded before you turned it off stays until you delete it.",
+             "sessions",
+             "loggingFooter: 'Despite its name, this switch covers everything the app can track about your work: the documents you open, the text of the searches you run, and the collections you export. The app keeps one record of each. The History screen, a project’s Recently Read and Recent Searches cards, its Documents Visited and Searches Run counts, and the Session Log all read those same records. The Session Log groups them into sessions, and a session ends after 30 minutes without activity. The records stay on this server. When you turn the switch off, the recording stops. Anything recorded before you turned it off stays until you delete it.'"),
+            (sessions, "ResearchSessionsView", "settings.sessions.manage.footer.whole",
+             "This deletes the whole record of your work: every document you opened, every search you ran, and every collection you exported. It goes from this device, and from iCloud and your other devices if iCloud sync is on. Your notes, highlights, tags, and collections are not touched. To delete single entries instead, use the History screen.",
+             "sessions",
+             "manageFooter: 'This deletes the whole record of your work: every document you opened, every search you ran, and every collection you exported. It goes from this server. Your notes, highlights, tags, and collections are not touched. To delete single entries instead, use the History screen.'"),
+            (sessions, "ResearchSessionsView", "settings.sessions.delete.message.trail.v2 %@",
+             "The app permanently deletes %@: every document you opened, every search you ran, and every collection you exported. If iCloud sync is on, they go from iCloud and your other devices too. Your notes, highlights, tags, and collections are kept.",
+             "sessions",
+             "`The app permanently deletes ${events}: every document you opened, every search you ran, and every collection you exported. Your notes, highlights, tags, and collections are kept.`"),
             (sessions, "ResearchSessionsView", "settings.sessions.manage.header", "Manage", "sessions", "manage: 'Manage'"),
             (sessions, "ResearchSessionsView", "settings.sessions.deleteAll", "Delete Recorded Sessions…", "sessions",
              "deleteAll: 'Delete Recorded Sessions…'"),
@@ -230,8 +277,9 @@ import Testing
             (settings, "SettingsView", "settings.display.reading.header", "Reading", "reading", "title: 'Reading'"),
             (settings, "SettingsView", "settings.display.citationStyle.header", "Citations", "reading", "citations: 'Citations'"),
             (settings, "SettingsView", "settings.display.citationStyle.label", "Citation Style", "reading", "citationStyle: 'Citation Style'"),
-            (settings, "SettingsView", "settings.display.citationStyle.footer", "Used when copying or sharing a citation.", "reading",
-             "citationFooter: 'Used when copying or sharing a citation.'"),
+            (settings, "SettingsView", "settings.display.citationStyle.footer",
+             "Used when you copy or share a citation. New collections start with it too, and each can choose its own.", "reading",
+             "citationFooter: 'Used when you copy or share a citation. New collections start with it too, and each can choose its own.'"),
             (models, "SearchModels", "search.checklist.loggingOff",
              "Opening a result does not hide it while Log Research Sessions is off in Settings. Mark Reviewed still hides a result.", "checklist",
              "loggingOff: 'Opening a result does not hide it while Log Research Sessions is off in Settings. Mark Reviewed still hides a result.'"),
@@ -242,57 +290,67 @@ import Testing
         }
         // The long sentences whose source spans its own lines, and the words with a count or a name.
         let sentences: [(source: String, file: String, text: String, block: String, web: String)] = [
-            (sessions, "ResearchSessionsView", "Despite the name, this switch covers everything the app can track about your work.", "sessions",
-             "loggingFooter: 'Despite the name, this switch covers everything the app can track about your work."),
-            (sessions, "ResearchSessionsView", "The History screen, a project’s Recently Read and Recent Searches cards, its Documents Visited and Searches Run counts, and the Session Log all read those same records.",
-             "sessions", "The History screen, a project’s Recently Read and Recent Searches cards, its Documents Visited and Searches Run counts, and the Session Log all read those same records."),
             (sessions, "ResearchSessionsView", "The app infers sessions from the times you opened documents, ran searches, and exported collections.",
              "sessions", "activityFooter: 'The app infers sessions from the times you opened documents, ran searches, and exported collections."),
-            (sessions, "ResearchSessionsView", "This deletes the whole record of your work: every document you opened, every search you ran, and every collection you exported.",
-             "sessions", "manageFooter: 'This deletes the whole record of your work: every document you opened, every search you ran, and every collection you exported."),
-            (sessions, "ResearchSessionsView", "%@ will be permanently deleted from this device. If iCloud sync is on, the same records go from iCloud too.",
-             "sessions", "`${events} will be permanently deleted from this device. If iCloud sync is on, the same records go from iCloud too."),
-            (export, "ResearchDataExportView", "Every search you ran, in a Markdown table and a CSV. Each row gives the scope the search ran under and how many volumes were indexed at the time.",
-             "dataSettings", "appendixFooter: 'Every search you ran, in a Markdown table and a CSV. Each row gives the scope the search ran under and how many volumes were indexed at the time."),
+            (export, "ResearchDataExportView", "Every search the app recorded, in a Markdown table and a CSV. Each row lists the scope the search ran under and how many volumes were indexed at the time. If the app couldn’t count every document a search found, the table says “at least 15,000,” for example, so a partial count is never printed as a total.",
+             "dataSettings", "appendixFooter: 'Every search the app recorded, in a Markdown table and a CSV. Each row lists the scope the search ran under and how many volumes were indexed at the time. If the app couldn’t count every document a search found, the table says “at least 15,000,” for example, so a partial count is never printed as a total.'"),
             (settings, "SettingsView", "“Remember Last” reopens documents in the mode you used last, Read or Research.", "reading",
              "footer: '“Remember Last” reopens documents in the mode you used last, Read or Research."),
             (home, "ProjectHomeView", #"defaultValue: "From \(start, format: plain)")"#, "projectHome", "dateFrom: (year: number) => `From ${year}`"),
             (home, "ProjectHomeView", #"defaultValue: "Through \(end, format: plain)")"#, "projectHome", "dateTo: (year: number) => `Through ${year}`"),
             (home, "ProjectHomeView", #"defaultValue: "Related to \(n) of your documents")"#, "projectHome",
              "relatedMany: (count: number) => `Related to ${count.toLocaleString('en-US')} of your documents`"),
-            (home, "ProjectHomeView", #"defaultValue: "\(search.resultCount) results")"#, "projectHome",
-             "results: (count: number) => `${count.toLocaleString('en-US')} results`"),
-            (focus, "ProjectFocusSubjectsEditor", #"String(localized: "project.focus.volumeCount.other", defaultValue: "\(subject.volumeCount) volumes")"#,
+            (home, "ProjectHomeView", #"Text(CountCopy.phrase(search.resultCount, one: String(localized: "project.home.search.results.one", defaultValue: "%@ result"), many: String(localized: "project.home.search.results.many", defaultValue: "%@ results")))"#,
+             "projectHome", "results: (count: number) => `${count.toLocaleString('en-US')} ${count === 1 ? 'result' : 'results'}`"),
+            (focus, "ProjectFocusSubjectsEditor", #"String(localized: "project.focus.volumeCount.other", defaultValue: "%@ volumes")))"#,
              "projectHome", "volumeCountOther: (count: number) => `${count.toLocaleString('en-US')} volumes`"),
             (merge, "ProjectContextView", #"defaultValue: "Merge “\(sourceProject.name)” into:")"#, "projects",
              "mergeInto: (name: string) => `Merge “${name}” into:`"),
-            (merge, "ProjectContextView", #"defaultValue: "All notes, collections, summaries, and reading history assigned to “\(sourceProject.name)” will be re-assigned to the selected project. “\(sourceProject.name)” will be deleted.")"#,
-             "projects", "`All notes, collections, summaries, and reading history assigned to “${name}” will be re-assigned to the selected project. “${name}” will be deleted.`"),
+            (settings, "SettingsView", #"String(localized: "settings.tags.merge.source.header", defaultValue: "Merge “\(sourceTag.name)” into:")"#, "mergeTag",
+             "into: (name: string) => `Merge “${name}” into:`"),
+            // The app reads it through `insideQuotes`, which the web's dialog does (below), as Merge Tag's explanation is read.
+            (merge, "ProjectContextView", #"Text(SemanticMapPlateScope.insideQuotes(String(localized: "project.merge.explanation", defaultValue: "The app moves every note, collection, Archives Visit, summary, and history entry in “\(sourceProject.name)” to the project you choose. Then it deletes “\(sourceProject.name)”, with its research question and focus settings.")))"#,
+             "projects", "`The app moves every note, collection, Archives Visit, summary, and history entry in “${name}” to the project you choose. Then it deletes “${name}”, with its research question and focus settings.`"),
             (snapshot, "HistoryPaneSnapshot", #"String(localized: "history.showing %lld %lld", defaultValue: "Showing %lld of %lld")"#, "history",
              "showing: (shown: number, total: number) => `Showing ${shown} of ${total}`"),
-            (history, "HistoryView", #"defaultValue: "\(row.resultCount) results")"#, "history",
-             "resultCount: (count: number) => `${count.toLocaleString('en-US')} results`"),
-            (history, "HistoryView", #"defaultValue: "\(row.documentCount) documents")"#, "history",
-             "documentCount: (count: number) => `${count.toLocaleString('en-US')} documents`"),
-            (summary, "ResearchSessionsSummary", #"defaultValue: "at least %lld sessions")"#, "sessions", "`at least ${count} sessions`"),
-            (summary, "ResearchSessionsSummary", #"String(localized: "settings.sessions.count.many %lld", defaultValue: "%lld sessions")"#, "sessions", "`${count} sessions`"),
-            (summary, "ResearchSessionsSummary", #"String(localized: "settings.sessions.events.many %lld", defaultValue: "%lld events")"#, "sessions",
-             "eventCount: (count: number) => (count === 1 ? '1 event' : `${count} events`)"),
+            (history, "HistoryView", #"CountCopy.phrase(count, one: String(localized: "history.searches.resultCount.one", defaultValue: "%@ result"), many: String(localized: "history.searches.resultCount.many", defaultValue: "%@ results"))"#,
+             "history", "resultCount: (count: number) => `${count.toLocaleString('en-US')} ${count === 1 ? 'result' : 'results'}`"),
+            (history, "HistoryView", #"Text(CountCopy.phrase(row.documentCount, one: String(localized: "history.exports.documentCount.one", defaultValue: "%@ document"), many: String(localized: "history.exports.documentCount.many", defaultValue: "%@ documents")))"#,
+             "history", "documentCount: (count: number) => `${count.toLocaleString('en-US')} ${count === 1 ? 'document' : 'documents'}`"),
+            (summary, "ResearchSessionsSummary", #"String(localized: "settings.sessions.count.atLeast.many", defaultValue: "at least %@ sessions")"#, "sessions",
+             "`at least ${count.toLocaleString('en-US')} sessions`"),
+            (summary, "ResearchSessionsSummary", #"String(localized: "settings.sessions.count.many", defaultValue: "%@ sessions")"#, "sessions",
+             "`${count.toLocaleString('en-US')} sessions`"),
+            (summary, "ResearchSessionsSummary", #"String(localized: "settings.sessions.events.many", defaultValue: "%@ events")"#, "sessions",
+             "eventCount: (count: number) => (count === 1 ? '1 event' : `${count.toLocaleString('en-US')} events`)"),
             (summary, "ResearchSessionsSummary", #"defaultValue: "last today \(last.formatted(date: .omitted, time: .shortened))")"#, "sessions",
              "lastToday: (time: string) => `last today ${time}`"),
             (summary, "ResearchSessionsSummary", #"defaultValue: "last \(last.formatted(date: .abbreviated, time: .omitted))")"#, "sessions",
              "lastOlder: (date: string) => `last ${date}`"),
-            (log, "SessionLogView", #"defaultValue: "Showing the most recent %lld of %lld recorded activities.")"#, "sessions",
-             "showingRecent: (shown: number, total: number) => `Showing the most recent ${shown} of ${total} recorded activities.`"),
+            (log, "SessionLogView", #"String(localized: "sessionLog.showing %@ %@", defaultValue: "Showing the most recent %1$@ of %2$@ events."), snapshot.loadedActivities.formatted(), snapshot.totalActivities.formatted()"#, "sessions",
+             "showingRecent: (shown: number, total: number) => `Showing the most recent ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} events.`"),
             (log, "SessionLogView", #"String(localized: "sessionLog.search %@ %@", defaultValue: "“%1$@” — %2$@")"#, "sessions",
              "searchLine: (query: string, results: string) => `“${query}” — ${results}`"),
-            (log, "SessionLogView", #"defaultValue: "%lld results")"#, "sessions", "(count === 1 ? '1 result' : `${count} results`)"),
-            (log, "SessionLogView", #"defaultValue: "%lld documents")"#, "sessions", "(count === 1 ? '1 document' : `${count} documents`)"),
+            (log, "SessionLogView", #"String(localized: "sessionLog.results.many", defaultValue: "%@ results")"#, "sessions",
+             "(count === 1 ? '1 result' : `${count.toLocaleString('en-US')} results`)"),
+            (log, "SessionLogView", #"String(localized: "sessionLog.documents.many", defaultValue: "%@ documents")"#, "sessions",
+             "(count === 1 ? '1 document' : `${count.toLocaleString('en-US')} documents`)"),
         ]
         for sentence in sentences {
             #expect(sentence.source.contains(sentence.text), "\(sentence.file) holds \(sentence.text)")
             #expect(blocks[sentence.block]?.contains(sentence.web) == true, "copy.ts's \(sentence.block) block holds \(sentence.web)")
         }
+        // A name's closing quotation mark takes the comma or the period after it, in the two merges' explanations.
+        #expect(settings.contains(#"SemanticMapPlateScope.insideQuotes(String(localized: "settings.tags.merge.explanation","#))
+        #expect(try Self.web("settings/ProjectsSettings.tsx").contains("{insideQuotes(copy.projects.mergeExplanation(source.name))}"))
+        #expect(try Self.web("settings/TagEditor.tsx").contains("{[insideQuotes(copy.mergeTag.explanation(source.name)), searchesLine].filter(Boolean).join(' ')}"))
+        // So does one saved search's, in the question about a tag; and the question names every search that filters by it.
+        #expect(questions.contains(#"parts.append(SemanticMapPlateScope.insideQuotes(String(format: String(localized: "tag.delete.savedSearch %@","#))
+        NoteViewParityTests.expect(try Self.web("settings/TagEditor.tsx"), holds: [
+            "saved.search.userTagIds?.some((each) => caseFolded(each) === id)",
+            "return named.length === 1 ? insideQuotes(copy.tagEditor.deleteSearch(only.name)) : copy.tagEditor.deleteSearches(named.length);",
+            "{copy.tagEditor.deleteTitle(name)}", "{[copy.tagEditor.deleteMessage, searchesLine].filter(Boolean).join(' ')}",
+        ], file: "TagEditor.tsx")
         // The kit's names for the citation styles, and the app's for the document modes.
         let styles = try Self.kit("FRUSCoreKit/Citation/CitationFormatter.swift")
         for (key, value) in [("historyAtState", "History at State (Recommended)"), ("chicago", "Chicago"), ("turabian", "Turabian")] {
@@ -435,7 +493,8 @@ import Testing
             "let query = searchText.trimmingCharacters(in: .whitespaces).lowercased()",
             "guard !query.isEmpty else { return Array(profiles.allSubjects.prefix(50)) }",
             "$0.name.lowercased().contains(query) || $0.category.lowercased().contains(query) || $0.subcategory.lowercased().contains(query)",
-            #"Text("\(subject.category) · \(subject.subcategory)")"#, "Text(subject.volumeCount == 1",
+            #"Text("\(subject.category) · \(subject.subcategory)")"#,
+            #"Text(CountCopy.phrase(subject.volumeCount, one: String(localized: "project.focus.volumeCount.one", defaultValue: "1 volume"), many:"#,
             "var ids = project.defaultSubjectTagIds if let index = ids.firstIndex(of: ref) { ids.remove(at: index) } else { ids.append(ref) } project.defaultSubjectTagIds = ids",
             "engagedVolumeIds = await ProjectEngagedDocuments.engagedVolumeIds( forProject: projectId, container: modelContext.container)",
         ], file: "ProjectFocusSubjectsEditor.swift")
@@ -489,7 +548,7 @@ import Testing
             "let extracted = IndexingPipeline.extractHeader(from: ast.nodes)",
             "let isEditorialNote: Bool = { if case .editorialNote? = ast.nodes.first { return true } return false }()",
             "if !extracted.isEmpty || isEditorialNote { documentTitle = DocumentDisplayTitle.text( .init(header: extracted.isEmpty ? nil : extracted, documentNumber: resolvedDocumentNumber, isEditorialNote: isEditorialNote), documentId: entry.documentId)",
-            "resolvedDocumentNumber = ast.printedNumber ?? IndexingPipeline.extractDocumentNumber(from: ast.nodes)",
+            "resolvedDocumentNumber = IndexingPipeline.documentNumber(of: ast)",
             // A document the parse gives no title keeps the one it was opened with, through the display rule.
             "if let documentTitle, !documentTitle.isEmpty { return documentTitle } return ReadingHistoryTitle.documentTitle(stored: entry.header,",
         ], file: "DocumentViewModel.swift")
@@ -498,13 +557,15 @@ import Testing
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Catalog.swift"), holds: [
             "let extracted = IndexingPipeline.extractHeader(from: ast.nodes) let isEditorialNote = ast.isShapedAsEditorialNote",
             "guard !extracted.isEmpty || isEditorialNote else { return nil }",
-            "return displayTitle(header: extracted, documentNumber: readersNumber(of: ast), isEditorialNote: isEditorialNote, documentId: ast.documentId)",
-            // Its number is the app's `resolvedDocumentNumber`, above, which a document cited from its TEI takes too (S36d).
-            "func readersNumber(of ast: FRUSDocumentAST) -> String? { ast.printedNumber ?? IndexingPipeline.extractDocumentNumber(from: ast.nodes) }",
+            // Its number is the app's `resolvedDocumentNumber`, above, the kit's one rule, which the row and the entry of a
+            // document the index does not hold take too, and one cited from its TEI (S36d).
+            "return displayTitle(header: extracted, documentNumber: IndexingPipeline.documentNumber(of: ast), isEditorialNote: isEditorialNote, documentId: ast.documentId)",
+            "let printed = ast.flatMap { IndexingPipeline.documentNumber(of: $0) }",
+            "let printed = IndexingPipeline.documentNumber(of: ast) let number = CitableDocumentNumber.resolve(printed: printed, documentId: ast.documentId)",
             "if let title = parsedTitle(of: ast) { document.displayTitle = title }",
         ], file: "Catalog.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Citation.swift"), holds: [
-            "number = given(readersNumber(of: parsed.ast))",
+            "number = given(IndexingPipeline.documentNumber(of: parsed.ast))",
         ], file: "Citation.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/History.swift"), holds: [
             "if let title = parsedTitle(of: ast) { return title }",
@@ -525,7 +586,8 @@ import Testing
             #"@Query(sort: \ProjectLeadEntry.aggregateScore, order: .reverse) private var allLeads: [ProjectLeadEntry]"#,
             "allLeads.filter { $0.projectId == projectId && !$0.dismissed }",
             "lead.firstSurfacedAt > Date.now.addingTimeInterval(-7 * 24 * 3600)",
-            ".foregroundStyle(entry.isMeaningCapture ? Color.secondary : Color.orange)",
+            ".foregroundStyle(entry.isMeaningCapture ? Color.secondary : FRUSTheme.warningText)",
+            #"Text(verbatim: "\(entry.coverage.engagedCount.formatted())/\(entry.coverage.totalCount.formatted())")"#,
             "Text(lead.header.isEmpty ? lead.documentKey : lead.header)",
             "let searched = Set(summary.searches.compactMap(\\.appliedCorpusId))",
             "let isOpenedComplete = AppState.isResearchLoggingEnabled",
@@ -534,6 +596,8 @@ import Testing
             #"@Query(sort: \ResearchNote.lastModified, order: .reverse) private var allNotes: [ResearchNote]"#,
             #"@Query(sort: \ReadingHistoryEntry.accessedAt, order: .reverse) private var allVisits: [ReadingHistoryEntry]"#,
         ], file: "ProjectHomeView.swift")
+        // A corpus's tile, how much of it the project has been through, each count grouped.
+        #expect(try Self.web("research/ProjectHomeScreen.tsx").contains("{tile.engagedCount.toLocaleString('en-US')}/{tile.totalCount.toLocaleString('en-US')}"))
         NoteViewParityTests.expect(try Self.app("ProjectContext/ProjectHomeSummary.swift"), holds: [
             "static let recentLimit = 5", "Set(visits.map { Self.key($0.volumeId, $0.documentId) }).count",
             "notes.isEmpty && collections.isEmpty && visits.isEmpty && searches.isEmpty",
@@ -574,13 +638,20 @@ import Testing
             "guard let at = export.exportedAt else { continue }", "return newestFirst(merged, limit: limit)",
         ], file: "ResearchTrailSessions+App.swift")
         NoteViewParityTests.expect(try Self.app("Models/ResearchSessionsSummary.swift"), holds: [
-            "isSessionCountExact: activities.count < activityScanLimit)", "eventCount: ResearchTrailSessions.totalActivityCount(in: context),",
+            // Its other field, Corpus Analytics' recent queries, which Delete Recorded Sessions deletes too, the web keeps none of.
+            "isSessionCountExact: activities.count < activityScanLimit, hasRecentQueries: AnalyticsQueryLists.hasRecent(in: defaults))",
+            "eventCount: ResearchTrailSessions.totalActivityCount(in: context),",
             "static let activityScanLimit = SessionLogSnapshot.defaultPageLimit",
         ], file: "ResearchSessionsSummary.swift")
         NoteViewParityTests.expect(try Self.app("ProjectContext/SessionLogView.swift"), holds: [
-            #"if interval < 60 { return "\(Int(interval))s" }"#, #"} else if interval < 3_600 { return "\(Int(interval / 60))m" }"#,
+            #"guard interval >= 1 else { return nil } if interval < 60 { return "\(Int(interval))s" } if interval < 3_600 { return "\(Int(interval / 60))m" }"#,
+            #"let minutes = Int(interval.truncatingRemainder(dividingBy: 3_600) / 60) return "\(Int(interval / 3_600))h \(minutes)m""#,
             "let what = collectionName ?? format",
         ], file: "SessionLogView.swift")
+        NoteViewParityTests.expect(try Self.web("settings/SessionsSettings.tsx"), holds: [
+            "if (interval < 1) return undefined; if (interval < 60) return `${Math.floor(interval)}s`; if (interval < 3_600) return `${Math.floor(interval / 60)}m`;",
+            "return `${Math.floor(interval / 3_600)}h ${Math.floor((interval % 3_600) / 60)}m`;",
+        ], file: "SessionsSettings.tsx")
         NoteViewParityTests.expect(try Self.app("Export/ResearchDataExporter.swift"), holds: [
             ".filter { projectId == nil || $0.projectId == projectId }",
             "let isOpenedComplete = AppState.isResearchLoggingEnabled",

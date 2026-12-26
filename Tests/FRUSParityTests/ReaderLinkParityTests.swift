@@ -404,6 +404,40 @@ import Testing
         ], file: "VolumeScreen.tsx")
     }
 
+    /// What Browse's list of volumes says when it is empty, by what emptied it, read from the app's source at the pin: the
+    /// sentence of its first page's search for text that matches no volume, and the two of a subseries's page, whose
+    /// filters let none through, or whose downloaded-only filter alone hides them all (L162). The browser app's one list
+    /// has a box for the text, a menu of the subseries and a checkbox for the volumes the server indexes, which stands in
+    /// that filter's place and which its sentence names. The app offers Show All Volumes there; the checkbox is over the
+    /// browser app's list, so it has no button for it.
+    @Test func theEmptyListOfVolumesSaysWhatEmptiedItAsTheAppsDoes() throws {
+        let sources = NoteViewParityTests.Sources()
+        let (corpus, subseries) = (try sources.app("Browser/CorpusView.swift"), try sources.app("Browser/SubseriesView.swift"))
+        let heading = "No Matching Volumes", text = "No volume title or number matches this search.", filters = "No volumes match the current filters."
+        #expect(NoteViewParityTests.writes(corpus, "browser.corpus.search.none", heading))
+        #expect(NoteViewParityTests.writes(corpus, "browser.corpus.search.emptyDetail", text))
+        #expect(NoteViewParityTests.writes(subseries, "browser.subseries.noResults", heading))
+        #expect(NoteViewParityTests.writes(subseries, "browser.subseries.empty.filters", filters))
+        #expect(NoteViewParityTests.writes(subseries, "browser.subseries.empty.downloadedOnly",
+                                           "This list shows downloaded volumes only, and none of these is downloaded."))
+        NoteViewParityTests.expect(subseries, holds: [
+            "if volumes.isEmpty { let reason = vm.emptyReason(for: group.subseries, within: filterState) Text(reason.sentence)",
+            "Button(String(localized: \"library.empty.showAll\", defaultValue: \"Show All Volumes\")) { appState.filterDownloadedOnly = false }",
+        ], file: "SubseriesView.swift")
+        NoteViewParityTests.expect(try sources.app("Browser/BrowserViewModel.swift"), holds: [
+            "guard filterDownloadedOnly, downloadManager != nil else { return .noMatch } return ScopeAxis.scopedVolumes(taggedVolumes(for: subseries), state: scope).isEmpty ? .noMatch : .noneDownloaded",
+        ], file: "BrowserViewModel.swift")
+        NoteViewParityTests.expect(try NoteViewParityTests.block("browse", of: try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts")), holds: [
+            "noMatches: '\(heading)',", "noMatchesDetail: '\(text)',", "noMatchesFilters: '\(filters)',",
+            "noneIndexed: 'This list shows indexed volumes only, and none of these is indexed on this server.',",
+        ], file: "copy.ts")
+        NoteViewParityTests.expect(try sources.web("browse/CatalogueScreen.tsx"), holds: [
+            "if (matching > 0) return copy.browse.noneIndexed; return subseries === undefined ? copy.browse.noMatchesDetail : copy.browse.noMatchesFilters;",
+            "const shown = search.indexed ? matching.filter((volume) => volume.indexed) : matching;",
+            "<h2>{copy.browse.noMatches}</h2> <p>{emptyListDetail(matching.length, search.subseries)}</p>",
+        ], file: "CatalogueScreen.tsx")
+    }
+
     /// Every link in the fixture volumes' pages to a printed page of another volume, read through the
     /// API, goes where the kit's `PageLink` sends it with the volume not on the device, and so where
     /// the app's readers send it (#1778, joshbotts/FRUS-Explorer#1784): this server holds only the

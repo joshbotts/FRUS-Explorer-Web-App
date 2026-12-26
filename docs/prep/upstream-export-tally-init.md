@@ -2,7 +2,7 @@
 
 Filed on 15 December 2026 by S33f, on the owner's word, read at `v2` `7b52db9d` and at the web's pin, `a07411b7` (`1.1-release`), where `FRUSCoreKit/Collections/CollectionExportSentence.swift` is the same.
 
-On 19 December S38g opened [FRUS-Explorer#2311](https://github.com/joshbotts/FRUS-Explorer/pull/2311) for it, together with #2197 (`upstream-host-place-words.md`), cut from `v2` at `c5f27b39`. There the initializer is `public init(documents resolved: [CollectionExportDocument], options: CollectionExportOptions)`, as the issue asked, and `init()` stays internal. Not merged yet. When it is, its merge commit: `[merge commit]`.
+On 19 December S38g opened [FRUS-Explorer#2311](https://github.com/joshbotts/FRUS-Explorer/pull/2311) for it, together with #2197 (`upstream-host-place-words.md`), cut from `v2` at `c5f27b39`. There the initializer is `public init(documents resolved: [CollectionExportDocument], options: CollectionExportOptions)`, as the issue asked, and `init()` stays internal. It merged on 20 December as `bb54ab91`.
 
 ## Why the web waits for it
 
@@ -22,3 +22,11 @@ The export sheet's sentence, which says what an export will print (L35, J9, deci
    - Add a server test of the sentence and the lacks line over the fixtures for each format.
    - Add vitest for the sheet, and a step in `web/e2e/collection-exports.spec.ts`.
 5. **Records:** the pin move's DEVLOG entry names it, answering Session 33f's note on the tally, and SPEC's export sheet, README's Known gaps and COORDINATION §5 follow it.
+
+## Taken
+
+By S38a's pin move to `1.1.1-release` (the log's entry, Session 38a), steps 1 to 5:
+- **Step 2:** `GET /api/v1/me/collections/{id}/export-sentences`, and a team's, answers for each format the server exports the kit's sentence and, where one is lacking, what the server lacks. It's counted from the collection and the space's research alone, so no volume is read to say it. It promises no word cloud, since the server draws none. `lacks` is what the export would be refused with (`SUMMARY_NOT_STORED`, or a prompt no longer there or not chosen), written by the code that refuses it.
+- **Step 3:** the sheet says the sentence for the format chosen, and "Counting what this export prints…" until it has it, or why it couldn't be counted. What the server lacks is under it, before Export. It's asked for each time the sheet opens. `compositionSentence` is gone.
+- **Step 4:** `CollectionExportTests.eachExportsSentenceSaysWhatItPrints` and `whatTheServerLacksForAnExportIsSaidInTheWordsItStopsWith`, `CollectionFileTests` for a smart collection, `CollectionExportParityTests` for the kit's own count of three collections and the app's lines, `CollectionExport.test.tsx`, and a step in `web/e2e/collection-exports.spec.ts`.
+- **Step 5:** the records say so.

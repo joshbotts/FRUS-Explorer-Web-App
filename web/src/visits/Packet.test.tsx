@@ -39,7 +39,7 @@ function plan(fields: Partial<VisitPlan> = {}): VisitPlan {
     summary: '1 target across 1 repository.',
     sections: [],
     storedTargets: [],
-    documents: [{ key: 'frus1961-63v06/d10', volumeId: 'frus1961-63v06', documentId: 'd10', includeSource: true, includeExternalRefs: false }],
+    documents: [{ key: 'frus1961-63v06/d10', volumeId: 'frus1961-63v06', documentId: 'd10', label: 'Document 10', includeSource: true, includeExternalRefs: false }],
     sparsity: null,
     ...fields,
   };
@@ -50,7 +50,7 @@ const library = 'John F. Kennedy Presidential Library';
 
 function packet(fields: Partial<VisitPacket> = {}): VisitPacket {
   return {
-    text: '# Archive visit packet: Berlin\n\n1 research target across 1 repository\n\n## National Archives at College Park',
+    text: '# Archives Visit packet: Berlin\n\n1 research target across 1 repository\n\n## National Archives at College Park',
     day: '2026-11-25',
     repository: null,
     repositories: [college, library],
@@ -84,7 +84,7 @@ async function openSheet() {
   renderAt(`/visits/${planId}`);
   await userEvent.click(await screen.findByRole('button', { name: 'Export packet' }));
   const sheet = await screen.findByRole('dialog', { name: 'Archives Visit' });
-  await within(sheet).findByText(/# Archive visit packet: Berlin/);
+  await within(sheet).findByText(/# Archives Visit packet: Berlin/);
   return sheet;
 }
 
@@ -160,7 +160,7 @@ describe('the packet’s sheet', () => {
       },
     });
     const sheet = await openSheet();
-    await userEvent.click(within(sheet).getByRole('checkbox', { name: 'Include NARA citation guidance' }));
+    await userEvent.click(within(sheet).getByRole('checkbox', { name: 'NARA citation guidance' }));
     const patch = stub.mock.calls.find(([url, init]) => String(url).endsWith(planPath) && init?.method === 'PATCH');
     expect(sent(patch?.[1]).body).toEqual({ deliverables: { includeCitationCrib: true } });
     await userEvent.selectOptions(within(sheet).getByRole('combobox', { name: 'Repository' }), library);
@@ -262,7 +262,7 @@ describe('the plan picker', () => {
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Add archival source', 'Add unprinted references (2)', 'Add both']);
     await userEvent.click(screen.getByRole('menuitem', { name: 'Add both' }));
     const picker = await screen.findByRole('dialog', { name: 'Add to Archives Visit' });
-    expect(within(picker).getByText('Adding 1 document: archival sources + unprinted references — from Source Explorer')).toBeTruthy();
+    expect(within(picker).getByText('Adding 1 document: its archival source and unprinted references, from Source Explorer')).toBeTruthy();
     const row = await within(picker).findByRole('button', { name: /Berlin/ });
     expect(row.textContent).toContain('1 document');
     await userEvent.click(row);
@@ -328,7 +328,7 @@ describe('the plan picker', () => {
     await within(picker).findByRole('button', { name: /Berlin/ });
     await userEvent.type(within(picker).getByRole('searchbox'), 'zurich');
     expect(within(picker).queryByRole('button', { name: /Berlin/ })).toBeNull();
-    expect(within(picker).getByText('No Archives Visits match “zurich”.')).toBeTruthy();
+    expect(within(picker).getByText('No Archives Visits match “zurich.”')).toBeTruthy();
     await userEvent.click(within(picker).getByRole('button', { name: 'New Archives Visit' }));
     await waitFor(() => expect(stub.mock.calls.some(([url, init]) => String(url).endsWith('/api/v1/me/visits') && init?.method === 'POST')).toBe(true));
     const made = stub.mock.calls.find(([url, init]) => String(url).endsWith('/api/v1/me/visits') && init?.method === 'POST');
@@ -353,12 +353,16 @@ describe('the sheet’s and the picker’s rules', () => {
     expect(topicIsUncommitted('A topic ', 'A topic')).toBe(true);
   });
 
-  it('says the banner by the halves an add turns on, and finds a plan by its name whatever its case', () => {
-    expect(pickerBanner(12, true, false, 'the 12 neighbors shown')).toBe('Adding 12 documents: archival sources — the 12 neighbors shown');
-    expect(pickerBanner(1, false, true, 'from Source Explorer')).toBe('Adding 1 document: unprinted references — from Source Explorer');
-    expect(pickerBanner(2_400, true, true, 'from the collection “Letters”')).toBe(
-      'Adding 2,400 documents: archival sources + unprinted references — from the collection “Letters”',
+  it('says the banner by the halves an add turns on, of one document or many, and finds a plan by its name whatever its case', () => {
+    const letters = 'from the collection “Letters”';
+    expect(pickerBanner(1, true, true, letters)).toBe('Adding 1 document: its archival source and unprinted references, from the collection “Letters”');
+    expect(pickerBanner(2_400, true, true, letters)).toBe(
+      'Adding 2,400 documents: their archival sources and unprinted references, from the collection “Letters”',
     );
+    expect(pickerBanner(1, true, false, 'from Source Explorer')).toBe('Adding 1 document: its archival source, from Source Explorer');
+    expect(pickerBanner(12, true, false, 'from the 12 neighbors shown')).toBe('Adding 12 documents: their archival sources, from the 12 neighbors shown');
+    expect(pickerBanner(1, false, true, 'from Source Explorer')).toBe('Adding 1 document: its unprinted references, from Source Explorer');
+    expect(pickerBanner(3, false, true, 'from Source Explorer')).toBe('Adding 3 documents: their unprinted references, from Source Explorer');
     const item = { id: 'A', name: 'Zürich trip', displayName: 'Zürich trip', documentCount: 0, indexedDocumentCount: 0 };
     expect(planMatches(item, 'zürich')).toBe(true);
     expect(planMatches(item, 'berlin')).toBe(false);

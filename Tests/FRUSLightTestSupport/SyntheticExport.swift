@@ -4,7 +4,7 @@ import CSQLite
 import FRUSLightCore
 import Foundation
 
-/// A small export built on `Fixtures/export-v78-schema.sql`, the schema of a real index-78
+/// A small export built on `Fixtures/export-v81-schema.sql`, the schema of a real index-81
 /// export, with switches for each way an export can be wrong.
 public struct SyntheticExport: Sendable {
     public var indexVersion = IndexCompatibility.supportedIndexVersion
@@ -178,7 +178,7 @@ public struct SyntheticExport: Sendable {
     }
 
     /// The real export's schema.
-    public static func schema() throws -> String { try fixture("export-v78-schema") }
+    public static func schema() throws -> String { try fixture("export-v81-schema") }
 
     /// One of the SQL files in `Fixtures`.
     static func fixture(_ name: String) throws -> String {

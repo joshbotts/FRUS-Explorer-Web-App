@@ -3,10 +3,10 @@
 // index, its licence and the engine that runs it; and the encoder's setting and state, off, idle, starting or
 // loaded with the memory it holds and when it stops. The image holds the model, so there is nothing to
 // download or remove. Read again every ten seconds while the encoder is loaded, which ends by itself. Then
-// Vectors (S26c), the app's Semantic Vectors section in a server's words: the bundled generation, its model and
-// its count, the shards in the image of those the bundled manifest publishes, which the server checks before it
-// answers, and any refused, with why. They are all in the image, so there is nothing to download or remove here
-// either.
+// Match Files (S26c), the app's section of that name in a server's words: the bundled generation, its model and
+// its count, the match files in the image, a shard of the vectors a volume, of those the bundled manifest
+// publishes, which the server checks before it answers, and any refused, with why. They are all in the image, so
+// there is nothing to download or remove here either.
 import { useQuery } from '@tanstack/react-query';
 import { semanticQuery, type SearchModelReport, type VectorsReport } from '../api/admin';
 import { copy } from '../copy';

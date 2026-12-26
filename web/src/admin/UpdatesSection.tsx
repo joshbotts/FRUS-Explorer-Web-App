@@ -32,7 +32,7 @@ export function KeepingCurrent() {
     try {
       const answer = await checkForCorrections(client);
       setFound(answer);
-      setSaid(answer.volumes.length === 0 ? words.upToDate : words.changedUpstream(answer.volumes.length));
+      setSaid(answer.volumes.length === 0 ? words.upToDate : words.differing(answer.volumes.length));
     } catch (error) {
       setFailure(errorMessage(error));
     } finally {
@@ -148,7 +148,8 @@ export function AfterAnUpdate({ busy }: { busy: boolean }) {
           <>
             <p>
               <strong>{words.changesWaiting}</strong>{' '}
-              {words.changesTotals(data.totals.changedDocuments, data.totals.volumes, data.totals.annotatedDocuments)}
+              {words.changesTotals(data.totals.changedDocuments, data.totals.volumes)}{' '}
+              {words.changesCarried(data.totals.changedDocuments, data.totals.annotatedDocuments)}
             </p>
             <ul className="library-corrections">
               {data.volumes.map((volume) => (
@@ -160,7 +161,9 @@ export function AfterAnUpdate({ busy }: { busy: boolean }) {
                   </span>
                   <span className="note">
                     {[
-                      words.changedAnnotated(volume.annotatedDocuments, volume.changedDocuments),
+                      volume.annotatedDocuments > 0
+                        ? words.changedAnnotated(volume.annotatedDocuments, volume.changedDocuments)
+                        : words.changedAlone(volume.changedDocuments),
                       volume.body > 0 ? words.changedBody(volume.body) : null,
                       volume.apparatus > 0 ? words.changedApparatus(volume.apparatus) : null,
                       volume.vanished > 0 ? words.changedVanished(volume.vanished) : null,

@@ -20,6 +20,10 @@
 //   (PDFService.swift), named as the app's `PDFCollectionExporter` names its file. From PLAN's S33e, on the
 //   paper the browser keeps, Letter or A4, which the export's request names, as the app's sheet passes the
 //   device's, and which the Word file is laid out on too; tagged, outlined, titled and numbered as the app's.
+// - What each export prints, `GET /api/v1/me/collections/{id}/export-sentences`, which the export sheet says for the
+//   format chosen: the kit's `CollectionExportSentence` over a `CollectionExportTally` of the documents, counted from the
+//   collection and the research alone (FRUS-Explorer#2273, PLAN's S38a), with what this server lacks for it, in the words
+//   its export would stop with.
 // - The quotation check, `GET /api/v1/me/collections/{id}/excerpt-check`, which the export sheet runs
 //   as it opens and which warns without blocking: the kit's `ExcerptVerifier` over the served index's
 //   body texts, a document an update removed told apart by its revision, and the report's sentence.
@@ -31,7 +35,10 @@
 // - `CollectionPreviewView`: its cap, `capEntries(_:cap:)`, `previewOptions()` and the volumes it
 //   names as not downloaded, here those the server's folder of volumes lacks, none for a smart
 //   collection, whose results it caps before they are resolved;
-// - `ExportFormat`: the six formats' raw values, suffixes, `printsOnPaper` and `exportOptions(for:paperSize:)`;
+// - `ExportFormat`: the six formats' raw values, suffixes, `printsOnPaper`, `exportOptions(for:paperSize:)`,
+//   `sentencePrints` and `printsSummaries`;
+// - `CollectionContentResolver.exportTally(collection:entries:allNotes:)`, what an export prints, counted, and
+//   `CollectionExportSentence.deviceLacks(_:format:availability:)`, what stops it;
 // - `CollectionExportMetadata.forExport(of:activeProject:modelContext:)`, with its method appendix
 //   (`ResearchDataExporter.collectionMethodAppendixLines`);
 // - `ProseRichText.exportRTF` read by `CollectionProse.paragraphs(fromRTF:)`, through the web's codec;
@@ -108,6 +115,20 @@ enum CollectionExportFormat: String, CaseIterable, Sendable {
     /// `ExportFormat.drawsWordCloud`: PDF, HTML and Word draw the word cloud when the collection asks.
     var drawsWordCloud: Bool { self == .pdf || self == .html || self == .docx }
 
+    /// `ExportFormat.sentencePrints` (L35): what an export prints of the collection's documents, which decides how the
+    /// sheet's sentence reads: BibTeX and RIS print citations, and the collection file the collection itself.
+    var sentencePrints: CollectionExportSentence.Prints {
+        switch self {
+        case .fruscollection: .collectionFile
+        case .bibtex, .zoteroJSON: .citations
+        case .pdf, .html, .docx: .renderedText
+        }
+    }
+
+    /// `ExportFormat.printsSummaries` (L35): PDF, HTML and Word print a document at Summary only as its summary, so they
+    /// alone need one stored.
+    var printsSummaries: Bool { self == .pdf || self == .html || self == .docx }
+
     /// `ExportFormat.printsOnPaper` (L48): the PDF and the Word file are laid out on paper, Letter or A4; a web page is
     /// printed on the paper its browser's print dialog chooses, and the other three print no pages.
     var printsOnPaper: Bool { self == .pdf || self == .docx }
@@ -155,6 +176,22 @@ enum CollectionExportRoutes {
     struct Result: Codable, Equatable, Sendable {
         var volumeId: String
         var documentId: String
+    }
+
+    /// What each export of a collection prints, which the export sheet says for the format chosen.
+    struct Sentences: Codable, Equatable, Sendable, ResponseEncodable {
+        /// One for each format the collection exports to, in the grid's order: PDF among them whether or not a PDF service
+        /// answers, and `.fruscollection` for all but a smart collection, whose documents no file carries.
+        var formats: [Sentence]
+    }
+
+    struct Sentence: Codable, Equatable, Sendable {
+        /// The format's raw value, as an export's request names it.
+        var format: String
+        /// What the export prints: "The full text of 6 documents, with your notes."
+        var sentence: String
+        /// What this server lacks for it, in the words the export would stop with, or nil when nothing stops it.
+        var lacks: String?
     }
 
     static func add(to me: RouterGroup<APIRequestContext>, services: UserDataServices, resources: ServerResources,
@@ -209,6 +246,7 @@ enum CollectionExportRoutes {
                     renderer.figureImages = figures
                     renderer.citationOnlyVolumeIds = missing
                     renderer.showsSummaryPlaceholders = true
+                    renderer.place = .server
                     return renderer.pageHTML(metadata: metadata, items: items)
                 }
                 // The page's links followed as the app's preview follows them, by the server's script (PLAN's S33g).
@@ -321,6 +359,21 @@ enum CollectionExportRoutes {
             return Results(total: refs.count, items: refs.map { Result(volumeId: $0.volumeId, documentId: $0.documentId) })
         }
 
+        // What each export prints, and what this server lacks for it, which the sheet says for the format chosen, as the
+        // app's says it (`countWhatWillPrint()`): counted from the collection and the space's research, so that no volume is
+        // parsed to say it.
+        me.get("collections/:collectionId/export-sentences") { request, context -> Sentences in
+            try FormQuery(request.uri.query).refuseUnknown([])
+            let access = try context.requireAccess()
+            let collection = try await CollectionRoutes.collection(try context.parameters.require("collectionId"), of: access.space, in: store)
+            let research = try await CollectionResearch.read(for: access, in: store)
+            return try await context.whileClientConnected {
+                let refs = collection.savedSearchId == nil ? nil
+                    : try await smartRefs(of: collection, for: access.space, in: store, provider: provider)
+                return try await sentences(for: collection, smartRefs: refs, research: research, resources: resources, parses: parses)
+            }
+        }
+
         // The quotation check the export sheet runs as it opens (`verifyExcerpts()`), which never blocks.
         me.get("collections/:collectionId/excerpt-check") { request, context -> ExcerptCheck in
             try FormQuery(request.uri.query).refuseUnknown([])
@@ -381,6 +434,50 @@ enum CollectionExportRoutes {
         }
     }
 
+    /// What each export of `collection` prints, in the kit's sentence, counted as the app's sheet counts it
+    /// (`CollectionContentResolver.exportTally`): its documents, with the headings whose section defaults reach them, or a
+    /// smart collection's results (`smartRefs`), resolved for the preview over the research alone.
+    ///
+    /// A server draws no word cloud, so no sentence promises one, and the sheet says so under it. The app's sheet says too
+    /// what its device lacks (`deviceLacks`), that writing a summary no one has stored takes Apple Intelligence; this
+    /// server writes none, so what it lacks is said in the words its export would stop with.
+    @MainActor
+    static func sentences(for collection: CollectionExport, smartRefs: [SmartCollectionDocumentRef]? = nil, research: CollectionResearch,
+                          resources: ServerResources, parses: CollectionDocumentParses) async throws -> Sentences {
+        var counted = collection
+        counted.entries = smartRefs == nil ? collection.entries.filter { $0.entryKind == .document || $0.entryKind == .heading } : []
+        let entries = counted.entries.map(entry)
+        let assembly = assembly(counted, reading: entries, smartRefs: smartRefs, research: research, served: nil,
+                                resources: resources, parses: parses, readsText: false)
+        do {
+            let items = try await assembly.resolve(entries: entries, introduction: nil, purpose: .preview)
+            let tally = CollectionExportTally(documents: items.documents, options: CollectionExportOptions(composing: counted))
+            let lacks = tally.summariesToWrite == 0 ? nil : try await summariesLacked(for: items, by: assembly)
+            let formats = CollectionExportFormat.allCases.filter { $0 != .fruscollection || smartRefs == nil }
+            return Sentences(formats: formats.map { format in
+                Sentence(format: format.rawValue,
+                         sentence: CollectionExportSentence.text(for: tally, prints: format.sentencePrints, drawsWordCloud: false,
+                                                                 locale: locale),
+                         lacks: format.printsSummaries ? lacks : nil)
+            })
+        } catch {
+            throw refusal(error)
+        }
+    }
+
+    /// What an export that prints summaries stops with, for `items` as the count resolved them: no prompt chosen, or the
+    /// documents with no summary stored under theirs, named. Nil when it would not stop.
+    @MainActor
+    private static func summariesLacked(for items: [CollectionExportItem], by assembly: CollectionContentAssembly) async throws -> String? {
+        do {
+            _ = try await assembly.applySummaryPhase(to: items, purpose: .export)
+            return nil
+        } catch {
+            guard let problem = refusal(error) as? APIProblem else { throw error }
+            return problem.detail
+        }
+    }
+
     /// A smart collection's results (`CollectionSmartSearch`), its refusals as the sheet shows them.
     static func smartRefs(of collection: CollectionExport, for space: SpaceID, in store: any UserDataStore,
                           provider: ServedIndexProvider) async throws -> [SmartCollectionDocumentRef] {
@@ -392,10 +489,10 @@ enum CollectionExportRoutes {
     }
 
     /// The kit's refusal of an export as the sheet shows it, in the app's words: no summary prompt for
-    /// Summary only; a smart collection's saved search gone, or no index open to run it, in the kit's
-    /// sentences; a summary only an export would write, as on a device without Apple Intelligence; and,
-    /// the web's own, the documents at Summary only with none stored, named, with the app's reason.
-    /// Any other error is as it was.
+    /// Summary only, or one its store does not hold; a smart collection's saved search gone, one left with
+    /// nothing by a tag that was deleted, or no index open to run it, in the kit's sentences; a summary only
+    /// an export would write, as on a device without Apple Intelligence; and, the web's own, the documents at
+    /// Summary only with none stored, named, with the app's reason. Any other error is as it was.
     static func refusal(_ error: any Error) -> any Error {
         switch error {
         case let error as SummariesNotStored:
@@ -404,7 +501,9 @@ enum CollectionExportRoutes {
             let detail = error.errorDescription ?? "\(error)"
             switch error {
             case .summaryPromptMissing: return APIProblem(.conflict, code: "SUMMARY_PROMPT_MISSING", detail: detail)
+            case .summaryPromptsNotFound: return APIProblem(.conflict, code: "SUMMARY_PROMPT_NOT_FOUND", detail: detail)
             case .savedSearchMissing: return APIProblem(.conflict, code: "SAVED_SEARCH_MISSING", detail: detail)
+            case .savedSearchTagDeleted: return APIProblem(.conflict, code: "SAVED_SEARCH_TAG_DELETED", detail: detail)
             case .searchServiceUnavailable: return APIProblem(.serviceUnavailable, code: "SEARCH_NOT_READY", detail: detail)
             }
         case let error as ExportError:
@@ -415,14 +514,16 @@ enum CollectionExportRoutes {
     }
 
     /// The assembly over this server's data source, its batch reading the documents of `reading` a volume
-    /// at a time, and a smart collection's results its saved search's.
+    /// at a time, and a smart collection's results its saved search's; `readsText` false for the sheet's count.
     @MainActor
     private static func assembly(_ collection: CollectionExport, reading: [CollectionContentAssembly.Entry],
                                  smartRefs: [SmartCollectionDocumentRef]?, research: CollectionResearch, served: ServedIndex?,
-                                 resources: ServerResources, parses: CollectionDocumentParses) -> CollectionContentAssembly {
+                                 resources: ServerResources, parses: CollectionDocumentParses,
+                                 readsText: Bool = true) -> CollectionContentAssembly {
         var source = CollectionContentSource(research: research, served: served, resources: resources, parses: parses,
                                              batch: CollectionDocumentBatch(reading))
         source.smartRefs = smartRefs
+        source.readsText = readsText
         return CollectionContentAssembly(collection: collection, notes: research.notes, source: source, locale: locale)
     }
 
@@ -430,7 +531,7 @@ enum CollectionExportRoutes {
     /// assembly runs on, which would otherwise decode each there the first time: the archival indexes a Sources &
     /// Archives block links a lot through, with the label tables and the scans (L54); the editors' annotations, for the
     /// line of coverage a block that fills from them prints (L50); and the administrations' terms, which head a
-    /// Chronology's documents (L54).
+    /// Chronology's documents (L54), with the days the presidency changed (L168).
     static func warm(_ collection: CollectionExport, resources: ServerResources) async throws {
         let types = Set(collection.entries.compactMap { entry in
             entry.entryKind == .generated ? entry.generatedBlockType.flatMap(CollectionGeneratedBlockType.init(rawValue:)) : nil
@@ -439,7 +540,10 @@ enum CollectionExportRoutes {
         try await Blocking.run {
             if types.contains(.archivalSources) { _ = resources.collectionArchivalIndexes }
             if types.contains(where: { $0.coverageLayer != nil }) { _ = resources.volumeAnnotations }
-            if types.contains(.chronology) { _ = resources.administrationProfiles }
+            if types.contains(.chronology) {
+                _ = resources.administrationProfiles
+                _ = resources.presidentialHandovers
+            }
         }
     }
 
@@ -555,6 +659,7 @@ enum CollectionExportRoutes {
         case .html, .pdf:
             var renderer = CollectionItemHTMLRenderer(options: options)
             renderer.figureImages = figures
+            renderer.place = .server
             return Data(renderer.pageHTML(metadata: metadata, items: items, wordCloudPNGBase64: nil).utf8)
         case .docx:
             return DocxCollectionExporter(figureImages: figures).documentData(metadata: metadata, items: items, options: options)
@@ -725,9 +830,16 @@ enum CollectionExportRoutes {
         func quotations(_ requests: [ExcerptVerifier.Request]?) -> [ExcerptQuotation] {
             (requests ?? []).map { ExcerptQuotation(volumeId: $0.volumeId, documentId: $0.documentId, text: $0.text) }
         }
-        return ExcerptCheck(summary: report?.summary, hasFailures: report?.hasFailures ?? false, verified: report?.verifiedCount ?? 0,
+        return ExcerptCheck(summary: report?.summary.map(inServersWords), hasFailures: report?.hasFailures ?? false, verified: report?.verifiedCount ?? 0,
                             notFound: quotations(report?.failures), notIndexed: quotations(report?.unindexed),
                             vanished: quotations(report?.vanished), inconclusive: quotations(report?.inconclusive))
+    }
+
+    /// The quotation check's summary, the kit's, with the volumes it couldn't look in as ones this server has not indexed,
+    /// where the app's are ones its reader has not downloaded.
+    static func inServersWords(_ summary: String) -> String {
+        summary.replacingOccurrences(of: "its volume is not downloaded", with: "this server has not indexed its volume")
+            .replacingOccurrences(of: "their volumes are not downloaded", with: "this server has not indexed their volumes")
     }
 
     // MARK: - Fields

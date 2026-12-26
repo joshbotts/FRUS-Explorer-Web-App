@@ -11,9 +11,10 @@
 // with the ranked list that is the cloud's accessible reading beside it, and a word's menu: Corpus Analytics over the
 // series or over the cloud's own volumes, Search, and the three hides, this cloud alone, this lens, or every cloud. The
 // header's chip says when a thin volume's era stands in for it. Since S29f Size words by: Distinctive draws the server's
-// ranking of the scope's count against the family's reference, the kit's (`KeynessCloud.rank`), the cloud sized by it and
-// the list giving each word's keyness, its multiple and its two counts, with the app's caveat, or the app's reason for
-// none; the words hidden from this cloud alone are sent with it, so the ranking is of the words shown, as the app's is.
+// ranking of the scope's documents of the series against the family's reference, the kit's (`KeynessCloud.rank`), the cloud
+// sized by it and the list giving each word's score, its multiple and its two counts, with the app's caveat, or the app's
+// reason for none; the words hidden from this cloud alone are sent with it, so the ranking is of the words shown, as the
+// app's is.
 // The web's own: the cloud and its list drawn together, where the app switches between them, the words saying what the
 // reader's settings took out of a family's list, and what a count says of itself.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -558,9 +559,10 @@ function DateRangeFields({ range, onApply }: { range: { from: string; to: string
 }
 
 /**
- * The scope header: the cloud's title, its count line, a working corpus's coverage, the chip, and what the reader's
- * settings took out or cannot show. Under Distinctive the count line counts the words ranked, as the app's counts what is
- * shown, with the line a ranking of printed forms says.
+ * The scope header: the cloud's title, its count line, a working corpus's coverage, how much of a saved search the cloud
+ * counts where that isn't all of it, the chip, and what the reader's settings took out or cannot show. Under Distinctive
+ * the count line counts the words ranked and the scope's documents of the series they were counted in, as the app's counts
+ * what is shown, with the line a ranking of printed forms says.
  */
 function Header({
   answer,
@@ -573,8 +575,10 @@ function Header({
   shownCount: number;
   distinctive?: CloudAnswer['distinctive'];
 }) {
-  const listed = distinctive?.state === 'ranked' ? distinctive.scores.length : answer.terms.length;
-  const line = distinctive?.state === 'ranked' ? distinctive.countLine : answer.countLine;
+  const ranked = distinctive?.state === 'ranked' ? distinctive : undefined;
+  const listed = ranked ? ranked.scores.length : answer.terms.length;
+  const line = ranked ? ranked.countLine : answer.countLine;
+  const documents = ranked?.documentCount ?? answer.documentCount;
   return (
     <div className="cloud-header">
       <h2 ref={heading} id="cloud-scope-title" tabIndex={-1}>
@@ -584,8 +588,8 @@ function Header({
         <p className="analytics-caption">
           {shownCount === listed
             ? line
-            : answer.documentCount !== undefined
-              ? words.countFrom(shownCount, answer.documentCount)
+            : documents !== undefined
+              ? words.countFrom(shownCount, documents)
               : words.countLine(shownCount)}
         </p>
       )}
@@ -596,7 +600,8 @@ function Header({
           {copy.corpora.coverage(answer.coverage.indexedCount, answer.coverage.totalCount)}
         </p>
       )}
-      {distinctive?.state === 'ranked' && distinctive.comparedAsPrinted && <p className="analytics-note">{distinctive.comparedAsPrinted}</p>}
+      {answer.searchCut && <p className="analytics-caption">{answer.searchCut}</p>}
+      {ranked?.comparedAsPrinted && <p className="analytics-note">{ranked.comparedAsPrinted}</p>}
       <p className="cloud-chip" data-era={answer.fallbackSubseries ? 'true' : undefined}>
         {answer.chip}
       </p>
@@ -800,7 +805,7 @@ function TermList({
 
 /**
  * A Distinctive row's line under its word, the app's: its multiple, then its two counts, with "unpriced" said plainly for a
- * word rarer corpus-wide than the reference prices; and, for a screen reader, the app's reading of the row's numbers.
+ * word rarer across the series than the reference prices; and, for a screen reader, the app's reading of the row's numbers.
  */
 function KeynessCaption({ score, cutoff, id }: { score: CloudScore; cutoff: number; id: string }) {
   const multiple = copy.collocates.multiple(score.fold);

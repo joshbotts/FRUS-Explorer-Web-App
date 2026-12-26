@@ -70,7 +70,7 @@ public struct ImportLeftOut: Codable, Equatable, Sendable {
             $0.lastRunAt != nil || $0.matchCountAtLastRun != nil || $0.indexedVolumeCountAtLastRun != nil
         }.count
         corrections = envelope.classificationOverrides.count + envelope.personClusterOverrides.count
-        func count(_ n: Int, _ one: String, _ many: String) -> String? { n == 0 ? nil : n == 1 ? "1 \(one)" : "\(n) \(many)" }
+        func count(_ n: Int, _ one: String, _ many: String) -> String? { n == 0 ? nil : n == 1 ? "1 \(one)" : "\(grouped(n)) \(many)" }
         let parts = [count(readingHistory, "document read", "documents read"), count(searchHistory, "search", "searches"),
                      count(exportHistory, "export", "exports"), preferences > 0 ? "the preferences" : nil,
                      count(savedSearchRuns, "saved search's last run", "saved searches' last runs"),
@@ -260,7 +260,7 @@ enum ImportRoutes {
     static func jobLine(_ report: ResearchImportReport, for user: String) -> String {
         let added = report.types.reduce(0) { $0 + $1.added }
         let replaced = report.types.reduce(0) { $0 + $1.replaced }
-        func records(_ count: Int) -> String { count == 1 ? "1 record" : "\(count) records" }
+        func records(_ count: Int) -> String { count == 1 ? "1 record" : "\(grouped(count)) records" }
         return "Imported into \(user)'s research: \(records(added)) came in, and \(records(replaced)) replaced an older copy"
     }
 

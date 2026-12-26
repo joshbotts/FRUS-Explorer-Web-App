@@ -76,7 +76,7 @@ test('tags a document in the Research rail and deletes the tag in Settings ▸ T
   await axeCheck(page);
   await tabTo(page, editor.getByRole('button', { name: 'Delete Tag' }));
   await page.keyboard.press('Enter');
-  const confirm = page.getByRole('alertdialog', { name: 'Delete Tag?' });
+  const confirm = page.getByRole('alertdialog', { name: 'Delete “Primary source”?' });
   await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await axeCheck(page);
   await tabTo(page, confirm.getByRole('button', { name: 'Delete', exact: true }));

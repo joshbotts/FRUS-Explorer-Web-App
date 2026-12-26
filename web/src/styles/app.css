@@ -1053,19 +1053,15 @@ button.facet-row:hover {
   white-space: nowrap;
 }
 
-/* Collocates (S29f), the Mac's panel: Within and Rank by over the caveat, then each neighbour on a row, its rank, the
-   word with its multiple and counts beneath, and the number the list is ordered on at the right. */
+/* Collocates (S29f), the Mac's panel: Within and Rank by over a list whose notes are rows of their own, the scan's first,
+   and each neighbour a row, its rank, the word with its multiple and counts beneath, and the number the list is ordered
+   on at the right. */
 .collocates-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 1rem;
   margin: 0.75rem 0 0.5rem;
-}
-
-.collocates-header .caption {
-  flex-basis: 100%;
-  margin: 0;
 }
 
 .collocates-list {
@@ -1082,6 +1078,11 @@ button.facet-row:hover {
   gap: 0.75rem;
   padding: 0.375rem 0.25rem;
   border-bottom: 1px solid var(--border);
+}
+
+.collocates-list .collocates-note {
+  display: block;
+  margin: 0;
 }
 
 .collocates-rank,
@@ -3380,13 +3381,17 @@ dialog.cross-volume {
 }
 
 .semantic-slice-tick,
-.semantic-slice-pole,
 .semantic-slice-gutter {
   position: absolute;
   transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+
+.semantic-slice-tick,
+.semantic-slice-pole,
+.semantic-slice-gutter {
   font-size: 0.6875rem;
   line-height: 1.2;
-  white-space: nowrap;
   text-shadow: 0 0 2px rgba(0, 0, 0, 0.9);
   forced-color-adjust: none;
 }
@@ -3396,9 +3401,29 @@ dialog.cross-volume {
   font-variant-numeric: tabular-nums;
 }
 
+/* A slice's two volumes along the foot of the map, side by side, half the width each and two lines at most, as the app's. */
+.semantic-slice-poles {
+  position: absolute;
+  inset: auto 12px 6px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+}
+
 .semantic-slice-pole {
+  display: -webkit-box;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   color: rgba(255, 255, 255, 0.85);
   font-weight: 500;
+}
+
+.semantic-slice-pole:last-child {
+  text-align: end;
 }
 
 .semantic-slice-gutter {
@@ -3523,15 +3548,16 @@ dialog.cross-volume {
   list-style: none;
 }
 
+/* A decade: the lane for its busiest day's mark, its name beside its strip, and under the strip its line. */
 .series-timeline-row {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: end;
+  gap: 4px 8px;
+  padding-top: 10px;
 }
 
 .series-timeline-decade {
-  flex: none;
-  width: 52px;
   padding-bottom: 2px;
   color: rgb(235, 235, 235);
   font-size: 0.75rem;
@@ -3540,15 +3566,8 @@ dialog.cross-volume {
   text-align: right;
 }
 
-.series-timeline-body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-
 .series-timeline-labels {
+  grid-column: 2;
   margin: 0;
   color: rgb(168, 168, 168);
   font-size: 0.6875rem;
@@ -3936,8 +3955,7 @@ dialog.cross-volume {
 }
 
 .archival-units .gloss,
-.archival-families .gloss,
-.archival-families .tag {
+.archival-families .gloss {
   color: var(--text-secondary);
   font-size: 0.8125rem;
 }
@@ -4538,7 +4556,10 @@ dialog.cross-volume {
   min-width: 0;
 }
 
-.cross-reference-landmarks .ids {
+/* A document's volume and number under its title, in the landmarks and in the ranking's table. */
+.cross-reference-landmarks .ids,
+.cross-reference-analytics .analytics-table .ids {
+  display: block;
   color: var(--text-secondary);
   font-size: 0.75rem;
 }
@@ -5822,6 +5843,12 @@ dialog.lookup-sheet {
   font-size: 0.8125rem;
 }
 
+/* The record a reading resolves to, under its button and apart from it. */
+.lookup-candidates a {
+  display: inline-block;
+  margin-top: 0.25rem;
+}
+
 .lookup-sheet fieldset {
   padding: 0;
   border: none;
@@ -6198,6 +6225,13 @@ button.toggle[aria-pressed='true'] {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+/* The number and the volume of the document a resolved note found, under its heading, past the symbol. */
+.batch-found {
+  margin: 0.125rem 0 0 1.25rem;
+  font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
 
@@ -7449,6 +7483,13 @@ button.primary {
   background: var(--surface);
 }
 
+/* An item's second line, under its label (PLAN's S38a). */
+.menu-detail {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
 .menu-separator {
   margin: 0.25rem 0;
   border-top: 1px solid var(--border);
@@ -8503,6 +8544,25 @@ dialog.export-sheet {
 
 /* Orange, not red: a quotation not found is a thing to look at, not this export's failure. */
 .excerpt-check.warning {
+  color: var(--warning);
+}
+
+/* What an export in the format chosen prints, and what the server lacks for it: the mark in the warning's colour, the
+   words in the text's, as the app's. */
+.export-sentence {
+  margin: 1rem 0;
+}
+
+.export-sentence.counting {
+  color: var(--text-secondary);
+}
+
+.export-lacks {
+  margin: 0 0 1rem;
+  font-size: 0.875rem;
+}
+
+.export-lacks > span {
   color: var(--warning);
 }
 

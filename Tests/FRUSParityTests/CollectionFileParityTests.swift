@@ -290,7 +290,9 @@ import Testing
             "guard let searchId = smart.savedSearchId else { throw CollectionResolveError.savedSearchMissing }",
             "guard let searchService = appState.searchService else { throw CollectionResolveError.searchServiceUnavailable }",
             "guard let savedSearch = try? context.fetch(descriptor).first else { throw CollectionResolveError.savedSearchMissing }",
-            "let refs = try await documentRefs(parameters: savedSearch.searchParameters, searchService: searchService, limit: SearchViewModel.searchHardLimit)",
+            "let parameters = await savedSearch.searchParameters.findingPerson(using: appState.personMentionStore)",
+            "let refs = try await documentRefs(parameters: parameters, searchService: searchService, limit: resultLimit)",
+            "if refs.isEmpty, appState.filtersByDeletedTag(parameters.userTagIds, in: context) { throw CollectionResolveError.savedSearchTagDeleted }",
             "let snapshot = create(from: smart, results: refs, into: context)",
             "if let pid = appState.activeProjectId, !snapshot.projectIds.contains(pid) { snapshot.projectIds.append(pid) }",
         ], file: "SmartCollectionSnapshot+App.swift")
@@ -302,15 +304,24 @@ import Testing
             "let snapshot = Collection.newForImport(value)",
             "GeneratedSummary.duplicateHeadnoteDraft(id: entryValue.headnoteSummaryId, to: entry, in: context)",
         ], file: "SmartCollectionSnapshot+App.swift")
-        // The ceiling a smart collection's search runs at, the app's, which is the kit's own limit.
-        #expect(try CollectionParityTests.app("Search/SearchViewModel.swift").contains("static let searchHardLimit: Int = 1_000"))
+        // The most documents a smart collection's search finds, the kit's own limit, which the app's Search no longer shares:
+        // its list goes on to 15,000 (L178).
         #expect(SmartCollectionSnapshot.resultLimit == 1_000)
+        #expect(try CollectionParityTests.app("Search/SearchViewModel.swift").contains("static let searchHardLimit: Int = 15_000"))
         let resolver = try CollectionParityTests.app("Collections/CollectionContentResolver.swift")
         NoteViewParityTests.expect(resolver, holds: [
             "guard let searchId = collection.savedSearchId else { return [] } guard let searchService = appState.searchService else { throw CollectionResolveError.searchServiceUnavailable }",
             "guard let savedSearch = try? modelContext.fetch(descriptor).first else { throw CollectionResolveError.savedSearchMissing }",
-            "return try await SmartCollectionSnapshot.documentRefs( parameters: savedSearch.searchParameters, searchService: searchService, limit: SearchViewModel.searchHardLimit)",
+            // The app finds the search's person again in the index as it stands (FRUS-Explorer#2210). The web's saved search keeps
+            // that person's number in the index and their name, and runs by the number.
+            "let refs = try await SmartCollectionSnapshot.documentRefs( parameters: savedSearch.searchParameters.findingPerson(using: appState.personMentionStore), searchService: searchService, limit: SmartCollectionSnapshot.resultLimit)",
+            // A search left with nothing by a tag deleted since (L174), beside the rule for which tags are gone.
+            "if refs.isEmpty, appState.filtersByDeletedTag(savedSearch.searchParameters.userTagIds, in: modelContext) { throw CollectionResolveError.savedSearchTagDeleted } return refs",
         ], file: "CollectionContentResolver.swift")
+        NoteViewParityTests.expect(try CollectionParityTests.app("Models/UserTagAdmin.swift"), holds: [
+            "return Set(tagIds.compactMap(UUID.init(uuidString:))).subtracting(stored)",
+            "guard !tagIds.isEmpty, let tags = try? context.fetch(FetchDescriptor<UserTag>()) else { return false } return !DeletedSearchTags.ids(in: tagIds, stored: settledTagIds(tags)).isEmpty",
+        ], file: "UserTagAdmin.swift")
         let preview = try CollectionParityTests.app("Collections/CollectionPreviewView.swift")
         NoteViewParityTests.expect(preview, holds: [
             "let isSmart = collection.savedSearchId != nil var missing: Set<String> = [] if !isSmart, let dm = appState.downloadManager {",
@@ -341,8 +352,9 @@ import Testing
             "entry.headnoteSummaryId = draft.id",
             // its Save is dimmed for no text
             ".disabled(headnoteDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)",
-            // Generate is offered only where the summarizer is
-            "if aiSummarizationAvailable {",
+            // Generate is offered only where the summarizer is, the card's buttons a view of their own since L170
+            "offersDraft: aiSummarizationAvailable,",
+            "if offersDraft { Button(action: draft) {",
         ], file: "CollectionEntryInspector.swift")
         // The headnote card's changes in 1.1, which the web's inspector follows since S33c: the section's own defaults,
         // followed (L44); the save by Write Your Own's rule, and its write static (L83); the draft stamped with its writer's
@@ -378,7 +390,9 @@ import Testing
             // Edit opens on the card's text and Write Your Own blank, offered where Edit's save keeps Apple Intelligence's
             // part, which the editor then says
             #"headnoteDraft = blank ? "" : Self.headnoteSeedText(summary) headnoteStartedBlank = blank"#,
-            "if Self.headnoteSaveAuthorship(seedAuthorship: Self.headnoteSeedAuthorship(summary), startedBlank: false) == .aiEdited { Button { openHeadnoteEditor(on: summary, blank: true) } label: {",
+            "offersBlankStart: Self.headnoteSaveAuthorship(seedAuthorship: Self.headnoteSeedAuthorship(summary), startedBlank: false) == .aiEdited,",
+            "writeYourOwn: { openHeadnoteEditor(on: summary, blank: true) },",
+            "if offersBlankStart { Button(action: writeYourOwn) {",
             "if Self.headnoteSaveAuthorship(seedAuthorship: Self.headnoteSeedAuthorship(summary), startedBlank: headnoteStartedBlank) == .aiEdited {",
             // the save, and the write that stamps the writer's name on all but Apple Intelligence's own draft
             "guard let save = Self.headnoteSave(draft: headnoteDraft, seedText: Self.headnoteSeedText(seed), seedAuthorship: Self.headnoteSeedAuthorship(seed), startedBlank: headnoteStartedBlank) else { return } Self.swapHeadnoteDraft(text: save.text, authorship: save.authorship, for: entry, in: modelContext)",
@@ -397,7 +411,10 @@ import Testing
             "if CollectionEditorCommit.savedSearch(id, to: collection) { recordEdit() }",
             "if let projectId = appState.activeProjectId, !collection.projectIds.contains(projectId) { collection.projectIds.append(projectId) }",
             "SmartCollectionLinkButton(hasSavedSearches: !allSavedSearches.isEmpty) {",
-            "savedSearchName: allSavedSearches.first(where: { $0.id == searchId })?.name,",
+            "let linked = allSavedSearches.first(where: { $0.id == searchId }) SmartCollectionLinkRows(savedSearchName: linked?.name, savedSearchTagIds: linked?.searchParameters.userTagIds ?? [],",
+            // the line under the link, which says a search left with nothing by a deleted tag (L174)
+            "guard savedSearchName != nil else { return String(localized: \"collection.editor.smart.missing.explanation\",",
+            "guard DeletedSearchTags.ids(in: savedSearchTagIds, stored: appState.settledTagIds(userTags)).isEmpty else { return String(localized: \"collection.editor.smart.deletedTag\",",
         ], file: "CollectionEditorView.swift")
         // Collection settings in two steps since L44 (PLAN's S33a and S33b): the name, the steps' rows, the note, the title
         // page, Citations & wording with the page under it (L48, PLAN's S33e), and the linked saved search last; and the
@@ -431,6 +448,8 @@ import Testing
         ], file: "CollectionEntryRows.swift")
         // The kit's sentences the server answers with.
         #expect(CollectionResolveError.savedSearchMissing.errorDescription == "The linked saved search could not be found. It may have been deleted.")
+        #expect(CollectionResolveError.savedSearchTagDeleted.errorDescription
+                == "The linked saved search filters by a tag that has been deleted, here or on another device, so this collection has no documents.")
         #expect(CollectionResolveError.searchServiceUnavailable.errorDescription == "Search is not ready yet. Try again in a moment.")
         #expect(NativeCollectionError.notACollectionFile.errorDescription == "This file isn’t a FRUS Explorer collection.")
 
@@ -453,8 +472,17 @@ import Testing
         NoteViewParityTests.expect(try CollectionParityTests.server("Sources/FRUSLightAPI/CollectionContent.swift"), holds: [
             "guard let served = try await provider.servedIfReady() else { throw CollectionResolveError.searchServiceUnavailable }",
             "throw CollectionResolveError.savedSearchMissing",
-            "return try await SmartCollectionSnapshot.documentRefs(parameters: saved.parameters, searchService: search.service)",
+            "let refs = try await SmartCollectionSnapshot.documentRefs(parameters: saved.parameters, searchService: search.service)",
+            "if refs.isEmpty, try await filtersByDeletedTag(saved.parameters.userTagIds, of: space, in: store) { throw CollectionResolveError.savedSearchTagDeleted } return refs",
+            "let asked = Set(tagIds.compactMap(UUID.init(uuidString:))) guard !asked.isEmpty else { return false }",
+            "return !asked.subtracting(held).isEmpty",
         ], file: "CollectionContent.swift")
+        NoteViewParityTests.expect(try CollectionParityTests.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
+            "if let saved, try await CollectionSmartSearch.filtersByDeletedTag(saved.parameters.userTagIds, of: space, in: store) { savedSearchTagDeleted = true }",
+        ], file: "Collections.swift")
+        NoteViewParityTests.expect(try CollectionParityTests.web("collections/CollectionSettings.tsx"), holds: [
+            "{detail.savedSearchName === undefined ? words.smartMissingExplanation : detail.savedSearchTagDeleted ? words.smartDeletedTag : words.smartExplanation}",
+        ], file: "CollectionSettings.tsx")
         NoteViewParityTests.expect(try CollectionParityTests.server("Sources/FRUSLightAPI/CollectionExports.swift"), holds: [
             "let shown = renderAll || refs.count <= initialDocumentCap ? refs : Array(refs.prefix(initialDocumentCap))",
             "return try await resolve(collection, smartRefs: shown, fullRefs: refs,",
@@ -529,6 +557,10 @@ import Testing
             (editor, "CollectionEditorView", "collection.editor.smart.missing.explanation",
              "The linked saved search could not be found. It may have been deleted. Unlink it to add to this collection by hand.", "collectionSettings",
              "smartMissingExplanation: 'The linked saved search could not be found. It may have been deleted. Unlink it to add to this collection by hand.'"),
+            (editor, "CollectionEditorView", "collection.editor.smart.deletedTag",
+             "This saved search filters by a tag that has been deleted, here or on another device, so this collection has no documents. Unlink it, then link another saved search or add documents by hand.",
+             "collectionSettings",
+             "smartDeletedTag: 'This saved search filters by a tag that has been deleted, here or on another device, so this collection has no documents. Unlink it, then link another saved search or add documents by hand.'"),
             (editor, "CollectionEditorView", "collection.editor.smart.explanation",
              "Documents are resolved from this saved search at export time. Static entries are ignored.", "collectionSettings",
              "smartExplanation: 'Documents are resolved from this saved search at export time. Static entries are ignored.'"),

@@ -116,6 +116,9 @@ public struct LayerSummary: Codable, Equatable, Sendable {
     public var empty: LayerEmpty?
     /// A ranking's account, as the Meaning strip says it: the kit's sentences, in this server's words.
     public var strip: [String]?
+    /// What the percentage on a ranking's rows means, the kit's `SemanticScoreCopy.listNote`, on its first page where a row
+    /// shows one: without the ranges a search of the whole series gives, since the list may hold nothing on the subject.
+    public var scoreNote: String?
     public var disclosure: MeaningDisclosure?
     /// The held list and this layer swapped (`SearchLayerSwap`), where both have words of their own.
     public var swap: LayerSwap?
@@ -182,7 +185,8 @@ public struct MeaningFallback: Codable, Equatable, Sendable, ResponseEncodable {
     /// The kit's caption (`SemanticFallbackCopy.caption`), in this server's words.
     public var caption: String
     public var hits: [FallbackHit]
-    /// For a run with no hit, the sentence under "No semantic matches yet".
+    /// For a run with no hit, the sentence under "No semantic matches yet": the match files it wants, the one reason a search
+    /// of the whole series lists nothing.
     public var emptyStatement: String?
     public var unscoredCandidates: Int
     public var unscoredVolumes: Int
@@ -457,7 +461,7 @@ enum SearchWithinRoutes {
                               disclosure: nil, beyondLibraryHits: [], scope: .match(parameters), parameters: parameters,
                               label: asked.label)
             } catch let error as FTS5Error {
-                throw SearchRoutes.refusal(error)
+                throw SearchRoutes.refusal(error, for: parameters)
             }
         }
         let list = HeldList(base: base, parameters: parameters, key: key)
@@ -479,8 +483,8 @@ enum SearchWithinRoutes {
         SHA256.hash(data: Data(base.memberKeys.joined(separator: "\n").utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// The rows a keyword search keeps of `parameters`, best first, up to `limit`: at the Mac's ceiling, the results the
-    /// served index keeps for an order of the date (`RetainedResults`), else the kit's search cut there.
+    /// The rows a keyword search keeps of `parameters`, best first, up to `limit`: at a search's own ceiling, the results
+    /// the served index keeps for an order of the date (`RetainedResults`), else the kit's search cut there.
     static func keywordRows(of parameters: SearchParameters, limit: Int, scoped: ServedSearch, served: ServedIndex) async throws
         -> [SearchResult] {
         if limit == SearchRequest.retainedLimit { return try await served.retained.results(of: parameters, in: scoped) }
@@ -550,7 +554,7 @@ enum SearchWithinRoutes {
                 throw MeaningSearchRoutes.problem(unavailable)
             } catch let error as FTS5Error {
                 try Task.checkCancellation()
-                throw SearchRoutes.refusal(error)
+                throw SearchRoutes.refusal(error, for: outside)
             }
             // A ranking of a whole match keeps the match's keys with the list, so that the next question asks the index
             // nothing (`PinnedResultBase.keepWholeMatch`).
@@ -582,7 +586,7 @@ enum SearchWithinRoutes {
                                 ?? SearchScopeSignature.signature(for: gated),
                             gated: gated, outside: outside, fetchLimit: engine.ceiling, totalMatchCount: nil, missingShards: [])
         } catch let error as FTS5Error {
-            throw SearchRoutes.refusal(error)
+            throw SearchRoutes.refusal(error, for: gated)
         }
     }
 
@@ -590,7 +594,7 @@ enum SearchWithinRoutes {
     /// `rankWholeMatch` of a list cut at its ceiling, its match narrowed by the filters chosen since, the closest listed up
     /// to the ceiling; otherwise the kit's `rerank` of its members, the list joined to the gate, the rows it cannot rank
     /// last. A ranking keeps its list's ceiling and total, its expression says what it ranked, and its signature is the
-    /// Meaning route's, with the documents it ranked inside, and the list's part.
+    /// Meaning route's, with the filters it ran under, the documents it ranked inside, and the list's part.
     @MainActor
     static func kitRanking(_ question: String, outside: SearchParameters, base held: PinnedResultBase, service: SearchService,
                            bundle: SemanticBundle, engine: MeaningSearchRoutes.MeaningEngine, indexedVolumeIds: Set<String>,
@@ -621,9 +625,11 @@ enum SearchWithinRoutes {
         }
         let ranking = try await backend.rerank(query: question, base: base.members, parameters: gated)
         let rows = ranking.results
-        let signature = SearchScopeSignature.semanticSignature(for: gated)
+        let route = ExecutedSearchRoute.rankedByMeaning(unranked: rows.filter { $0.semanticScore == nil }.count)
+        // A ranking's filters were asked of every row it listed, so no count of the closest matches goes with them.
+        let signature = SearchScopeSignature.semanticSignature(for: gated, route: route, askedOf: nil)
         return LayerRun(
-            query: question, rows: rows, route: .rankedByMeaning(unranked: rows.filter { $0.semanticScore == nil }.count),
+            query: question, rows: rows, route: route,
             base: base, filtersNarrowed: false, disclosure: ranking.disclosure,
             renderedExpression: SemanticSearchBackend.renderedExpression(rankingAll: base.members.count, model: model)
                 + base.renderedExpressionSuffix,
@@ -639,17 +645,20 @@ enum SearchWithinRoutes {
         let rows = asked.sort.sorted(run.rows)
         let shown = rows.filter { !asked.hides($0) }
         let scope = LayerScope(run, loaded: rows.count, shown: shown.count, sort: asked.sort)
+        let onPage = shown.dropFirst(asked.offset).prefix(asked.limit)
         return LayeredSearchResult(
             total: rows.count, countBasis: "exact", limit: asked.limit, offset: asked.offset, retainedLimit: run.base.fetchLimit,
             sort: asked.sort.rawValue, sortChoices: SearchSortOrder.allCases.map { Choice(value: $0.rawValue, title: $0.label) },
-            items: shown.dropFirst(asked.offset).prefix(asked.limit).map(SearchItem.init),
+            items: onPage.map(SearchItem.init),
             hidden: asked.reviewed.isEmpty ? nil : rows.count - shown.count,
             coverage: Coverage(index: served.corpus, resources: resources),
-            layer: summary(run, scope: scope, shown: shown, sort: asked.sort))
+            layer: summary(run, scope: scope, shown: shown, sort: asked.sort, offset: asked.offset,
+                           showsAPercentage: onPage.contains { $0.semanticScore != nil }))
     }
 
-    /// What the app says of `run` beside its rows, shown as `shown` in `sort`.
-    static func summary(_ run: LayerRun, scope: LayerScope, shown: [SearchResult], sort: SearchSortOrder) -> LayerSummary {
+    /// What the app says of `run` beside its rows, shown as `shown` in `sort`, of which its page at `offset` is on screen.
+    static func summary(_ run: LayerRun, scope: LayerScope, shown: [SearchResult], sort: SearchSortOrder, offset: Int,
+                        showsAPercentage: Bool) -> LayerSummary {
         let tail = LayeredResultComposer.unrankedTail(of: shown, route: run.route, sortOrder: sort)
         let empty: LayerEmpty? = run.rows.isEmpty
             ? LayerEmpty(statement: run.base.direction == .wordsInMatches ? scope.headerDescription
@@ -663,6 +672,8 @@ enum SearchWithinRoutes {
             unrankedTail: tail.map { UnrankedTail(firstKey: $0.firstId, count: $0.count, line: LayerWords.unrankedHeader($0.count)) },
             empty: empty,
             strip: run.disclosure.map { MeaningSearchWords.strip($0, beyondCount: 0) },
+            scoreNote: MeaningSearchWords.scoreNote(route: run.route, offset: offset, rankedWithin: run.disclosure?.rankedWithin,
+                                                    showsAPercentage: showsAPercentage),
             disclosure: run.disclosure.map(MeaningDisclosure.init),
             swap: LayerWords.swap(heldList: run.base, route: run.route, layerQuery: run.query),
             renderedExpression: run.renderedExpression, signature: run.signature, base: summary(run.base))
@@ -729,12 +740,9 @@ enum SearchWithinRoutes {
                 unscored: results.unscoredCandidates, unscoredVolumes: results.unscoredVolumes,
                 downloadingVolumes: results.downloadingVolumes, filtersActive: filtersActive, locale: MeaningSearchWords.locale)),
             hits: run.hits,
-            emptyStatement: run.hits.isEmpty ? MeaningSearchWords.server(SemanticModeStripCopy.emptyStatement(
-                disclosure: SemanticSearchBackend.Disclosure(
-                    unscoredCandidates: results.unscoredCandidates, unscoredVolumes: results.unscoredVolumes,
-                    downloadingVolumes: results.downloadingVolumes, filtersApplied: false, filteredOut: 0,
-                    beyondUncheckedByFilters: false),
-                locale: MeaningSearchWords.locale)) : nil,
+            // As the app's empty card says it: every hit becomes a row, so there are none only where match files are missing.
+            emptyStatement: run.hits.isEmpty && results.unscoredVolumes > 0 ? MeaningSearchWords.server(SemanticUnscoredCopy.warming(
+                volumes: results.unscoredVolumes, downloading: results.downloadingVolumes, locale: MeaningSearchWords.locale)) : nil,
             unscoredCandidates: results.unscoredCandidates, unscoredVolumes: results.unscoredVolumes,
             missingShards: run.missingShards)
     }

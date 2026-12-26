@@ -30,6 +30,13 @@ import Testing
         let store: CrossReferenceStore
         let authority: CollectionAuthorityIndex
         let downloaded: Set<String>
+        /// The catalogue's entries by volume, for the name a cluster and a save give one.
+        let entries: [String: VolumeManifestEntry]
+
+        /// A volume as the reader names one, or nil where the catalogue doesn't list it (the view model's `volumeName(of:)`).
+        func volumeName(_ volumeId: String) -> String? {
+            entries[volumeId].map { ReaderCopy.volumeName(volumeId, entry: $0) }
+        }
 
         static func open() async throws -> Host {
             let built = try await FixtureIndex.value()
@@ -41,7 +48,8 @@ import Testing
                 citedPageMap: try JSONDecoder().decode(CitedPageMap.self,
                                                        from: Data(contentsOf: resources.appendingPathComponent("cited-page-map.json"))))
             let authority = try CollectionAuthorityIndex(contentsOf: resources.appendingPathComponent("collection-authority.json"))
-            return Host(pipeline: built.index.pipeline, store: store, authority: authority, downloaded: Set(ParityFixtures.volumes))
+            return Host(pipeline: built.index.pipeline, store: store, authority: authority, downloaded: Set(ParityFixtures.volumes),
+                        entries: Dictionary(catalogue.map { ($0.volumeId, $0) }, uniquingKeysWith: { first, _ in first }))
         }
 
         /// The graph the app's view model shows for `key` with the reader's `degree`, or none chosen
@@ -74,7 +82,8 @@ import Testing
             }
             let units = CrossReferenceGraphDisplay.unitNodes(rowsByDocument: rows, authority: authority)
             let built = CrossReferenceGraphDisplay.buildDisplayNodesAndEdges(graph: graph, centralKey: key.compositeString,
-                                                                             expandedClusterKeys: expanded, downloadedVolumeIds: downloaded)
+                                                                             expandedClusterKeys: expanded, downloadedVolumeIds: downloaded,
+                                                                             volumeName: volumeName)
             let attached = CrossReferenceGraphDisplay.attachingUnits(units, to: built.nodes, edges: built.edges)
             return (attached.nodes, attached.edges, counts)
         }
@@ -215,8 +224,8 @@ import Testing
     /// A node's first label line, as the app's view writes it (`labelText(for:)`), with the kit's cut.
     static func title(for node: DisplayNode) -> String? {
         switch node.kind {
-        case .clusterInbound(_, let count), .clusterOutbound(_, let count): return "\(count) docs"
-        case .dateCluster(let period, let count, _): return "\(count) docs · \(period)"
+        case .clusterInbound(_, let count), .clusterOutbound(_, let count): return docs(count)
+        case .dateCluster(let period, let count, _): return "\(docs(count)) · \(period)"
         default:
             if let page = node.metadata?.citedPage { return "p. \(page)" }
             if let number = node.metadata?.documentNumber { return "Doc. \(number)" }
@@ -226,6 +235,11 @@ import Testing
             }
             return nil
         }
+    }
+
+    /// "1 doc", "31 docs": how many documents a cluster stands for, as its label counts them.
+    static func docs(_ count: Int) -> String {
+        count == 1 ? "1 doc" : "\(count.formatted(.number.locale(SearchItem.locale))) docs"
     }
 
     /// The app's `makeEntry(for:)`: a node opens when its metadata has a header and names no page.
@@ -447,6 +461,9 @@ import Testing
             // FRUS-Explorer#1914: asked of the nodes the graph is built of, as the server asks it of `nodes`.
             "CrossReferenceGraphDisplay.isTimelineEligible(centralKey: centralKey, dateValues: nodeDateValues, nodes: baseDisplayNodes.isEmpty ? displayNodes : baseDisplayNodes)",
             "guard let meta = graph?.nodeMetadata[nodeKey], meta.citedPage == nil, let header = meta.header else { return nil }",
+            // A cluster's volume by the name a reader knows it by, the catalogue's, and by its id where it lists none.
+            "catalogEntry(volumeId).map { ReaderCopy.volumeName(volumeId, entry: $0) }",
+            "expandedClusterKeys: expandedClusterKeys, downloadedVolumeIds: downloadedVolumeIds, volumeName: volumeName(of:) )",
         ], file: "CrossReferenceGraphViewModel.swift")
         // The reference list's sections, a row's title and whether its document opens, the panel's and the server's.
         NoteViewParityTests.expect(try ProjectHistoryParityTests.app("CrossReference/ReferenceListPanel.swift"), holds: [
@@ -475,12 +492,14 @@ import Testing
             "nodes.filter { !$0.isCentral && belongs($0) }.sorted(by: CrossReferenceGraphDisplay.precedesInReferenceList).map(\\.id)",
             "opens: node.isDownloaded && opensEntry(metadata),",
             "let row = DocumentHeaderDisplay.numberedRow(header: node.metadata?.header ?? node.id, number: node.metadata?.documentNumber)",
+            "resources.volume(volumeId).map { ReaderCopy.volumeName(volumeId, entry: $0) }",
+            "expandedClusterKeys: Set(request.expandedClusters), downloadedVolumeIds: downloaded, volumeName: volumeName)",
         ], file: "CrossReferenceGraph.swift")
         // A node's first label line, the view's `labelText(for:)`, and the server's.
         let view = try ProjectHistoryParityTests.app("CrossReference/CrossReferenceGraphView.swift")
         NoteViewParityTests.expect(view, holds: [
-            #"String(localized: "graph.node.cluster.docsLabel %lld", defaultValue: "%lld docs"), Int64(count)"#,
-            #"String(localized: "graph.node.dateCluster.label %lld %@", defaultValue: "%lld docs · %@"), Int64(count), periodLabel"#,
+            #"return CountCopy.phrase(count, one: String(localized: "graph.node.cluster.docsLabel.one", defaultValue: "%@ doc"), many: String(localized: "graph.node.cluster.docsLabel.many", defaultValue: "%@ docs"))"#,
+            #"return CountCopy.phrase(count, one: String(localized: "graph.node.dateCluster.label.one", defaultValue: "%1$@ doc · %2$@"), many: String(localized: "graph.node.dateCluster.label.many", defaultValue: "%1$@ docs · %2$@"), then: [periodLabel])"#,
             #"if let page = node.metadata?.citedPage {"#,
             #"String(localized: "graph.node.page %lld", defaultValue: "p. %lld"), Int64(page)"#,
             #"} else if let num = node.metadata?.documentNumber {"#,
@@ -500,10 +519,111 @@ import Testing
             "decor('decor:axis-start', 40, timeline.axisY, 'axis-end'); decor('decor:axis-end', Math.max(timeline.axisEndX, 40), timeline.axisY, 'axis-end');",
         ], file: "GraphCanvas.tsx")
         NoteViewParityTests.expect(server, holds: [
-            #"text = "\(count) docs""#, #"text = "\(count) docs · \(periodLabel)""#,
+            #"text = CountCopy.phrase(count, one: appWords("graph.node.cluster.docsLabel.one", "%@ doc"), many: appWords("graph.node.cluster.docsLabel.many", "%@ docs"), locale: SearchItem.locale)"#,
+            #"text = CountCopy.phrase(count, one: appWords("graph.node.dateCluster.label.one", "%1$@ doc · %2$@"), many: appWords("graph.node.dateCluster.label.many", "%1$@ docs · %2$@"), then: [periodLabel], locale: SearchItem.locale)"#,
             "if let page = node.metadata?.citedPage {", #"text = "p. \(page)""#,
             "} else if let num = node.metadata?.documentNumber {", #"text = "Doc. \(num)""#,
             "} else if let header = node.metadata?.header { let trimmed = header.trimmingCharacters(in: .whitespaces) text = GraphNodeLabels.shortLabel(trimmed, limit: 20)",
         ], file: "CrossReferenceGraph.swift")
+    }
+
+    /// The browser app's words for the graph, `copy.ts`'s `graph` block, beside the app's, each where the app's source writes
+    /// it under its key.
+    @Test func theBrowsersWordsAreTheApps() throws {
+        let view = try ProjectHistoryParityTests.app("CrossReference/CrossReferenceGraphView.swift")
+        let panel = try ProjectHistoryParityTests.app("CrossReference/ReferenceListPanel.swift")
+        let block = try NoteViewParityTests.block("graph", of: NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts"))
+        let words: [(app: String, key: String, text: String, web: String)] = [
+            (view, "graph.error.title", "The Graph Didn’t Load", "error: 'The Graph Didn’t Load',"),
+            (view, "graph.empty.title", "No References", "empty: 'No References',"),
+            (view, "graph.empty.detail", "This document has no recorded cross-references.", "emptyDetail: 'This document has no recorded cross-references.',"),
+            (view, "graph.layout.a11y", "Graph layout", "layout: 'Graph layout',"),
+            (view, "graph.layout.timeline", "Timeline", "layouts: { timeline: 'Timeline',"),
+            (view, "graph.layout.network", "Network", "network: 'Network' },"),
+            (view, "graph.layout.help", "Timeline places each document at its date. Network places documents by their connections. Timeline is dimmed when too few documents have dates.", "layoutHelp: 'Timeline places each document at its date. Network places documents by their connections. Timeline is dimmed when too few documents have dates.',"),
+            (view, "graph.degree.depthLabel", "Depth:", "depthLabel: 'Depth:',"),
+            (view, "graph.degree.a11y", "Reference depth", "depth: 'Reference depth',"),
+            (view, "graph.degree.oneHop", "1 hop", "degrees: { 1: '1 hop',"),
+            (view, "graph.degree.twoHops", "2 hops", "2: '2 hops',"),
+            (view, "graph.degree.threeHops", "3 hops", "3: '3 hops' } as Record<number, string>,"),
+            (view, "graph.degree.1.help", "Direct inbound and outbound references only", "degreeHelp: { 1: 'Direct inbound and outbound references only',"),
+            (view, "graph.degree.2.help", "Add references to and from each direct neighbor", "2: 'Add references to and from each direct neighbor',"),
+            (view, "graph.degree.3.help", "Extend one further hop from each 2nd-degree node", "3: 'Extend one further hop from each 2nd-degree node', } as Record<number, string>,"),
+            (view, "graph.autoExpanded.note", "Few direct references, so this shows 2 hops", "widened: 'Few direct references, so this shows 2 hops',"),
+            (view, "graph.resetView.a11y", "Reset view", "resetView: 'Reset view',"),
+            (view, "graph.resetView.help", "Restore the graph’s pan and zoom to their original position", "resetViewHelp: 'Restore the graph’s pan and zoom to their original position',"),
+            (view, "graph.timeline.undated", "Undated", "undated: 'Undated',"),
+            (view, "graph.legend.a11y", "Graph legend", "legend: 'Graph legend',"),
+            (view, "graph.legend.inbound", "Cites this document", "legendInbound: 'Cites this document',"),
+            (view, "graph.legend.outbound", "Cited by this document", "legendOutbound: 'Cited by this document',"),
+            (view, "graph.legend.extended", "Further hops", "legendExtended: 'Further hops',"),
+            (view, "graph.legend.arrow.short", "Points to the cited document", "legendArrow: 'Points to the cited document',"),
+            (view, "graph.legend.size", "Size = connection count", "legendSize: 'Size = connection count',"),
+            (view, "graph.legend.unit.short", "Not printed", "legendUnit: 'Not printed',"),
+            (view, "graph.a11y.section.inbound", "Inbound References", "sections: { inbound: 'Inbound References',"),
+            (view, "graph.a11y.section.outbound", "Outbound References", "outbound: 'Outbound References',"),
+            (view, "graph.a11y.section.extended", "Further hops", "extended: 'Further hops' },"),
+            (panel, "graph.list.inbound", "Cites This Document", "list: { inbound: 'Cites This Document',"),
+            (panel, "graph.list.outbound", "Cited By This Document", "outbound: 'Cited By This Document',"),
+            (panel, "graph.list.extended", "Further Hops", "extended: 'Further Hops' },"),
+            (panel, "graph.list.row.hint", "Highlights this document in the graph", "listRowHint: 'Highlights this document in the graph',"),
+            (panel, "graph.list.cluster.hint", "Expands this volume’s documents", "listClusterHint: 'Expands this volume’s documents',"),
+            (panel, "graph.list.open.a11y", "Open document", "open: 'Open document',"),
+            (panel, "graph.detail.placeholder", "Select a document in the graph or the list below to see its details.", "detailPlaceholder: 'Select a document in the graph or the list below to see its details.',"),
+            (view, "graph.context.referencedIn", "Referenced in", "referencedIn: 'Referenced in',"),
+            (view, "graph.context.referencesFrom", "References from", "referencesFrom: 'References from',"),
+            (view, "graph.context.extendedRef", "Extended reference", "extendedReference: 'Extended reference',"),
+            (view, "graph.context.context", "Context", "context: 'Context',"),
+            (view, "graph.context.unprinted", "Not printed", "unprinted: 'Not printed',"),
+            (view, "graph.context.centralFile", "Central file, not printed", "centralFile: 'Central file, not printed',"),
+            (view, "graph.context.showMore", "Show more", "showMore: 'Show more',"),
+            (view, "graph.context.showLess", "Show less", "showLess: 'Show less',"),
+            (view, "graph.cluster.expand", "Expand Cluster", "expandCluster: 'Expand Cluster',"),
+            (view, "graph.dateCluster.expand", "Expand Date Group", "expandDateGroup: 'Expand Date Group',"),
+            (view, "graph.node.recenter", "Recenter", "recenter: 'Recenter',"),
+            (view, "graph.node.viewDocument", "View Document", "viewDocument: 'View Document',"),
+            (view, "graph.info.a11y", "About this graph", "about: 'About this graph',"),
+            (view, "graph.info.heading", "About the Cross-Reference Graph", "aboutHeading: 'About the Cross-Reference Graph',"),
+            (view, "graph.info.what.title", "What the graph shows", "[ 'What the graph shows',"),
+            (view, "graph.info.edges.title", "Edge context", "[ 'Edge context',"),
+            (view, "graph.info.timeline.title", "Timeline and Network layouts", "[ 'Timeline and Network layouts',"),
+            (view, "graph.info.degree.title", "Depth", "[ 'Depth',"),
+            (view, "graph.info.degree.body.phone", "1 hop shows only direct references to and from the central document. 2 hops adds the neighbors of those documents. 3 hops extends one hop further.", "'1 hop shows only direct references to and from the central document. 2 hops adds the neighbors of those documents. 3 hops extends one hop further.', ],"),
+            (view, "graph.info.interact.title", "Navigating the graph", "[ 'Navigating the graph',"),
+        ]
+        for word in words {
+            #expect(NoteViewParityTests.writes(word.app, word.key, word.text), "the app writes \(word.key) as \(word.text)")
+            #expect(block.contains(NoteViewParityTests.flattened(word.web)), "copy.ts's graph block holds \(word.web)")
+        }
+        // An edge's references by their count, through the app's two forms.
+        #expect(NoteViewParityTests.writes(view, "graph.edge.refCount.one", "%@ separate reference"))
+        #expect(NoteViewParityTests.writes(view, "graph.edge.refCount.many", "%@ separate references"))
+        #expect(block.contains("separateReferences: (count: number) => `${count.toLocaleString('en-US')} separate ${count === 1 ? 'reference' : 'references'}`,"))
+        // Where the web's words are its own: a server holds volumes, and none is there to download; the canvas draws no icon in
+        // a node; a line is read by a click on it or by the keyboard, from the document's details; and a page has neither a
+        // main window nor a menu on a right-click.
+        let counted = "`${count.toLocaleString('en-US')} ${count === 1 ? 'document' : 'documents'} in ${volumes.toLocaleString('en-US')} ${volumes === 1 ? 'volume' : 'volumes'} this server does not hold also ${ count === 1 ? 'cites this one. It is shown without a title.' : 'cite this one. They are shown without titles.' }`,"
+        let own: [(key: String, text: String, web: String)] = [
+            ("graph.info.what.body", #"Nodes are either FRUS documents or archival locations of documents referenced in FRUS documents. Light blue nodes represent incoming cross-references from other FRUS documents. Orange nodes represent outgoing cross-references to other FRUS documents. Teal nodes with the building icon represent outgoing archival references. Gray nodes are 2nd- or 3rd-degree neighbors. Larger nodes have more connections in the volumes you’ve indexed. Each arrow points at the document being cited."#,
+             #"'Nodes are either FRUS documents or archival locations of documents referenced in FRUS documents. Light blue nodes represent incoming cross-references from other FRUS documents. Orange nodes represent outgoing cross-references to other FRUS documents. Teal nodes represent outgoing archival references. Gray nodes are 2nd- or 3rd-degree neighbors. Larger nodes have more connections in the volumes this server has indexed. Each arrow points at the document being cited.',"#),
+            ("graph.info.edges.body", #"Wherever feasible, lines between nodes carry the original footnote or editorial-note text that contains the reference that connects them. Hover over or tap the middle of a line to read it. A thicker line means the two documents are linked by several separate references."#,
+             #"'Wherever feasible, lines between nodes carry the original footnote or editorial-note text that contains the reference that connects them. Select a line, or a document, to read it. A thicker line means the two documents are linked by several separate references.',"#),
+            ("graph.info.timeline.body", #"Timeline mode places each document at its date along a horizontal time axis. Outgoing references usually sit to the left, since they are earlier. Incoming references usually sit to the right, since they are later. A cited page number sits at the dates of the documents printed on it. The app places and labels a document or page in a volume you have not downloaded at the dates it can access from its existing data, often only its enclosing volume’s span. Documents with no recorded date go in the Undated column. Network mode arranges nodes by their connections alone."#,
+             #"'Timeline mode places each document at its date along a horizontal time axis. Outgoing references usually sit to the left, since they are earlier. Incoming references usually sit to the right, since they are later. A cited page sits at the dates of the documents printed on it. A document or page in a volume this server does not hold sits at the dates the server has for it, often only its volume’s span, which its label then shows. Documents with no recorded date go in the Undated column. Network mode arranges nodes by their connections alone.',"#),
+            ("graph.info.interact.body.v2", #"Click a node to see its details. Right-click to recenter the graph on that document or open it in the main window. Use drag to pan.\n\nTeal nodes are archival material the editors pointed to in a footnote but did not print. There is no document behind one, so the walk ends there (unless you track the cited record down yourself in the archives).\n\nThis graph draws three kinds of archival citation: State Department lot files, collections in the presidential libraries, and the central files cited by decimal number, such as 681.8229/8–2950 — the usual practice in the earlier volumes, and still most archival footnotes in the volumes covering the 1950s — or, from February 1963, by Subject-Numeric file, such as POL 27 VIET S. Opening a lot-file or library node shows the collection’s record. A central-file node is labeled by the number or code alone, with no subject beside it. A citation that was read but could not be matched is left off rather than drawn as a guess."#,
+             #"'Click a node to see its details; Recenter redraws the graph around that document, and Back returns to the one before. Drag to pan and scroll to zoom. From the keyboard, the arrow keys move from node to node, and Enter shows a document’s details or expands a cluster. The reference list beside the graph lists every document it draws.\n\nTeal nodes are archival material the editors pointed to in a footnote but did not print. There is no document behind one, so the walk ends there (unless you track the cited record down yourself in the archives).\n\nThis graph draws three kinds of archival citation: State Department lot files, collections in the presidential libraries, and the central files cited by decimal number, such as 681.8229/8–2950 — the usual practice in the earlier volumes, and still most archival footnotes in the volumes covering the 1950s — or, from February 1963, by Subject-Numeric file, such as POL 27 VIET S. A central-file node is labeled by the number or code alone, with no subject beside it. A citation that was read but could not be matched is left off rather than drawn as a guess.',"#),
+            ("graph.info.undownloaded.title", #"Undownloaded volumes"#, #"'Volumes this server does not hold',"#),
+            ("graph.info.undownloaded.body", #"A reference can point to a document in a volume you have not downloaded. The graph still shows it, because the connection was recorded when the citing volume was indexed. Those nodes have a dashed border and a struck-through cloud icon. Select one to download its volume from the info panel.\n\nUsing bundled series-wide cross-reference data, the app displays documents that cite this one even when their volumes are not on your device. They carry a dashed border and appear without titles or footnote text until you download their volumes; an orange banner at the top of the graph counts them. The 2nd- and 3rd-degree neighbors come only from volumes you have indexed, so download and index more volumes to fill in those links."#,
+             #"'A reference can point to a document in a volume this server does not hold. The graph still shows it, because the connection was recorded when the citing volume was indexed. Those nodes have a dashed border.\n\nUsing bundled series-wide cross-reference data, the graph displays documents that cite this one even when this server does not hold their volumes. They carry a dashed border and appear without titles or footnote text; an orange banner at the top of the graph counts them. The 2nd- and 3rd-degree neighbors come only from volumes this server holds.',"#),
+            ("graph.banner.undownloaded", #"Some volumes that may reference this document have not been downloaded."#,
+             #"undownloaded: 'Some volumes that may reference this document are not on this server.',"#),
+            ("graph.banner.undownloaded.oneVolume.one %@", #"%@ document in a volume you have not downloaded also cites this one. It is shown without its title until you download the volume."#, counted),
+            ("graph.banner.undownloaded.oneVolume.many %@", #"%@ documents in a volume you have not downloaded also cite this one. They are shown without titles until you download the volume."#, counted),
+            ("graph.banner.undownloaded.volumes %@ %@", #"%1$@ documents in %2$@ volumes you have not downloaded also cite this one. They are shown without titles until you download them."#, counted),
+        ]
+        for word in own {
+            #expect(NoteViewParityTests.writes(view, word.key, word.text), "the app writes \(word.key) as \(word.text)")
+            #expect(block.contains(NoteViewParityTests.flattened(word.web)), "copy.ts's graph block holds \(word.web)")
+        }
     }
 }

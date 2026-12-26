@@ -81,10 +81,10 @@ describe('Settings ▸ Data', () => {
     const rows = within(table)
       .getAllByRole('row')
       .map((row) => [...row.querySelectorAll('th, td')].map((cell) => cell.textContent));
-    // Each count as the app's sheet interpolates it, no digit grouped.
+    // Each count with its commas, as the app's sheet writes it.
     expect(rows).toEqual([
       ['Research Notes', '31'],
-      ['Tags & Assignments', '1200'],
+      ['Tags & Assignments', '1,200'],
       ['Highlights', '9'],
       ['Collections', '3'],
       ['Custom Prompts', '2'],
@@ -99,12 +99,11 @@ describe('Settings ▸ Data', () => {
       ['Suggested Next Leads', '0'],
       ['Synced Settings', '1'],
       ['Collection Templates', '0'],
-      ['Documents Visited', '2500'],
+      ['Documents Visited', '2,500'],
       ['Searches Executed', '12'],
       ['Collections Exported', '0'],
     ]);
     expect(within(table).getAllByRole('rowheader')).toHaveLength(19);
-    // The switch's footer is a localized string, which groups them.
     expect(screen.getByText('Adds all 4,321 generated summaries to the JSON export. Off by default since AI output can be large.')).toBeTruthy();
   });
 
@@ -134,8 +133,8 @@ describe('Settings ▸ Data', () => {
       '/api/v1/me/export',
       '/api/v1/me/export?includeGeneratedSummaries=true',
     ]);
-    expect(screen.getByText(/^One JSON file with your notes, tags, highlights, collections, collection templates, custom prompts, projects, archive visit plans/)).toBeTruthy();
-    expect(screen.getByText('Adds all 1 generated summaries to the JSON export. Off by default since AI output can be large.')).toBeTruthy();
+    expect(screen.getByText(/^One JSON file with your notes, tags, highlights, collections, collection templates, custom prompts, projects, Archives Visits, .* It also holds the research trail the app recorded: the documents you opened, the searches you ran and how many documents each one found, and the collections you exported\.$/)).toBeTruthy();
+    expect(screen.getByText('Adds 1 generated summary to the JSON export. Off by default since AI output can be large.')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -164,7 +163,7 @@ describe('Settings ▸ Data', () => {
     expect(saved).toHaveLength(0);
   });
 
-  it('says the export is being prepared while it is counted, and that there are no notes to export without one', async () => {
+  it('says the export is being prepared while it is counted, that there are no summaries to add, and that there are no notes to export without one', async () => {
     let release: ((list: NoteList) => void) | null = null;
     stubServer({
       '/readyz': ready,
@@ -174,6 +173,7 @@ describe('Settings ▸ Data', () => {
     });
     renderAt('/settings/data');
     await screen.findByRole('table', { name: 'Contents' });
+    expect(screen.getByText('You have no generated summaries to add yet.')).toBeTruthy();
     expect(screen.getAllByRole('status').map((status) => status.textContent)).toContain('Preparing export…');
     expect(screen.queryByRole('link', { name: /Export Notes/ })).toBeNull();
     await waitFor(() => expect(release).not.toBeNull());

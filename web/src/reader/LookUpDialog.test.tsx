@@ -1,7 +1,7 @@
 // Look Up in NARA Catalog (PLAN's S22e) over a stubbed server: the sheet in the app's order and words, opened on
-// the strategy the server gives, a reading filling the search, Search refused without a key with the app's
-// warning, a search through the server's proxy with its records, a change of strategy clearing them, the filing
-// periods for Central files identifier, a refusal in the server's words, and Escape.
+// the strategy the server gives, a reading filling the search and its record's own link, Search refused without a key
+// with the app's warning, a search through the server's proxy with its records, a change of strategy clearing them, the
+// filing periods for Central files identifier, a refusal in the server's words, and Escape.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -70,7 +70,7 @@ describe('Look Up in NARA Catalog', () => {
     const field = within(dialog).getByRole('textbox', { name: 'Search Text' });
     expect((field as HTMLInputElement).value).toBe('Lot 66 D 204');
     expect(field.getAttribute('placeholder')).toBe('Lot number, file identifier, or keywords');
-    expect(within(dialog).getByText('Edit the selected text before searching if needed.')).toBeTruthy();
+    expect(within(dialog).getByText('You can edit this text before you search.')).toBeTruthy();
 
     const detected = await within(dialog).findByRole('region', { name: 'Detected in This Passage' });
     // The selection and its footnote, as the reader sent them.
@@ -78,7 +78,7 @@ describe('Look Up in NARA Catalog', () => {
     expect(sent(asked?.[1]).body).toEqual(selection);
     const readings = within(detected).getAllByRole('button');
     expect(readings.map((button) => button.textContent)).toEqual([
-      'Lot 66 D 204Presidential CorrespondenceNAID 1234567 — from the bundled index; no API key needed',
+      'Lot 66 D 204Presidential CorrespondenceNAID 1234567, from the records that come with the app',
       'Kennedy Library, Khrushchev Correspondence',
     ]);
     expect(readings[0]!.getAttribute('aria-description') ?? readings[0]!.getAttribute('aria-describedby')).toBeTruthy();
@@ -93,6 +93,28 @@ describe('Look Up in NARA Catalog', () => {
     await userEvent.click(readings[1]!);
     expect((field as HTMLInputElement).value).toBe('Khrushchev Correspondence');
     expect((within(strategies).getByRole('radio', { name: 'General keyword search' }) as HTMLInputElement).checked).toBe(true);
+    expect(searches(fetch)).toEqual([]);
+  });
+
+  it('opens a reading’s record from a link of its own beside the button that fills the search (S38a)', async () => {
+    const fetch = open({ offline: false });
+    const dialog = screen.getByRole('dialog', { name: 'Look Up in NARA Catalog' });
+    const detected = await within(dialog).findByRole('region', { name: 'Detected in This Passage' });
+    // One reading of the two has a record in the bundled indexes, so there is one link, with no key asked for.
+    const links = within(detected).getAllByRole('link', { name: 'View in NARA Catalog' });
+    expect(links).toHaveLength(1);
+    const link = links[0]!;
+    expect(link.getAttribute('href')).toBe('https://catalog.archives.gov/id/1234567');
+    expect(link.getAttribute('target')).toBe('_blank');
+    // Told apart by the record it opens, and no part of the button, whose press fills the search.
+    expect(document.getElementById(link.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Presidential Correspondence');
+    expect(link.closest('button')).toBeNull();
+    const field = within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Search Text' });
+    await userEvent.clear(field);
+    await userEvent.click(link);
+    expect(field.value).toBe('');
+    await userEvent.click(within(link.closest('li')!).getByRole('button'));
+    expect(field.value).toBe('66 D 204');
     expect(searches(fetch)).toEqual([]);
   });
 
@@ -148,7 +170,7 @@ describe('Look Up in NARA Catalog', () => {
       {
         'POST /api/v1/nara/search': () =>
           refuse
-            ? new ProblemAnswer(409, 'NARA_KEY_REJECTED', 'NARA Catalog API key was rejected (HTTP 403). Check the key in Settings ▸ Keys.')
+            ? new ProblemAnswer(409, 'NARA_KEY_REJECTED', 'The NARA Catalog didn’t accept your API key. Check it in Settings ▸ Keys.')
             : { results: [], cached: true },
       },
       onClose,
@@ -157,7 +179,7 @@ describe('Look Up in NARA Catalog', () => {
     await within(dialog).findByRole('region', { name: 'Detected in This Passage' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Search' }));
     expect((await within(dialog).findByRole('alert')).textContent).toBe(
-      'NARA Catalog API key was rejected (HTTP 403). Check the key in Settings ▸ Keys.',
+      'The NARA Catalog didn’t accept your API key. Check it in Settings ▸ Keys.',
     );
     refuse = false;
     await userEvent.click(within(dialog).getByRole('button', { name: 'Search' }));

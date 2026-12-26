@@ -11,6 +11,10 @@ export interface Problem {
   searchError?: string;
   /** In a 409 `RECORD_CHANGED` alone: the record a change was refused for, as it now stands (S38d). */
   record?: ChangedRecord;
+  /** In a 404 `COLLECTION_NOT_FOUND` alone: the archival collection that took the place of the one asked for (S38a). */
+  successor?: { id: string; name: string };
+  /** In a 503 `INDEX_NOT_READY` alone: whether an index is on its way, being imported or opened (S38a). */
+  preparing?: boolean;
 }
 
 /** Who made or changed a record: their id and the name they show. */
@@ -384,14 +388,14 @@ export type CollocationOrder = 'evidence' | 'effect';
 /** A word near a search's matches (S29f): the kit's `KeynessScore` over the merged windows. */
 export interface CollocatesNeighbour {
   term: string;
-  /** Occurrences within the windows, and in the corpus reference. */
+  /** Occurrences within the windows, and in the whole series. */
   nearby: number;
   corpusWide: number;
   logLikelihood: number;
   logRatio: number;
-  /** How many times more often here than corpus-wide. */
+  /** How many times more often here than across the series. */
   fold: number;
-  /** Rarer corpus-wide than the reference prices: its corpus count is unknown, not zero. */
+  /** Rarer across the series than the reference prices: its count there is unknown, not zero. */
   unpriced: boolean;
   /** The row's numbers, the kit's sentence: the multiple, both counts, and unpriced said plainly. */
   counts: string;
@@ -411,8 +415,12 @@ export interface SearchCollocates {
   mismatches?: string[];
   /** The row a ranking of printed forms opens with. */
   printedFormsNote?: string;
-  /** What the scan could and could not see, above the list. */
+  /** What the scan could and could not see, the list's first row. */
   caveat?: string;
+  /** What a word's number at the end of its row is, which that row adds under Evidence. */
+  scoreNote?: string;
+  /** What "unpriced" means, for a row of its own above the first word marked so; absent where none is (S38a). */
+  unpricedNote?: string;
   items: CollocatesNeighbour[];
   /** Each order, as positions in items. */
   orders: Partial<Record<CollocationOrder, number[]>>;
@@ -501,8 +509,8 @@ export interface SearchInspection {
   /** With emptyConjuncts=true: the terms that match nothing on their own under the search's filters. */
   emptyConjuncts?: SearchOperand[];
   /** With emptyConjuncts=true: what the view of a search that found nothing says, the kit's sentences; no explanation
-   * where the app gives none. */
-  zeroResult?: { explanation?: string; denominator: string };
+   * where the app gives none, and no line on what was searched where the explanation has said it. */
+  zeroResult?: { explanation?: string; denominator?: string };
 }
 
 /** How one search becomes another: each query field that changes, with its new values, or null for one left out. */
@@ -533,6 +541,8 @@ export interface SearchFacetSection {
     range?: string;
     filterMatchesNothing?: string;
     undated?: string;
+    /** Under document type: the matches in neither of its rows, or in place of them where every match is one. */
+    editorsFrontMatter?: string;
     stoppedAt?: string;
     provenanceCoverage?: string;
     provenanceDescriptiveOnly?: string;
@@ -635,6 +645,12 @@ export interface CitationLookupMatch {
   isBestGuess: boolean;
   bestGuessExplanation: string | null;
   sharedPageDocuments: number | null;
+  /** The document's number as a row prints it, "Document 23"; null for a match that names only its volume, and where `rowTitle` is an id that spells none. */
+  numberLabel: string | null;
+  /** The document's heading without that number, or its id where the index holds no heading; null for a match that names only its volume. */
+  rowTitle: string | null;
+  /** The title of the document's volume; null for a match that names only its volume, and where the catalogue has none. */
+  volumeTitle: string | null;
 }
 
 export type CitationLookupMode = 'paste' | 'structured' | 'batch';

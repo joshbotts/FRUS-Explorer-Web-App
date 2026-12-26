@@ -71,11 +71,14 @@ export interface CollectionsAnswer {
   hidesUmbrella: boolean;
   /** The Central Files chip: its caption, the value in force and its two words, the record's spoken name. */
   umbrella?: { caption: string; value: string; accessibilityLabel: string; hidden: string; shown: string };
+  /** `pointer`, `ranking.empty` and `caveats` name the page's controls, and the choices to make in them, in bold: Markdown. */
   denominator?: { sentence: string; pointer?: string };
   ranking: { title: string; caption: string; empty?: string; axisLabel: string; rows: CollectionsRow[]; table?: AnalyticsTable };
   drillInHint?: string;
+  /** The button to the full list, whenever a unit is ranked. */
   showAllUnits?: string;
-  families?: { title: string; caption: string; items: { name: string; count: string; leaves: { key: string; gloss?: string; tag: string; value: number }[] }[] };
+  /** The files in each group ranked as one bar, each with its value by the weight the bars count. */
+  families?: { title: string; caption: string; items: { name: string; count: string; leaves: { key: string; gloss?: string; value: number }[] }[] };
   caveats: string[];
   timingPointer: string;
 }
@@ -164,6 +167,7 @@ export interface NetworkAnswer {
   };
   /** The toolbar's chip for the group selected, whenever one is, a partner in the dock or not. */
   groupChip?: { category: string; name: string; clearLabel: string };
+  /** `detail` is Markdown, which names the control to change in bold. */
   empty?: { title: string; detail: string };
   table?: AnalyticsTable;
 }
@@ -172,6 +176,8 @@ export interface FocusCandidates {
   title: string;
   prompt: string;
   candidates: { id: string; name: string; caption: string }[];
+  /** Where the list stops, when the search finds more than it lists. */
+  stops?: string;
 }
 
 export interface FlowsAsk {
@@ -239,15 +245,14 @@ export interface LibraryAnswer {
     items: { band: string; category: string; categoryName: string; documents: number }[];
     table: AnalyticsTable;
   };
+  /** `caption` says how many of the collections cited are in `rows`, or that there is none to list. */
   collections: {
     title: string;
     caption: string;
-    empty?: string;
     hint: string;
     rows: { id: string; name: string; repository?: string; count: string }[];
     table: AnalyticsTable;
   };
-  footer: { title: string; lines: string[] };
 }
 
 /** The charts Archival Analytics exports. */

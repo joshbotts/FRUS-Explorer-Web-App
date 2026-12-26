@@ -54,11 +54,12 @@ describe('the scope menus', () => {
     const table = { title: 'People', columns: [], rows: [] };
     const answer: PersonAnswer = {
       years: { start: 1861, end: 1990, isCustom: false },
+      chartYears: { start: 1861, end: 1990 },
       scope: { label: 'All indexed volumes' },
-      ranking: { heading: '', subtitle: '', rows: [], table },
+      ranking: { heading: '', subtitle: '', rows: [], gathering: false, notes: [], table },
       comparison: {
         heading: '', people: [], missing: [], atCap: false, capNote: '', prompt: '', isNormalized: false, byDecade: false, periodLabel: '',
-        xAxisLabel: '', valueAxisLabel: '', points: [], caption: '', table,
+        xAxisLabel: '', valueAxisLabel: '', points: [], lines: [], caption: '', notes: [], table,
       },
     };
     stubServer({
@@ -169,7 +170,7 @@ describe('the scope menus', () => {
     about();
     expect(await lists('Scope: Whole series')).toEqual([
       ['', ['Whole series']],
-      ['My Volume Scopes', ['Asia (1 volumes)', 'Berlin (1 volumes)']],
+      ['My Volume Scopes', ['Asia (1 volume)', 'Berlin (1 volume)']],
       ['By Subseries ▸ 1890s', ['1894']],
       ['By Subseries ▸ 1960s', ['1961-63']],
       ['By Subject ▸ Arms Control', ['Nuclear Testing']],
@@ -188,7 +189,7 @@ describe('the scope menus', () => {
     await asked(router, { topic: 'Arms Control', subtopic: 'Nuclear Testing' });
     pickScope('Scope: Whole series', 'subseries:1894');
     await asked(router, { subseries: '1894' });
-    await keyScope('Scope: Whole series', 'berlin', 'Berlin (1 volumes)');
+    await keyScope('Scope: Whole series', 'berlin', 'Berlin (1 volume)');
     await asked(router, { volumes: 'frus1961-63v06', scopeLabel: 'Berlin' });
     expect(document.activeElement).toBe(scopePicker('Scope: Whole series'));
   });

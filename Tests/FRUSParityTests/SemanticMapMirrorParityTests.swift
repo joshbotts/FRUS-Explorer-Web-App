@@ -9,18 +9,22 @@
 // (`SemanticMapExport.regionsTable`); the keyboard's list's order and words (`mapAccessibilityList`); the rail's tile and
 // its place (`ResearchRailView`); and every word the server writes and copy.ts holds, under the app's key, with the
 // Analytics menu's order. Since S34b a small scope's markers (L81): their size, their pass after the points over the
-// rows named, their colour and their ring, gap and core, on screen and in a figure. A pin move that changes one fails
-// here until the web follows it.
+// rows named, their colour and their ring, gap and core, on screen and in a figure. Since S38a the app's sentences that
+// two views share, or that hold a day, a count or a volume's name, are in a file of its own (`SemanticMapCopy.swift`). A
+// pin move that changes one fails here until the web follows it.
 
 import FRUSLightTestSupport
 import Foundation
 import Testing
+
+@testable import FRUSLightAPI
 
 @Suite struct SemanticMapMirrorParityTests {
     static let lens = "kit:FRUSCoreKit/Semantic/SemanticMapLens.swift"
     static let renderer = "Semantic/Map/SemanticMapRenderer.swift"
     static let labels = "kit:FRUSCoreKit/Semantic/SemanticMapLabels.swift"
     static let view = "Semantic/Map/SemanticMapSpikeView.swift"
+    static let mapCopy = "Semantic/Map/SemanticMapCopy.swift"
     static let export = "kit:FRUSCoreKit/Semantic/SemanticMapExport.swift"
     static let menu = "App/FRUSExplorerApp.swift"
     static let artifacts = "kit:SemanticVectorsKit/SemanticMapArtifacts.swift"
@@ -31,6 +35,7 @@ import Testing
     static let shell = "web:shell/AppShell.tsx"
     static let server = "Sources/FRUSLightAPI/SemanticMap.swift"
     static let reading = "Sources/FRUSLightAPI/SemanticMapReading.swift"
+    static let tools = "Sources/FRUSLightAPI/SemanticMapTools.swift"
     static let picking = "kit:FRUSCoreKit/Semantic/SemanticMapPicking.swift"
     static let rail = "DocumentView/ResearchRailView.swift"
 
@@ -66,9 +71,18 @@ import Testing
              """#,
              Self.rules, #"return `rgb(${channel(colour[0])}, ${channel(colour[1])}, ${channel(colour[2])})`;"#),
             // The key names every colour, or the regions' one, Between regions; since S34d one key under each map, as the
-            // app's controls serve all three.
-            (Self.view, #"let entries = Array(lens.legend.enumerated())"#,
+            // app's controls serve all three. The app's narrow columns print one kind of source by a short name (`keyNames`,
+            // which the kit keeps to itself) and say the whole one to a screen reader; the web's key wraps, and prints it.
+            (Self.view, #"let entries = Array(zip(lens.keyNames, lens.legend).enumerated())"#,
              Self.screen, #"const entries = lens.namesEveryColour ? lens.legend : lens.legend.slice(0, 1);"#),
+            // The caption sends a reader to the regions' names only on the map, which has them: not on a slice, nor under the
+            // timeline and the cross-references.
+            (Self.view, #"if let caption = lens.caption(namesRegions: shownView == .map && model.slice == nil) {"#,
+             Self.screen, #"{drawnLens && <LensKey lens={drawnLens} namesRegions={!sliced} />}"#),
+            (Self.view, #"if let caption = lens.caption(namesRegions: shownView == .map && model.slice == nil) {"#,
+             Self.screen, #"const caption = namesRegions ? lens.caption : lens.captionWithoutNames;"#),
+            (Self.view, #"if let caption = lens.caption(namesRegions: shownView == .map && model.slice == nil) {"#,
+             Self.reading, #"caption: lens.caption(namesRegions: true), captionWithoutNames: lens.caption(namesRegions: false),"#),
         ])
     }
 
@@ -228,21 +242,36 @@ import Testing
              const label = labelAt(drawnLabels, at.x, at.y);
              if (label) {
              """#),
-            // The keyboard's list: the regions the names may name, largest first, ties by id, each "[name], region".
+            // The keyboard's list: every region with a document in the scope, however few, largest first, ties by id, each
+            // "[name], region" with its count and the era of most of its documents, where more than half share one. Its
+            // opening line counts the scope's documents, in the regions listed and between them.
+            (Self.view, #"let listed = model.listedClusters"#,
+             Self.reading, #"let listed = SemanticMapLabelLayout.listedClusters(plane.clusters, scope: mask.mask)"#),
             (Self.view, #"""
-             let clusters = model.labelledClusters.sorted {
+             let clusters = model.listedClusters.sorted {
                  $0.documentCount == $1.documentCount ? $0.id < $1.id
                                                       : $0.documentCount > $1.documentCount
              }
              """#,
              Self.reading, #"""
-             let regions = labelled.sorted {
+             let regions = listed.sorted {
                  $0.documentCount == $1.documentCount ? $0.id < $1.id : $0.documentCount > $1.documentCount
              }
              """#),
+            (Self.view, #"""
+             let coverage = SemanticMapLabelLayout.coverage(
+                 of: listed, documentCount: model.scope?.documentCount ?? index.documentCount)
+             """#,
+             Self.reading, #"""
+             let coverage = SemanticMapLabelLayout.coverage(
+                 of: listed, documentCount: mask.mask?.documentCount ?? plane.map.vectors.documentCount)
+             """#),
+            (Self.view, #"guard let era = SemanticMapRegionRows.eraOfMost(cluster) else { return count }"#,
+             Self.reading, #"guard let era = SemanticMapRegionRows.eraOfMost(cluster) else { return count }"#),
             (Self.view, #"defaultValue: "%1$@, region"),"#, Self.reading, #"appWords("semanticMap.a11y.region.label %@", "%1$@, region")"#),
             (Self.view, #"defaultValue: "mostly %1$@"), era.label)"#, Self.reading, #"appWords("semanticMap.a11y.region.era %@", "mostly %1$@"), era.label)"#),
-            (Self.view, #"let count = CountCopy.documents(cluster.documentCount)"#, Self.reading, #"let count = CountCopy.documents(cluster.documentCount)"#),
+            (Self.view, #"let count = CountCopy.documents(cluster.documentCount)"#,
+             Self.reading, #"let count = CountCopy.documents(cluster.documentCount, locale: SearchItem.locale)"#),
             // A point's headline: the volume's title and the document's id, the ids where the catalogue has none. The title
             // is the one its citation names (`displayTitle`), since FRUS-Explorer#2188.
             (Self.view, #"""
@@ -276,7 +305,10 @@ import Testing
              cluster.terms.prefix(termCount).joined(separator: " "),
              String(cluster.documentCount),
              """#,
-             Self.screen, #".map((region) => [String(region.id), region.terms.join(' '), region.documentCount.toLocaleString('en-US')]);"#),
+             Self.screen, #".map((region) => [String(region.id), terms.get(region.id) ?? '', region.documentCount.toLocaleString('en-US')]);"#),
+            // The regions with a document in the scope, and their counts in it, as the keyboard's list has them.
+            (Self.view, #"let clusters = model.listedClusters let table = SemanticMapExport.regionsTable(clusters: clusters)"#,
+             Self.screen, #"rows: regionRows(answer, counted),"#),
             (Self.export, #"static func regionsTable(clusters: [SemanticMapArtifacts.Cluster], termCount: Int = 4) -> ChartInspectorData {"#,
              Self.screen, #"columns: [words.columns.region, words.columns.terms, words.columns.documents],"#),
         ])
@@ -285,6 +317,7 @@ import Testing
     @Test func theWordsAreTheApps() throws {
         let sources = NoteViewParityTests.Sources()
         let view = try sources.app(Self.view)
+        let mapCopy = try sources.app(Self.mapCopy)
         // The kit's files, by the paths the pairs name without their prefix (`Sources.app` reads `FRUSCoreKit/` from the root).
         let lens = try sources.app(String(Self.lens.dropFirst("kit:".count)))
         let export = try sources.app(String(Self.export.dropFirst("kit:".count)))
@@ -293,6 +326,9 @@ import Testing
         let block = try NoteViewParityTests.block("semanticAnalytics", of: copy)
         let appBlock = try NoteViewParityTests.block("app", of: copy)
         let server = try SearchSetParityTests.server(Self.server)
+        let reading = try SearchSetParityTests.server(Self.reading)
+        let tools = try SearchSetParityTests.server(Self.tools)
+        let screen = try sources.web("analytics/SemanticAnalyticsScreen.tsx")
 
         // The Mac's Analytics menu: the maps' window after Archival Analytics, before the divider and Chronology, named
         // Series Maps since FRUS-Explorer#2152, with its three maps, as the web's page is since S34d.
@@ -313,8 +349,7 @@ import Testing
         #expect(block.contains("title: 'Series Maps',"))
         for (source, key, words, line) in [
             (view, "semanticMap.pending", "Loading the map…", "loading: 'Loading the map…',"),
-            (view, "semanticMap.unavailable", "Map unavailable", "unavailableTitle: 'Map unavailable',"),
-            (view, "semanticMap.malformed", "The semantic map could not be read.", "unreadable: 'The semantic map could not be read.',"),
+            (mapCopy, "semanticMap.unavailable", "Map Unavailable", "unavailableTitle: 'Map Unavailable',"),
             (view, "semanticMap.zoomIn", "Zoom In", "zoomIn: 'Zoom In',"),
             (view, "semanticMap.zoomOut", "Zoom Out", "zoomOut: 'Zoom Out',"),
             (view, "semanticMap.zoomFit", "Fit the Map", "zoomFit: 'Fit the Map',"),
@@ -323,6 +358,21 @@ import Testing
             #expect(NoteViewParityTests.writes(source, key, words), "the app writes \(key)")
             #expect(block.contains(line), "copy.ts holds \(line)")
         }
+        // One sentence whichever way the map's files can't be read, which tells a reader what to do: the server's, whose
+        // refusal adds the file and the reason for the person who runs it (`ServerWordsParityTests.unread`), and the page's
+        // own for points that don't match their index.
+        NoteViewParityTests.expect(view, holds: [
+            #"case .pending: return String(localized: "semanticMap.pending", defaultValue: "Loading the map…") default:"#,
+            #"return SemanticMapCopy.unreadable"#,
+        ], file: "SemanticMapSpikeView.swift")
+        #expect(server.contains(#"static let unreadableWords = serverCouldNotRead("its data for this map")"#))
+        #expect(server.contains(#"code: "SEMANTIC_MAP_UNAVAILABLE", detail: "\(unreadableWords) \(why).")"#))
+        #expect(block.contains("unreadable: '\(serverCouldNotRead("its data for this map"))',"))
+        // A device with no graphics for the map: a browser with no WebGL2, or one whose drawing fails, which the web says
+        // apart, each with where the regions can still be read.
+        #expect(NoteViewParityTests.writes(mapCopy, "semanticMap.noMetal", "This device can’t draw the map."))
+        #expect(block.contains("noWebGL2: 'This browser can’t draw the map, which needs WebGL2. Its regions are in the table.',"))
+        #expect(block.contains("failed: 'This browser couldn’t draw the map. Its regions are in the table.',"))
         let columns = [("region", "Region"), ("terms", "Terms"), ("documents", "Documents")]
         for (key, words) in columns {
             #expect(NoteViewParityTests.writes(export, "semanticMap.export.column.\(key)", words))
@@ -330,40 +380,50 @@ import Testing
         #expect(block.contains("columns: { region: 'Region', terms: 'Terms', documents: 'Documents' },"))
 
         // The summary the app's list of the regions opens with, in three sentences since FRUS-Explorer#2185: its counts the
-        // web's grouped numbers, in the singular for one, and its last what a point's position means, on the map or on a
-        // slice, whose two ends it names.
+        // web's grouped numbers, in the singular for one, and its last what a point's position means, the kit's sentence on
+        // the map, or on a slice, whose two ends it names by their short citations, the server's.
+        let onASlice = #"On this slice, left to right is how far each document leans from \(SemanticMapExport.closed(ends.from)) toward \(ends.to). Up and down is the middle year each document’s volume covers, with later years higher, not the document’s own date."#
         for (key, words) in [
             ("semanticMap.a11y.summary.regions.one", "%@ region"),
             ("semanticMap.a11y.summary.regions.many", "%@ regions"),
             ("semanticMap.a11y.summary.counts", #"Semantic map: \(regionCount) covering \(CountCopy.documents(covered))."#),
-            ("semanticMap.a11y.summary.between.one", "%@ more sits between regions and is not listed."),
-            ("semanticMap.a11y.summary.between.many", "%@ more sit between regions and are not listed."),
-            ("semanticMap.a11y.summary.position.slice",
-             #"On this slice, left to right is how far each document leans from \($0.from) toward \($0.to). Up and down is the volume’s coverage midpoint, not each document’s own date."#),
-            ("semanticMap.a11y.summary.position.map", "Position shows similarity, not time; distances between far-apart regions are not meaningful."),
+            ("semanticMap.a11y.summary.between.one", "Not listed: %@ document that sits between regions."),
+            ("semanticMap.a11y.summary.between.many", "Not listed: %@ documents that sit between regions."),
+            ("semanticMap.a11y.summary.position.slice", onASlice),
         ] {
             #expect(NoteViewParityTests.writes(view, key, words), "the app writes \(key)")
         }
+        #expect(tools.contains(#"position: appWords("semanticMap.a11y.summary.position.slice", "\#(onASlice)"))"#))
+        #expect(tools.contains("let ends = sliceNames(from: from, to: to)"))
         NoteViewParityTests.expect(view, holds: [
-            #"slice: model.slice.map { (from: $0.negativeLabel, to: $0.positiveLabel) })"#,
-            #"return [counts, unlisted, position].joined(separator: " ")"#,
+            #"return Self.spokenSummary(regions: listed.count, covered: coverage.inRegions, between: coverage.between, slice: sliceNames, scale: model.sliceScale)"#,
+            #"} ?? SemanticMapExport.mapPosition return [counts, unlisted, position].joined(separator: " ")"#,
+            // Under the map, the same sentence.
+            #"Text(verbatim: SemanticMapExport.mapPosition)"#,
         ], file: "SemanticMapSpikeView.swift")
+        let position = "Documents near each other are alike in meaning, but distance between far-apart regions means nothing."
+        #expect(NoteViewParityTests.writes(export, "semanticMap.plate.position", position), "the kit's sentence on the map's plate")
+        #expect(block.contains("caveat: '\(position)',"))
         NoteViewParityTests.expect(block, holds: [
             "`Semantic map: ${regions.toLocaleString('en-US')} ${regions === 1 ? 'region' : 'regions'} covering ${documents.toLocaleString('en-US')} ${documents === 1 ? 'document' : 'documents'}.`,",
-            "? `${between.toLocaleString('en-US')} more sits between regions and is not listed.`",
-            ": `${between.toLocaleString('en-US')} more sit between regions and are not listed.`,",
-            "? `On this slice, left to right is how far each document leans from ${slice.from} toward ${slice.to}. Up and down is the volume’s coverage midpoint, not each document’s own date.`",
-            ": 'Position shows similarity, not time; distances between far-apart regions are not meaningful.',",
+            "? `Not listed: ${between.toLocaleString('en-US')} document that sits between regions.`",
+            ": `Not listed: ${between.toLocaleString('en-US')} documents that sit between regions.`,",
             "].join(' '),",
         ], file: "copy.ts")
-        NoteViewParityTests.expect(try sources.web("analytics/SemanticAnalyticsScreen.tsx"), holds: [
-            "{words.summary(answer.regions.length, answer.documentCount - answer.unclusteredCount, answer.unclusteredCount, sliced?.poles)}",
+        // The app says its three sentences to VoiceOver alone. The web prints the counts over its table, and says the third
+        // only to a screen reader, since the caveat under the map has said it on the page.
+        NoteViewParityTests.expect(screen, holds: [
+            "{words.summary(counted.regions.length, counted.inRegions, counted.betweenRegions)} <span className=\"visually-hidden\"> {sliced?.answer.position ?? words.caveat}</span>",
+            "<p className=\"semantic-map-caveat\">{sliced?.answer.caveat ?? words.caveat}</p>",
         ], file: "SemanticAnalyticsScreen.tsx")
 
-        // The lenses' captions are the kit's, from the server, the Regions lens's naming the map, whose names are drawn.
+        // The lenses' captions are the kit's, from the server: the Regions lens's names the map where its names are drawn, and
+        // where none is, says that a color alone does not name a region.
         #expect(!block.contains("the names are in the table"))
         #expect(NoteViewParityTests.writes(lens, "semanticMap.lens.cluster.caption",
-                                           "Color separates neighboring regions rather than naming them; the names are on the map."))
+                                           "Each color marks several regions, so go by the names on the map."))
+        #expect(NoteViewParityTests.writes(lens, "semanticMap.lens.cluster.caption.noNames",
+                                           "Each color marks several of the semantic map’s regions, so a color alone does not say which."))
 
         // S28c: the picker, the administration menu, the cards, the notice and the caveat, in the app's words.
         for (source, key, words, line) in [
@@ -371,73 +431,71 @@ import Testing
             (view, "semanticMap.region.title", "Region", "title: 'Region',"),
             (view, "semanticMap.region.clear", "Dismiss region", "dismiss: 'Dismiss region',"),
             (view, "semanticMap.region.clear.help", "Closes this region’s card", "dismissHelp: 'Closes this region’s card',"),
-            (view, "semanticMap.region.eraCaveat", "Era is the volume’s coverage midpoint, not each document’s own date.",
-             "eraCaveat: 'Era is the volume’s coverage midpoint, not each document’s own date.',"),
+            (view, "semanticMap.region.eraCaveat", "A document counts in the era its volume covers, not by its own date.",
+             "eraCaveat: 'A document counts in the era its volume covers, not by its own date.',"),
             (view, "semanticMap.selection.dismiss", "Dismiss", "dismiss: 'Dismiss',"),
             (view, "semanticMap.selection.betweenRegions", "Between regions", "betweenRegions: 'Between regions',"),
             (view, "semanticMap.selection.open", "Open Document", "open: 'Open Document',"),
-            (view, "semanticMap.reveal.notOnMap", "This document has no place on the map", "title: 'This document has no place on the map',"),
+            (mapCopy, "semanticMap.reveal.noPoint.title", "This page has no point on the map", "title: 'This page has no point on the map',"),
             (view, "semanticMap.reveal.notOnMap.dismiss", "Dismiss", "dismiss: 'Dismiss',"),
         ] {
             #expect(NoteViewParityTests.writes(source, key, words), "the app writes \(key)")
             #expect(block.contains(line), "copy.ts holds \(line)")
         }
-        let whatItIs = "A region is a group the corpus fell into on its own — documents whose meaning an AI model detected to be alike, found by mathematical clustering rather than chosen by a human editor. Its name reflects the most distinctive words in a sample of those documents. It is NOT a subject heading, so read it as a hint at what the group is about rather than a claim about every document in it."
+        let whatItIs = "A region is a group the corpus fell into on its own — documents whose meaning an AI model detected to be alike, found by mathematical clustering rather than chosen by a human editor. Its name reflects the most distinctive words in a sample of those documents. It is NOT a subject heading, so read it as a hint at what the group is about rather than a claim about every document in it. Browse lists the same groups under Clusters."
         #expect(NoteViewParityTests.writes(view, "semanticMap.region.whatItIs", whatItIs))
         #expect(block.contains("whatItIs: '\(whatItIs)',"))
-        #expect(NoteViewParityTests.writes(view, "semanticMap.reveal.notOnMap.detail %@",
-            "Chapter openers, front matter and appendix material were not included when the map was built, so %@ has no point to show. The rest of the series is here."))
-        #expect(block.contains("`Chapter openers, front matter and appendix material were not included when the map was built, so ${volume} has no point to show. The rest of the series is here.`,"))
-        #expect(NoteViewParityTests.writes(view, "semanticMap.scope.administration.none %@", "%@ — no mapped volumes"))
-        #expect(block.contains("administrationNone: (president: string) => `${president} — no mapped volumes`,"))
-        #expect(view.contains(NoteViewParityTests.flattened(#"""
-            localized: "semanticMap.caveat.map",
-                            defaultValue: """
-                                Layout preserves local similarity; distances between far regions are not \
-                                meaningful.
-                                """))
-            """#)))
-        #expect(block.contains("caveat: 'Layout preserves local similarity; distances between far regions are not meaningful.',"))
-        // A volume the server does not serve, and the Downloaded lens, in a server's words.
+        // What the notice says of a page with no point, the server's, which has the day the map was made.
+        for (key, words) in [
+            ("semanticMap.reveal.noPoint.asOf %@", "The map has a point for each document in the series as of %@."),
+            ("semanticMap.reveal.noPoint.whenMade", "The map has a point for each document in the series when it was made."),
+            ("semanticMap.reveal.noPoint.others", "Front matter, chapter openings, and other pages that aren’t documents have none."),
+        ] {
+            #expect(NoteViewParityTests.writes(mapCopy, key, words), "the app writes \(key)")
+            #expect(reading.contains(#"appWords("\#(key)", "\#(words)")"#), "the server writes \(key)")
+        }
+        NoteViewParityTests.expect(view, holds: [
+            #"let message = SemanticMapCopy.noPoint(mapMadeOn: BundledSemanticMap.index?.generated)"#,
+        ], file: "SemanticMapSpikeView.swift")
+        #expect(reading.contains("if !reveal.revealed { reveal.detail = Self.noPoint(mapMadeOn: plane.map.index.generated) }"))
+        #expect(NoteViewParityTests.writes(view, "semanticMap.scope.administration.none %@", "%@ (no volumes yet)"))
+        #expect(block.contains("administrationNone: (president: string) => `${president} (no volumes yet)`,"))
+        // A volume the server does not serve, in a server's words, and the Downloaded lens, in the kit's for a server.
         #expect(NoteViewParityTests.writes(view, "semanticMap.selection.notDownloaded", "This volume is not on this device."))
         #expect(block.contains("notServed: 'This volume is not on this server.',"))
-        #expect(NoteViewParityTests.writes(lens, "semanticMap.lens.availability", "Downloaded"))
-        #expect(NoteViewParityTests.writes(lens, "semanticMap.legend.notDownloaded", "Not downloaded"))
-        #expect(NoteViewParityTests.writes(lens, "semanticMap.legend.downloaded", "Downloaded"))
-        let reading = try SearchSetParityTests.server(Self.reading)
-        #expect(reading.contains(#"static let onThisServer = "On This Server""#))
-        #expect(reading.contains(#"static let onThisServerLegend = ["Not on this server", "On this server"]"#))
+        for (key, app, server) in [
+            ("semanticMap.lens.availability", "Downloaded", "On This Server"),
+            ("semanticMap.legend.notDownloaded", "Not downloaded", "Not on this server"),
+            ("semanticMap.legend.downloaded", "Downloaded", "On this server"),
+        ] {
+            #expect(NoteViewParityTests.writes(lens, key, app) && NoteViewParityTests.writes(lens, key + ".server", server), "the kit writes \(key)")
+        }
+        #expect(reading.contains("name: lens.displayName(for: .server), legend: lens.legend(for: .server),"))
+        #expect(!reading.contains("onThisServer"), "the kit's words for a server, and none of the web's own")
 
         // The rail's On the Map, after Related, as the app's grid has it.
         let rail = try sources.app(Self.rail)
         #expect(NoteViewParityTests.writes(rail, "researchRail.tile.semanticMap", "On the Map"))
-        #expect(NoteViewParityTests.writes(rail, "researchRail.tile.semanticMap.help",
-                                           "Show where this document sits on the semantic map, among the documents whose language is most like it"))
         #expect(block.contains("tile: 'On the Map',"))
-        #expect(block.contains("tileHelp: 'Show where this document sits on the semantic map, among the documents whose language is most like it',"))
+        // The app's is a menu of the series' three maps since its L147, each opened with the document on it, and says so. The
+        // web's is a link to the one map, which places the document (the other two take no document from an address), so its
+        // sentence names that one.
+        #expect(rail.contains("case semanticMap(SeriesViewsModel.Kind)"))
+        #expect(NoteViewParityTests.writes(rail, "researchRail.tile.semanticMap.help.v2",
+                                           "Show this document on one of the series maps: Meaning, Timeline, or Cross-References"))
+        #expect(block.contains("tileHelp: 'Show this document on the semantic map, among the documents most like it in meaning',"))
         let tiles = ["RailTileCopy.related", "RailTileCopy.semanticMap", "RailTileCopy.share"].compactMap { rail.range(of: $0)?.lowerBound }
         #expect(tiles.count == 3 && tiles == tiles.sorted())
         let reader = try SearchSetParityTests.web("reader/ReaderScreen.tsx")
         let webTiles = ["{copy.related.tile}", "{copy.semanticAnalytics.tile}"].compactMap { reader.range(of: $0)?.lowerBound }
         #expect(webTiles.count == 2 && webTiles == webTiles.sorted())
         #expect(rail.contains(NoteViewParityTests.flattened(#"""
-            focusDocumentKey: "\(entry.volumeId)/\(entry.documentId)"),
+            let request = SemanticMapRequest(
+                volumeIDs: nil, scopeLabel: nil, lensRawValue: SemanticMapLens.cluster.rawValue,
+                focusDocumentKey: "\(entry.volumeId)/\(entry.documentId)")
             """#)))
         #expect(reader.contains(NoteViewParityTests.flattened(#"""
             <Link to="/analytics/semantic" search={{ document: `${volumeId}/${documentId}` }} title={copy.semanticAnalytics.tileHelp}>
             """#)))
-
-        // The server's refusals, the app's, its build a server.
-        #expect(NoteViewParityTests.writes(view, "semanticMap.noArtifact", "This build does not carry the semantic map."))
-        #expect(server.contains(#"static let noArtifactWords = "This server does not carry the semantic map.""#))
-        #expect(server.contains(#"static let malformedWords = "The semantic map could not be read.""#))
-        #expect(view.contains(NoteViewParityTests.flattened(#"""
-            String(localized: "semanticMap.mismatch",
-                          defaultValue: """
-                              The map and the vectors come from different releases, so the map is \
-                              not being drawn.
-                              """)
-            """#)))
-        #expect(server.contains(#"static let mismatchWords = "The map and the vectors come from different releases, so the map is not being drawn.""#))
     }
 }

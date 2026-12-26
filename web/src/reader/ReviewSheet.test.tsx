@@ -129,7 +129,7 @@ describe('the review sheet', () => {
     expect(within(sheet).getByText('Found once, at a new position in the corrected text.')).toBeTruthy();
     expect(within(sheet).getByText('These words are still in the document as it reads now.')).toBeTruthy();
     expect(within(sheet).getByText('Captured from an earlier version of the text.')).toBeTruthy();
-    expect(within(sheet).getByText('1 notes')).toBeTruthy();
+    expect(within(sheet).getByText('1 note')).toBeTruthy();
     expect(within(sheet).getByRole('button', { name: 'Gresham’s telegram' })).toBeTruthy();
     expect(within(sheet).getByRole('button', { name: 'Edit Tags…' })).toBeTruthy();
     // The highlight's colour in words, for one who cannot see its bar (S36c).

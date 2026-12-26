@@ -3,7 +3,7 @@
 // names and sub-series (`AuthorityCollectionRecord`); its NARA Catalog link, past the central files' guard against
 // mis-resolved NAIDs (`CentralFilesIndex.isUntrustworthyNAID`); the documents of the served index that cite it
 // (`IndexingPipeline.localCollectionStats`); Related Collections and Cited Over Time (`CollectionRelations`); Divided
-// at NARA (`LotClaimantsIndex.claimants(forRawLot:)` and `lots`); Pointed At, Not Printed (`ExternalCitationIndex`'s
+// at NARA (`LotClaimantsIndex.claimants(forRawLot:)` and `lots`); Unprinted Material (`ExternalCitationIndex`'s
 // per-collection counts); and the volumes across the series that cite it, each titled by the catalogue. Each
 // section's condition is the view's, mirrored here and held to the app's source by `SourceExplorerParityTests`.
 
@@ -16,9 +16,11 @@ import Hummingbird
 public struct ArchivalCollectionAnswer: Codable, Equatable, Sendable, ResponseEncodable {
     public var id: String
     public var name: String
+    /// The repository by the name a reader knows, "Nixon Library" for the authority's "Nixon" (`repositoryName`).
     public var repository: String?
     public var recordGroup: String?
-    public var lotFileNorm: String?
+    /// The lot as the State Department writes it, `66 D 95` (`AuthorityCollectionRecord.lotNumber`).
+    public var lotNumber: String?
     /// The other forms FRUS cites it by, in the authority's order.
     public var aliases: [String]
     /// The documents of the served index that cite it, and their volumes (`CollectionLocalStats`).
@@ -40,7 +42,7 @@ public struct ArchivalCollectionAnswer: Codable, Equatable, Sendable, ResponseEn
     public var timeline: Timeline?
     /// Divided at NARA, where NARA divided the record's lot across several series.
     public var divided: Divided?
-    /// Pointed At, Not Printed, where editors' footnotes point at unprinted material in the record.
+    /// Unprinted Material, where editors' footnotes point at unprinted records in the collection.
     public var pointers: Pointers?
 
     public struct Volume: Codable, Equatable, Sendable {
@@ -133,8 +135,10 @@ enum ArchivalCollectionRoutes {
                 throw APIProblem.invalidParameter("id", "name a record of the collection authority")
             }
             // The authority is 2 MB of JSON, decoded once, off the cooperative pool.
-            guard let record = try await Blocking.run({ try resources.collectionAuthorityRecord(id) }) else {
-                throw APIProblem(.notFound, code: "COLLECTION_NOT_FOUND", detail: "The collection authority has no record \(id).")
+            // An id it has given up is refused with the record that took its place, where the kit's rules lead to one.
+            let record: AuthorityCollectionRecord = try await Blocking.run {
+                guard let record = try resources.collectionAuthorityRecord(id) else { throw resources.collectionNotFound(id) }
+                return record
             }
             let served = try await provider.served()
             // `loadLocalStats`: the record's lot, repository, record group and every name it is cited by; a query
@@ -157,8 +161,8 @@ enum ArchivalCollectionRoutes {
                        resources: ServerResources) -> ArchivalCollectionAnswer {
         let archival = resources.archivalIndexes
         var answer = ArchivalCollectionAnswer(
-            id: record.id, name: record.name, repository: record.repository, recordGroup: record.recordGroup,
-            lotFileNorm: record.lotFileNorm, aliases: record.aliases,
+            id: record.id, name: record.name, repository: record.repositoryName, recordGroup: record.recordGroup,
+            lotNumber: record.lotNumber, aliases: record.aliases,
             documentCount: stats.documentCount, volumeCount: stats.volumeCount,
             volumes: record.volumeIds.map { ArchivalCollectionAnswer.Volume(volumeId: $0, title: resources.volume($0)?.displayTitle) },
             children: record.children.map {
@@ -176,17 +180,14 @@ enum ArchivalCollectionRoutes {
         if record.volumeIds.count >= CollectionRelations.minimumSharedVolumes {
             let ranked = resources.collectionAuthority.map { CollectionRelations.related(to: record, in: $0.collections) } ?? []
             answer.related = ranked.map {
-                ArchivalCollectionAnswer.Related(id: $0.record.id, name: $0.record.name, repository: $0.record.repository,
+                ArchivalCollectionAnswer.Related(id: $0.record.id, name: $0.record.name, repository: $0.record.repositoryName,
                                                  recordGroup: $0.record.recordGroup, sharedVolumeCount: $0.sharedVolumeCount,
                                                  overlap: $0.overlap)
             }
         }
-        // Cited Over Time: `loadTimeline`, each citing volume's midpoint from the catalogue's date range; the section
-        // only where it buckets anything.
-        let midpoints = record.volumeIds.compactMap { volumeId -> Int? in
-            guard let entry = resources.volume(volumeId) else { return nil }
-            return CollectionRelations.midpointYear(earliest: entry.dateRange.earliest, latest: entry.dateRange.latest)
-        }
+        // Cited Over Time: `loadTimeline`, the middle of the years each citing volume covers; the section only where it
+        // buckets anything.
+        let midpoints = record.volumeIds.compactMap { resources.volume($0)?.coveredYears?.middle }
         let timeline = CollectionRelations.citedOverTime(volumeMidpoints: midpoints)
         if !timeline.isEmpty {
             answer.timeline = .init(
@@ -203,8 +204,8 @@ enum ArchivalCollectionRoutes {
                 includesRecordsNAID: record.naId.map { naId in claimants.contains(where: { $0.naId == naId }) } ?? false,
                 dividedLots: archival.claimants?.lots.count ?? 0)
         }
-        // Pointed At, Not Printed: `unprintedPointers`, the record's references and their volumes, or none for an
-        // index missing; the section only where they are more than none.
+        // Unprinted Material: `unprintedPointers`, the record's references and their volumes, or none for an index
+        // missing; the section only where they are more than none.
         if let index = resources.sourceExplorer(\.externalCitations) {
             let total = index.referenceCount(forCollectionId: record.id)
             if total > 0 {

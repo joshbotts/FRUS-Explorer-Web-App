@@ -37,7 +37,7 @@ import { ChecklistStrip } from './ChecklistStrip';
 import { SavedSearchesDialog, SaveSearchDialog } from './SavedSearches';
 import { CorpusBanner, CorpusFilter, SaveCorpusDialog, ScopeFilter } from './WorkingCorpora';
 import { FacetPanel, useFacetPanelState } from './FacetPanel';
-import { MeaningBeyond, MeaningEmpty, MeaningStrip, SearchBy, type SearchMode } from './MeaningSearch';
+import { MeaningBeyond, MeaningEmpty, MeaningStrip, ScoreNote, SearchBy, type SearchMode } from './MeaningSearch';
 import { inspectorFields, QueryInspectorStrip, ZeroResult } from './QueryInspector';
 import { CollocatesReading, ConcordanceReading, ReadingPicker, TimelineReading, type TimelineMode } from './Readings';
 import {
@@ -58,7 +58,7 @@ import {
   searchFields,
   type SearchState,
 } from './searchState';
-import { rowChipLimit, tagChips, tagFilterLabel } from './tagRules';
+import { rowChipLimit, searchFailure, tagChips, tagFilterLabel } from './tagRules';
 import { noteFocus } from '../shell/focus';
 import { HeldButton } from '../shell/HeldButton';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
@@ -575,7 +575,7 @@ export function SearchScreen() {
                     // Not while a search runs, whose rows are not yet the ones on screen.
                     off={results.isFetching}
                     title={
-                      engine === 'keywords' && shown.total >= retainedLimit
+                      engine === 'keywords' && isPartialEvidence(shown.total)
                         ? copy.searchLayer.help.rankWholeMatch(retainedLimit)
                         : copy.searchLayer.help[engine === 'meaning' ? 'wordsInMatches' : 'rankByMeaning']
                     }
@@ -634,10 +634,10 @@ export function SearchScreen() {
               )
             }
           />
-          {panelOpen && !byMeaning && !held && <FacetPanel state={state} total={shown?.total} panel={facetPanel} onSearch={narrowTo} />}
+          {panelOpen && !byMeaning && !held && <FacetPanel state={state} userTags={userTags} total={shown?.total} panel={facetPanel} onSearch={narrowTo} />}
         </div>
       )}
-      {sheet === 'saveSearch' && <SaveSearchDialog state={state} onClose={closed} />}
+      {sheet === 'saveSearch' && <SaveSearchDialog state={state} userTags={userTags} onClose={closed} />}
       {sheet === 'savedSearches' && <SavedSearchesDialog onRecall={recall} onClose={closed} />}
       {sheet === 'saveCorpus' &&
         (layered ? (
@@ -1160,6 +1160,7 @@ function Results({
   const last = list ? list.offset + list.items.length : 0;
   // A search by meaning's account of its run, and its rows read as a list alone: the readings read a keyword match.
   const meaning = byMeaning ? (list as MeaningSearchResult | undefined)?.meaning : undefined;
+  const scoreNote = meaning?.scoreNote ?? layer?.scoreNote;
   const reading: Reading = byMeaning || held ? 'list' : (state.reading ?? 'list');
   // A row marked reviewed leaves the list once the page has loaded again, and its button with it: the
   // focus goes to the Mark Reviewed of the row that takes its place, or past the last to Mark Page Reviewed, unless the
@@ -1227,8 +1228,8 @@ function Results({
         />
       )}
       {list && !failed && !layer && isPartialEvidence(list.total) && (
-        // As the Mac's window says it on every page: an order, a page or a reading of what a search
-        // keeps is of its most relevant 7,500, not of the whole match.
+        // As the Mac's window says it on every page: an order, a page or a reading of what is kept of a
+        // search is of its most relevant 7,500, not of the whole match.
         <div className="over-cap">
           <p>
             <span className="over-cap-mark" aria-hidden="true">
@@ -1241,11 +1242,9 @@ function Results({
       )}
       {failed && (
         <p className="error" role="alert">
-          {error instanceof ApiError
-            ? error.code === 'INDEX_NOT_READY'
-              ? copy.search.notReady(error.problem?.detail ?? '')
-              : error.message
-            : String(error)}
+          {error instanceof ApiError && error.code === 'INDEX_NOT_READY'
+            ? copy.search.notReady(error.problem?.detail ?? '')
+            : searchFailure(error, state.userTagIds, userTags)}
         </p>
       )}
       {list && !failed && (
@@ -1291,52 +1290,56 @@ function Results({
           ) : reading === 'concordance' ? (
             <ConcordanceReading state={state} total={list.total} order={state.align ?? 'leftContext'} onOrder={onAlign} reviewed={reviewed} />
           ) : (
-            <ol ref={listElement} className="result-list" aria-label={copy.search.results} start={first}>
-              {list.items.map((item, index) => (
-                <li key={`${item.volumeId}/${item.documentId}`} className="result">
-                  {/* A ranking's rows it could not rank follow the ranked ones, under the line that counts them (S27e). */}
-                  {layer?.unrankedTail?.firstKey === `${item.volumeId}/${item.documentId}` && (
-                    <p className="unranked-line">{layer.unrankedTail.line}</p>
-                  )}
-                  <h3>
-                    <Link to="/doc/$volumeId/$documentId" params={{ volumeId: item.volumeId, documentId: item.documentId }}>
-                      {item.displayTitle}
-                    </Link>
-                  </h3>
-                  <p className="meta">
-                    {titles.get(item.volumeId) ?? item.volumeId}
-                    {!item.headerRepeatsNumber && <> · {item.documentLabel}</>}
-                    {/* Its dateline, or for a row that prints none the day or span the index dates
-                        it by, as the Mac's window draws `dateline ?? drawnDate`. */}
-                    {(item.dateline ?? item.drawnDate) && <> · {item.dateline ?? item.drawnDate}</>}
-                    {item.isEditorialNote && <Badge>{copy.search.editorialNote}</Badge>}
-                    {item.isFrontMatter && <Badge>{copy.search.frontMatterBadge}</Badge>}
-                  </p>
-                  <p className="snippet">
-                    <Snippet text={item.snippet} />
-                  </p>
-                  {/* A row ranked by meaning says its score, the kit's chip (S27d). */}
-                  {item.chip && <p className="semantic-chip">{item.chip}</p>}
-                  <RowTags tagIds={item.userTagIds} tags={userTags} />
-                  {checklist && (
-                    // Hides the result without opening it, as the Mac's row menu offers while the mode is on.
-                    <HeldButton
-                      type="button"
-                      className="mark-reviewed"
-                      aria-label={`${copy.checklist.markReviewed}: ${item.displayTitle}`}
-                      // Not while another search's rows are on screen: the mark would be kept under the next.
-                      off={!checklist.canMark}
-                      onClick={() => {
-                        focusAfterMark.current = { index, unmoved: noteFocus() };
-                        checklist.markOne(reviewedKey(item.volumeId, item.documentId));
-                      }}
-                    >
-                      {copy.checklist.markReviewed}
-                    </HeldButton>
-                  )}
-                </li>
-              ))}
-            </ol>
+            <>
+              {/* What the rows' percentage means, above the first of them on the first page, as the app's list says it. */}
+              {scoreNote !== undefined && <ScoreNote>{scoreNote}</ScoreNote>}
+              <ol ref={listElement} className="result-list" aria-label={copy.search.results} start={first}>
+                {list.items.map((item, index) => (
+                  <li key={`${item.volumeId}/${item.documentId}`} className="result">
+                    {/* A ranking's rows it could not rank follow the ranked ones, under the line that counts them (S27e). */}
+                    {layer?.unrankedTail?.firstKey === `${item.volumeId}/${item.documentId}` && (
+                      <p className="unranked-line">{layer.unrankedTail.line}</p>
+                    )}
+                    <h3>
+                      <Link to="/doc/$volumeId/$documentId" params={{ volumeId: item.volumeId, documentId: item.documentId }}>
+                        {item.displayTitle}
+                      </Link>
+                    </h3>
+                    <p className="meta">
+                      {titles.get(item.volumeId) ?? item.volumeId}
+                      {!item.headerRepeatsNumber && <> · {item.documentLabel}</>}
+                      {/* Its dateline, or for a row that prints none the day or span the index dates
+                          it by, as the Mac's window draws `dateline ?? drawnDate`. */}
+                      {(item.dateline ?? item.drawnDate) && <> · {item.dateline ?? item.drawnDate}</>}
+                      {item.isEditorialNote && <Badge>{copy.search.editorialNote}</Badge>}
+                      {item.isFrontMatter && <Badge>{copy.search.frontMatterBadge}</Badge>}
+                    </p>
+                    <p className="snippet">
+                      <Snippet text={item.snippet} />
+                    </p>
+                    {/* A row ranked by meaning says its score, the kit's chip (S27d). */}
+                    {item.chip && <p className="semantic-chip">{item.chip}</p>}
+                    <RowTags tagIds={item.userTagIds} tags={userTags} />
+                    {checklist && (
+                      // Hides the result without opening it, as the Mac's row menu offers while the mode is on.
+                      <HeldButton
+                        type="button"
+                        className="mark-reviewed"
+                        aria-label={`${copy.checklist.markReviewed}: ${item.displayTitle}`}
+                        // Not while another search's rows are on screen: the mark would be kept under the next.
+                        off={!checklist.canMark}
+                        onClick={() => {
+                          focusAfterMark.current = { index, unmoved: noteFocus() };
+                          checklist.markOne(reviewedKey(item.volumeId, item.documentId));
+                        }}
+                      >
+                        {copy.checklist.markReviewed}
+                      </HeldButton>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </>
           )}
           {/* The timeline covers every result the search keeps, so it has no page to turn. */}
           {isPaged(reading) && <Pager state={state} list={list} shownTotal={shownTotal} />}

@@ -1,17 +1,20 @@
 // Corpus Analytics (PLAN's S24f): a term's frequency across the served index, as the app's `AnalyticsView`
 // charts it. Every series is the kit's `CorpusAnalyticsService` (FRUS-Explorer#1896), over the served index,
-// fetched in the order the view's `reloadData()` fetches them for one committed term; the folding by volume
-// (`AnalyticsSourceColoring`), the occurrence rule (`OccurrenceAvailability`), the hand-off's search and count
-// (`AnalyticsSearchHandoff`), the dispersion (`CorpusDispersion`), the table (`AnalyticsChartTables`) and the
-// method block (`AnalyticsProvenance`) are the kit's too, compiled from the submodule. What stays the view's,
-// private, between the service and a chart is mirrored here, under the view's names, and held to the app's
-// source by `CorpusAnalyticsParityTests`: the year-range filters and `yearRangeIsCustom`, the measure's and the
-// normalisation's gates (`measureApplies`, `normalizationApplies`, `isNormalized`, `valueUnit`),
-// `normalizedValue`, the occurrences' decades (`decadeSeries`), the headings, the export's title, table, period
-// column and statement, the hand-off's words and the dispersion line, the scope menu's items, and the empty
-// states' words; from the app's other files, the corpus's years (`ManifestStore.corpusDateRange`), the
-// administration presets (`AdministrationPresetMenu.presets`) and the palette's count of colours
-// (`ChartSeriesPalette`).
+// fetched in the order the view's `reloadData()` fetches them for one committed term; the bars' folding by volume
+// (`AnalyticsSourceColoring.termSegments`), the curve through them, which comes down to zero and breaks where there is
+// nothing to join (`ChartLine`), the whole decades a chart by decade counts (`WholeDecades`), the occurrence rule
+// (`OccurrenceAvailability`), the heading and the statement (`CorpusAnalyticsExport`), the hand-off's search and count
+// (`AnalyticsSearchHandoff`), the dispersion (`CorpusDispersion`), the table (`AnalyticsChartTables`) and the method block
+// (`AnalyticsProvenance`) are the kit's too, compiled from the submodule. What stays the view's, private, between the
+// service and a chart is mirrored here, under the view's names, and held to the app's source by
+// `CorpusAnalyticsParityTests` and `AnalyticsMirrorParityTests`: the year-range filters, `yearRangeIsCustom` and
+// `decadesAreCut`, the measure's and the share's gates (`measureApplies`, `normalizationApplies`, `isNormalized`,
+// `valueUnit`), `normalizedValue`, the occurrences' decades (`decadeSeries`), the periods the curve stands at zero in
+// (`periodLine(for:)`, `datedLine(for:)`), the export's table and period column, the hand-off's words, the scope menu's
+// items, and the sentences of the app's `CorpusAnalyticsCopy`: the empty states, the caption under a chart of shares, the
+// whole decades' note, the legend's counts and the volumes the documents are in; from the app's other files, the corpus's
+// years (`ManifestStore.corpusDateRange`), the administration presets (`AdministrationPresetMenu.presets`) and the
+// palette's count of colours (`ChartSeriesPalette`).
 //
 // One committed term, as the app's Search commits one: comparing terms, saved and recent queries, the scrub
 // across the chart and the figure's PDF are not here (SPEC's Corpus Analytics). The browser shows the chart and
@@ -38,8 +41,8 @@ public struct CorpusAnalyticsAnswer: Codable, Equatable, Sendable, ResponseEncod
     /// The state's title and words for `exactUnsupported` and `empty`.
     public var stateTitle: String?
     public var stateDetail: String?
-    /// The chart's heading, the export's title, and the value axis's title.
-    public var heading: String
+    /// The heading over the chart, which is the title of the figure and the table it saves (`exportFigureTitle`), and the
+    /// value axis's title.
     public var figureTitle: String
     public var valueAxisLabel: String
     /// The period axis's title (`exportPeriodColumn`).
@@ -55,19 +58,25 @@ public struct CorpusAnalyticsAnswer: Codable, Equatable, Sendable, ResponseEncod
     public var segments: [Segment]
     /// The legend's series, in its order, each with its title and total in the unit counted.
     public var series: [Series]
-    /// The fit line's points over the plotted periods, By Year and By Decade.
-    public var fit: [FitPoint]
-    /// By Month's and By Day's points, each its stored label and count, within the years.
+    /// The curve through the tops of By Year's and By Decade's bars, in the plotted unit: at zero in a period that held
+    /// documents of which none matched, and broken where there was none to match (the kit's `ChartLine`).
+    public var curve: [CurvePoint]
+    /// By Decade's axis, whole decades with room at each end for the first bar and the last.
+    public var decadeAxis: DecadeAxis?
+    /// By Month's and By Day's points within the years, each its label, its count and its stretch of the curve through
+    /// them: the months or days with a match, which the chart marks, and those at which the curve alone comes down to zero.
     public var points: [Point]
-    /// By Month's or By Day's notice when no matching document is dated so finely.
+    /// What By Month and By Day say in place of a chart when nothing that matches is dated in the years.
     public var notice: Notice?
     /// By Subseries' and By Volume's bars, each its label, count, and the volumes its drill opens in Search.
     public var bars: [Bar]
-    /// The caption under a normalised chart.
+    /// The caption under a chart of shares, what is divided by what.
     public var normalizationCaption: String?
-    /// The count under the chart, and beside it the full corpus's total when the years are narrowed.
+    /// The count under the chart, and beside it the count of every year when the years are narrowed.
     public var footnote: String?
-    public var fullCorpusTotal: String?
+    public var allYearsTotal: String?
+    /// Under a chart by decade whose years start or end partway through one, that it counts whole decades.
+    public var wholeDecades: String?
     /// The documents the chart plots on this axis, as the view counts them (`matchedDocumentCount`): whether
     /// the hand-off link shows before Search has counted.
     public var matchedDocumentCount: Int
@@ -124,20 +133,39 @@ public struct CorpusAnalyticsAnswer: Codable, Equatable, Sendable, ResponseEncod
         public var key: String
         public var title: String
         public var total: Int
-        /// "12 docs" or "12 mentions", the legend's total in the unit counted (`segmentLegendLabel`).
+        /// "12 docs" or "12 occurrences", the legend's total in the unit counted (`legendCount(_:unit:)`).
         public var totalLabel: String
         /// Whether it is the folded Other volumes, drawn grey.
         public var isOther: Bool
     }
 
-    public struct FitPoint: Codable, Equatable, Sendable {
+    public struct CurvePoint: Codable, Equatable, Sendable {
         public var period: Int
         public var value: Double
+        /// Which unbroken stretch of the curve it is in, from 0. The chart joins the points of one stretch and no others.
+        public var run: Int
+    }
+
+    public struct DecadeAxis: Codable, Equatable, Sendable {
+        /// Half a decade before the first decade's first year, and as much after the last's (`WholeDecades.axis(for:)`).
+        public var start: Int
+        public var end: Int
+        /// The first year of each decade, where its bar stands and its label goes.
+        public var decades: [Int]
+
+        init(_ years: ClosedRange<Int>) {
+            let axis = WholeDecades.axis(for: years)
+            start = axis.lowerBound
+            end = axis.upperBound
+            decades = WholeDecades.firstYears(in: years)
+        }
     }
 
     public struct Point: Codable, Equatable, Sendable {
         public var label: String
         public var count: Int
+        /// Which unbroken stretch of the curve it is in, as a ``CurvePoint``'s.
+        public var run: Int
     }
 
     public struct Notice: Codable, Equatable, Sendable {
@@ -164,7 +192,7 @@ public struct CorpusAnalyticsDocuments: Codable, Equatable, Sendable, ResponseEn
     /// The count, and the link's words, "View 9,162 documents".
     public var count: Int
     public var linkTitle: String
-    /// The dispersion line beside it, or nil when the documents are none.
+    /// How many volumes they are in, beside it, or nil when the documents are none or the scope is one volume.
     public var dispersion: String?
     /// The search the link opens, in the fields of the browser app's Search address.
     public var search: SearchLink
@@ -266,7 +294,7 @@ public struct AnalyticsPlate: Codable, Equatable, Sendable, ResponseEncodable {
             }
             return Line(role: role, text: line.text)
         }
-        fileName = CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: date)
+        fileName = CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: date, timeZone: host.timeZone)
     }
 }
 
@@ -375,13 +403,13 @@ enum CorpusAnalyticsRoutes {
                 throw APIProblem(.notFound, code: "NOTHING_TO_EXPORT", detail: "The chart for \(ask.term) holds nothing to export.")
             }
             let csv = inspectorData(answer.table).provenancedCSV(provenance, for: host(timeZone: timeZone))
-            return AnalyticsFigures.csv(csv, name: filenameStem(title: answer.figureTitle, date: now))
+            return AnalyticsFigures.csv(csv, name: filenameStem(title: answer.figureTitle, date: now, timeZone: timeZone))
         }
         router.get("/api/v1/analytics/corpus/plate") { request, _ -> AnalyticsPlate in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(chartParameters.union(["timeZone", "fitLine"]))
             let timeZone = try AnalyticsFigures.timeZone(query)
-            // Whether the figure draws the fit line, as the screen's toggle sets it, which its short plate says.
+            // Whether the figure draws the curve, as the screen's toggle sets it, which its short plate says.
             let showsFitLine = try query.bool("fitLine") ?? true
             let served = try await provider.served()
             let ask = try ask(query, served: served, resources: resources)
@@ -500,6 +528,8 @@ enum CorpusAnalyticsRoutes {
         // reader is looking at them and the term can be counted so, and the six axes' series.
         async let totalsYear = service.documentTotalsByYear(volumeIds: scope)
         async let totalsDecade = service.documentTotalsByDecade(volumeIds: scope)
+        // The months and days with any document, so that the curve knows a zero from a gap.
+        async let periods = service.datedPeriods(volumeIds: scope)
         let yearVolumes = try await service.termFrequencyByYearAndVolume(term: term, volumeIds: scope)
         let availability = await service.occurrenceAvailability(for: term)
         var occurrenceYearVolumes: [YearVolumeFrequency] = []
@@ -520,7 +550,8 @@ enum CorpusAnalyticsRoutes {
             years: try await years, decades: try await decades, months: try await months, days: try await days,
             subseries: try await subseries, volumes: try await volumes, yearVolumes: yearVolumes,
             occurrenceYears: occurrenceYears, occurrenceYearVolumes: occurrenceYearVolumes,
-            totalsByYear: try await totalsYear, totalsByDecade: try await totalsDecade, availability: availability)
+            totalsByYear: try await totalsYear, totalsByDecade: try await totalsDecade, datedPeriods: try await periods,
+            availability: availability)
         let view = CorpusAnalyticsView(ask: ask, loaded: loaded, corpusMaxYear: corpusMaxYear(resources.manifest),
                                        indexedVolumeIds: served.indexedVolumeIds,
                                        volumeTitle: { volumeTitle($0, resources: resources) },
@@ -545,12 +576,14 @@ enum CorpusAnalyticsRoutes {
             match = try await AnalyticsSearchHandoff.match(for: parameters, in: served.service)
         } catch let error as FTS5Error {
             // A query Search refuses, one with nothing left to search, as Search's route refuses it.
-            throw SearchRoutes.refusal(error)
+            throw SearchRoutes.refusal(error, for: parameters)
         }
-        let dispersion = CorpusDispersion.make(volumeCounts: match.volumeCounts, indexedVolumeCount: served.indexedVolumeIds.count)
+        // Out of the volumes the search looked in: those indexed, or a scope's among them.
+        let searched = ask.scope.volumeIds.map { served.indexedVolumeIds.intersection($0) } ?? served.indexedVolumeIds
+        let dispersion = CorpusDispersion.make(volumeCounts: match.volumeCounts, indexedVolumeCount: searched.count)
         return CorpusAnalyticsDocuments(
             count: match.count, linkTitle: CorpusAnalyticsView.handoffLinkTitle(count: match.count),
-            dispersion: dispersion.map(CorpusAnalyticsView.dispersionLine),
+            dispersion: dispersion.flatMap { CorpusAnalyticsView.volumesLine($0, scoped: ask.scope.volumeIds != nil) },
             search: .init(keywords: parameters.keywords ?? ask.term, dateRangeEarliest: parameters.dateRange?.earliest,
                           dateRangeLatest: parameters.dateRange?.latest, volumeIds: parameters.volumeIds,
                           includeNotes: parameters.includeNotes, includeSummaries: parameters.includeSummaries))
@@ -657,18 +690,20 @@ enum CorpusAnalyticsRoutes {
 
     // MARK: The export
 
-    /// The host the method block is written for: the server's name and version on its credit line, US English,
-    /// the Gregorian calendar and the browser's time zone, as the method appendix is (`appendixHost`).
+    /// The host the method block is written for: the server's name and version on its credit line, a server as the place
+    /// of its volumes, US English, the Gregorian calendar and the browser's time zone, as the method appendix is
+    /// (`appendixHost`).
     static func host(timeZone: TimeZone) -> AnalyticsProvenance.Host {
-        AnalyticsProvenance.Host(appVersion: "for Teams \(FRUSLightVersion.string)", locale: SearchItem.locale,
+        AnalyticsProvenance.Host(appVersion: "for Teams \(FRUSLightVersion.string)", place: .server, locale: SearchItem.locale,
                                  calendar: Calendar(identifier: .gregorian), timeZone: timeZone)
     }
 
     /// The chart's statement: the kit's (`CorpusAnalyticsExport.provenance`, row Copy-1b), as the app's
     /// `AnalyticsView.exportProvenance` calls it over what the screen holds, stamped with the export's date. The unit is
     /// the effective one, the answer's, and the indexed volumes are the server's (`ServerResources.indexedVolumes`). A
-    /// date axis's statement carries its short plate (row Copy-5), which says whether the figure draws the fit line,
-    /// its counts in the server's locale and the day of an online check in the reader's time zone.
+    /// date axis's statement carries its short plate (row Copy-5), which says whether the figure draws the curve, its
+    /// counts in the server's locale and the day of an online check in the reader's time zone; and a chart by decade's,
+    /// where the years chosen cut one, says which whole decades it counts.
     static func provenance(_ ask: CorpusAnalyticsAsk, answer: CorpusAnalyticsAnswer,
                            indexedVolumes: AnalyticsProvenance.IndexedVolumes, showsFitLine: Bool = true,
                            timeZone: TimeZone, exportDate: Date) -> AnalyticsProvenance {
@@ -680,7 +715,8 @@ enum CorpusAnalyticsRoutes {
             indexedVolumes: indexedVolumes, yearRange: ask.start...ask.end,
             isNormalized: answer.values.isNormalized, normalizationMode: ask.normalization,
             unit: AnalyticsValueUnit(rawValue: answer.measure.effective) ?? .documents,
-            showsFitLine: showsFitLine, locale: SearchItem.locale, timeZone: timeZone)
+            showsFitLine: showsFitLine, decadesAreCut: answer.wholeDecades != nil,
+            locale: SearchItem.locale, timeZone: timeZone)
         provenance.exportDate = exportDate
         return provenance
     }
@@ -690,16 +726,17 @@ enum CorpusAnalyticsRoutes {
         ChartInspectorData(id: "corpus", title: table.title, columns: table.columns, rowCells: table.rows)
     }
 
-    /// The export's file name (`AnalyticsExportDelivery.filenameStem(title:prefix:date:)`): the title's letters,
-    /// digits, hyphens and underscores, spaces as hyphens, fitted beside the prefix and the day.
-    static func filenameStem(title: String, prefix: String = "FRUS-Analytics", date: Date) -> String {
+    /// The export's file name (`AnalyticsExportDelivery.filenameStem(title:prefix:date:timeZone:)`): the title's letters,
+    /// digits, hyphens and underscores, spaces as hyphens, fitted beside the prefix and the day, which is the reader's own:
+    /// a chart saved on an evening in Washington is named for that day, whatever day it is in Greenwich.
+    static func filenameStem(title: String, prefix: String = "FRUS-Analytics", date: Date, timeZone: TimeZone) -> String {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_ "))
         let cleaned = title.unicodeScalars.map { allowed.contains($0) ? Character($0) : " " }
         var stem = String(cleaned)
             .trimmingCharacters(in: .whitespaces)
             .replacingOccurrences(of: " +", with: " ", options: .regularExpression)
             .replacingOccurrences(of: " ", with: "-")
-        let stamp = date.formatted(.iso8601.year().month().day().dateSeparator(.dash))
+        let stamp = date.formatted(Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day().dateSeparator(.dash))
         // The prefix, the date, the two hyphens joining them, and the extension a caller appends.
         let extensionAllowance = 8
         let fitted = ExportFileName.fitting(
@@ -733,6 +770,8 @@ struct CorpusAnalyticsView {
         var occurrenceYearVolumes: [YearVolumeFrequency]
         var totalsByYear: [Int: Int]
         var totalsByDecade: [Int: Int]
+        /// The months and days with any document of the scope's.
+        var datedPeriods = CorpusAnalyticsService.DatedPeriods()
         var availability: OccurrenceAvailability
     }
 
@@ -749,6 +788,7 @@ struct CorpusAnalyticsView {
     private var yearRangeStart: Int { ask.start }
     private var yearRangeEnd: Int { ask.end }
     private var committedTerm: String { ask.term }
+    private var isScoped: Bool { ask.scope.volumeIds != nil }
 
     // MARK: Gates
 
@@ -758,6 +798,15 @@ struct CorpusAnalyticsView {
     }
 
     var yearRangeIsCustom: Bool { Self.yearRangeIsCustom(start: yearRangeStart, end: yearRangeEnd, corpusMaxYear: corpusMaxYear) }
+
+    /// The years chosen.
+    private var chosenYears: ClosedRange<Int> { yearRangeStart...yearRangeEnd }
+
+    /// Whether the chart is by decade and the years chosen start or end partway through one. Every mark by decade counts its
+    /// ten years, so the chart then says that it holds years outside them.
+    var decadesAreCut: Bool {
+        axis == .byDecade && yearRangeIsCustom && WholeDecades.areCut(by: chosenYears)
+    }
 
     /// The date-based By-Year / By-Decade axes, which have a per-period corpus denominator: the kit's rule
     /// (`CorpusAnalyticsExport.normalizationApplies(to:)`, row Copy-1b), which the export reads too.
@@ -842,9 +891,54 @@ struct CorpusAnalyticsView {
         }
     }
 
-    /// The per-(year, volume) series the bar segments are drawn from, following the Measure picker (#1305).
-    var segmentSeries: [YearVolumeFrequency] {
-        valueUnit == .occurrences ? loaded.occurrenceYearVolumes : loaded.yearVolumes
+    // MARK: The curve
+
+    /// The term's line by year or by decade, with the zeros and the breaks between its matches (the kit's `ChartLine`).
+    var periodLine: [ChartLinePoint<Int>] {
+        let byDecade = axis == .byDecade
+        let years = byDecade ? WholeDecades.covering(chosenYears) : chosenYears
+        let counted = byDecade
+            ? filteredDecadeData.map { ($0.decadeStart, $0.count) }
+            : filteredYearData.map { ($0.year, $0.count) }
+        let totals = byDecade ? loaded.totalsByDecade : loaded.totalsByYear
+        return ChartLine.points(counted: Dictionary(counted, uniquingKeysWith: +),
+                                held: totals.filter { $0.value > 0 && years.contains($0.key) }.keys,
+                                step: byDecade ? 10 : 1)
+    }
+
+    /// The term's line by month or by day, as ``periodLine`` is by year, each point under the label its period has in the
+    /// index (`datedLine(for:)`).
+    var datedLine: [CorpusAnalyticsAnswer.Point] {
+        let line: [ChartLinePoint<Int>]
+        let labels: [Int: String]
+        let label: (Int) -> String
+        if axis == .byMonth {
+            let rows = filteredMonthData.compactMap { row in PeriodNumber.month(of: row.label).map { ($0, row) } }
+            labels = Dictionary(rows.map { ($0.0, $0.1.label) }, uniquingKeysWith: { first, _ in first })
+            line = ChartLine.points(counted: Dictionary(rows.map { ($0.0, $0.1.count) }, uniquingKeysWith: +),
+                                    held: loaded.datedPeriods.months.filter((yearRangeStart * 12...yearRangeEnd * 12 + 11).contains))
+            label = Self.label(ofMonth:)
+        } else {
+            let rows = filteredDayData.compactMap { row in PeriodNumber.day(of: row.label).map { ($0, row) } }
+            labels = Dictionary(rows.map { ($0.0, $0.1.label) }, uniquingKeysWith: { first, _ in first })
+            let days = (PeriodNumber.day(of: "\(yearRangeStart)-01-01") ?? 0)...(PeriodNumber.day(of: "\(yearRangeEnd)-12-31") ?? 0)
+            line = ChartLine.points(counted: Dictionary(rows.map { ($0.0, $0.1.count) }, uniquingKeysWith: +),
+                                    held: loaded.datedPeriods.days.filter(days.contains),
+                                    bridging: ChartLine.bridgedDays(across: days))
+            label = Self.label(ofDay:)
+        }
+        return line.map { .init(label: labels[$0.period] ?? label($0.period), count: $0.value, run: $0.run) }
+    }
+
+    /// A month's label, `1948-06`, from its number (`PeriodNumber.month(of:)`), as the index stores one with a match.
+    static func label(ofMonth month: Int) -> String {
+        let parts = PeriodNumber.components(ofMonth: month)
+        return String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 0)
+    }
+
+    /// A day's label, `1948-06-24`, from its number (`PeriodNumber.day(of:)`), the days since January 1, 1970.
+    static func label(ofDay day: Int) -> String {
+        Date(timeIntervalSince1970: Double(day) * 86_400).formatted(.iso8601.year().month().day().dateSeparator(.dash))
     }
 
     /// Every backing data array empty: the No Results state.
@@ -877,35 +971,13 @@ struct CorpusAnalyticsView {
 
     // MARK: Words
 
-    /// The chart heading's quoted term: `"term"`, a phrase quoted once (`chartHeadingTerms`, the kit's
-    /// `CorpusAnalyticsExport.headingTerms(_:)`, row Copy-1b).
-    var chartHeadingTerms: String { CorpusAnalyticsExport.headingTerms([committedTerm]) }
+    /// The term as a sentence quotes it, a phrase without its own marks (`quoted(_:)`).
+    var quotedTerm: String { PinnedResultBase.quotable(committedTerm) }
 
-    /// The term as a sentence quotes it (`quotedTerm`).
-    var quotedTerm: String { QueryQuoting.quotable(committedTerm) }
-
-    /// The heading above the chart, by axis.
-    var heading: String {
-        switch axis {
-        case .byYear:
-            return appWords("analytics.chart.year.heading", "\(chartHeadingTerms) \u{2014} by Year")
-        case .byDecade:
-            return appWords("analytics.chart.decade.heading", "\(chartHeadingTerms) \u{2014} by Decade")
-        case .byMonth:
-            return appWords("analytics.chart.month.heading", "\(chartHeadingTerms) \u{2014} by Month")
-        case .byDay:
-            return appWords("analytics.chart.day.heading", "\(chartHeadingTerms) \u{2014} by Day")
-        case .bySubseries:
-            return appWords("analytics.chart.subseries.heading", "“\(quotedTerm)” \u{2014} by Subseries")
-        case .byVolume:
-            return appWords("analytics.chart.volume.heading", "“\(quotedTerm)” \u{2014} by Volume")
-        }
-    }
-
-    /// The export's figure title: the quoted term and the active grouping (`exportFigureTitle`, the kit's
-    /// `CorpusAnalyticsExport.figureTitle(terms:axis:)`, row Copy-1b).
+    /// The heading over the chart, and the title of the figure and the table it saves (`chartHeading`,
+    /// `exportFigureTitle`): the kit's `CorpusAnalyticsExport.figureTitle(terms:axis:locale:)`.
     var exportFigureTitle: String {
-        CorpusAnalyticsExport.figureTitle(terms: [committedTerm], axis: axis)
+        CorpusAnalyticsExport.figureTitle(terms: [committedTerm], axis: axis, locale: SearchItem.locale)
     }
 
     /// The period column's header for the active axis (`exportPeriodColumn`).
@@ -927,17 +999,44 @@ struct CorpusAnalyticsView {
             : AnalyticsValueUnit.axisLabel(unit: valueUnit, isNormalized: false)
     }
 
-    /// A legend entry's total, in the unit the segments are counted in (`segmentLegendLabel`).
-    func segmentLegendLabel(total: Int) -> String {
-        valueUnit == .occurrences
-            ? appWords("analytics.figure.legend.occurrences", "\(grouped(total)) mentions")
-            : appWords("analytics.figure.legend.docs", "\(grouped(total)) docs")
+    /// A legend entry's total, in the unit the segments are counted in (`legendCount(_:unit:)`).
+    static func legendCount(_ total: Int, unit: AnalyticsValueUnit) -> String {
+        switch unit {
+        case .occurrences:
+            CountCopy.phrase(total,
+                             one: appWords("analytics.figure.legend.occurrences.one", "%@ occurrence"),
+                             many: appWords("analytics.figure.legend.occurrences.many", "%@ occurrences"),
+                             locale: SearchItem.locale)
+        case .documents:
+            CountCopy.phrase(total,
+                             one: appWords("analytics.figure.legend.docs.one", "%@ doc"),
+                             many: appWords("analytics.figure.legend.docs.many", "%@ docs"),
+                             locale: SearchItem.locale)
+        }
     }
 
-    /// The caption under a normalised chart (`normalizationCaption`).
+    /// The caption under a chart of shares, what is divided by what (`normalizationCaption`, `shareCaption(byDecade:scoped:)`).
+    /// The volumes are this server's, where the app's are those its reader indexed.
     var normalizationCaption: String? {
         guard isNormalized else { return nil }
-        return appWords("analytics.normalize.caption", "Share of indexed documents per period. Only downloaded, indexed volumes are counted, so this is a share of your local corpus, not the entire FRUS series.")
+        switch (axis == .byDecade, isScoped) {
+        case (false, false):
+            return appWords("analytics.normalize.caption", "The chart divides each year’s matches by all of that year’s documents in the volumes this server has indexed.")
+        case (false, true):
+            return appWords("analytics.normalize.caption.scope", "The chart divides each year’s matches by all of that year’s documents in this scope’s indexed volumes.")
+        case (true, false):
+            return appWords("analytics.normalize.caption.decade", "The chart divides each decade’s matches by all of that decade’s documents in the volumes this server has indexed.")
+        case (true, true):
+            return appWords("analytics.normalize.caption.decade.scope", "The chart divides each decade’s matches by all of that decade’s documents in this scope’s indexed volumes.")
+        }
+    }
+
+    /// Under a chart by decade whose years cut one (`wholeDecadesNote(inTable:)`, `wholeDecades(outside:inTable:)`). The app
+    /// has a second line for its table, which it shows in the chart's place: here the two stand together, under one line.
+    var wholeDecades: String? {
+        guard decadesAreCut else { return nil }
+        return String(format: appWords("analytics.wholeDecades.chart", "By Decade counts whole decades, so this chart includes years outside %@."),
+                      WholeDecades.text(chosenYears))
     }
 
     /// The occurrence notice: shown when occurrences were asked for, on an axis that offers them, and the term
@@ -951,25 +1050,37 @@ struct CorpusAnalyticsView {
     static func exactUnsupported(_ unsupportedExactTerms: [String]) -> CorpusAnalyticsAnswer.Notice {
         CorpusAnalyticsAnswer.Notice(
             title: appWords("analytics.exactUnsupported.title", "Exact-Word Charting Isn’t Available"),
-            detail: appWords("analytics.exactUnsupported.detail", "\(unsupportedExactTerms.map { "=\($0)" }.formatted(.list(type: .and).locale(SearchItem.locale))) can’t be charted: Analytics counts by word stem in the search index, so it cannot tell \"containment\" from \"container\". Remove the = to chart the stem, or use Search, whose exact-word filter re-reads the stored document text to keep only the exact word."))
+            detail: appWords("analytics.exactUnsupported.detail", "\(unsupportedExactTerms.map { "=\($0)" }.formatted(.list(type: .and).locale(SearchItem.locale))) can’t be charted: Analytics counts by word stem in the search index, so it cannot tell “containment” from “container.” Remove the = to chart the stem, or use Search, whose exact-word filter re-reads the stored document text to keep only the exact word."))
     }
 
-    /// No Results (`analytics.empty.*`).
+    /// No Results (`noResults(terms:scoped:)`), which in a scope says so, since documents outside it may match.
     var empty: CorpusAnalyticsAnswer.Notice {
         CorpusAnalyticsAnswer.Notice(
             title: appWords("analytics.empty.title", "No Results"),
-            detail: appWords("analytics.empty.detail", "No indexed documents match “\(quotedTerm)”."))
+            detail: insideQuotes(isScoped
+                ? appWords("analytics.empty.detail.scope", "No indexed document in this scope matches “\(quotedTerm)”. Choose another scope above the chart.")
+                : appWords("analytics.empty.detail", "No indexed documents match “\(quotedTerm)”.")))
     }
 
-    /// By Month's notice when no matching document has a month-level date (`noMonthDataNotice`).
-    static let noMonthData = CorpusAnalyticsAnswer.Notice(
-        title: appWords("analytics.month.empty.title", "No documents with month-level dates"),
-        detail: appWords("analytics.month.empty.detail", "Matching documents are indexed with year-only dates. Switch to By Year or By Decade."))
-
-    /// By Day's (`noDayDataNotice`).
-    static let noDayData = CorpusAnalyticsAnswer.Notice(
-        title: appWords("analytics.day.empty.title", "No documents with day-level dates"),
-        detail: appWords("analytics.day.empty.detail", "Matching documents are indexed without full yyyy-MM-dd dates. Try By Month or By Year."))
+    /// What By Month and By Day say in place of a chart of the years chosen when it has nothing in it
+    /// (`nothingInYears(terms:years:anyDated:)`): that the years hold nothing, or, where no document that matches has a date,
+    /// that neither chart has a place for one.
+    func nothingInYears(anyDated: Bool) -> CorpusAnalyticsAnswer.Notice {
+        guard anyDated else {
+            return CorpusAnalyticsAnswer.Notice(
+                title: appWords("analytics.undated.title", "No Dates to Chart"),
+                detail: appWords("analytics.undated.detail", "None of the documents that match this term has a date. By Year and By Decade count each one in the first year its volume covers."))
+        }
+        // Each year is a string: formatted as a number it would be grouped, and read "1,861".
+        let first = String(yearRangeStart), last = String(yearRangeEnd)
+        return CorpusAnalyticsAnswer.Notice(
+            title: appWords("analytics.years.empty.title", "No Matches in These Years"),
+            detail: insideQuotes(first == last
+                ? String(format: appWords("analytics.years.empty.detail.oneYear", "No document dated in %1$@ matches “%2$@”. Choose other years above the chart."),
+                         first, quotedTerm)
+                : String(format: appWords("analytics.years.empty.detail", "No document dated from %1$@ to %2$@ matches “%3$@”. Choose other years above the chart."),
+                         first, last, quotedTerm)))
+    }
 
     /// The link's words once Search has counted (`handoffLinkTitle`), "View 9,162 documents".
     static func handoffLinkTitle(count: Int) -> String {
@@ -977,12 +1088,23 @@ struct CorpusAnalyticsView {
                CountCopy.documents(count, locale: SearchItem.locale))
     }
 
-    /// The dispersion footnote's words (`dispersionLine`).
-    static func dispersionLine(_ d: CorpusDispersion) -> String {
-        let volumes = appWords("analytics.dispersion.volumes", "Spread across \(grouped(d.volumes)) of \(grouped(d.indexedVolumeCount)) indexed volumes")
-        guard d.showsConcentration else { return volumes }
-        let concentration = appWords("analytics.dispersion.concentration", "top 3 hold \(grouped(d.topThreePercent))%")
-        return volumes + " · " + concentration
+    /// How many volumes the link's documents are in, of those the search looked in, and how many of the documents the top
+    /// three hold, where that says something (`dispersionFootnote`, `volumesLine(_:scoped:)`). A scope of one volume gets no
+    /// line, since the volume is the scope.
+    static func volumesLine(_ dispersion: CorpusDispersion, scoped: Bool) -> String? {
+        let searched = dispersion.indexedVolumeCount
+        if scoped, searched <= 1 { return nil }
+        let found = grouped(dispersion.volumes)
+        let volumes = scoped
+            // Never one: a scope of one volume has returned.
+            ? String(format: appWords("analytics.dispersion.volumes.scope %@ %@", "Found in %1$@ of the %2$@ indexed volumes in this scope."),
+                     found, grouped(searched))
+            : CountCopy.phrase(searched,
+                               one: appWords("analytics.dispersion.volumes.one", "Found in %2$@ of %1$@ indexed volume."),
+                               many: appWords("analytics.dispersion.volumes.many", "Found in %2$@ of %1$@ indexed volumes."),
+                               then: [found], locale: SearchItem.locale)
+        guard dispersion.showsConcentration else { return volumes }
+        return volumes + " " + appWords("analytics.dispersion.concentration", "Three of them hold \(dispersion.topThreePercent)% of these documents.")
     }
 
     /// A subject's menu item (`subjectFacetItem`): "%@ (%lld of %lld indexed)", or "%@ — none indexed yet".
@@ -1057,7 +1179,7 @@ struct CorpusAnalyticsView {
         let table = exportTable
         var answer = CorpusAnalyticsAnswer(
             term: committedTerm, axis: axis.rawValue, axisLabel: axis.pickerLabel, state: "chart",
-            heading: heading, figureTitle: exportFigureTitle, valueAxisLabel: valueAxisLabel, periodLabel: exportPeriodColumn,
+            figureTitle: exportFigureTitle, valueAxisLabel: valueAxisLabel, periodLabel: exportPeriodColumn,
             measure: .init(chosen: ask.unit.rawValue, effective: valueUnit.rawValue, applies: Self.measureApplies(axis),
                            available: loaded.availability.isAvailable, reason: loaded.availability.reason?.explanation,
                            notice: occurrenceNotice),
@@ -1065,7 +1187,7 @@ struct CorpusAnalyticsView {
                           enabled: valueUnit != .occurrences, isNormalized: isNormalized),
             years: .init(start: yearRangeStart, end: yearRangeEnd, isCustom: yearRangeIsCustom, applies: !axis.isCategorical),
             scope: .init(label: scopeLabel, volumeIds: ask.scope.volumeIds),
-            colors: ask.colors, segments: [], series: [], fit: [], points: [], bars: [],
+            colors: ask.colors, segments: [], series: [], curve: [], points: [], bars: [],
             matchedDocumentCount: matchedDocumentCount,
             table: .init(title: table.title, columns: table.columns, rows: table.rows.map(\.cells)))
         if !exact.isEmpty {
@@ -1085,43 +1207,42 @@ struct CorpusAnalyticsView {
         switch axis {
         case .byYear, .byDecade:
             let decadeStride = axis == .byDecade
-            let raw: [(period: Int, volumeId: String, count: Int)] = decadeStride
-                ? segmentSeries.compactMap {
-                    let decade = ($0.year / 10) * 10
-                    guard decade + 9 >= yearRangeStart && decade <= yearRangeEnd else { return nil }
-                    return (period: decade, volumeId: $0.volumeId, count: $0.count)
-                }
-                : segmentSeries
-                    .filter { $0.year >= yearRangeStart && $0.year <= yearRangeEnd }
-                    .map { (period: $0.year, volumeId: $0.volumeId, count: $0.count) }
-            let coloring = AnalyticsSourceColoring.sourceColoring(raw, seriesCount: ask.colors)
+            // `termSegments`: the bars follow the Measure picker (#1305), as the axis, the curve and the totals do.
+            let coloring = AnalyticsSourceColoring.termSegments(
+                documents: loaded.yearVolumes, occurrences: loaded.occurrenceYearVolumes, unit: valueUnit, axis: axis,
+                years: chosenYears, seriesCount: ask.colors)
             let totals = decadeStride ? loaded.totalsByDecade : loaded.totalsByYear
             answer.segments = coloring.segments.map {
                 .init(period: $0.period, seriesKey: $0.seriesKey, count: $0.count,
                       plotted: normalizedValue(count: $0.count, period: $0.period, totals: totals))
             }
             answer.series = coloring.series.map {
-                .init(key: $0.key, title: sourceTitle($0.key), total: $0.total, totalLabel: segmentLegendLabel(total: $0.total),
+                .init(key: $0.key, title: sourceTitle($0.key), total: $0.total, totalLabel: Self.legendCount($0.total, unit: valueUnit),
                       isOther: $0.key == AnalyticsSourceColoring.otherSourceKey)
             }
-            let fitPoints: [(period: Int, count: Int)] = decadeStride
-                ? filteredDecadeData.map { (period: $0.decadeStart, count: $0.count) }
-                : filteredYearData.map { (period: $0.year, count: $0.count) }
-            answer.fit = fitPoints.compactMap { point in
-                normalizedValue(count: point.count, period: point.period, totals: totals).map { .init(period: point.period, value: $0) }
+            answer.curve = periodLine.compactMap { point in
+                normalizedValue(count: point.value, period: point.period, totals: totals)
+                    .map { .init(period: point.period, value: $0, run: point.run) }
             }
+            answer.decadeAxis = decadeStride ? CorpusAnalyticsAnswer.DecadeAxis(chosenYears) : nil
+            answer.wholeDecades = wholeDecades
             answer.normalizationCaption = normalizationCaption
             let all = decadeStride ? decadeData.reduce(0) { $0 + $1.count } : yearData.reduce(0) { $0 + $1.count }
             let filtered = decadeStride ? filteredDecadeData.reduce(0) { $0 + $1.count } : filteredYearData.reduce(0) { $0 + $1.count }
             footnotes(&answer, filtered: filtered, total: all)
         case .byMonth, .byDay:
             let isMonth = axis == .byMonth
-            answer.points = isMonth
-                ? filteredMonthData.map { .init(label: $0.label, count: $0.count) }
-                : filteredDayData.map { .init(label: $0.label, count: $0.count) }
-            if answer.points.isEmpty { answer.notice = isMonth ? Self.noMonthData : Self.noDayData }
             let all = isMonth ? loaded.months.reduce(0) { $0 + $1.count } : loaded.days.reduce(0) { $0 + $1.count }
-            footnotes(&answer, filtered: answer.points.reduce(0) { $0 + $1.count }, total: all)
+            // The documents in the years: none is no month or day to draw, since each holds one or more.
+            let filtered = answer.matchedDocumentCount
+            if filtered == 0 {
+                answer.notice = nothingInYears(anyDated: all > 0)
+            } else {
+                answer.points = datedLine
+            }
+            // Where no document that matches has a date, this would say "0 documents matched" under a sentence about the ones
+            // that do.
+            if all > 0 { footnotes(&answer, filtered: filtered, total: all) }
         case .bySubseries:
             answer.bars = loaded.subseries.map {
                 .init(label: $0.subseries, count: $0.count,
@@ -1135,12 +1256,12 @@ struct CorpusAnalyticsView {
         return answer
     }
 
-    /// The count under a time chart, and the full corpus's total beside it when the range is narrowed and
-    /// the two differ (`totalsFootnote`).
+    /// The count under a time chart, and the count of every year beside it when the range is narrowed and the two differ
+    /// (`totalsFootnote`).
     private func footnotes(_ answer: inout CorpusAnalyticsAnswer, filtered: Int, total: Int) {
         answer.footnote = valueUnit.matchedPhrase(count: filtered)
         if yearRangeIsCustom && total != filtered {
-            answer.fullCorpusTotal = AnalyticsValueUnit.fullCorpusTotal(total)
+            answer.allYearsTotal = AnalyticsValueUnit.allYearsTotal(total)
         }
     }
 }

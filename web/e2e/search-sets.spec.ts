@@ -186,7 +186,7 @@ test('makes a scope in My Scopes, gives it a volume, and fills a search’s volu
     await tabTo(page, scopes, 60);
     await page.keyboard.press('Enter');
     const isthmus = page.getByRole('button', { name: /^Isthmus/ });
-    await expect(isthmus).toContainText('1 of 1 volumes indexed');
+    await expect(isthmus).toContainText('1 of 1 volume indexed');
     await tabTo(page, isthmus);
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/[?&]volumeIds=frus1894Nicaragua(&|$)/);

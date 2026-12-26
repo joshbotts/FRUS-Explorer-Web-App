@@ -1,7 +1,7 @@
 // Source Explorer (PLAN's S22d): a document's source note resolved on the server by the kit's
 // `SourceExplorerResolution`, with the app's panels built from it, and the archival neighbours of a document,
-// a Sources row, a collection or a class, in the app's three scopes. The words the kit writes come in the
-// answers; the words the app's views write themselves are copy.ts's.
+// a Sources row, a collection or a class, in the app's three scopes. A sentence the kit chooses by what a note
+// gives comes in the answer; the words that never change, the app's views' and the kit's, are copy.ts's.
 import { queryOptions } from '@tanstack/react-query';
 import { getJSON } from './client';
 import type { NARASearch } from './nara';
@@ -126,6 +126,8 @@ export type PanelKind =
 /** One of the provenance section's panels: its kind, and the facts that kind shows. */
 export interface SourcePanel {
   kind: PanelKind;
+  /** The Type row, where the note decides it: a central file's, a lot file's, the foreign policy file's or a library's. */
+  typeValue?: string;
   recordGroup?: string;
   /** The provenance chip's source beside a lot's record group. */
   recordGroupSource?: string;
@@ -135,12 +137,16 @@ export interface SourcePanel {
   lotFile?: string;
   box?: string;
   jobNumber?: string;
+  /** A library citation's place, and what its row calls it: a library, or a repository. */
   library?: string;
+  libraryLabel?: string;
   libraryCollection?: string;
   seriesName?: string;
   description?: string;
   citation?: string;
-  postRecords?: boolean;
+  /** What to give an archivist with a request for the original, by whether the note gives a number. */
+  request?: string;
+  /** The sentence the panel's own answer chooses, under or over what it lists. */
   explainer?: string;
   link?: SourceLink;
   links?: SourceLink[];
@@ -152,7 +158,6 @@ export interface SourcePanel {
   periods?: FilingPeriodRow[];
   scans?: SourceScan[];
   scanState?: 'resolved' | 'multiple' | 'classOnly';
-  rangeCount?: number;
   caveat?: string;
   title?: string;
   notes?: string[];
@@ -233,13 +238,18 @@ export interface SourceExplorer {
     state: 'notChecked' | 'notApplicable' | 'noMatch';
     reason?: string;
     message?: string;
-    predictedSeries?: 'diplomatic' | 'numerical';
+    /** Where the Department filed a document of its year, for one of 1910 or earlier. */
+    likelyFiling?: string;
   };
   neighbours: {
     documents: SourcesNeighbour[];
     totalCount: number;
     basis?: string;
-    emptyState?: 'noNeighbors' | 'subjectNumericNoNeighbors' | 'subjectNumericUnkeyed' | 'unmatched';
+    /** The kit's line under a list that stops short, how many more documents share the source. */
+    notShown?: string;
+    /** Why there are none, and the kit's sentence for it; none for `failed`, a search that didn't answer. */
+    emptyState?: 'noNeighbors' | 'subjectNumericNoNeighbors' | 'subjectNumericUnkeyed' | 'unmatched' | 'noSourceNote' | 'failed';
+    emptyMessage?: string;
     matchKey?: string;
   };
   collection?: { id: string; name: string; volumeCount: number };
@@ -287,7 +297,12 @@ export interface ArchivalNeighbours {
   anchorVolumeId?: string;
   documents: { volumeId: string; documentId: string; title: string; dateline?: string }[];
   totalCount: number;
+  /** The kit's line under a list that stops short, how many more documents share the source. */
+  notShown?: string;
   basis?: string;
+  /** Why the list is empty, and the kit's sentence for it; none for `failed`, a search that didn't answer. */
+  whyEmpty?: 'document' | 'source' | 'documentUnmatched' | 'failed';
+  emptyMessage?: string;
 }
 
 /** The query string a request names, each value in the order the API reads them. */
@@ -317,7 +332,8 @@ export interface ArchivalCollection {
   name: string;
   repository?: string;
   recordGroup?: string;
-  lotFileNorm?: string;
+  /** The lot's number, as the authority prints it. */
+  lotNumber?: string;
   aliases: string[];
   /** The documents of this server's index that cite it, and their volumes. */
   documentCount: number;
@@ -341,7 +357,7 @@ export interface ArchivalCollection {
     /** How many lots the bundled index lists, each claimed by more than one series. */
     dividedLots: number;
   };
-  /** Pointed At, Not Printed, where editors' footnotes point at unprinted material in the record. */
+  /** Unprinted Material, where editors' footnotes cite unprinted records in the collection. */
   pointers?: { total: number; volumes: { volumeId: string; title?: string; count: number }[] };
 }
 
@@ -430,6 +446,8 @@ export interface OutlineNeighbours {
 /** A volume's Sources section, as the app's `VolumeSourcesView` lists it: its rows in the volume's order. */
 export interface VolumeSourcesOutline {
   volumeId: string;
+  /** Whether the index can show the volume's list: it holds the list, or has read the volume and found none. */
+  indexed: boolean;
   rows: OutlineRow[];
 }
 

@@ -67,7 +67,7 @@ public enum SourceExplorerCheck {
             let data = try Data(contentsOf: file)
             let years = try await DocumentYearExtractor.extract(fromXML: data, named: file.lastPathComponent,
                                                                 volumeId: volumeId)
-            for note in DocumentNoteExtractor.extract(fromXML: data) {
+            for note in DocumentNoteExtractor.extract(fromXML: data, volumeId: volumeId) {
                 notes.append(Note(volumeId: volumeId, documentId: note.documentId, note: note.note,
                                   year: note.documentId.isEmpty ? nil : years[note.documentId]))
             }

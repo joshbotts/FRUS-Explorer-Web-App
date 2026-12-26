@@ -148,7 +148,7 @@ enum CollectionSameSettingsRoutes {
             let targets = CollectionSameSettings.targets(for: entry.id, in: collection.entries)
             let headers = try await self.headers(of: [entry] + targets, provider: provider)
             let prompts = try await Blocking.run { try store.prompts(for: access.space.id) }
-            let promptName: (UUID) -> String = { prompts[$0.uuidString] ?? CollectionEditing.promptNone }
+            let promptName: (UUID) -> String = { prompts[$0.uuidString] ?? CollectionEditing.promptNotFound }
             return SameSettingsSheet(
                 entryId: entry.id.uuidString, sourceName: CollectionEditing.rowName(entry, headers: headers),
                 settings: CollectionEntryChoices.settings.map { setting in
@@ -247,16 +247,10 @@ enum CollectionSameSettingsRoutes {
     }
 
     /// Summary only, the source's own depth, refused for the documents chosen that have no summary stored, as a
-    /// document's own setting is refused it: named by their rows, three at most, as the export's refusal names them
-    /// (`SummariesNotStored`), with the app's reason.
+    /// document's own setting is refused it: named by their rows, as the export's refusal names them
+    /// (`SummariesNotStored.naming(_:)`), with the app's reason.
     static func depthNotOffered(_ names: [String]) -> APIProblem {
-        let quoted = names.prefix(3).map { "“\($0)”" }
-        let named = switch names.count {
-        case 1: "\(quoted[0]) has none stored"
-        case 2: "\(quoted[0]) and \(quoted[1]) have none stored"
-        case 3: "\(quoted[0]), \(quoted[1]), and \(quoted[2]) have none stored"
-        default: "\(quoted.joined(separator: ", ")), and \(names.count - 3) other \(names.count == 4 ? "document" : "documents") have none stored"
-        }
+        let named = "\(SummariesNotStored.naming(names)) \(names.count == 1 ? "has" : "have") none stored"
         return APIProblem(.conflict, code: "DEPTH_NOT_OFFERED",
                           detail: "Summary only shows each document's summary, and \(named). \(SummariesNotStored.appsReason)")
     }

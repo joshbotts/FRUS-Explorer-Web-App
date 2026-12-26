@@ -1,7 +1,8 @@
 // What Series Maps mirrors of the app's window of the series' three maps (PLAN's S34d, S34e), held to the app's source
 // at the pin, line beside line: the Show picker and Meaning's header (`SeriesMapsHeader`, L93); the Timeline's raster
-// (`SeriesChronologyRaster`), its rows (`SeriesChronologyRows`) and the figure's rectangle (`exportChronologyFigure`); a
-// click's day and a step from it (`SeriesViewsModel`); the day's card (`SeriesDayCard`) and Chronology around its day
+// (`SeriesChronologyRaster`), its rows (`SeriesChronologyRows`), a decade's line under its own strip, and the figure's
+// rectangle (`exportChronologyFigure`); a click's day, a step from it (`SeriesViewsModel`) and its decade scrolled into
+// view (`SeriesChronologyView`); the day's card (`SeriesDayCard`) and Chronology around its day
 // (`openChronology(around:)`); the Cross-References' links as the renderer draws them (`seriesLinkVertex`, L76, L97),
 // its key and labels (`SeriesGraphKey`, `SeriesGraphLabels`, `SeriesGraphLabelLayer`, L93, L100), a document's card
 // (`SeriesDocumentCard`), a set's frame and the exports (`exportGraphCSV`, `exportGraphFigure`); and every word the
@@ -30,6 +31,7 @@ import Testing
     static let headerWeb = "web:analytics/SeriesMapsHeader.tsx"
     static let screen = "web:analytics/SemanticAnalyticsScreen.tsx"
     static let renderer = "Semantic/Map/SemanticMapRenderer.swift"
+    static let mapCopy = "Semantic/Map/SemanticMapCopy.swift"
     static let kit = "kit:FRUSCoreKit/Semantic/SeriesGraph.swift"
     static let graphRules = "web:analytics/seriesGraphRules.ts"
     static let graphView = "web:analytics/SeriesGraph.tsx"
@@ -107,21 +109,53 @@ import Testing
             (Self.rows, #"nonisolated static let labelColumn: CGFloat = 52"#, Self.rules, #"export const labelColumn = 52;"#),
             (Self.rows, #"nonisolated static let spacing: CGFloat = 8"#, Self.rules, #"export const spacing = 8;"#),
             (Self.rows, #"nonisolated static let stripHeight: CGFloat = 48"#, Self.rules, #"export const rowStripHeight = 48;"#),
-            (Self.rows, #"nonisolated static let labelSpacing: CGFloat = 10"#, Self.rules, #"export const labelSpacing = 10;"#),
+            (Self.rows, #"nonisolated static let markerLane: CGFloat = 10"#, Self.rules, #"export const markerLane = 10;"#),
+            (Self.rows, #"nonisolated static let lineGap: CGFloat = 4"#, Self.rules, #"export const lineGap = 4;"#),
+            (Self.rows, #"nonisolated static let rowSpacing: CGFloat = 10"#, Self.rules, #"export const rowSpacing = 10;"#),
             (Self.rows, #"nonisolated static let markerLift: CGFloat = 5"#, Self.rules, #"export const markerLift = 5;"#),
             (Self.rows, #"nonisolated static let markerSize: CGFloat = 6"#, Self.rules, #"export const markerSize = 6;"#),
             (Self.rows, #"max(0, width - labelColumn - spacing)"#, Self.rules, #"return Math.max(0, width - labelColumn - spacing);"#),
-            (Self.rows, #"CGFloat(rows) * (stripHeight + labelSpacing + 30) + 8"#,
-             Self.rules, #"return rows * (rowStripHeight + labelSpacing + 30) + 8;"#),
-            (Self.rows, #"CGFloat(rows) * (stripHeight + labelSpacing + 30) + 8"#, Self.server, #"Double(rows) * (48 + 10 + 30) + 8"#),
+            (Self.rows, #"CGFloat(rows) * (markerLane + stripHeight + 30) + 8"#,
+             Self.rules, #"return rows * (markerLane + rowStripHeight + 30) + 8;"#),
+            (Self.rows, #"CGFloat(rows) * (markerLane + stripHeight + 30) + 8"#, Self.server, #"Double(rows) * (10 + 48 + 30) + 8"#),
+            // A decade's row: the marks' lane over its strip, and its line under the strip, as the strip's caption, nearer
+            // it than the next decade's; on screen a grid whose second column the strip and the line share, and in the
+            // figure each at its place.
+            (Self.rows, #"VStack(alignment: .leading, spacing: Self.rowSpacing) {"#, Self.styles, #".series-timeline-rows { display: grid; gap: 10px;"#),
+            (Self.rows, #"return VStack(alignment: .leading, spacing: Self.lineGap) { HStack(alignment: .bottom, spacing: Self.spacing) {"#,
+             Self.styles, #".series-timeline-row { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: end; gap: 4px 8px; padding-top: 10px; }"#),
+            (Self.rows, #".padding(.top, Self.markerLane)"#,
+             Self.styles, #"grid-template-columns: 52px minmax(0, 1fr); align-items: end; gap: 4px 8px; padding-top: 10px; }"#),
+            (Self.rows, #".padding(.leading, Self.labelColumn + Self.spacing)"#, Self.styles, #".series-timeline-labels { grid-column: 2;"#),
+            (Self.rows, #"return VStack(alignment: .leading, spacing: Self.lineGap) {"#,
+             Self.figure, #"const top = inset + index * (markerLane + rowStripHeight + lineGap + labelLine + rowSpacing); const stripTop = top + markerLane;"#),
+            (Self.rows, #"return VStack(alignment: .leading, spacing: Self.lineGap) {"#,
+             Self.figure, #"return { stripTop, baseline: stripTop + rowStripHeight + lineGap + 10 };"#),
             // A decade's labels on one line, its busiest days' marks at the middle of their columns, and what it says
             // to a screen reader, its way to the busiest day among it.
-            (Self.rows, #"Text(verbatim: labels(row).joined(separator: "  ·  "))"#, Self.timeline, #"{row.labels.join('  ·  ')}"#),
-            (Self.rows, #"Text(verbatim: labels(row).joined(separator: "  ·  "))"#, Self.figure, #"context.fillText(row.labels.join('  ·  '), left, top + 10, width);"#),
+            (Self.rows, #"Text(verbatim: labels.joined(separator: "  ·  "))"#,
+             Self.timeline, #"</button> {/* Under its own strip, as its caption: over it, the line read as the strip above's. */} <p className="series-timeline-labels" aria-hidden="true"> {row.labels.join('  ·  ')} </p>"#),
+            (Self.rows, #"Text(verbatim: labels.joined(separator: "  ·  "))"#, Self.figure, #"context.fillText(row.labels.join('  ·  '), left, baseline, width);"#),
             (Self.rows, #"let offset = CGFloat(day - row.firstDay) + 0.5"#, Self.rules, #"return (day - row.firstDay + 0.5) / stripWidth;"#),
-            (Self.rows, #"([SeriesMapsExport.decadeName(row.decade) + ": " + CountCopy.documents(row.documents)] + labels(row)).joined(separator: ". ")"#,
+            (Self.rows, #"([SeriesMapsExport.decadeName(row.decade) + ": " + CountCopy.documents(row.documents)] + Self.labels(row, isScoped: strips.isScoped)).joined(separator: ". ")"#,
              Self.server, #"accessibilityLabel: ([SeriesMapsExport.decadeName(row.decade) + ": " + CountCopy.documents(row.documents, locale: SearchItem.locale)] + labels).joined(separator: ". "),"#),
             (Self.rows, #"if let onSelectDay, let day = row.busiestDays.first {"#, Self.timeline, #"const day = row.busiestDays[0];"#),
+            // Under a scope a strip still draws the series' documents, in gray, so a decade with none of the scope's says
+            // that, and not that it has none.
+            (Self.raster, #"return Strips(images: images, isScoped: scoped != nil)"#,
+             Self.server, #"rows: chronology.rows.map { Self.row($0, isScoped: mask.mask != nil) },"#),
+            (Self.rows, #"let labels = Self.labels(row, isScoped: strips.isScoped)"#, Self.server, #"let labels = labels(row, isScoped: isScoped)"#),
+            (Self.rows, #"""
+             if labels.isEmpty, isScoped {
+                 labels.append(String(localized: "seriesMaps.chronology.emptyDecade.scoped",
+                                      defaultValue: "No document in scope placed in this decade"))
+             } else if labels.isEmpty {
+             """#,
+             Self.server, #"""
+             if labels.isEmpty, isScoped {
+                 labels.append(appWords("seriesMaps.chronology.emptyDecade.scoped", "No document in scope placed in this decade"))
+             } else if labels.isEmpty {
+             """#),
             // The figure: the exporter's width less its margins, the rows' height and its padding, inset twelve points.
             (Self.exporter, #"static let defaultWidth: CGFloat = 1200"#, Self.server, #"static let figureWidth: Double = 1_200 - 56"#),
             (Self.window, #"let width = AnalyticsFigureExporter.defaultWidth - 56"#, Self.server, #"static let figureWidth: Double = 1_200 - 56"#),
@@ -153,6 +187,19 @@ import Testing
             // server takes a browser's quick presses together, each the app's one step.
             (Self.model, #"let next = SeriesSelection.step(from: day, forward: forward, in: chronology) else { return }"#,
              Self.server, #"guard let next = SeriesSelection.step(from: at, forward: step == "next", in: whole) else { break }"#),
+            // Each new day's decade into view, the rows moved as little as shows it whole, and not at all where it is in
+            // view, with no movement drawn where the reader's system asks for less. The app opens its strips on the decade
+            // of a day chosen before, which this page lets go with the Timeline.
+            (Self.rows, #"return chronology.rows.first { holds($0, day: day) }?.decade"#,
+             Self.timeline, #"const at = answer?.rows.findIndex((row) => inDecade(day, row)) ?? -1;"#),
+            (Self.rows, #"day >= row.firstDay && Int(day - row.firstDay) < row.dayCount"#,
+             Self.rules, #"return day >= row.firstDay && day - row.firstDay < row.dayCount;"#),
+            (Self.rows, #".onChange(of: model.selectedDay, initial: true) { previous, day in"#,
+             Self.timeline, #"useEffect(() => { if (selectedDay !== undefined) showDecade(selectedDay); }, [selectedDay]);"#),
+            (Self.rows, #"withAnimation(animation) { scroller.scrollTo(decade, anchor: nil) }"#,
+             Self.timeline, #"const top = scrollToShow(row.getBoundingClientRect(), frame.getBoundingClientRect());"#),
+            (Self.rows, #"let animation: Animation? = previous == day || reduceMotion ? nil : .default"#,
+             Self.timeline, #"if (top !== 0) frame.scrollBy({ top, behavior: reducedMotion ? 'instant' : 'smooth' });"#),
             // The card's count, its documents in the scope first, and a document by its volume's topic and tag apart.
             (Self.cards, #"let total = String(format: String(localized: "seriesMaps.card.day.count %@", defaultValue: "%@ dated to this day"), CountCopy.documents(documents.all.count))"#,
              Self.server, #"let total = String(format: appWords("seriesMaps.card.day.count %@", "%@ dated to this day"), CountCopy.documents(documents.all.count, locale: SearchItem.locale))"#),
@@ -333,9 +380,12 @@ import Testing
              return CGSize(width: min(widest, max(nameLine.width, detailLine.width) + widthSlack),
                            height: nameLine.height + detailLine.height)
              """#),
-            // The ten most cited, each projected through the camera and placed by the kit, none on the key; a figure
-            // names the ranks its labels name.
-            (Self.model, #"static let labelledDocumentLimit = 10"#, Self.server, #"static let labelledDocumentLimit = 10"#),
+            // The ten most cited, the kit's number, each projected through the camera and placed by the kit, none on the
+            // key; a figure names the ranks its labels name.
+            (Self.model, #"static let labelledDocumentLimit = SeriesGraph.labelledDocumentLimit"#,
+             Self.server, #"static let labelledDocumentLimit = SeriesGraph.labelledDocumentLimit"#),
+            (Self.kit, #"public static let labelledDocumentLimit = 10"#,
+             Self.server, #"static let labelledDocumentLimit = SeriesGraph.labelledDocumentLimit"#),
             (Self.model, #"mostCited = SeriesGraph.mostCited(citedBy: citedBy, scope: scopeFlags, limit: Self.labelledDocumentLimit)"#,
              Self.server, #"let mostCited = SeriesGraph.mostCited(citedBy: graph.citedBy, scope: flags, limit: Self.labelledDocumentLimit)"#),
             (Self.model, #"citedBy = SeriesGraph.citedBy(links: maps.links)"#, Self.server, #"citedBy: SeriesGraph.citedBy(links: links),"#),
@@ -356,11 +406,28 @@ import Testing
             (Self.graph, #"let widest = maximumLabelWidth ?? maximumWidth(for: size)"#, Self.server, #"let widest = SeriesGraphLabels.maximumWidth(for: size)"#),
             (Self.graph, #"let anchor = SemanticMapLabelLayout.project(SIMD2<Float>(Float(grid.x), Float(grid.y)),"#,
              Self.server, #"let anchor = SemanticMapLabelLayout.project(SIMD2<Float>(Float(grid.x), Float(grid.y)),"#),
-            (Self.graph, #"return SeriesGraph.LabelLayout.place(candidates, in: size, avoiding: [SeriesGraphKey.box]).map { placement in"#,
-             Self.server, #"let placements = SeriesGraph.LabelLayout.place(candidates, in: size, avoiding: [key])"#),
+            // Where a small scope's documents are marked, no label lies on a marker or its ring as the frame draws them:
+            // twelve points in a view, and on a figure's plate the share of its height that they are of the view's, which
+            // the browser sends with the figure.
+            (Self.graph, #"""
+             return SeriesGraph.LabelLayout.place(candidates, in: size, avoiding: [SeriesGraphKey.box],
+                                                  markerDiameter: markerDiameter).map { placement in
+             """#,
+             Self.server, #"let placements = SeriesGraph.LabelLayout.place(candidates, in: size, avoiding: [key], markerDiameter: markerDiameter)"#),
+            (Self.graph, #"""
+             let markerDiameter = model.markedDocumentCount > 0
+                 ? model.graphRenderer?.markerDiameter(inFrameOfHeight: size.height) ?? 0
+             """#,
+             Self.server, #"guard marked > 0 else { return 0 }"#),
+            (Self.renderer, #"CGFloat(markerDiameter) * height / max(1, viewportPoints.height)"#,
+             Self.server, #"return CGFloat(Double(SemanticMapMarkers.diameter) * height / max(1, viewHeight))"#),
+            (Self.renderer, #"CGFloat(markerDiameter) * height / max(1, viewportPoints.height)"#,
+             Self.graphApi, #"params.set('viewHeight', String(view.height));"#),
+            (Self.renderer, #"CGFloat(markerDiameter) * height / max(1, viewportPoints.height)"#,
+             Self.screen, #"halfExtent: camera.halfExtent, height: view.cssHeight }, measured,"#),
             (Self.graph, #"labels.flatMap { $0.entries.map(\.rank) }.sorted()"#, Self.kit, #"placements.flatMap(\.ranks).sorted()"#),
-            (Self.window, #"labelledRanks: SeriesGraphLabels.ranks(labels))"#,
-             Self.server, #"labelledRanks: SeriesGraph.LabelLayout.ranks(placed.placements))"#),
+            (Self.window, #"labelledRanks: SeriesGraphLabels.ranks(labels), frame: frame)"#,
+             Self.server, #"labelledRanks: SeriesGraph.LabelLayout.ranks(placed.placements), frame: frame)"#),
             // A label drawn: against the side its lines meet, or centred above its document; each document's name, its
             // topic cut at its end and its tag never, over its id and count, in white over two shadows.
             (Self.graph, #"guard let leaderEnd else { return .center }"#, Self.graphRules, #"if (!label.leaderEnd) return 'center';"#),
@@ -531,22 +598,35 @@ import Testing
                  index: graph.loaded.maps.index, mask: scoped.mask, linkedDocuments: graph.groups.linkedDocuments,
                  links: graph.loaded.maps.links,
              """#),
-            (Self.window, #"figureTitle: figureTitle, labelledRanks: labelledRanks, coloringLens: lens, plateScope: plateScope)"#,
-             Self.server, #"figureTitle: figureTitle, labelledRanks: labelledRanks, coloringLens: lens, plateScope: mask.plateScope, locale: SearchItem.locale)"#),
+            (Self.window, #"figureTitle: figureTitle, labelledRanks: labelledRanks, coloringLens: lens, plateScope: plateScope, frame: frame)"#,
+             Self.server, #"figureTitle: figureTitle, labelledRanks: labelledRanks, coloringLens: lens, plateScope: mask.plateScope, frame: frame, place: .server, locale: SearchItem.locale)"#),
             // The figure: a plate of the exporter's width less its margins by 900, its markers said as the map's are.
             (Self.window, #"let plateSize = CGSize(width: AnalyticsFigureExporter.defaultWidth - 56, height: 900)"#,
              Self.server, #"static let plateWidth: Double = 1_200 - 56 static let plateHeight: Double = 900"#),
             (Self.exporter, #"static let defaultWidth: CGFloat = 1200"#, Self.server, #"static let plateWidth: Double = 1_200 - 56"#),
+            // How much of the graph the figure shows, counted over the places it is drawn from; the markers are explained
+            // where it shows any of them.
             (Self.window, #"""
-             if let markers = SemanticMapMarkers.figureCaveat(markedDocumentCount: seriesModel.markedDocumentCount) {
+             let frame = SemanticMapExport.FigureFrame(
+                 camera: seriesModel.graphCamera, size: plateSize, positions: seriesModel.graphPositions,
+                 scopeFlags: seriesModel.scopeFlags)
+             """#,
+             Self.server, #"""
+             SemanticMapExport.FigureFrame(camera: camera, size: CGSize(width: Self.plateWidth, height: Self.plateHeight),
+                                           positions: graph.positions, scopeFlags: flags)
+             """#),
+            (Self.window, #"let marked = SemanticMapMarkers.explainedCount(seriesModel.markedDocumentCount, in: frame)"#,
+             Self.server, #"let marked = SemanticMapMarkers.explainedCount(scoped.markers.count, in: frame)"#),
+            (Self.window, #"""
+             if let markers = SemanticMapMarkers.figureCaveat(markedDocumentCount: marked, on: .graph) {
                  provenance.extraCaveats.append(markers)
              }
-             if let markers = SemanticMapMarkers.plateSentence(markedDocumentCount: seriesModel.markedDocumentCount) {
+             if let markers = SemanticMapMarkers.plateSentence(markedDocumentCount: marked) {
                  provenance.plate?.scope.append(markers)
              }
              """#,
              Self.server, #"""
-             if let markers = SemanticMapMarkers.figureCaveat(markedDocumentCount: marked, locale: SearchItem.locale) {
+             if let markers = SemanticMapMarkers.figureCaveat(markedDocumentCount: marked, on: .graph, locale: SearchItem.locale) {
                  provenance.extraCaveats.append(markers)
              }
              if let markers = SemanticMapMarkers.plateSentence(markedDocumentCount: marked) {
@@ -565,12 +645,16 @@ import Testing
              Self.headerWeb, #"export const showsAboutKey = 'semanticAnalytics.showsAbout';"#),
             (Self.header, #"@AppStorage("semanticAnalytics.showsAbout") private var showsAbout = true"#,
              Self.headerWeb, #"const [showsAbout, setShowsAbout] = useState(() => stored(showsAboutKey) !== 'false');"#),
-            (Self.header, #"if showsAbout { language } else { collapsedLanguage }"#, Self.headerWeb, #"if (!showsAbout) {"#),
-            // The Timeline's and the Cross-References' lines, the kit's over the bundled index.
-            (Self.header, #"source: SeriesMapsExport.chronologySource(index: index))"#,
-             Self.server, #"SeriesMapsAnswer(chronologySource: SeriesMapsExport.chronologySource(index: index, locale: SearchItem.locale),"#),
-            (Self.header, #"source: SeriesMapsExport.graphSource(index: index))"#,
-             Self.server, #"graphSource: SeriesMapsExport.graphSource(index: index, locale: SearchItem.locale))"#),
+            (Self.header, #"} else if showsAbout { language } else { collapsedLanguage { showsAbout = true } }"#, Self.headerWeb, #"if (!showsAbout) {"#),
+            (Self.header, #"collapsedLanguage { showsAbout = true }"#, Self.headerWeb, #"onClick={() => choose(true)}>"#),
+            // The Timeline's and the Cross-References' lines, the kit's: what is drawn, with no count.
+            (Self.header, #"Text(verbatim: kind == .chronology ? SeriesMapsExport.chronologySource : SeriesMapsExport.graphSource)"#,
+             Self.server, #"SeriesMapsAnswer(chronologySource: SeriesMapsExport.chronologySource, graphSource: SeriesMapsExport.graphSource)"#),
+            (Self.header, #"Text(verbatim: kind == .chronology ? SeriesMapsExport.chronologySource : SeriesMapsExport.graphSource)"#,
+             Self.headerWeb, #"(kind === 'chronology' ? lines.data.chronologySource : lines.data.graphSource)"#),
+            // Where the maps' data can't be read, one title for the three, over the server's own words.
+            (Self.rows, #"SemanticMapCopy.unavailableTitle,"#, Self.timeline, #"<Empty failed title={words.unavailable} detail={errorMessage(timeline.error)} />"#),
+            (Self.graph, #"SemanticMapCopy.unavailableTitle,"#, Self.graphView, #"title={series.unavailable}"#),
         ])
     }
 
@@ -593,6 +677,7 @@ import Testing
         let cards = try sources.app(Self.cards)
         let rows = try sources.app(Self.rows)
         let graph = try sources.app(Self.graph)
+        let mapCopy = try sources.app(Self.mapCopy)
         let copy = try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts")
         let block = try NoteViewParityTests.block("seriesMaps", of: copy)
         let server = try SearchSetParityTests.server(Self.server)
@@ -614,7 +699,7 @@ import Testing
              "restore: 'Experimental. Show what this map measures',"),
             (header, "seriesMaps.header.chronology.title", "A timeline of the entire series", "chronology: 'A timeline of the entire series',"),
             (header, "seriesMaps.header.graph.title", "The entire series’ cross-references", "graph: 'The entire series’ cross-references',"),
-            (rows, "seriesMaps.unavailable", "Series maps unavailable", "unavailable: 'Series maps unavailable',"),
+            (mapCopy, "semanticMap.unavailable", "Map Unavailable", "unavailable: 'Map Unavailable',"),
             (rows, "seriesMaps.pending", "Loading the series maps…", "pending: 'Loading the series maps…',"),
             (cards, "seriesMaps.card.day.previous", "Previous day with documents", "previous: 'Previous day with documents',"),
             (cards, "seriesMaps.card.day.next", "Next day with documents", "next: 'Next day with documents',"),
@@ -652,14 +737,14 @@ import Testing
             #expect(block.contains(web), "copy.ts holds \(web)")
         }
 
-        // The server's words: the series maps' refusals, a server's where the app's names a build, a decade with none
-        // and the figure's title.
-        #expect(NoteViewParityTests.writes(model, "seriesMaps.noArtifact", "This build does not carry the series maps."))
-        #expect(server.contains(#"static let noArtifactWords = "This server does not carry the series maps.""#))
+        // The server's words: a decade with none and the figures' titles. The maps' one refusal is `ServerWordsParityTests`',
+        // beside the app's `semanticMap.unreadable`, whatever keeps them from being read.
+        #expect(model.contains("what a reader can do is the same (row L176). return SemanticMapCopy.unreadable }"),
+                "the app says one thing of a map whose data it can't read")
+        #expect(server.contains(NoteViewParityTests.flattened(#"APIProblem(.serviceUnavailable, code: code, detail: "\(unreadableWords) \(why).")"#)))
         for (source, key, words) in [
-            (model, "seriesMaps.mismatch", "The series maps were made for another semantic map, so they are not being drawn."),
-            (model, "seriesMaps.malformed", "The series maps could not be read."),
             (rows, "seriesMaps.chronology.emptyDecade", "No document placed in this decade"),
+            (rows, "seriesMaps.chronology.emptyDecade.scoped", "No document in scope placed in this decade"),
             (window, "seriesMaps.chronology.export.title", "The series’ chronology"),
             // The Cross-References' counts, a card's two lists' titles and the figure's title (S34e).
             (graph, "seriesMaps.graph.citedBy %@", "Cited by %@"),

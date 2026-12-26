@@ -82,20 +82,22 @@ export interface CloudAnswer {
   distinctive?: CloudDistinctive;
   /** A working corpus's cloud (S34a): what the served index holds of the corpus, said under the count. */
   coverage?: CorpusCoverage;
+  /** A saved search's cloud whose search finds more than a cloud counts (S38a): how many it counts, of how many. */
+  searchCut?: string;
 }
 
 /** A word of a Distinctive ranking: the kit's `KeynessScore`, with the multiple the app's row says. */
 export interface CloudScore {
   term: string;
-  /** Occurrences here, and in the corpus reference. */
+  /** Occurrences in the scope's documents of the series, and in the whole series. */
   scopeCount: number;
   referenceCount: number;
   /** Signed G², which the list is ranked on. */
   logLikelihood: number;
   logRatio: number;
-  /** How many times more often here than corpus-wide. */
+  /** How many times more often here than across the series. */
   fold: number;
-  /** Rarer corpus-wide than the reference prices: its corpus count is unknown, not zero. */
+  /** Rarer across the series than the reference prices: its count there is unknown, not zero. */
   unpriced: boolean;
   polarity?: number;
 }
@@ -103,15 +105,20 @@ export interface CloudScore {
 /** A cloud's Distinctive reading (S29f): the server ranks, the page draws. */
 export interface CloudDistinctive {
   state: 'ranked' | 'unavailable';
-  /** The kit's reason, or the web's `noCount` for a scope whose text the served index does not hold. */
+  /**
+   * The kit's reason, `wholeSeries` for a scope that holds every document of the series and `noSeriesDocuments` for one that
+   * holds none of them among its text (S38a), or the web's `noCount` for a scope whose text the served index does not hold.
+   */
   reason?: string;
   message?: { title: string; detail: string };
   mismatches?: string[];
   scores: CloudScore[];
   /** The cloud's layout input: each score scaled to a size, never a count to show. */
   layout: CloudTerm[];
-  /** The header's count line under Distinctive: the words ranked, from the documents counted. */
+  /** The header's count line under Distinctive: the words ranked, from the scope's documents of the series. */
   countLine?: string;
+  /** Those documents, which can be fewer than the cloud's own: its front matter and chapters' notes are left out (S38a). */
+  documentCount?: number;
   /** What the ranking can and cannot see, under the measure bar. */
   caveat?: string;
   /** The line a ranking of printed forms says. */
@@ -119,6 +126,8 @@ export interface CloudDistinctive {
   candidateCount?: number;
   rankedAmongTopFrequent?: boolean;
   minimumScopeCount?: number;
+  /** Every word the reference counted across the series under the lens. */
+  referenceTotal?: number;
   referenceCutoffCount?: number;
   wordForm?: string;
 }

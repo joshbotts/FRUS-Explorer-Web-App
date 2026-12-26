@@ -36,14 +36,30 @@ function match(overrides: Partial<CitationLookupMatch>): CitationLookupMatch {
     isBestGuess: false,
     bestGuessExplanation: null,
     sharedPageDocuments: null,
+    numberLabel: 'Document 1',
+    rowTitle: 'Telegram From the Embassy in the Soviet Union',
+    volumeTitle: v06.title,
     ...overrides,
   };
 }
 
 const exact = match({});
-const toDownload = match({ documentId: '', volumeId: 'frus1961-63v05', rank: 2, matchStrategy: 'manifestOnly', confidenceLabel: 'Volume identified — download to find the specific document', requiresDownload: true, volumeManifestEntry: v05 });
+const toDownload = match({
+  documentId: '',
+  volumeId: 'frus1961-63v05',
+  rank: 2,
+  matchStrategy: 'manifestOnly',
+  confidenceLabel: 'Volume identified — download to find the specific document',
+  requiresDownload: true,
+  volumeManifestEntry: v05,
+  numberLabel: null,
+  rowTitle: null,
+  volumeTitle: null,
+});
 const guess = match({
   documentId: 'd2',
+  numberLabel: 'Document 2',
+  rowTitle: 'Memorandum of Conversation',
   rank: 3,
   matchStrategy: 'bestGuess',
   confidenceLabel: 'Best guess — this volume does not match the cited part 2',
@@ -179,7 +195,7 @@ describe('Citation Lookup', () => {
     await waitFor(() => expect(lookUp().getAttribute('aria-disabled')).toBe('true'));
   });
 
-  it('shows each result as the app’s row: the kit’s label in its strategy’s colour and symbol, the document or the volume, the note, and what it offers', async () => {
+  it('shows each result as the app’s row: the kit’s label in its strategy’s colour and symbol, the document’s heading over its number and volume, or the volume, the note, and what it offers', async () => {
     server();
     const user = userEvent.setup();
     renderAt('/lookup');
@@ -193,19 +209,35 @@ describe('Citation Lookup', () => {
     expect(rows.map((item) => item.querySelector('.confidence')?.textContent)).toEqual([exact.confidenceLabel, toDownload.confidenceLabel, guess.confidenceLabel]);
     expect(rows.map((item) => item.querySelector('.confidence')?.className)).toEqual(['confidence tone-green', 'confidence tone-secondary', 'confidence tone-orange']);
     expect(rows.map((item) => item.querySelector('svg')?.getAttribute('data-symbol'))).toEqual(['checkmark.seal.fill', 'doc.circle', 'lightbulb']);
-    expect(rows.map((item) => within(item).getByRole('heading', { level: 3 }).textContent)).toEqual(['d1', v05.title, 'd2']);
-    expect(rows.map((item) => item.querySelector('.meta')?.textContent)).toEqual(['frus1961-63v06', 'frus1961-63v05', 'frus1961-63v06']);
+    expect(rows.map((item) => within(item).getByRole('heading', { level: 3 }).textContent)).toEqual(['Telegram From the Embassy in the Soviet Union', v05.title, 'Memorandum of Conversation']);
+    expect(rows.map((item) => item.querySelector('.meta')?.textContent)).toEqual([`Document 1 · ${v06.title}`, 'frus1961-63v05', `Document 2 · ${v06.title}`]);
     const [documentRow, volumeRow, guessRow] = rows as [HTMLElement, HTMLElement, HTMLElement];
     expect(guessRow.querySelector('.match-note')?.textContent).toBe(guess.correctionNote);
 
-    const view = within(documentRow).getByRole('link', { name: 'View Document, d1, frus1961-63v06' });
+    // Its volume too, since another volume's Document 1 can have the same heading (S38a).
+    const view = within(documentRow).getByRole('link', { name: `View Document, Document 1, Telegram From the Embassy in the Soviet Union, ${v06.title}` });
     expect(view.getAttribute('href')).toBe('/doc/frus1961-63v06/d1');
     expect(view.getAttribute('title')).toBe('Open this document');
     // A volume this server does not hold opens its page in Browse, where the app offers Download Volume.
-    const volume = within(volumeRow).getByRole('link', { name: 'View Volume, frus1961-63v05' });
+    const volume = within(volumeRow).getByRole('link', { name: `View Volume, ${v05.title}` });
     expect(volume.getAttribute('href')).toBe('/browse/frus1961-63v05');
     expect(within(volumeRow).queryByRole('link', { name: /View Document/ })).toBeNull();
     expect(screen.getByRole('status').textContent).toBe('3 matches found');
+  });
+
+  it('counts one match in the singular, and names a document by its id where the index holds no heading for it, and its volume by its id where the catalogue has no title', async () => {
+    server({ 'POST /api/v1/citation-lookup': () => [match({ documentId: 'eta_d1', numberLabel: null, rowTitle: 'eta_d1', volumeTitle: null })] });
+    const user = userEvent.setup();
+    renderAt('/lookup');
+    await user.click(await screen.findByRole('textbox', { name: 'Citation Text' }));
+    await user.paste('FRUS, 1961–1963, vol. VI, doc. 1');
+    await waitFor(() => expect(lookUp().getAttribute('aria-disabled')).toBe('false'));
+    await user.click(lookUp());
+    const found = await screen.findByRole('list', { name: 'Results (1 found)' });
+    expect(within(found).getByRole('heading', { level: 3 }).textContent).toBe('eta_d1');
+    expect(found.querySelector('.meta')?.textContent).toBe('frus1961-63v06');
+    expect(within(found).getByRole('link', { name: 'View Document, eta_d1, frus1961-63v06' }).getAttribute('href')).toBe('/doc/frus1961-63v06/eta_d1');
+    expect(screen.getByRole('status').textContent).toBe('1 match found');
   });
 
   it('says No Matches Found, and a Lookup Error with the server’s words', async () => {
@@ -320,8 +352,11 @@ describe('Citation Lookup', () => {
       ['5', guess.confidenceLabel],
       ['2', toDownload.confidenceLabel],
       ['3', '2 possible documents'],
-      ['1', 'Resolved — frus1961-63v06 d1'],
+      ['1', 'Resolved — Telegram From the Embassy in the Soviet Union'],
     ]);
+    // The number and the volume go under a resolved note's heading, and under no other row's words.
+    expect([...table.querySelectorAll('.batch-found')].map((line) => line.textContent)).toEqual([`Document 1 · ${v06.title}`]);
+    expect(table.querySelector('.batch-found')?.closest('li')?.getAttribute('data-outcome')).toBe('resolved');
     const toggle = screen.getByRole('button', { name: 'Needs work first' });
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
     await user.click(toggle);
@@ -368,7 +403,7 @@ describe('Citation Lookup', () => {
     await user.paste('FRUS, 1961–1963, vol. VI, doc. 1');
     await waitFor(() => expect(lookUp().getAttribute('aria-disabled')).toBe('false'));
     await user.click(lookUp());
-    await user.click(await screen.findByRole('link', { name: 'View Document, d1, frus1961-63v06' }));
+    await user.click(await screen.findByRole('link', { name: `View Document, Document 1, Telegram From the Embassy in the Soviet Union, ${v06.title}` }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/doc/frus1961-63v06/d1'));
     router.history.back();
     expect(await screen.findByRole('heading', { level: 2, name: 'Results (3 found)' })).toBeTruthy();

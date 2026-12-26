@@ -1,8 +1,8 @@
 // The library's indexing through the router (PLAN's S21d): Index, a job whose volumes the served index then
 // holds; the Library's word on each volume, a pass that failed kept with its stage; Status with the job's
-// progress while it runs; a cancel within a volume, which S21a's stop ends once its documents are stored and
-// the next indexing finishes; Remove refused while a job may index the volume; and an Import server, which
-// indexes nothing.
+// progress while it runs; the people's list, which says it is still being filled until the job has grouped them; a
+// cancel within a volume, which S21a's stop ends once its documents are stored and the next indexing finishes; Remove
+// refused while a job may index the volume; and an Import server, which indexes nothing.
 
 @testable import FRUSCoreKit
 @testable import FRUSLightCore
@@ -155,6 +155,135 @@ import Testing
             await fixture.users.jobs.waitUntilIdle()
             #expect(try decode(AdminJob.self, try await owner.get("/api/v1/admin/jobs/\(job.id)")).state == "succeeded")
             #expect(try decode(AdminLibrary.self, try await owner.get(Self.library)).indexing == .init(active: false, volume: nil))
+        }
+    }
+
+    /// A list of people with no one in it says it is still being filled while a job indexes, and not that the volumes name
+    /// no one: an index of a volume with no list of persons has no people and is not gathering them; while the next job is
+    /// held inside a volume that has one, it is; and once that job ends the people are there, and it is not. An Import
+    /// server, which indexes nothing, never is. Person Analytics says it of its ranking at the same moments (S38a), and not
+    /// of one with no one in the years chosen while a job runs, where the index lists people in others.
+    @Test func aListOfPeopleWithNoOneInItSaysTheyAreStillGatheredWhileAJobRuns() async throws {
+        let fixture = try await Fixture()
+        defer { withExtendedLifetime(fixture) {} }
+        let gate = JobGate()
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            #expect(try await owner.send(.post, Self.index, #"{"volumeIds":["frus1894Nicaragua"]}"#).status == .accepted)
+            await fixture.users.jobs.waitUntilIdle()
+            let none = try decode(PeopleList.self, try await owner.get("/api/v1/people"))
+            #expect(none.count == 0 && none.sections.isEmpty && !none.gathering)
+            let ranking = { (years: String) in
+                try decode(PersonAnalyticsAnswer.self, try await owner.get("/api/v1/analytics/people\(years)")).ranking
+            }
+            let noRanking = try await ranking("")
+            #expect(noRanking.rows.isEmpty && noRanking.empty != nil && !noRanking.gathering)
+
+            await fixture.indexer.setWriterOpenedTestHook { pipeline in
+                await pipeline.setDocumentBatchStoredTestHook { volumeId, _ in
+                    if volumeId == "frus1961-63v06" { await gate.wait() }
+                }
+            }
+            #expect(try await owner.send(.post, Self.index, #"{"volumeIds":["frus1961-63v06"]}"#).status == .accepted)
+            await gate.untilReached()
+            let during = try decode(PeopleList.self, try await owner.get("/api/v1/people"))
+            let duringRanking = try await ranking("")
+            gate.open()
+            #expect(during.count == 0 && during.gathering)
+            #expect(duringRanking.rows.isEmpty && duringRanking.gathering)
+
+            await fixture.users.jobs.waitUntilIdle()
+            let after = try decode(PeopleList.self, try await owner.get("/api/v1/people"))
+            #expect(after.count > 0 && !after.gathering, "\(after.count)")
+            let afterRanking = try await ranking("")
+            #expect(!afterRanking.rows.isEmpty && afterRanking.empty == nil && !afterRanking.gathering)
+
+            let again = JobGate()
+            await fixture.indexer.setWriterOpenedTestHook { pipeline in
+                await pipeline.setDocumentBatchStoredTestHook { volumeId, _ in
+                    if volumeId == "frus1969-76ve09p1" { await again.wait() }
+                }
+            }
+            #expect(try await owner.send(.post, Self.index, #"{"volumeIds":["frus1969-76ve09p1"]}"#).status == .accepted)
+            await again.untilReached()
+            let otherYears = try await ranking("?from=1861&to=1870")
+            again.open()
+            #expect(otherYears.rows.isEmpty && otherYears.empty != nil && !otherYears.gathering)
+            await fixture.users.jobs.waitUntilIdle()
+        }
+        let importing = try await Fixture(mode: .import, volumes: [])
+        #expect(await PeopleRules.isGathering(importing.indexer) == false)
+        #expect(await PeopleRules.isGathering(nil) == false)
+        withExtendedLifetime(importing) {}
+    }
+
+    /// A ranking is kept while its index is served (S38a), so people whom a job groups after it was read, with no one in it,
+    /// are said to be gathered still, whether or not the page had asked by then if the index lists anyone, until the job ends
+    /// and the index is opened again. Years with no one in them are not, once the index lists people in others.
+    @Test func peopleGroupedUnderAnEmptyRankingAreGatheredUntilTheIndexIsOpenedAgain() async throws {
+        let fixture = try await Fixture(volumes: ["frus1961-63v06"])
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            let posted = try await Browser(client: client).send(.post, Self.index, #"{"volumeIds":["frus1961-63v06"]}"#)
+            #expect(posted.status == .accepted)
+        }
+        await fixture.users.jobs.waitUntilIdle()
+        let files = fixture.users.server.files
+        let opened = {
+            try ServedIndex(corpus: try CorpusIndex.open(files.liveIndex, live: true), resources: fixture.resources,
+                            volumesDirectory: files.volumesDirectory)
+        }
+        let ask = { (start: Int, end: Int) in
+            PersonAnalyticsAsk(start: start, end: end, scope: .wholeCorpus, people: [], byDecade: false, normalization: .raw)
+        }
+        let isRanked = { (served: ServedIndex) in
+            try await !PersonAnalyticsRoutes.ranking(1961...1963, scope: nil, served: served).isEmpty
+        }
+        let writer = try SQLiteConnection(files.liveIndex.path, readOnly: false)
+        try writer.execute("CREATE TABLE people_kept AS SELECT * FROM person_rollup")
+        try writer.execute("DELETE FROM person_rollup")
+        let (asked, notAsked) = (try opened(), try opened())
+        #expect(try await !isRanked(asked))
+        #expect(try await PersonAnalyticsRoutes.isStillFilled(ask(1961, 1963), served: asked))
+        #expect(try await !isRanked(notAsked))
+
+        try writer.execute("INSERT INTO person_rollup SELECT * FROM people_kept")
+        try writer.execute("DROP TABLE people_kept")
+        for served in [asked, notAsked] {
+            #expect(try await !served.persons.topPeopleByMentions(inYearRange: 1961...1963, limit: 1).isEmpty)
+            #expect(try await !isRanked(served))
+            #expect(try await PersonAnalyticsRoutes.isStillFilled(ask(1961, 1963), served: served))
+        }
+        #expect(try await !PersonAnalyticsRoutes.isStillFilled(ask(1861, 1870), served: notAsked))
+        let again = try opened()
+        #expect(try await isRanked(again))
+        #expect(try await !PersonAnalyticsRoutes.isStillFilled(ask(1861, 1870), served: again))
+        withExtendedLifetime((asked, notAsked, again)) {}
+    }
+
+    /// A Standalone server with no index says that one is on its way while it writes its first (S38a), and not while it waits
+    /// for volumes to index.
+    @Test func theFirstIndexIsOnItsWayWhileItsFirstVolumeIsIndexed() async throws {
+        let fixture = try await Fixture(volumes: ["frus1894Nicaragua"])
+        defer { withExtendedLifetime(fixture) {} }
+        let gate = JobGate()
+        await fixture.indexer.setWriterOpenedTestHook { _ in await gate.wait() }
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let waiting = try problem(try await owner.get("/api/v1/people"), .serviceUnavailable)
+            #expect(waiting.code == "INDEX_NOT_READY" && waiting.preparing == false, "\(waiting.detail)")
+            #expect(waiting.detail.contains("a FRUS Explorer research export into /data/import"), "\(waiting.detail)")
+            #expect(try await owner.send(.post, Self.index, #"{"volumeIds":["frus1894Nicaragua"]}"#).status == .accepted)
+            await gate.untilReached()
+            let writing = try problem(try await owner.get("/api/v1/people"), .serviceUnavailable)
+            gate.open()
+            #expect(writing.code == "INDEX_NOT_READY" && writing.preparing == true, "\(writing.detail)")
+            // The step INSTALL gives a new server until its first volume is indexed, and what is under way.
+            #expect(writing.detail == "No index is being served yet (waiting_for_export): "
+                + "The library's first volume is being indexed, and search answers once it is stored")
+            await fixture.users.jobs.waitUntilIdle()
+            #expect(try await owner.get("/api/v1/people").status == .ok)
+            #expect(await !fixture.users.server.state.isPreparingIndex)
         }
     }
 

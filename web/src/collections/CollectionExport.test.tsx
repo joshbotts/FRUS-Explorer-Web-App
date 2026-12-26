@@ -1,7 +1,8 @@
 // A collection's live preview and its export sheet (S18e), against a stubbed server: the frame sent to
 // the server's page, the first 20 documents until Render All, again a second after a change, the bars
 // for the cap and the volumes the server lacks, and a smart collection's results counted (S18f); the
-// sheet's sentence, grid and quotation check, Export {Format} saving the server's file under its name,
+// sheet's sentence, the server's for the format chosen, with what the server lacks for it (S38a), its grid and
+// quotation check, Export {Format} saving the server's file under its name,
 // the native file with its notes switch, which a smart collection's grid drops (S18f), a refusal in
 // the app's words, and focus back on Export… when it closes; from S25a PDF, first and chosen as the
 // sheet opens while the server's PDF service answers, and absent while it does not; from S33e the
@@ -13,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CollectionDetail, CollectionEntry } from '../api/collections';
 import { sent } from '../test/notes';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
-import { compositionSentence, gridFormats } from './exportRules';
+import { gridFormats } from './exportRules';
 
 const me = { userId: 'owner', displayName: 'Owner', auth: 'none', roles: ['reader', 'curator', 'admin'], userData: true, csrfToken: 't' };
 const berlinId = 'C0110000-0000-4000-8000-000000000001';
@@ -85,8 +86,35 @@ function detail(fields: Partial<CollectionDetail> = {}): CollectionDetail {
   };
 }
 
+/** What each export of the collection prints, as the server says it: two documents in full, with the reader's notes. */
+const sentences = {
+  pdf: 'The full text of 2 documents, with your notes.',
+  html: 'The full text of 2 documents, with your notes.',
+  docx: 'The full text of 2 documents, with your notes.',
+  bibtex: 'A citation for each of 2 documents, with your notes.',
+  zoteroJSON: 'A citation for each of 2 documents, with your notes.',
+  fruscollection: 'An editable copy of this collection and its 2 documents.',
+};
+
+/** The server's answer for `sentences`, with what it lacks for the formats that print summaries, where it lacks anything. */
+function printed(lacks?: string) {
+  const formats = Object.entries(sentences).map(([format, sentence]) => ({
+    format,
+    sentence,
+    ...(lacks !== undefined && ['pdf', 'html', 'docx'].includes(format) ? { lacks } : {}),
+  }));
+  return { formats };
+}
+
 function server(answers: Record<string, unknown>) {
-  return stubServer({ '/readyz': ready, '/api/v1/me': me, '/api/v1/me/projects': { items: [] }, '/api/v1/me/preferences': {}, ...answers });
+  return stubServer({
+    '/readyz': ready,
+    '/api/v1/me': me,
+    '/api/v1/me/projects': { items: [] },
+    '/api/v1/me/preferences': {},
+    [`${path}/export-sentences`]: printed(),
+    ...answers,
+  });
 }
 
 /** Where the preview's frame has been sent, each address in turn, in its own place in the history. */
@@ -114,19 +142,6 @@ afterEach(() => {
   vi.useRealTimers();
   // Each sheet opens as on a browser that has exported nothing: the format an export keeps is this browser's (S33f).
   window.localStorage.removeItem('frus.collections.exportFormatById');
-});
-
-describe('the sheet’s sentence of what an export carries', () => {
-  it('is the app’s: the default depth, then what the composition turns on, joined as US English joins them', () => {
-    expect(compositionSentence(detail({ includeNotes: false, includeFootnotes: false }))).toBe('Exports the full text of each document.');
-    expect(compositionSentence(detail())).toBe('Exports the full text of each document, with your notes and footnotes.');
-    expect(
-      compositionSentence(
-        detail({ defaultBodyDepth: 'summaryOnly', defaultIncludeHeadnote: true, includeSourceNote: true, applyHighlights: true, includeWordCloud: true }),
-      ),
-    ).toBe('Exports an AI summary of each document, with headnotes, your notes, footnotes, source notes, highlights, and a word-cloud overview.');
-    expect(compositionSentence(detail({ defaultBodyDepth: 'index', includeNotes: false }))).toBe('Exports a citation-only index, with footnotes.');
-  });
 });
 
 describe('the grid’s formats', () => {
@@ -212,6 +227,80 @@ describe('the live preview', () => {
   });
 });
 
+describe('what the export sheet says an export prints', () => {
+  const noWordCloud = 'An export from this server draws no word cloud: the app draws it with a renderer of its own.';
+
+  it('is the server’s sentence for the format chosen, with what the server lacks for a format that prints summaries', async () => {
+    const lacks = '“Volume V — d2” has no summary stored for this prompt. Summaries are generated on demand.';
+    server({
+      [path]: detail({ includeWordCloud: true }),
+      [`${path}/excerpt-check`]: { hasFailures: false, verified: 0 },
+      [`${path}/export-sentences`]: printed(lacks),
+    });
+    renderAt(`/collections/${berlinId}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Export…' }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Export collection' }));
+    await sheet.findAllByRole('radio');
+    // Said as it comes and as the format changes, by the region it stands in.
+    const said = (await sheet.findByText(sentences.html)).closest('[role="status"]')!;
+    expect(said.textContent).toBe(`${sentences.html}⚠︎ ${lacks}`);
+    expect(said.getAttribute('aria-busy')).toBeNull();
+    // The app's cloud is drawn in the PDF, the web page and the Word file alone, so only they are said to lack it.
+    expect(sheet.getByText(noWordCloud)).toBeTruthy();
+    for (const [name, sentence] of [
+      ['BibTeX, Reference manager', sentences.bibtex],
+      ['RIS, Zotero / EndNote', sentences.zoteroJSON],
+      ['.fruscollection, Editable copy for a colleague', sentences.fruscollection],
+    ] as const) {
+      await userEvent.click(sheet.getByRole('radio', { name }));
+      expect(said.textContent, name).toBe(sentence);
+      expect(sheet.queryByText(noWordCloud), name).toBeNull();
+    }
+    await userEvent.click(sheet.getByRole('radio', { name: 'Word, Editable .docx' }));
+    expect(said.textContent).toBe(`${sentences.docx}⚠︎ ${lacks}`);
+    expect(sheet.getByText(noWordCloud)).toBeTruthy();
+    // Said, and nothing more: what the server lacks holds no Export back, whose refusal says it again.
+    expect(sheet.getByRole('button', { name: 'Export Word' }).getAttribute('aria-disabled')).toBe('false');
+  });
+
+  it('has its place held while the server counts, and says in it why it couldn’t be counted', async () => {
+    let answer: (value: unknown) => void = () => {};
+    const fetch = server({
+      [path]: detail({ savedSearchId: 'S0000000-0000-4000-8000-000000000001', takesHandAddedEntries: false, entries: [] }),
+      [`${path}/results`]: { total: 0, items: [] },
+      [`${path}/excerpt-check`]: { hasFailures: false, verified: 0 },
+      [`${path}/export-sentences`]: () => new Promise((resolve) => (answer = resolve)),
+    });
+    renderAt(`/collections/${berlinId}`);
+    const open = await screen.findByRole('button', { name: 'Export…' });
+    expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/export-sentences')), 'not before the sheet opens').toBe(false);
+    await userEvent.click(open);
+    const sheet = within(screen.getByRole('dialog', { name: 'Export collection' }));
+    const said = sheet.getByText('Counting what this export prints…').closest('[role="status"]')!;
+    expect(said.getAttribute('aria-busy')).toBe('true');
+    // Export doesn't wait for the count.
+    await sheet.findAllByRole('radio');
+    expect(sheet.getByRole('button', { name: 'Export HTML' }).getAttribute('aria-disabled')).toBe('false');
+    answer(new ProblemAnswer(409, 'SAVED_SEARCH_MISSING', 'The linked saved search could not be found. It may have been deleted.'));
+    await waitFor(() => expect(said.textContent).toBe('The linked saved search could not be found. It may have been deleted.'));
+    expect(said.getAttribute('aria-busy')).toBeNull();
+    expect(sheet.queryByRole('alert')).toBeNull();
+  });
+
+  it('is counted again each time the sheet opens', async () => {
+    const fetch = server({ [path]: detail(), [`${path}/excerpt-check`]: { hasFailures: false, verified: 0 } });
+    renderAt(`/collections/${berlinId}`);
+    const open = await screen.findByRole('button', { name: 'Export…' });
+    for (const times of [1, 2]) {
+      await userEvent.click(open);
+      const sheet = within(screen.getByRole('dialog', { name: 'Export collection' }));
+      expect(await sheet.findByText(sentences.html)).toBeTruthy();
+      expect(fetch.mock.calls.filter(([url]) => String(url).endsWith(`${path}/export-sentences`))).toHaveLength(times);
+      await userEvent.click(sheet.getByRole('button', { name: 'Close' }));
+    }
+  });
+});
+
 describe('the export sheet', () => {
   it('saves the server’s file for the format chosen, under the name it gives, and says so', async () => {
     const saved: { name: string; type: string }[] = [];
@@ -238,8 +327,7 @@ describe('the export sheet', () => {
     const open = await screen.findByRole('button', { name: 'Export…' });
     await userEvent.click(open);
     const sheet = screen.getByRole('dialog', { name: 'Export collection' });
-    expect(within(sheet).getByText('Exports the full text of each document, with your notes, footnotes, and a word-cloud overview.')).toBeTruthy();
-    expect(within(sheet).getByText('An export from this server draws no word cloud: the app draws it with a renderer of its own.')).toBeTruthy();
+    expect(await within(sheet).findByText(sentences.html)).toBeTruthy();
     // The grid comes once the server has said whether it makes PDFs: this one cannot say, so it has none.
     expect((await within(sheet).findAllByRole('radio')).map((radio) => radio.closest('label')?.textContent)).toEqual([
       'HTMLWeb page',
@@ -320,7 +408,7 @@ describe('the export sheet', () => {
       // A job (S35b), which the row follows to what it added.
       [`POST ${path}/zotero`]: { job: { id: 'send-1', state: 'running', progress: 'Checking your Zotero key…' } },
       '/api/v1/me/zotero/sends/send-1': {
-        job: { id: 'send-1', state: 'succeeded', progress: 'Added 2 documents and 1 notes to Zotero. 1 failed.' },
+        job: { id: 'send-1', state: 'succeeded', progress: 'Added 2 documents and 1 note to Zotero. 1 failed.' },
         sent: { addedItems: 2, failedItems: 1, addedNotes: 1, itemsLeftInLibrary: 0, webURL: 'https://www.zotero.org/frus-stub/collections/COLL0000' },
       },
       [`POST ${path}/export`]: () =>
@@ -337,7 +425,7 @@ describe('the export sheet', () => {
     expect(await within(sheet).findByText('Over the Zotero web API — carries your tags & research notes.')).toBeTruthy();
     await userEvent.click(within(sheet).getByRole('button', { name: 'Send to Zotero Library' }));
     await waitFor(() =>
-      expect(within(sheet).getByText(/^Added 2 documents and 1 notes to Zotero\. 1 failed\.$/)).toBeTruthy(),
+      expect(within(sheet).getByText(/^Added 2 documents and 1 note to Zotero\. 1 failed\.$/)).toBeTruthy(),
     );
     expect(within(sheet).getByRole('link', { name: 'View in Zotero' }).getAttribute('href')).toBe('https://www.zotero.org/frus-stub/collections/COLL0000');
     expect(fetch.mock.calls.filter(([url, init]) => String(url).endsWith(`${path}/zotero`) && init?.method === 'POST')).toHaveLength(1);

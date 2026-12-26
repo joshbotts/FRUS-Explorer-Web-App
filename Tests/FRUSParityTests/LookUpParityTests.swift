@@ -27,7 +27,7 @@ import Testing
             (sheet, "nara.lookup.search", "Search", "lookUp", "search"),
             (sheet, "nara.lookup.queryField.header", "Search Text", "lookUp", "queryHeader"),
             (sheet, "nara.lookup.queryField.placeholder", "Lot number, file identifier, or keywords", "lookUp", "queryPlaceholder"),
-            (sheet, "nara.lookup.queryField.hint", "Edit the selected text before searching if needed.", "lookUp", "queryHint"),
+            (sheet, "nara.lookup.queryField.hint", "You can edit this text before you search.", "lookUp", "queryHint"),
             (sheet, "nara.lookup.detected.header.v2", "Detected in This Passage", "lookUp", "detectedHeader"),
             (sheet, "nara.lookup.detected.hint.v2",
              "Archival citations found in the selected text and around it — select one to fill the search.", "lookUp", "detectedHint"),
@@ -36,7 +36,7 @@ import Testing
             (sheet, "nara.lookup.strategy.picker", "Strategy", "lookUp", "strategyPicker"),
             (sheet, "nara.lookup.periodLinks.header", "NARA Finding Aids by Period", "lookUp", "periodHeader"),
             (sheet, "nara.lookup.periodLinks.intro",
-             "Select the filing period that matches the document date. Each link goes directly to the NARA research page for that period — no API key required.",
+             "Select the filing period that matches the document’s date. Each link opens NARA’s page for that period or one of its filing manuals.",
              "lookUp", "periodIntro"),
             (sheet, "nara.lookup.results.header", "NARA Catalog Results", "lookUp", "resultsHeader"),
             (sheet, "nara.lookup.results.loading", "Searching NARA Catalog…", "lookUp", "searching"),
@@ -71,14 +71,14 @@ import Testing
         // The key sentences, the app's with its place, the web's with Settings ▸ Keys.
         let keyed: [(file: String, key: String, block: String, web: String)] = [
             (sheet, "nara.lookup.noKey.warning", "lookUp", "noKey"),
-            (view, "source.explorer.noKey.explanation", "sources", "noKeyExplanation"),
+            ("FRUSCoreKit/SourceExplorer/SourceExplorerCopy.swift", "source.explorer.noKey.explanation", "sources", "noKeyExplanation"),
         ]
         let place = (mac: "Settings → Connections", web: "Settings ▸ Keys")
         let macWords = [
             "nara.lookup.noKey.warning":
                 "A NARA Catalog API key is required for this strategy. Add your key in Settings → Connections. The “Central files identifier” strategy does not require a key.",
             "source.explorer.noKey.explanation":
-                "A free NARA Catalog API key is required to search for lot file and Presidential Library records. Add your key in Settings → Connections.",
+                "A free API key is required to search the NARA Catalog. Add your key in Settings → Connections.",
         ]
         for word in keyed {
             let mac = try #require(macWords[word.key])
@@ -89,14 +89,29 @@ import Testing
 
         // The words written with a number, and the Mac popover's, which its source writes as they are.
         let lookUp = try NoteViewParityTests.block("lookUp", of: copy)
-        #expect(NoteViewParityTests.writes(try sources.app(sheet), "nara.lookup.detected.resolved %@", "NAID %@ — from the bundled index; no API key needed"))
-        #expect(lookUp.contains("resolved: (naId: string) => `NAID ${naId} — from the bundled index; no API key needed`"))
+        #expect(NoteViewParityTests.writes(try sources.app(sheet), "nara.lookup.detected.resolved %@", "NAID %@, from the records that come with the app"))
+        #expect(lookUp.contains("resolved: (naId: string) => `NAID ${naId}, from the records that come with the app`"))
         let zotero = try NoteViewParityTests.block("zotero", of: copy)
-        #expect(NoteViewParityTests.writes(try sources.app("DocumentView/DocumentView.swift"), "document.share.zotero.result %lld %lld",
-                                           "Added %lld document and %lld notes to Zotero."))
-        #expect(zotero.contains("documentResult: (items: number, notes: number) => `Added ${items} document and ${notes} notes to Zotero.`"))
-        #expect(NoteViewParityTests.writes(try sources.app(exportSheet), "export.zotero.result %lld %lld", "Added %lld documents and %lld notes to Zotero."))
-        #expect(zotero.contains("collectionResult: (items: number, notes: number) => `Added ${items} documents and ${notes} notes to Zotero.`"))
+        // What a send added, a document's from the reader and the Mac's popover and a collection's: the notes choose the
+        // form, and the documents come counted in words.
+        let additions: [(file: String, key: String)] = [
+            ("DocumentView/DocumentView.swift", "document.share.zotero.result"),
+            ("App/SupportingViews.swift", "document.share.zotero.result"),
+            (exportSheet, "export.zotero.result"),
+        ]
+        for addition in additions {
+            let app = try sources.app(addition.file)
+            #expect(NoteViewParityTests.writes(app, "\(addition.key).one", "Added %2$@ and %1$@ note to Zotero."), "\(addition.file) writes one note")
+            #expect(NoteViewParityTests.writes(app, "\(addition.key).many", "Added %2$@ and %1$@ notes to Zotero."), "\(addition.file) writes its notes")
+            NoteViewParityTests.expect(app, holds: ["CountCopy.phrase(result.addedNotes,", "then: [CountCopy.documents(result.addedItems)])"],
+                                       file: addition.file)
+        }
+        #expect(zotero.contains("resultOne: (notes: string, documents: string) => `Added ${documents} and ${notes} note to Zotero.`"))
+        #expect(zotero.contains("resultMany: (notes: string, documents: string) => `Added ${documents} and ${notes} notes to Zotero.`"))
+        NoteViewParityTests.expect(try sources.web("cite/zoteroRules.ts"), holds: [
+            "const documents = counted(sent.addedItems, copy.annotations.documentsOne, copy.annotations.documentsMany);",
+            "return counted( sent.addedNotes, (notes) => words.resultOne(notes, documents), (notes) => words.resultMany(notes, documents), );",
+        ], file: "zoteroRules.ts")
         #expect(NoteViewParityTests.writes(try sources.app(exportSheet), "export.zotero.result.failed %lld", "%lld failed."))
         #expect(zotero.contains("failed: (count: number) => `${count} failed.`"))
         let popover = try sources.app("App/SupportingViews.swift")
@@ -106,6 +121,54 @@ import Testing
         #expect(popover.contains(#"Text("Adds this document — with your tags and research notes — straight to your Zotero library.")"#))
         #expect(zotero.contains("documentCaption: 'Adds this document — with your tags and research notes — straight to your Zotero library.'"))
         // The kit's sentences the server says, with the web's place, are OutsideServicesTests'.
+    }
+
+    /// Settings ▸ Keys, the web's pane for the app's Connections: what NARA's key is for, which names Look Up beside Source
+    /// Explorer since 1.1.1, the lines on whether a key is stored, the links to one, the fields, and the actions with the
+    /// question before a removal. The app's keys are in a keychain that the reader's devices share, and the web's on the
+    /// server, for one user, so the web has its own words for where a key is kept and for what a removal does; the removal's
+    /// second sentence is the app's. Zotero's About is its own too, since it names Send to Zotero Library.
+    @Test func theKeysPaneSaysWhatTheAppsConnectionsDo() throws {
+        let sources = NoteViewParityTests.Sources()
+        let app = try sources.app("Settings/ConnectionsView.swift")
+        let keys = try NoteViewParityTests.block("keys", of: try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts"))
+        let words: [(key: String, value: String, web: String)] = [
+            ("settings.connections.nara.name", "NARA Catalog", "nara"),
+            ("settings.connections.zotero.name", "Zotero", "zotero"),
+            ("settings.connections.nara.status.stored", "Key stored", "stored"),
+            ("settings.connections.nara.status.none", "No key stored", "notStored"),
+            ("settings.connections.nara.about",
+             "This is a free key from the National Archives. Source Explorer and Look Up in NARA need it to search the NARA Catalog. Everything else in the app works without it.",
+             "naraAbout"),
+            ("settings.connections.nara.getKey", "Get a free key from NARA", "naraGetKey"),
+            ("settings.connections.nara.field", "Paste your key", "naraField"),
+            ("settings.connections.nara.field.a11y", "NARA Catalog key", "naraFieldA11y"),
+            ("settings.zotero.getKey", "Create a Zotero API key", "zoteroGetKey"),
+            ("settings.zotero.field.placeholder", "Paste your Zotero API key…", "zoteroField"),
+            ("settings.connections.nara.add", "Add Key…", "add"),
+            ("settings.connections.nara.replace", "Replace Key…", "replace"),
+            ("settings.connections.nara.removeKey", "Remove Key", "remove"),
+            ("settings.connections.save", "Save", "save"),
+            ("settings.connections.cancel", "Cancel", "cancel"),
+            ("settings.connections.saved", "Saved", "saved"),
+            ("settings.connections.removed", "Removed", "removed"),
+            ("settings.connections.nara.remove.title", "Remove the stored key?", "removeTitle"),
+            ("settings.connections.remove", "Remove", "removeConfirm"),
+        ]
+        for word in words {
+            #expect(NoteViewParityTests.writes(app, word.key, word.value), "ConnectionsView.swift writes \(word.key)")
+            #expect(keys.contains(" \(word.web): '\(word.value)',"), "copy.keys.\(word.web)")
+        }
+        #expect(NoteViewParityTests.writes(app, "settings.connections.nara.remove.message",
+                                           "Source Explorer and Look Up in NARA can’t search the NARA Catalog without it, here or on any device that shares your iCloud Keychain. Nothing you’ve already saved is affected."))
+        #expect(keys.contains("removeMessage: 'The server forgets it, for every browser you sign in from. Nothing you’ve already saved is affected.',"))
+        // The app's links, which the pane's have.
+        let pane = try sources.web("settings/KeysSettings.tsx")
+        for link in ["https://www.archives.gov/research/catalog/help/api",
+                     "https://www.zotero.org/settings/keys/new?name=FRUS%20Explorer&library_access=1&notes_access=1&write_access=1"] {
+            #expect(app.contains("\"\(link)\""), "ConnectionsView.swift links to \(link)")
+            #expect(pane.contains("url: '\(link)',"), "KeysSettings.tsx links to \(link)")
+        }
     }
 
     /// The server's and the browser's mirrors of the app's view code, each held to the lines it mirrors.
@@ -156,13 +219,14 @@ import Testing
             "{result.title} {evidence && !evidence.isVerified && <ConfidenceChip />}",
         ], file: "SourcesScreen.tsx")
 
-        // Look Up's sheet: the strategy it opens on, the passage it reads, a reading's fill, a strategy's clearing
-        // and Search's rule; the server's and the web's.
+        // Look Up's sheet: the strategy it opens on, the passage it reads, a reading's fill, the link beside it that opens
+        // the record the reading has, a strategy's clearing and Search's rule; the server's and the web's.
         let sheet = try sources.app("SourceExplorer/NARACatalogLookupView.swift")
         NoteViewParityTests.expect(sheet, holds: [
             "_strategy = State(initialValue: found.first?.strategy ?? .keywordRG59)",
             "_queryText = State(initialValue: initialText.trimmingCharacters(in: .whitespacesAndNewlines))",
             "queryText = candidate.query strategy = candidate.strategy // Reset any prior results so the next Search reflects the new query. results = [] searchError = nil hasSearched = false",
+            #".accessibilityHint(String(localized: "nara.lookup.detected.tapHint", defaultValue: "Fills the search text with this citation")) if let url = candidate.catalogURL {"#,
             ".onChange(of: strategy) { _, _ in // Clear results when the strategy changes so the user sees fresh results. results = [] searchError = nil hasSearched = false }",
             "if strategy != .centralURL && !hasAPIKey {",
             ".disabled(isSearching || queryText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !hasAPIKey)",
@@ -177,6 +241,7 @@ import Testing
             // A reading's fill and a strategy's change clear the results, as the app's do; the web's also drops an
             // answer still out, which the app's `hasSearched` hides.
             "setText(candidate.query); setChosen(candidate.strategy); cleared();",
+            "</button> {/* Beside the button, not in it, so that filling the search and opening the record stay two things. */} {candidate.resolution && ( <a href={candidate.resolution.catalogURL}",
             "setChosen(each.id); cleared();",
             "function cleared() { generation.current += 1; setSearch(null); }",
             "const warns = !!current?.searches && !!status.data && !keyed;",

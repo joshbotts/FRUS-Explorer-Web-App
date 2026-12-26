@@ -161,9 +161,9 @@ describe('the Collections tab', () => {
     const items = [listed({ id: berlinId, name: 'Berlin', projectIds: [project.id] }), listed({ id: cubaId, name: 'Cuba' })];
     server({ '/api/v1/me/collections': { total: 2, items }, '/api/v1/me/projects': { items: [project], activeProjectId: project.id } });
     renderAt('/collections');
-    expect(await screen.findByText('Showing collections from every project, including ones outside “Cold War”.')).toBeTruthy();
+    expect(await screen.findByText('Showing collections from every project, including ones outside “Cold War.”')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Scope to “Cold War”' }));
-    expect(screen.getByText('Showing collections for “Cold War”. 1 other collection is hidden.')).toBeTruthy();
+    expect(screen.getByText('Showing collections for “Cold War.” 1 other collection is hidden.')).toBeTruthy();
     expect(within(screen.getByRole('list', { name: 'Collections' })).getAllByRole('link').map((link) => link.textContent)).toEqual(['Berlin']);
     await userEvent.click(screen.getByRole('button', { name: 'Show All' }));
     expect(within(screen.getByRole('list', { name: 'Collections' })).getAllByRole('link')).toHaveLength(2);
@@ -174,7 +174,7 @@ describe('the Collections tab', () => {
     server({ '/api/v1/me/collections': { total: 1, items }, '/api/v1/me/projects': { items: [project], activeProjectId: project.id } });
     renderAt('/collections');
     await userEvent.click(await screen.findByRole('button', { name: 'Scope to “Cold War”' }));
-    expect(screen.getByText('Showing collections for “Cold War”.')).toBeTruthy();
+    expect(screen.getByText('Showing collections for “Cold War.”')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Show All' })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Collections' }));
   });
@@ -212,7 +212,7 @@ describe('the Collections tab', () => {
     const question = screen.getByRole('alertdialog', { name: 'Delete “Berlin”?' });
     expect(question.getAttribute('aria-describedby')).toBeTruthy();
     expect(within(question).getByText(
-      'Its section headings, note blocks and headnotes go with it, on your other devices too once they sync. The documents in it, and your notes and highlights on them, stay.',
+      'Its section headings, note blocks and headnotes go with it. The documents in it, and your notes and highlights on them, stay.',
     )).toBeTruthy();
     expect(within(question).getAllByRole('button').map((button) => button.textContent)).toEqual(['Cancel', 'Delete']);
     await userEvent.click(within(question).getByRole('button', { name: 'Delete' }));
@@ -386,6 +386,7 @@ describe('the Collections tab', () => {
       '/api/v1/me/collections': { total: 2, items },
       [`/api/v1/me/collections/${cubaId}`]: cuba,
       [`/api/v1/me/collections/${cubaId}/excerpt-check`]: { hasFailures: false, verified: 0 },
+      [`/api/v1/me/collections/${cubaId}/export-sentences`]: { formats: [{ format: 'bibtex', sentence: 'A citation for 1 document.' }] },
       '/api/v1/pdf': { available: true },
     });
     const { router } = renderAt('/collections');
@@ -394,6 +395,7 @@ describe('the Collections tab', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Export collection' });
     expect(((await within(sheet).findAllByRole('radio')) as HTMLInputElement[]).find((radio) => radio.checked)?.value).toBe('bibtex');
     expect(within(sheet).getByRole('button', { name: 'Export BibTeX' })).toBeTruthy();
+    expect(await within(sheet).findByText('A citation for 1 document.'), 'what Cuba’s export prints').toBeTruthy();
     // The list stays where it was, under the sheet, and Berlin was never read.
     expect(router.state.location.pathname).toBe('/collections');
     expect(fetch.mock.calls.some(([url]) => String(url).endsWith(`/collections/${berlinId}`))).toBe(false);
@@ -468,7 +470,7 @@ describe('a collection’s editor', () => {
     await userEvent.click(screen.getByRole('button', { name: /^Add documents, a section heading/ }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Add to Archives Visit…' }));
     const picker = await screen.findByRole('dialog', { name: 'Add to Archives Visit' });
-    expect(within(picker).getByText('Adding 2 documents: archival sources + unprinted references — from the collection “Berlin”')).toBeTruthy();
+    expect(within(picker).getByText('Adding 2 documents: their archival sources and unprinted references, from the collection “Berlin”')).toBeTruthy();
     await userEvent.click(within(picker).getByRole('button', { name: 'New Archives Visit' }));
     await waitFor(() => expect(fetch.mock.calls.some(([url, init]) => String(url).endsWith('/api/v1/me/visits') && init?.method === 'POST')).toBe(true));
     const made = fetch.mock.calls.find(([url, init]) => String(url).endsWith('/api/v1/me/visits') && init?.method === 'POST');
@@ -586,6 +588,50 @@ describe('a collection’s editor', () => {
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/delete-section'))).toBe(true));
   });
 
+  it('says a section with nothing in it holds no entries, and one with a single entry holds 1 (S38a)', async () => {
+    server({
+      [`/api/v1/me/collections/${berlinId}`]: detail({
+        entries: [
+          entry({ id: 'E1', kind: 'heading', text: 'Europe', depth: 1, sectionEnd: 1 }),
+          entry({ id: 'E2', kind: 'heading', text: 'Asia', depth: 1, sectionEnd: 3 }),
+          entry({ id: 'E3', kind: 'document', depth: 1, volumeId: 'frus1961-63v06', documentId: 'd2' }),
+        ],
+      }),
+    });
+    renderAt(`/collections/${berlinId}`);
+    for (const { section, says } of [
+      { section: 'Europe', says: 'Deletes this heading. It contains no entries.' },
+      { section: 'Asia', says: 'Deletes this heading and the 1 entry it contains.' },
+    ]) {
+      await userEvent.click(await screen.findByRole('button', { name: `Actions: ${section}` }));
+      await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Delete Section' }));
+      const question = screen.getByRole('alertdialog', { name: 'Delete Section?' });
+      expect(within(question).getByText(says)).toBeTruthy();
+      await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+    }
+  });
+
+  it('says under each of Sort by Date’s two what it does to the sections, and offers neither with one document to order (S38a)', async () => {
+    const second = entry({ id: 'E6', kind: 'document', depth: 1, volumeId: 'frus1961-63v06', documentId: 'd2', header: '2. Message' });
+    for (const { entries, offered } of [
+      { entries: [...outline, second], offered: true },
+      { entries: outline, offered: false },
+    ]) {
+      server({ [`/api/v1/me/collections/${berlinId}`]: detail({ entries }) });
+      renderAt(`/collections/${berlinId}`);
+      await userEvent.click(await screen.findByRole('button', { name: 'Sort by Date' }));
+      const menu = within(screen.getByRole('menu'));
+      const items = [
+        menu.getByRole('menuitem', { name: 'Across the Whole Collection', description: 'Documents can move to another section' }),
+        menu.getByRole('menuitem', { name: 'Within Each Section', description: 'Documents stay in their sections' }),
+      ];
+      expect(menu.getAllByRole('menuitem')).toEqual(items);
+      expect(menu.getByText('Documents can move to another section')).toBeTruthy();
+      expect(items.map((item) => item.getAttribute('aria-disabled'))).toEqual(offered ? [null, null] : ['true', 'true']);
+      cleanup();
+    }
+  });
+
   /** A row of each kind, the first three holding the reader's work as the server says. */
   const holding: CollectionEntry[] = [
     entry({ id: 'H1', kind: 'heading', text: 'Europe', depth: 1, sectionEnd: 6, holds: 'sectionDefaults', bodyDepthOverride: 'index' }),
@@ -613,7 +659,7 @@ describe('a collection’s editor', () => {
     // A note block with text: Delete Note Block?, Cancel first and focused; Cancel keeps it, focus back on its menu.
     await choose('Note block', 'Delete note block');
     let question = await screen.findByRole('alertdialog', { name: 'Delete Note Block?' });
-    expect(within(question).getByText('Its text goes with it, on your other devices too once they sync.')).toBeTruthy();
+    expect(within(question).getByText('Its text goes with it.')).toBeTruthy();
     expect(within(question).getAllByRole('button').map((button) => button.textContent)).toEqual(['Cancel', 'Delete Note Block']);
     expect(document.activeElement).toBe(within(question).getByRole('button', { name: 'Cancel' }));
     await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
@@ -625,7 +671,7 @@ describe('a collection’s editor', () => {
     await choose('Europe', 'Delete Heading Only');
     question = await screen.findByRole('alertdialog', { name: 'Delete Heading?' });
     expect(
-      within(question).getByText('Its section defaults go with it, on your other devices too once they sync. The entries under it stay.'),
+      within(question).getByText('Its section defaults go with it. The entries under it stay.'),
     ).toBeTruthy();
     expect(within(question).getByRole('button', { name: 'Delete Heading' })).toBeTruthy();
     fireEvent(question, new Event('cancel', { cancelable: true }));
@@ -636,7 +682,7 @@ describe('a collection’s editor', () => {
     question = await screen.findByRole('alertdialog', { name: 'Remove Document?' });
     expect(
       within(question).getByText(
-        'Its headnote and its settings in this collection go with it, on your other devices too once they sync. The document, and your notes and highlights on it, stay.',
+        'Its headnote and its settings in this collection go with it. The document, and your notes and highlights on it, stay.',
       ),
     ).toBeTruthy();
     await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
@@ -1031,7 +1077,7 @@ describe('a collection’s editor', () => {
     expect([...source.querySelectorAll('dd')].map((value) => value.textContent)).toEqual(sheet.settings.map((row) => row.value));
     expect(
       within(source).getByText(
-        'Gives the eight settings above, as they are here. A setting on “Follow” stays “Follow”, so a document elsewhere in the collection may get a different value. Titles, date lines, selected notes and highlights, and headnote text are never changed.',
+        'Gives the eight settings above, as they are here. A setting on “Follow” stays “Follow,” so a document elsewhere in the collection may get a different value. Titles, date lines, selected notes and highlights, and headnote text are never changed.',
       ),
     ).toBeTruthy();
 
@@ -1433,7 +1479,7 @@ describe('a collection’s editor', () => {
     const sheet = screen.getByRole('dialog', { name: 'Berlin' });
     expect(
       await within(sheet).findByText(
-        'At Selected passages, the selected passages are this document’s text, and the rest of it is left out. Unselecting every one prints the document’s heading only. Highlights in body says whether the passages print in their colors.',
+        'At Selected passages, the selected passages are this document’s text, and the rest of it is left out. Unselecting every one prints the passages from the collection file instead. Highlights in body says whether the passages print in their colors.',
       ),
     ).toBeTruthy();
     expect(within(sheet).queryByText(/turns highlights off for it/)).toBeNull();
@@ -1525,6 +1571,8 @@ describe('a collection’s editor', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Configure: 1. Telegram From the Embassy in the Soviet Union' }));
     const sheet = screen.getByRole('dialog', { name: 'Berlin' });
     await userEvent.click(await within(sheet).findByRole('checkbox', { name: 'Include the passage “to congratulate you”' }));
+    // The document keeps no collection file's passages, so with none of the reader's selected its heading prints alone.
+    expect(within(sheet).getByText(/Unselecting every one prints the document’s heading only\./)).toBeTruthy();
     await waitFor(() => expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => sent(init).body)).toEqual([
       { highlight: { id: 'H2', included: false } },
     ]));
@@ -1558,6 +1606,39 @@ describe('a collection’s editor', () => {
     );
   });
 
+  it('shows the Summary prompt where only a section prints summaries, and a prompt this server lacks as not found (S38a)', async () => {
+    const gone = 'B0000000-0000-4000-8000-00000000000B';
+    const briefing = { id: 'B0000000-0000-4000-8000-00000000000C', name: 'Briefing' };
+    const shown = async (fields: Partial<CollectionDetail>) => {
+      server({ [`/api/v1/me/collections/${berlinId}`]: detail({ summariesAvailable: true, bodyDepths: ['full', 'summaryOnly', 'index'], prompts: [briefing], ...fields }) });
+      renderAt(`/collections/${berlinId}`);
+      await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
+      const settings = screen.getByRole('dialog', { name: 'Collection settings' });
+      await userEvent.click(within(settings).getByRole('button', { name: 'Step 1, Documents' }));
+      return within(settings).queryByRole<HTMLSelectElement>('combobox', { name: 'Summary prompt' });
+    };
+    const options = (menu: HTMLSelectElement | null) => [...(menu?.options ?? [])].map((option) => option.textContent);
+
+    // Nothing in the collection prints a summary.
+    expect(await shown({ entries: outline })).toBeNull();
+    cleanup();
+    // One section's documents print theirs, and follow the collection's prompt.
+    const summaries = outline.map((each) => (each.id === 'E1' ? { ...each, bodyDepthOverride: 'summaryOnly' } : each));
+    let menu = await shown({ entries: summaries });
+    expect(options(menu)).toEqual(['Select…', 'Briefing']);
+    expect(menu?.selectedOptions[0]?.textContent).toBe('Select…');
+    cleanup();
+    // The prompt chosen is one this server has.
+    menu = await shown({ entries: summaries, summaryPromptId: briefing.id });
+    expect(options(menu)).toEqual(['Select…', 'Briefing']);
+    expect(menu?.selectedOptions[0]?.textContent).toBe('Briefing');
+    cleanup();
+    // It is one this server lacks: the menu says so, where it said none was chosen.
+    menu = await shown({ entries: summaries, summaryPromptId: gone });
+    expect(options(menu)).toEqual(['Select…', 'Briefing', 'Prompt not found']);
+    expect(menu?.selectedOptions[0]?.textContent).toBe('Prompt not found');
+  });
+
   it('sets a section’s defaults in its sheet, its headnote default among them, each following the collection until set (L43, L44)', async () => {
     const inspector: EntryInspector = {
       entryId: 'E1',
@@ -1580,9 +1661,11 @@ describe('a collection’s editor', () => {
       },
       excerpts: [],
     };
-    const heading = { ...outline[0]!, bodyDepthFollows: 'Follow the collection: Full document' };
+    // Its own summary prompt is one this server lacks (S38a).
+    const gone = 'B0000000-0000-4000-8000-00000000000B';
+    const heading = { ...outline[0]!, bodyDepthFollows: 'Follow the collection: Full document', summaryPromptIdOverride: gone };
     const fetch = server({
-      [`/api/v1/me/collections/${berlinId}`]: detail({ entries: [heading, ...outline.slice(1)] }),
+      [`/api/v1/me/collections/${berlinId}`]: detail({ entries: [heading, ...outline.slice(1)], prompts: [{ id: 'B0000000-0000-4000-8000-00000000000C', name: 'Briefing' }] }),
       [`/api/v1/me/collections/${berlinId}/entries/E1/inspector`]: inspector,
       [`PATCH /api/v1/me/collections/${berlinId}/entries/E1`]: detail({ entries: [{ ...heading, headnoteDefault: true }, ...outline.slice(1)] }),
     });
@@ -1603,6 +1686,9 @@ describe('a collection’s editor', () => {
       'See also',
       'Headnotes',
     ]);
+    const prompt = within(defaults).getByRole('combobox', { name: 'Summary prompt' }) as HTMLSelectElement;
+    expect([...prompt.options].map((option) => option.textContent)).toEqual(['Follow the collection: None', 'Briefing', 'Prompt not found']);
+    expect(prompt.selectedOptions[0]?.textContent).toBe('Prompt not found');
     const headnotes = within(defaults).getByRole('combobox', { name: 'Headnotes' }) as HTMLSelectElement;
     expect(headnotes.selectedOptions[0]?.textContent).toBe('Follow the collection: Off');
     expect(within(defaults).getByText('Documents in this section adopt these settings as their defaults. You can override them for each document.')).toBeTruthy();

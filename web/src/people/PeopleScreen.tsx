@@ -1,7 +1,8 @@
 // The People screen (PLAN's S21g), `/people`, the app's People browser (`PersonIndexView`): the served index's person
 // rollup, by letter, filtered as the reader types, each row its name, the app's `role · era · N volumes` line, its
 // mention count and the mark of a "possibly the same person" suggestion; the editors' annotations' caption of how
-// many volumes tag their people; a row opens the person's sheet (PersonSheet.tsx); and for a curator, Corrections,
+// many volumes tag their people; of a list with no one in it while the server indexes volumes, the app's "Still
+// Gathering People", asked again until they come; a row opens the person's sheet (PersonSheet.tsx); and for a curator, Corrections,
 // the app's sheet of the merges and separations made, each with Undo. A reader reads the people and corrects none.
 // The web's own: the list is one of Browse's axes; a curator on an Import server is told that a correction waits for
 // the next export; and what a correction did is said in the screen's status line, as the app's VoiceOver says it.
@@ -15,6 +16,7 @@ import { meQuery } from '../api/userData';
 import { BrowseAxes } from '../browse/BrowseAxes';
 import { volumesLine } from '../browse/annotationRules';
 import { copy } from '../copy';
+import { noIndexTitle } from '../noIndex';
 import { useMatchesSaid } from '../shell/announce';
 import { handBack } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
@@ -41,6 +43,7 @@ export function PeopleScreen() {
   const opener = useRef<HTMLButtonElement | null>(null);
   const searchId = useId();
   const list = people.data;
+  const noIndex = noIndexTitle(people.error, copy.people.preparing);
   // The list follows the field a moment behind, so that typing stays quick over a full corpus's people.
   const shownQuery = useDeferredValue(query).trim();
   const sections = list ? displaySections(list, shownQuery) : [];
@@ -73,12 +76,22 @@ export function PeopleScreen() {
       <p className="visually-hidden" role="status">
         {status}
       </p>
-      {people.isError ? (
+      {noIndex ? (
+        <div className="empty" role="alert">
+          <h2>{noIndex}</h2>
+          <p>{errorMessage(people.error)}</p>
+        </div>
+      ) : people.isError ? (
         <p className="error" role="alert">
           {errorMessage(people.error)}
         </p>
       ) : !list ? (
         <p role="status">{copy.people.loading}</p>
+      ) : list.count === 0 && list.gathering ? (
+        <div className="empty">
+          <h2>{copy.people.gatheringTitle}</h2>
+          <p>{copy.people.gatheringDetail}</p>
+        </div>
       ) : list.count === 0 ? (
         <div className="empty">
           <h2>{copy.people.emptyTitle}</h2>

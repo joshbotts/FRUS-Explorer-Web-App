@@ -133,6 +133,8 @@ import Testing
         #expect(section.documents.map { $0.served } == [true, false], "the first's volume is served, the second's not")
         #expect(section.documents.map { $0.chip } == [0.62, 0.58].map { SemanticSimilarityGenerator.evidenceLabel(for: $0) })
         #expect(section.volumes.map { $0.volumeId } == ["frus1894Nicaragua", "frus1969-76ve09p1"])
+        #expect(section.caption == "3 documents in 2 volumes this server does not serve read as close to this one as the matches ranked above.",
+                "the kit's sentence of a host that is a server, not of a device the reader downloads volumes to")
         #expect(RelatedDocumentsRoutes.beyondLibrary(SemanticOffIndexLeads.none, resources: resources, served: []) == nil,
                 "a scan that found nothing has no section")
     }

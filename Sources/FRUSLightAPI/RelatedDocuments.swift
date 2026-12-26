@@ -24,8 +24,9 @@
 // a shard it is (the image holds every shard, so a server has none to fetch). Beyond your library, the off-index
 // section the engine has always computed, is sent: the volumes the server does not serve that hold near
 // documents, from the sign bits alone, and the documents it can name and score where both shards are held, in
-// the kit's captions; each volume's page in Browse stands where the app offers a download. The section's view
-// rules, its five volumes and its row for a document, are the app's `RelatedDocumentsContent` and
+// the kit's captions, its opening sentence in a server's words; each volume's page in Browse stands where the app
+// offers a download. A document a served volume holds in its other edition is in neither, the kit's scan leaving it out.
+// The section's view rules, its five volumes and its row for a document, are the app's `RelatedDocumentsContent` and
 // `SemanticUndownloadedRow`, mirrored. Each row says its semantic score, `axisScores[.semanticSimilarity]`, which a
 // verdict on it records (SemanticFeedback.swift), and the verdict the request's user gave it.
 //
@@ -114,8 +115,8 @@ public struct RelatedDocuments: Codable, Equatable, Sendable, ResponseEncodable 
 
     /// Beyond your library (S-3), as the app's `RelatedDocumentsContent.offIndexSection` shows it.
     public struct BeyondLibrary: Codable, Equatable, Sendable {
-        /// The section's opening sentence (`RelatedDocumentsCounts.offIndexCaption`), "At least …" when the scan's cap
-        /// bound.
+        /// The section's opening sentence, of the volumes this server does not serve
+        /// (`RelatedDocumentsCounts.offIndexCaption` with `.server`), "At least …" when the scan's cap bound.
         public var caption: String
         /// The documents at or nearer than the anchor's own band, and the volumes holding them.
         public var documentCount: Int
@@ -377,7 +378,7 @@ enum RelatedDocumentsRoutes {
     }
 
     /// Beyond your library as the app's section shows it (`offIndexSection`), shown only when the scan found a
-    /// document (`offIndexLeads.documentCount > 0`): the kit's sentence, the documents it named, the first
+    /// document (`offIndexLeads.documentCount > 0`): the kit's sentence for a server, the documents it named, the first
     /// `offIndexVolumeDisplayLimit` volumes each with its count in the kit's words, and the kit's line for the rest; each
     /// document named says whether `served`, the volumes this server serves, holds it. Each volume is named as its citation
     /// names it, the entry's `displayTitle`, as the app's section names it since FRUS-Explorer#2188 (L119).
@@ -387,7 +388,7 @@ enum RelatedDocumentsRoutes {
         func title(_ volumeId: String) -> String { resources.volume(volumeId)?.displayTitle ?? volumeId }
         return RelatedDocuments.BeyondLibrary(
             caption: RelatedDocumentsCounts.offIndexCaption(documents: leads.documentCount, volumes: leads.volumes.count,
-                                                            isCapped: leads.isCapped, locale: locale),
+                                                            isCapped: leads.isCapped, place: .server, locale: locale),
             documentCount: leads.documentCount, volumeCount: leads.volumes.count, isCapped: leads.isCapped,
             documents: leads.documents.map {
                 .init(volumeId: $0.volumeID, documentId: $0.documentID, volumeTitle: title($0.volumeID), score: $0.score,

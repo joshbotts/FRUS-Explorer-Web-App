@@ -116,7 +116,6 @@ public enum SemanticShardRefusal: Sendable, Equatable {
         case .notPublished: SemanticStorageWords.notPublished
         case .missing: SemanticStorageWords.missing
         case .unusable(.provenanceMismatch): SemanticStorageWords.otherVersion
-        case .unusable(.pending): SemanticStorageWords.pending
         case .unusable: SemanticStorageWords.damaged
         case .notTheManifests: SemanticStorageWords.notIntact
         }
@@ -137,13 +136,13 @@ public enum SemanticShardRefusal: Sendable, Equatable {
     }
 }
 
-/// The words of the app's storage screen (`SemanticStorageReport` and `SemanticStorageSection`), in a server's: the
-/// shards "in the image" where the app's are downloaded "on this device", and nothing to download or remove.
-/// SemanticStorageMirrorParityTests holds each to the app's line it follows.
+/// The words of the app's storage screen (`SemanticStorageReport` and `SemanticStorageSection`), in a server's: a
+/// volume's shard is its match file, "in the image" where the app's is downloaded "on this device", and there is
+/// nothing to download or remove. SemanticStorageMirrorParityTests holds each to the app's line it follows.
 public enum SemanticStorageWords {
     /// The app's `settings.vectors.header`.
-    public static let header = "Semantic Vectors"
-    /// The app's `settings.vectors.downloaded.label`, "Downloaded": the server's shards are in its image.
+    public static let header = "Match Files"
+    /// The app's `settings.vectors.downloaded.label`, "Downloaded": the server's match files are in its image.
     public static let heldLabel = "In the Image"
     /// The app's `settings.vectors.downloaded.value`, "%lld of %lld".
     public static func heldValue(_ held: Int, of published: Int) -> String {
@@ -156,25 +155,30 @@ public enum SemanticStorageWords {
 
     /// The app's `settings.vectors.problems.label`.
     public static let problemsLabel = "Problems"
-    /// The app's `settings.vectors.problems.none.v2` and `.some.v2`, which say that its list is partial: the app
-    /// notices a problem only when it downloads or searches a volume. The server checks every shard in its image
-    /// against the bundled manifest before it says what it found, so its sentence says so instead.
+    /// The app's `settings.vectors.problems.none.v2` and `.some`, which say that its list is partial: the app finds a
+    /// problem only when it downloads or uses a match file. The server checks every one in its image against the
+    /// bundled manifest before it says what it found, so its sentences say so instead.
     public static func problemsCaption(_ count: Int, checked: Int) -> String {
-        let scope = switch checked {
-        case 0: "The image holds none of the files the bundled manifest names."
-        case 1: "The server checked the one file in its image against the bundled manifest."
-        default: "The server checked all \(grouped(checked)) files in its image against the bundled manifest."
+        let found = switch count {
+        case 0: "The server found no problems."
+        case 1: "The server found a problem with 1 match file."
+        default: "The server found problems with \(grouped(count)) match files."
         }
-        return count == 0 ? "Nothing has gone wrong. \(scope)" : "\(grouped(count)) found. \(scope)"
+        let scope = switch checked {
+        case 0: "The image holds none of the match files the bundled manifest names."
+        case 1: "It checked the one match file in its image against the bundled manifest."
+        default: "It checked all \(grouped(checked)) match files in its image against the bundled manifest."
+        }
+        return "\(found) \(scope)"
     }
 
-    /// The app's `settings.vectors.refused.provenance.v2`, without its remedy, since nothing in the image can be removed
-    /// or downloaded again.
-    public static let otherVersion = "This file was made for a different version of the app, so it cannot be used with this one."
-    /// The app's `settings.vectors.refused.malformed`, the file in the image where the app's is on disk.
-    public static let damaged = "The file in the image is damaged and was not used."
-    /// The app's `settings.vectors.refused.missing.v2`, "The file is no longer on this device.".
-    public static let missing = "The file is not in the image."
+    /// The app's `settings.vectors.refused.provenance.v2`, without its remedy, since nothing in the image can be
+    /// downloaded again.
+    public static let otherVersion = "This file was made for a different version of the app, so this one can’t use it."
+    /// The app's `settings.vectors.refused.malformed`, without its remedy.
+    public static let damaged = "The file is damaged, so the server doesn’t use it."
+    /// The server's own: the app counts the files it has against those published, and says nothing of one that is gone.
+    public static let missing = "The file isn’t in the image."
     /// The published shards the folder lacks, counted, the first five named, and the sentence for each.
     public static func missingLine(_ volumes: [String]) -> String {
         let named = volumes.prefix(5).joined(separator: ", ")
@@ -182,15 +186,13 @@ public enum SemanticStorageWords {
         return "\(grouped(volumes.count)): \(named)\(more). \(missing)"
     }
     /// The app's `settings.vectors.error.integrity.v2`, for a file that is not the one the bundled manifest names.
-    public static let notIntact = "The file did not arrive intact, so the server does not use it."
-    /// The app's `settings.vectors.error.notPublished.v2`.
-    public static let notPublished = "There is no file available for this volume."
-    /// The app's `settings.vectors.refused.pending`.
-    public static let pending = "Still preparing."
+    public static let notIntact = "The file didn’t arrive intact, so the server doesn’t use it."
+    /// The server's own, for a volume the bundled manifest names no match file for: no fault, and in neither's list.
+    public static let notPublished = "This volume has no match file."
 
     /// The app's `settings.vectors.unavailable.label` and `.detail.v2`, in a server's words.
     public static let unavailableLabel = "Not available"
-    public static let unavailable = "This server cannot match documents by subject, so that part of Related Documents is unavailable. Nothing is wrong with its library."
+    public static let unavailable = "This server can’t match documents by subject, so Meaning searches and the semantic matches in Related Documents aren’t available. Nothing is wrong with its library."
 
     /// A count, grouped as the app's `%lld` writes one in English.
     static func grouped(_ count: Int) -> String {

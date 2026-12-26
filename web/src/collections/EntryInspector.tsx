@@ -142,7 +142,7 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
   function overrideControls() {
     if (!entry) return null;
     const prompt = entry.summaryPromptIdOverride;
-    // An override naming a prompt the user no longer has, which no prompt's item names: the inspector's None.
+    // An override naming a prompt this server lacks, which no prompt's item names (L174).
     const promptGone = prompt !== undefined && !detail.prompts.some((held) => held.id === prompt);
     return (
       <>
@@ -178,12 +178,12 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
             onChoose={(chosen) => void change({ summaryPromptIdOverride: chosen === '' ? null : chosen })}
           >
             <option value="">{follows('summaryPrompt')}</option>
-            {promptGone && <option value={prompt}>{words.promptNone}</option>}
             {detail.prompts.map((held) => (
               <option key={held.id} value={held.id}>
                 {held.name}
               </option>
             ))}
+            {promptGone && <option value={prompt}>{settings.promptNotFound}</option>}
           </ChosenSelect>
         </div>
         <OverridePicker
@@ -335,9 +335,12 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
             )}
             {data.passages ? (
               // L46: the passages are the selected highlights, and Highlights in body is their colours alone; with none
-              // selected the document prints its heading only.
+              // selected the document prints its heading only, or, where it keeps a collection file's passages, those
+              // (FRUS-Explorer#2217).
               <>
-                {data.highlights.length > 0 && <p className="note">{words.passagesCaption}</p>}
+                {data.highlights.length > 0 && (
+                  <p className="note">{data.passages.fromFile.length > 0 ? words.passagesCaptionFileKept : words.passagesCaption}</p>
+                )}
                 {data.passages.fromFile.length > 0 && (
                   <>
                     <p>{words.fromFile}</p>

@@ -167,6 +167,52 @@ import Testing
         }
     }
 
+    /// A *Documents only* search is not counted on an index from before version 81, which cannot tell the front matter it
+    /// leaves out from the historical texts it keeps, as a Standalone server serves one while its upgrade makes the index
+    /// again (PLAN's S21e): a run stamps its time and no baseline, and nothing is said to be new, where any other search is
+    /// counted as ever. The same index at this build's version gives the baseline the older one could not.
+    @Test func aDocumentsOnlySearchIsNotCountedOnAnOlderIndex() async throws {
+        let fixture = try await UserDataFixture()
+        defer { withExtendedLifetime(fixture) {} }
+        let server = fixture.server
+        try SyntheticExport().write(to: server.files.liveIndex)
+        func served(at version: Int) async throws -> some ApplicationProtocol {
+            let index = try SQLiteConnection(server.files.liveIndex.path, readOnly: false)
+            try index.execute("UPDATE document_revisions SET index_version = \(version)")
+            index.close()
+            let state = ServerState(configuration: ServerConfiguration(mode: .standalone, dataDirectory: server.files.root))
+            await state.openExistingIndex(files: server.files)
+            return Application(router: ServedRouter(base: .root, router: buildRouter(
+                state: state, resources: server.resources, reader: server.reader, userData: fixture.services, base: .root)))
+        }
+        let told = IndexingPipeline.historicalFrontMatterIndexVersion
+        let documents = try await served(at: told - 1).test(.router) { client -> String in
+            let owner = Browser(client: client)
+            let documents = try await Self.saved(owner, "Documents", "keywords=treaties&documentType=documentsOnly").id
+            let any = try await Self.saved(owner, "Any", "keywords=treaties").id
+            func run(_ id: String) async throws -> SavedSearch {
+                try decode(SavedSearch.self, try await owner.send(.post, "/api/v1/me/saved-searches/\(id)/run"))
+            }
+            let stamped = try await run(documents)
+            #expect(stamped.lastRunAt != nil && stamped.matchCountAtLastRun == nil)
+            #expect(try await run(any).matchCountAtLastRun == 2)
+            let asked = try await Self.freshness(owner, documents)
+            #expect(asked.newResults == nil && asked.savedSearch.matchCountAtLastRun == nil, "no baseline kept")
+            return documents
+        }
+        try await served(at: IndexingPipeline.currentDateIndexVersion).test(.router) { client in
+            let asked = try await Self.freshness(Browser(client: client), documents)
+            #expect(asked.newResults == nil && asked.savedSearch.matchCountAtLastRun == 2, "taken now, and nothing claimed as new")
+        }
+        // The rule is of the version and of a search that leaves front matter's two sorts apart, as the app's is.
+        var parameters = SearchParameters(keywords: "treaties")
+        #expect(SavedSearchRoutes.canCount(parameters, indexVersion: told - 1), "every document")
+        parameters.documentTypeFilter = .documentsOnly
+        #expect(!SavedSearchRoutes.canCount(parameters, indexVersion: told - 1) && SavedSearchRoutes.canCount(parameters, indexVersion: told))
+        parameters.includeFrontMatter = false
+        #expect(SavedSearchRoutes.canCount(parameters, indexVersion: told - 1), "both sorts left out by every index")
+    }
+
     /// A capture takes the whole retained set less what Checklist Mode hides, with the app's words for
     /// it, and the corpus it saves is listed with the kit's coverage and opened by volume, in date order.
     @Test func aCorpusIsCapturedFromTheRowsASearchShows() async throws {
@@ -183,7 +229,7 @@ import Testing
                 owner, "/api/v1/me/working-corpora/capture",
                 ["search": "keywords=treaties&yearKeys=1960", "reviewed": ["\(Self.volume)/d2"]]))
             #expect(hiding.documentCount == 1)
-            #expect(hiding.checklistWarning == "Checklist mode is hiding 1 reviewed document. It won’t be in this corpus.")
+            #expect(hiding.checklistWarning == "Checklist Mode is hiding 1 reviewed document. It won’t be in this corpus.")
             #expect(hiding.narrowing == ["years 1960"])
             #expect(hiding.sourceDescription == "Search results (years 1960); 1 reviewed document excluded")
 
@@ -301,6 +347,17 @@ import Testing
             let elsewhere = WorkingCorpusExport(id: UUID(), name: "Elsewhere", documentKeys: ["frus1969-76v01/d5"])
             try fixture.store.addSearchSet(.workingCorpora, MacImport.corpus(elsewhere).values, for: "owner")
             #expect(try await UserHalfSearchTests.search(owner, "\(either)&workingCorpusId=\(elsewhere.id)").total == 0)
+
+            // A search inside a corpus that finds nothing says so of the corpus, by its name, where the corpus alone
+            // narrowed it; with a filter beside it, of the documents that pass them.
+            func line(_ narrowing: String) async throws -> String? {
+                try await UserHalfSearchTests.answer(
+                    SearchInspection.self, owner, "/api/v1/search/inspect?keywords=canal&\(narrowing)&emptyConjuncts=true").zeroResult?.denominator
+            }
+            #expect(try await line("workingCorpusId=\(corpus.id)")
+                    == "No results here means none in what you searched: the working corpus “Talks.”")
+            #expect(try await line("workingCorpusId=\(corpus.id)&yearKeys=1960")
+                    == "No results here means none in what you searched: the documents that pass all of your filters.")
 
             for path in ["/api/v1/search?", "/api/v1/search/inspect?", "/api/v1/search/facets?section=volumes&",
                          "/api/v1/search/facets/selection?section=volumes&", "/api/v1/search/timeline?",

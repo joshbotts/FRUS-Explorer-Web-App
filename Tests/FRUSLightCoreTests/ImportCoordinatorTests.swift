@@ -66,6 +66,16 @@ final class CancelAtStep: ImportObserver, @unchecked Sendable {
     }
 }
 
+/// Whether the server says, at each step of an import, that an index is on its way (S38a).
+final class SaysOneIsOnItsWay: ImportObserver, @unchecked Sendable {
+    var state: ServerState?
+    var said: [Bool] = []
+
+    func importDidReach(_ step: ReadinessStep, detail: String, progress: Double?) async {
+        if let state { said.append(await state.isPreparingIndex) }
+    }
+}
+
 /// Holds the start's open, or the reset, at the moments it names until the test lets each go (S20d).
 final class HoldAt: IndexFileObserver {
     private let gates: [IndexFileMoment: JobGate]
@@ -399,6 +409,76 @@ enum StartAndReset: CaseIterable, Sendable {
         try SyntheticExport().write(to: fixture.files.importDirectory.appendingPathComponent(".export.sqlite"))
         try Data("journal".utf8).write(to: fixture.files.importDirectory.appendingPathComponent("export.sqlite-journal"))
         #expect(await fixture.scanUntilImported() == nil)
+    }
+
+    /// An index is on its way (S38a) while an export is imported, at every step, and while the one found at start is opened;
+    /// not while the server waits for an export, once one is served, after an export is refused, nor over an index at start
+    /// that it can't serve.
+    @Test func anIndexIsOnItsWayOnlyWhileOneIsImportedOrOpened() async throws {
+        let observer = SaysOneIsOnItsWay()
+        let f = try WatchFixture(alsoNotify: observer)
+        observer.state = f.state
+        #expect(await !f.state.isPreparingIndex)
+        _ = try f.drop(SyntheticExport())
+        #expect(await f.scanUntilImported() != nil)
+        #expect(!observer.said.isEmpty && observer.said.allSatisfy { $0 }, "\(observer.said)")
+        #expect(await f.state.readiness().ready)
+        #expect(await !f.state.isPreparingIndex)
+
+        let refusing = try WatchFixture()
+        var old = SyntheticExport()
+        old.indexVersion = 64
+        _ = try refusing.drop(old)
+        #expect(await refusing.scanUntilImported() != nil)
+        #expect(await refusing.state.readiness().step == .waitingForExport)
+        #expect(await !refusing.state.isPreparingIndex)
+
+        for version in [IndexCompatibility.supportedIndexVersion, 64] {
+            let held = HoldAt([.openWillRead])
+            defer { held.letGoOfAll() }
+            let start = try WatchFixture(holding: held)
+            var found = SyntheticExport()
+            found.indexVersion = version
+            try found.write(to: start.files.liveIndex)
+            await start.state.prepareToOpenExistingIndex(files: start.files)
+            #expect(await start.state.isPreparingIndex)
+            let opening = Task { await start.state.openExistingIndex(files: start.files) }
+            await held.untilReached(.openWillRead)
+            #expect(await start.state.isPreparingIndex)
+            held.letGo(.openWillRead)
+            await opening.value
+            #expect(await start.state.readiness().ready == (version == IndexCompatibility.supportedIndexVersion))
+            #expect(await !start.state.isPreparingIndex, "\(version)")
+        }
+    }
+
+    /// What a Standalone server with no index says (S38a): to download volumes, until a job writes its first index; then that
+    /// one does, and not to download what is there already; and what it serves once it serves one, whatever job runs.
+    @Test func aStandaloneServersFirstIndexIsSaidWhileAJobWritesIt() async throws {
+        let directory = try TemporaryDirectory()
+        let files = DataDirectory(root: directory.url.appendingPathComponent("data"))
+        try files.prepare()
+        let state = ServerState(configuration: ServerConfiguration(mode: .standalone, dataDirectory: files.root))
+        let waiting = await state.whyNoIndex()
+        #expect(waiting.readiness.step == .waitingForExport && !waiting.preparing)
+        #expect(waiting.readiness.detail.hasPrefix("Download volumes in Administration ▸ Library, "), "\(waiting.readiness.detail)")
+
+        await state.setIndexingUnderWay(true)
+        let writing = await state.whyNoIndex()
+        #expect(writing.readiness.step == .waitingForExport && writing.preparing)
+        #expect(writing.readiness.detail == "The library's first volume is being indexed, and search answers once it is stored")
+
+        try SyntheticExport().write(to: files.liveIndex)
+        await state.openExistingIndex(files: files)
+        let served = await state.whyNoIndex()
+        #expect(served.readiness.ready && served.readiness.detail.hasPrefix("Serving ") && !served.preparing, "\(served.readiness)")
+
+        // A job that stored no volume leaves the server waiting, as it was.
+        let none = ServerState(configuration: ServerConfiguration(mode: .standalone, dataDirectory: files.root))
+        await none.setIndexingUnderWay(true)
+        await none.setIndexingUnderWay(false)
+        #expect(await none.whyNoIndex().readiness == waiting.readiness)
+        withExtendedLifetime(directory) {}
     }
 
     @Test func startsReadyWithAnInstalledIndex() async throws {

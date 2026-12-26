@@ -7,12 +7,15 @@
 // `ArchivalCollectionsData`, `ArchivalNetworkBuilder` with its layout and `GraphNodeLabels`, `ArchivalFlowsData`,
 // `ArchivalLibraryProfile` over the pipeline's two grouped queries, `ArchivalCounts`' sentences and
 // `ArchivalAnalyticsExport`'s statements, rendered by `AnalyticsProvenance` for the server's host, all compiled from the
-// submodule. What the views decide between those calls and the screen is app code, mirrored here under the views' own
-// names and held to the app's source by `ArchivalAndSeriesMirrorParityTests`: the defaults, the weights a lens offers,
-// the denominator's sentence and pointer, the families, the caveats, the network's threshold, first focus, picker,
-// dock and cards, the flows' picker, titles, captions and caveats, Your Library's cards, the tables and the words.
-// Each series is computed once for its scope, or its focus, and kept (`BundledAnalytics`); Your Library once for the
-// served index (`ServedIndex.archivalLibrary`).
+// submodule. Most of the page's sentences are the kit's too, in the app's 1.1.1 (`ArchivalCounts`, `ArchivalFlowsCopy`,
+// PLAN's S38a), called here in the server's own locale. What the views still decide between those calls and the screen
+// is app code, mirrored here under the views' own names and held to the app's source by
+// `ArchivalAndSeriesMirrorParityTests`: the defaults, the weights a lens offers, when the other lens is pointed to, the
+// files in the groups, the caveats, the network's threshold, first focus, picker and group card, the flows' picker,
+// titles, empty state and caveats, Your Library's cards, the tables and the words. Where the app's words send a reader
+// to their device, the server's say what a reader can do here (`ServerWords.swift`). Each series is computed once for its
+// scope, or its focus, and kept (`BundledAnalytics`); Your Library once for the served index
+// (`ServedIndex.archivalLibrary`).
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -51,8 +54,8 @@ public struct ArchivalContext: Codable, Equatable, Sendable, ResponseEncodable {
     /// The toolbar's link to About the Series' Archival Sourcing page, and the words of the modes' last line.
     public var researchGuide: String
     public var methodPointer: String
-    /// A mode the bundle cannot draw, with the app's words: the network without the authority, the flows without
-    /// their index.
+    /// Why a mode has nothing to draw, in the server's words (`serverCouldNotRead`): the network without the authority,
+    /// the flows without the authority or their index.
     public var networkUnavailable: String?
     public var flowsUnavailable: String?
 
@@ -81,16 +84,17 @@ public struct ArchivalCollectionsAnswer: Codable, Equatable, Sendable, ResponseE
     public var hidesUmbrella: Bool
     /// The umbrella chip's words, on the named-collections lens alone.
     public var umbrella: Umbrella?
-    /// What the drawn rows account for, against the band's source notes (`denominatorLine`).
+    /// What the drawn rows account for, against the source notes of the era's volumes (`denominatorLine`).
     public var denominator: Denominator?
     public var ranking: Ranking
-    /// "Select a bar to …" (`drillInHint`), once there are rows.
+    /// "Select a bar, or a row in the full list, to …" (`drillInHint`), once there are rows.
     public var drillInHint: String?
-    /// The way out of the row cap (`showAllUnitsButton`), when the cap withholds rows.
+    /// The button that opens the full list (`showAllUnitsButton`), under any chart with a bar: past the chart's twelve
+    /// rows it holds the rest, and it is where a screen reader opens a row, since a bar is no control.
     public var showAllUnits: String?
-    /// "Inside these families" (`classFamilies`), on the class lens when a row is a family.
+    /// "Files in These Groups" (`classFamilies`), on the class lens when a row is a group of files.
     public var families: Families?
-    /// The conditional disclosures (`collectionsConditionalCaveats`).
+    /// The conditional disclosures (`collectionsConditionalCaveats`), Markdown where one names a control.
     public var caveats: [String]
     public var timingPointer: String
 
@@ -117,13 +121,14 @@ public struct ArchivalCollectionsAnswer: Codable, Equatable, Sendable, ResponseE
 
     public struct Denominator: Codable, Equatable, Sendable {
         public var sentence: String
+        /// Where to look when the other lens reaches far more of the era: Markdown, for the controls' names.
         public var pointer: String?
     }
 
     public struct Ranking: Codable, Equatable, Sendable {
         public var title: String
         public var caption: String
-        /// The empty state's sentence, when no row is drawn.
+        /// The empty state's sentences, when no row is drawn: Markdown, for the controls' names.
         public var empty: String?
         public var axisLabel: String
         public var rows: [Row]
@@ -160,12 +165,12 @@ public struct ArchivalCollectionsAnswer: Codable, Equatable, Sendable, ResponseE
     public struct Leaf: Codable, Equatable, Sendable {
         public var key: String
         public var gloss: String?
-        public var tag: String
+        /// The file's value under the ranking's weight, so that a group's lines count what its bar counts.
         public var value: Int
     }
 }
 
-/// The uncapped "Every Unit" list (`ArchivalAllUnitsSheet`), captured for the chart it is opened from.
+/// The full list, All Collections or All Classes (`ArchivalAllUnitsSheet`), for the chart it is opened from.
 public struct ArchivalUnitsAnswer: Codable, Equatable, Sendable, ResponseEncodable {
     public var title: String
     public var header: String
@@ -203,7 +208,7 @@ struct ArchivalCollectionsAsk: Sendable, Equatable {
 }
 
 /// The charts Archival Analytics exports, each as the app's control does: the ranking with its figure, the
-/// every-unit list, the network's neighbourhood, the flows, and Your Library's three cards, as CSVs alone.
+/// full list, the network's neighbourhood, the flows, and Your Library's three cards, as CSVs alone.
 enum ArchivalAnalyticsChart: String, CaseIterable, Sendable {
     case ranking
     case units
@@ -250,7 +255,7 @@ enum ArchivalAnalyticsRoutes {
             let now = Date()
             let (table, provenance) = try await export(chart, query: query, provider: provider, resources: resources)
             let csv = table.provenancedCSV(provenance, for: CorpusAnalyticsRoutes.host(timeZone: timeZone))
-            return AnalyticsFigures.csv(csv, name: CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: now))
+            return AnalyticsFigures.csv(csv, name: CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: now, timeZone: timeZone))
         }
         router.get("/api/v1/analytics/archives/plate") { request, _ -> AnalyticsPlate in
             let query = try FormQuery(request.uri.query)
@@ -322,10 +327,10 @@ enum ArchivalAnalyticsRoutes {
             researchGuide: appWords("archival.researchGuide", "About Archival Sourcing"),
             methodPointer: ArchivalAnalyticsView.methodPointer,
             networkUnavailable: (resources.collectionAuthority?.collections.isEmpty ?? true)
-                ? appWords("archival.network.unavailable", "The bundled collection authority is unavailable in this build, so the network cannot be drawn.")
+                ? serverCouldNotRead("its data on archival collections")
                 : nil,
             flowsUnavailable: (resources.bundledAnalytics.flows.value(in: resources.directory) == nil || resources.collectionAuthority == nil)
-                ? appWords("archival.flows.unavailable", "The bundled reference-flow index is unavailable in this build, so hand-offs cannot be shown. This is not the same as the series having none.")
+                ? serverCouldNotRead("its data on references between collections")
                 : nil)
     }
 
@@ -477,9 +482,7 @@ enum ArchivalAnalyticsRoutes {
             let served = try await provider.served()
             let profile = try await ArchivalLibraryRoutes.profile(served: served, resources: resources)
             withExtendedLifetime(served) {}
-            let view = ArchivalLibraryView(profile: profile, indexedVolumeCount: served.indexedVolumeIds.count,
-                                           corpusVolumeCount: resources.manifest.count,
-                                           indexedVolumes: resources.indexedVolumes(served.indexedVolumeIds))
+            let view = ArchivalLibraryView(profile: profile, indexedVolumeIds: served.indexedVolumeIds, resources: resources)
             let (table, provenance) = view.export(chart)
             guard !profile.isEmpty, !table.rows.isEmpty else { throw nothing(table.title) }
             return (table, provenance)
@@ -514,7 +517,8 @@ struct ArchivalAnalyticsView {
     func supports(_ candidate: ArchivalWeight, for lens: ArchivalUnitLens? = nil) -> Bool {
         let lens = lens ?? unitLens
         switch candidate {
-        case .volumes: return true
+        // A class's volumes come from the usage index, as its documents do; a collection's from the authority.
+        case .volumes: return lens == .namedCollections || data.supportsDocumentWeight
         case .documents: return data.supportsDocumentWeight
         case .unprintedPointers:
             return (lens == .namedCollections || lens == .centralFileClasses)
@@ -534,10 +538,10 @@ struct ArchivalAnalyticsView {
     }
 
     func rankingCaption(_ ranking: ArchivalRanking) -> String {
-        ArchivalCounts.rankingCaption(bandTitle: band.title,
+        ArchivalCounts.rankingCaption(band: band,
                                       bandVolumeCount: ranking.bandVolumeCount,
                                       unitsReached: ranking.unitsReached, lens: unitLens,
-                                      measuresPrintedMaterial: weight.measuresPrintedMaterial)
+                                      measuresPrintedMaterial: weight.measuresPrintedMaterial, locale: SearchItem.locale)
     }
 
     func accessibilityValue(for row: ArchivalRankingRow) -> String {
@@ -574,7 +578,8 @@ struct ArchivalAnalyticsView {
             hiddenUmbrella: ranking.hiddenUmbrellaValue, unitsReached: ranking.unitsReached,
             bandVolumeCount: ranking.bandVolumeCount,
             noteCount: ranking.bandNoteCount, shownValue: ranking.shownValue,
-            scopeLabel: scopeLabel, counted: ranking.seriesCount, locale: SearchItem.locale)
+            scopeLabel: scopeLabel, counted: ranking.seriesCount,
+            umbrellaFlattensScale: ranking.hiddenUmbrellaFlattensScale, place: .server, locale: SearchItem.locale)
     }
 
     /// Whether a row opens anything: a named collection's record where the authority holds it, a class's documents.
@@ -585,95 +590,54 @@ struct ArchivalAnalyticsView {
 
     // The denominator line (#826/R-5).
 
-    /// "N source notes in this era. The M rows below account for X% of them."
+    /// "The volumes for this era have N source notes. The M bars below account for X% of them.", the kit's line. The scope
+    /// is named with the era, so that a scope's volumes are not read as the series'.
     func denominatorSentence(_ ranking: ArchivalRanking, notes: Int) -> String {
-        let population = scopeLabel.map {
-            String(format: appWords("archival.denominator.scoped %@ %@", "%1$@, %2$@"), $0, band.title)
-        } ?? band.title
-        guard let share = ranking.shownShare(weight: weight) else {
-            return String(format: appWords("archival.denominator.notes %@ %@", "%1$@ in %2$@."),
-                          ArchivalCounts.sourceNotes(notes), population)
-        }
-        let rows = CountCopy.phrase(
-            ranking.rows.count,
-            one: appWords("archival.denominator.rows.one", "The %@ row below accounts for"),
-            many: appWords("archival.denominator.rows.many", "The %@ rows below account for"),
-            locale: SearchItem.locale)
-        return String(format: appWords("archival.denominator.share %@ %@ %@ %@", "%1$@ in %2$@. %3$@ %4$@ of them."),
-                      ArchivalCounts.sourceNotes(notes), population, rows, Self.shareText(share))
+        ArchivalCounts.sourceNoteLine(band: band, volumeCount: ranking.bandVolumeCount, noteCount: notes,
+                                      barCount: ranking.rows.count, share: ranking.shownShare(weight: weight),
+                                      scopeLabel: scopeLabel, locale: SearchItem.locale)
     }
 
-    /// A share, never rounded to a number that reads as nothing.
-    static func shareText(_ share: Double) -> String {
-        guard share >= 0.01 else {
-            return appWords("archival.denominator.underOnePercent", "under 1%")
-        }
-        return share.formatted(.percent.precision(.fractionLength(share < 0.1 ? 1 : 0)).locale(SearchItem.locale))
-    }
-
-    /// Whether the other lens reaches materially more of this band, and the sentence that says so.
+    /// Whether the other lens reaches materially more of this band, and the kit's sentences that say so.
     func denominatorPointer() -> String? {
         let other: ArchivalUnitLens = unitLens == .namedCollections ? .centralFileClasses
                                                                     : .namedCollections
         let mine = data.reach(band: band, lens: unitLens)
         let theirs = data.reach(band: band, lens: other)
         guard theirs > mine * 2 else { return nil }
-        switch other {
-        case .centralFileClasses:
-            return appWords("archival.denominator.tryClasses",
-                            "Most of this era’s sourcing names a central-file number rather than a named collection — switch the unit to File numbers to rank those.")
-        case .namedCollections:
-            return appWords("archival.denominator.tryCollections",
-                            "Most of this era’s sourcing names a collection rather than a central-file number — switch the unit to Collections to rank those.")
-        }
+        return ArchivalCounts.switchLens(to: other)
     }
 
-    var familiesCaption: String {
-        weight == .documents
-            ? appWords("archival.families.caption.documents",
-                       "Related file numbers are ranked together. Open one for the exact designator a pull slip needs; its parts add up to the bar above.")
-            : appWords("archival.families.caption.volumes",
-                       "Related file numbers are ranked together. Open one for the exact designator a pull slip needs. Each line counts the volumes citing that designator, so they overlap and do not add up to the bar: a volume citing two of them counts once for the group.")
-    }
-
+    /// The files in each group the class lens ranks as one bar, in the ranking's own order and by the weight on screen.
     func classFamilies(_ ranking: ArchivalRanking) -> ArchivalCollectionsAnswer.Families? {
         let families = ranking.rows.filter(\.isFamily)
         guard unitLens == .centralFileClasses, !families.isEmpty else { return nil }
         return ArchivalCollectionsAnswer.Families(
-            title: appWords("archival.families.title", "Inside these families"),
-            caption: familiesCaption,
+            title: appWords("archival.families.title", "Files in These Groups"),
+            caption: ArchivalCounts.groupsCaption(weight: weight),
             items: families.map { family in
                 ArchivalCollectionsAnswer.Family(
                     name: family.name,
-                    count: String(format: appWords("archival.families.count %lld", "%lld in family"), Int64(family.leaves.count)),
-                    leaves: family.leaves.sorted {
-                        $0.value(weight: weight) != $1.value(weight: weight)
-                            ? $0.value(weight: weight) > $1.value(weight: weight)
-                            : $0.key < $1.key
-                    }.map { leaf in
-                        ArchivalCollectionsAnswer.Leaf(key: leaf.key, gloss: leaf.gloss,
-                                                       tag: appWords("archival.families.leaf", "single file"),
-                                                       value: leaf.value(weight: weight))
+                    count: ArchivalCounts.files(family.leaves.count, locale: SearchItem.locale),
+                    leaves: family.leaves.map { leaf in
+                        ArchivalCollectionsAnswer.Leaf(key: leaf.key, gloss: leaf.gloss, value: leaf.value(weight: weight))
                     })
             })
     }
 
     func collectionsConditionalCaveats(ranking: ArchivalRanking) -> [String] {
         var caveats: [String] = []
-        if let hidden = ranking.hiddenUmbrellaValue {
-            caveats.append(ArchivalCounts.umbrellaCaveat(weight: weight, hidden: hidden,
-                                                         bandTitle: band.title))
+        if let leftOut = ArchivalCounts.umbrellaCaveat(ranking, weight: weight, locale: SearchItem.locale) {
+            caveats.append(leftOut)
         }
         if !data.supportsDocumentWeight {
-            caveats.append(appWords("archival.caveats.noUsageIndex",
-                                    "Document counts are unavailable in this build — the bundled usage index did not load — so only the volume weight is offered."))
+            caveats.append(serverCouldNotRead("its document counts", so: "you can’t count by documents"))
         }
         if unitLens == .centralFileClasses, weight == .unprintedPointers {
             caveats.append(appWords("archival.caveats.classPointersSelfCitation",
                                     "Most central-file citations name the file the citing document itself came from — about three in five, and closer to three in four before 1946. They are counted here, because the file was still cited, but they are not movement between archives."))
         } else if !data.supportsPointerWeight {
-            caveats.append(appWords("archival.caveats.noExternalIndex",
-                                    "Unprinted pointers are unavailable in this build — the bundled external-citation index did not load."))
+            caveats.append(serverCouldNotRead("its data on unprinted material", so: "you can’t count unprinted pointers"))
         }
         return caveats
     }
@@ -705,7 +669,7 @@ struct ArchivalAnalyticsView {
             hidesUmbrella: hidesUmbrella,
             umbrella: unitLens == .namedCollections
                 ? .init(caption: appWords("archival.filter.umbrella", "Central Files"), value: umbrellaValue,
-                        accessibilityLabel: appWords("archival.filter.umbrella.a11y", "Central Files umbrella record"),
+                        accessibilityLabel: appWords("archival.filter.umbrella.a11y", "Central Files cited without years"),
                         hidden: hiddenWord, shown: shownWord)
                 : nil,
             denominator: data.noteCount(band: band).map {
@@ -714,28 +678,24 @@ struct ArchivalAnalyticsView {
             ranking: .init(
                 title: rankingTitle, caption: rankingCaption(ranking),
                 empty: ranking.rows.isEmpty
-                    ? appWords("archival.ranking.empty", "No archival units resolved in this era under the current unit and weight.")
+                    ? appWords("archival.ranking.empty", "There’s nothing to rank for these choices. Try another era, or change **Show** or **Count by**.")
                     : nil,
                 axisLabel: weight.title,
                 rows: rows,
                 table: rankingInspector(ranking, title: rankingTitle).map(ArchivalTables.table)),
             drillInHint: ranking.rows.isEmpty ? nil
                 : (unitLens == .namedCollections
-                   ? appWords("archival.ranking.drillIn.collections", "Select a bar to open that collection’s record, or use the list below.")
-                   : appWords("archival.ranking.drillIn.classes", "Select a bar to see that file number’s documents, or use the list below.")),
-            showAllUnits: ranking.unitsReached > ranking.rows.count
-                ? CountCopy.phrase(ranking.unitsReached,
-                                   one: appWords("archival.allUnits.button.one", "Show the %@ unit in this era"),
-                                   many: appWords("archival.allUnits.button.many", "Show all %@ units in this era"),
-                                   locale: SearchItem.locale)
-                : nil,
+                   ? appWords("archival.ranking.drillIn.collections", "Select a bar, or a row in the full list, to open that collection’s record.")
+                   : appWords("archival.ranking.drillIn.classes", "Select a bar, or a row in the full list, to see that file number’s documents.")),
+            showAllUnits: ranking.rows.isEmpty ? nil
+                : ArchivalCounts.showAll(ranking.unitsReached, lens: unitLens, locale: SearchItem.locale),
             families: classFamilies(ranking),
             caveats: collectionsConditionalCaveats(ranking: ranking),
             timingPointer: Self.timingPointer)
     }
 }
 
-/// The uncapped list's rules (`ArchivalAllUnitsSheet`), for the chart it was opened from.
+/// The full list's rules (`ArchivalAllUnitsSheet`), for the chart it was opened from.
 struct ArchivalAllUnits {
     let view: ArchivalAnalyticsView
 
@@ -744,31 +704,24 @@ struct ArchivalAllUnits {
                           hidingUmbrella: view.hidesUmbrella, limit: .max)
     }
 
-    var title: String { appWords("archival.allUnits.title", "Every Unit") }
+    var title: String { ArchivalCounts.fullListTitle(lens: view.unitLens) }
 
     var header: String {
         String(format: appWords("archival.allUnits.header %@ %@", "%1$@ · %2$@"),
-               CountCopy.phrase(ranking.rows.count,
-                                one: appWords("archival.allUnits.header.units.one", "%@ unit"),
-                                many: appWords("archival.allUnits.header.units.many", "%@ units"),
-                                locale: SearchItem.locale),
-               view.band.title)
+               ArchivalCounts.units(ranking.rows.count, lens: view.unitLens, locale: SearchItem.locale), view.band.title)
     }
 
     var footer: String {
-        String(format: appWords("archival.allUnits.footer %@ %@", "Ranked by %1$@, same as the chart. %2$@"),
-               view.weight.title.lowercased(),
-               view.hidesUmbrella && view.unitLens == .namedCollections
-                   ? appWords("archival.allUnits.footer.umbrella",
-                              "The Central Files umbrella record is withheld here too, so this list and the chart above count the same population.")
-                   : appWords("archival.allUnits.footer.everything", "Nothing is withheld."))
+        ArchivalCounts.fullListFooter(weight: view.weight, leavesOutUmbrella: ranking.hiddenUmbrellaValue != nil)
     }
 
     var table: ChartInspectorData {
         ChartInspectorData(
             id: "archival.allUnits",
-            title: String(format: appWords("archival.allUnits.export.title %@ %@", "%1$@ — every unit, %2$@"),
-                          view.unitLens.title, view.band.title),
+            title: String(format: view.unitLens == .namedCollections
+                          ? appWords("archival.allUnits.export.title.collections %@", "All named collections — %@")
+                          : appWords("archival.allUnits.export.title.classes %@", "All central-file classes — %@"),
+                          view.band.title),
             columns: [
                 appWords("archival.table.unit", "Archival unit"),
                 appWords("archival.table.custodian", "Custodian"),
@@ -793,7 +746,8 @@ struct ArchivalAllUnits {
             noteCount: ranking.bandNoteCount, shownValue: ranking.shownValue,
             rowCapApplied: false, scopeLabel: view.scopeLabel,
             glossesWritten: ranking.rows.contains { $0.gloss != nil },
-            counted: ranking.seriesCount, locale: SearchItem.locale)
+            counted: ranking.seriesCount,
+            umbrellaFlattensScale: ranking.hiddenUmbrellaFlattensScale, place: .server, locale: SearchItem.locale)
     }
 
     func answer() -> ArchivalUnitsAnswer {

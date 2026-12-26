@@ -9,9 +9,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import { type FacetDisplay, facetSectionQuery, fetchFacetSelection } from '../api/endpoints';
-import type { FacetSectionName, SearchFacetSection } from '../api/types';
+import type { FacetSectionName, SearchFacetSection, UserTag } from '../api/types';
 import { copy } from '../copy';
 import { applySearchChange, filterFields, type SearchState } from './searchState';
+import { searchFailure } from './tagRules';
 import { useAnswerSaid } from '../shell/announce';
 import { noteFocus, useKeptFocus } from '../shell/focus';
 import { HeldButton } from '../shell/HeldButton';
@@ -99,11 +100,14 @@ export function useFacetPanelState(state: SearchState): FacetPanelState {
 
 export function FacetPanel({
   state,
+  userTags,
   total,
   panel,
   onSearch,
 }: {
   state: SearchState;
+  /** The reader's tags, so that a section of a search by a tag that is none of theirs says what that means. */
+  userTags: UserTag[] | undefined;
   /** The match's exact count, once the search shown has one. */
   total: number | undefined;
   panel: FacetPanelState;
@@ -127,6 +131,7 @@ export function FacetPanel({
           key={section}
           section={section}
           state={state}
+          userTags={userTags}
           open={open.has(section)}
           onToggle={() =>
             setOpen((previous) => {
@@ -151,6 +156,7 @@ export function FacetPanel({
 function FacetSectionView({
   section,
   state,
+  userTags,
   open,
   onToggle,
   display,
@@ -162,6 +168,7 @@ function FacetSectionView({
 }: {
   section: FacetSectionName;
   state: SearchState;
+  userTags: UserTag[] | undefined;
   open: boolean;
   onToggle: () => void;
   display: FacetDisplay;
@@ -257,7 +264,7 @@ function FacetSectionView({
               <p className="caption">{copy.facets.none}</p>
             ) : (
               <p className="error" role="alert">
-                {copy.facets.failed} {query.error instanceof ApiError ? query.error.message : String(query.error)}
+                {copy.facets.failed} {searchFailure(query.error, state.userTagIds, userTags)}
               </p>
             )
           ) : (
@@ -327,10 +334,11 @@ function SectionBody({
 }) {
   const filterField = useRef<HTMLInputElement>(null);
   const { page, rows } = data;
-  if (page.totalCount === 0) return <p className="caption">{copy.facets.none}</p>;
+  const words = data.words;
+  // A match of nothing but front matter that the volumes' editors wrote is in neither of Document type's rows, and says so.
+  if (page.totalCount === 0) return <p className="caption">{words.editorsFrontMatter ?? copy.facets.none}</p>;
   const label = (row: SearchFacetSection['rows'][number]) =>
     section === 'documentType' ? (copy.facets.documentTypes[row.key] ?? row.label) : row.label;
-  const words = data.words;
   const chosen = [
     selection.included.length > 0 ? copy.facets.included(selection.included.length) : null,
     selection.excluded.length > 0 ? copy.facets.excluded(selection.excluded.length) : null,
@@ -485,6 +493,7 @@ function SectionBody({
       {/* The captions under the rows, each the kit's sentence as the server sends it, by the Mac's
           rules for when it is said: the server leaves out what the panel would not say. */}
       {words.undated !== undefined && <p className="caption">{words.undated}</p>}
+      {words.editorsFrontMatter !== undefined && <p className="caption">{words.editorsFrontMatter}</p>}
       {words.stoppedAt !== undefined && <p className="caption">{words.stoppedAt}</p>}
       {words.provenanceCoverage !== undefined && <p className="caption">{words.provenanceCoverage}</p>}
       {words.provenanceDescriptiveOnly !== undefined && <p className="caption">{words.provenanceDescriptiveOnly}</p>}

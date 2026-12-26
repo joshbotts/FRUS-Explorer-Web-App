@@ -5,8 +5,8 @@
 // the app's `BundledSeriesMaps` reads them; the counts are FRUSCoreKit's `SeriesChronology`, under the map's lens and
 // scope, and the words the kit's `SeriesMapsExport`, in US English as every count the server writes.
 //   GET /api/v1/semantic/series                    what the Timeline's and the Cross-References' headers say they are
-//                                                  drawn from (`chronologySource`, `graphSource`), with the index's
-//                                                  counts once the files are read, and without them where they are not
+//                                                  drawn from (`chronologySource`, `graphSource`); the counts are in the
+//                                                  line under each map
 //   GET /api/v1/semantic/series/timeline           the Timeline under a scope and a lens: each decade's labels, marks
 //                                                  and line for a screen reader, the line under the view and the table
 //                                                  that holds what the strips draw (`chronologyTable`)
@@ -45,12 +45,14 @@
 //   GET /api/v1/semantic/series/graph/export       the scope's most cited, a hundred at most, as CSV under the graph's
 //                                                  methods statement (`mostCitedTable`, `graphProvenance`)
 //   GET /api/v1/semantic/series/graph/plate        the figure's short plate, its rectangle, and its labels laid out for
-//                                                  it through the screen's camera
+//                                                  it through the screen's camera, clear of the markers around a small
+//                                                  scope's documents as the figure draws them: `viewHeight=`, the
+//                                                  graph's height on screen, whose share a marker keeps on the plate
 // Each route takes the map's scope: a scope of volumes, a president's term (`administration=`), which since S34d holds
 // the documents its dates put in it as the app's map does since L97 (FRUS-Explorer#2163), or one of the reader's own
 // sets (`scopeRecord=`). The Timeline's routes and the graph's exports take its lens (`lens=`) too. The files are
 // refused whole, as the app refuses them, when one is missing, when they were made for another map, or when they
-// cannot be read.
+// cannot be read, and each refusal says what a reader can do, then the file and the reason.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -63,9 +65,9 @@ import SemanticVectorsKit
 
 /// `GET /api/v1/semantic/series`: the lines under the Timeline's and the Cross-References' titles.
 public struct SeriesMapsAnswer: Codable, Equatable, Sendable, ResponseEncodable {
-    /// The Timeline's (`SeriesMapsExport.chronologySource(index:locale:)`).
+    /// The Timeline's (`SeriesMapsExport.chronologySource`).
     public var chronologySource: String
-    /// The Cross-References' (`SeriesMapsExport.graphSource(index:locale:)`).
+    /// The Cross-References' (`SeriesMapsExport.graphSource`).
     public var graphSource: String
 }
 
@@ -82,7 +84,8 @@ public struct SeriesTimelineAnswer: Codable, Equatable, Sendable, ResponseEncoda
         public var dayCount: Int
         /// The documents it places, in the scope under one.
         public var documents: Int
-        /// The line over its strip: its densest month and its busiest day, or that it places none.
+        /// The line under its strip: its densest month and its busiest day, or that it places none, or under a scope none
+        /// of the scope's.
         public var labels: [String]
         /// What it says to a screen reader: its decade, its documents and its labels.
         public var accessibilityLabel: String
@@ -320,12 +323,6 @@ actor SeriesMapFiles {
         return await task.value
     }
 
-    /// The index, once the set is read; nil before and where it is refused.
-    func index() async -> SeriesMapArtifacts.Index? {
-        guard let loading else { return nil }
-        return try? await loading.value.get().maps.index
-    }
-
     /// Reads the set from `directory` through the kit, off the request's task, and counts the whole series' chronology.
     static func read(from directory: URL, mapIndex: SemanticMapArtifacts.MapIndex) async -> Result<Loaded, APIProblem> {
         for name in files where !FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path) {
@@ -349,15 +346,14 @@ actor SeriesMapFiles {
         }
     }
 
-    /// A refusal in the app's words (`SeriesViewsModel.describe()`), in a server's where the app's name a build, with
-    /// the file and the reason after them.
+    /// A refusal: whichever way the files can't be read, what a reader can do is the same (`SeriesViewsModel.describe()`),
+    /// and after it comes what the person who runs the server needs, the file and the reason.
     static func refusal(_ reason: SemanticUnavailable, file: String) -> APIProblem {
         switch reason {
         case .noArtifact:
-            return APIProblem(.serviceUnavailable, code: code, detail: "\(noArtifactWords) \(file) is not among its data files.")
+            return malformed("\(file) is not among its data files")
         case let .provenanceMismatch(expected, found):
-            return APIProblem(.serviceUnavailable, code: code,
-                              detail: "\(mismatchWords) \(file) was made for the map \(found.prefix(8)), this server's is \(expected.prefix(8)).")
+            return malformed("\(file) was made for the map \(found.prefix(8)), and this server’s is \(expected.prefix(8))")
         case let .malformedArtifact(why):
             return malformed(why)
         default:
@@ -366,16 +362,12 @@ actor SeriesMapFiles {
     }
 
     static func malformed(_ why: String) -> APIProblem {
-        APIProblem(.serviceUnavailable, code: code, detail: "\(malformedWords) \(why).")
+        APIProblem(.serviceUnavailable, code: code, detail: "\(unreadableWords) \(why).")
     }
 
     static let code = "SERIES_MAPS_UNAVAILABLE"
-    /// The app's `seriesMaps.noArtifact`, a server's: "This build does not carry the series maps."
-    static let noArtifactWords = "This server does not carry the series maps."
-    /// The app's `seriesMaps.mismatch`.
-    static let mismatchWords = appWords("seriesMaps.mismatch", "The series maps were made for another semantic map, so they are not being drawn.")
-    /// The app's `seriesMaps.malformed`.
-    static let malformedWords = appWords("seriesMaps.malformed", "The series maps could not be read.")
+    /// The app's `semanticMap.unreadable`, a server's.
+    static let unreadableWords = serverCouldNotRead("its data for this map")
 }
 
 // MARK: - The Timeline
@@ -435,14 +427,14 @@ actor SeriesTimeline {
             summary: SeriesMapsExport.chronologySummary(chronology, isScoped: mask.mask != nil, locale: SearchItem.locale),
             placed: chronology.placed, slots: SeriesChronology.slots,
             stripWidth: SeriesTimelineCounts.stripWidth, stripHeight: SeriesTimelineCounts.stripHeight,
-            rows: chronology.rows.map(Self.row),
+            rows: chronology.rows.map { Self.row($0, isScoped: mask.mask != nil) },
             table: .init(title: table.title, columns: table.columns, rows: table.rows.map(\.cells)),
             countsTag: shown.counts.tag)
     }
 
     /// A decade as `SeriesChronologyRows` draws it: its name, its line of labels, its marks and its band.
-    static func row(_ row: SeriesChronology.DecadeRow) -> SeriesTimelineAnswer.Row {
-        let labels = labels(row)
+    static func row(_ row: SeriesChronology.DecadeRow, isScoped: Bool) -> SeriesTimelineAnswer.Row {
+        let labels = labels(row, isScoped: isScoped)
         // The densest month's band, as `SeriesChronologyRaster.strip` shades it: from its first day to the next month's.
         let band = row.densestMonth.map { month -> [Int] in
             let start = SeriesMapArtifacts.day(year: month.year, month: month.month, day: 1)
@@ -462,15 +454,18 @@ actor SeriesTimeline {
             years: ((row.decade + 1)..<(row.decade + 10)).map { Int(SeriesMapArtifacts.day(year: $0, month: 1, day: 1)) })
     }
 
-    /// The row's labels: its densest month and its busiest day, or that it has none (`SeriesChronologyRows.labels`).
-    static func labels(_ row: SeriesChronology.DecadeRow) -> [String] {
+    /// The row's labels: its densest month and its busiest day, or that it has none (`SeriesChronologyRows.labels`): under
+    /// a scope, none of the scope's documents, since the strip still draws the series' in gray.
+    static func labels(_ row: SeriesChronology.DecadeRow, isScoped: Bool) -> [String] {
         var labels: [String] = []
         if let month = row.densestMonth { labels.append(SeriesMapsExport.densestMonthLabel(month, locale: SearchItem.locale)) }
         if let day = SeriesMapsExport.busiestDayLabel(days: row.busiestDays, documents: row.busiestDayDocuments,
                                                       locale: SearchItem.locale) {
             labels.append(day)
         }
-        if labels.isEmpty {
+        if labels.isEmpty, isScoped {
+            labels.append(appWords("seriesMaps.chronology.emptyDecade.scoped", "No document in scope placed in this decade"))
+        } else if labels.isEmpty {
             labels.append(appWords("seriesMaps.chronology.emptyDecade", "No document placed in this decade"))
         }
         return labels
@@ -595,7 +590,7 @@ actor SeriesTimeline {
             index: loaded.maps.index, chronology: shown.chronology, scopeLabel: mask.mask == nil ? nil : mask.label,
             scopedDocumentCount: mask.mask?.documentCount, lens: SemanticMapReading.lens(lens).name,
             scopeDescription: mask.exportSentence, figureTitle: figureTitle, coloringLens: lens,
-            plateScope: mask.plateScope, locale: SearchItem.locale)
+            plateScope: mask.plateScope, place: .server, locale: SearchItem.locale)
         return (provenance, shown.chronology)
     }
 
@@ -619,10 +614,10 @@ actor SeriesTimeline {
     /// The figure's width (`AnalyticsFigureExporter.defaultWidth - 56`).
     static let figureWidth: Double = 1_200 - 56
 
-    /// The rows' height for a figure (`SeriesChronologyRows.height(rows:)`): a strip, its labels' lane and its line a
-    /// decade.
+    /// The rows' height for a figure (`SeriesChronologyRows.height(rows:)`): the busiest day's mark's lane, the strip, and
+    /// the line under it with the space before the next, a decade.
     static func rowsHeight(rows: Int) -> Double {
-        Double(rows) * (48 + 10 + 30) + 8
+        Double(rows) * (10 + 48 + 30) + 8
     }
 }
 
@@ -705,8 +700,9 @@ actor SeriesGraphReading {
         let scope: SemanticMapReading.Bytes?
     }
 
-    /// The documents the graph names (`SeriesViewsModel.labelledDocumentLimit`), and the CSV lists (`exportGraphCSV`).
-    static let labelledDocumentLimit = 10
+    /// The documents the graph names, the kit's, whose method says how many there were (`SeriesGraph.labelledDocumentLimit`),
+    /// and the CSV lists (`exportGraphCSV`).
+    static let labelledDocumentLimit = SeriesGraph.labelledDocumentLimit
     static let exportedDocumentLimit = 100
 
     let reading: SemanticMapReading
@@ -901,10 +897,11 @@ actor SeriesGraphReading {
 
     /// The labels for a frame (`SeriesGraphLabels.labels(model:size:camera:maximumLabelWidth:volumeLabel:)`): each named
     /// document projected through the camera, its label measured from the browser's lines as the app's `measure` sizes
-    /// it, and the labels placed by the kit, none on the key. Lines measured for other rows than the scope's most cited,
-    /// whose documents changed between the two requests, place none.
+    /// it, and the labels placed by the kit, none on the key, nor on the marker around a small scope's documents, drawn
+    /// `markerDiameter` points across in this frame. Lines measured for other rows than the scope's most cited, whose
+    /// documents changed between the two requests, place none.
     static func labels(named: [SeriesGraphAnswer.Named], graph: Graph, measured: Measured, camera: SemanticMapCamera,
-                       width: Double, height: Double) -> Placed {
+                       width: Double, height: Double, markerDiameter: CGFloat) -> Placed {
         let size = CGSize(width: width, height: height)
         let keyLines = [SeriesGraphLabels.textSize(width: measured.key[0], height: measured.key[1]),
                         SeriesGraphLabels.textSize(width: measured.key[2], height: measured.key[3])]
@@ -933,7 +930,7 @@ actor SeriesGraphReading {
                 rank: document.rank, anchor: anchor,
                 size: SeriesGraphLabels.measure(name: measured.name, detail: measured.detail, maximumWidth: widest))
         }
-        let placements = SeriesGraph.LabelLayout.place(candidates, in: size, avoiding: [key])
+        let placements = SeriesGraph.LabelLayout.place(candidates, in: size, avoiding: [key], markerDiameter: markerDiameter)
         let placed = placements.map { placement in
             SeriesGraphLabelsAnswer.Label(
                 ranks: placement.ranks, rows: placement.ranks.compactMap { rows[$0] },
@@ -943,6 +940,15 @@ actor SeriesGraphReading {
                 leaderEnd: placement.leaderEnd.map { [Double($0.x), Double($0.y)] })
         }
         return Placed(placements: placements, labels: placed, key: keyBox)
+    }
+
+    /// How wide the marker around each of a small scope's documents is drawn in a frame `height` points high that shows
+    /// what a view `viewHeight` points high shows, or 0 where the scope is too large to mark
+    /// (`SemanticMapRenderer.markerDiameter(inFrameOfHeight:)`): the marker's own twelve points in the view, and on a
+    /// figure's plate the share of the plate's height that they are of the view's, as the figure draws it.
+    static func markerDiameter(marked: Int, inFrameOfHeight height: Double, viewHeight: Double) -> CGFloat {
+        guard marked > 0 else { return 0 }
+        return CGFloat(Double(SemanticMapMarkers.diameter) * height / max(1, viewHeight))
     }
 
     /// The labels placed: the kit's placements, as the answer gives them, and the key's box.
@@ -959,7 +965,9 @@ actor SeriesGraphReading {
         let measured = try Measured.read(query)
         let (scoped, graph) = try await scoped(mask)
         let named = try await named(scoped.mostCited, graph: graph)
-        let placed = Self.labels(named: named, graph: graph, measured: measured, camera: camera, width: width, height: height)
+        let placed = Self.labels(
+            named: named, graph: graph, measured: measured, camera: camera, width: width, height: height,
+            markerDiameter: Self.markerDiameter(marked: scoped.markers.count, inFrameOfHeight: height, viewHeight: height))
         return SeriesGraphLabelsAnswer(labels: placed.labels, key: placed.key)
     }
 
@@ -1036,16 +1044,17 @@ actor SeriesGraphReading {
     // MARK: The exports
 
     /// The graph's methods statement, for its table or its figure, as the app's `graphProvenance` states it: the scope
-    /// named and counted as the map's own exports name it, a set's or a term's line, and the lens.
+    /// named and counted as the map's own exports name it, a set's or a term's line, and the lens; and for a figure the
+    /// ranks its labels name and, by its frame, how much of the graph it shows. A table has no frame.
     func provenance(lens: SemanticMapLens, mask: SemanticMapReading.Mask, figureTitle: String? = nil,
-                    labelledRanks: [Int]? = nil) async throws -> AnalyticsProvenance {
+                    labelledRanks: [Int]? = nil, frame: SemanticMapExport.FigureFrame? = nil) async throws -> AnalyticsProvenance {
         let (scoped, graph) = try await scoped(mask)
         return SeriesMapsExport.graphProvenance(
             index: graph.loaded.maps.index, mask: scoped.mask, linkedDocuments: graph.groups.linkedDocuments,
             links: graph.loaded.maps.links, scopeLabel: mask.mask == nil ? nil : mask.label,
             scopedDocumentCount: mask.mask?.documentCount, lens: SemanticMapReading.lens(lens).name,
             scopeDescription: mask.exportSentence, figureTitle: figureTitle, labelledRanks: labelledRanks,
-            coloringLens: lens, plateScope: mask.plateScope, locale: SearchItem.locale)
+            coloringLens: lens, plateScope: mask.plateScope, frame: frame, place: .server, locale: SearchItem.locale)
     }
 
     /// The scope's most cited, a hundred at most, with the graph's methods statement (`exportGraphCSV`).
@@ -1060,20 +1069,30 @@ actor SeriesGraphReading {
     }
 
     /// The figure's plate, its rectangle and its labels (`exportGraphFigure`): the labels laid out for the plate through
-    /// the screen's camera, the ranks they name in the statement, and a small scope's markers said, as the map's figure
-    /// says its own.
+    /// the screen's camera, clear of a small scope's markers as wide as the figure draws them; the ranks they name in the
+    /// statement, with how much of the graph the figure shows; and the markers said, as the map's figure says its own,
+    /// where the figure shows any of them.
     func figure(_ query: FormQuery, lens: SemanticMapLens, mask: SemanticMapReading.Mask, timeZone: TimeZone) async throws
         -> SeriesGraphFigure {
         let camera = try Self.camera(query)
         let measured = try Measured.read(query)
+        // A graph on screen as high as the plate, for a caller that gives no height of its own.
+        let viewHeight = try query.single("viewHeight") == nil ? Self.plateHeight : SemanticMapReading.size(query, "viewHeight")
         let (scoped, graph) = try await scoped(mask)
         let named = try await named(scoped.mostCited, graph: graph)
-        let placed = Self.labels(named: named, graph: graph, measured: measured, camera: camera,
-                                 width: Self.plateWidth, height: Self.plateHeight)
+        let placed = Self.labels(
+            named: named, graph: graph, measured: measured, camera: camera, width: Self.plateWidth, height: Self.plateHeight,
+            markerDiameter: Self.markerDiameter(marked: scoped.markers.count, inFrameOfHeight: Self.plateHeight, viewHeight: viewHeight))
+        // What the figure shows, counted over every document the graph places.
+        let flags = mask.mask?.flags
+        let frame = try await Blocking.run {
+            SemanticMapExport.FigureFrame(camera: camera, size: CGSize(width: Self.plateWidth, height: Self.plateHeight),
+                                          positions: graph.positions, scopeFlags: flags)
+        }
         var provenance = try await provenance(lens: lens, mask: mask, figureTitle: Self.figureTitle,
-                                              labelledRanks: SeriesGraph.LabelLayout.ranks(placed.placements))
-        let marked = scoped.markers.count
-        if let markers = SemanticMapMarkers.figureCaveat(markedDocumentCount: marked, locale: SearchItem.locale) {
+                                              labelledRanks: SeriesGraph.LabelLayout.ranks(placed.placements), frame: frame)
+        let marked = SemanticMapMarkers.explainedCount(scoped.markers.count, in: frame)
+        if let markers = SemanticMapMarkers.figureCaveat(markedDocumentCount: marked, on: .graph, locale: SearchItem.locale) {
             provenance.extraCaveats.append(markers)
         }
         if let markers = SemanticMapMarkers.plateSentence(markedDocumentCount: marked) {
@@ -1165,11 +1184,7 @@ enum SeriesMapsRoutes {
         }
         router.get("/api/v1/semantic/series") { request, _ -> SeriesMapsAnswer in
             try FormQuery(request.uri.query).refuseUnknown([])
-            // The headers' lines need no more than the index, and say less without it, as the app's do before it is read.
-            _ = await reading.series.loaded()
-            let index = await reading.series.index()
-            return SeriesMapsAnswer(chronologySource: SeriesMapsExport.chronologySource(index: index, locale: SearchItem.locale),
-                                    graphSource: SeriesMapsExport.graphSource(index: index, locale: SearchItem.locale))
+            return SeriesMapsAnswer(chronologySource: SeriesMapsExport.chronologySource, graphSource: SeriesMapsExport.graphSource)
         }
         router.get("/api/v1/semantic/series/timeline") { request, context -> SeriesTimelineAnswer in
             let query = try FormQuery(request.uri.query)
@@ -1198,7 +1213,7 @@ enum SeriesMapsRoutes {
             let (table, provenance) = try await timeline.export(
                 lens: lens, mask: try await reading.mask(query, for: try await reader(request, context, query)))
             let csv = table.provenancedCSV(provenance, for: CorpusAnalyticsRoutes.host(timeZone: timeZone))
-            return AnalyticsFigures.csv(csv, name: CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: provenance.exportDate))
+            return AnalyticsFigures.csv(csv, name: CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: provenance.exportDate, timeZone: timeZone))
         }
         router.get("/api/v1/semantic/series/timeline/plate") { request, context -> SeriesTimelineFigure in
             let query = try FormQuery(request.uri.query)
@@ -1268,11 +1283,11 @@ enum SeriesMapsRoutes {
             let (table, provenance) = try await graph.export(
                 lens: lens, mask: try await reading.mask(query, for: try await reader(request, context, query)))
             let csv = table.provenancedCSV(provenance, for: CorpusAnalyticsRoutes.host(timeZone: timeZone))
-            return AnalyticsFigures.csv(csv, name: CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: provenance.exportDate))
+            return AnalyticsFigures.csv(csv, name: CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: provenance.exportDate, timeZone: timeZone))
         }
         router.get("/api/v1/semantic/series/graph/plate") { request, context -> SeriesGraphFigure in
             let query = try FormQuery(request.uri.query)
-            try query.refuseUnknown(parameters.union(["timeZone", "x", "y", "halfExtent"]).union(measuredParameters))
+            try query.refuseUnknown(parameters.union(["timeZone", "x", "y", "halfExtent", "viewHeight"]).union(measuredParameters))
             let timeZone = try AnalyticsFigures.timeZone(query)
             let lens = try lens(query)
             return try await graph.figure(

@@ -9,8 +9,9 @@
 // the sheet's specs hold without it too, HTML first. S33a's done-when: Chicago, chosen as the collection's
 // citation style in its settings sheet, with no axe violations there, is the style its PDF's notes print in.
 // S33e's: A4, chosen on the sheet under the PDF's card, or Word's while the server offers no PDF, with no axe
-// violations, lays the file out on A4, and is kept after a reload. Each test deletes the collections it made and
-// the exports it recorded.
+// violations, lays the file out on A4, and is kept after a reload. S38a's: the sheet says what each format would
+// print, counted from the collection's documents (FRUS-Explorer#2273), and the preview's sections with no name are
+// dark enough to read (#2274). Each test deletes the collections and the notes it made and the exports it recorded.
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +19,7 @@ import type { Page } from '@playwright/test';
 import { axeCheck } from './axe';
 import { expect, test, textIn } from './fixtures';
 import { tabTo } from './keyboard';
-import { getJSON, send } from './notes';
+import { getJSON, notes, send } from './notes';
 import { firstFormat, offersPdf } from './pdf';
 
 interface Detail {
@@ -34,13 +35,15 @@ const volume = 'frus1961-63v06';
 const listed = async (page: Page) => (await getJSON<{ items: { id: string }[] }>(page, 'api/v1/me/collections')).items;
 const recorded = async (page: Page) => (await getJSON<HistoryPage>(page, 'api/v1/me/history')).exports;
 
-// The collections and the exports there before each test, which it leaves.
+// The collections, the exports and the notes there before each test, which it leaves.
 let collectionsBefore = new Set<string>();
 let exportsBefore = new Set<string>();
+let notesBefore = new Set<string>();
 test.beforeEach(async ({ page }) => {
   await page.goto('collections');
   collectionsBefore = new Set((await listed(page)).map((item) => item.id));
   exportsBefore = new Set((await recorded(page)).map((row) => row.id));
+  notesBefore = new Set((await notes(page)).map((note) => note.id));
 });
 test.afterEach(async ({ page }) => {
   // From the Collections list, not an editor: an editor's preview, built again a second after a change,
@@ -48,6 +51,7 @@ test.afterEach(async ({ page }) => {
   await page.goto('collections');
   for (const item of await listed(page)) if (!collectionsBefore.has(item.id)) await send(page, 'DELETE', `api/v1/me/collections/${item.id}`);
   for (const row of await recorded(page)) if (!exportsBefore.has(row.id)) await send(page, 'DELETE', `api/v1/me/history/exports/${row.id}`);
+  for (const note of await notes(page)) if (!notesBefore.has(note.id)) await send(page, 'DELETE', `api/v1/me/notes/${note.id}`);
 });
 
 /** A collection made through the API, holding `documents`, from a page of the app. */
@@ -124,13 +128,43 @@ test('previews a collection beside its contents, the first 20 documents until Re
   const away = await made(page, 'A volume away', [{ volumeId: 'frus1961-63v05', documentId: 'd1' }]);
   await page.goto(`collections/${away}`);
   await expect(textIn(page, '1 volume not on this server')).toBeVisible();
-  await expect(page.frameLocator('iframe.preview-frame').locator('.citation-card-note')).toHaveText('Volume not downloaded — citation only');
+  await expect(page.frameLocator('iframe.preview-frame').locator('.citation-card-note')).toHaveText('Volume not on this server — citation only');
+  await axeCheck(page);
+});
+
+test('previews a section with no name, at the first level and at the third, in words dark enough to read', async ({ page }) => {
+  // Two sections with no name, one named between them, and a letter in the last: an export leaves the two out, and the
+  // preview shows each as Untitled section, in its row in the contents and as its heading.
+  const { id } = (await send(page, 'POST', 'api/v1/me/collections', { name: 'Sections to name' })) as Detail;
+  const path = `api/v1/me/collections/${id}`;
+  for (const [indents, text] of ['', 'Berlin', ''].entries()) {
+    const { entryIds } = (await send(page, 'POST', `${path}/blocks`, { kind: 'heading' })) as { entryIds: string[] };
+    if (text !== '') await send(page, 'PATCH', `${path}/entries/${entryIds[0]}`, { text });
+    for (let step = 0; step < indents; step += 1) await send(page, 'POST', `${path}/entries/${entryIds[0]}/indent`);
+  }
+  await send(page, 'POST', `${path}/documents`, { documents: letters(1) });
+  await page.goto(`collections/${id}`);
+  const frame = page.frameLocator('iframe.preview-frame');
+  await expect(frame.locator('h2.section-heading')).toHaveText('Untitled section');
+  await expect(frame.locator('h3.section-heading')).toHaveText('Berlin');
+  await expect(frame.locator('h4.section-heading')).toHaveText('Untitled section');
+  await expect(frame.locator('nav .toc-section')).toHaveText(['Untitled section', 'Berlin', 'Untitled section']);
+  // axe reads the frame too: at the third level and in the contents the words are small enough to need 4.5:1, which they
+  // had not until FRUS-Explorer#2274.
   await axeCheck(page);
 });
 
 test('exports each format by keyboard and pointer, after the quotation check, and keeps each in the history', async ({ page }) => {
   const pdf = await offersPdf(page);
   const id = await made(page, 'Café letters', letters(2));
+  // A note on d1, which every format but the collection's own file says it would print.
+  await send(page, 'POST', `api/v1/me/volumes/${volume}/documents/d1/notes`, {
+    bodyText: 'Read beside the second letter.',
+    runs: null,
+    userTagIds: [],
+    projectIds: [],
+    selectedSummaryIds: [],
+  });
   // An excerpt frozen from d1's page, whose text the synthetic index stores in other words: not found.
   const page1 = await page.request.get(`api/v1/volumes/${volume}/documents/d1/html`);
   const version = page1.headers()['x-frus-rendering-version'];
@@ -146,7 +180,9 @@ test('exports each format by keyboard and pointer, after the quotation check, an
   await tabTo(page, open);
   await page.keyboard.press('Enter');
   const sheet = page.getByRole('dialog', { name: 'Export collection' });
-  await expect(textIn(sheet, 'Exports the full text of each document, with your notes and footnotes.')).toBeVisible();
+  // What the format chosen prints, counted from the collection's documents (FRUS-Explorer#2273): here PDF, or HTML.
+  const prints = sheet.locator('.export-sentence');
+  await expect(prints).toHaveText('The full text of 2 documents, with your notes.');
   await expect(textIn(sheet, 'One quotation was not found in the document it cites.')).toBeVisible();
   await expect(sheet.getByRole('radio', { name: firstFormat(pdf) })).toBeChecked();
   await axeCheck(page);
@@ -155,6 +191,7 @@ test('exports each format by keyboard and pointer, after the quotation check, an
   await tabTo(page, sheet.getByRole('radio', { name: firstFormat(pdf) }));
   for (let step = 0; step < (pdf ? 2 : 1); step += 1) await page.keyboard.press('ArrowRight');
   await expect(sheet.getByRole('radio', { name: 'Word, Editable .docx' })).toBeChecked();
+  await expect(prints).toHaveText('The full text of 2 documents, with your notes.');
   await tabTo(page, sheet.getByRole('button', { name: 'Export Word' }));
   const word = page.waitForEvent('download');
   await page.keyboard.press('Enter');
@@ -164,19 +201,24 @@ test('exports each format by keyboard and pointer, after the quotation check, an
   await expect(textIn(sheet, 'Export Complete: Café letters.docx')).toBeVisible();
   await expect(sheet.getByRole('button', { name: 'Export Word' })).toBeFocused();
 
-  for (const [radio, button, name, holds] of [
-    ['HTML, Web page', 'Export HTML', 'Café letters.html', '<title>Café letters</title>'],
-    ['BibTeX, Reference manager', 'Export BibTeX', 'Café letters.bib', '@incollection{frus1961-63v06_d1,'],
-    ['RIS, Zotero / EndNote', 'Export RIS', 'Café letters-zotero.ris', 'TY  - CHAP'],
+  for (const [radio, button, name, holds, says] of [
+    ['HTML, Web page', 'Export HTML', 'Café letters.html', '<title>Café letters</title>', 'The full text of 2 documents, with your notes.'],
+    ['BibTeX, Reference manager', 'Export BibTeX', 'Café letters.bib', '@incollection{frus1961-63v06_d1,', 'A citation for each of 2 documents, with your notes.'],
+    ['RIS, Zotero / EndNote', 'Export RIS', 'Café letters-zotero.ris', 'TY  - CHAP', 'A citation for each of 2 documents, with your notes.'],
   ] as const) {
     await textIn(sheet, radio.split(',')[0]!, { exact: true }).click();
     await expect(sheet.getByRole('radio', { name: radio })).toBeChecked();
+    await expect(prints).toHaveText(says);
     const saving = page.waitForEvent('download');
     await sheet.getByRole('button', { name: button }).click();
     const file = await saving;
     expect(file.suggestedFilename()).toBe(name);
     expect(await readFile(await file.path(), 'utf8')).toContain(holds);
   }
+  // The collection's own file is a copy of the collection, whatever its documents print.
+  await textIn(sheet, '.fruscollection', { exact: true }).click();
+  await expect(sheet.getByRole('radio', { name: '.fruscollection, Editable copy for a colleague' })).toBeChecked();
+  await expect(prints).toHaveText('An editable copy of this collection and its 2 documents.');
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
   await expect(open).toBeFocused();

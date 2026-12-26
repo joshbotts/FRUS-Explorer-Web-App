@@ -50,11 +50,14 @@ public struct SeriesContext: Codable, Equatable, Sendable, ResponseEncodable {
     }
 }
 
-/// A chart of a dashboard: its title, caption, the kit's table, and what Vega-Lite draws.
+/// A chart of a dashboard: its title, caption, the lines under it, the kit's table, and what Vega-Lite draws.
 public struct SeriesChart: Codable, Equatable, Sendable {
     public var id: String
     public var title: String
     public var caption: String
+    /// The lines under the chart (`SeriesChartCard.notes`): that a chart by decade counts whole decades, where the years
+    /// chosen cut one, and how few volumes its last decade has.
+    public var notes: [String] = []
     public var xLabel: String
     public var yLabel: String
     public var legendTitle: String?
@@ -63,8 +66,12 @@ public struct SeriesChart: Codable, Equatable, Sendable {
     public var marks: [Mark]
     /// The target's steps under the publication-lag chart.
     public var steps: [Mark]?
-    /// The x domain, where the chart fixes it: the dashboard's years, cut by `effectiveDomain`.
+    /// The x domain, where the chart fixes it: the dashboard's years, cut by `effectiveDomain`, or, by decade, the axis the
+    /// kit gives the decades drawn (`SeriesDecades`).
     public var domain: [Int]?
+    /// The first year of the one decade a chart by decade draws, where it has no other: it draws a bar there, since an area
+    /// of one decade has no width (`SeriesDecades.isOne`).
+    public var onlyDecade: Int?
     /// The series' names in the order the legend gives them.
     public var series: [String]
 
@@ -113,6 +120,8 @@ public struct SeriesGeographyAnswer: Codable, Equatable, Sendable, ResponseEncod
 public struct SeriesSourcingAnswer: Codable, Equatable, Sendable, ResponseEncodable {
     public var frame: SeriesFrame
     public var empty: SeriesCaveats?
+    /// No volume in the scope prints a source note, as none for 1906 and earlier does.
+    public var scopeEmpty: SeriesCaveats?
     /// Whether the scope bar is offered: the aggregate must carry its per-volume rows.
     public var supportsScope: Bool
     public var intro: String
@@ -257,6 +266,8 @@ struct SeriesScopeAsk: Sendable, Equatable {
 
     static let whole = SeriesScopeAsk(volumeIds: nil, label: nil)
 
+    var isNarrowed: Bool { volumeIds != nil }
+
     /// `SeriesScope.filter(_:)`: the entries the scope holds.
     func filter(_ entries: [VolumeManifestEntry]) -> [VolumeManifestEntry] {
         guard let ids = volumeIds else { return entries }
@@ -264,7 +275,8 @@ struct SeriesScopeAsk: Sendable, Equatable {
     }
 }
 
-/// What a dashboard asks: its years, scope, hidden categories, editorial notes and the administration picked.
+/// What a dashboard asks: its years, scope, hidden categories, whether documents dated to a span count (`editorialNotes`,
+/// as most of them are) and the administration picked.
 struct SeriesAsk: Sendable {
     var dashboard: SeriesDashboard
     var start: Int
@@ -298,13 +310,14 @@ enum AboutSeriesRoutes {
         }
         router.get("/api/v1/about/geography") { request, _ -> SeriesGeographyAnswer in
             let ask = try ask(.geography, request: request, resources: resources)
-            return try await SeriesGeographyView(ask: ask, data: geography(ask.scope, resources: resources), resources: resources).answer()
+            return try await SeriesGeographyView(ask: ask, data: geography(ask.scope, resources: resources), resources: resources)
+                .answer(catalog: geography(.whole, resources: resources))
         }
         router.get("/api/v1/about/sourcing") { request, _ -> SeriesSourcingAnswer in
             let ask = try ask(.sourcing, request: request, resources: resources)
             let data = try await provenance(ask.scope, resources: resources)
             let archival = try await ArchivalAnalyticsRoutes.collections(ArchivalScope(volumeIds: ask.scope.volumeIds.map { $0.sorted() }, label: ask.scope.label), resources: resources)
-            return SourceProvenanceView(ask: ask, data: data, resources: resources).answer(topCollections: TopCollectionsView(ask: ask, data: archival, resources: resources))
+            return SourceProvenanceView(ask: ask, data: data, resources: resources).answer(topCollections: TopCollectionsView(ask: ask, data: archival))
         }
         router.get("/api/v1/about/administrations") { request, _ -> SeriesAdministrationsAnswer in
             let ask = try ask(.administrations, request: request, resources: resources)
@@ -319,7 +332,7 @@ enum AboutSeriesRoutes {
             let now = Date()
             let (table, provenance) = try await export(dashboard, chart: chart, query: query, timeZone: timeZone, resources: resources)
             let csv = table.provenancedCSV(provenance, for: CorpusAnalyticsRoutes.host(timeZone: timeZone))
-            return AnalyticsFigures.csv(csv, name: CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: now))
+            return AnalyticsFigures.csv(csv, name: CorpusAnalyticsRoutes.filenameStem(title: provenance.figureTitle, date: now, timeZone: timeZone))
         }
         router.get("/api/v1/about/plate") { request, _ -> AnalyticsPlate in
             let query = try FormQuery(request.uri.query)
@@ -589,15 +602,54 @@ enum SeriesScopeBar {
         return SeriesFrame(
             scopeLabel: String(format: appWords("series.scope.label %@", "Scope: %@"), currentLabel(ask.scope)),
             scopeName: currentLabel(ask.scope),
-            isNarrowed: ask.scope.volumeIds != nil,
+            isNarrowed: ask.scope.isNarrowed,
             start: ask.start, end: ask.end, defaultEnd: end,
             isCustomRange: ask.start != SeriesChartKind.floorYear || ask.end != end)
     }
+}
 
-    static func scopeCaveat(_ scope: SeriesScopeAsk) -> String? {
-        scope.label.map {
-            String(format: appWords("series.caveats.scope %@", "Scoped to the %@ subseries — reset the scope above for the whole series."), $0)
-        }
+/// The sentences of the four pages that hold a count or a scope's name, or that two pages share, under the app's names
+/// (`SeriesAnalyticsCopy`, and `PersonAnalyticsCopy` for the last); held to the app's source by the mirror test.
+enum SeriesAnalyticsCopy {
+    /// What the foot of the pages on production and on regions says of a scope.
+    static func scopeLine(_ name: String) -> String {
+        insideQuotes(String(format: appWords("series.caveats.scope %@", "These charts count only the volumes in your scope, “%@”. To see the rest, choose Whole series above."), name))
+    }
+
+    /// The same on the page about administrations, which has a line fewer in a scope.
+    static func administrationsScopeLine(_ name: String) -> String {
+        insideQuotes(String(format: appWords("series.admin.caveats.scope %@", "These charts count only the volumes in your scope, “%@”. An administration’s coverage span isn’t shown, because the app has it only for the whole series. To see the rest, choose Whole series above."), name))
+    }
+
+    /// What stands in place of a president's volumes where the scope has no document of that term dated to one day.
+    /// Markdown: the switch's name is bold.
+    static var noVolumeToList: String {
+        appWords("series.admin.volumes.empty", "In this scope, this administration’s documents are all dated to a span of days. To list their volumes, turn on **Include documents dated to a span**.")
+    }
+
+    /// The caption under the running total, which in a scope is the scope's.
+    static func cumulativeCaption(_ volumes: Int, isScoped: Bool) -> String {
+        isScoped
+            ? CountCopy.phrase(volumes,
+                               one: appWords("series.chart.cumulative.caption.scoped.one", "The %@ volume in this scope, counted from the year it was printed."),
+                               many: appWords("series.chart.cumulative.caption.scoped.many", "The %@ volumes in this scope, each counted from the year it was printed."),
+                               locale: SearchItem.locale)
+            : CountCopy.phrase(volumes,
+                               one: appWords("series.chart.cumulative.caption.v2.one", "The series has grown to the %@ volume in the app’s catalog. It is counted from the year it was printed."),
+                               many: appWords("series.chart.cumulative.caption.v2.many", "The series has grown to the %@ volumes in the app’s catalog. Each is counted from the year it was printed."),
+                               locale: SearchItem.locale)
+    }
+
+    /// An administration's documents with those dated to a span counted: "10,376 (9,431 dated to one day, and 945 to a span)".
+    static func documents(_ total: Int, oneDay: Int, span: Int) -> String {
+        String(format: appWords("series.admin.docs.dayAndSpan %@ %@ %@", "%1$@ (%2$@ dated to one day, and %3$@ to a span)"),
+               grouped(total), grouped(oneDay), grouped(span))
+    }
+
+    /// Under a chart by decade whose decades hold years outside those chosen (`PersonAnalyticsCopy.wholeDecadesNote(outside:)`).
+    static func wholeDecadesNote(outside years: ClosedRange<Int>) -> String {
+        String(format: appWords("personAnalytics.wholeDecades", "By decade, this chart counts whole decades, so it includes years outside %@."),
+               WholeDecades.text(years))
     }
 }
 
@@ -623,7 +675,8 @@ struct SeriesProductionView {
     static let cumulativeTitle = appWords("series.chart.cumulative.title", "Cumulative volumes published")
 
     /// The statement's corpus line names the catalogue and the live listing as the library last read it (row L118,
-    /// `seriesCatalog`), the day of the read in the reader's time zone.
+    /// `seriesCatalog`), the day of the read in the reader's time zone, and says that the figures don't depend on which
+    /// volumes this server has indexed (`place: .server`, FRUS-Explorer#2197).
     /// Each chart's statement names its figure, whose short plate the figure prints and the CSV leaves out (row Copy-5),
     /// as the dashboard's chart cards pass it.
     func statement(_ title: String, _ axisLabel: String, figure: SeriesAnalyticsExport.Figure,
@@ -631,7 +684,7 @@ struct SeriesProductionView {
         SeriesAnalyticsExport.production(
             figureTitle: title, axisLabel: axisLabel,
             scopeLabel: ask.scope.label, yearRange: ask.start...ask.end,
-            catalog: resources.seriesCatalog, figure: figure, locale: SearchItem.locale, timeZone: timeZone)
+            catalog: resources.seriesCatalog, figure: figure, place: .server, locale: SearchItem.locale, timeZone: timeZone)
     }
 
     func export(_ chart: String, timeZone: TimeZone) -> (ChartInspectorData, AnalyticsProvenance)? {
@@ -664,7 +717,7 @@ struct SeriesProductionView {
         let charts = [
             SeriesChart(
                 id: "lag", title: Self.lagTitle,
-                caption: appWords("series.chart.lag.caption", "Each point is a volume. The horizontal axis is its publication year. The vertical axis is the lag: how many years earlier its latest document was written. The dashed step line is the timeliness target in force when the volume appeared. That target was 15 years from the 1961 directive, 20 years from 1972, and 30 years from 1985, codified by the 1991 statute."),
+                caption: appWords("series.chart.lag.caption", "Each point is a volume. The horizontal axis is its publication year. The vertical axis is the lag: the years from the last year it covers to its publication. The dashed step line is the timeliness target in force when the volume appeared. That target was 15 years from the 1961 directive, 20 years from 1972, and 30 years from 1985, codified by the 1991 statute."),
                 xLabel: lagX, yLabel: lagY, legendTitle: eraLegend,
                 table: seriesTable(ChartInspectorAdapters.lagTable(points)),
                 marks: points.map { .init(x: String($0.printYear), y: Double($0.lagYears), series: $0.coverageEra.label) },
@@ -675,7 +728,7 @@ struct SeriesProductionView {
                 domain: [domain.lowerBound, domain.upperBound], series: eras),
             SeriesChart(
                 id: "perYear", title: Self.perYearTitle,
-                caption: appWords("series.chart.peryear.caption", "How many volumes reached print in each year, colored by era. Output has never been steady — it reflects staffing, declassification throughput, and the shift to digital publication."),
+                caption: appWords("series.chart.peryear.caption", "How many volumes were printed in each year, colored by era."),
                 xLabel: appWords("series.chart.peryear.x", "Print year"), yLabel: appWords("series.chart.peryear.y", "Volumes"),
                 legendTitle: eraLegend,
                 table: seriesTable(ChartInspectorAdapters.perYearTable(buckets)),
@@ -683,9 +736,7 @@ struct SeriesProductionView {
                 steps: nil, domain: [domain.lowerBound, domain.upperBound], series: eras),
             SeriesChart(
                 id: "cumulative", title: Self.cumulativeTitle,
-                caption: String(format: appWords("series.chart.cumulative.caption.v2 %lld",
-                                                 "The digitized corpus has grown to the %lld volumes this app catalogs — steeply in some decades, slowly in others."),
-                                Int64(data.total)),
+                caption: SeriesAnalyticsCopy.cumulativeCaption(data.total, isScoped: ask.scope.isNarrowed),
                 xLabel: appWords("series.chart.cumulative.x", "Print year"), yLabel: appWords("series.chart.cumulative.y", "Volumes to date"),
                 legendTitle: nil,
                 table: seriesTable(ChartInspectorAdapters.cumulativeTable(cumulative)),
@@ -693,17 +744,18 @@ struct SeriesProductionView {
                 steps: nil, domain: [domain.lowerBound, domain.upperBound], series: []),
         ]
         var lines = [String]()
-        if let caveat = SeriesScopeBar.scopeCaveat(ask.scope) { lines.append(caveat) }
-        lines.append(String(format: appWords("series.caveats.body.v2 %lld",
-                                             "These figures cover only published, digitized volumes. A volume’s publication year is the print year in its TEI header, and its coverage is the span of its document dates. Lag is print year minus coverage-end year. For the near-contemporaneous early volumes that lag can be close to zero. The timeliness target changed over time. There was no formal target before 1961. It was then 15 years under Kennedy’s 1961 directive, 20 under Nixon’s 1972 directive, and 30 under Reagan’s 1985 directive and as codified by the 1991 statute. The step line is drawn against each volume’s publication year, so it shows exactly the target in force when that volume was published. These charts cover the %lld volumes the app currently catalogs, so the newest volumes may not appear yet."),
-                            Int64(data.total)))
+        if let label = ask.scope.label { lines.append(SeriesAnalyticsCopy.scopeLine(label)) }
+        // The catalogue's count, whatever the scope.
+        lines.append(CountCopy.phrase(entries.count,
+                                      one: appWords("series.caveats.body.v2.one", "These figures cover only published, digitized volumes. A volume’s publication year is the print year in its source file. The last year it covers is the last one in its title, or its last document’s year where that is earlier. The lag is the years between the two. For the near-contemporaneous early volumes that lag can be close to zero. The timeliness target changed over time. There was no formal target before 1961. It was then 15 years under Kennedy’s 1961 directive, 20 under Nixon’s 1972 directive, and 30 under Reagan’s 1985 directive and as codified by the 1991 statute. The step line is drawn against each volume’s publication year, so it shows exactly the target in force when that volume was published. These charts cover the %@ volume the app currently catalogs, so the newest volumes may not appear yet."),
+                                      many: appWords("series.caveats.body.v2.many", "These figures cover only published, digitized volumes. A volume’s publication year is the print year in its source file. The last year it covers is the last one in its title, or its last document’s year where that is earlier. The lag is the years between the two. For the near-contemporaneous early volumes that lag can be close to zero. The timeliness target changed over time. There was no formal target before 1961. It was then 15 years under Kennedy’s 1961 directive, 20 under Nixon’s 1972 directive, and 30 under Reagan’s 1985 directive and as codified by the 1991 statute. The step line is drawn against each volume’s publication year, so it shows exactly the target in force when that volume was published. These charts cover the %@ volumes the app currently catalogs, so the newest volumes may not appear yet."),
+                                      locale: SearchItem.locale))
         return SeriesProductionAnswer(
             frame: SeriesScopeBar.frame(ask),
             empty: entries.isEmpty
-                ? .init(title: appWords("series.empty.title", "No manifest data"),
-                        lines: [appWords("series.empty.message", "The bundled volume manifest is unavailable in this context.")])
+                ? .init(title: appWords("series.empty.title", "No Data on Volumes"), lines: [serverCouldNotRead("its data on volumes")])
                 : nil,
-            intro: appWords("series.production.intro", "How long does the official record lag events? These charts trace the timeliness of Foreign Relations of the United States across its whole span. They show the lag between the events a volume documents and its publication. That lag is measured against the publication-timeliness target in force at the time. They also show the pace of publication over time and the steady growth of the digitized series."),
+            intro: appWords("series.production.intro", "How long does the official record lag events? These charts trace the timeliness of Foreign Relations of the United States across its whole span. They show the lag between the events a volume documents and its publication. That lag is measured against the publication-timeliness target in force at the time. They also show the pace of publication over time and the growth of the series."),
             charts: charts,
             caveats: .init(title: appWords("series.caveats.title", "About these figures"), lines: lines))
     }
@@ -728,51 +780,63 @@ struct SeriesGeographyView {
     static let totalsTitle = appWords("series.geography.totals.title", "Overall regional emphasis")
     static let countriesTitle = appWords("series.geography.countries.title", "Most-covered countries")
 
-    /// The statement's corpus line, as production's (row L118, `seriesCatalog`).
+    /// The statement's corpus line, as production's (row L118, `seriesCatalog`). The chart by decade's says too how few
+    /// volumes its last decade has, and that it counts whole decades where the years chosen cut one, as the lines under it.
     func statement(_ title: String, _ axisLabel: String, years: Bool, figure: SeriesAnalyticsExport.Figure,
-                   timeZone: TimeZone) -> AnalyticsProvenance {
+                   lastDecade: LastDecade? = nil, decadesAreCut: Bool = false, timeZone: TimeZone) -> AnalyticsProvenance {
         SeriesAnalyticsExport.geography(
             figureTitle: title, axisLabel: axisLabel,
             scopeLabel: ask.scope.label, yearRange: years ? ask.start...ask.end : nil,
-            catalog: resources.seriesCatalog, figure: figure, locale: SearchItem.locale, timeZone: timeZone)
+            catalog: resources.seriesCatalog, figure: figure, place: .server, lastDecade: lastDecade, decadesAreCut: decadesAreCut,
+            locale: SearchItem.locale, timeZone: timeZone)
     }
 
     func export(_ chart: String, timeZone: TimeZone) -> (ChartInspectorData, AnalyticsProvenance)? {
+        let domain = self.domain
         switch chart {
         case "trend":
-            (ChartInspectorAdapters.regionTrendTable(data.regionShareByDecade(in: domain)),
-             statement(Self.trendTitle, appWords("series.export.axis.regionTrend", "By coverage decade, share of volumes"), years: true,
-                       figure: .regionTrend, timeZone: timeZone))
+            let shares = data.regionShareByDecade(in: domain)
+            let lastDecade = data.lastDecade(in: domain), decades = SeriesDecades(shares.map(\.decade), for: domain)
+            return (ChartInspectorAdapters.regionTrendTable(shares),
+                    statement(Self.trendTitle, appWords("series.export.axis.regionTrend", "By coverage decade, share of volumes"), years: true,
+                              figure: .regionTrend, lastDecade: lastDecade, decadesAreCut: decades.holdYearsOutside, timeZone: timeZone))
         case "totals":
-            (ChartInspectorAdapters.regionTotalsTable(data.regionTotals),
-             statement(Self.totalsTitle, appWords("series.export.axis.regionTotals", "By region, across the whole span"), years: false,
-                       figure: .regionTotals, timeZone: timeZone))
+            return (ChartInspectorAdapters.regionTotalsTable(data.regionTotals),
+                    statement(Self.totalsTitle, appWords("series.export.axis.regionTotals", "By region, across the whole span"), years: false,
+                              figure: .regionTotals, timeZone: timeZone))
         case "countries":
-            (ChartInspectorAdapters.topCountriesTable(data.topCountries, displayName: { displayName(forSlug: $0) }),
-             statement(Self.countriesTitle, appWords("series.export.axis.topCountries", "By country, volumes tagged"), years: false,
-                       figure: .topCountries, timeZone: timeZone))
-        default: nil
+            return (ChartInspectorAdapters.topCountriesTable(data.topCountries, displayName: { displayName(forSlug: $0) }),
+                    statement(Self.countriesTitle, appWords("series.export.axis.topCountries", "By country, volumes tagged"), years: false,
+                              figure: .topCountries, timeZone: timeZone))
+        default:
+            return nil
         }
     }
 
-    func answer() -> SeriesGeographyAnswer {
+    /// - Parameter catalog: The whole catalogue's data, whatever the scope, whose counts the caveat gives.
+    func answer(catalog: SeriesGeographyData) -> SeriesGeographyAnswer {
         let domain = self.domain
         let regions = GeographicRegion.ordered.map(\.displayName)
         let regionLegend = appWords("series.geography.region.legend", "Region")
         let shares = data.regionShareByDecade(in: domain)
+        let lastDecade = data.lastDecade(in: domain), decades = SeriesDecades(shares.map(\.decade), for: domain)
         let empty = entries.isEmpty || resources.bundledAnalytics.placeRegions(in: resources.directory).isEmpty
         let charts = [
             SeriesChart(
                 id: "trend", title: Self.trendTitle,
-                caption: appWords("series.geography.trend.caption", "Each decade’s volumes divided among the regions they cover. A volume spanning several regions splits evenly between them, so every decade totals 100%. A volume’s decade is set by the midpoint of its coverage."),
+                caption: appWords("series.geography.trend.caption", "Each decade’s volumes divided among the regions they cover. A volume spanning several regions splits evenly between them, so every decade totals 100%. Each volume counts in one decade, by the middle year it covers."),
+                notes: [decades.holdYearsOutside ? SeriesAnalyticsCopy.wholeDecadesNote(outside: domain) : nil,
+                        lastDecade?.note(isScoped: ask.scope.isNarrowed, locale: SearchItem.locale)].compactMap { $0 },
                 xLabel: appWords("series.geography.trend.x", "Coverage decade"), yLabel: appWords("series.geography.trend.y", "Share of volumes"),
                 legendTitle: regionLegend,
                 table: seriesTable(ChartInspectorAdapters.regionTrendTable(shares)),
-                marks: shares.map { .init(x: String($0.decade), y: $0.share, series: $0.region.displayName) },
-                steps: nil, domain: [domain.lowerBound, domain.upperBound], series: regions),
+                // A zero for a region with no volume in a decade, which the table leaves out, so that no band stops short.
+                marks: SeriesGeographyData.stacked(shares).map { .init(x: String($0.decade), y: $0.share, series: $0.region.displayName) },
+                steps: nil, domain: [decades.axis.lowerBound, decades.axis.upperBound], onlyDecade: decades.isOne ? decades.drawn.first : nil,
+                series: regions),
             SeriesChart(
                 id: "totals", title: Self.totalsTitle,
-                caption: appWords("series.geography.totals.caption", "How many volumes touch each region across the whole series. A volume that covers several regions counts once in each, so these totals overlap."),
+                caption: appWords("series.geography.totals.caption", "How many volumes touch each region. A volume that covers several regions counts once in each, so these totals overlap."),
                 xLabel: appWords("series.geography.totals.x", "Region"), yLabel: appWords("series.geography.totals.y", "Volumes"),
                 legendTitle: regionLegend,
                 table: seriesTable(ChartInspectorAdapters.regionTotalsTable(data.regionTotals)),
@@ -780,7 +844,7 @@ struct SeriesGeographyView {
                 steps: nil, domain: nil, series: regions),
             SeriesChart(
                 id: "countries", title: Self.countriesTitle,
-                caption: appWords("series.geography.countries.caption", "The individual place tags carried by the most volumes — the concrete detail behind the regional picture."),
+                caption: appWords("series.geography.countries.caption", "The countries and other places tagged on the most volumes."),
                 xLabel: appWords("series.geography.countries.x", "Volumes"), yLabel: appWords("series.geography.countries.y", "Country"),
                 legendTitle: nil,
                 table: seriesTable(ChartInspectorAdapters.topCountriesTable(data.topCountries, displayName: { displayName(forSlug: $0) })),
@@ -788,17 +852,22 @@ struct SeriesGeographyView {
                 steps: nil, domain: nil, series: []),
         ]
         var lines = [String]()
-        if let caveat = SeriesScopeBar.scopeCaveat(ask.scope) { lines.append(caveat) }
-        lines.append(String(format: appWords("series.geography.caveats.body.v2 %lld %lld",
-                                             "Place tags are editorial tags on the volume, not on the document. A volume touches a region if it carries a place tag that maps to that region. These are volume counts, not document counts, and a volume commonly spans several regions. The stacked chart splits each volume across its regions. A volume covering three regions contributes a third to each, so every decade totals 100%. The overall bars work differently: they count a multi-region volume once in every region it touches. Regions roughly follow the State Department’s six current regional bureaus, with dependencies and territories folded into “Other.” %1$lld of the %2$lld cataloged volumes carry a place tag that maps to a region. These figures cover the volumes the app currently catalogs, so the newest volumes may not appear yet."),
-                            Int64(data.volumesWithAnyRegion), Int64(data.totalVolumes)))
+        if let label = ask.scope.label { lines.append(SeriesAnalyticsCopy.scopeLine(label)) }
+        lines.append(CountCopy.phrase(catalog.volumesWithAnyRegion,
+                                      one: appWords("series.geography.caveats.body.v2.one", "Place tags are editorial tags on the volume, not on the document. A volume touches a region if it carries a place tag that maps to that region. These are volume counts, not document counts, and a volume commonly spans several regions. The stacked chart splits each volume across its regions. A volume covering three regions contributes a third to each, so every decade totals 100%%. The overall bars work differently: they count a multi-region volume once in every region it touches. Regions roughly follow the State Department’s six current regional bureaus, with dependencies and territories folded into “Other.” %1$@ of %2$@ carries a place tag that maps to a region. These figures cover the volumes the app currently catalogs, so the newest volumes may not appear yet."),
+                                      many: appWords("series.geography.caveats.body.v2.many", "Place tags are editorial tags on the volume, not on the document. A volume touches a region if it carries a place tag that maps to that region. These are volume counts, not document counts, and a volume commonly spans several regions. The stacked chart splits each volume across its regions. A volume covering three regions contributes a third to each, so every decade totals 100%%. The overall bars work differently: they count a multi-region volume once in every region it touches. Regions roughly follow the State Department’s six current regional bureaus, with dependencies and territories folded into “Other.” %1$@ of %2$@ carry a place tag that maps to a region. These figures cover the volumes the app currently catalogs, so the newest volumes may not appear yet."),
+                                      then: [CountCopy.phrase(catalog.totalVolumes,
+                                                              one: appWords("series.geography.caveats.volumes.one", "the %@ cataloged volume"),
+                                                              many: appWords("series.geography.caveats.volumes.many", "the %@ cataloged volumes"),
+                                                              locale: SearchItem.locale)],
+                                      locale: SearchItem.locale))
         return SeriesGeographyAnswer(
             frame: SeriesScopeBar.frame(ask),
             empty: empty
-                ? .init(title: appWords("series.geography.empty.title", "No geographic data"),
-                        lines: [appWords("series.geography.empty.message", "The bundled volume manifest or place-tag taxonomy is unavailable in this context.")])
+                ? .init(title: appWords("series.geography.empty.title", "No Data on Regions"),
+                        lines: [serverCouldNotRead("its data on the places volumes cover")])
                 : nil,
-            intro: appWords("series.geography.intro", "Where in the world does Foreign Relations of the United States look? Every volume carries editorial place tags, which map roughly to the State Department’s six regional bureaus. These charts show how the series’ geographic emphasis shifted over time. Early volumes concentrate on Europe and the Western Hemisphere. Postwar volumes widen into Asia, the Near East, and Africa. The charts also show which regions and countries the series covers most."),
+            intro: appWords("series.geography.intro", "Where in the world does Foreign Relations of the United States look? The Office of the Historian tags volumes with the places they cover, and the app groups those by the State Department’s six regional bureaus. These charts show how the series’ geographic emphasis shifted over time. Europe has the largest share in most decades. East Asia’s is highest in the 1910s. After World War II, the shares of the Near East, South and Central Asia, and Africa grow. The charts also show which regions and countries the series covers most."),
             charts: charts,
             caveats: .init(title: appWords("series.geography.caveats.title", "About these figures"), lines: lines))
     }
@@ -816,12 +885,19 @@ struct SourceProvenanceView {
     var hiddenCategories: Set<SourceProvenanceCategory> { ask.hiddenCategories }
     var domain: ClosedRange<Int> { effectiveDomain(userStart: ask.start, userEnd: ask.end, kind: .coverage) }
 
+    /// Whether the bundled file was read, whatever the scope holds: a scope of volumes that print no source notes keeps its
+    /// menu, which brings the rest back.
+    var indexHasData: Bool {
+        !(resources.bundledAnalytics.sourceProvenance.value(in: resources.directory)?.byDecade.isEmpty ?? true)
+    }
+
     static let mixTitle = appWords("series.provenance.trend.title", "Archival provenance over time")
     static let compositionTitle = appWords("series.provenance.composition.title", "Overall provenance composition")
     static let densityTitle = appWords("series.provenance.density.title", "The documentary base by decade")
 
     func provenanceStatement(figureTitle: String, axisLabel: String, yearRange: ClosedRange<Int>?,
-                             figure: SeriesAnalyticsExport.Figure) -> AnalyticsProvenance {
+                             figure: SeriesAnalyticsExport.Figure,
+                             lastDecade: LastDecade? = nil, decadesAreCut: Bool = false) -> AnalyticsProvenance {
         SeriesAnalyticsExport.provenance(
             figureTitle: figureTitle,
             axisLabel: axisLabel,
@@ -829,28 +905,33 @@ struct SourceProvenanceView {
             yearRange: yearRange,
             counted: data.seriesCount,
             noteCount: data.totalSourceNotes,
-            hiddenCategories: hiddenCategories.map(\.displayName), figure: figure,
-            locale: SearchItem.locale)
+            hiddenCategories: hiddenCategories.map(\.displayName), figure: figure, place: .server, lastDecade: lastDecade,
+            decadesAreCut: decadesAreCut, locale: SearchItem.locale)
     }
 
     func export(_ chart: String) -> (ChartInspectorData, AnalyticsProvenance)? {
         let domain = self.domain
         switch chart {
         case "mix":
-            return (ChartInspectorAdapters.provenanceMixTable(data.shareByDecade(in: domain, excluding: hiddenCategories)),
+            let shares = data.shareByDecade(in: domain, excluding: hiddenCategories)
+            let lastDecade = data.lastDecade(in: domain), decades = SeriesDecades(shares.map(\.decade), for: domain)
+            return (ChartInspectorAdapters.provenanceMixTable(shares),
                     provenanceStatement(figureTitle: Self.mixTitle,
                                         axisLabel: appWords("series.export.axis.provenanceMix", "By coverage decade, share of source notes"),
-                                        yearRange: domain.lowerBound...domain.upperBound, figure: .provenanceTrend))
+                                        yearRange: domain.lowerBound...domain.upperBound, figure: .provenanceTrend, lastDecade: lastDecade,
+                                        decadesAreCut: decades.holdYearsOutside))
         case "composition":
             return (ChartInspectorAdapters.compositionTable(data.overallComposition(excluding: hiddenCategories)),
                     provenanceStatement(figureTitle: Self.compositionTitle,
                                         axisLabel: appWords("series.export.axis.composition", "By provenance, across the whole span"),
                                         yearRange: nil, figure: .composition))
         case "density":
-            return (ChartInspectorAdapters.densityTable(data.notesByDecade(in: domain)),
+            let density = data.notesByDecade(in: domain)
+            let decades = SeriesDecades(density.map(\.decade), for: domain)
+            return (ChartInspectorAdapters.densityTable(density),
                     provenanceStatement(figureTitle: Self.densityTitle,
                                         axisLabel: appWords("series.export.axis.density", "By coverage decade, source notes"),
-                                        yearRange: domain.lowerBound...domain.upperBound, figure: .density))
+                                        yearRange: domain.lowerBound...domain.upperBound, figure: .density, decadesAreCut: decades.holdYearsOutside))
         default:
             return nil
         }
@@ -884,51 +965,63 @@ struct SourceProvenanceView {
         let categories = SourceProvenanceCategory.ordered.map(\.displayName)
         let legend = appWords("series.provenance.category.legend", "Provenance")
         let shares = data.shareByDecade(in: domain, excluding: hiddenCategories)
+        let lastDecade = data.lastDecade(in: domain), decades = SeriesDecades(shares.map(\.decade), for: domain)
         let composition = data.overallComposition(excluding: hiddenCategories)
         let density = data.notesByDecade(in: domain)
+        let densityDecades = SeriesDecades(density.map(\.decade), for: domain)
         let charts = [
             SeriesChart(
                 id: "mix", title: Self.mixTitle,
-                caption: appWords("series.provenance.trend.caption", "Each decade’s source notes divided among the archival collections they cite, so every decade totals 100%. A volume’s decade is set by the midpoint of its coverage. The trend begins in 1900 because earlier volumes carry no archival source notes."),
+                caption: appWords("series.provenance.trend.caption", "Each decade’s source notes divided among the archival collections they cite, so every decade totals 100%. Each volume counts in one decade, by the middle year it covers. The trend begins in 1900 because earlier volumes carry no archival source notes."),
+                notes: [decades.holdYearsOutside ? SeriesAnalyticsCopy.wholeDecadesNote(outside: domain) : nil,
+                        lastDecade?.note(isScoped: ask.scope.isNarrowed, locale: SearchItem.locale)].compactMap { $0 },
                 xLabel: appWords("series.provenance.trend.x", "Coverage decade"), yLabel: appWords("series.provenance.trend.y", "Share of source notes"),
                 legendTitle: legend,
                 table: seriesTable(ChartInspectorAdapters.provenanceMixTable(shares)),
                 marks: shares.map { .init(x: String($0.decade), y: $0.share, series: $0.category.displayName) },
-                steps: nil, domain: [domain.lowerBound, domain.upperBound], series: categories),
+                steps: nil, domain: [decades.axis.lowerBound, decades.axis.upperBound], onlyDecade: decades.isOne ? decades.drawn.first : nil,
+                series: categories),
             SeriesChart(
                 id: "composition", title: Self.compositionTitle,
-                caption: appWords("series.provenance.composition.caption", "How many source notes across the whole series, from 1900 on, cite each kind of archival collection. The Central Decimal File dwarfs the rest. Most published FRUS documents came from the State Department’s various central filing systems, but recent volumes draw from presidential records and other kinds of federal record collections."),
+                caption: appWords("series.provenance.composition.caption", "How many source notes, from 1900 on, cite each kind of archival collection. In the whole series, the Central Decimal File dwarfs the rest. Most published FRUS documents came from the State Department’s various central filing systems, but recent volumes draw from presidential records and other kinds of federal record collections."),
                 xLabel: appWords("series.provenance.composition.x", "Provenance"), yLabel: appWords("series.provenance.composition.y", "Source notes"),
                 legendTitle: nil,
                 table: seriesTable(ChartInspectorAdapters.compositionTable(composition)),
-                marks: composition.map { .init(x: $0.category.displayName, y: Double($0.noteCount), series: $0.category.displayName) },
+                // The name under the bar is the short one where there is one; the table has the whole.
+                marks: composition.map { .init(x: $0.category.shortName, y: Double($0.noteCount), series: $0.category.displayName) },
                 steps: nil, domain: nil, series: categories),
             SeriesChart(
                 id: "density", title: Self.densityTitle,
                 caption: appWords("series.provenance.density.caption", "How many source notes each decade contributes. These are the counts behind the shares above. The 1940s carry the deepest base. Volumes covering the 1970s, 1980s, and 1990s are still in production, so those decades will grow as new volumes are released."),
+                notes: densityDecades.holdYearsOutside ? [SeriesAnalyticsCopy.wholeDecadesNote(outside: domain)] : [],
                 xLabel: appWords("series.provenance.density.x", "Coverage decade"), yLabel: appWords("series.provenance.density.y", "Source notes"),
                 legendTitle: nil,
                 table: seriesTable(ChartInspectorAdapters.densityTable(density)),
                 marks: density.map { .init(x: String($0.decade), y: Double($0.totalNotes), series: nil) },
-                steps: nil, domain: [domain.lowerBound, domain.upperBound], series: []),
+                steps: nil, domain: [densityDecades.barAxis.lowerBound, densityDecades.barAxis.upperBound],
+                onlyDecade: densityDecades.isOne ? densityDecades.drawn.first : nil, series: []),
         ]
         var lines = [String]()
         if !hiddenCategories.isEmpty {
-            lines.append(appWords("series.provenance.caveats.filtered.v2", "Some categories are hidden. Each share below is a share of the categories still shown, not of all source notes. A decade with no notes in any shown category reads as zero rather than being skipped. Use the Categories menu above to show them all."))
+            lines.append(appWords("series.provenance.caveats.filtered.v2", "Some categories are hidden. Each share is of the kinds still shown, not of all source notes. A decade with none of those kinds shows as zero. Use the Categories menu above to show them all."))
         }
-        lines.append(String(format: appWords("series.provenance.caveats.body.v3 %lld %lld",
-                                             "These figures come from parsing each document’s source note, the citation naming where its archival original was found. They are not drawn from a catalog of the archives. “Other / Unclassified” means a citation the parser could not classify, not a missing source note. Coverage spans %1$lld of the %2$lld cataloged volumes. Pre-1900 volumes are largely published diplomatic correspondence with no archival source notes, so the trend begins around 1900. The categories follow State Department filing practice. Between 1906 and 1910, the Department used a case-based Numerical File. After 1910, it adopted a classification-based Central Decimal File that persisted (with incremental revisions) until January 1963. The Subject-Numeric File replaced the decimal file in February 1963 and ran through 1973, and the Central Foreign Policy File followed from July 1973. A citation to the central files is placed by what it gives: a decimal file number, a Subject-Numeric file designation or its block of years, or the Central Foreign Policy File’s name or a film number. Lot files were kept by individual bureaus, offices, and posts. Presidential libraries hold the White House records that dominate modern volumes. Remember that these counts show where FRUS editors found the documents they selected for publication. That is an editorial and archival signal, not a full census of the underlying archives."),
-                            Int64(data.volumesCovered), Int64(entries.count)))
+        lines.append(CountCopy.phrase(entries.count,
+                                      one: appWords("series.provenance.caveats.body.v3.one", "These figures come from parsing each document’s source note, the citation naming where its archival original was found. They are not drawn from a catalog of the archives. “Other Sources” means a citation the parser could not classify, not a missing source note. Coverage spans %2$@ of the %1$@ cataloged volume. Pre-1900 volumes are largely published diplomatic correspondence with no archival source notes, so the trend begins around 1900. The categories follow State Department filing practice. Between 1906 and 1910, the Department used a case-based Numerical File. After 1910, it adopted a classification-based Central Decimal File that persisted (with incremental revisions) until January 1963. The Subject-Numeric File replaced the decimal file in February 1963 and ran through 1973, and the Central Foreign Policy File followed from July 1973. A citation to the central files is placed by what it gives: a decimal file number, a Subject-Numeric file designation or its block of years, or the Central Foreign Policy File’s name or a film number. Lot files were kept by individual bureaus, offices, and posts. Presidential libraries hold the White House records that dominate modern volumes. Remember that these counts show where FRUS editors found the documents they selected for publication. That is an editorial and archival signal, not a full census of the underlying archives."),
+                                      many: appWords("series.provenance.caveats.body.v3.many", "These figures come from parsing each document’s source note, the citation naming where its archival original was found. They are not drawn from a catalog of the archives. “Other Sources” means a citation the parser could not classify, not a missing source note. Coverage spans %2$@ of the %1$@ cataloged volumes. Pre-1900 volumes are largely published diplomatic correspondence with no archival source notes, so the trend begins around 1900. The categories follow State Department filing practice. Between 1906 and 1910, the Department used a case-based Numerical File. After 1910, it adopted a classification-based Central Decimal File that persisted (with incremental revisions) until January 1963. The Subject-Numeric File replaced the decimal file in February 1963 and ran through 1973, and the Central Foreign Policy File followed from July 1973. A citation to the central files is placed by what it gives: a decimal file number, a Subject-Numeric file designation or its block of years, or the Central Foreign Policy File’s name or a film number. Lot files were kept by individual bureaus, offices, and posts. Presidential libraries hold the White House records that dominate modern volumes. Remember that these counts show where FRUS editors found the documents they selected for publication. That is an editorial and archival signal, not a full census of the underlying archives."),
+                                      then: [grouped(data.volumesCovered)], locale: SearchItem.locale))
         return SeriesSourcingAnswer(
             frame: SeriesScopeBar.frame(ask),
-            empty: data.shareByDecade.isEmpty
-                ? .init(title: appWords("series.provenance.empty.title", "No provenance data"),
-                        lines: [appWords("series.provenance.empty.message", "The bundled source-provenance index is unavailable in this context.")])
+            empty: !indexHasData
+                ? .init(title: appWords("series.provenance.empty.title", "No Data on Source Notes"), lines: [serverCouldNotRead("its data on source notes")])
+                : nil,
+            scopeEmpty: indexHasData && data.shareByDecade.isEmpty
+                ? .init(title: appWords("series.provenance.scopeEmpty.title", "No Source Notes in This Scope"),
+                        lines: [appWords("series.provenance.scopeEmpty.message", "No volume in this scope prints source notes. The volumes for 1906 and earlier have none. Choose another scope above.")])
                 : nil,
             supportsScope: data.supportsVolumeScope,
             intro: appWords("series.provenance.intro", "Where did the editors of Foreign Relations of the United States find the documents they published? Since the early 20th century, nearly every document carries a source note naming the archival file it came from. These charts read those notes across the whole series to trace how its archival provenance changed. The State Department’s central files predominated until bureau lot files and presidential libraries appeared after World War II. Modern volumes draw on a much wider range of sources."),
             filter: filter,
-            charts: charts,
+            charts: data.shareByDecade.isEmpty ? [] : charts,
             topCollections: topCollections.answer(),
             archivalLink: appWords("series.provenance.archivalLink", "Open Archival Analytics"),
             archivalLinkDetail: appWords("series.provenance.archivalLink.detail.v2", "This dashboard groups source notes into eleven broad categories. Archival Analytics names the individual collections inside them, ranks them era by era, and shows which ones the same volumes drew on together."),
@@ -940,11 +1033,9 @@ struct SourceProvenanceView {
 struct TopCollectionsView {
     let ask: SeriesAsk
     let data: ArchivalCollectionsData
-    let resources: ServerResources
 
     static let rowLimit = ArchivalCollectionsData.rowCap
 
-    var entries: [VolumeManifestEntry] { resources.manifest }
     var bands: [ArchivalEraBand] { ArchivalEraBand.bands(overlapping: ask.start, through: ask.end) }
 
     var weight: ArchivalWeight {
@@ -960,26 +1051,17 @@ struct TopCollectionsView {
         min(1, max(0, Double(row.value) / Double(maximum)))
     }
 
-    func coverageSentence(_ ranking: ArchivalRanking) -> String {
-        let eras = bands.count == ArchivalEraBand.all.count
-            ? appWords("series.provenance.topCollections.eras.all", "the whole series")
-            : bands.map(\.title).joined(separator: ", ")
-        if let share = ranking.shownShare(weight: weight) {
-            let percent = share < 0.01
-                ? appWords("series.provenance.topCollections.share.tiny", "under 1%")
-                : share.formatted(.percent.precision(.fractionLength(0)).locale(SearchItem.locale))
-            return String(format: appWords("series.provenance.topCollections.coverage %lld %lld %@ %@",
-                                           "Showing %1$lld of %2$lld collections reached across %3$@. Together they account for %4$@ of the source notes those volumes carry."),
-                          Int64(ranking.rows.count), Int64(ranking.unitsReached), eras, percent)
-        }
-        return String(format: appWords("series.provenance.topCollections.coverage.noShare %lld %lld %@",
-                                       "Showing %1$lld of %2$lld collections reached across %3$@."),
-                      Int64(ranking.rows.count), Int64(ranking.unitsReached), eras)
+    /// The volumes the list is of, for its first sentence. The eras are named only where the reader has narrowed to some of
+    /// them.
+    func volumes(in ranking: ArchivalRanking) -> TopCollectionsCopy.Volumes {
+        TopCollectionsCopy.Volumes(count: ranking.bandVolumeCount,
+                                   eras: bands.count == ArchivalEraBand.all.count ? [] : bands,
+                                   isScoped: ask.scope.isNarrowed)
     }
 
     func answer() -> SeriesSourcingAnswer.TopCollections {
         var card = SeriesSourcingAnswer.TopCollections(
-            title: appWords("series.provenance.topCollections.title", "Which collections carried this scope"),
+            title: appWords("series.provenance.topCollections.title", "The Collections These Volumes Draw On Most"),
             caption: appWords("series.provenance.topCollections.caption", "The charts above group source notes into broad kinds of record. These are the individual bodies of records inside them, ranked by how many documents each supplied."),
             notice: nil, rows: [], legend: [], footnotes: [], method: nil)
         guard !bands.isEmpty else {
@@ -988,7 +1070,7 @@ struct TopCollectionsView {
         }
         let ranking = self.ranking
         guard !ranking.rows.isEmpty else {
-            card.notice = appWords("series.provenance.topCollections.empty", "No named collection is recorded for the volumes in this scope. That is an answer about the scope, not a gap in the app — before 1948 the volumes cite filing-system classes far more often than named collections.")
+            card.notice = appWords("series.provenance.topCollections.empty", "The app found no named collection in these volumes’ source notes. Before 1948, source notes cite central-file numbers far more often.")
             return card
         }
         let maximum = max(ranking.rows.first?.value ?? 1, 1)
@@ -997,21 +1079,94 @@ struct TopCollectionsView {
                   bar: bar($0, maximum: maximum), opens: data.record(forId: $0.id) != nil)
         }
         card.legend = ArchivalRepositoryCategory.ordered.map { .init(category: $0.rawValue, name: $0.displayName) }
-        var footnotes = [coverageSentence(ranking)]
-        if let withheld = ranking.hiddenUmbrellaValue {
-            footnotes.append(String(format: appWords("series.provenance.topCollections.umbrella.v2 %lld %lld",
-                                                     "The State Department’s central files are withheld from this ranking — one undifferentiated in the NARA Catalog, carrying %1$lld here against %2$lld for the largest collection shown. Archival Analytics can show it."),
-                                    Int64(withheld), Int64(ranking.rows.first?.value ?? 0)))
-        }
+        var footnotes = [TopCollectionsCopy.howMany(ranking, share: ranking.shownShare(weight: weight), of: volumes(in: ranking))]
+        if let centralFiles = TopCollectionsCopy.centralFiles(ranking, weight: weight) { footnotes.append(centralFiles) }
         if !data.supportsDocumentWeight {
-            footnotes.append(appWords("series.provenance.topCollections.volumesFallback", "Counted in volumes, not documents: the document-level index is unavailable in this build, so these bars say how many volumes drew on each collection."))
+            footnotes.append(serverCouldNotRead("its document counts", so: "these bars count volumes"))
         }
         card.footnotes = footnotes
-        card.method = String(format: appWords("series.provenance.topCollections.method.v4 %lld %lld",
-                                              "Colors group collections by who holds the records — four custodians, not the eleven categories above, which classify the citation rather than its holder. Eras here are coarser than the decades above, so a year range ending mid-era still covers the whole era. Document counts come from an index covering all %1$lld cataloged volumes with no 1900 floor, so a row here can rest on volumes the charts above leave out; the collection names come from a cross-volume authority that reaches %2$lld of them. The Categories filter above does not apply to this ranking."),
-                             Int64(data.volumesScanned ?? entries.count),
-                             Int64(data.authorityVolumeReach))
+        card.method = TopCollectionsCopy.method
         return card
+    }
+}
+
+/// The sentences under the list of collections, under the app's names (`TopCollectionsCopy`); held to the app's source by
+/// the mirror test.
+enum TopCollectionsCopy {
+    /// Which volumes the list is of: those a scope leaves, in the eras the page's years meet.
+    struct Volumes: Equatable {
+        let count: Int
+        /// The eras, or empty for all of them. The page's years pick those they overlap, so they always adjoin.
+        let eras: [ArchivalEraBand]
+        let isScoped: Bool
+
+        var isWholeSeries: Bool { eras.isEmpty && !isScoped }
+
+        /// The eras' years, from the first one's to the last one's: "1948–1960", "1948–1968", "1960 or earlier".
+        var years: String? {
+            guard let first = eras.first, let last = eras.last else { return nil }
+            guard eras.count > 1 else { return first.inSentence }
+            return first.index == 0
+                ? String(format: appWords("archival.plate.ranking.era.first %@", "%@ or earlier"), String(last.endYear))
+                : "\(first.startYear)–\(last.endYear)"
+        }
+    }
+
+    /// How many collections the list has, of how many, and what share of the source notes they account for: "The list shows
+    /// 12 of the 753 collections that the volumes for 1948–1960 draw on. Together they account for 30% of those volumes’
+    /// source notes." A list that counts volumes has no share.
+    static func howMany(_ ranking: ArchivalRanking, share: Double?, of volumes: Volumes) -> String {
+        let (shown, all) = (ranking.rows.count, ranking.unitsReached)
+        let list = if shown < all {
+            String(format: appWords("series.provenance.topCollections.list.some %@ %@ %@", "The list shows %1$@ of the %2$@ collections that %3$@."),
+                   grouped(shown), grouped(all), drawing(volumes))
+        } else {
+            CountCopy.phrase(all,
+                             one: appWords("series.provenance.topCollections.list.one", "The list shows the %1$@ collection that %2$@."),
+                             many: appWords("series.provenance.topCollections.list.all", "The list shows all %1$@ collections that %2$@."),
+                             then: [drawing(volumes)], locale: SearchItem.locale)
+        }
+        guard let share else { return list }
+        let whose = volumes.isWholeSeries
+            ? appWords("series.provenance.topCollections.whose.series", "its source notes")
+            : volumes.count == 1
+            ? appWords("series.provenance.topCollections.whose.volume", "that volume’s source notes")
+            : appWords("series.provenance.topCollections.whose.volumes", "those volumes’ source notes")
+        let format = shown == 1
+            ? appWords("series.provenance.topCollections.share.one %@ %@", "It accounts for %1$@ of %2$@.")
+            : appWords("series.provenance.topCollections.share.many %@ %@", "Together they account for %1$@ of %2$@.")
+        return list + " " + String(format: format, ArchivalCounts.shareText(share, locale: SearchItem.locale), whose)
+    }
+
+    /// Whose collections they are, with the verb: "the volumes for 1948–1960 draw on", "the whole series draws on".
+    private static func drawing(_ volumes: Volumes) -> String {
+        let single = volumes.count == 1
+        guard let years = volumes.years else {
+            guard volumes.isScoped else { return appWords("series.provenance.topCollections.of.series", "the whole series draws on") }
+            return single
+                ? appWords("series.provenance.topCollections.of.scope.one", "the volume in this scope draws on")
+                : appWords("series.provenance.topCollections.of.scope.many", "the volumes in this scope draw on")
+        }
+        let format = switch (volumes.isScoped, single) {
+        case (false, false): appWords("series.provenance.topCollections.of.eras.many %@", "the volumes for %@ draw on")
+        case (false, true): appWords("series.provenance.topCollections.of.eras.one %@", "the volume for %@ draws on")
+        case (true, false): appWords("series.provenance.topCollections.of.scopeEras.many %@", "this scope’s volumes for %@ draw on")
+        case (true, true): appWords("series.provenance.topCollections.of.scopeEras.one %@", "this scope’s volume for %@ draws on")
+        }
+        return String(format: format, years)
+    }
+
+    /// The Central Files cited without years, which the list leaves out, against the largest collection it has, or nil where
+    /// they have no document here. The two numbers stand side by side since the one is not always the larger.
+    static func centralFiles(_ ranking: ArchivalRanking, weight: ArchivalWeight) -> String? {
+        guard let hidden = ranking.hiddenUmbrellaValue, let largest = ranking.rows.first?.value else { return nil }
+        return ArchivalCounts.umbrellaLeftOut(hidden, weight: weight, flattensScale: false, locale: SearchItem.locale) + " "
+            + String(format: appWords("series.provenance.topCollections.umbrella.v3 %@", "The largest collection here has %@. To see both, open Archival Analytics."), grouped(largest))
+    }
+
+    /// How the list counts, and where it parts from the charts above it.
+    static var method: String {
+        appWords("series.provenance.topCollections.method.v5", "The colors show who holds the records, not the eleven kinds of source note above, and the Categories menu doesn’t change this list. The list counts whole eras, so years that end partway through an era still count all of it. The first era takes in the volumes for years before 1900, which the charts above leave out.")
     }
 }
 
@@ -1088,7 +1243,8 @@ struct AdministrationProfilesView {
 
     func documentsText(_ profile: AdministrationProfilesData.Profile) -> String {
         if includeEditorialNotes {
-            return "\(grouped(profile.documentCount)) (\(grouped(profile.pointDocCount)) dated + \(grouped(profile.rangeDocCount)) editorial notes)"
+            return SeriesAnalyticsCopy.documents(profile.documentCount, oneDay: profile.pointDocCount,
+                                                 span: profile.rangeDocCount)
         }
         return grouped(profile.pointDocCount)
     }
@@ -1104,14 +1260,14 @@ struct AdministrationProfilesView {
     }
 
     static let documentsTitle = appWords("series.admin.docs.title", "Documents per administration")
-    static let perYearTitle = appWords("series.admin.perYear.title", "Volumes per administration-year")
+    static let perYearTitle = appWords("series.admin.perYear.title", "Volumes per Year in Office")
 
     func statement(_ title: String, _ axisLabel: String, figure: SeriesAnalyticsExport.Figure) -> AnalyticsProvenance {
         SeriesAnalyticsExport.administration(
             figureTitle: title, axisLabel: axisLabel,
             scopeLabel: ask.scope.label, yearRange: yearStart...yearEnd,
             counted: data.seriesCount,
-            includesEditorialNotes: includeEditorialNotes, figure: figure, locale: SearchItem.locale)
+            includesEditorialNotes: includeEditorialNotes, figure: figure, place: .server, locale: SearchItem.locale)
     }
 
     func export(_ chart: String) -> (ChartInspectorData, AnalyticsProvenance)? {
@@ -1122,7 +1278,7 @@ struct AdministrationProfilesView {
                        figure: .adminDocuments))
         case "perYear":
             (ChartInspectorAdapters.administrationVolumesPerYearTable(visibleProfiles.filter { $0.termYears > 0 }),
-             statement(Self.perYearTitle, appWords("series.export.axis.adminPerYear", "By administration, volumes per term-year"),
+             statement(Self.perYearTitle, appWords("series.export.axis.adminPerYear", "By administration, volumes per year in office"),
                        figure: .adminPerYear))
         default: nil
         }
@@ -1136,7 +1292,7 @@ struct AdministrationProfilesView {
             .init(label: appWords("series.admin.stat.volumes", "Volumes"), value: grouped(profile.volumeCount)),
         ]
         if profile.termYears > 0 {
-            stats.append(.init(label: appWords("series.admin.stat.density", "Volumes per term-year"),
+            stats.append(.init(label: appWords("series.admin.stat.density", "Volumes per Year in Office"),
                                value: profile.volumesPerAdministrationYear.formatted(.number.precision(.fractionLength(1)).locale(SearchItem.locale))))
         }
         if let earliest = profile.coverageEarliest, let latest = profile.coverageLatest {
@@ -1152,10 +1308,14 @@ struct AdministrationProfilesView {
             party: profile.party.rawValue, partyName: profile.party.displayName,
             stats: stats,
             volumesHeader: "Volumes covering this administration (\(grouped(rows.count)))",
-            volumesCaption: appWords("series.admin.volumes.caption", "Each volume’s share is the fraction of that volume’s documents that fall in this administration — so shares can sum past 100% across administrations under any-overlap attribution."),
-            volumesEmpty: rows.isEmpty ? appWords("series.admin.volumes.empty", "No volumes attributed.") : nil,
+            volumesCaption: appWords("series.admin.volumes.caption", "Each volume’s share is the part of its documents dated in this administration. If you include documents dated to a span, one can count in two terms, so a volume’s shares can add up to more than 100%."),
+            volumesEmpty: rows.isEmpty ? SeriesAnalyticsCopy.noVolumeToList : nil,
             volumes: rows.map {
-                .init(id: $0.id, title: volumeTitle(for: $0.id), documents: "\(grouped($0.documentCount)) documents",
+                .init(id: $0.id, title: volumeTitle(for: $0.id),
+                      documents: CountCopy.phrase($0.documentCount,
+                                                  one: appWords("series.admin.volumes.docCount.one", "%@ document"),
+                                                  many: appWords("series.admin.volumes.docCount.many", "%@ documents"),
+                                                  locale: SearchItem.locale),
                       proportion: $0.proportion.formatted(.percent.precision(.fractionLength(0)).locale(SearchItem.locale)))
             })
     }
@@ -1179,33 +1339,29 @@ struct AdministrationProfilesView {
             SeriesChart(
                 id: "perYear", title: Self.perYearTitle,
                 caption: appWords("series.admin.perYear.caption", "How many volumes cover each administration, divided by the length of its term in years. This measures how densely the series covers each presidency.\n\nVolumes covering the 1970s, 1980s, and 1990s are still in production. Coverage of the Carter, Reagan, H.W. Bush, and Clinton administrations will expand as new volumes are released."),
-                xLabel: appWords("series.admin.perYear.x", "Administration"), yLabel: appWords("series.admin.perYear.y", "Volumes per year"),
+                xLabel: appWords("series.admin.perYear.x", "Administration"), yLabel: appWords("series.admin.perYear.y", "Volumes per Year in Office"),
                 legendTitle: partyLegend,
                 table: seriesTable(ChartInspectorAdapters.administrationVolumesPerYearTable(perYear)),
                 marks: perYear.map { .init(x: perYearLabels[$0.id] ?? $0.id, y: $0.volumesPerAdministrationYear, series: $0.party.displayName) },
                 steps: nil, domain: nil, series: parties),
         ]
         var lines = [String]()
-        if let label = ask.scope.label {
-            lines.append(String(format: appWords("series.admin.caveats.scope %@",
-                                                 "Scoped to the %@ subseries. Counts and proportions come from that subseries’ volumes alone. The coverage span for each administration is hidden here, because the source data pre-aggregates it for the whole series. Reset the scope above to see the whole series."),
-                                label))
-        }
-        lines.append(String(format: appWords("series.admin.caveats.body.v2 %lld",
-                                             "A document counts toward an administration if its dates overlap that president’s term at all. A volume spanning two administrations therefore counts in both. That is why the volume counts add up to more than the series’ %lld volumes. It is also why one volume’s proportions can total over 100% across administrations. Editorial notes carry a range of dates rather than a single date. The toggle above decides whether they are counted, and it is off by default. Each president is counted separately: Nixon and Ford are distinct, as are Grover Cleveland’s two non-consecutive terms. Administrations the series has not yet published do not appear."),
-                            Int64(data.volumesCovered)))
+        if let label = ask.scope.label { lines.append(SeriesAnalyticsCopy.administrationsScopeLine(label)) }
+        lines.append(CountCopy.phrase(data.volumesCovered,
+                                      one: appWords("series.admin.caveats.body.v2.one", "A document counts toward an administration if its dates overlap that president’s term at all. A volume spanning two administrations therefore counts in both. That is why the volume counts add up to more than the series’ %@ volume. It is also why one volume’s proportions can total over 100%% across administrations. Some documents, most of them editorial notes, carry a range of dates rather than a single date. The toggle above decides whether they are counted, and it is off by default. Each president is counted separately: Nixon and Ford are distinct, as are Grover Cleveland’s two non-consecutive terms. Administrations the series has not yet published do not appear."),
+                                      many: appWords("series.admin.caveats.body.v2.many", "A document counts toward an administration if its dates overlap that president’s term at all. A volume spanning two administrations therefore counts in both. That is why the volume counts add up to more than the series’ %@ volumes. It is also why one volume’s proportions can total over 100%% across administrations. Some documents, most of them editorial notes, carry a range of dates rather than a single date. The toggle above decides whether they are counted, and it is off by default. Each president is counted separately: Nixon and Ford are distinct, as are Grover Cleveland’s two non-consecutive terms. Administrations the series has not yet published do not appear."),
+                                      locale: SearchItem.locale))
         return SeriesAdministrationsAnswer(
             frame: SeriesScopeBar.frame(ask),
             empty: indexHasData ? nil
-                : .init(title: appWords("series.admin.empty.title", "No administration data"),
-                        lines: [appWords("series.admin.empty.message", "The bundled administration-profiles index is unavailable in this context.")]),
+                : .init(title: appWords("series.admin.empty.title", "No Data on Administrations"), lines: [serverCouldNotRead("its data on administrations")]),
             narrowedEmpty: indexHasData && visible.isEmpty
                 ? .init(title: appWords("series.admin.narrowedEmpty.title", "No administrations in view"),
-                        lines: [appWords("series.admin.narrowedEmpty.message", "No administration matches your current scope and year range. The subseries you selected may carry no attributed documents, or your years may fall outside every presidential term. Reset the scope or year range above to see the whole series.")])
+                        lines: [appWords("series.admin.narrowedEmpty.message", "No administration has documents in this scope and these years. Choose another scope or other years above.")])
                 : nil,
-            intro: appWords("series.admin.intro", "Whose foreign policy does Foreign Relations of the United States document? Every dated document is assigned to the presidential administration in office when the events it records took place. These charts show how many documents each administration draws, and how densely the series covers each term. Select any administration to see which volumes carry its record."),
-            toggle: .init(title: appWords("series.admin.toggle.title", "Include editorial notes (date ranges)"),
-                          subtitle: appWords("series.admin.toggle.subtitle", "Editorial-note documents carry a span of dates rather than a single date; including them adds them to every count and proportion."),
+            intro: appWords("series.admin.intro", "Whose foreign policy does Foreign Relations of the United States document? Every dated document is assigned to the presidential administration in office on its date. These charts show how many documents each administration draws, and how densely the series covers each term. Select any administration to see which volumes carry its record."),
+            toggle: .init(title: appWords("series.admin.toggle.title", "Include documents dated to a span"),
+                          subtitle: appWords("series.admin.toggle.subtitle", "Some documents are dated to a span of days, not to a single day. Most of them are editorial notes. If you include these documents, they count in every number on this page."),
                           isOn: includeEditorialNotes),
             charts: visible.isEmpty ? [] : charts,
             detail: visible.isEmpty ? nil : detail(),

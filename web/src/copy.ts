@@ -85,6 +85,8 @@ export const copy = {
     corpusAnalytics: 'Corpus Analytics',
     chronology: 'Chronology',
     settings: 'Settings',
+    /** Over a page with no index to read, where none is on its way: the packet's title for the same (`noIndex.ts`, S38a). */
+    indexNotReady: 'The search index isn’t ready',
     /** The browser tab's title for a screen. */
     title: (screen: string) => `${screen} – FRUS Explorer for Teams`,
     /** The footer's name, beside the header's, the app's name (S18e). */
@@ -179,9 +181,28 @@ export const copy = {
     /** What the closed filter says of its toggles, as the Mac's collapsed section does. */
     myTagsSummary: (count: number) => (count === 0 ? 'Any' : `${count.toLocaleString('en-US')} selected`),
     myTagsCountFooter: 'Counts are documents in your current results carrying that tag.',
-    myTagCount: (name: string, count: number) => `${name}: ${count.toLocaleString('en-US')} documents in your current results`,
-    /** The Tags token's value, as the Mac's `tagFilterLabel` gives it, when the list does not name its one tag, or for several. */
-    tagsToken: { unresolved: '1 tag', count: (count: number) => `${count.toLocaleString('en-US')} tags` },
+    myTagCount: (name: string, count: number) =>
+      `${name}: ${count.toLocaleString('en-US')} ${count === 1 ? 'document' : 'documents'} in your current results`,
+    /**
+     * The Tags token's value, as the Mac's `tagFilterLabel` gives it, while the list is not known, or for several; and where
+     * some of the search's tags are none of the user's, as the kit's `DeletedTagCopy.filterLabel` says it, but “unknown” for
+     * its “deleted”: a link someone else sent can name a tag of theirs, which the server refuses as it refuses a deleted one.
+     */
+    tagsToken: {
+      unresolved: '1 tag',
+      count: (count: number) => `${count.toLocaleString('en-US')} tags`,
+      unknown: (unknown: number, chosen: number) =>
+        unknown < chosen
+          ? `${chosen.toLocaleString('en-US')} tags, ${unknown.toLocaleString('en-US')} unknown`
+          : unknown === 1
+            ? 'Unknown tag'
+            : `${unknown.toLocaleString('en-US')} unknown tags`,
+    },
+    /** What such a search says in place of its results, as the kit's `DeletedTagCopy.emptyResult` does, with the way on: the web's own. */
+    unknownTags: (count: number) =>
+      count === 1
+        ? 'This search filters by a tag that has been deleted or belongs to someone else, so it finds nothing. Clear the Tags filter to search without it.'
+        : `This search filters by ${count.toLocaleString('en-US')} tags that have been deleted or belong to someone else, so it finds nothing. Clear the Tags filter to search without them.`,
     /** A row's tags, the web's name for the list of the Mac's ◆ chips. */
     rowTags: 'Your tags',
     volumes: 'Volumes',
@@ -225,18 +246,17 @@ export const copy = {
   },
   /**
    * Search by meaning (S27d), in the words of the Mac's Search by picker (`SearchMode`), its field's prompt, its tip
-   * for Meaning mode (`SearchTipNote.meaningMode`), its empty state (`SemanticMeaningEmptyState`) and a hit in a volume
-   * it has not downloaded (`SemanticUndownloadedRow`), where the web speaks of a volume this server does not serve, with
-   * no download to offer, as the model and the vectors are in the image. The header's count, the strip's sentences, the
-   * empty state's and a row's chip are the kit's, which the server gives (`ResultSetScope.headerDescription` is the
-   * kit's since FRUS-Explorer#2202); the strip's landmark is the web's own.
+   * for Meaning mode (`SearchTipNote.meaningMode`) and a hit in a volume it has not downloaded
+   * (`SemanticUndownloadedRow`), where the web speaks of a volume this server does not serve, with no download to offer,
+   * as the model and the vectors are in the image. The header's count, the strip's sentences, the empty state's heading
+   * and sentence, what a row's percentage means and a row's chip are the kit's, which the server gives
+   * (`ResultSetScope.headerDescription` is the kit's since FRUS-Explorer#2202); the strip's landmark is the web's own.
    */
   meaningSearch: {
     searchBy: 'Search by',
     modes: { keywords: 'Keywords', meaning: 'Meaning' },
     placeholder: 'A question in your own words…',
     tip: 'These tips are for Keywords search. A Meaning search reads your words as a whole, so quotation marks, AND, OR, NOT, a minus sign, parentheses, *, NEAR and = have no special effect.',
-    emptyTitle: 'No semantic matches yet',
     strip: 'About this Meaning search',
     beyondDocument: (documentId: string, volumeTitle: string) => `Document ${documentId} in ${volumeTitle}`,
     beyondNotServed: 'Volume not on this server — its documents are shown without titles.',
@@ -364,8 +384,10 @@ export const copy = {
     rename: 'Rename Corpus',
     renameTitle: 'Rename Working Corpus',
     delete: 'Delete Corpus',
-    deleteTitle: 'Delete Working Corpus?',
-    deleteMessage: 'The corpus is deleted. Its documents, and searches saved inside it, are not.',
+    /** The app's question, by the name the list shows; its message is the web's own, but for the last sentence. */
+    deleteTitle: (name: string) => `Delete “${name}”?`,
+    deleteMessage:
+      'The corpus is deleted. Its documents, and searches saved inside it, are not. Any corpora you made from it stay as they are.',
     deleteConfirm: 'Delete',
     /**
      * A corpus made from others (S34a, L66 and L94), in the app's words (`WorkingCorpusActionCopy`, `ResultSelectionCopy`,
@@ -408,7 +430,7 @@ export const copy = {
     filterTitle: 'My Volume Scopes',
     filterFooter: 'Applying a scope fills the volume picker with its indexed members. Manage scopes in Browse.',
     indexedOf: (indexed: number, total: number) =>
-      `${indexed.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} volumes indexed`,
+      `${indexed.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} ${total === 1 ? 'volume' : 'volumes'} indexed`,
     noneIndexedRow: 'No indexed volumes',
     applyHint: 'Fills the volume picker with this scope’s indexed volumes',
     noneIndexed: (name: string) => `No volumes of “${name}” are indexed on this server.`,
@@ -425,18 +447,19 @@ export const copy = {
     rowLabel: (name: string, count: number) => `${name}, ${count.toLocaleString('en-US')} ${count === 1 ? 'volume' : 'volumes'}`,
     edit: (name: string) => `Edit ${name}`,
     editHelp: 'Rename this scope or change its volumes',
-    drillCaption: (count: number) => `${count.toLocaleString('en-US')} volumes in this scope, by volume number.`,
-    drillMissing: (count: number) => `Entries referencing volumes outside this server’s catalogue: ${count.toLocaleString('en-US')}.`,
+    drillCaption: (count: number) =>
+      `${count.toLocaleString('en-US')} ${count === 1 ? 'volume' : 'volumes'} in this scope, by volume number.`,
+    drillMissing: (count: number) => `Entries referencing volumes outside this server’s catalog: ${count.toLocaleString('en-US')}.`,
     editTitle: 'Edit Scope',
     nameHeader: 'Name',
     namePrompt: 'Scope name',
     clearName: 'Clear the scope name',
     volumesHeader: (count: number) => `Volumes (${count.toLocaleString('en-US')})`,
     addVolumes: 'Add Volumes…',
-    addVolumesHelp: 'Choose volumes from the All Volumes catalogue',
+    addVolumesHelp: 'Choose volumes from the All Volumes catalog',
     editorFooter: 'Removing a volume never deletes it from this server.',
     remove: (volumeId: string) => `Remove ${volumeId} from this scope`,
-    unresolved: 'Not in this server’s catalogue',
+    unresolved: 'Not in this server’s catalog',
     pickerTitle: 'Add Volumes',
     pickerDone: 'Done',
     pickerCancel: 'Cancel',
@@ -482,31 +505,32 @@ export const copy = {
   /**
    * Browse's Clusters (PLAN's S28d), in the words of the app's `ClustersIndexView` and `ClusterDocumentsView`, the kit's
    * caption over the list (`ClustersAxis.indexCaption`) with its counts grouped as the web groups numbers, where "this
-   * device" becomes this server, and the server's refusals carry the app's sentences, its build a server. The line for a
-   * link that names another layout's cluster is the web's own, since the app keeps no cluster's id past its window.
+   * device" becomes this server. Why there is no list or no cluster is the server's sentence. The line for a link that
+   * names another layout's cluster is the web's own, since the app keeps no cluster's id past its window.
    */
   clusters: {
     title: 'Clusters',
     loading: 'Loading the cluster data…',
     unavailableTitle: 'Clusters Unavailable',
     caption: (clusters: number, unclustered: number, documents: number) =>
-      `${clusters.toLocaleString('en-US')} clusters computed from document text. Labels are the most distinctive sampled terms, not subject headings. ${unclustered.toLocaleString('en-US')} documents (${(documents > 0 ? (unclustered / documents) * 100 : 0).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%) belong to no cluster and cannot be reached from this list. Era bars reflect each volume's coverage era, not document dates.`,
-    rowCount: (count: number) => `${count.toLocaleString('en-US')} documents`,
-    rowLabel: (label: string, count: number) => `${label}, ${count.toLocaleString('en-US')} documents`,
+      `An AI model and a clustering algorithm grouped the series’ documents into ${clusters.toLocaleString('en-US')} ${clusters === 1 ? 'cluster' : 'clusters'} by meaning. Each cluster’s name is the most distinctive words in a sample of its documents, not a subject heading. The semantic map draws each cluster as a colored region. The bars count a cluster’s documents by the era each one’s volume covers, not by its own date. Another ${unclustered.toLocaleString('en-US')} ${unclustered === 1 ? 'document' : 'documents'} (${(documents > 0 ? (unclustered / documents) * 100 : 0).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%) ${unclustered === 1 ? 'belongs to no cluster, so it isn’t in this list.' : 'belong to no cluster, so they aren’t in this list.'}`,
+    rowCount: (count: number) => `${count.toLocaleString('en-US')} ${count === 1 ? 'document' : 'documents'}`,
+    rowLabel: (label: string, count: number) => `${label}, ${count.toLocaleString('en-US')} ${count === 1 ? 'document' : 'documents'}`,
     rowHelp: 'Browse this cluster’s documents, grouped by volume',
-    drillUnavailable: 'This cluster’s data could not be loaded.',
     otherLayout: 'This link names a cluster of another release of the semantic map, which this server no longer draws.',
     countLabel: 'Documents in the series',
     footer:
       'A cluster is a grouping detected by an AI model that the corpus fell into on its own. It is comprised of documents whose language reads alike to an AI model. It is detected mathematically by turning its text into numeric vectors and clustering documents measured as similar rather than chosen by an editor. Its label is automatically assigned from the most distinctive words in a sample of the cluster’s documents. It is not a subject heading. Era counts reflect each volume’s coverage era, not each document’s own date.',
     seeOnMap: 'See on the semantic map',
     saveCorpus: 'Save as Working Corpus',
+    /** Read through `insideQuotes`, whose period goes inside the name's quotation marks. */
     saved: (name: string) => `Saved “${name}”.`,
-    savedTruncated: (name: string, kept: number, total: number) =>
-      `Saved “${name}” with the first ${kept.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} documents.`,
+    /** After `saved`, for a cluster of more documents than a corpus holds; read through `onePeriod`, as the map's is. */
+    savedCutShort: (kept: number, total: number, stopsIn: string) =>
+      `It has the first ${kept.toLocaleString('en-US')} of the cluster’s ${total.toLocaleString('en-US')} documents, in order by volume, so it stops in ${stopsIn}. A working corpus can hold no more.`,
     showMore: 'Show more',
     paging: (shown: number, total: number) =>
-      `Showing the first ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} documents, in volume order.`,
+      `Showing the first ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} ${total === 1 ? 'document' : 'documents'}, in volume order.`,
     notIndexed: 'Not indexed on this server',
   },
   /**
@@ -515,7 +539,8 @@ export const copy = {
    * app's words. "Syncs across your devices" is "for everyone on this server", where one curator's correction
    * changes everyone's people; "your" corrections and those "you make in the People browser" are the ones made on
    * this server, where a curator undoes them (Corrections' help and its empty list), and the corrections "the app
-   * kept apart" are the index's. An empty server's sentence, who made a correction, the lines for one kept or undone
+   * kept apart" are the index's. The app that is "indexing your volumes" is this server, indexing its own. An empty
+   * server's sentence, who made a correction, the lines for one kept or undone
    * for the next export or a job and for people rebuilt since a page was loaded, and the note on an Import server
    * are the web's own. S21g's follow-up adds the sheet's Subjects and Career and a chip's pivot, the app's
    * `VolumeSubjectVolumesSheet` opened from a person, in the app's words, its counts in the app's one and many as
@@ -525,6 +550,11 @@ export const copy = {
   people: {
     title: 'People',
     loading: 'Loading people…',
+    /** With no index served yet, over the server's own sentence. */
+    preparing: 'Preparing your index…',
+    /** A list with no one in it while a Standalone server indexes volumes, whose people it groups once it has finished. */
+    gatheringTitle: 'Still Gathering People',
+    gatheringDetail: 'This server is indexing its volumes. When it has finished, it lists the people in them here.',
     emptyTitle: 'No People Indexed',
     emptyDetail: 'The served index lists no people yet: they come with the volumes it holds.',
     searchPrompt: 'Search people',
@@ -532,8 +562,9 @@ export const copy = {
     noResultsDetail: 'Check the spelling or try a new search.',
     corrections: 'Corrections',
     correctionsHelp: 'Review and undo the merge and separate corrections made on this server',
-    mentionCountSpokenOne: (count: string) => `${count} mention`,
-    mentionCountSpokenMany: (count: string) => `${count} mentions`,
+    /** A row's number, which counts a document once for each person it names. */
+    mentionCountSpokenOne: (count: string) => `${count} document`,
+    mentionCountSpokenMany: (count: string) => `${count} documents`,
     possibleDuplicate: 'Possible duplicate',
     candidateHelp: 'May be the same as another person — open to review',
     taggingCaption: (volumes: string) =>
@@ -560,7 +591,8 @@ export const copy = {
     wikidata: 'View on Wikidata',
     wikidataHelp: 'Open this person’s Wikidata item',
     careerHeader: 'Career',
-    careerSource: 'From the Department’s Principal Officers and Chiefs of Mission register.',
+    careerSource:
+      'From the Department’s Principal Officers and Chiefs of Mission register. The register lists some older posts under a later title, and some countries under a later name. Check a title in the volumes before you cite it.',
     /** A chip's pivot: the volumes covering its subject, none excluded, as the app's sheet lists them from a person. */
     subjectVolumesOne: (count: string) => `${count} volume covers this subject`,
     subjectVolumesMany: (count: string) => `${count} volumes cover this subject`,
@@ -672,14 +704,14 @@ export const copy = {
     failed: 'The concordance could not be built.',
   },
   /**
-   * Collocates (S29f), the Mac's `CollocationView`: its controls and its loading line, the app's, and each neighbour's row as
-   * the app composes it, the multiple whole from ten and to one place below, its two counts grouped, as #1683 grouped the
-   * caveat's, where the app's row prints them through `%lld`. The list's name and a failure are the web's own.
+   * Collocates (S29f), the Mac's `CollocationView`: its controls and its loading line, the app's, and the number at the end of
+   * each neighbour's row, the multiple whole from ten and to one place below. The list's notes and a row's own numbers are
+   * the kit's sentences, from the server. The list's name and a failure are the web's own.
    */
   collocates: {
     within: 'Within',
-    /** The Within picker's choices and Rank by's, the app's (`search.collocation.window %lld`, `CollocationOrder.pickerLabel`). */
-    window: (size: number) => `±${size} words`,
+    /** The Within picker's choices and Rank by's, the app's (`search.collocation.window.many`, `CollocationOrder.pickerLabel`). */
+    window: (size: number) => `±${size.toLocaleString('en-US')} ${size === 1 ? 'word' : 'words'}`,
     orders: { evidence: 'Evidence', effect: 'Concentration' },
     rankBy: 'Rank by',
     loading: 'Reading the words around your matches…',
@@ -719,14 +751,14 @@ export const copy = {
   },
   facets: {
     toggle: 'Facets',
-    toggleHelp:
-      'Break the whole match down by year, volume, person, document type, archival provenance and subject — before any narrowing you apply',
+    toggleHelp: 'Break your results down by year, volume, person, document type, archival provenance, and subject',
     hideHelp: 'Hide the result-set facets',
     panel: 'Result-set facets',
     /** The kit's `FacetPanelCopy.preambleHeadline` for a keyword search, which the browser keeps: the count is the search's. */
     describing: (count: number) =>
       count === 1 ? 'Describing the 1 match' : `Describing all ${count.toLocaleString('en-US')} matches`,
-    wholeMatch: 'Facets read the whole match, before any narrowing you apply below.',
+    /** The kit's `FacetPanelCopy.preambleDetail` for a keyword search. */
+    wholeMatch: 'These counts cover every result your search found, including any the list doesn’t show.',
     sections: {
       years: 'Years',
       volumes: 'Volumes',
@@ -771,6 +803,10 @@ export const copy = {
       `${indexed.toLocaleString('en-US')} indexed on this server · ${withTEI.toLocaleString('en-US')} with their TEI on this server`,
     noMatches: 'No Matching Volumes',
     noMatchesDetail: 'No volume title or number matches this search.',
+    /** Under the same heading where a subseries is chosen too, the app's sentence for a subseries's page. */
+    noMatchesFilters: 'No volumes match the current filters.',
+    /** Under it where the checkbox alone hides every volume, the app's sentence for its downloaded-only filter, with a server's word for it. */
+    noneIndexed: 'This list shows indexed volumes only, and none of these is indexed on this server.',
     partial: 'Partial',
     planned: 'Planned',
     indexed: 'Indexed',
@@ -812,9 +848,10 @@ export const copy = {
    * `VolumeAnnotationsSection`), and Browse's axis of that name with a layer's page and its lists
    * (`AnnotationLayer`, `AnnotationsAxis`, `AnnotationsAxisViews`).
    * A count's two forms are the app's one and many, which browse/annotationRules.ts chooses as the app's
-   * `CountCopy` does; a `%1$@`/`%2$@` form takes its arguments in the app's order. The web's own: five
+   * `CountCopy` does; a `%1$@`/`%2$@` form takes its arguments in the app's order. The web's own: six
    * of the "In the app" sentences (`appUse`), where the app's name a screen this server does not have
-   * yet, and the line for a server that cannot read the bundled file, where the app's says to reinstall it.
+   * yet, or a way in. Of a bundled file the server couldn't read, a page says the server's own sentence
+   * under the app's title.
    */
   annotations: {
     title: 'Editors’ Annotations',
@@ -955,18 +992,19 @@ export const copy = {
         'Older volumes print the number a diplomatic post gave each despatch it sent, “No. 74.”, by which the despatch is found in the archives.',
       numbered: 'The editors numbered the documents in print, so that each heading opens with its number: “12. Telegram From …”.',
       crossReferences:
-        "The editors' notes point to other documents in the volume, to other volumes and to printed pages: “See Document 12”, “see p. 123”.",
+        "The editors' notes point to other documents in the volume, to other volumes and to printed pages: “See Document 12,” “see p. 123.”",
       editorialNotes: 'Where no single document tells the story, the editors wrote a note of their own, set between the documents.',
       footnotes: "The editors' footnotes usually explain context or reference other documents.",
       marginalNotes: "A few volumes print notes written in a document's margin, set off from its text.",
       printedAids:
-        'Besides its documents, a volume prints front and back matter to help readers use it: a preface, lists of sources, abbreviations and persons, an index.',
+        'Besides its documents, a volume prints front and back matter to help you use it: a preface; lists of sources, abbreviations, and persons; and an index.',
     },
     /**
      * What the app does with each layer, as the app's `appUse` says it where every screen it names is
      * this server's too; for people, source notes, classification and cross-references the sentence is
      * the web's own, naming only what the web edition has, and despatch numbers take the app's line for
-     * a layer nothing else reads.
+     * a layer nothing else reads. Front and back matter's is the web's own too: a volume's page here lists
+     * its persons and doesn't open them, which the reader does where Next or a link reaches them.
      */
     appUse: {
       people: 'The reader opens a linked person’s entry. Where a volume does not link its names, rely on keyword search instead.',
@@ -977,7 +1015,7 @@ export const copy = {
       crossReferences: 'The reader follows each one.',
       editorialNotes: 'Search can limit its results to editorial notes.',
       footnotes: 'The reader shows each footnote with its document.',
-      printedAids: "A volume's page lists them under Front Matter and Back Matter, and the reader opens each one.",
+      printedAids: 'A volume’s page lists them under Front Matter and Back Matter, and the reader opens each one.',
       none: 'The reader shows these as printed. Nothing else in the app reads them yet.',
     },
     // A layer's lists.
@@ -1000,7 +1038,6 @@ export const copy = {
     noteTermsUnlinked: 'Prints a List of Abbreviations, but none of its documents links a term to it.',
     noteBefore1925: 'Published before the 1925 order, when the editors marked an omission with a row of asterisks, not a bracketed note.',
     unavailableTitle: 'Editors’ Annotations Unavailable',
-    unavailableDetail: 'The bundled annotation data could not be loaded.',
   },
 
   // ─── The reader ───────────────────────────────────────────────────────────
@@ -1083,10 +1120,10 @@ export const copy = {
       'A quotation is a copy, so a correction cannot change what it prints — what it can change is whether those words are still in the record it cites. This is the same check that runs when a collection is exported, and it reads the whole document, footnotes included. So a quotation can be affected by a correction described above as touching only the notes, and a quotation can fail this check for reasons older than any correction. Nothing here edits or removes a quotation: it belongs to its collection, and the collection editor is where you change it.',
     othersHeader: 'Other Annotations',
     othersNone: 'No other annotations on this document.',
-    notesCount: (count: number) => `${count} notes`,
-    tagsCount: (count: number) => `${count} tags`,
-    collectionsCount: (count: number) => `in ${count} collections`,
-    summariesCount: (count: number) => `${count} summaries`,
+    notesCount: (count: number) => (count === 1 ? '1 note' : `${count.toLocaleString('en-US')} notes`),
+    tagsCount: (count: number) => (count === 1 ? '1 tag' : `${count.toLocaleString('en-US')} tags`),
+    collectionsCount: (count: number) => (count === 1 ? 'in 1 collection' : `in ${count.toLocaleString('en-US')} collections`),
+    summariesCount: (count: number) => (count === 1 ? '1 summary' : `${count.toLocaleString('en-US')} summaries`),
     inVisitPlan: 'in an archive-visit plan',
     openNote: 'Open note',
     editTags: 'Edit Tags…',
@@ -1126,8 +1163,9 @@ export const copy = {
     errorTitle: 'Couldn’t Send to Zotero',
     section: 'Send to a Reference Manager',
     recover: 'Save a Zotero file instead',
-    documentResult: (items: number, notes: number) => `Added ${items} document and ${notes} notes to Zotero.`,
-    collectionResult: (items: number, notes: number) => `Added ${items} documents and ${notes} notes to Zotero.`,
+    /** What a send added, a document's and a collection's: the form is the notes', and `documents` is counted in words. */
+    resultOne: (notes: string, documents: string) => `Added ${documents} and ${notes} note to Zotero.`,
+    resultMany: (notes: string, documents: string) => `Added ${documents} and ${notes} notes to Zotero.`,
     failed: (count: number) => `${count} failed.`,
     /**
      * A send that stopped part-way, which the row finishes (S35b, FRUS-Explorer#2056), in the app's words; and the
@@ -1162,18 +1200,18 @@ export const copy = {
     search: 'Search',
     queryHeader: 'Search Text',
     queryPlaceholder: 'Lot number, file identifier, or keywords',
-    queryHint: 'Edit the selected text before searching if needed.',
+    queryHint: 'You can edit this text before you search.',
     detectedHeader: 'Detected in This Passage',
     detectedHint: 'Archival citations found in the selected text and around it — select one to fill the search.',
     detectedTapHint: 'Fills the search text with this citation',
-    resolved: (naId: string) => `NAID ${naId} — from the bundled index; no API key needed`,
+    resolved: (naId: string) => `NAID ${naId}, from the records that come with the app`,
     strategyHeader: 'Query Strategy',
     strategyPicker: 'Strategy',
     noKey:
       'A NARA Catalog API key is required for this strategy. Add your key in Settings ▸ Keys. The “Central files identifier” strategy does not require a key.',
     periodHeader: 'NARA Finding Aids by Period',
     periodIntro:
-      'Select the filing period that matches the document date. Each link goes directly to the NARA research page for that period — no API key required.',
+      'Select the filing period that matches the document’s date. Each link opens NARA’s page for that period or one of its filing manuals.',
     resultsHeader: 'NARA Catalog Results',
     searching: 'Searching NARA Catalog…',
     noResults: 'No matching records found. Try editing the search text or selecting a different strategy.',
@@ -1224,7 +1262,7 @@ export const copy = {
         {
           title: 'Links to the National Archives',
           detail:
-            'Whenever a source note or footnote resolves to a NARA series or file unit, the explorer links straight to the National Archives Catalog so you can locate the original record.',
+            'Whenever a source note or footnote resolves to a NARA series or file unit, the explorer links straight to the NARA Catalog so you can locate the original record.',
         },
       ],
     },
@@ -1235,51 +1273,29 @@ export const copy = {
     fileIdentifier: 'File Identifier',
     recordGroup: 'Record Group',
     viewRecord: 'View in NARA Catalog',
-    centralFilesType: (recordGroup: string) => `State Dept. Central Files (${recordGroup})`,
-    centralFilesCite:
-      'To request the original record from NARA, give them the decimal file number above. Add any telegram serial number, the from/to information, and the document’s date from the source note. Archivists use these details to find the record within the file.',
     subjectNumericType: 'State Dept. Subject-Numeric File (February 1963–1973)',
     designation: 'File Designation',
     block: 'File Years',
-    subjectNumericCite:
-      'To request the original record from NARA, you will need the file designation above and the block of years it was filed in (1963, 1964–66, 1967–69 or 1970–73). Add any telegram or airgram number, the from/to information, and the document’s date from the source note. NARA asks that a central-file citation name the file designation, not a folder or a box.',
     periodHeader: 'NARA Finding Aids by Period',
     filingPeriod: 'Filing Period',
     subjectNumericPeriod: 'February 1963–1973 (Subject-Numeric File)',
     periodLink: 'Open NARA Finding Aids for This Period',
     manualLink: 'Filing Manual for This Period (PDF)',
-    periodHint:
-      'Purport indexes and the filing manual for this period are available on the linked NARA page. Box lists are available on-site at the National Archives at College Park.',
     subjectNumericHint:
       'The filing handbooks are on the linked NARA page: the 1963 handbook for 1963 and the 1965 handbook for 1964–1973. Box lists are available on-site at the National Archives at College Park.',
     noYear: 'Select the filing period that matches the document date:',
-    cfpfType: 'State Dept. Central Foreign Policy File (1973–1979)',
-    cfpfCite:
-      'To request the original record from NARA, give them the file identifier above. Add any telegram channel and serial numbers, the from/to information, and the document’s date from the source note.',
     cfpfResources: 'Research Resources',
-    cfpfGuide: 'CFPF Research Guide (PDF)',
     cfpfAAD: 'Search AAD Electronic Telegrams Database',
-    cfpfNote:
-      'CFPF records are available on microfilm (P-Reels, D-Reels, N-Reels) printouts at NARA and as P-Reel index descriptions and electronic telegrams in the AAD database. No API key is required for either resource.',
     numericalFile: 'Digitized Numerical File (M862)',
     numericalGap:
       'No digitized roll directly covers this file number. Use the Card Index to confirm the case number, then browse the Numerical File series.',
     cardIndex: 'Open Card Index (M1889) in NARA Catalog',
     numericalSeries: 'Browse the Numerical File series',
-    numericalFound: (fileIdentifier: string) =>
-      `These digitized rolls hold File No. ${fileIdentifier}. Open one and review the images page by page — documents are filed in numeric order by case.`,
     scans: 'Digitized Scans',
-    scansMultiple: (count: number, fileIdentifier: string) =>
-      `${count.toLocaleString('en-US')} scanned file ranges contain ${fileIdentifier}. They are listed narrowest first. NARA digitized this file in overlapping sets, so the widest range is not wrong. The narrowest is simply the most specific.`,
-    scansClassOnly: (count: number, decimalClass: string, fileIdentifier: string) =>
-      `NARA has scanned ${count.toLocaleString('en-US')} file ranges in decimal class ${decimalClass}, but none of them covers ${fileIdentifier}. The scans for this file are partial.`,
-    lotType: 'State Dept. Lot File',
-    lotTypePost: 'State Dept. Post Records Lot File (RG 84)',
     lotNumber: 'Lot Number',
     possibleHeader: 'Possible NARA Catalog Record',
     openSeries: 'Open Series in NARA Catalog',
-    possibleNote:
-      'This match was made by collection name, not by a catalog control number. Confirm the lot number against the series before citing it.',
+    possibleNote: 'Confirm the lot number with NARA before you cite this series.',
     candidatesHeader: 'Candidate NARA Series',
     creator: 'NARA Creator',
     seeAll: 'See all series by this creator',
@@ -1301,23 +1317,19 @@ export const copy = {
     hmsMlrSeries: 'HMS/MLR Entry (series)',
     hmsMlrSeriesNote: 'These entry numbers identify the enclosing file series, not this specific file unit.',
     lotCite:
-      'When requesting the original records from NARA, cite the HMS/MLR entry number together with the lot number — it is the identifier archives staff use to locate the series.',
+      'When you ask NARA for the original records, give the HMS/MLR entry number with the lot number. NARA’s staff use it to find the series.',
     bundledNote:
-      'Resolved from the bundled index — no API key required. Records may be described at the series level rather than digitized page-by-page.',
+      'The app found this series by its lot number. NARA’s record describes the series as a whole, and may have no scans of its pages.',
     repository: 'Repository',
     nara: 'National Archives and Records Administration',
     series: 'Series',
     lotFile: 'Lot File',
     box: 'Box',
     cia: 'Central Intelligence Agency',
-    ciaJob: 'Job/Accession No.',
+    ciaJob: 'Job Number',
     ciaHeader: 'CIA Research',
-    ciaLink: 'Search CIA CREST for This Job Number',
-    ciaLinkGeneral: 'Browse CIA CREST Database',
     ciaNote:
-      'CIA records are not in the NARA Catalog. The CREST database (cia.gov/readingroom) holds declassified CIA documents, including released operational files and historical collections.',
-    libraryType: 'Presidential Library',
-    library: 'Library',
+      'The app doesn’t search the NARA Catalog for CIA records. The CREST database (cia.gov/readingroom) holds declassified CIA documents, including released operational files and historical collections.',
     collection: 'Collection',
     findingAid: 'Finding Aid',
     catalogRecord: 'NARA Catalog Record',
@@ -1331,8 +1343,7 @@ export const copy = {
     naraOffline: 'This server is offline, so it asks the NARA Catalog nothing.',
     noServerKey: 'This server has no NARA Catalog API key, and keeps no user data, so it has no place for yours.',
     noKeyLabel: 'NARA Catalog API Key Required',
-    noKeyExplanation:
-      'A free NARA Catalog API key is required to search for lot file and Presidential Library records. Add your key in Settings ▸ Keys.',
+    noKeyExplanation: 'A free API key is required to search the NARA Catalog. Add your key in Settings ▸ Keys.',
     file: 'File',
     foreignType: 'Foreign Government Archive',
     foreignNote: 'Foreign government archives are not indexed in the NARA Catalog. Consult the archive directly for access.',
@@ -1352,42 +1363,27 @@ export const copy = {
     unrecognizedType: 'Unrecognized Format',
     unrecognizedExplanation:
       'The source note format was not recognized. Its raw text is shown under Source Note. Automated NARA Catalog resolution is unavailable for this entry.',
-    countrySeries: 'Digitized Department of State Records (pre-1906)',
+    countrySeries: 'Digitized Department of State Records (to August 1906)',
     countrySeriesIntro:
-      'This document predates the 1906 Numerical File. Based on its dateline and FRUS chapter, it was likely filed in the digitized series below — open a roll and review the images for the document’s date.',
+      'This document is older than the Department’s Numerical File, which began in August 1906. The app matched its dateline and FRUS chapter to the digitized series below, and says how likely each one is. Open a roll and look for the document’s date.',
     noNote: 'Archival Source',
     noNoteDetail:
-      'This document carries no archival source note, and its exact filing couldn’t be predicted from its dateline and FRUS chapter.',
-    predictedSeries: {
-      diplomatic:
-        'Documents of this era are held in the country-arranged diplomatic series (Despatches and Instructions) at the National Archives, Record Group 59.',
-      numerical:
-        'Documents of this era are filed in the 1906–1910 Numerical File at the National Archives, Record Group 59, arranged by case number rather than by country or date.',
-    },
-    /** The two reasons whose app words speak of "this device", said of this server. */
+      'This document has no archival source note, and its exact filing couldn’t be predicted from its dateline and FRUS chapter.',
+    /** The two reasons whose app words speak of "this device", said of this server, and the one that closes a window. */
     notChecked: {
+      indexReadFailed: 'Not checked — the search index could not be read. Reload this page.',
       documentNotIndexed:
         'Not checked — this document is not in the search index on this server, so its dateline and FRUS chapter could not be read.',
       noVolumeStructure:
         'Not checked — this volume’s chapters are not in the search index on this server, and the chapter is what names the country.',
     } as Record<string, string>,
     neighbours: 'Archival Neighbors',
-    neighboursMore: (count: number) => `${count.toLocaleString('en-US')} more documents not shown`,
-    neighboursEmpty: {
-      noNeighbors:
-        'No other indexed documents cite this archival source. Index more volumes to surface related documents.',
-      subjectNumericNoNeighbors:
-        'This source note cites the Subject-Numeric File. No other indexed document was matched to the same file. Index more volumes to surface related documents.',
-      subjectNumericUnkeyed:
-        'This source note cites the Subject-Numeric File, but not in a form the app can match on, so documents from the same file can’t be matched.',
-      unmatched:
-        'This source note doesn’t cite a recognized lot file, central file, or presidential library, so related documents can’t be matched.',
-    },
     matchKey: (key: string) => `Matching archival source: ${key}`,
     allNeighbours: 'Archival Neighbors…',
     collectionHeader: 'Archival Collection',
-    collectionCited: (count: number) => `Cited in ${count} volumes across the series`,
-    collectionFooter: 'Matched against the bundled cross-volume collection authority.',
+    collectionCitedOne: (count: string) => `Cited in ${count} volume across the series`,
+    collectionCitedMany: (count: string) => `Cited in ${count} volumes across the series`,
+    collectionFooter: 'The app matched this source note to its own list of the collections FRUS cites.',
     openCollection: 'View Collection',
     unprinted: 'Unprinted Material',
     inherited: 'Carried from the previous note',
@@ -1397,7 +1393,7 @@ export const copy = {
     provenanceSources: {
       frusText: { label: 'FRUS text', tier: 'frusOnly', spoken: 'Source: the FRUS volumes only.' },
       naraCatalog: {
-        label: 'FRUS + NARA catalog',
+        label: 'FRUS + NARA Catalog',
         tier: 'joined',
         spoken: 'Source: FRUS joined to the National Archives catalog.',
       },
@@ -1413,7 +1409,7 @@ export const copy = {
         spoken: "Source: FRUS joined to the State Department's decimal classification schedule.",
       },
       // S28e: the lasso's capture, whose membership is the map's model's reading (`ProvenanceSource.appModel`).
-      appModel: { label: "This app's model", tier: 'computed', spoken: 'Source: computed by this app.' },
+      appModel: { label: 'This app’s model', tier: 'computed', spoken: 'Source: computed by this app.' },
     } as Record<string, { label: string; tier: 'frusOnly' | 'joined' | 'computed'; spoken: string }>,
   },
   /**
@@ -1426,11 +1422,12 @@ export const copy = {
     scopes: { volume: 'This volume', subseries: 'This subseries', all: 'All volumes' },
     preparing: 'Preparing your index…',
     loading: 'Searching indexed volumes…',
+    /** Over the kit's sentence for why, which the server sends. */
     empty: 'No Archival Neighbors',
-    emptyDetail: 'No documents in your indexed volumes cite this archival source — indexing more volumes may surface some.',
-    emptyDetailScoped: 'No documents in this scope cite this archival source — switch to All volumes to search the whole index.',
-    overflow: (count: number) => `${count} more share this source — open Source Explorer to see them all.`,
-    addToVisit: (count: number) => `Add the ${count} shown to an Archives Visit…`,
+    /** Why, for a search that did not answer: the app says to close the list and open it again, and a page is reloaded. */
+    failed: 'The app couldn’t look for archival neighbors, because the search index didn’t answer. Reload this page to try again.',
+    addToVisitOne: (count: string) => `Add the ${count} document shown to an Archives Visit…`,
+    addToVisitMany: (count: string) => `Add the ${count} documents shown to an Archives Visit…`,
     backToSources: 'Back to Source Explorer',
     backToCollection: 'Back to the collection',
     back: 'Back',
@@ -1446,34 +1443,44 @@ export const copy = {
     recordGroup: 'Record Group',
     lot: 'Lot File',
     aliases: 'Also cited as',
-    aliasesMore: (count: number) => `${count} more variant forms`,
+    /** A count's two forms here and below (`CountCopy.phrase`), the number grouped. */
+    aliasesMoreOne: (count: string) => `${count} more spelling`,
+    aliasesMoreMany: (count: string) => `${count} more spellings`,
     catalog: 'NARA Catalog',
-    catalogOpen: 'View in National Archives Catalog',
-    catalogHelp: 'View this collection in the National Archives Catalog',
-    catalogNAID: (naId: string) => `NAID ${naId} — resolved offline from the bundled index; no API key required.`,
+    catalogOpen: 'View in NARA Catalog',
+    catalogHelp: 'View this collection in the NARA Catalog',
+    catalogNAID: (naId: string) => `NAID ${naId}`,
     local: 'In Your Library',
-    localLoading: 'Counting your indexed documents…',
-    localCounts: (documents: number, volumes: number) =>
-      `${documents} documents in ${volumes} of your indexed volumes cite this collection.`,
-    localEmpty: 'Nothing in your index cites this collection yet. Index more of its citing volumes to surface documents.',
-    localFooter: 'Counted from your own indexed volumes — the series-wide list below is independent of what you have downloaded.',
+    /** Of the volumes this server has indexed, here and below: the app's reader indexed theirs, and a reader here indexes none. */
+    localLoading: 'Counting the indexed documents…',
+    /** The form is the documents'; `volumes` is their volumes, counted in words (`CountCopy.volumes`). */
+    localCountsOne: (documents: string) => `In the volumes this server has indexed, ${documents} document cites this collection.`,
+    localCountsMany: (documents: string, volumes: string) =>
+      `In the volumes this server has indexed, ${documents} documents in ${volumes} cite this collection.`,
+    localEmpty:
+      'No document in the volumes this server has indexed cites this collection. The volumes that cite it, or list it as a source, are below, under Cited Across the Series.',
+    localFooter:
+      'This counts only the volumes this server has indexed. Cited Across the Series, below, covers every volume, indexed or not.',
     neighbours: 'Show Archival Neighbors',
-    neighboursHint: 'Lists your indexed documents drawn from this collection',
+    neighboursHint: 'Lists the indexed documents drawn from this collection',
     /** The unit-grain add (S30d), its count on the control and again on the picker's banner. */
-    addToVisit: (count: number) => `Add the ${count} citing documents to an Archives Visit…`,
+    addToVisitOne: (count: string) => `Add the ${count} citing document to an Archives Visit…`,
+    addToVisitMany: (count: string) => `Add the ${count} citing documents to an Archives Visit…`,
     related: 'Related Collections',
     relatedEmpty: 'No other collection is cited alongside this one in two or more volumes.',
-    relatedShared: (count: number) => `${count} shared vols`,
+    relatedSharedOne: (count: string) => `${count} shared volume`,
+    relatedSharedMany: (count: string) => `${count} shared volumes`,
     /** A row's overlap, said to a screen reader where the row's meter shows it. */
     relatedOverlap: (percent: string) => `Overlap ${percent}`,
-    relatedShowAll: (count: number) => `Show all ${count} related collections`,
+    relatedShowAllOne: (count: string) => `Show ${count} related collection`,
+    relatedShowAllMany: (count: string) => `Show all ${count} related collections`,
     relatedFooter:
-      'These collections appear alongside this one in the same volumes’ source lists. Ranking uses the overlap coefficient, so a broad umbrella record does not dominate. The link is at volume level: both collections fed the same compilation. It does not mean the same documents cite both.',
+      'These collections are cited in the same volumes as this one, in a list of sources or in a document’s source note. Each bar shows what share of the less-cited collection’s volumes cite both, and the largest share comes first. The same volume doesn’t mean the same documents.',
     timeline: 'Cited Over Time',
     timelineEra: 'Coverage era',
     timelineVolumes: 'Citing volumes',
     timelineCaption: (narrative: string) =>
-      `Citing volumes by coverage era (the citing-volume list × the manifest’s date ranges). ${narrative}`,
+      `Each bar counts the volumes that cite this collection, and each volume is in one bar. ${narrative}`,
     /** The chart's title wherever it is named apart from the section: its name for assistive technology, and the table's. */
     timelineTitle: (name: string) => `${name} — cited over time`,
     /** What the chart says of the era under the pointer: the web's own, as the search timeline's readout is. */
@@ -1481,67 +1488,79 @@ export const copy = {
       `${era}: ${count.toLocaleString('en-US')} ${count === 1 ? 'citing volume' : 'citing volumes'}`,
     viewTable: 'View as table',
     divided: 'Divided at NARA',
-    dividedIntro: (count: number) => `NARA later distributed material cited as this lot across ${count} catalog series.`,
+    /** Two series or more, always: the bundled file of divided lots holds no lot with one. */
+    dividedIntro: (count: string) => `NARA divided this lot file across ${count} series.`,
     dividedOneOfThem:
       'The NARA Catalog link above points to one of them; the citation alone does not say which holds a given document.',
     dividedNAID: (naId: string) => `NAID ${naId}`,
     dividedEntries: (entries: string) => `Entry ${entries}`,
     dividedView: 'View',
-    dividedFooter: (count: number) =>
-      `From the bundled lot-claimants index — ${count} lots series-wide are claimed by more than one NARA series. Offline; no API key required.`,
-    unprinted: 'Pointed At, Not Printed',
-    unprintedCounts: (total: number, volumes: number) =>
-      `FRUS editors point at unprinted material here ${total} times, across ${volumes} volumes.`,
+    dividedFooterOne: (count: string) => `FRUS cites ${count} lot that NARA divided among more than one series.`,
+    dividedFooterMany: (count: string) => `FRUS cites ${count} lots that NARA divided among more than one series.`,
+    unprinted: 'Unprinted Material',
+    /** The form is the citations', which the first does not number; `volumes` is their volumes, counted in words. */
+    unprintedCountsOne: (volumes: string) => `In ${volumes}, the editors’ footnotes cite unprinted records in this collection once.`,
+    unprintedCountsMany: (total: string, volumes: string) =>
+      `In ${volumes}, the editors’ footnotes cite unprinted records in this collection ${total} times.`,
     unprintedFooter:
-      'Counted from editors’ footnotes naming material FRUS did not print. A separate body of evidence from the counts above, which record where printed documents were drawn from — the two are never added together.',
-    volumes: (count: number) => `Cited Across the Series (${count} volumes)`,
-    showAllVolumes: (count: number) => `Show all ${count} volumes`,
+      'These are records the editors cite but don’t print. The counts above are of documents the volumes print, so the two are never added together.',
+    volumesOne: (count: string) => `Cited Across the Series (${count} volume)`,
+    volumesMany: (count: string) => `Cited Across the Series (${count} volumes)`,
+    showAllVolumesOne: (count: string) => `Show ${count} volume`,
+    showAllVolumesMany: (count: string) => `Show all ${count} volumes`,
     showFewer: 'Show fewer',
     volumeHint: 'Opens this volume in the browser',
     children: 'Sub-Series',
-    childVolumes: (count: number) => `Cited in ${count} volumes`,
+    childVolumesOne: (count: string) => `Cited in ${count} volume`,
+    childVolumesMany: (count: string) => `Cited in ${count} volumes`,
     childNeighbours: 'Archival Neighbors',
     childNeighboursHelp: 'Show indexed documents drawn from this archival source',
     unavailable: 'Collection Unavailable',
-    unavailableDetail: 'This collection is not in the bundled archival authority.',
+    /** The app sends the reader to the Collections of its Browse; the web lists them in Archival Analytics, which the line links. */
+    unavailableDetail:
+      'The app can’t find this collection. Its name may have changed in an update, so look for it under Collections in Archival Analytics.',
+    /** The web's own, over a link to the record: an address outlives an update here, as a bookmark or in a note. */
+    moved: 'An update changed this collection’s address. The app now lists it as:',
     back: 'Back',
   },
   /**
    * A volume's Sources outline (PLAN's S22d and its follow-up), in the words of the app's `VolumeSourcesView`,
    * which Browse opens for a Sources section, with its rows' Archival Neighbors button, Collection and
-   * cross-volume links and line for a lot NARA divides, and the Cross-Volume Provenance sheet the second opens.
+   * cross-volume links and line for a lot NARA divides, and the Volumes with This Heading sheet the second opens.
    * The neighbours' name is the app's spoken one, since the web draws no glyph for the button.
    */
   volumeSources: {
     loading: 'Loading sources…',
     empty: 'No Sources Listed',
-    emptyDetail: 'Index this volume to load its archival sources list.',
+    /** A volume this server has not indexed (`SectionNeedsIndex`), which a reader cannot index from here. */
+    notIndexed: 'Not Indexed Yet',
+    notIndexedDetail: 'This volume lists its sources. You’ll see them here when this server has indexed the volume.',
     about: 'About These Sources',
     collections: 'Archival Collections',
     expandAll: 'Expand All',
     collapseAll: 'Collapse All',
     bibliography: 'Published Sources',
-    catalog: 'View in National Archives Catalog',
-    catalogHelp: 'View this collection in the National Archives Catalog',
+    catalog: 'View in NARA Catalog',
+    catalogHelp: 'View this collection in the NARA Catalog',
     fileSeries: (title: string) => `File Series: ${title}`,
     entryNumbers: (numbers: string) => `HMS/MLR Entry: ${numbers}`,
     seriesEntryNumbers: (numbers: string) => `HMS/MLR Entry (series): ${numbers}`,
-    divided: (count: number) => `NARA divides this lot across ${count} series — open Collection to see them.`,
+    divided: (count: string) => `NARA divided this lot file across ${count} series. Choose Collection below to see them.`,
     neighbours: 'Archival Neighbors',
     neighboursHelp: 'Show indexed documents drawn from this archival source',
-    neighboursZeroHelp: 'No documents in your indexed volumes cite this collection — indexing more volumes may surface some',
-    /** The button's name for a screen reader in its three states: a count of none, a count, and none known. */
-    neighboursZero:
-      'Archival Neighbors — no documents in your indexed volumes cite this collection; indexing more volumes may surface some',
-    /** The count's two forms (`CountCopy.phrase`, L110), the number grouped. */
+    /** Of the volumes this server has indexed, where the app's are the reader's own. */
+    neighboursZeroHelp:
+      'No document in the volumes this server has indexed cites this source as it’s listed here. The list also tries any other names the app knows for it.',
+    /** The button's name for a screen reader where its count is known, in the count's two forms (`CountCopy.phrase`), the number grouped. */
     neighboursCountOne: (count: string) => `Archival Neighbors, ${count} indexed document`,
     neighboursCountMany: (count: string) => `Archival Neighbors, ${count} indexed documents`,
-    collection: (count: number) => `Collection · cited in ${count.toLocaleString('en-US')} volumes`,
-    collectionHint: 'Opens the collection’s cross-volume detail',
-    crossVolume: (count: number) => `Cited in ${count.toLocaleString('en-US')} volumes`,
-    crossVolumeHint: 'Lists the other volumes that cite this collection',
-    crossVolumeTitle: 'Cross-Volume Provenance',
-    crossVolumeHeader: 'Volumes Citing This Collection',
+    collectionOne: (count: string) => `Collection · cited in ${count} volume`,
+    collectionMany: (count: string) => `Collection · cited in ${count} volumes`,
+    collectionHint: 'Opens this collection’s page',
+    crossVolumeOne: (count: string) => `Listed in ${count} volume`,
+    crossVolumeMany: (count: string) => `Listed in ${count} volumes`,
+    crossVolumeHint: 'Shows the volumes whose Sources have this heading',
+    crossVolumeTitle: 'Volumes with This Heading',
     volumeHint: 'Opens this volume in the browser',
     done: 'Done',
   },
@@ -1563,13 +1582,14 @@ export const copy = {
     reset: 'Reset to app defaults',
     preparing: 'Preparing your index…',
     empty: 'No Related Documents',
+    /** The app's says that indexing more volumes may surface some, which its reader can do. */
     emptyDetail:
-      'No indexed documents share this document’s archival provenance or cross-references — indexing more volumes may surface some.',
+      'No indexed documents share this document’s archival provenance or cross-references. This server may index more volumes later.',
     emptyDetailScoped: 'No related documents in this scope — switch to All volumes to search the whole index.',
-    overflow: (count: number) => `${count} more related — raise a weight or narrow the scope to refine.`,
+    overflow: (count: number) => `${count.toLocaleString('en-US')} more related — raise a weight or narrow the scope to refine.`,
     subjectsUnavailable: 'Subject data is unavailable on this server.',
     notRanked: {
-      semanticSimilarity: 'This server’s semantic vectors are unavailable, so it does not rank by meaning.',
+      semanticSimilarity: 'This server can’t match documents by subject, so this axis isn’t available.',
     } as Record<string, string>,
     /** The two experimental axes' captions, where their sliders are (`axisCaption(for:)`): one while off, one while on. */
     lexicalOff:
@@ -1577,9 +1597,9 @@ export const copy = {
     lexicalOn:
       'Matches share this document’s distinctive wording. Searches only the volumes indexed on this server, so results vary with its library.',
     semanticOff:
-      'Off. Raise it to also match documents whose meaning an AI model measured as alike, even when they share no words, citations or archive. Experimental, and untested on nineteenth-century prose.',
+      'Off. Raise it to also match documents whose meaning an AI model measured as alike, even when they share no words, citations, or archive. It’s experimental, and no one knows yet how well it works on nineteenth-century material.',
     semanticOn:
-      'Matches carry a “Semantic match” score. Consider providing feedback to say whether it helped. Those verdicts are how this axis gets judged.',
+      'Each match shows the distinctive words it shares with this document. If there are none, a percentage shows how close its meaning is. Consider providing feedback to say whether it helped. Those verdicts are how this axis gets judged.',
     ranking: 'Ranking the related documents…',
     back: (title: string) => `Back to ${title}`,
     chips: 'Why related',
@@ -1596,11 +1616,11 @@ export const copy = {
     beyond: 'Beyond your library',
     beyondDocument: (documentId: string, volumeTitle: string) => `Document ${documentId} in ${volumeTitle}`,
     beyondNotServed: 'Volume not on this server — its documents are shown without titles.',
-    /** The served volumes whose vectors are missing from the image, whose documents the axis could not score. */
+    /** The served volumes whose match files are missing from the image, whose documents the axis couldn't score. */
     missingShards: (count: number) =>
       count === 1
-        ? 'One volume this server serves is missing its semantic vectors, so its documents were not matched by meaning.'
-        : `${count.toLocaleString('en-US')} volumes this server serves are missing their semantic vectors, so their documents were not matched by meaning.`,
+        ? 'One volume this server serves has no match file, so its documents weren’t matched by meaning.'
+        : `${count.toLocaleString('en-US')} volumes this server serves have no match files, so their documents weren’t matched by meaning.`,
   },
 
   /**
@@ -1617,13 +1637,13 @@ export const copy = {
     tileHelp: 'Show this document’s cross-reference graph',
     back: (title: string) => `Back to ${title}`,
     building: 'Drawing the graph…',
-    error: 'Graph Error',
+    error: 'The Graph Didn’t Load',
     empty: 'No References',
     emptyDetail: 'This document has no recorded cross-references.',
     layout: 'Graph layout',
     layouts: { timeline: 'Timeline', network: 'Network' },
     layoutHelp:
-      'Timeline arranges documents chronologically along a date axis; Network uses the spring layout. Timeline is unavailable when too few documents have dates.',
+      'Timeline places each document at its date. Network places documents by their connections. Timeline is dimmed when too few documents have dates.',
     depthLabel: 'Depth:',
     depth: 'Reference depth',
     degrees: { 1: '1 hop', 2: '2 hops', 3: '3 hops' } as Record<number, string>,
@@ -1632,7 +1652,7 @@ export const copy = {
       2: 'Add references to and from each direct neighbor',
       3: 'Extend one further hop from each 2nd-degree node',
     } as Record<number, string>,
-    widened: 'Few direct references — showing 2 hops',
+    widened: 'Few direct references, so this shows 2 hops',
     resetView: 'Reset view',
     resetViewHelp: 'Restore the graph’s pan and zoom to their original position',
     /**
@@ -1647,9 +1667,9 @@ export const copy = {
     visitAdded: (count: number, plan: string) =>
       `Added ${count.toLocaleString('en-US')} ${count === 1 ? 'document' : 'documents'} to “${plan}”`,
     undownloaded: 'Some volumes that may reference this document are not on this server.',
-    // The app's sentence, with the singulars its one form lacks, the web's own.
+    // The app's sentence by its counts (`undownloadedCitingSentence`), of volumes this server does not hold and with none to download.
     undownloadedCounted: (count: number, volumes: number) =>
-      `${count} ${count === 1 ? 'document' : 'documents'} in ${volumes} ${volumes === 1 ? 'volume' : 'volumes'} this server does not hold also ${
+      `${count.toLocaleString('en-US')} ${count === 1 ? 'document' : 'documents'} in ${volumes.toLocaleString('en-US')} ${volumes === 1 ? 'volume' : 'volumes'} this server does not hold also ${
         count === 1 ? 'cites this one. It is shown without a title.' : 'cite this one. They are shown without titles.'
       }`,
     canvas: 'Cross-reference graph',
@@ -1663,7 +1683,7 @@ export const copy = {
     legendArrow: 'Points to the cited document',
     legendSize: 'Size = connection count',
     legendUnit: 'Not printed',
-    sections: { inbound: 'Inbound References', outbound: 'Outbound References', extended: 'Extended References' },
+    sections: { inbound: 'Inbound References', outbound: 'Outbound References', extended: 'Further hops' },
     dateGroups: 'Date groups',
     archival: 'Archival material',
     list: { inbound: 'Cites This Document', outbound: 'Cited By This Document', extended: 'Further Hops' },
@@ -1676,7 +1696,7 @@ export const copy = {
     otherLines: 'Other lines with notes',
     close: 'Close details',
     closeHelp: 'Hide this document’s details panel',
-    separateReferences: (count: number) => `${count} separate references`,
+    separateReferences: (count: number) => `${count.toLocaleString('en-US')} separate ${count === 1 ? 'reference' : 'references'}`,
     referencedIn: 'Referenced in',
     referencesFrom: 'References from',
     extendedReference: 'Extended reference',
@@ -1695,19 +1715,19 @@ export const copy = {
     aboutRows: [
       [
         'What the graph shows',
-        'Nodes are either FRUS documents or archival locations of documents referenced in FRUS documents. Light blue nodes represent incoming cross-references from other FRUS documents. Orange nodes represent outgoing cross-references to other FRUS documents. Teal nodes represent outgoing archival references. Gray nodes are 2nd- or 3rd-degree neighbors. Larger nodes have more connections across the corpus. Each arrow points at the document being cited.',
+        'Nodes are either FRUS documents or archival locations of documents referenced in FRUS documents. Light blue nodes represent incoming cross-references from other FRUS documents. Orange nodes represent outgoing cross-references to other FRUS documents. Teal nodes represent outgoing archival references. Gray nodes are 2nd- or 3rd-degree neighbors. Larger nodes have more connections in the volumes this server has indexed. Each arrow points at the document being cited.',
       ],
       [
         'Edge context',
-        'Wherever feasible, lines between nodes carry the original footnote or editorial-note text that contain the reference that connects them. Select a line, or a document, to read it. A thicker line means the two documents are linked by several separate references.',
+        'Wherever feasible, lines between nodes carry the original footnote or editorial-note text that contains the reference that connects them. Select a line, or a document, to read it. A thicker line means the two documents are linked by several separate references.',
       ],
       [
         'Timeline and Network layouts',
         'Timeline mode places each document at its date along a horizontal time axis. Outgoing references usually sit to the left, since they are earlier. Incoming references usually sit to the right, since they are later. A cited page sits at the dates of the documents printed on it. A document or page in a volume this server does not hold sits at the dates the server has for it, often only its volume’s span, which its label then shows. Documents with no recorded date go in the Undated column. Network mode arranges nodes by their connections alone.',
       ],
       [
-        'Neighborhood degree',
-        '1° shows only direct references to and from the central document. 2° adds neighbors of those neighbors. 3° extends one further hop.',
+        'Depth',
+        '1 hop shows only direct references to and from the central document. 2 hops adds the neighbors of those documents. 3 hops extends one hop further.',
       ],
       [
         'Navigating the graph',
@@ -1762,11 +1782,12 @@ export const copy = {
   /**
    * The rail's Classification (PLAN's S21g), the app's classification control (`ClassificationInfoSection`, the
    * footer of the rail's Document tools), in the app's words, with "reclassified by you" a curator's of this
-   * server and "on all your devices" everyone on it; in the warning, the app's other "windows" that reflect it when
-   * "reopened" are the browser's pages, reloaded, and the restore is offered here alone, since the web's Settings has
-   * no Search pane with the app's list of corrections. The section, which the web's rail has in place of the app's
-   * info popover, a document the index does not hold, a correction kept for the next export, the warning's sentence
-   * on an Import server, and what a change did once made, are the web's own.
+   * server and "on your other devices too once they sync" everyone on it; in its two questions, one for a correction and
+   * one for a restore (`ClassificationQuestion`), the app's other "windows" that show the change when "you reopen them"
+   * are the browser's pages, reloaded, the charts of the app's FRUS Research Guide are About the Series', and the restore
+   * is offered here alone, since the web's Settings has no Search pane with the app's list of corrections. The section,
+   * which the web's rail has in place of the app's info popover, a document the index does not hold, a correction kept
+   * for the next export, the questions' sentence on an Import server, and what a change did once made, are the web's own.
    */
   classification: {
     title: 'Classification',
@@ -1781,7 +1802,9 @@ export const copy = {
     documentInline: 'a document',
     nowRedundant: 'FRUS now tags this the same way, so this server’s correction no longer changes anything. You can restore FRUS’s classification.',
     warning:
-      'The document’s body styling, badges, search filters, counts, and exports will follow the new classification for everyone on this server. Bundled series-analytics dashboards are computed from the published corpus and cannot see this change, and other open pages reflect it when reloaded. You can restore FRUS’s own classification at any time from here.',
+      'The document’s styling and badges, Search’s filters, counts, and exports will follow your correction, for everyone on this server. The charts in About the Series won’t. Other open pages show the change when you reload them. You can restore FRUS’s classification here at any time.',
+    restoreWarning:
+      'The document’s styling and badges, Search’s filters, counts, and exports will follow FRUS’s classification again, for everyone on this server. Other open pages show the change when you reload them.',
     warningImport: 'This server serves an export made on the Mac, so the change is applied when the next export is installed.',
     cancel: 'Cancel',
     notIndexed: 'The served index does not hold this document, so its classification cannot be corrected here.',
@@ -2049,10 +2072,10 @@ export const copy = {
     /**
      * Beyond your library at the project's grain (S26d), the app's `beyondLibrarySection` and its rows: of the volumes
      * this server does not serve where the app's are not downloaded, and of this server where it speaks of this device,
-     * with a count of one in the singular, as the kit's sentence for a document's says it since #1618.
+     * each count in the singular at one, as the app's are, and a project of one document said to be that document's.
      */
     reachTitle: 'Beyond your library',
-    reachCaption: (documents: number, seeds: number) => `${documents.toLocaleString('en-US')} ${documents === 1 ? 'document' : 'documents'} in volumes this server does not serve ${documents === 1 ? 'reads' : 'read'} as close to one of this project's ${seeds.toLocaleString('en-US')} ${seeds === 1 ? 'document' : 'documents'} as that document's nearest neighbours on this server.`,
+    reachCaption: (documents: number, seeds: number) => `${documents.toLocaleString('en-US')} ${documents === 1 ? 'document' : 'documents'} in volumes this server does not serve ${documents === 1 ? 'reads' : 'read'} as close to ${seeds === 1 ? `this project's ${seeds} document` : `one of this project's ${seeds.toLocaleString('en-US')} documents`} as that document's nearest neighbors on this server.`,
     reachVolume: (documents: number, seeds: number) => `${documents.toLocaleString('en-US')} ${documents === 1 ? 'document' : 'documents'} · reached from ${seeds.toLocaleString('en-US')} of yours`,
     leadNew: 'NEW',
     relatedOne: 'Related to 1 of your documents',
@@ -2067,7 +2090,7 @@ export const copy = {
     recentNotes: 'Recent Notes',
     recentSearches: 'Recent Searches',
     untitledSearch: '(no query text)',
-    results: (count: number) => `${count.toLocaleString('en-US')} results`,
+    results: (count: number) => `${count.toLocaleString('en-US')} ${count === 1 ? 'result' : 'results'}`,
     actionCollections: 'Collections',
     actionResearch: 'Research',
     actionSearch: 'Search',
@@ -2100,8 +2123,8 @@ export const copy = {
     showMore: 'Show More',
     delete: 'Delete',
     deleteNamed: (title: string) => `Delete ${title}`,
-    resultCount: (count: number) => `${count.toLocaleString('en-US')} results`,
-    documentCount: (count: number) => `${count.toLocaleString('en-US')} documents`,
+    resultCount: (count: number) => `${count.toLocaleString('en-US')} ${count === 1 ? 'result' : 'results'}`,
+    documentCount: (count: number) => `${count.toLocaleString('en-US')} ${count === 1 ? 'document' : 'documents'}`,
     loading: 'Loading the history…',
   },
   /**
@@ -2138,10 +2161,10 @@ export const copy = {
     emptyTag: 'No documents have notes or tags matching this tag.',
     emptyCollection: 'This collection has no documents.',
     emptyHighlight: 'No documents have highlights in this color.',
-    summaries: (count: number) => `${count} summaries`,
+    summaries: (count: number) => (count === 1 ? '1 summary' : `${count.toLocaleString('en-US')} summaries`),
     inVisitPlan: 'In a visit plan',
     moreHighlights: (count: number) => `and ${count} more`,
-    noteCount: (count: number) => `${count} notes`,
+    noteCount: (count: number) => (count === 1 ? '1 note' : `${count.toLocaleString('en-US')} notes`),
     noText: 'Highlighted passage',
     highlightColor: (color: string) => `${color} highlight: `,
     tagLabel: 'Tag: ',
@@ -2152,16 +2175,15 @@ export const copy = {
   // ─── Archives Visits ──────────────────────────────────────────────────────
   /**
    * Archives Visits (PLAN's S30c), in the app's words (`ArchiveVisitListView`, `ArchiveVisitEditorView`,
-   * `ArchiveVisitTierSheet`), each held to its key by ArchiveVisitMirrorParityTests. Where the app speaks of a device, its
-   * sync or its index, the web speaks of this server; and until S30d brings Add to Archives Visit, a plan's empty
-   * state names the way in the web has, Re-seed from Project.
+   * `ArchiveVisitTierSheet`, and the kit's `ArchiveVisitCopy`), each held to its key by ArchiveVisitMirrorParityTests. Where
+   * the app speaks of a device, its sync or its index, the web speaks of this server.
    */
   visits: {
     title: 'Archives Visits',
     caption: 'Plans for consulting the records behind your documents',
     emptyTitle: 'No Archives Visits',
     emptyDetail:
-      'An Archives Visit uses information drawn from documents’ source notes to generate a draft research-trip plan. Seed one from Source Explorer, Archival Neighbors, a collection, or a project — or start empty below.',
+      'An Archives Visit uses information drawn from documents’ source notes and footnotes to generate a draft research-trip plan. Seed one from Source Explorer, Archival Neighbors, a collection, or a project — or start empty below.',
     footer:
       'An Archives Visit is an initial draft of a plan for consulting the records behind these documents — what to see, in what order, at which repository. The whole plan is kept on this server.',
     new: 'New Archives Visit',
@@ -2186,69 +2208,88 @@ export const copy = {
 
     // The editor.
     editorTitle: 'Archives Visit',
-    nameA11y: 'Archive visit name',
+    nameA11y: 'Archives Visit name',
     tab: 'View',
     tabTargets: 'Targets',
     tabDocuments: 'Documents',
     deriving: 'Deriving research targets from the plan’s documents…',
     about: 'About research targets',
-    aboutHelp: 'What a research target is, what Drawn from and Pointed at mean, and why their counts are never added',
+    aboutHelp: 'What a research target is, what its two counts mean, and why they are never added',
     infoBody:
-      'A target is one archival unit under one claim. Drawn from: the document was published from this file — its own source note. Pointed at: the document’s footnotes cite this, unprinted. One document can seed several targets, each prioritized on its own; the two counts are never added because they answer different questions. A row is stored only once you give it a tier, a note, or an exclusion — the rest derives from the document seeds each time, so it always reflects the index this server serves.',
+      'A target is one archival unit, such as a lot file or a central-file class. “Published from this file” counts the documents whose own source notes name it. “Cited in footnotes” counts the footnotes that cite something there that FRUS doesn’t print. A target can have either or both, and the two counts are never added, because they answer different questions. One document can seed several targets, each prioritized on its own. A row is stored only once you give it a tier, a note, or an exclusion — the rest derives from the document seeds each time, so it always reflects the index this server serves.',
     infoSparsity:
-      'Footnote references to unprinted material exist on only about 11% of documents corpus-wide (measured over the full index: 35,749 of 321,749), so a thin pointed-at list is expected — sparse data, not a failed scan.',
+      'About one FRUS document in eight has a footnote that cites unprinted records the app can list as targets. Most of those documents are from 1946 or later, so a plan of earlier documents may show few.',
+    /** `archiveVisit.info.sparsity.measured.v2`, one or many of each count. */
     measuredSparsity: (withReferences: number, indexed: number) =>
-      `On this server: ${withReferences.toLocaleString('en-US')} of ${indexed.toLocaleString('en-US')} indexed documents carry such references.`,
+      `On this server: ${withReferences.toLocaleString('en-US')} of ${indexed.toLocaleString('en-US')} indexed ${indexed === 1 ? 'document' : 'documents'} ${withReferences === 1 ? 'carries' : 'carry'} such references.`,
     more: 'More',
     tiers: 'Priority Tiers…',
     reseed: 'Re-seed from Project',
     duplicated: (name: string) => `Duplicated as “${name}”`,
     noSeedsTitle: 'No documents seeded',
-    noSeedsDetail: 'Seed this plan from Source Explorer, Archival Neighbors, a collection, or a project — each surface offers Add to Archives Visit.',
+    noSeedsDetail:
+      'Seed this plan from Source Explorer, Archival Neighbors, or a collection. Each can add its documents to an Archives Visit. If the plan belongs to a project, choose Re-seed from Project in its menu.',
     allOff:
       'Every document’s contributions are switched off — turn a document’s archival source or unprinted references back on under Documents.',
     noTargets:
-      'No targets derive from these documents on this server — their volumes may not be indexed yet, or their source notes name nothing the server can place.',
+      'The app finds no targets for these documents. Their volumes may not be indexed on this server, or what’s switched on for them may name no records. Look under Documents to see what each one offers.',
     noIndex: 'This server serves no index yet, so no target derives from these documents.',
     noMatches: 'No targets match the current filters.',
     clearFilters: 'Clear Filters',
-    seeding: (count: number) => (count === 1 ? '1 seeding document' : `${count.toLocaleString('en-US')} seeding documents`),
-    editorCoverage: (indexed: number, seeding: string) =>
-      `${indexed.toLocaleString('en-US')} of ${seeding} indexed on this server — targets from unindexed documents may be missing below.`,
+    /** How much of the plan this server has indexed (`ArchiveVisitCopy.coverage`): none of its documents, or how many and what the rest may lack. */
+    coverageNone: (seeded: number) =>
+      seeded === 1
+        ? 'The one document this plan is built from isn’t indexed on this server, so its targets may be missing.'
+        : `None of the ${seeded.toLocaleString('en-US')} documents this plan is built from are indexed on this server, so their targets may be missing.`,
+    coverageSome: (indexed: number, seeded: number) =>
+      `Of the ${seeded.toLocaleString('en-US')} documents this plan is built from, ${indexed.toLocaleString('en-US')} ${indexed === 1 ? 'is' : 'are'} indexed on this server.`,
+    coverageMissing: (missing: number) =>
+      missing === 1 ? 'Targets from the other document may be missing.' : `Targets from the other ${missing.toLocaleString('en-US')} may be missing.`,
     filters: 'Filters',
     repository: 'Repository',
     tier: 'Tier',
-    claim: 'Claim',
+    claim: 'Named In',
     all: 'All',
     includedOnly: 'Included only',
-    drawnFrom: 'Drawn from',
-    pointedAt: 'Pointed at',
+    drawnFrom: 'Source Notes',
+    pointedAt: 'Footnotes',
     unprioritized: 'Unprioritized',
     setTier: 'Set tier',
     tierOf: (target: string) => `Tier of ${target}`,
     targetMenu: (target: string) => `Actions for ${target}`,
-    substitute: '⇄ Part of this record is digitized or filmed — read it that way instead of pulling.',
+    /** Drawn after the app's ⇄, which is hidden from a screen reader, as the app's reads its words alone (`ArchiveVisitCopy.spoken`). */
+    substitute:
+      'Some of these records are digitized or on microfilm. NARA requires you to read those copies instead of the originals.',
     excluded: 'Excluded from the exported packet',
     editNote: 'Edit Note…',
     include: 'Include in Packet',
     exclude: 'Exclude from Packet',
-    removeStored: 'Remove Stored State',
-    drawnFromCount: (count: number) => (count === 1 ? 'drawn from 1 document' : `drawn from ${count.toLocaleString('en-US')} documents`),
-    pointedAtCount: (count: number) =>
-      count === 1 ? 'pointed at by 1 footnote' : `pointed at by ${count.toLocaleString('en-US')} footnotes`,
-    drawnFromHeader: (count: number) => `Drawn from — ${count} documents`,
-    pointedAtHeader: (count: number) => `Pointed at — ${count} footnotes`,
-    seedingsMore: (count: number) => `…and ${count} more — the export carries the same capped list.`,
+    removeStored: 'Remove Stored Target',
+    drawnFromCount: (count: number) =>
+      count === 1 ? '1 document published from this file' : `${count.toLocaleString('en-US')} documents published from this file`,
+    pointedAtCount: (count: number) => (count === 1 ? 'cited in 1 footnote' : `cited in ${count.toLocaleString('en-US')} footnotes`),
+    drawnFromHeader: (count: number) =>
+      count === 1 ? 'Published from this file: 1 document' : `Published from this file: ${count.toLocaleString('en-US')} documents`,
+    pointedAtHeader: (count: number) =>
+      count === 1 ? 'Cited in 1 footnote, not printed' : `Cited in ${count.toLocaleString('en-US')} footnotes, not printed`,
+    /** The buttons under a list's first eight, so never drawn for one (`ArchiveVisitCopy.showAllDocuments`, `showAllCitations`). */
+    showAllDocuments: (count: number) => `Show all ${count.toLocaleString('en-US')} documents`,
+    showAllCitations: (count: number) => `Show all ${count.toLocaleString('en-US')} citations`,
     quoted: (text: string) => `“${text}”`,
-    inherited: 'Cited as “Ibid.” — inherited from the preceding footnote’s citation.',
+    /** Drawn after the ⇄, as `substitute` is. */
+    digitized: 'Digitized or on microfilm',
+    inherited: 'This footnote cites the file as “Ibid.,” which refers to the source cited before it.',
     storedHeader: 'Stored targets',
     orphanCaption:
-      'Stored target — no longer derives from this plan’s current seeds. Kept with your tier and notes; it never deletes itself.',
+      'None of this plan’s documents leads to this target on this server. A volume may not be indexed here, or you may have removed or switched off the document it came from. The app keeps your tier, note, or exclusion until you remove it.',
+    /** Read through `insideQuotes`, whose comma goes inside the target's quotation marks. */
     supersededCaption: (target: string) =>
-      `Stored target — now part of “${target}”, which shows another stored row’s tier, note and exclusion. Kept with your tier and notes; it never deletes itself.`,
-    supersededExcluded: 'Excluded from the packet when it was a target of its own.',
+      `This target is now part of “${target}”, which shows its own tier, note, or exclusion. The app keeps the ones you gave this target until you remove it.`,
+    supersededExcluded: 'You excluded it from the packet when it was a target of its own.',
     removeStoredTitle: 'Remove this stored target?',
-    removeStoredMessage: 'Its tier and note are deleted. Nothing else in the plan changes.',
+    /** The app's go on to the reader's other devices, which a server's plan has none of. */
+    removeStoredMessage: 'This deletes its tier, note, or exclusion.',
+    removeSupersededMessage: (target: string) => `This deletes its tier, note, or exclusion. “${target}” keeps its own.`,
     noteTitle: 'Target Note',
     notePlaceholder: 'Note',
     topicTitle: 'Replace the inquiry topic?',
@@ -2263,20 +2304,21 @@ export const copy = {
     nothing: 'Contributes nothing to this plan',
     source: 'Archival source',
     noSource: 'This document carries no source note',
-    noRefs: 'No unprinted references in this document’s footnotes',
-    refsCounted: (count: number) => `Unprinted references · ${count}`,
+    noRefs: 'This document’s footnotes cite no unprinted records that the app can list as targets',
+    notIndexed: 'This volume isn’t indexed on this server, so the app can’t read this document’s notes',
+    refsCounted: (count: number) => `Unprinted references · ${count.toLocaleString('en-US')}`,
     refs: 'Unprinted references',
     open: 'Open Document',
     remove: 'Remove',
     removeSeed: (title: string) => `Remove ${title}`,
     documentsFooter:
-      'Each document contributes through two kinds of annotation: its own source note (drawn from) and its footnotes’ citations to unprinted material (pointed at). References beyond FRUS exist on only about 11% of documents, and the control discloses when only one annotation type can provide Archives Visits research targets.',
+      'Each document contributes through two kinds of annotation: its own source note and its footnotes’ citations to unprinted material. References beyond FRUS exist on only about 13% of documents, and the control discloses when only one annotation type can provide Archives Visits research targets.',
 
     // The tiers' sheet.
     tiersTitle: 'Priority Tiers',
     addTier: 'Add a priority tier',
-    tiersFooter: 'Targets without a tier stay in Unprioritized, always listed last. An unlabeled tier reads “Priority 1”.',
-    members: (count: number) => `${count} targets`,
+    tiersFooter: 'Targets without a tier stay in Unprioritized, always listed last. An unlabeled tier reads “Priority 1.”',
+    members: (count: number) => (count === 1 ? '1 target' : `${count.toLocaleString('en-US')} targets`),
     renameTier: 'Rename Tier',
     tierLabel: 'Label',
     moveUp: 'Move Up',
@@ -2284,19 +2326,35 @@ export const copy = {
     tierActions: (tier: string) => `Actions for ${tier}`,
     deleteTier: 'Delete Tier',
     deleteTierTitle: (tier: string) => `Delete “${tier}”?`,
-    deleteTierMessage: (count: number) => `Its ${count} targets move to Unprioritized. Nothing is removed from the plan.`,
+    /** `archiveVisit.tiers.delete.message`, its three: a tier with no targets says so. */
+    deleteTierMessage: (count: number) =>
+      count === 0
+        ? 'It has no targets. Nothing is removed from the plan.'
+        : count === 1
+          ? 'Its 1 target moves to Unprioritized. Nothing is removed from the plan.'
+          : `Its ${count.toLocaleString('en-US')} targets move to Unprioritized. Nothing is removed from the plan.`,
 
     // The editor's Export packet (S30d).
     exportPacket: 'Export packet',
     /** The app's help, with the web's saves where its sheet shares. */
     exportPacketHelp:
-      'Open this plan’s packet — its research targets, repository visit-planning links and inquiry email drafts — to save as plain text or as a PDF',
+      'Open this plan’s packet, with its research targets, repository visit-planning links, and inquiry email drafts, to save as plain text or as a PDF',
 
-    // The plan picker, Add to Archives Visit (S30d), its banner naming what is added, under which claims, from where.
+    // The plan picker, Add to Archives Visit (S30d), its banner naming what is added, under which claims, from where
+    // (`ArchiveVisitCopy.adding`).
     pickerTitle: 'Add to Archives Visit',
-    pickerAddingBoth: (documents: string) => `Adding ${documents}: archival sources + unprinted references`,
-    pickerAddingSource: (documents: string) => `Adding ${documents}: archival sources`,
-    pickerAddingRefs: (documents: string) => `Adding ${documents}: unprinted references`,
+    pickerAddingBoth: (count: number, basis: string) =>
+      count === 1
+        ? `Adding 1 document: its archival source and unprinted references, ${basis}`
+        : `Adding ${count.toLocaleString('en-US')} documents: their archival sources and unprinted references, ${basis}`,
+    pickerAddingSource: (count: number, basis: string) =>
+      count === 1
+        ? `Adding 1 document: its archival source, ${basis}`
+        : `Adding ${count.toLocaleString('en-US')} documents: their archival sources, ${basis}`,
+    pickerAddingRefs: (count: number, basis: string) =>
+      count === 1
+        ? `Adding 1 document: its unprinted references, ${basis}`
+        : `Adding ${count.toLocaleString('en-US')} documents: their unprinted references, ${basis}`,
     pickerSearch: 'Search Archives Visits…',
     pickerAdded: 'Added',
     /** Said aloud as a choice is made, the web's own, as the collection picker says its choice. */
@@ -2304,9 +2362,11 @@ export const copy = {
     pickerNoResults: (text: string) => `No Archives Visits match “${text}”.`,
     pickerLoading: 'Loading your Archives Visits…',
     basisSourceExplorer: 'from Source Explorer',
-    basisNeighbors: (count: number) => `the ${count} neighbors shown`,
-    basisUnit: (name: string) => `the documents citing “${name}”`,
-    basisUnitPartial: (shown: number, total: number, name: string) => `the first ${shown} of ${total} documents citing “${name}”`,
+    basisNeighbors: (count: number) => (count === 1 ? 'from the 1 neighbor shown' : `from the ${count.toLocaleString('en-US')} neighbors shown`),
+    basisUnit: (name: string) => `from the documents that cite “${name}”`,
+    /** Some of a unit's documents, so never the first of one. */
+    basisUnitPartial: (shown: number, total: number, name: string) =>
+      `from the first ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} documents that cite “${name}”`,
     basisCollection: (name: string) => `from the collection “${name}”`,
     collectionErrorTitle: 'Couldn’t Add to Archives Visit',
     ok: 'OK',
@@ -2319,8 +2379,7 @@ export const copy = {
     /** The app's first sentence, the second a server's: its admin indexes, where the app's reader does. */
     packetNoIndex: 'The packet reads source notes from the search index, which this server isn’t serving yet. Try again once it is.',
     packetEmptyTitle: 'Nothing to plan yet',
-    packetEmpty:
-      'There are no documents here to plan over. Add documents to a collection, write a note on one, or apply a focus tag — the packet is built from the documents you have engaged with.',
+    packetEmpty: 'This plan has no documents. Add some, and the packet will list the records behind them.',
     packetOptions: 'Options',
     packetScope: 'Repository',
     packetScopeAll: 'All repositories',
@@ -2331,7 +2390,7 @@ export const copy = {
     packetLinks: 'Repository visit-planning links',
     packetTargets: 'Target list',
     packetInquiry: 'Inquiry email drafts',
-    packetCrib: 'Include NARA citation guidance',
+    packetCrib: 'NARA citation guidance',
     packetTopicHeader: 'Inquiry topic sentence',
     packetTopicSeeded:
       'Seeded from your project’s research question — edit freely. The drafts include what you write here, never the stored note.',
@@ -2360,7 +2419,7 @@ export const copy = {
     emptyDetail: 'Create a collection to group documents for export.',
     emptyAction: 'New Collection',
     /** The picker's count of a collection's documents, the app's own; a list row's is the server's, the kit's. */
-    documentCount: (count: number) => `${count} document${count === 1 ? '' : 's'}`,
+    documentCount: (count: number) => `${count.toLocaleString('en-US')} document${count === 1 ? '' : 's'}`,
     smartLabel: 'Smart collection',
     /** A row's first action since L35 (FRUS-Explorer#2049), the export sheet opened from the list (S33f). */
     export: 'Export…',
@@ -2371,6 +2430,7 @@ export const copy = {
     renameCancel: 'Cancel',
     renameSave: 'Save',
     duplicate: 'Duplicate',
+    /** The banner's sentences are read through `insideQuotes`, whose period goes inside the project's quotation marks. */
     showingAll: (project: string) => `Showing collections from every project, including ones outside “${project}”.`,
     scopeToProject: (project: string) => `Scope to “${project}”`,
     /** The kit's `CollectionScreenCopy.filterBannerFiltered` (Copy-6m), the hidden collections grouped. */
@@ -2385,7 +2445,7 @@ export const copy = {
     /** `CollectionDeletion`'s question for one collection, which it names as its row does. */
     deleteTitle: (name: string) => `Delete “${name}”?`,
     deleteMessage:
-      'Its section headings, note blocks and headnotes go with it, on your other devices too once they sync. The documents in it, and your notes and highlights on them, stay.',
+      'Its section headings, note blocks and headnotes go with it. The documents in it, and your notes and highlights on them, stay.',
     deleteConfirm: 'Delete',
     deleteCancel: 'Cancel',
     loading: 'Loading the collections…',
@@ -2403,6 +2463,7 @@ export const copy = {
     pickerSearch: 'Search collections…',
     pickerEmpty: 'No Collections',
     pickerEmptyHint: 'Use the button above to create one.',
+    /** Read through `insideQuotes`. */
     pickerNoResults: (text: string) => `No collections match “${text}”.`,
     pickerCancel: 'Cancel',
     pickerAdded: 'Added',
@@ -2455,9 +2516,10 @@ export const copy = {
       'Search the index, browse volumes, paste citations or history.state.gov links, or gather a tag. New documents are added to the end of the list.',
     sortByDate: 'Sort by Date',
     sortWhole: 'Across the Whole Collection',
-    sortWholeHelp: 'Order every document into one chronology — a document may move past a section heading',
+    /** What the sort can do to the reader's sections, each choice's second line (`CollectionDateSortScope.detail`, L173). */
+    sortWholeDetail: 'Documents can move to another section',
     sortSections: 'Within Each Section',
-    sortSectionsHelp: 'Order documents chronologically within each section — documents stay under their heading',
+    sortSectionsDetail: 'Documents stay in their sections',
     settings: 'Collection settings',
     done: 'Done',
     loading: 'Loading the collection…',
@@ -2474,7 +2536,13 @@ export const copy = {
     sectionDefaultsHelp: 'Set export defaults for every document in this section',
     deleteSectionTitle: 'Delete Section?',
     deleteSectionAction: 'Delete Section',
-    deleteSectionMessage: (count: number) => `Deletes this heading and the ${count} entries it contains.`,
+    /** `CollectionHeadingRow.deleteSectionMessage(entries:)`: a heading with nothing under it has a sentence of its own. */
+    deleteSectionMessage: (count: number) =>
+      count === 0
+        ? 'Deletes this heading. It contains no entries.'
+        : count === 1
+          ? 'Deletes this heading and the 1 entry it contains.'
+          : `Deletes this heading and the ${count.toLocaleString('en-US')} entries it contains.`,
     deleteSectionCancel: 'Cancel',
     /**
      * A row's question before its delete takes the reader's work, in the Delete Section dialog's form, since
@@ -2493,12 +2561,12 @@ export const copy = {
       documentSettings: 'Remove Document',
     },
     entryDeleteMessage: {
-      noteBlockText: 'Its text goes with it, on your other devices too once they sync.',
-      sectionDefaults: 'Its section defaults go with it, on your other devices too once they sync. The entries under it stay.',
+      noteBlockText: 'Its text goes with it.',
+      sectionDefaults: 'Its section defaults go with it. The entries under it stay.',
       documentHeadnote:
-        'Its headnote and its settings in this collection go with it, on your other devices too once they sync. The document, and your notes and highlights on it, stay.',
+        'Its headnote and its settings in this collection go with it. The document, and your notes and highlights on it, stay.',
       documentSettings:
-        'Its settings in this collection go with it, on your other devices too once they sync. The document, and your notes and highlights on it, stay.',
+        'Its settings in this collection go with it. The document, and your notes and highlights on it, stay.',
     },
     entryDeleteCancel: 'Cancel',
     rename: 'Rename',
@@ -2536,15 +2604,16 @@ export const copy = {
     documentLabel: (title: string) => `Document ${title}`,
     excerptLabel: (documentId: string, text: string) => `Excerpt from ${documentId}: ${text}`,
     generatedUnsupported: 'Unsupported block',
-    generatedUnsupportedDetail: 'Update FRUS Explorer to resolve this block.',
+    /** The app's tells its reader to update FRUS Explorer, which a server's reader can't; an entry's below, the same. */
+    generatedUnsupportedDetail: 'This server needs an update to resolve this block.',
     generatedCaption: 'Generated from this collection’s documents at export and in the preview.',
     /** The Note on the Text's row, which says what the Note is written from, where a list's says what it lists (L58). */
     generatedNoteCaption:
       'Written from your overrides on what the collection’s documents print: your titles, dates and headnotes, and what is left out. Prints nothing where there is nothing to say.',
-    generatedCount: (count: number) => `Lists ${count} document${count === 1 ? '' : 's'}.`,
+    generatedCount: (count: number) => `Lists ${count.toLocaleString('en-US')} document${count === 1 ? '' : 's'}.`,
     generatedLabel: (title: string) => `Generated block: ${title}`,
     unrecognizedTitle: 'Unsupported entry',
-    unrecognizedDetail: 'Update FRUS Explorer to view this entry.',
+    unrecognizedDetail: 'This server needs an update to show this entry.',
     /** A note block's editor, the web's own words for opening and leaving it. */
     proseLabel: 'Note block',
     proseEdit: 'Edit',
@@ -2572,7 +2641,7 @@ export const copy = {
     chips: {
       bodyDepth: { full: 'Full', summaryOnly: 'Summary', index: 'Index', selectedPassages: 'Passages' } as Record<string, string>,
       notesOff: 'Notes off',
-      notes: (count: number) => (count === 1 ? '1 note' : `${count} notes`),
+      notes: (count: number) => (count === 1 ? '1 note' : `${count.toLocaleString('en-US')} notes`),
       highlightsOff: 'Highlights off',
       headnote: 'Headnote',
       seeAlso: 'See also',
@@ -2660,22 +2729,8 @@ export const copy = {
       'Until you choose, the Word file names no paper size, so Word or Pages uses its own. Your choice is kept in this browser, for every collection.',
     paperCaptionNotChosenPdf: 'Until you choose, the PDF prints on Letter. Your choice is kept in this browser, for every collection.',
     paperCaptionChosen: 'Kept in this browser, for every collection’s PDF and Word file.',
-    /** `Collection.compositionSummarySentence`: the default body depth, then what the composition turns on. */
-    lead: {
-      full: 'Exports the full text of each document',
-      summaryOnly: 'Exports an AI summary of each document',
-      index: 'Exports a citation-only index',
-      selectedPassages: 'Exports the passages chosen from each document',
-    } as Record<string, string>,
-    included: {
-      headnotes: 'headnotes',
-      notes: 'your notes',
-      footnotes: 'footnotes',
-      sourceNotes: 'source notes',
-      highlights: 'highlights',
-      wordCloud: 'a word-cloud overview',
-    },
-    withIncluded: (lead: string, list: string) => `${lead}, with ${list}.`,
+    /** The web's own, where the app draws a spinner: what stands in the sentence's place until the server has counted. */
+    counting: 'Counting what this export prints…',
     noWordCloud: 'An export from this server draws no word cloud: the app draws it with a renderer of its own.',
   },
   /**
@@ -2781,6 +2836,8 @@ export const copy = {
     } as Record<string, string>,
     summaryPrompt: 'Summary prompt',
     summaryPromptNone: 'Select…',
+    /** `CollectionOwnSettings.promptNotFound` (L174): a prompt chosen here, or on a section or document, that this server lacks. */
+    promptNotFound: 'Prompt not found',
     summaryPromptHint: 'Summary only shows the summary stored for each document under this prompt: this server writes none.',
     /** `composition.summaryPrompt.hint`, the app's reason a summary must be had, which the web says where Summary only is not offered. */
     summaryOnlyReason: 'Summaries are generated on demand for documents that don’t already have one for this prompt. Requires Apple Intelligence.',
@@ -2791,6 +2848,9 @@ export const copy = {
     smartMissing: 'Saved search not found',
     smartMissingExplanation:
       'The linked saved search could not be found. It may have been deleted. Unlink it to add to this collection by hand.',
+    /** A saved search that filters by a tag deleted since, which no document can carry (L174). */
+    smartDeletedTag:
+      'This saved search filters by a tag that has been deleted, here or on another device, so this collection has no documents. Unlink it, then link another saved search or add documents by hand.',
     smartExplanation: 'Documents are resolved from this saved search at export time. Static entries are ignored.',
     smartNoSearches: 'Save a search from the Search tab to enable smart collections.',
     smartPickerTitle: 'Link to Saved Search',
@@ -2893,7 +2953,7 @@ export const copy = {
     /** `collection.inspector.note.include %@`: a note's checkbox, named by its opening words (#2006). */
     noteInclude: (opening: string) => `Include the note “${opening}”`,
     noteCaption: 'Selected notes are included when research notes apply to this document. Unselecting every note turns notes off for it.',
-    highlightCount: (count: number) => (count === 1 ? '1 highlight' : `${count} highlights`),
+    highlightCount: (count: number) => (count === 1 ? '1 highlight' : `${count.toLocaleString('en-US')} highlights`),
     /** `collection.inspector.highlight.include %@`: a highlight's checkbox, named by its passage's opening words. */
     highlightInclude: (opening: string) => `Include the passage “${opening}”`,
     /** `collection.inspector.highlight.includeColour %@`: one with no passage stored, named by its colour. */
@@ -2908,14 +2968,15 @@ export const copy = {
      */
     passagesCaption:
       'At Selected passages, the selected passages are this document’s text, and the rest of it is left out. Unselecting every one prints the document’s heading only. Highlights in body says whether the passages print in their colors.',
+    /** The same where the document keeps a collection file’s passages, which print then (FRUS-Explorer#2217). */
+    passagesCaptionFileKept:
+      'At Selected passages, the selected passages are this document’s text, and the rest of it is left out. Unselecting every one prints the passages from the collection file instead. Highlights in body says whether the passages print in their colors.',
     fromFile: 'From the collection file',
     fromFilePrints: 'These passages came with the collection file, and print until you select passages of your own above.',
     fromFileKept: 'These passages came with the collection file. They are kept, and print again if no passage of yours is selected.',
     leftOut: 'Left out',
     summaryFromPrompt: (name: string) => `AI summary — ${name}`,
     summary: 'AI summary',
-    /** A prompt by an id the user holds no prompt with. */
-    promptNone: 'None',
     relatedCaption: 'Adds a \u{201C}See also\u{201D} line listing cross-referenced documents that are also in this collection.',
     overrides: 'Export Overrides',
     overridesCaption:
@@ -2966,7 +3027,7 @@ export const copy = {
     /** `collection.sameSettings.source.header %@`: the section of the eight, named by the document's row name. */
     sourceHeader: (name: string) => `The settings of ${name}`,
     sourceFooter:
-      'Gives the eight settings above, as they are here. A setting on “Follow” stays “Follow”, so a document elsewhere in the collection may get a different value. Titles, date lines, selected notes and highlights, and headnote text are never changed.',
+      'Gives the eight settings above, as they are here. A setting on “Follow” stays “Follow,” so a document elsewhere in the collection may get a different value. Titles, date lines, selected notes and highlights, and headnote text are never changed.',
     targetsHeader: 'Give them to',
     none: 'This collection has no other document to give these settings to.',
     chooseAll: 'Choose All',
@@ -3035,8 +3096,8 @@ export const copy = {
   /**
    * The Word Cloud (S24i), in the app's words: its title, Scope, the menu's groups, Show, Size words by, the sentiment
    * legend, the word's menu, Distinctive's title and the error's and loading's lines. The lenses, measures, chip, count
-   * line, states and caveats are the app's or the kit's, from the server. The web's own: the list's columns and title, the canvas's name, what the settings took out, and the refusals' reasons, Distinctive's and a
-   * document's, each waiting for the server's language analysis.
+   * line, states and caveats are the app's or the kit's, from the server. The web's own: the list's columns and title, the
+   * canvas's name, what the settings took out, and a count's job.
    */
   wordCloud: {
     title: 'Word Cloud',
@@ -3073,16 +3134,21 @@ export const copy = {
     document: (documentId: string) => `Document ${documentId}`,
     viewInChronology: 'View in Chronology',
     show: 'Show',
-    /** The web's own: since S34f the names lenses count the names the server's tagger finds. */
+    /** The app's info sheet's Lenses, but for what picks the words out: the server's tagger, where the app's is its device's. */
     lensHelp:
-      'The lens narrows the cloud to a kind of term. People, Places and Organizations count the names this server’s tagger detects in the text.',
+      'Each lens narrows the cloud to one kind of word. People, Places, and Organizations show names; Topics, Actions, and Descriptors show nouns, verbs, and adjectives. This server’s tagger picks those out, and it gets some wrong. Concepts and Sentiment show only the words on the app’s own lists.',
     sizeBy: 'Size words by',
-    measureHelp: 'Frequency sizes each word by how often it appears here. Distinctive compares this scope with the whole corpus.',
+    /**
+     * From the app's info sheet's Frequency vs. Distinctive: what sizes the words under each measure, and what Distinctive
+     * counts, which is why its count line can name fewer documents than Frequency's.
+     */
+    measureHelp:
+      'Frequency sizes each word by how often it appears here. Distinctive compares this scope with bundled reference data for the whole series. It sizes each word by how strong the evidence is that the word is used more here than across the series. Distinctive counts the documents alone, as the reference data does. It leaves out each volume’s front matter and the editors’ notes that open its chapters.',
     positive: 'Positive',
     negative: 'Negative',
     neither: 'Neither',
     boilerplate: 'Hide common diplomatic words',
-    showHidden: (count: number) => `Show ${count} hidden words`,
+    showHidden: (count: number) => `Show ${count.toLocaleString('en-US')} hidden ${count === 1 ? 'word' : 'words'}`,
     settingsLink: 'Word Cloud Settings',
     analyze: 'Analyze in Corpus Analytics',
     searchTerm: 'Search for this term',
@@ -3093,23 +3159,23 @@ export const copy = {
     hiddenAnnouncement: (term: string) => `${term} hidden from this word cloud`,
     hiddenInLens: (term: string) => `${term} hidden in this lens`,
     hiddenEverywhere: (term: string) => `${term} hidden in all word clouds`,
-    keynessTitle: 'No Distinctiveness Ranking',
+    keynessTitle: 'No Distinctive Ranking',
     /**
      * Distinctive's list (S29f), the app's keyness list: each word's multiple and its two counts, composed as the app's row,
      * the counts grouped as the app's are, its G² to one place and the app's reading of it aloud.
-     * The list's name, its columns and the cloud's label are the web's own.
+     * The list's name, its columns, which call G² the score as the app's reading does, and the cloud's label are the web's own.
      */
     keynessListTitle: 'Terms by distinctiveness',
-    keyness: 'Keyness',
+    keyness: 'Score',
     foldPhrase: (multiple: string) => `${multiple}× more often here`,
     keynessCounts: (here: number, seriesWide: number) => `${here.toLocaleString('en-US')} here · ${seriesWide.toLocaleString('en-US')} series-wide`,
     keynessCountsUnpriced: (here: number, cutoff: number) =>
       `${here.toLocaleString('en-US')} here · fewer than ${cutoff.toLocaleString('en-US')} series-wide (unpriced)`,
     keynessValue: (logLikelihood: number) =>
       logLikelihood.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1, roundingMode: 'halfEven' }),
-    keynessA11y: (value: string, fold: string, counts: string) => `keyness ${value}; ${fold}; ${counts}`,
+    keynessA11y: (value: string, fold: string, counts: string) => `score ${value}; ${fold}; ${counts}`,
     keynessCanvasLabel: (drawn: number, total: number) =>
-      `Word cloud of ${drawn} of ${total} terms, each sized by how distinctive it is of this scope. The list below names every term with its keyness.`,
+      `Word cloud of ${drawn.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} terms, each sized by how distinctive it is of this scope. The list below names every term with its score.`,
     backToDocument: 'Back to the document',
     /** A count that outlasts a request (S29e), the web's own: its job, followed until it ends. */
     jobWaiting: 'Waiting for the server’s other jobs to finish.',
@@ -3126,7 +3192,7 @@ export const copy = {
     removed: (removed: number, listed: number) =>
       `Your settings took ${removed === 1 ? 'one word' : `${removed} words`} out of this list of ${listed}.`,
     canvasLabel: (drawn: number, total: number) =>
-      `Word cloud of ${drawn} of ${total} terms, each sized by its count. The list below names every term with its count.`,
+      `Word cloud of ${drawn.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} terms, each sized by its count. The list below names every term with its count.`,
     wordTitle: (term: string, count: number) => `${term}: ${count.toLocaleString('en-US')}`,
     listTitle: 'Terms by count',
     rank: 'Rank',
@@ -3139,15 +3205,15 @@ export const copy = {
   },
   /**
    * Archival Analytics (S24h), in the app's words: its title, Mode, the filter row's captions, the network's controls,
-   * dock actions and picker, the flows' controls, and the loading and empty states. The rankings, sentences, captions,
-   * cards, caveats and tables are the kit's or the views', from the server. The charts' descriptions, the canvas's name
-   * and help, a picker's count and the every-unit list's region are the web's own.
+   * dock actions and picker, the flows' controls, the full list's two titles, and the loading and empty states. The
+   * rankings, sentences, captions, cards, caveats and tables are the kit's or the views', from the server. The charts'
+   * descriptions, the canvas's name and help, a picker's count and the full list's region are the web's own.
    */
   archivalAnalytics: {
     title: 'Archival Analytics',
     mode: 'Mode',
     modeHelp:
-      'Switch between the era rankings, the co-citation network, the reference hand-off diagram, and the archival profile of your own indexed volumes.',
+      'Choose what to see: collections ranked by era, the network of collections that the same volumes cite, references between collections, or where your own volumes’ documents come from.',
     collections: 'Collections',
     network: 'Network',
     flows: 'Flows',
@@ -3162,14 +3228,12 @@ export const copy = {
       presidentialLibrary: 'Presidential libraries',
       otherInstitution: 'Other institutions',
     },
-    loadingCollections: 'Reading the archival authority…',
+    loadingCollections: 'Loading collections…',
     loadingLibrary: 'Counting your indexed source notes…',
     unavailableTitle: 'Data Unavailable',
-    libraryEmptyTitle: 'No Source Notes Yet',
-    libraryEmptyDetail:
-      'Download and index a volume and this page will show where its documents came from. The Collections mode works without any downloads.',
-    everyUnit: 'Every Unit',
-    everyUnitList: (header: string) => `Every unit: ${header}`,
+    allCollections: 'All Collections',
+    allClasses: 'All Classes',
+    allUnitsList: (title: string, header: string) => `${title}: ${header}`,
     done: 'Done',
     focus: 'Focus',
     focusNone: 'Choose…',
@@ -3189,7 +3253,7 @@ export const copy = {
     pickerTitle: 'Focus Collection',
     pickerPrompt: 'Set focus collection…',
     candidateCount: (count: number) => (count === 1 ? '1 collection' : `${count.toLocaleString('en-US')} collections`),
-    canvas: (focus: string) => `Collections co-cited with ${focus}`,
+    canvas: (focus: string) => `Collections cited in the same volumes as ${focus}`,
     canvasHelp:
       'Use the arrow keys to move between the collections, Home and End to reach the first and the last, Enter or Space to show the one reached, and Escape to close it.',
     layer: 'References',
@@ -3210,12 +3274,12 @@ export const copy = {
     /** The menu's folded lists (S38f), as the app's bar has them: By Subseries by decade, and By Subject by category under its section's title. */
     bySubseries: 'By Subseries',
     customScopes: 'My Volume Scopes',
-    customScope: (name: string, count: number) => `${name} (${count} volumes)`,
+    customScope: (name: string, count: number) => `${name} (${count.toLocaleString('en-US')} ${count === 1 ? 'volume' : 'volumes'})`,
     customScopeNone: (name: string) => `${name} — no volumes in this series`,
     bySubject: 'By Subject',
     subjectsNote: 'Subjects — experimental',
-    hideOther: 'Hide Other / Unclassified',
-    showOther: 'Show Other / Unclassified',
+    hideOther: 'Hide Other Sources',
+    showOther: 'Show Other Sources',
     chartDescription: (heading: string) => `${heading}. The table beside the chart lists its numbers.`,
   },
   /**
@@ -3223,7 +3287,7 @@ export const copy = {
    * loading and its refusals, the regions' table and its columns, and the summary the app's list of the regions opens
    * with; since S28c the lens picker's Color by, the administration menu's item with no mapped volume, the map's caveat,
    * a region's card and a point's (their titles, Dismiss, what a region is, the era caveat, Between regions, Open Document
-   * and that a volume is not here, a server's), the notice for a document with no place on the map, and the rail's On the
+   * and that a volume is not here, a server's), the notice for a page with no point on the map, and the rail's On the
    * Map. The lenses' names, keys and captions, the scope's sentence, a card's headline and era rows are the kit's, from
    * the server. The map's name, its controls' group, the keyboard's help, the zoom's status, the region's documents and
    * the sentences for a browser without WebGL2 or whose WebGL2 fails are the web's own.
@@ -3295,10 +3359,11 @@ export const copy = {
     // Since S34d the page of the series' three maps, as the app's window is since its L93 (FRUS-Explorer#2152).
     title: 'Series Maps',
     loading: 'Loading the map…',
-    unavailableTitle: 'Map unavailable',
-    unreadable: 'The semantic map could not be read.',
-    noWebGL2: 'This browser cannot draw the map, which needs WebGL2. Its regions are in the table.',
-    failed: 'This browser could not draw the map. Its regions are in the table.',
+    unavailableTitle: 'Map Unavailable',
+    // The server's sentence for a map's data it couldn't read (ServerWords.swift), for points that don't match their index.
+    unreadable: 'This server couldn’t read its data for this map. Ask the person who runs it to restart or update it.',
+    noWebGL2: 'This browser can’t draw the map, which needs WebGL2. Its regions are in the table.',
+    failed: 'This browser couldn’t draw the map. Its regions are in the table.',
     zoomIn: 'Zoom In',
     zoomOut: 'Zoom Out',
     zoomFit: 'Fit the Map',
@@ -3316,7 +3381,7 @@ export const copy = {
     },
     // S28c: the lens picker, the administration menu, the map's caveat, the cards, the notice and the rail's tile.
     colorBy: 'Color by',
-    administrationNone: (president: string) => `${president} — no mapped volumes`,
+    administrationNone: (president: string) => `${president} (no volumes yet)`,
     // S34b: the reader's own sets in the scope menu (L77), Your Research's lists, each a group named by its kind, as the
     // app's submenus are; and what the line under the controls says while a saved search reads the set.
     research: {
@@ -3327,14 +3392,16 @@ export const copy = {
       savedSearch: 'Saved Search',
       searching: 'Running the saved search…',
     },
-    caveat: 'Layout preserves local similarity; distances between far regions are not meaningful.',
+    // What a place on the map means, the kit's `SemanticMapExport.mapPosition`: under the map, and at the end of the
+    // regions' summary.
+    caveat: 'Documents near each other are alike in meaning, but distance between far-apart regions means nothing.',
     region: {
       title: 'Region',
       dismiss: 'Dismiss region',
       dismissHelp: 'Closes this region’s card',
       whatItIs:
-        'A region is a group the corpus fell into on its own — documents whose meaning an AI model detected to be alike, found by mathematical clustering rather than chosen by a human editor. Its name reflects the most distinctive words in a sample of those documents. It is NOT a subject heading, so read it as a hint at what the group is about rather than a claim about every document in it.',
-      eraCaveat: 'Era is the volume’s coverage midpoint, not each document’s own date.',
+        'A region is a group the corpus fell into on its own — documents whose meaning an AI model detected to be alike, found by mathematical clustering rather than chosen by a human editor. Its name reflects the most distinctive words in a sample of those documents. It is NOT a subject heading, so read it as a hint at what the group is about rather than a claim about every document in it. Browse lists the same groups under Clusters.',
+      eraCaveat: 'A document counts in the era its volume covers, not by its own date.',
       documents: 'Its documents',
       documentsInScope: 'Its documents in the scope',
       shown: (shown: number, total: number) =>
@@ -3355,29 +3422,29 @@ export const copy = {
       // The web's own (S36c): what the point's color says under a lens, in the key's words.
       lens: (lens: string, value: string) => `${lens}: ${value}`,
     },
+    // Its sentences, which give the day the map was made, are the server's, the kit's day in the app's words.
     notOnMap: {
-      title: 'This document has no place on the map',
-      detail: (volume: string) =>
-        `Chapter openers, front matter and appendix material were not included when the map was built, so ${volume} has no point to show. The rest of the series is here.`,
+      title: 'This page has no point on the map',
       dismiss: 'Dismiss',
     },
     tile: 'On the Map',
-    tileHelp: 'Show where this document sits on the semantic map, among the documents whose language is most like it',
-    // The region list's header, the three sentences of the app's `spokenSummary`: its counts in the singular for one, and
-    // what a point's position means, on the map or on the slice drawn, whose two ends it names (FRUS-Explorer#2185).
-    summary: (regions: number, documents: number, between: number, slice?: { from: string; to: string }) =>
+    // The app's tile is a menu of the series' three maps since its L147, and says so; the web's opens the one, which it names.
+    tileHelp: 'Show this document on the semantic map, among the documents most like it in meaning',
+    // The region list's header, the first two sentences of the app's `spokenSummary`: its counts, the scope's under one,
+    // in the singular for one. The third, what a point's position means, is the caveat's on the map and the server's on a
+    // slice, whose two ends it names (FRUS-Explorer#2185).
+    summary: (regions: number, documents: number, between: number) =>
       [
         `Semantic map: ${regions.toLocaleString('en-US')} ${regions === 1 ? 'region' : 'regions'} covering ${documents.toLocaleString('en-US')} ${documents === 1 ? 'document' : 'documents'}.`,
         between === 1
-          ? `${between.toLocaleString('en-US')} more sits between regions and is not listed.`
-          : `${between.toLocaleString('en-US')} more sit between regions and are not listed.`,
-        slice
-          ? `On this slice, left to right is how far each document leans from ${slice.from} toward ${slice.to}. Up and down is the volume’s coverage midpoint, not each document’s own date.`
-          : 'Position shows similarity, not time; distances between far-apart regions are not meaningful.',
+          ? `Not listed: ${between.toLocaleString('en-US')} document that sits between regions.`
+          : `Not listed: ${between.toLocaleString('en-US')} documents that sit between regions.`,
       ].join(' '),
     table: 'Semantic map regions',
     columns: { region: 'Region', terms: 'Terms', documents: 'Documents' },
-    // S28e: the lasso, a region's save, the two-pole axis and its slice, Nearest in language and the export.
+    // S28e: the lasso, a region's save, the two-pole axis and its slice, Nearest in meaning and the export. Where a
+    // capture is cut short, its sentence names the volume it stops in, by its short citation, and is read through
+    // `onePeriod` (semanticMapRules.ts), since a citation may end in a period of its own.
     lasso: {
       toggle: 'Lasso',
       help: 'With Lasso on, drag around points to gather them; turn it off to drag the map again.',
@@ -3385,17 +3452,20 @@ export const copy = {
       dismiss: 'Dismiss',
       documents: (count: number) => (count === 1 ? '1 document' : `${count.toLocaleString('en-US')} documents`),
       emptyInScope: 'Nothing in scope here',
-      emptyInScopeDetail: 'Everything you enclosed is outside the current scope. Widen the scope, or draw around the coloured documents.',
-      truncated: (kept: number, total: number) => `Saving the first ${kept.toLocaleString('en-US')} of ${total.toLocaleString('en-US')}.`,
+      emptyInScopeDetail: 'Everything you drew around is outside the current scope. Widen the scope, or draw around the colored documents.',
+      truncated: (kept: number, total: number, stopsIn: string) =>
+        `A working corpus can hold ${kept.toLocaleString('en-US')} documents. This one would have the first ${kept.toLocaleString('en-US')} of these ${total.toLocaleString('en-US')}, in order by volume, and stop in ${stopsIn}.`,
       save: 'Save as Working Corpus',
       saved: (name: string) => `Saved as ${name}`,
       gathering: 'Gathering what the lasso enclosed…',
-      failed: 'The lasso could not be read.',
+      failed: 'The lasso couldn’t be read.',
     },
     regionSave: {
       save: 'Save as Working Corpus',
+      /** Read through `insideQuotes`, whose period goes inside the name's quotation marks. */
       saved: (name: string) => `Saved as “${name}”. Find it under Working Corpora, where it can scope a search.`,
-      truncated: (kept: number, total: number) => `Saved the first ${kept.toLocaleString('en-US')} of ${total.toLocaleString('en-US')}.`,
+      truncated: (kept: number, total: number, stopsIn: string) =>
+        `It has the first ${kept.toLocaleString('en-US')} of the region’s ${total.toLocaleString('en-US')} documents, in order by volume, so it stops in ${stopsIn}. A working corpus can hold no more.`,
     },
     axis: {
       title: 'Axis',
@@ -3405,29 +3475,31 @@ export const copy = {
       to: '…to here',
       poles: (from: string, to: string) => `${from} → ${to}`,
       needsSecondPole:
-        'Select a document in a different volume and choose “…to here”. The map will then display every document in the series by where it falls between your chosen documents’ enclosing volumes.',
+        'Select a document in a different volume and choose “…to here.” The map will then display every document in the series by where it falls between your chosen documents’ enclosing volumes.',
       whatItAdds:
         'On the map no direction has a meaning. A slice gives one that does: left to right becomes how far each document “leans” between two volumes you pick, with time running up the side. Any two volumes should produce a spread, so read it as a contrast you are interested in investigating — not one the corpus found.',
       low: (volume: string) => `← ${volume}`,
       high: (volume: string) => `${volume} →`,
       gutter: (count: number) => `undated (${count.toLocaleString('en-US')})`,
       laying: 'Laying out the slice…',
-      laid: (from: string, to: string) => `Laid out from ${from} to ${to}.`,
+      /** A volume's short citation that has a comma in it closes with one, as the app's `closed` closes it before “toward”. */
+      laid: (from: string, to: string) => `Laid out from ${from.includes(', ') ? `${from},` : from} to ${to}.`,
       scale: (minYear: number, maxYear: number, undated: number) =>
         `Up the side, the years ${minYear} to ${maxYear}${undated > 0 ? `, and ${undated.toLocaleString('en-US')} ${undated === 1 ? 'document' : 'documents'} of undated volumes below them` : ''}.`,
       // A slice no volume's year can place, which the bundled catalogue never gives (FRUS-Explorer#1986).
       undatedScale: (undated: number) =>
         `No volume on the slice has a coverage year, so its ${undated.toLocaleString('en-US')} ${undated === 1 ? 'document is' : 'documents are'} in the undated row at the bottom.`,
     },
+    // The app's list compares the volumes the reader has indexed and the match files on the device; a server's, those it
+    // has indexed and the match files in its image, which it doesn't download, so nothing is said of one on its way.
     nearest: {
       loading: 'Finding nearest documents…',
-      header: 'Nearest in language',
+      header: 'Nearest in meaning',
       score: (percent: number) => `${percent}%`,
-      fence: 'Drawn only from volumes on this server — the map shows the whole series, so there may be nearer documents in volumes it does not serve.',
-      noShard: 'Finding nearest documents needs this volume’s vectors, which are not on this server.',
-      none: 'No nearest documents were found among the volumes on this server.',
-      noIndex: 'Nearest documents are drawn from the volumes this server serves, and it serves none yet.',
-      failed: 'The nearest documents could not be found.',
+      fence: 'This list covers only volumes this server has indexed and has a match file for. The series may hold nearer documents.',
+      noIndex: 'This list compares the volumes this server has indexed, and there are none yet.',
+      noShard: 'This list needs match files that aren’t on this server. Ask the person who runs it to restart or update it.',
+      failed: 'The nearest documents couldn’t be found.',
     },
     export: {
       label: 'Export',
@@ -3435,7 +3507,7 @@ export const copy = {
       csv: 'Chart data (CSV)…',
       png: 'Figure (PNG)…',
       failed: 'Export Failed',
-      renderError: 'The figure could not be rendered.',
+      renderError: 'The app couldn’t draw the figure. Try again.',
     },
   },
   /**
@@ -3467,7 +3539,7 @@ export const copy = {
       chronology: 'A timeline of the entire series',
       graph: 'The entire series’ cross-references',
     },
-    unavailable: 'Series maps unavailable',
+    unavailable: 'Map Unavailable',
     pending: 'Loading the series maps…',
     timeline: {
       name: 'Timeline',
@@ -3482,15 +3554,15 @@ export const copy = {
       notServed: 'Not on this server',
       openChronology: 'Open in Chronology',
       chronologyNote: 'Chronology lists the documents in the volumes on this server, by day, around this one.',
-      failed: 'The day could not be read.',
+      failed: 'The day couldn’t be read.',
     },
     graph: {
       name: 'Cross-reference graph',
       help: 'With the graph focused, Up and Down move between its most-cited documents, most cited first, each ringed on the graph, and Enter opens a document’s card, with the documents it cites and those that cite it. Shift with an arrow key moves across the graph, + and − zoom in and out, and 0 fits the whole graph. With a pointer, click a document to open its card, drag to move the graph, and scroll, pinch or double-click to zoom.',
       key: { footnote: 'In a footnote', text: 'In an editorial note or other text' },
-      noWebGL2: 'This browser cannot draw the graph, which needs WebGL2. Its most-cited documents are in the table.',
-      failed: 'This browser could not draw the graph. Its most-cited documents are in the table.',
-      unreadable: 'The graph’s scope could not be read.',
+      noWebGL2: 'This browser can’t draw the graph, which needs WebGL2. Its most-cited documents are in the table.',
+      failed: 'This browser couldn’t draw the graph. Its most-cited documents are in the table.',
+      unreadable: 'The graph’s scope couldn’t be read.',
       card: {
         dismiss: 'Dismiss',
         open: 'Open Document',
@@ -3507,34 +3579,34 @@ export const copy = {
    */
   personAnalytics: {
     title: 'Person Analytics',
-    unavailableTitle: 'Person Analytics Unavailable',
-    unavailableDetail: 'The search index is not available. Index at least one volume to enable person analytics.',
+    /** With no index to read, over the server's own sentence, which says why. */
+    preparing: 'Preparing your index…',
     mode: 'Mode',
-    modeHelp: 'Switch between the trends dashboard (rankings, trajectories, relationship dynamics) and the co-mention network graph.',
+    modeHelp: 'Show charts of people over time, or a network of people named in the same documents.',
     trends: 'Trends',
     network: 'Network',
     person: 'Person',
-    mentions: 'Mentions',
+    documents: 'Documents',
     findMentions: 'Find all mentions',
     compare: (name: string) => `Compare ${name}`,
     addPlaceholder: 'Add a person to compare…',
     removeFromComparison: (name: string) => `Remove ${name} from comparison`,
     byDecade: 'By decade',
-    byDecadeHelp: 'Bucket the trajectory chart by decade instead of by year',
+    byDecadeHelp: 'Show decades instead of years.',
     values: 'Values',
     valuesHelp:
-      'Plot raw tagged mention counts, or each person’s share of all dated documents in that period — so a growing corpus doesn’t masquerade as a rising person.',
+      'Plot how many dated documents tag each person, or each person’s share of all dated documents in that period — so a growing corpus doesn’t masquerade as a rising person.',
     raw: 'Raw count',
     percent: '% of documents',
     exportRelationship: 'Export relationship CSV',
-    exportRelationshipHelp: 'Export the two-person co-mention series with its method and caveats',
+    exportRelationshipHelp: 'Save the number of documents that name both people, with how they were counted.',
     focusLabel: 'Focus:',
     focusNone: 'None',
     focusPlaceholder: 'Set focus person…',
     noFocusTitle: 'Pick a Focus Person',
-    noFocusDetail: 'Search for a person above to center the co-mention network on them. No people are indexed in this range yet.',
+    noFocusDetail: 'Search for a person above to center the network on them.',
     loadingNetwork: 'Loading co-mention network…',
-    graphError: 'Graph Error',
+    graphError: 'The Graph Didn’t Load',
     resetView: 'Reset View',
     back: 'Back',
     explore: 'Explore connections',
@@ -3542,7 +3614,6 @@ export const copy = {
     dockEmpty: 'Select a person to see their shared documents and connections.',
     legendFocus: 'Focus person',
     legendPartner: 'Co-mentioned (size = shared documents)',
-    nodeHelp: 'Co-mention count with the focus person — click for details, right-click for actions',
     canvas: (focus: string) => `Co-mention network of ${focus}`,
     canvasHelp: 'Use the arrow keys to move between the people, Home and End to reach the first and the last, Enter or Space to show the one reached, and Escape to close it.',
     partnersTable: 'Co-mentioned people',
@@ -3553,24 +3624,24 @@ export const copy = {
     matchCount: (count: number) => (count === 1 ? '1 matching person' : `${count} matching people`),
   },
   /**
-   * Cross-Reference Analytics (S24g), in the app's words: its title, the out-degree overlay, the axes, the matrix's
+   * Cross-Reference Analytics (S24g), in the app's words: its title, References made's bars, the axes, the matrix's
    * table and the row of a volume not held. The captions, subtitles, empty states, the matrix's labels and legend and
    * the tables are the kit's or the view's, from the server. Figure (SVG)…, the charts' descriptions, the tables'
    * titles and a volume this server does not serve are the web's own.
    */
   crossReferenceAnalytics: {
     title: 'Cross-Reference Analytics',
-    unavailableTitle: 'Cross-Reference Analytics Unavailable',
-    unavailableDetail: 'The search index is not available. Index at least one volume to build the citation network.',
-    outDegree: 'Out-degree',
-    outDegreeHelp: 'Overlay the out-degree distribution (how many citations documents make) on the in-degree histogram.',
-    degree: 'Degree',
+    /** With no index to read, over the server's own sentence, which says why. */
+    preparing: 'Preparing your index…',
+    outDegree: 'References made',
+    outDegreeHelp: 'Show how many references documents make, beside how many they receive.',
+    degree: 'References',
     documents: 'Documents',
     direction: 'Direction',
-    inDegreeSeries: 'In-degree',
-    outDegreeSeries: 'Out-degree',
+    inDegreeSeries: 'References received',
+    outDegreeSeries: 'References made',
     document: 'Document',
-    inboundCitations: 'Inbound citations',
+    referencesReceived: 'References received',
     viewAsTable: 'View as table',
     notServed: 'In a volume this server does not serve',
     citing: 'Citing volume',
@@ -3582,10 +3653,11 @@ export const copy = {
   },
   /**
    * Corpus Analytics (S24f), in the app's words: its field and Search, its scope, year and Group by chips, the
-   * administration presets, Measure and Values, the fit line and the colours, Export, the hand-off link, the
-   * empty states and the notes. The headings, the axis titles, the footnotes, the occurrence notice, the
-   * dispersion line and the table's words are the kit's or the view's, from the server. Figure (SVG)… beside the
-   * app's PNG, the chart's description and the table's title are the web's own.
+   * administration presets, Measure and Values, the curve and the colours, Export, the hand-off link, the
+   * prompt and the notes. The chart's title, the axis titles, the footnotes, the notes under the chart, the occurrence
+   * notice, the dispersion line, the states with nothing to chart and the table's words are the kit's or the view's, from
+   * the server. The volumes named as this server's, Figure (SVG)… beside the app's PNG, what View documents says of
+   * Search's count, the chart's description and the table's title are the web's own.
    */
   corpusAnalytics: {
     title: 'Corpus Analytics',
@@ -3593,16 +3665,16 @@ export const copy = {
     termPlaceholder: 'Term…',
     search: 'Search',
     promptTitle: 'Enter a Term',
-    promptDetail: 'Type a keyword and click Search to chart its frequency across the volumes you’ve indexed.',
-    unavailableTitle: 'Analytics Unavailable',
-    unavailableDetail: 'The search index is not available. Index at least one volume to enable analytics.',
-    errorTitle: 'Error',
+    promptDetail: 'Type a keyword and click Search to chart its frequency across the volumes this server has indexed.',
+    /** With no index to read, over the server's own sentence, which says why. */
+    preparing: 'Preparing your index…',
+    errorTitle: 'This Chart Didn’t Load',
     loading: 'Loading…',
     scope: 'Analysis scope',
-    scopeHelp: 'Restrict the analysis to a subseries or a single volume, or chart the whole corpus.',
+    /** What the menu offers, in one text for every page that has it (`AnalyticsScopeBar.menuHelp`). */
+    scopeHelp: 'Count only the volumes you choose: a subseries, a volume, a subject, or one of your volume scopes.',
     wholeCorpus: 'Whole corpus',
     /** From S32a, the scope with nothing narrowed over the volumes indexed, where the app's bar says so (`wholeScope: .indexed`). */
-    scopeHelpIndexed: 'Restrict the analysis to a subseries or a single volume, or chart all the volumes you’ve indexed.',
     allIndexed: 'All indexed volumes',
     /**
      * The menu's folded lists (S38f), as the app's bar has them: By Subseries, By Volume by subseries, and By Subject by
@@ -3619,8 +3691,10 @@ export const copy = {
     startYear: 'Start year',
     endYear: 'End year',
     reset: 'Reset',
-    resetHelp: 'Reset the year range to 1861 – current year (the full FRUS corpus span)',
-    categoricalNote: 'The year range applies to the time views; the breakdowns show the whole span.',
+    /** What Reset shows again: every year, and every volume too on a page whose Reset clears its scope (`resetsVolumes`). */
+    resetHelp: 'Show every year again.',
+    resetHelpVolumes: 'Show every year and every volume again.',
+    categoricalNote: 'By Subseries and By Volume count every year, whatever years you’ve chosen.',
     groupBy: 'Group by',
     groupByHelp: 'Group the chart',
     overTime: 'Over time',
@@ -3637,7 +3711,7 @@ export const copy = {
     administrationHelp: 'Set the year range to a presidential administration’s years in office',
     measure: 'Measure',
     measureHelp:
-      'Count matching documents, or every occurrence of the word. A term mentioned fifty times in one document is one document and fifty occurrences — the two can move in opposite directions.',
+      'Count matching documents, or every occurrence of the word. A term mentioned fifty times in one document is one document and fifty occurrences, so the two can move in opposite directions.',
     documents: 'Documents',
     occurrences: 'Occurrences',
     values: 'Values',
@@ -3645,20 +3719,23 @@ export const copy = {
       'Plot raw matching-document counts, or each period’s matches as a share of the indexed documents in that period so a rising corpus size doesn’t masquerade as a rising term.',
     raw: 'Raw count',
     percent: '% of documents',
-    fitLine: 'Fit line',
-    fitLineHelp: 'Toggle the smoothed trend line overlay on the chart.',
+    fitLine: 'Curve',
+    fitLineHelp: 'Draw a curve that joins the bars’ tops. It isn’t a trend line.',
+    /** By Day's, which draws a point for each day. */
+    fitLineHelpPoints: 'Draw a curve that joins the points. It isn’t a trend line.',
     colors: 'Colors per chart',
     colorsHelp: 'How many colors the bars use; with more volumes, the last is a gray “Other volumes”',
     export: 'Export',
-    exportHelp: 'Export this chart’s data with its method and caveats',
+    exportHelp: 'Save this chart or its numbers, with how they were counted.',
     exportCSV: 'Chart data (CSV)…',
     exportPNG: 'Figure (PNG)…',
     exportSVG: 'Figure (SVG)…',
     exportFailed: 'Export Failed',
-    renderError: 'The figure could not be rendered.',
+    renderError: 'The app couldn’t draw the figure. Try again.',
     viewDocuments: 'View documents',
+    /** The app's tooltip sends the reader to its ⓘ, which the web hasn't: this is what the ⓘ says of View documents. */
     handoffHelp:
-      'Switch to Search with this term — and, if you narrowed the years of a date-based view, those years — to see the matching documents. The count is Search’s: it takes in a document whose dates overlap the years, even one the chart places before them, and leaves out an undated one, which the chart places in its volume’s first year. Search opens over document text only, with your own notes and summaries left out.',
+      'Open these documents in Search. Search’s count can differ from the chart’s. When you’ve narrowed the years, Search counts every document whose dates overlap them. So it includes a document that starts earlier, and it leaves out a page with no date. The chart counts document text only, so Search opens with notes and summaries off.',
     drillHint: 'Select a bar to open the matching documents in Search.',
     volume: 'Volume',
     chartDescription: (heading: string) => `${heading}. The table beside the chart lists its numbers.`,
@@ -3692,10 +3769,11 @@ export const copy = {
     promptTitle: 'Choose a Date Range',
     promptDetail: 'Pick a start and end date, then click Show to browse every indexed document from that period.',
     emptyTitle: 'No Documents',
-    emptyDetail: 'No indexed documents fall within this date range. Try widening it or indexing more volumes.',
-    errorTitle: 'Error',
-    unavailableTitle: 'Chronology Unavailable',
-    unavailableDetail: 'The search index is not available. Index at least one volume to browse by date.',
+    /** The app's says to index more volumes too, which a reader here can't. */
+    emptyDetail: 'No indexed documents fall within this date range. Try widening it.',
+    errorTitle: 'These Dates Didn’t Load',
+    /** With no index to read, over the server's own sentence, which says why. */
+    preparing: 'Preparing your index…',
     loading: 'Loading…',
     hideChart: 'Hide chart',
     showChart: 'Show chart',
@@ -3716,7 +3794,7 @@ export const copy = {
     approximate: '~ approximate',
     editorialNote: 'Editorial note',
     frontMatter: 'Front matter',
-    undatedNote: 'Documents without a machine-readable date are not shown.',
+    undatedNote: 'Documents with no date aren’t shown.',
     table: 'Chart data',
   },
   /**
@@ -3756,7 +3834,7 @@ export const copy = {
     noMatchDetail: 'No FRUS documents matched the provided citation. Check the subseries and volume, then try again.',
     results: (count: number) => `Results (${count} found)`,
     /** What a lookup that found matches announces, as the app's announcement words it. */
-    matchesFound: (count: number) => `${count} matches found`,
+    matchesFound: (count: number) => (count === 1 ? '1 match found' : `${count} matches found`),
     viewDocument: 'View Document',
     viewDocumentHelp: 'Open this document',
     viewVolume: 'View Volume',
@@ -3764,8 +3842,9 @@ export const copy = {
     batchEmptyTitle: 'Nothing to Triage',
     batchEmptyDetail: 'No citations were found in that text.',
     needsWorkFirst: 'Needs work first',
-    resolved: (identity: string) => `Resolved — ${identity}`,
-    possibleDocuments: (count: number) => `${count} possible documents`,
+    /** A resolved note, by the heading of the document it found. */
+    resolved: (title: string) => `Resolved — ${title}`,
+    possibleDocuments: (count: number) => (count === 1 ? '1 possible document' : `${count} possible documents`),
     noMatch: 'No match',
   },
 
@@ -3777,9 +3856,9 @@ export const copy = {
     tags: 'Tags',
     tagsEmpty:
       'No tags yet. Tags are the labels you apply to research notes and documents as you read — create one here, or from any note.',
-    tagsFooter: 'Tags are global labels you apply to research notes and documents. They are not scoped to a project.',
+    tagsFooter: 'Tags are labels you apply to research notes and documents. They work in every project.',
     // S17f: the reader's own order, which the Move commands set.
-    tagsOrderFooter: 'This order is also the order of your tags in the note editor, the document tag picker and Search.',
+    tagsOrderFooter: 'This order is also the order of your tags in the note editor, the document tag picker, and Search.',
     newTag: 'New Tag…',
     newTagDefault: 'New Tag',
     edit: (name: string) => `Edit ${name}`,
@@ -3800,15 +3879,26 @@ export const copy = {
       'Merging re-tags everything here with the tag you choose, then removes this one. Deleting removes this tag from every note and document that carries it; nothing else is deleted.',
     cancel: 'Cancel',
     save: 'Save',
-    deleteTitle: 'Delete Tag?',
+    /** `DeleteQuestion.tag`'s title, which names the tag, or asks this of one with no name (FRUS-Explorer#2333). */
+    deleteTitle: (name: string) => (name.trim() === '' ? 'Delete Tag?' : `Delete “${name.trim()}”?`),
+    /** The app's counts the notes and the documents, which no answer here does. */
     deleteMessage: 'Deleting removes this tag from every note and document that carries it; nothing else is deleted.',
+    /** Its sentence for the saved searches that filter by the tag; Merge Tag says it too. One's name is read through `insideQuotes`. */
+    deleteSearch: (name: string) => `This tag is a filter in the saved search “${name}”, which will find nothing without it.`,
+    deleteSearches: (count: number) =>
+      `This tag is a filter in ${count.toLocaleString('en-US')} saved searches, which will find nothing without it.`,
     deleteConfirm: 'Delete',
     deleteCancel: 'Cancel',
   },
   mergeTag: {
     title: 'Merge Tag',
-    into: (name: string) => `Merge ‘${name}’ into:`,
-    explanation: (name: string) => `All notes tagged ‘${name}’ will be re-tagged with the selected tag. ‘${name}’ will be deleted.`,
+    into: (name: string) => `Merge “${name}” into:`,
+    /**
+     * Read through `insideQuotes`, whose period goes inside the name's quotation marks. The app switches the saved searches
+     * that filter by the tag too. This server leaves them, so the page says what they come to (`tagEditor.deleteSearch`).
+     */
+    explanation: (name: string) =>
+      `The app switches every note and document that uses “${name}” to the tag you choose. Then it deletes “${name}”.`,
     cancel: 'Cancel',
     confirm: 'Merge',
   },
@@ -3835,11 +3925,15 @@ export const copy = {
     tagsAndAssignments: 'Tags & Assignments',
     includeSummaries: 'Include AI-Generated Summaries',
     includeSummariesFooter: (count: number) =>
-      `Adds all ${count.toLocaleString('en-US')} generated summaries to the JSON export. Off by default since AI output can be large.`,
+      count === 0
+        ? 'You have no generated summaries to add yet.'
+        : count === 1
+          ? 'Adds 1 generated summary to the JSON export. Off by default since AI output can be large.'
+          : `Adds all ${count.toLocaleString('en-US')} generated summaries to the JSON export. Off by default since AI output can be large.`,
     exportJSON: 'Export as JSON',
     jsonError: (detail: string) => `Couldn’t prepare the export: ${detail}`,
     jsonFooter:
-      'One JSON file with your notes, tags, highlights, collections, collection templates, custom prompts, projects, archive visit plans, saved searches, working corpora, volume scopes, corrections, reviewed changes, Suggested Next leads, and synced settings. It also holds your research trail: every document you opened, every search you ran and how many results it returned, and every collection you exported.',
+      'One JSON file with your notes, tags, highlights, collections, collection templates, custom prompts, projects, Archives Visits, saved searches, working corpora, volume scopes, corrections, reviewed changes, Suggested Next leads, and synced settings. It also holds the research trail the app recorded: the documents you opened, the searches you ran and how many documents each one found, and the collections you exported.',
     exportMarkdown: (count: number) => `Export Notes as Markdown (${count.toLocaleString('en-US')})`,
     preparing: 'Preparing export…',
     empty: 'No research notes to export.',
@@ -3906,7 +4000,7 @@ export const copy = {
     appendixAction: 'Export Query Log as a Method Appendix',
     appendixEmpty: 'No searches recorded yet.',
     appendixFooter:
-      'Every search you ran, in a Markdown table and a CSV. Each row gives the scope the search ran under and how many volumes were indexed at the time. Counts that hit the app’s row ceiling appear as “at least N”, so a partial result is never printed as a total.',
+      'Every search the app recorded, in a Markdown table and a CSV. Each row lists the scope the search ran under and how many volumes were indexed at the time. If the app couldn’t count every document a search found, the table says “at least 15,000,” for example, so a partial count is never printed as a total.',
     appendixMarkdown: 'Markdown table (frus-query-log.md)',
     appendixCSV: 'CSV (frus-query-log.csv)',
     /** What the app's lists call a collection with no name (`CollectionEditorNaming.listName`). */
@@ -3948,17 +4042,18 @@ export const copy = {
    */
   semanticFeedback: {
     title: 'Semantic Match Feedback',
-    aboutHeader: 'About this experiment',
-    what: 'The “Semantically similar (experimental)” axis in Related Documents finds documents by an AI model’s scoring of the meaning of their language rather than by citations or archival provenance. It contributes to every Related Documents list unless you lower its weight there. It is still experimental: how well it works on nineteenth-century material is not established, which is what the verdicts below are for.',
+    aboutHeader: 'About the “Semantically similar” axis',
+    what: 'The “Semantically similar (experimental)” axis in Related Documents finds documents whose language an AI model scores as close in meaning, rather than by citations or archival provenance. It contributes to every Related Documents list unless you lower its weight there to zero. It’s still experimental: no one knows yet how well it works on nineteenth-century material, and that’s what your verdicts below are for.',
     unknown:
-      'What we do not know is how good it is before 1900. The automatic check we can run relies on the editors’ cross-references, and that citation style only becomes common after 1945 — so it reaches barely 500 early documents out of the whole corpus. Nineteenth-century volumes are exactly where this axis is meant to help most, and exactly where nothing has measured it.',
+      'An automatic check can’t answer that question. It relies on the editors’ cross-references, and that citation style was rare before 1900, so the check reaches fewer than 1,000 early documents in the whole series. Nineteenth-century volumes are where the axis should help most, and where it has been measured least.',
     howHeader: 'How to give feedback',
-    how: 'Open the Feedback menu of any related document that shows a Semantic match score, then choose whether the match was helpful. Nineteenth-century verdicts are worth the most.',
+    /** Only a row the axis scored has the menu, where the app's has a mark, seven dots in a circle, to press on. */
+    how: 'In Related Documents, open the Feedback menu of a document matched by meaning, then choose whether the match was helpful. Verdicts are worth the most when you start from a nineteenth-century document.',
     recordedHeader: 'Recorded with your account',
     total: 'Verdicts recorded',
     helpful: 'Marked helpful',
     footer: (address: string) =>
-      `Kept on this server with your account, and in no research export. Each verdict records the two documents, your judgement, the match score, which release of the vectors it applies to, and when you made it. The server shares none of this on its own: to contribute your verdicts, choose Download Feedback File, then send the file to ${address}.`,
+      `Kept on this server with your account, and in no research export. Each verdict records the two documents, your judgment, the match score, which release of the match files it applies to, and when you made it. The server shares none of this on its own: to contribute your verdicts, choose Download Feedback File, then send the file to ${address}.`,
     download: 'Download Feedback File',
     clear: 'Clear Recorded Feedback',
     clearConfirm: 'Delete every recorded verdict on this server?',
@@ -3980,7 +4075,7 @@ export const copy = {
     stored: 'Key stored',
     notStored: 'No key stored',
     naraAbout:
-      'A free key from the National Archives Catalog. Source Explorer needs it to search lot files and Presidential Library records; everything else in the app works without it.',
+      'This is a free key from the National Archives. Source Explorer and Look Up in NARA need it to search the NARA Catalog. Everything else in the app works without it.',
     naraGetKey: 'Get a free key from NARA',
     naraField: 'Paste your key',
     naraFieldA11y: 'NARA Catalog key',
@@ -4013,18 +4108,20 @@ export const copy = {
     activeLabel: 'Active Project',
     global: 'Global Context',
     home: 'Project Home',
-    activeFooter: 'The active project scopes the notes, collections, history, and searches you see. Global Context shows everything.',
-    empty: 'No projects yet. A project keeps one line of research — its notes, collections, history and searches — separate from the rest.',
+    activeFooter:
+      'The app files your new notes, collections, Archives Visits, summaries, and history under the active project. Your lists still show everything, whichever project is active. In Global Context, new work belongs to no project.',
+    empty:
+      'No projects yet. A project gathers the notes, collections, Archives Visits, summaries, and history of one line of research.',
     listHeader: 'All Projects',
     new: 'New Project…',
-    listFooter: "This order is also the order of the Active Project picker, the project switcher and the note editor's project list.",
+    listFooter: 'This order is also the order of the Active Project picker, the project switcher, and the note editor’s project list.',
     active: 'active',
     edit: 'Edit',
     mergeShort: 'Merge into…',
     relatedHeader: 'Related',
     tags: 'Tags',
     scopes: 'Volume Scopes',
-    relatedFooter: 'Open Tags to rename, merge or delete a tag. Open Volume Scopes to edit or delete a scope — scopes cannot be merged.',
+    relatedFooter: 'Open Tags to rename, merge, or delete a tag. Open Volume Scopes to edit or delete a scope — scopes cannot be merged.',
     noneYet: 'None yet',
     tagCount: (count: number) => (count === 1 ? '1 tag' : `${count.toLocaleString('en-US')} tags`),
     scopeCount: (count: number) => (count === 1 ? '1 scope' : `${count.toLocaleString('en-US')} scopes`),
@@ -4044,14 +4141,17 @@ export const copy = {
       'Merging needs a second project to merge into. Deleting keeps your notes, collections, and history — it only unlinks them from this project.',
     manageFooter:
       'Merging moves everything filed here into the project you choose. Deleting keeps your notes, collections, and history — it only unlinks them from this project.',
-    deleteTitle: 'Delete Project?',
-    deleteMessage: 'Activity records are kept but unlinked from this project.',
+    /** The question names the project, unless its name is empty; its message leaves out the app's other devices, since nothing syncs. */
+    deleteTitle: (name: string) => (name.trim() === '' ? 'Delete Project?' : `Delete “${name.trim()}”?`),
+    deleteMessage:
+      'Its research question and focus settings go with it. Your notes, collections, Archives Visits, summaries, and history stay, but they no longer belong to this project.',
     deleteConfirm: 'Delete',
     deleteCancel: 'Cancel',
     mergeTitle: 'Merge Project',
     mergeInto: (name: string) => `Merge “${name}” into:`,
+    /** Read through `insideQuotes`, whose comma goes inside the name's quotation marks. */
     mergeExplanation: (name: string) =>
-      `All notes, collections, summaries, and reading history assigned to “${name}” will be re-assigned to the selected project. “${name}” will be deleted.`,
+      `The app moves every note, collection, Archives Visit, summary, and history entry in “${name}” to the project you choose. Then it deletes “${name}”, with its research question and focus settings.`,
     mergeCancel: 'Cancel',
     mergeConfirm: 'Merge',
     loading: 'Loading the projects…',
@@ -4063,25 +4163,29 @@ export const copy = {
     moveDown: 'Move Down',
     moveLabel: (command: string, name: string) => `${command}: ${name}`,
   },
-  /** Settings ▸ Research Sessions and the Session Log, in the app's words. */
+  /**
+   * Settings ▸ Research Sessions and the Session Log, in the app's words, but for where the records are: on this server,
+   * where the app's are on the device and in iCloud.
+   */
   sessions: {
     title: 'Research Sessions',
     recording: 'Recording',
     logging: 'Log Research Sessions',
     loggingFooter:
-      'Despite the name, this switch covers everything the app can track about your work. That means the documents you open, the text of the searches you run, and the collections you export. The app keeps one record of each. The History screen, a project’s Recently Read and Recent Searches cards, its Documents Visited and Searches Run counts, and the Session Log all read those same records. The Session Log groups them into sessions, and a session ends after 30 minutes of inactivity. The records stay on this device, and in your private iCloud database if iCloud sync is on. Turn the switch off and all of that recording stops. Those surfaces will thin out and eventually empty. That is the switch working, not a fault. Anything recorded before you turned it off stays until you delete it.',
+      'Despite its name, this switch covers everything the app can track about your work: the documents you open, the text of the searches you run, and the collections you export. The app keeps one record of each. The History screen, a project’s Recently Read and Recent Searches cards, its Documents Visited and Searches Run counts, and the Session Log all read those same records. The Session Log groups them into sessions, and a session ends after 30 minutes without activity. The records stay on this server. When you turn the switch off, the recording stops. Anything recorded before you turned it off stays until you delete it.',
     activity: 'Recorded Activity',
     log: 'Session Log',
-    activityEmpty: 'Nothing has been recorded yet. Open a document or run a search and it will appear here.',
+    activityEmpty:
+      'Nothing has been recorded yet. While the switch is on, the documents you open and the searches you run appear here.',
     activityFooter:
       'The app infers sessions from the times you opened documents, ran searches, and exported collections. A gap of 30 minutes starts a new session. The same records fill the History screen and a project’s Recents.',
     manage: 'Manage',
     deleteAll: 'Delete Recorded Sessions…',
     manageFooter:
-      'This deletes the whole record of your work: every document you opened, every search you ran, and every collection you exported. It goes from this device, and from your iCloud database if iCloud sync is on. Your notes, highlights, tags, and collections are not touched. To delete single entries instead, use the History screen.',
+      'This deletes the whole record of your work: every document you opened, every search you ran, and every collection you exported. It goes from this server. Your notes, highlights, tags, and collections are not touched. To delete single entries instead, use the History screen.',
     deleteTitle: 'Delete Recorded Sessions?',
     deleteMessage: (events: string) =>
-      `${events} will be permanently deleted from this device. If iCloud sync is on, the same records go from iCloud too. A session is made of every document you opened, every search you ran, and every collection you exported. Your notes, highlights, tags, and collections are not affected.`,
+      `The app permanently deletes ${events}: every document you opened, every search you ran, and every collection you exported. Your notes, highlights, tags, and collections are kept.`,
     deleteConfirm: 'Delete',
     deleteCancel: 'Cancel',
     nothingRecorded: 'Nothing recorded yet',
@@ -4089,22 +4193,23 @@ export const copy = {
       exact
         ? count === 1
           ? '1 session'
-          : `${count} sessions`
+          : `${count.toLocaleString('en-US')} sessions`
         : count === 1
           ? 'at least 1 session'
-          : `at least ${count} sessions`,
-    eventCount: (count: number) => (count === 1 ? '1 event' : `${count} events`),
+          : `at least ${count.toLocaleString('en-US')} sessions`,
+    eventCount: (count: number) => (count === 1 ? '1 event' : `${count.toLocaleString('en-US')} events`),
     lastToday: (time: string) => `last today ${time}`,
     lastOlder: (date: string) => `last ${date}`,
     emptyTitle: 'No Sessions Yet',
     emptyDetail: 'Your research activity will appear here as you open documents, run searches, and export collections.',
     showMore: 'Show More',
-    showingRecent: (shown: number, total: number) => `Showing the most recent ${shown} of ${total} recorded activities.`,
+    showingRecent: (shown: number, total: number) =>
+      `Showing the most recent ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} events.`,
     oldestPartial: 'The oldest session listed may reach further back than the activity loaded.',
     ongoing: 'Ongoing',
-    results: (count: number) => (count === 1 ? '1 result' : `${count} results`),
+    results: (count: number) => (count === 1 ? '1 result' : `${count.toLocaleString('en-US')} results`),
     searchLine: (query: string, results: string) => `“${query}” — ${results}`,
-    documents: (count: number) => (count === 1 ? '1 document' : `${count} documents`),
+    documents: (count: number) => (count === 1 ? '1 document' : `${count.toLocaleString('en-US')} documents`),
     exportLine: (format: string, documents: string) => `Exported ${format} — ${documents}`,
     loading: 'Loading the sessions…',
   },
@@ -4124,7 +4229,7 @@ export const copy = {
     markings: 'Filter classification markings',
     foldPlurals: 'Merge plural and singular forms',
     markingsFooter:
-      'Classification markings include terms like “Top Secret” and “Confidential”, precedence words like “Priority” and “Immediate”, and month names. These words describe the handling of a document, not its content. Left in, they crowd the cloud, especially the named-entity lenses.',
+      'Classification markings include terms like “Top Secret” and “Confidential,” precedence words like “Priority” and “Immediate,” and month names. These words describe the handling of a document, not its content. Left in, they crowd the cloud, especially the named-entity lenses.',
     thresholds: 'Thresholds',
     minLength: 'Minimum word length',
     minCount: 'Minimum occurrences',
@@ -4161,9 +4266,9 @@ export const copy = {
     empty: 'No custom words yet.',
     remove: (word: string) => `Remove ${word}`,
     removeShort: 'Remove',
-    globalFooter: 'Words listed here are removed from every word cloud, on top of the built-in stop lists.',
+    globalFooter: 'The app leaves these words out of every word cloud, as it does common words like “the” and “which.”',
     lensFooter:
-      'Words hidden only when the selected lens is active — useful for trimming a recurring false positive (for example, a place the recognizer keeps mistaking) without affecting other lenses.',
+      'The app leaves these words out only in the lens you chose. Use it for a word the app keeps getting wrong there, such as a name it takes for a place.',
     noSettings: 'This server keeps no reader’s settings, so its word clouds are drawn at the app’s own settings.',
   },
   /**
@@ -4179,7 +4284,7 @@ export const copy = {
       '“Remember Last” reopens documents in the mode you used last, Read or Research. Research mode shows the Research rail in a side panel beside the document. Read mode hides the rail so you can just read. The rail toggle inside a document always wins for that document.',
     citations: 'Citations',
     citationStyle: 'Citation Style',
-    citationFooter: 'Used when copying or sharing a citation.',
+    citationFooter: 'Used when you copy or share a citation. New collections start with it too, and each can choose its own.',
     /** The kit's names for the styles in Settings (`CitationStyle.displayName`). */
     styles: { historyAtState: 'History at State (Recommended)', chicago: 'Chicago', turabian: 'Turabian' },
   },
@@ -4337,31 +4442,47 @@ export const copy = {
       keepingCurrentFooter: 'Updating re-downloads and re-indexes a volume. Your notes, highlights, tags, and summaries are preserved.',
       checkCorrections: 'Check for Corrections',
       checkingCorrections: 'Checking…',
-      checkCorrectionsHelp:
-        'Compares each downloaded volume against the FRUS repository and lists any that changed since you downloaded them',
+      checkCorrectionsHelp: 'Compares this server’s volumes with the published copies, and lists any that differ',
       upToDate: 'All downloaded volumes are up to date',
-      upToDateDetail: 'Nothing has changed upstream since you downloaded them.',
-      changedUpstream: (count: number) =>
-        count === 1 ? 'One downloaded volume changed upstream.' : `${count.toLocaleString('en-US')} downloaded volumes changed upstream.`,
+      upToDateDetail: 'This server’s volumes in its catalog match their published copies.',
+      differing: (count: number) =>
+        count === 1
+          ? 'One downloaded volume differs from its published copy.'
+          : `${count.toLocaleString('en-US')} downloaded volumes differ from their published copies.`,
       update: 'Update',
       updateA11y: (volume: string) => `Update ${volume}`,
       updateAll: 'Update All',
-      sideloadedCopy: 'Your side-loaded copy. Update replaces it with the published volume.',
+      sideloadedCopy: 'An admin added this copy from a file. Update replaces it with the published volume.',
       updateQueued: (subject: string) => `The update of ${subject} is queued as a job, which Jobs follows: its indexing follows it.`,
       updateWaits: 'Its corrected file waits to be indexed again, which the indexing after a download does, and Index asks for.',
       // After an Update, in the app's words, of every user's research on this server.
       afterUpdate: 'After an Update',
       noChanges: 'No changes waiting',
-      noChangesDetail: 'No volume update on this server has changed a document since it was last indexed.',
+      noChangesDetail: 'There are no changes from volume updates to review.',
       changesWaiting: 'Updates changed documents',
-      changesTotals: (changed: number, volumes: number, annotated: number) =>
-        `${changed} documents changed in ${volumes} updated volumes. ${annotated} of them carry research on this server.`,
-      changedBody: (count: number) => `${count} with changed text`,
-      changedApparatus: (count: number) => `${count} with changed footnotes, source note, or heading`,
-      changedVanished: (count: number) => `${count} no longer in the volume`,
-      changedAnnotated: (annotated: number, changed: number) => `${annotated} of ${changed} changed documents carry research`,
+      changesTotals: (changed: number, volumes: number) =>
+        `${changed === 1 ? '1 document' : `${changed.toLocaleString('en-US')} documents`} changed in ${volumes === 1 ? '1 updated volume' : `${volumes.toLocaleString('en-US')} updated volumes`}.`,
+      /** How many of the changed documents carry anyone's research: one changed document is "it", and none of several is said in words. */
+      changesCarried: (changed: number, annotated: number) =>
+        changed === 1
+          ? annotated === 0
+            ? 'It doesn’t carry research on this server.'
+            : 'It carries research on this server.'
+          : annotated === 0
+            ? 'None of them carry research on this server.'
+            : annotated === 1
+              ? '1 of them carries research on this server.'
+              : `${annotated.toLocaleString('en-US')} of them carry research on this server.`,
+      changedBody: (count: number) => `${count.toLocaleString('en-US')} with changed text`,
+      changedApparatus: (count: number) => `${count.toLocaleString('en-US')} with changed footnotes, source note, or heading`,
+      changedVanished: (count: number) => `${count.toLocaleString('en-US')} no longer in the volume`,
+      changedAnnotated: (annotated: number, changed: number) =>
+        `${annotated.toLocaleString('en-US')} of ${changed === 1 ? '1 changed document' : `${changed.toLocaleString('en-US')} changed documents`} ${annotated === 1 ? 'carries' : 'carry'} research`,
+      /** A volume none of whose changed documents carry research, which the app's list leaves out. */
+      changedAlone: (changed: number) =>
+        changed === 1 ? '1 changed document, with no research on it' : `${changed.toLocaleString('en-US')} changed documents, with no research on them`,
       afterUpdateFooter:
-        'When a volume is updated, the server compares every document with the copy it indexed before and records which ones changed. A document counts if it carries a note, tag, highlight, quotation, collection entry, summary, or archive-visit plan of anyone’s. Each user’s Research page lists the changed documents they annotated under Changed by an update, until they review them. A change leaves these counts once everyone whose research is on the document has reviewed it, or, on a document no one annotated, once anyone has.',
+        'When a volume update changes a document that carries someone’s research (a note, tag, highlight, quotation, collection, summary, or Archives Visit), that person’s Research page lists it under “Changed by an update” until they review it. A change leaves these counts once everyone whose research is on the document has reviewed it, or, on a document no one annotated, once anyone has.',
       // Import mode's comparison of the served index with the TEI folder (SPEC's import step 5), the web's own.
       teiCheck: 'The TEI folder against the index',
       teiCheckRunning: (done: number, total: number, volume?: string, waiting = false, recheck = false) =>
@@ -4477,7 +4598,7 @@ export const copy = {
     },
     /**
      * Administration ▸ Semantic (PLAN's S27b), opening with Search Model: the app's section (Settings ▸
-     * Natural-Language Search, `SemanticModelSection`) in a server's words, whose model is in its image, with
+     * Meaning Search, `SemanticModelSection`) in a server's words, whose model is in its image, with
      * nothing to download or remove. SemanticMirrorParityTests holds the mirrored lines to the app's.
      */
     semantic: {
@@ -4520,16 +4641,17 @@ export const copy = {
       problem: 'Problem',
       /** The app's `settings.model.footer`, in a server's words: its model is in the image, never downloaded. */
       footer:
-        'Lets the server understand searches phrased as questions, using a language model that runs entirely on this server — Google’s EmbeddingGemma 2, 310 MB in the image. The feature is experimental.',
+        'Meaning searches rank documents by what an AI model detects your question to mean. The model, Google’s EmbeddingGemma 2, is 310 MB in the image and runs entirely on this server. The feature is experimental.',
       /**
-       * Vectors (PLAN's S26c): the app's Semantic Vectors section (`SemanticStorageSection`, with
-       * `SemanticStorageReport`'s sentences) in a server's words, whose shards are all in its image: nothing to
-       * download or remove. The server checks every one before it answers, so its Problems say so, where the
-       * app's list is what it has noticed. SemanticStorageMirrorParityTests holds the mirrored lines to the app's.
+       * Match Files (PLAN's S26c): the app's section of that name (`SemanticStorageSection`, with
+       * `SemanticStorageReport`'s sentences) in a server's words, whose match files, a shard of the vectors a volume,
+       * are all in its image: nothing to download or remove. The server checks every one before it answers, so its
+       * Problems say so, where the app's list is what it has noticed. SemanticStorageMirrorParityTests holds the
+       * mirrored lines to the app's.
        */
       vectors: {
         /** The app's `settings.vectors.header`. */
-        header: 'Semantic Vectors',
+        header: 'Match Files',
         generation: 'Generation',
         generationLine: (name: string, made: string) => `${name}, made on ${made}`,
         model: 'Model',
@@ -4537,7 +4659,7 @@ export const copy = {
         documents: 'Documents',
         documentsLine: (documents: number, volumes: number) =>
           `${documents.toLocaleString('en-US')} in ${volumes.toLocaleString('en-US')} volumes`,
-        /** The app's `settings.vectors.downloaded.label`, "Downloaded": the server's shards are in its image. */
+        /** The app's `settings.vectors.downloaded.label`, "Downloaded": the server's match files are in its image. */
         held: 'In the Image',
         /** The app's `settings.vectors.downloaded.value`, "%lld of %lld", and `.detail`, "%@ of %@ on this device.". */
         heldLine: (held: number, published: number, bytes: string, publishedBytes: string) =>
@@ -4565,31 +4687,34 @@ export const copy = {
         },
         /** The app's `settings.vectors.problems.label`. */
         problems: 'Problems',
-        /** The app's `settings.vectors.problems.none.v2` and `.some.v2`, whose list is partial; the server's is whole. */
+        /** The app's `settings.vectors.problems.none.v2` and `.some`, whose list is partial; the server's is whole. */
         problemsCaption: (count: number, checked: number) => {
+          const found =
+            count === 0
+              ? 'The server found no problems.'
+              : count === 1
+                ? 'The server found a problem with 1 match file.'
+                : `The server found problems with ${count.toLocaleString('en-US')} match files.`;
           const scope =
             checked === 0
-              ? 'The image holds none of the files the bundled manifest names.'
-              : `The server checked ${checked === 1 ? 'the one file' : `all ${checked.toLocaleString('en-US')} files`} in its image against the bundled manifest.`;
-          return count === 0 ? `Nothing has gone wrong. ${scope}` : `${count.toLocaleString('en-US')} found. ${scope}`;
+              ? 'The image holds none of the match files the bundled manifest names.'
+              : `It checked ${checked === 1 ? 'the one match file' : `all ${checked.toLocaleString('en-US')} match files`} in its image against the bundled manifest.`;
+          return `${found} ${scope}`;
         },
-        refusedCaption: 'The shards this server refused, by volume',
+        refusedCaption: 'The match files this server refused, by volume',
         volume: 'Volume',
         why: 'Why',
         missing: 'Missing',
-        /** The app's `settings.vectors.refused.missing.v2`, "The file is no longer on this device.", for each listed. */
+        /** The server's own words for each listed, `SemanticStorageWords.missing`. */
         missingLine: (count: number, named: string[]) =>
-          `${count.toLocaleString('en-US')}: ${named.join(', ')}${count > named.length ? ` and ${(count - named.length).toLocaleString('en-US')} more` : ''}. The file is not in the image.`,
+          `${count.toLocaleString('en-US')}: ${named.join(', ')}${count > named.length ? ` and ${(count - named.length).toLocaleString('en-US')} more` : ''}. The file isn’t in the image.`,
         /** The app's `settings.vectors.unavailable.label` and `.detail.v2`, in a server's words. */
         unavailableLabel: 'Not available',
         unavailable:
-          'This server cannot match documents by subject, so that part of Related Documents is unavailable. Nothing is wrong with its library.',
-        /**
-         * The app's `settings.vectors.footer.v4`, in a server's words: each volume's file is in the image. Its sentence
-         * on Related Documents' panel stands since S26d, which ranks by meaning there.
-         */
+          'This server can’t match documents by subject, so Meaning searches and the semantic matches in Related Documents aren’t available. Nothing is wrong with its library.',
+        /** The app's `settings.vectors.footer.v4`, in a server's words: each volume's match file is in the image. */
         footer:
-          'The server can find documents on the same subject even when they use none of the same words. Matches appear in the Related Documents panel, in a section of their own. Each volume needs a small extra file for this, which the image holds for every volume. The feature is experimental, and how well it works on nineteenth-century material is not yet established.',
+          'The server can find documents on the same subject even when they use none of the same words. Each volume needs a small extra file for this, its match file, which the image holds for every volume. Meaning searches need these files, and so do the semantic matches in Related Documents. The feature is experimental, and how well it works on nineteenth-century material is not yet established.',
       },
     },
     users: {

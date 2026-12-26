@@ -146,7 +146,9 @@ enum DocumentChangeWords {
         case .notFound:
             return "Not found in the current text. The passage may have been edited, or this document may have been renumbered."
         case .ambiguous(let count):
-            return "Found \(count) times, so the app cannot tell which one is yours."
+            return CountCopy.phrase(count, one: appWords("document.review.search.ambiguous.one", "Found %@ time, so the app cannot tell which one is yours."),
+                                    many: appWords("document.review.search.ambiguous.many", "Found %@ times, so the app cannot tell which one is yours."),
+                                    locale: SearchItem.locale)
         case .refused(.tooShort):
             return "Too short to look for: a passage this brief can repeat, so finding it once would not prove anything."
         case .noPassage, .refused:
@@ -158,6 +160,12 @@ enum DocumentChangeWords {
     static func offeredMove(_ search: HighlightReanchor.Search?) -> HighlightReanchor.Match? {
         guard case .moved(let match)? = search else { return nil }
         return match
+    }
+
+    /// What a quotation's check found, the kit's sentence, with a document that has no indexed text as one on this server,
+    /// where the app's is on its reader's device.
+    static func inServersWords(_ finding: String) -> String {
+        finding.replacingOccurrences(of: "on this device", with: "on this server")
     }
 
     /// A note's row: its first line with words, trimmed, as the app's `noteRowTitle` reads it, or nil for none.
@@ -531,7 +539,8 @@ enum ReviewRoutes {
                 let lines = ExcerptReview.lines(outcome: outcome, storedVersion: quotation.version, currentVersion: version)
                 return ReviewExcerpt(id: quotation.id, collectionId: quotation.collectionId,
                                      collectionName: CollectionEditorNaming.listName(savedName: quotation.name), text: quotation.text,
-                                     finding: lines.finding, capture: lines.capture, warning: ExcerptReview.isWarning(outcome))
+                                     finding: DocumentChangeWords.inServersWords(lines.finding), capture: lines.capture,
+                                     warning: ExcerptReview.isWarning(outcome))
             }
         }
 

@@ -54,6 +54,37 @@ import Testing
                 uri: "/api/v1/search/facets?keywords=treaties&section=documentType", method: .get))
             #expect(types.rows.map(\.key) == ["0"] && types.rows.first?.narrowing?.fields == ["documentType": ["documentsOnly"]])
             #expect(types.sortChoices.isEmpty)
+            #expect(types.words.editorsFrontMatter == nil, "each match is in a row")
+        }
+    }
+
+    /// Front matter that a volume's editors wrote is in neither of Document type's rows, so the section says how many of the
+    /// matches it is, in place of the rows where every match is such a page. A historical text in the front matter, such as a
+    /// President's message, is a document and counted as one: the index marks it 2, and an editors' page 1.
+    @Test func documentTypeCountsTheEditorsFrontMatterApart() async throws {
+        let cases: [(marks: String, rows: [String], said: String?, left: Int)] = [
+            ("UPDATE document_cache SET is_front_matter = 1 WHERE volume_id = 'frus1961-63v06' AND document_id = 'd2'", ["0 1"],
+             "Another match is front matter that a volume’s editors wrote, such as a preface. Choosing Documents leaves it out.", 1),
+            ("UPDATE document_cache SET is_front_matter = 1 WHERE volume_id = 'frus1961-63v06'", [],
+             "All 2 matches are front matter that the volumes’ editors wrote, such as prefaces.", 0),
+            ("UPDATE document_cache SET is_front_matter = 2 WHERE volume_id = 'frus1961-63v06'", ["0 2"], nil, 2),
+        ]
+        for each in cases {
+            let fixture = try await servingSyntheticExport(edits: each.marks)
+            try await fixture.app.test(.router) { client in
+                let types = try decode(SearchFacetSection.self, try await client.execute(
+                    uri: "/api/v1/search/facets?keywords=treaties&section=documentType", method: .get))
+                #expect(types.matchCount == 2 && types.rows.map { "\($0.key) \($0.count)" } == each.rows, "\(each.marks)")
+                #expect(types.words.editorsFrontMatter == each.said, "\(each.marks)")
+                // Choosing Documents leaves out what the line says it does.
+                let documents = try decode(SearchResultList.self, try await client.execute(
+                    uri: "/api/v1/search?keywords=treaties&documentType=documentsOnly", method: .get))
+                #expect(documents.total == each.left, "\(each.marks)")
+                // No other section counts such pages apart.
+                let volumes = try decode(SearchFacetSection.self, try await client.execute(
+                    uri: "/api/v1/search/facets?keywords=treaties&section=volumes", method: .get))
+                #expect(volumes.rows.map(\.count) == [2] && volumes.words.editorsFrontMatter == nil)
+            }
         }
     }
 
@@ -68,7 +99,9 @@ import Testing
                 ("/api/v1/search/facets?keywords=treaties&section=people&facetPage=-1", "INVALID_PARAMETER", "facetPage"),
                 ("/api/v1/search/facets?keywords=treaties&section=people&limit=5", "UNKNOWN_PARAMETER", "limit"),
                 ("/api/v1/search/facets?keywords=treaties&section=people&include=1", "UNKNOWN_PARAMETER", "include"),
-                ("/api/v1/search/facets?keywords=&section=people", "EMPTY_QUERY", "Nothing is left to search"),
+                ("/api/v1/search/facets?keywords=&section=people", "EMPTY_QUERY", "A search needs a word to find. Add a term to search for."),
+                ("/api/v1/search/facets?keywords=-treaties&section=people", "EMPTY_QUERY",
+                 "A search can’t run on exclusions alone. Add a term to search for."),
                 ("/api/v1/search/facets/selection?keywords=treaties&section=people&include=1", "INVALID_PARAMETER", "years, volumes"),
                 ("/api/v1/search/facets/selection?keywords=treaties&section=years&include=1961&exclude=1961", "INVALID_PARAMETER", "1961"),
                 ("/api/v1/search/facets/selection?keywords=treaties&section=years&facetSort=count", "UNKNOWN_PARAMETER", "facetSort"),

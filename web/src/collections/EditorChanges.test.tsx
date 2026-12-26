@@ -534,6 +534,20 @@ describe('the Add to Collection picker', () => {
     expect(screen.queryByText('Added')).toBeNull();
   });
 
+  it('says no collection matches, the period inside the marks around what was typed (S38a)', async () => {
+    server({
+      '/api/v1/me/collections': { total: 1, items: [{ id: berlinId, name: 'Berlin', listName: 'Berlin', documentCount: 0, isSmart: false, projectIds: [] }] },
+    });
+    renderWithClient(<CollectionPicker document={{ volumeId: 'frus1961-63v06', documentId: 'd1' }} onClose={() => {}} />);
+    await screen.findByRole('button', { name: /^Berlin/ });
+    const search = screen.getByRole('searchbox');
+    await userEvent.type(search, 'Grain');
+    expect(screen.getByText('No collections match “Grain.”')).toBeTruthy();
+    // A name that ends in a question mark takes no period.
+    await userEvent.type(search, '?');
+    expect(screen.getByText('No collections match “Grain?”')).toBeTruthy();
+  });
+
   it('leaves its New Collection sheet opened since alone when a create is answered after its Cancel', async () => {
     const creates = held();
     const fetch = server({ '/api/v1/me/collections': { total: 0, items: [] }, 'POST /api/v1/me/collections': creates.answer });

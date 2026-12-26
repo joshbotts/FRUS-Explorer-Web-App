@@ -266,8 +266,16 @@ cmd_test() {
     return 0
   fi
 
+  # The kit's tests that can't hold on the image's SQLite, as scripts/swift test and CI's Test step leave them out.
+  local name left_out
+  left_out=()
+  while IFS= read -r name; do left_out+=(--skip "$name"); done < <(grep -v '^ *\(#\|$\)' "$root/scripts/kit-tests-left-out")
   {
     echo "Each target runs on its own (\`swift test --filter '^<target>\\.'\`). A kit's failure is the watch's; this package's own tests check the pin's facts, so they are expected to fail at a \`v2\` past it, and are listed as information for the pin move."
+    if [ ${#left_out[@]} -gt 0 ]; then
+      echo
+      echo "Left out, as at the pin, since they can't hold on the image's SQLite (\`scripts/kit-tests-left-out\`): $(( ${#left_out[@]} / 2 )) of the kits' tests. CI runs them alone at each pin, and expects each to fail."
+    fi
     echo
     echo "| Target | | Result | Skips | Summary |"
     echo "| --- | --- | --- | --- | --- |"
@@ -276,7 +284,7 @@ cmd_test() {
   while read -r t kind; do
     echo "== $t ($kind)"
     rc=0
-    swift test --skip-build --scratch-path "$scratch" --filter "^$t\\." \
+    swift test --skip-build --scratch-path "$scratch" --filter "^$t\\." ${left_out[@]+"${left_out[@]}"} \
       --xunit-output "$out/$t.xml" >"$out/$t.log" 2>&1 || rc=$?
     tail -n 3 "$out/$t.log"
     # Swift Testing's summary, and XCTest's when the target has XCTest cases.
@@ -304,7 +312,7 @@ cmd_test() {
 
   {
     echo
-    echo "The CI at the pin allows one skip, FTS5StoreTests' \`backupExclusion()\`; any other kit skip needs the allow-list's change at the pin move."
+    echo "The CI at the pin allows two skips, FTS5StoreTests' \`backupExclusion()\` and ManifestGeneratorTests' \`anUnparseableHeaderWritesNothing()\`; any other kit skip needs the allow-list's change at the pin move."
     if [ -n "$expected" ]; then
       echo
       echo "This package's failing suites, for the pin move to bring up to date:"

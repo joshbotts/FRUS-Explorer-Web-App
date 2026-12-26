@@ -99,7 +99,7 @@ test('combines two corpora, takes them in common and subtracts one from the othe
     await expect(question(page).getByRole('textbox', { name: 'Name' })).toHaveValue(new RegExp(`^${kennedy} and ${canal}, combined — `));
     await expect(question(page)).toContainText(`Combined from 2 working corpora, each document once: “${kennedy}” (2 documents, captured `);
     await expect(question(page)).toContainText('3 of 3 documents indexed on this server.');
-    await expect(question(page)).toContainText(`It holds the same documents as “${canal}”.`);
+    await expect(question(page)).toContainText(`It holds the same documents as “${canal}.”`);
     await axeCheck(page);
     await saveAs(page, 'E2E combined');
     await expect(page.getByRole('link', { name: 'E2E combined, 3 documents', exact: true })).toBeVisible();
@@ -111,7 +111,7 @@ test('combines two corpora, takes them in common and subtracts one from the othe
     await act(page, 'Documents in Common…', 1);
     await expect(question(page).getByRole('textbox', { name: 'Name' })).toHaveValue(new RegExp(`^${kennedy} and ${canal}, in common — `));
     await expect(question(page)).toContainText('2 of 2 documents indexed on this server.');
-    await expect(question(page)).toContainText(`It holds the same documents as “${kennedy}”.`);
+    await expect(question(page)).toContainText(`It holds the same documents as “${kennedy}.”`);
     await saveAs(page, 'E2E in common');
     await expect(page.getByRole('link', { name: 'E2E in common, 2 documents', exact: true })).toBeVisible();
 
@@ -128,7 +128,7 @@ test('combines two corpora, takes them in common and subtracts one from the othe
     await page.keyboard.press('Enter');
     await expect(which).toHaveCount(0);
     await expect(page.locator('.derivation-outcome')).toHaveText(
-      `Every document of “${kennedy}” is in “${canal}”, so nothing would be left. Nothing was saved.`,
+      `Every document of “${kennedy}” is in “${canal},” so nothing would be left. Nothing was saved.`,
     );
     await expect(question(page)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Select', exact: true })).toBeFocused();

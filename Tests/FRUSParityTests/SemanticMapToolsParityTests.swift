@@ -54,6 +54,12 @@ import Testing
                                         index: kit.index, clusters: kit.clusters)
     }
 
+    /// The volume a capture cut short stops in, its last document's, as the app's sentence names it.
+    static func stopsIn(_ capture: SemanticMapPicking.LassoResult, _ kit: Kit) -> String? {
+        guard capture.isTruncated else { return nil }
+        return capture.documentKeys.last.flatMap(SemanticMapReveal.documentKey).map { kit.volumeName($0.volumeID) }
+    }
+
     static func post(_ client: any TestClientProtocol, _ path: String, _ body: [String: Any]) async throws -> TestResponse {
         let response = try await client.execute(
             uri: path, method: .post, headers: [.contentType: "application/json"],
@@ -87,19 +93,21 @@ import Testing
                         #expect(answer.scoped == (scope.volumes != nil), "\(context)")
                         #expect(answer.capture?.total == expected?.total && answer.capture?.kept == expected?.documentKeys.count, "\(context)")
                         #expect(answer.capture?.regionNames == expected?.regionNames, "\(context)")
+                        #expect(answer.capture?.stopsIn == expected.flatMap { Self.stopsIn($0, kit) }, "\(context)")
                         let coverage = expected.map { CorpusCoverage(WorkingCorpusResolver(indexedVolumeIds: Self.served).resolve(documentKeys: $0.documentKeys)) }
                         #expect(answer.capture?.coverage == coverage, "\(context)")
                     }
                 }
             }
             // What the five came to on the map, unscoped: d1's ring holds documents, the band is capped at the corpus's
-            // 7,500 with every one counted, the bare ground and two points make no card.
+            // 15,000 with every one counted and the volume it stops in named, the bare ground and two points make no card.
             let whole = polygons.map { Self.capture($0, kit: kit, positions: kit.positions, mask: nil) }
-            #expect((whole[0]?.total ?? 0) > 0 && whole[0]?.isTruncated == false)
-            #expect(whole[1]?.documentKeys.count == 7_500 && (whole[1]?.total ?? 0) > 7_500)
+            #expect((whole[0]?.total ?? 0) > 0 && whole[0]?.isTruncated == false && whole[0].flatMap { Self.stopsIn($0, kit) } == nil)
+            #expect(whole[1]?.documentKeys.count == 15_000 && (whole[1]?.total ?? 0) > 15_000)
+            #expect(whole[1].flatMap { Self.stopsIn($0, kit) }?.hasPrefix("FRUS, ") == true)
             #expect(whole[3] == nil && whole[4] == nil)
             // Scoped to one volume, a lasso over bare ground is a capture of nothing, which the card says.
-            let volume = SemanticMapColouring.scopeMask(volumeIDs: ["frus1961-63v06"], map: kit.map.vectors, index: kit.index)
+            let volume = kit.mask(volumes: ["frus1961-63v06"])
             #expect(Self.capture(polygons[3], kit: kit, positions: kit.positions, mask: volume) == .init(documentKeys: [], total: 0, regionNames: []))
         }
     }
@@ -111,7 +119,7 @@ import Testing
         let slice = try Self.slice(kit, from: "frus1961-63v06", to: "frus1969-76ve09p1")
         try await ServedFixture.run { client, _ in
             let session = try await CollectionExportParityTests.Session.open(client)
-            let volume = SemanticMapColouring.scopeMask(volumeIDs: ["frus1961-63v06"], map: kit.map.vectors, index: kit.index)
+            let volume = kit.mask(volumes: ["frus1961-63v06"])
             let label = try ServedFixture.decode(SemanticMapScopeAnswer.self, try await client.execute(
                 uri: "/api/v1/semantic/map/scope?volume=frus1961-63v06", method: .get)).label
             let title = try #require(label)
@@ -144,14 +152,16 @@ import Testing
                 let time = try #require(corpus.capturedAt.flatMap(UserStoreDate.date))
                 #expect(corpus.name == SemanticMapCapture.corpusName(
                     regionNames: capture.regionNames, stamp: SemanticMapCapture.stamp(for: time, locale: Self.locale, timeZone: york)), "\(at)")
-                #expect(corpus.sourceDescription == SemanticMapCapture.sourceDescription(scopeLabel: scoped ? title : nil), "\(at)")
+                // The scope as an exported figure's plate names it, which for one volume is by its name alone.
+                #expect(corpus.sourceDescription == SemanticMapCapture.sourceDescription(
+                    scope: scoped ? .volumes(name: title, volumeCount: 1) : nil, locale: SearchItem.locale), "\(at)")
                 #expect(corpus.sourceQuery == nil && corpus.indexedVolumeCountAtCapture == Self.served.count, "\(at)")
                 #expect(corpus.documentCount == capture.documentKeys.count && corpus.totalMatchCountAtCapture == capture.total, "\(at)")
                 #expect(corpus.wasTruncatedAtCapture == capture.isTruncated, "\(at)")
                 let kept = try #require(export.workingCorpora.first { $0.id.uuidString == corpus.id })
                 #expect(kept.documentKeys == capture.documentKeys, "corpus \(at) holds the kit's capture, in order")
             }
-            #expect(saved[1].corpus.sourceDescription == "Semantic map selection, scoped to \(title)")
+            #expect(saved[1].corpus.sourceDescription == "Semantic map selection from the documents in “\(title)”")
             #expect(saved[0].corpus.sourceDescription == "Semantic map selection")
         }
     }
@@ -196,7 +206,13 @@ import Testing
                     .init(year: $0, y: SemanticMapSlice.y(forYear: $0, scale: layout.scale) * extent)
                 })
                 #expect(answer.gutterY == (layout.scale.undatedCount > 0 ? SemanticMapSlice.gutterY * extent : nil))
-                #expect(answer.caveat == SemanticMapSlice.caveat(from: from, to: to, shippingDims: kit.index.provenance.shippingDims))
+                // Each end by its short citation, and the sentences by the names the kit gives the pair, the second without
+                // what the first has said.
+                #expect(answer.fromName == kit.volumeName(from) && answer.toName == kit.volumeName(to))
+                let ends = SemanticMapExport.sliceVolumeNames(negative: (from, kit.catalogue[from]), positive: (to, kit.catalogue[to]))
+                #expect(answer.caveat == SemanticMapSlice.caveat(from: ends.from, to: ends.to, height: layout.scale.height))
+                #expect(answer.caveat?.contains("from \(SemanticMapExport.closed(ends.from)) toward \(ends.to).") == true, "\(answer.caveat ?? "")")
+                #expect(answer.position == "On this slice, left to right is how far each document leans from \(SemanticMapExport.closed(ends.from)) toward \(ends.to). Up and down is the middle year each document’s volume covers, with later years higher, not the document’s own date.")
                 // Every point at the kit's place, with its region from the map, six bytes a point.
                 let points = try await SemanticMapReadingParityTests.get(client, "/api/v1/semantic/map/slice/points", "from=\(from)&to=\(to)")
                 var expected = [UInt8]()
@@ -244,11 +260,13 @@ import Testing
                 let answer = try await SemanticMapReadingParityTests.json(SemanticMapSliceAnswer.self, client, "/api/v1/semantic/map/slice", "from=\(from)&to=\(to)")
                 #expect(answer.refusal == .init(reason: refusal.rawValue, notice: refusal.notice) && answer.scale == nil && answer.caveat == nil,
                         "\(from) → \(to)")
+                // The axis's card still names the two it was given, one the catalogue has not by its id.
+                #expect(answer.fromName == kit.volumeName(from) && answer.toName == kit.volumeName(to) && answer.position == nil)
             }
         }
     }
 
-    // MARK: Nearest in language
+    // MARK: Nearest in meaning
 
     @Test func aPointsNearestTenAreTheSemanticSourcesForTheSameAnchor() async throws {
         let kit = try Kit.open()
@@ -292,7 +310,9 @@ import Testing
                 if anchor.volumeId == unshardedVolume {
                     #expect(candidates.isEmpty && answer.empty == "noShard", "\(key) has no shard to ask with")
                 } else {
-                    #expect(answer.empty == (candidates.isEmpty ? "none" : nil), "\(key)")
+                    // Where every match file was here and nothing is near, the app draws no list, and so there is nothing to
+                    // say.
+                    #expect(answer.empty == nil, "\(key)")
                 }
             }
             #expect(listed > 30, "the fixture documents have their neighbours")
@@ -302,7 +322,7 @@ import Testing
     // MARK: The export
 
     static func host(_ timeZone: TimeZone) -> AnalyticsProvenance.Host {
-        AnalyticsProvenance.Host(appVersion: "for Teams \(FRUSLightVersion.string)", locale: Self.locale,
+        AnalyticsProvenance.Host(appVersion: "for Teams \(FRUSLightVersion.string)", place: .server, locale: Self.locale,
                                  calendar: Calendar(identifier: .gregorian), timeZone: timeZone)
     }
 
@@ -321,7 +341,8 @@ import Testing
                     client, "/api/v1/semantic/map/export", SemanticMapReadingParityTests.joined(scope, "lens=\(lens.rawValue)&timeZone=\(zone)"))
                 let after = Date()
                 #expect(response.headers[.contentType] == "text/csv; charset=utf-8")
-                let table = SemanticMapExport.regionsTable(clusters: SemanticMapLabelLayout.labelledClusters(kit.clusters, scope: mask))
+                // Every region with a document in the scope, its eras counted there (L126).
+                let table = SemanticMapExport.regionsTable(clusters: SemanticMapLabelLayout.listedClusters(kit.clusters, scope: mask))
                 func csv(_ moment: Date) -> String {
                     var provenance = SemanticMapExport.provenance(
                         index: kit.map.index, scopeLabel: mask == nil ? nil : label, scopedDocumentCount: mask?.documentCount,
@@ -329,13 +350,15 @@ import Testing
                         // L97: a term's file says what its line under the controls says (`scopeExportSentence`).
                         scopeDescription: scope.term.flatMap { term in
                             mask.map { SemanticMapColouring.scopeSummary(term: term, mask: $0, locale: SearchItem.locale) }
-                        })
+                        }, place: .server, locale: SearchItem.locale)
                     provenance.exportDate = moment
                     return table.provenancedCSV(provenance, for: Self.host(timeZone))
                 }
                 let written = String(buffer: response.body)
                 #expect(written == csv(before) || written == csv(after), "the regions' CSV under '\(scope.query)' with \(lens.rawValue)")
                 #expect(written.contains("Semantic map regions") && written.contains("Region,Terms,Documents,Center X,Center Y"))
+                // The host's volumes are on this server, and nowhere on a device.
+                #expect(written.contains("indexed on this server can be opened from it.") && !written.contains("this device"), "\(scope.query)")
                 let disposition = response.headers[.contentDisposition] ?? ""
                 #expect(disposition.hasPrefix("attachment; filename=\"FRUS-Analytics-Semantic-map-regions-") && disposition.contains(".csv"), "\(disposition)")
             }
@@ -348,14 +371,22 @@ import Testing
         let timeZone = try #require(TimeZone(identifier: zone))
         let size = CGSize(width: 1_144, height: 900)
         let gridExtent = Float(kit.map.index.gridExtent)
+        // A volume of two documents, which are drawn as markers: the view that frames them, and one that holds neither.
+        let two = "frus1919Parisv13"
+        let twos = try #require(kit.mask(volumes: [two]))
+        let framed = try #require(SemanticMapFraming.camera(positions: kit.positions, scopeFlags: twos.flags, wholeExtent: gridExtent))
+        let away = SemanticMapCamera(centre: SIMD2<Float>(-framed.centre.x, framed.centre.y), halfExtent: 2_000)
+        let figures: [(volume: String?, camera: SemanticMapCamera, poles: (String, String)?)] = [
+            (nil, SemanticMapCamera(centre: .zero, halfExtent: gridExtent), nil),
+            ("frus1961-63v06", SemanticMapCamera(centre: SIMD2<Float>(-19_710, -219), halfExtent: 3_600), nil),
+            (nil, SemanticMapCamera(centre: .zero, halfExtent: Float(SemanticAxis.sliceExtent)), ("frus1961-63v06", "frus1969-76ve09p1")),
+            (two, framed, nil), (two, away, nil),
+        ]
         try await ServedFixture.run { client, _ in
-            for (scope, camera, poles) in [
-                ("", SemanticMapCamera(centre: .zero, halfExtent: gridExtent), nil as (String, String)?),
-                ("volume=frus1961-63v06", SemanticMapCamera(centre: SIMD2<Float>(-19_710, -219), halfExtent: 3_600), nil),
-                ("", SemanticMapCamera(centre: .zero, halfExtent: Float(SemanticAxis.sliceExtent)), ("frus1961-63v06", "frus1969-76ve09p1")),
-            ] {
-                let volumes: Set<String>? = scope.isEmpty ? nil : ["frus1961-63v06"]
-                let mask = SemanticMapColouring.scopeMask(volumeIDs: volumes, map: kit.map.vectors, index: kit.index)
+            for (volume, camera, poles) in figures {
+                let scope = volume.map { "volume=\($0)" } ?? ""
+                let mask = kit.mask(volumes: volume.map { [$0] })
+                let layout = try poles.map { try Self.slice(kit, from: $0.0, to: $0.1) }
                 let label = try ServedFixture.decode(SemanticMapScopeAnswer.self, try await client.execute(
                     uri: Self.path("/api/v1/semantic/map/scope", scope), method: .get)).label
                 let before = Date()
@@ -376,7 +407,10 @@ import Testing
                 let catalogue = try FixedVolumeCatalogue(contentsOf: ServedFixture.resources.appendingPathComponent("manifest.json"))
                     .citableEntries
                 func entry(_ id: String) -> VolumeManifestEntry? { catalogue.first { $0.volumeId == id } }
-                let marked = SemanticMapMarkers.rows(scopeFlags: mask?.flags ?? []).count
+                // What the figure shows of the layout it draws and of the scope, and the markers it has to explain (L126).
+                let frame = SemanticMapExport.FigureFrame(camera: camera, size: size, labelledRegionCount: labels.count,
+                                                          positions: layout?.positions ?? kit.positions, scopeFlags: mask?.flags)
+                let marked = SemanticMapMarkers.explainedCount(SemanticMapMarkers.rows(scopeFlags: mask?.flags ?? []).count, in: frame)
                 func provenance(_ moment: Date) -> AnalyticsProvenance {
                     var provenance = SemanticMapExport.provenance(
                         index: kit.map.index, scopeLabel: mask == nil ? nil : label, scopedDocumentCount: mask?.documentCount,
@@ -384,9 +418,9 @@ import Testing
                         slice: poles.map {
                             SemanticMapExport.sliceVolumeNames(negative: ($0.0, entry($0.0)), positive: ($0.1, entry($0.1)))
                         },
-                        frame: SemanticMapExport.FigureFrame(camera: camera, size: size, labelledRegionCount: labels.count),
+                        sliceScale: layout?.scale, frame: frame,
                         plateScope: mask.map { .volumes(name: label, volumeCount: $0.volumeCount) },
-                        locale: Locale(identifier: "en_US"))
+                        place: .server, locale: Locale(identifier: "en_US"))
                     if let markers = SemanticMapMarkers.figureCaveat(markedDocumentCount: marked, locale: Locale(identifier: "en_US")) {
                         provenance.extraCaveats.append(markers)
                     }
@@ -407,7 +441,22 @@ import Testing
                 #expect(figure.plate.lines.last?.text == AnalyticsProvenance.plateMethodPointer, "the plate points to the method")
                 #expect(figure.plate.lines.first?.text == "Semantic map")
                 #expect(figure.plate.fileName.hasPrefix("FRUS-Analytics-Semantic-map-"))
-                #expect((poles == nil) == !figure.labels.isEmpty, "a slice's figure names no region")
+                if volume != two { #expect((poles == nil) == !figure.labels.isEmpty, "a slice's figure names no region") }
+                // What the plate says the figure shows: all of the map, or a part of it with a part of the scope; and its
+                // markers where it shows one.
+                let plate = figure.plate.lines.map(\.text).joined(separator: " ")
+                #expect(plate.contains("The figure covers all 314,616 documents") == frame.inView.isWhole, "\(plate)")
+                #expect(plate.contains("drawn as ringed markers") == (volume == two && camera == framed), "\(plate)")
+                #expect(figure.plate.method.contains("drawn as ringed markers") == (volume == two && camera == framed))
+                switch volume {
+                case nil: #expect(!plate.contains("This figure"), "\(plate)")
+                case "frus1961-63v06":
+                    let shown = try #require(frame.inView.scopedDocumentCount)
+                    #expect(shown > 0 && shown < 120 && plate.contains(" and shows \(shown) of them."), "\(plate)")
+                default:
+                    #expect(plate.contains("This figure does not show the 2 documents") == (camera == away), "\(plate)")
+                    #expect(frame.inView.scopedDocumentCount == (camera == away ? 0 : 2))
+                }
             }
         }
     }

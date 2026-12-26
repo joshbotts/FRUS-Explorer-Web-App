@@ -2,6 +2,8 @@
 // server (PLAN's S22d; the record and the outline again in its follow-up) and trimmed: each list of
 // neighbours to three rows, a record's volumes, related collections and pointed-at volumes to seven each,
 // lot 66 D 204's record and lot 64 D 563's, which NARA divided, and frus1961-63v06's Sources outline, whole.
+// Brought to the app's 1.1.1 (PLAN's S38a) by hand: the kit's sentences, and the names, counts and years the
+// bundled files now give, with a trimmed list's line for what it leaves out.
 import type { ArchivalCollection, ArchivalNeighbours, SourceExplorer, VolumeSourcesOutline } from '../api/sources';
 
 export const sources = {
@@ -10,7 +12,7 @@ export const sources = {
     "collection": {
       "id": "txt:department of state|central file",
       "name": "Central Files",
-      "volumeCount": 158
+      "volumeCount": 157
     },
     "dateline": "Washington, January 21, 1961, 6:34 p.m.",
     "documentId": "d4",
@@ -48,9 +50,12 @@ export const sources = {
       {
         "fileIdentifier": "711.11-KE/1-2161",
         "kind": "centralFiles",
-        "recordGroup": "RG 59"
+        "recordGroup": "RG 59",
+        "request": "To request the original record from NARA, give them the file number above. Add any telegram serial number, the from/to information, and the document’s date. Archivists use these details to find the record within the file.",
+        "typeValue": "State Dept. Central Files (RG 59)"
       },
       {
+        "explainer": "The filing manual for this period is available on the linked NARA page, which also describes the purport indexes. Box lists are available on-site at the National Archives at College Park.",
         "kind": "filingPeriod",
         "manual": {
           "url": "https://www.archives.gov/files/research/foreign-policy/state-dept/finding-aids/manual-1960-63.pdf"
@@ -73,6 +78,7 @@ export const sources = {
     "hasSourceNote": true,
     "neighbours": {
       "documents": [],
+      "emptyMessage": "The app can’t match this source note to other documents. It matches a lot number, a central-files number, a film number, a CIA job number, a series in a record group, or a library’s collection.",
       "emptyState": "unmatched",
       "totalCount": 0
     },
@@ -82,15 +88,19 @@ export const sources = {
     },
     "provenance": [
       {
+        "explainer": "CFPF records are available as printouts from microfilm (P-Reels and N-Reels) at NARA and as P-Reel index descriptions and electronic telegrams in the AAD database. No API key is required for either resource.",
         "kind": "cfpf",
         "links": [
           {
+            "label": "CFPF Frequently Asked Questions (PDF)",
             "url": "https://www.archives.gov/files/research/foreign-policy/state-dept/rg-59-central-files/cfpf-faqs.pdf"
           },
           {
             "url": "https://aad.archives.gov/aad/series-list.jsp?cat=WR43"
           }
-        ]
+        ],
+        "request": "The app found no film number in this source note. To request the original record from NARA, give them the whole note, any telegram number, the from/to information, and the document’s date.",
+        "typeValue": "State Dept. Central Foreign Policy File (1973–1979)"
       }
     ],
     "rawSourceNote": "Source: National Archives, RG 59, Central Foreign Policy Files. Secret. Drafted by Warren Clark, Jr. in AF/N; cleared by Ernest Thomas Greene in IO/UNP; and approved by Clark. Sent for action to Tripoli, and repeated to USCINCEUR and CINCUSAFE.",
@@ -136,6 +146,7 @@ export const sources = {
         "jobNumber": "80M01066A",
         "kind": "cia",
         "link": {
+          "label": "Search CIA CREST for This Job Number",
           "url": "https://www.cia.gov/readingroom/search/site/80M01066A"
         }
       }
@@ -156,7 +167,7 @@ export const sources = {
     "documentTitle": "15. Telegram From the Department of State to Secretary of State Rusk at Geneva",
     "hasSourceNote": true,
     "neighbours": {
-      "basis": "Same collection — Kennedy Library",
+      "basis": "Same collection — Kennedy Library, National Security Files",
       "documents": [
         {
           "dateline": "Hyannis Port, October 16, 1961.",
@@ -181,6 +192,7 @@ export const sources = {
         }
       ],
       "matchKey": "Kennedy Library: National Security Files",
+      "notShown": "Not shown: 19 more documents that share this source.",
       "totalCount": 22
     },
     "parsed": {
@@ -196,34 +208,36 @@ export const sources = {
         "fileIdentifier": "Files",
         "kind": "presidentialLibrary",
         "library": "Kennedy Library",
-        "libraryCollection": "National Security Files"
+        "libraryCollection": "National Security Files",
+        "libraryLabel": "Library",
+        "typeValue": "Presidential Library"
       },
       {
+        "explainer": "The library publishes one finding aid for the whole collection. Its list of series shows where to look next.",
         "kind": "curatedLibrary",
         "link": {
           "url": "https://www.jfklibrary.org/asset-viewer/archives/jfknsf"
         },
-        "rationale": "The library publishes ONE finding aid for the whole subcollection — administrative overview, series list and container list on a single page — so there is no more specific published destination for a series citation. The page's own series list is the next step.",
         "title": "Papers of John F. Kennedy. Presidential Papers. National Security Files"
       },
       {
         "kind": "offlineLibrary",
         "libraryOutcome": {
           "candidates": [],
-          "caveat": "The collection is identified, but the citation does not name one of its 17 series unambiguously. Open the collection record to find the series cited.",
+          "caveat": "The app found this collection in the NARA Catalog, but couldn’t match the citation to one of the collection’s 17 series. Open the collection’s record to look for it.",
           "collection": {
             "catalogURL": "https://catalog.archives.gov/id/1164",
             "label": "Collection",
             "title": "Papers of John F. Kennedy: Presidential Papers: National Security Files"
           },
-          "provenanceNote": "Matched against the National Archives' own description of this library, from the bundled catalog — no API key or network required.",
+          "provenanceNote": "The app matched this to the National Archives’ own description of the library’s collections, which comes with the app.",
           "sectionTitle": "NARA Catalog"
         }
       }
     ],
     "rawSourceNote": "Source: Kennedy Library, National Security Files, Countries Series, USSR, Khrushchev Correspondence. Secret; Niact; Verbatim Text. Repeated to Moscow. Another copy is in Department of State, Central Files, 761.13/5-1661. A copy of the Russian-language text is ibid., Presidential Correspondence: Lot 66 D 204.",
     "unprinted": {
-      "footer": "Archival units this document’s footnotes cite for material FRUS did not print. Each is a separate claim from the source note above, which records where this document itself was drawn from, even when the two name the same unit.",
+      "footer": "These are records that this document’s footnotes cite and FRUS doesn’t print. The source note says where the document itself came from, which is a separate claim even when both name the same records.",
       "packetCount": 2,
       "rows": [
         {
@@ -284,6 +298,7 @@ export const sources = {
         }
       ],
       "matchKey": "Lot 66 D 204",
+      "notShown": "Not shown: 55 more documents that share this source.",
       "totalCount": 58
     },
     "parsed": {
@@ -299,9 +314,9 @@ export const sources = {
         "fileIdentifier": "Files",
         "kind": "lotFile",
         "lotNumber": "66 D 204",
-        "postRecords": false,
         "recordGroup": "RG 59",
-        "recordGroupSource": "frusText"
+        "recordGroupSource": "frusText",
+        "typeValue": "State Dept. Lot File"
       },
       {
         "kind": "bundledLot",
@@ -344,6 +359,7 @@ export const sources = {
     "hasSourceNote": true,
     "neighbours": {
       "documents": [],
+      "emptyMessage": "The app can’t match this source note to other documents. It matches a lot number, a central-files number, a film number, a CIA job number, a series in a record group, or a library’s collection.",
       "emptyState": "unmatched",
       "totalCount": 0
     },
@@ -377,11 +393,12 @@ export const sources = {
     "hasSourceNote": false,
     "neighbours": {
       "documents": [],
-      "emptyState": "unmatched",
+      "emptyMessage": "This document has no source note, so the app can’t match it to other documents.",
+      "emptyState": "noSourceNote",
       "totalCount": 0
     },
     "noSourceNote": {
-      "predictedSeries": "diplomatic",
+      "likelyFiling": "Until August 1906, the Department of State filed its diplomatic correspondence by country. Those records are at the National Archives, in Record Group 59.",
       "state": "noMatch"
     },
     "parsed": {
@@ -400,14 +417,14 @@ export const sources = {
     "collection": {
       "id": "txt:library of congress|manuscript division",
       "name": "Manuscript Division",
-      "volumeCount": 87
+      "volumeCount": 88
     },
     "dateline": "Washington, April 30, 1974.",
     "documentId": "d1",
     "documentTitle": "1. Memorandum From the Deputy Assistant to the President for National Security Affairs (Scowcroft) to President Nixon",
     "hasSourceNote": true,
     "neighbours": {
-      "basis": "Same collection — Library of Congress",
+      "basis": "Same collection — Library of Congress, Manuscript Division",
       "documents": [
         {
           "dateline": "Damascus, May 21, 1974, 1448Z.",
@@ -432,6 +449,7 @@ export const sources = {
         }
       ],
       "matchKey": "Library of Congress: Manuscript Division",
+      "notShown": "Not shown: 23 more documents that share this source.",
       "totalCount": 26
     },
     "parsed": {
@@ -447,14 +465,16 @@ export const sources = {
         "fileIdentifier": "Box CL 101",
         "kind": "presidentialLibrary",
         "library": "Library of Congress",
-        "libraryCollection": "Manuscript Division"
+        "libraryCollection": "Manuscript Division",
+        "libraryLabel": "Repository",
+        "typeValue": "Library or Archive"
       },
       {
+        "explainer": "Part I of Henry Kissinger’s papers covers his years as National Security Adviser, 1969–1975, and Secretary of State, 1973–1977. Part II is at Yale.",
         "kind": "curatedLibrary",
         "link": {
           "url": "https://hdl.loc.gov/loc.mss/eadmss.ms016034"
         },
-        "rationale": "Part I covers Kissinger's service as National Security Adviser 1969–1975 and Secretary of State 1973–1977, in 26 series spanning 1957–1982 — the FRUS era. Part II is at Yale and is distinguishable by its citations; the corpus contains none. Library of Congress collections carry no NARA identifier.",
         "title": "Henry A. Kissinger Papers, Part I"
       },
       {
@@ -483,7 +503,7 @@ export const sources = {
           "chiefOfMission": false,
           "confidence": "Likely",
           "confidenceLevel": "high",
-          "rationale": "Dateline is a U.S. consulate abroad — a consular despatch to the Department.",
+          "rationale": "The dateline names a U.S. consulate abroad, so this is a consular despatch to the Department of State.",
           "rolls": [
             {
               "catalogURL": "https://catalog.archives.gov/id/212052044",
@@ -499,7 +519,8 @@ export const sources = {
     "hasSourceNote": false,
     "neighbours": {
       "documents": [],
-      "emptyState": "unmatched",
+      "emptyMessage": "This document has no source note, so the app can’t match it to other documents.",
+      "emptyState": "noSourceNote",
       "totalCount": 0
     },
     "parsed": {
@@ -558,7 +579,8 @@ export const sources = {
         "kind": "subjectNumeric",
         "period": {
           "url": "https://www.archives.gov/research/foreign-policy/state-dept/rg-59-central-files/1963-1973"
-        }
+        },
+        "request": "To request the original record from NARA, you will need the file designation above and the block of years it was filed in (1963, 1964–66, 1967–69 or 1970–73). Add any telegram or airgram number, the from/to information, and the document’s date. NARA asks that a central-file citation name the file designation, not a folder or a box."
       }
     ],
     "rawSourceNote": "Source: National Archives, RG 59, Central Files 1970–73, POL Libya-U.S. Secret; Exdis. Drafted by Director of North African Affairs James J. Blake on May 10. Rogers approved the recommendations May 11. The recommendations were sent from Eliot to Kissinger under a May 17 covering memorandum.",
@@ -590,6 +612,7 @@ export const neighbours = {
       "volumeId": "frus1961-63v06"
     }
   ],
+  "notShown": "Not shown: 55 more documents that share this source.",
   "scope": "all",
   "scopes": [
     "volume",
@@ -602,6 +625,7 @@ export const neighbours = {
 export const collection: ArchivalCollection = {
   "aliases": [
     "66 D 204",
+    "Conference Files",
     "Presidential Correspondence",
     "Presidential Correspondence files",
     "Presidential Correspondence, Lot 66 D 204",
@@ -622,7 +646,7 @@ export const collection: ArchivalCollection = {
   ],
   "documentCount": 59,
   "id": "lot:66D204",
-  "lotFileNorm": "66D204",
+  "lotNumber": "66 D 204",
   "name": "Presidential Correspondence: Lot 66 D 204",
   "pointers": {
     "total": 215,
@@ -707,7 +731,7 @@ export const collection: ArchivalCollection = {
     },
     {
       "id": "lot:66D225",
-      "name": "FE /EA Files: Lot 66 D 225",
+      "name": "FE/EA Files: Lot 66 D 225",
       "overlap": 1,
       "recordGroup": "59",
       "repository": "Department of State",
@@ -732,17 +756,17 @@ export const collection: ArchivalCollection = {
       {
         "fullLabel": "1955–1957",
         "shortLabel": "’55–57",
-        "volumeCount": 22
+        "volumeCount": 23
       },
       {
         "fullLabel": "1958–1960",
         "shortLabel": "’58–60",
-        "volumeCount": 21
+        "volumeCount": 19
       },
       {
         "fullLabel": "1961–1963",
         "shortLabel": "’61–63",
-        "volumeCount": 19
+        "volumeCount": 20
       },
       {
         "fullLabel": "1964–1968",
@@ -750,7 +774,7 @@ export const collection: ArchivalCollection = {
         "volumeCount": 7
       }
     ],
-    "narrative": "This collection enters the record with the 1951–1954 volumes, peaks across the 1955–1957 volumes, and fades after the 1964–1968 volumes."
+    "narrative": "The first bar is 1951–1954, and the last is 1964–1968. The tallest is 1955–1957."
   },
   "volumeCount": 1,
   "volumes": [
@@ -791,14 +815,14 @@ export const dividedCollection: ArchivalCollection = {
     "64D563",
     "64–D 563",
     "64–D563",
+    "64–D–563",
     "PPS Files",
     "PPS Fixes",
     "PPS Flies",
     "PPS files, Lots 64 D 563",
     "Policy Planning Files",
     "Policy Planning Staff Files",
-    "Policy Planning Staff Files 1947–53",
-    "State- JCS Meetings"
+    "State-JCS Meetings"
   ],
   "catalog": {
     "naId": "1136548",
@@ -942,7 +966,7 @@ export const dividedCollection: ArchivalCollection = {
   },
   "documentCount": 0,
   "id": "lot:64D563",
-  "lotFileNorm": "64D563",
+  "lotNumber": "64 D 563",
   "name": "PPS Files, Lot 64 D 563",
   "pointers": {
     "total": 72,
@@ -1003,18 +1027,12 @@ export const dividedCollection: ArchivalCollection = {
       "sharedVolumeCount": 10
     },
     {
-      "id": "txt:|department of state atomic energy file",
-      "name": "Department of State Atomic Energy Files",
-      "overlap": 1,
-      "sharedVolumeCount": 6
-    },
-    {
       "id": "lot:60D641",
       "name": "ON Files, Lot 60 D 641",
       "overlap": 1,
       "recordGroup": "59",
       "repository": "Department of State",
-      "sharedVolumeCount": 6
+      "sharedVolumeCount": 7
     },
     {
       "id": "lot:55D105",
@@ -1039,6 +1057,14 @@ export const dividedCollection: ArchivalCollection = {
       "recordGroup": "59",
       "repository": "Department of State",
       "sharedVolumeCount": 5
+    },
+    {
+      "id": "lot:57D567",
+      "name": "U/MSA Files, Lot 57 D 567",
+      "overlap": 1,
+      "recordGroup": "59",
+      "repository": "Department of State",
+      "sharedVolumeCount": 5
     }
   ],
   "repository": "Department of State",
@@ -1047,25 +1073,20 @@ export const dividedCollection: ArchivalCollection = {
       {
         "fullLabel": "1941–1947",
         "shortLabel": "’41–47",
-        "volumeCount": 6
+        "volumeCount": 4
       },
       {
         "fullLabel": "1948–1950",
         "shortLabel": "’48–50",
-        "volumeCount": 17
+        "volumeCount": 18
       },
       {
         "fullLabel": "1951–1954",
         "shortLabel": "’51–54",
-        "volumeCount": 26
-      },
-      {
-        "fullLabel": "1955–1957",
-        "shortLabel": "’55–57",
-        "volumeCount": 1
+        "volumeCount": 29
       }
     ],
-    "narrative": "This collection enters the record with the 1941–1947 volumes, peaks across the 1951–1954 volumes, and fades after the 1955–1957 volumes."
+    "narrative": "The first bar is 1941–1947. The last, 1951–1954, is the tallest."
   },
   "volumeCount": 0,
   "volumes": [
@@ -1101,6 +1122,7 @@ export const dividedCollection: ArchivalCollection = {
 };
 
 export const outline: VolumeSourcesOutline = {
+  "indexed": true,
   "rows": [
     {
       "isHeading": false,

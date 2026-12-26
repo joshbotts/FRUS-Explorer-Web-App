@@ -2,15 +2,28 @@
 // then Manage, with Merge into Another Tag… and Delete Tag and the sentence that says what each does;
 // Delete Tag asks first, as the app's confirmation does. And Merge Tag (`MergeTagSheet`), which the
 // editor hands to its host, as the app's does. Each is a modal dialog: Escape is Cancel.
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
+import { savedSearchesQuery } from '../api/searchSets';
 import type { UserTag } from '../api/types';
 import { deleteTag, mergeTag, renameTag } from '../api/userData';
 import { copy } from '../copy';
+import { insideQuotes } from '../quotes';
+import { caseFolded } from '../search/tagRules';
 import { HeldButton } from '../shell/HeldButton';
 import { Modal } from '../shell/Modal';
 import { useVersionRead } from '../shell/recordChanged';
+
+/** What becomes of the saved searches that filter by `tag` once it is gone, as `DeleteQuestion.tag` says it; none where none does. */
+function useSearchesLine(tag: UserTag): string | undefined {
+  const searches = useQuery(savedSearchesQuery);
+  const id = caseFolded(tag.id);
+  const named = (searches.data?.items ?? []).filter((saved) => saved.search.userTagIds?.some((each) => caseFolded(each) === id));
+  const [only] = named;
+  if (only === undefined) return undefined;
+  return named.length === 1 ? insideQuotes(copy.tagEditor.deleteSearch(only.name)) : copy.tagEditor.deleteSearches(named.length);
+}
 
 export function TagEditor({
   tag,
@@ -36,6 +49,8 @@ export function TagEditor({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [version, refused] = useVersionRead(tag.version?.number);
+  // Asked for as the editor opens, so that Delete Tag's question has it at once.
+  const searchesLine = useSearchesLine(tag);
   const deleteButton = useRef<HTMLButtonElement>(null);
   const outcome = useRef<{ gone: boolean; merge: boolean }>({ gone: false, merge: false });
   const dialog = useRef<HTMLDivElement>(null);
@@ -152,6 +167,8 @@ export function TagEditor({
       {/* Beside the editor, not in it, so its Escape and its closing are its own. */}
       {confirming && (
         <DeleteConfirmation
+          name={tag.name}
+          searchesLine={searchesLine}
           busy={busy}
           onDelete={() => void remove()}
           onCancel={() => {
@@ -164,8 +181,20 @@ export function TagEditor({
   );
 }
 
-/** "Delete Tag?", as the app's confirmation asks it, with Delete and Cancel. */
-function DeleteConfirmation({ busy, onDelete, onCancel }: { busy: boolean; onDelete: () => void; onCancel: () => void }) {
+/** "Delete “Berlin”?", as the app's confirmation asks it, with the saved searches that filter by the tag, Delete and Cancel. */
+function DeleteConfirmation({
+  name,
+  searchesLine,
+  busy,
+  onDelete,
+  onCancel,
+}: {
+  name: string;
+  searchesLine?: string;
+  busy: boolean;
+  onDelete: () => void;
+  onCancel: () => void;
+}) {
   const headingId = useId();
   const messageId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
@@ -180,9 +209,9 @@ function DeleteConfirmation({ busy, onDelete, onCancel }: { busy: boolean; onDel
       onClose={() => {}}
     >
       <h2 id={headingId} tabIndex={-1}>
-        {copy.tagEditor.deleteTitle}
+        {copy.tagEditor.deleteTitle(name)}
       </h2>
-      <p id={messageId}>{copy.tagEditor.deleteMessage}</p>
+      <p id={messageId}>{[copy.tagEditor.deleteMessage, searchesLine].filter(Boolean).join(' ')}</p>
       <div className="actions">
         <button ref={cancel} type="button" onClick={onCancel}>
           {copy.tagEditor.deleteCancel}
@@ -213,6 +242,7 @@ export function MergeTagDialog({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [version, refused] = useVersionRead(source.version?.number);
+  const searchesLine = useSearchesLine(source);
   const into = useRef<UserTag | undefined>(undefined);
   const body = useRef<HTMLDivElement>(null);
 
@@ -250,7 +280,7 @@ export function MergeTagDialog({
             </label>
           ))}
         </fieldset>
-        <p className="note">{copy.mergeTag.explanation(source.name)}</p>
+        <p className="note">{[insideQuotes(copy.mergeTag.explanation(source.name)), searchesLine].filter(Boolean).join(' ')}</p>
         {failure && (
           <p className="error" role="alert">
             {failure}

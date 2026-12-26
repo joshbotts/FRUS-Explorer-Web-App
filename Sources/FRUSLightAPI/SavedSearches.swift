@@ -4,9 +4,9 @@
 // holds to the app's source), and read back as `SavedSearch.searchParameters` reads them
 // (`ResearchExport.savedSearch`). Listed newest first, as the Saved Searches sheet lists them; renamed
 // and deleted as the sheet does; recalled, which stamps the watermark from the saved search's own
-// count, as `SavedSearchFreshnessEvaluator.recordRun(of:service:indexedVolumeCount:context:)` does;
+// count, as `SavedSearchFreshnessEvaluator.recordRun(of:service:people:indexedVolumeCount:context:device:)` does;
 // and each evaluated for "+N since last run" by the kit's rules (`SavedSearchFreshness`), writing the
-// backfill an evaluation may give, as `newResultCount(for:service:context:)` writes it.
+// backfill an evaluation may give, as `newResultCount(for:service:people:context:device:)` writes it.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -157,9 +157,10 @@ enum SavedSearchRoutes {
             return Response(status: .noContent)
         }
         // A recall's stamp: now, the saved search's own count, and the volumes the index holds,
-        // `SavedSearchFreshness.run(at:matchCount:indexedVolumeCount:)`. A count that fails stamps the
-        // time with no baseline, which the next evaluation backfills. In a team's space the stamp is the
-        // member's own (PLAN's S38c), and the search's own is left as it was.
+        // `SavedSearchFreshness.run(at:matchCount:indexedVolumeCount:)`. A count that fails, or that this
+        // index cannot take yet (`canCount`), stamps the time with no baseline, which the next evaluation
+        // backfills. In a team's space the stamp is the member's own (PLAN's S38c), and the search's own is
+        // left as it was.
         me.post("saved-searches/:searchId/run") { request, context -> SavedSearch in
             try FormQuery(request.uri.query).refuseUnknown([])
             let access = try context.requireAccess()
@@ -167,7 +168,7 @@ enum SavedSearchRoutes {
             var held = try await heldSavedSearch(id, of: access.space, in: store)
             let served = try await provider.served()
             // Counted to its end, as the stamp is the recall's and the browser goes on to the search.
-            let count = try? await count(held.search.parameters, for: access.space, in: store, served: served, context: nil)
+            let count = await badgeCount(held.search.parameters, for: access.space, in: store, served: served, context: nil)
             let time = now()
             let mark = SavedSearchFreshness.run(at: UserStoreDate.rounded(time), matchCount: count,
                                                 indexedVolumeCount: served.indexedVolumeIds.count)
@@ -194,7 +195,7 @@ enum SavedSearchRoutes {
                 return SavedSearchFreshnessResult(newResults: nil, savedSearch: SavedSearch(saved, version: held.version))
             }
             let served = try await provider.served()
-            let current = try? await count(saved.parameters, for: access.space, in: store, served: served, context: context)
+            let current = await badgeCount(saved.parameters, for: access.space, in: store, served: served, context: context)
             switch mark.evaluation(currentCount: current) {
             case .noBadge:
                 return SavedSearchFreshnessResult(newResults: nil, savedSearch: SavedSearch(saved, version: held.version))
@@ -218,6 +219,24 @@ enum SavedSearchRoutes {
         return trimmed
     }
 
+    /// Whether an index at `indexVersion` counts `parameters`' search as this build's will go on counting it: the app's
+    /// `SavedSearchFreshnessEvaluator.canCount(_:indexVersion:)`, mirrored. *Documents only* leaves out front matter that
+    /// the volumes' editors wrote and keeps the historical texts printed there, which an index tells apart from version 81
+    /// on (FRUS-Explorer#2321). A Standalone server's upgrade makes its index again volume by volume while it is served
+    /// (PLAN's S21e); a count taken meanwhile would leave out both, and each such text would read as new after it.
+    static func canCount(_ parameters: SearchParameters, indexVersion: Int) -> Bool {
+        parameters.documentTypeFilter != .documentsOnly || !parameters.includeFrontMatter
+            || indexVersion >= IndexingPipeline.historicalFrontMatterIndexVersion
+    }
+
+    /// The count a run stamps and "+N since last run" compares, or nil where the search cannot be counted, or not by this
+    /// index yet (`canCount`).
+    static func badgeCount(_ parameters: SearchParameters, for space: SpaceID, in store: any UserDataStore, served: ServedIndex,
+                           context: APIRequestContext?) async -> Int? {
+        guard canCount(parameters, indexVersion: served.corpus.summary.indexVersion) else { return nil }
+        return try? await count(parameters, for: space, in: store, served: served, context: context)
+    }
+
     /// The exact count of `parameters` as the user's search, `SearchService.searchCount`, kept as a
     /// search's count is kept. A tag of theirs the parameters name that they no longer have matches
     /// nothing, as the Mac's re-resolution of a stale id matches nothing, where a search through the
@@ -232,7 +251,7 @@ enum SavedSearchRoutes {
             guard let context else { return try await served.recent.count(of: parameters, in: scoped) }
             return try await context.whileClientConnected { try await served.recent.count(of: parameters, in: scoped) }
         } catch let error as FTS5Error {
-            throw SearchRoutes.refusal(error)
+            throw SearchRoutes.refusal(error, for: parameters)
         }
     }
 

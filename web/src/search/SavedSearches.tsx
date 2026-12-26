@@ -15,6 +15,7 @@ import {
   savedSearchesQuery,
   type SavedSearch,
 } from '../api/searchSets';
+import type { UserTag } from '../api/types';
 import { copy } from '../copy';
 import { announce } from '../shell/announce';
 import { focusIsLost } from '../shell/focus';
@@ -22,6 +23,7 @@ import { HeldButton } from '../shell/HeldButton';
 import { closeAtOnce, Modal } from '../shell/Modal';
 import { changedRecordOf } from '../shell/recordChanged';
 import type { SearchState } from './searchState';
+import { searchFailure } from './tagRules';
 
 /** The name a search is saved under: the text without the spaces around it, or none, when Save is off. */
 export function savedName(text: string): string | undefined {
@@ -30,7 +32,16 @@ export function savedName(text: string): string | undefined {
 }
 
 /** The Save Search sheet: a name for the search, offered as its words, and Save, off while the name is empty. */
-export function SaveSearchDialog({ state, onClose }: { state: SearchState; onClose: () => void }) {
+export function SaveSearchDialog({
+  state,
+  userTags,
+  onClose,
+}: {
+  state: SearchState;
+  /** The reader's tags, so that a search by a tag that is none of theirs says what that means. */
+  userTags: UserTag[] | undefined;
+  onClose: () => void;
+}) {
   const client = useQueryClient();
   const headingId = useId();
   const field = useRef<HTMLInputElement>(null);
@@ -55,7 +66,7 @@ export function SaveSearchDialog({ state, onClose }: { state: SearchState; onClo
       announce(copy.said.saved(saved));
     } catch (error) {
       setBusy(false);
-      setFailure(errorMessage(error));
+      setFailure(searchFailure(error, state.userTagIds, userTags));
     }
   }
 

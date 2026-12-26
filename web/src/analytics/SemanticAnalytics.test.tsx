@@ -5,12 +5,15 @@
 // request revealing its document's card, with Open Document, or saying that it has no place on the map; and a region's
 // card, the kit's rows from the server, whose documents each show their point. Since S28e, the map's tools: the axis's
 // two poles from points' cards, the slice in the address and Back to the map, a refusal in the app's words; a region's
-// save; a point's nearest in language; a lasso's card and its save; and the regions' CSV. Since S32a, the axis's card
+// save; a point's nearest in meaning; a lasso's card and its save; and the regions' CSV. Since S32a, the axis's card
 // says a slice's scale, a slice no volume's year can place among them (FRUS-Explorer#1986). Since S34b, the reader's own
 // sets in the scope menu under Your Research, a set chosen in the address by its record and name and framed, by the menu,
 // by the address alone, and on the plane where the address's slice is refused, a small scope's markers, the line for a
-// record that has gone and for a saved search still running, and a point's card's way to its region in Browse. jsdom has no WebGL, so the canvas is the browser suite's: here the renderer stands in, drawing
-// nothing.
+// record that has gone and for a saved search still running, and a point's card's way to its region in Browse. Since the
+// app's 1.1.1 (S38a), the table and its opening line count the scope's regions; the axis names a volume by its short
+// citation; a corpus cut short says the volume it stops in; the key sends no reader to names a slice does not draw; and a
+// page with no point is told what has one. jsdom has no WebGL, so the canvas is the browser suite's: here the renderer
+// stands in, drawing nothing.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -86,7 +89,15 @@ const palette = Array.from({ length: 16 }, (_, slot) => [slot / 16, 0.5, 0.5, 0.
 const reading: SemanticMapReadingContext = {
   layoutIdentity: regions.layoutIdentity,
   lenses: [
-    { id: 'cluster', name: 'Regions', legend: ['Between regions'], caption: 'Color separates neighboring regions rather than naming them; the names are on the map.', namesEveryColour: false, palette },
+    {
+      id: 'cluster',
+      name: 'Regions',
+      legend: ['Between regions'],
+      caption: 'Each color marks several regions, so go by the names on the map.',
+      captionWithoutNames: 'Each color marks several of the semantic map’s regions, so a color alone does not say which.',
+      namesEveryColour: false,
+      palette,
+    },
     { id: 'era', name: 'Era', legend: ['Before 1900', '1900–1944', '1945–1990', '1991–present'], namesEveryColour: true, palette },
     { id: 'availability', name: 'On This Server', legend: ['Not on this server', 'On this server'], namesEveryColour: true, palette },
   ],
@@ -104,7 +115,10 @@ const whole: SemanticMapScope = {
   regions: [
     { id: 1, name: 'berlin soviet access', documentCount: 3, accessibilityLabel: 'berlin soviet access, region', accessibilityValue: '3 documents, mostly 1945–1990' },
     { id: 0, name: 'spanish salazar spain', documentCount: 2, accessibilityLabel: 'spanish salazar spain, region', accessibilityValue: '2 documents, mostly 1900–1944' },
+    { id: 2, name: 'oil iran shah', documentCount: 2, accessibilityLabel: 'oil iran shah, region', accessibilityValue: '2 documents' },
   ],
+  inRegions: 7,
+  betweenRegions: 3,
 };
 
 const point: SemanticMapPoint = {
@@ -117,6 +131,7 @@ const point: SemanticMapPoint = {
   regionName: 'berlin soviet access',
   headline: 'Foreign Relations, 1961–1963, Volume VI · d1',
   ids: 'frus1961-63v06 · d1',
+  volumeName: 'FRUS, 1961–1963, vol. VI',
   title: '1. Telegram From the Embassy in the Soviet Union',
   served: true,
 };
@@ -173,32 +188,89 @@ describe('Series Maps’ Meaning, the semantic map', () => {
     const server = serve();
     renderAt('/analytics/semantic');
     expect(await screen.findByRole('heading', { level: 1, name: 'Series Maps' })).toBeTruthy();
-    expect(await screen.findByText('This browser cannot draw the map, which needs WebGL2. Its regions are in the table.')).toBeTruthy();
+    expect(await screen.findByText('This browser can’t draw the map, which needs WebGL2. Its regions are in the table.')).toBeTruthy();
     expect(rows()).toEqual([
       ['Region', 'Terms', 'Documents'],
       ['1', 'berlin soviet access wall', '3'],
       ['0', 'spanish salazar spain lagen', '2'],
       ['2', 'oil iran shah consortium', '2'],
     ]);
-    expect(
-      screen.getByText(
-        'Semantic map: 3 regions covering 7 documents. 3 more sit between regions and are not listed. Position shows similarity, not time; distances between far-apart regions are not meaningful.',
-      ),
-    ).toBeTruthy();
+    // The app's three sentences, the last for a screen reader alone: on screen it is the caveat under the map.
+    const opening = screen.getByText('Semantic map: 3 regions covering 7 documents. Not listed: 3 documents that sit between regions.');
+    expect(opening.textContent).toBe(
+      'Semantic map: 3 regions covering 7 documents. Not listed: 3 documents that sit between regions. Documents near each other are alike in meaning, but distance between far-apart regions means nothing.',
+    );
+    expect(opening.querySelector('.visually-hidden')?.textContent).toBe(' Documents near each other are alike in meaning, but distance between far-apart regions means nothing.');
     expect(screen.queryByRole('listbox', { name: 'Semantic map' })).toBeNull();
     const asked = server.mock.calls.map(([url]) => new URL(url, 'http://localhost').pathname);
     expect(asked).not.toContain('/api/v1/semantic/map');
     expect(asked).not.toContain('/api/v1/semantic/map/lens');
   });
 
-  it('says why when the server refuses the map', async () => {
-    stubServer({
-      '/readyz': ready,
-      '/api/v1/semantic/map/regions': new ProblemAnswer(503, 'SEMANTIC_MAP_UNAVAILABLE', 'The map and the vectors come from different releases, so the map is not being drawn.'),
+  it('counts the scope’s regions and documents in the table, as the keyboard’s list does, and none of a scope still coming (S38a)', async () => {
+    drawing();
+    const coming = gate();
+    const nixon: SemanticMapScope = {
+      ...whole,
+      label: 'Richard M. Nixon',
+      documentCount: 1_204,
+      volumeCount: 1,
+      summary: 'In scope: all 1,204 documents on the map from 1 of the series’ 553 volumes.',
+      regions: [
+        { id: 2, name: 'oil iran shah', documentCount: 1_201, accessibilityLabel: 'oil iran shah, region', accessibilityValue: '1,201 documents in scope, mostly 1945–1990' },
+        { id: 0, name: 'spanish salazar spain', documentCount: 1, accessibilityLabel: 'spanish salazar spain, region', accessibilityValue: '1 document in scope' },
+        { id: 1, name: 'berlin soviet access', documentCount: 1, accessibilityLabel: 'berlin soviet access, region', accessibilityValue: '1 document in scope' },
+      ],
+      inRegions: 1_203,
+      betweenRegions: 1,
+    };
+    serve({ '/api/v1/semantic/map/scope': (url: URL) => (url.searchParams.get('administration') === 'nixon' ? coming.opened.then(() => nixon) : whole) });
+    renderAt('/analytics/semantic?administration=nixon');
+    // The map's own answer has come, and counts the whole series: no table until the scope's has.
+    expect(await screen.findByRole('radio', { name: 'Meaning' })).toBeTruthy();
+    await framesPass();
+    expect(screen.queryByRole('table')).toBeNull();
+    coming.open();
+    // Every region with a document in the scope, down to one with a single document, by the map's own terms.
+    await waitFor(() =>
+      expect(rows()).toEqual([
+        ['Region', 'Terms', 'Documents'],
+        ['2', 'oil iran shah consortium', '1,201'],
+        ['0', 'spanish salazar spain lagen', '1'],
+        ['1', 'berlin soviet access wall', '1'],
+      ]),
+    );
+    expect(screen.getByText('Semantic map: 3 regions covering 1,203 documents. Not listed: 1 document that sits between regions.')).toBeTruthy();
+    const keys = screen.getByRole('listbox', { name: 'Semantic map' });
+    expect(within(keys).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'oil iran shah, region, 1,201 documents in scope, mostly 1945–1990',
+      'spanish salazar spain, region, 1 document in scope',
+      'berlin soviet access, region, 1 document in scope',
+    ]);
+    // Back at the whole series, the map's.
+    pickScope('Analysis scope', 'whole');
+    await waitFor(() => expect(rows()[1]).toEqual(['1', 'berlin soviet access wall', '3']));
+    expect(screen.getByText('Semantic map: 3 regions covering 7 documents. Not listed: 3 documents that sit between regions.')).toBeTruthy();
+  });
+
+  it('counts one region and one document in the singular (S38a)', async () => {
+    serve({
+      '/api/v1/semantic/map/scope': {
+        ...whole, documentCount: 2, volumeCount: 1, inRegions: 1, betweenRegions: 1,
+        regions: [{ id: 2, name: 'oil iran shah', documentCount: 1, accessibilityLabel: 'oil iran shah, region', accessibilityValue: '1 document in scope' }],
+      },
     });
+    renderAt('/analytics/semantic?volume=frus1969-76v12');
+    expect(await screen.findByText('Semantic map: 1 region covering 1 document. Not listed: 1 document that sits between regions.')).toBeTruthy();
+  });
+
+  it('says why when the server refuses the map', async () => {
+    const refusal =
+      'This server couldn’t read its data for this map. Ask the person who runs it to restart or update it. semantic-map-index.json was made from the vectors 00000000, and this server’s are 89481b18.';
+    stubServer({ '/readyz': ready, '/api/v1/semantic/map/regions': new ProblemAnswer(503, 'SEMANTIC_MAP_UNAVAILABLE', refusal) });
     renderAt('/analytics/semantic');
-    expect(await screen.findByRole('heading', { level: 2, name: 'Map unavailable' })).toBeTruthy();
-    expect(screen.getByText('The map and the vectors come from different releases, so the map is not being drawn.')).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Map Unavailable' })).toBeTruthy();
+    expect(screen.getByText(refusal)).toBeTruthy();
     expect(screen.queryByRole('table')).toBeNull();
   });
 
@@ -206,8 +278,8 @@ describe('Series Maps’ Meaning, the semantic map', () => {
     webGL2.supported = true;
     serve({ '/api/v1/semantic/map': () => new Response(new ArrayBuffer(6 * 9), { headers: { 'content-type': 'application/octet-stream' } }) });
     renderAt('/analytics/semantic');
-    expect(await screen.findByRole('heading', { level: 2, name: 'Map unavailable' })).toBeTruthy();
-    expect(screen.getByText('The semantic map could not be read.')).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Map Unavailable' })).toBeTruthy();
+    expect(screen.getByText('This server couldn’t read its data for this map. Ask the person who runs it to restart or update it.')).toBeTruthy();
     expect(rows()).toHaveLength(4);
   });
 
@@ -216,7 +288,7 @@ describe('Series Maps’ Meaning, the semantic map', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     serve();
     renderAt('/analytics/semantic');
-    expect(await screen.findByText('This browser could not draw the map. Its regions are in the table.')).toBeTruthy();
+    expect(await screen.findByText('This browser couldn’t draw the map. Its regions are in the table.')).toBeTruthy();
     expect(warn).toHaveBeenCalledWith('Semantic map: jsdom has no WebGL2');
     expect(rows()).toHaveLength(4);
   });
@@ -225,7 +297,7 @@ describe('Series Maps’ Meaning, the semantic map', () => {
     serve({
       '/api/v1/semantic/map/scope': (url: URL) =>
         url.searchParams.get('administration') === 'nixon'
-          ? { ...whole, label: 'Richard M. Nixon', volumeIds: ['frus1969-76v12'], documentCount: 229, volumeCount: 1, summary: 'In scope: 229 mapped documents — whole volumes, 1 of 553.', regionCounts: { '1': 3 } }
+          ? { ...whole, label: 'Richard M. Nixon', volumeIds: ['frus1969-76v12'], documentCount: 229, volumeCount: 1, summary: 'In scope: all 229 documents on the map from 1 of the series’ 553 volumes.', regionCounts: { '1': 3 } }
           : whole,
     });
     const { router } = renderAt('/analytics/semantic');
@@ -235,16 +307,16 @@ describe('Series Maps’ Meaning, the semantic map', () => {
     await waitFor(() => expect(router.state.location.search).toEqual({ lens: 'era' }));
 
     // A presidency with no volume on the map is offered, off, saying why; another is chosen by typing (S38f).
-    const none = within(openScopes('Analysis scope')).getByRole('button', { name: 'George Washington — no mapped volumes' });
+    const none = within(openScopes('Analysis scope')).getByRole('button', { name: 'George Washington (no volumes yet)' });
     expect(none.getAttribute('aria-disabled')).toBe('true');
     await typeScope('Analysis scope', 'nixon', 'Richard M. Nixon');
     await waitFor(() => expect(router.state.location.search).toEqual({ lens: 'era', administration: 'nixon' }));
-    expect(await screen.findByText('In scope: 229 mapped documents — whole volumes, 1 of 553.')).toBeTruthy();
+    expect(await screen.findByText('In scope: all 229 documents on the map from 1 of the series’ 553 volumes.')).toBeTruthy();
   });
 
   it('reveals the document a link names, with its card and Open Document, and lists the regions for the keyboard', async () => {
     drawing();
-    const server = serve({ '/api/v1/semantic/map/request': { lens: 'cluster', reveal: { key: 'frus1961-63v06/d1', revealed: true, point, camera: { x: 120, y: 210, halfExtent: 900 }, volumeTitle: 'Foreign Relations, 1961–1963, Volume VI' } } });
+    const server = serve({ '/api/v1/semantic/map/request': { lens: 'cluster', reveal: { key: 'frus1961-63v06/d1', revealed: true, point, camera: { x: 120, y: 210, halfExtent: 900 } } } });
     renderAt('/analytics/semantic?document=frus1961-63v06%2Fd1');
     expect(await screen.findByRole('heading', { level: 2, name: point.headline })).toBeTruthy();
     expect(screen.getByText(point.ids)).toBeTruthy();
@@ -258,6 +330,7 @@ describe('Series Maps’ Meaning, the semantic map', () => {
     expect(within(keys).getAllByRole('option').map((option) => option.textContent)).toEqual([
       'berlin soviet access, region, 3 documents, mostly 1945–1990',
       'spanish salazar spain, region, 2 documents, mostly 1900–1944',
+      'oil iran shah, region, 2 documents',
     ]);
     // Escape closes the point's card.
     fireEvent.keyDown(keys, { key: 'Escape' });
@@ -269,7 +342,7 @@ describe('Series Maps’ Meaning, the semantic map', () => {
     // The point is the fifth, in the era's third slot.
     const slots = new Uint8Array(10);
     slots[point.row] = 2;
-    const reveal = { key: 'frus1961-63v06/d1', revealed: true, point, camera: { x: 120, y: 210, halfExtent: 900 }, volumeTitle: 'Foreign Relations, 1961–1963, Volume VI' };
+    const reveal = { key: 'frus1961-63v06/d1', revealed: true, point, camera: { x: 120, y: 210, halfExtent: 900 } };
     serve({
       '/api/v1/semantic/map/request': { lens: 'era', reveal },
       '/api/v1/semantic/map/lens': () => new Response(slots.slice(), { headers: { 'content-type': 'application/octet-stream' } }),
@@ -285,26 +358,24 @@ describe('Series Maps’ Meaning, the semantic map', () => {
     expect(screen.queryByText(/^Regions: /)).toBeNull();
   });
 
-  it('says so when a link names a document with no place on the map', async () => {
+  it('says so when a link names a page with no point on the map, and what has one, as of the day the map was made', async () => {
     drawing();
-    serve({ '/api/v1/semantic/map/request': { lens: 'cluster', reveal: { key: 'frus1961-63v06/ch1', revealed: false, volumeTitle: 'Foreign Relations, 1961–1963, Volume VI' } } });
+    const detail =
+      'The map has a point for each document in the series as of October 15, 2026. Front matter, chapter openings, and other pages that aren’t documents have none.';
+    serve({ '/api/v1/semantic/map/request': { lens: 'cluster', reveal: { key: 'frus1961-63v06/ch1', revealed: false, detail } } });
     renderAt('/analytics/semantic?document=frus1961-63v06%2Fch1');
-    expect(await screen.findByRole('heading', { level: 2, name: 'This document has no place on the map' })).toBeTruthy();
-    expect(
-      screen.getByText(
-        'Chapter openers, front matter and appendix material were not included when the map was built, so Foreign Relations, 1961–1963, Volume VI has no point to show. The rest of the series is here.',
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 2, name: 'This page has no point on the map' })).toBeTruthy();
+    expect(screen.getByText(detail)).toBeTruthy();
     // Said in a region that was there before it.
-    expect(screen.getAllByRole('status').some((status) => status.textContent === 'This document has no place on the map')).toBe(true);
+    expect(screen.getAllByRole('status').some((status) => status.textContent === 'This page has no point on the map')).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-    expect(screen.queryByRole('heading', { level: 2, name: 'This document has no place on the map' })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 2, name: 'This page has no point on the map' })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('listbox', { name: 'Semantic map' }));
   });
 
   it('drops a point’s card when the scope changes, and does not bring it back with the scope', async () => {
     drawing();
-    serve({ '/api/v1/semantic/map/request': { lens: 'cluster', reveal: { key: 'frus1961-63v06/d1', revealed: true, point, camera: { x: 120, y: 210, halfExtent: 900 }, volumeTitle: 'x' } } });
+    serve({ '/api/v1/semantic/map/request': { lens: 'cluster', reveal: { key: 'frus1961-63v06/d1', revealed: true, point, camera: { x: 120, y: 210, halfExtent: 900 } } } });
     renderAt('/analytics/semantic?document=frus1961-63v06%2Fd1');
     expect(await screen.findByRole('heading', { level: 2, name: point.headline })).toBeTruthy();
     pickScope('Analysis scope', 'administration:nixon');
@@ -316,7 +387,7 @@ describe('Series Maps’ Meaning, the semantic map', () => {
 
   it('says a region’s card as the reader opens it and each scope’s line as they choose it, and neither by itself (S36c)', async () => {
     drawing();
-    const summary = 'In scope: 229 mapped documents — whole volumes, 1 of 553.';
+    const summary = 'In scope: all 229 documents on the map from 1 of the series’ 553 volumes.';
     serve({
       '/api/v1/semantic/map/regions/1': card,
       '/api/v1/semantic/map/scope': (url: URL) => (url.searchParams.get('administration') === 'nixon' ? { ...whole, label: 'Richard M. Nixon', documentCount: 229, volumeCount: 1, summary } : whole),
@@ -341,7 +412,7 @@ describe('Series Maps’ Meaning, the semantic map', () => {
 
   it('says a region’s card each time the reader opens it, and not as they come back to it from the Timeline (S36c)', async () => {
     drawing();
-    const summary = 'In scope: 229 mapped documents — whole volumes, 1 of 553.';
+    const summary = 'In scope: all 229 documents on the map from 1 of the series’ 553 volumes.';
     serve({
       '/api/v1/semantic/map/regions/1': card,
       '/api/v1/semantic/map/scope': (url: URL) => (url.searchParams.get('administration') === 'nixon' ? { ...whole, label: 'Richard M. Nixon', documentCount: 229, volumeCount: 1, summary } : whole),
@@ -428,9 +499,9 @@ describe('Series Maps’ Meaning, the semantic map', () => {
 
   it('says why when the lenses cannot be read, rather than waiting for them', async () => {
     drawing();
-    serve({ '/api/v1/semantic/map/reading': new ProblemAnswer(503, 'SEMANTIC_MAP_UNAVAILABLE', 'The semantic map could not be read: a test.') });
+    serve({ '/api/v1/semantic/map/reading': new ProblemAnswer(503, 'SEMANTIC_MAP_UNAVAILABLE', 'This server couldn’t read its data for this map: a test.') });
     renderAt('/analytics/semantic');
-    expect(await screen.findByText('The semantic map could not be read: a test.')).toBeTruthy();
+    expect(await screen.findByText('This server couldn’t read its data for this map: a test.')).toBeTruthy();
   });
 
   it('opens a region’s card from the keyboard’s list, and shows one of its documents’ points', async () => {
@@ -439,7 +510,7 @@ describe('Series Maps’ Meaning, the semantic map', () => {
       '/api/v1/semantic/map/regions/1': card,
       '/api/v1/semantic/map/request': (url: URL) =>
         url.searchParams.get('document') === 'frus1961-63v06/d1'
-          ? { lens: 'cluster', reveal: { key: 'frus1961-63v06/d1', revealed: true, point, camera: { x: 120, y: 210, halfExtent: 900 }, volumeTitle: 'x' } }
+          ? { lens: 'cluster', reveal: { key: 'frus1961-63v06/d1', revealed: true, point, camera: { x: 120, y: 210, halfExtent: 900 } } }
           : { lens: 'cluster' },
     });
     renderAt('/analytics/semantic');
@@ -449,7 +520,9 @@ describe('Series Maps’ Meaning, the semantic map', () => {
     const region = await screen.findByRole('region', { name: 'Region' });
     expect(await within(region).findByText('3 documents in the series')).toBeTruthy();
     expect(within(region).getByText('1945–1990')).toBeTruthy();
-    expect(within(region).getByText('Era is the volume’s coverage midpoint, not each document’s own date.')).toBeTruthy();
+    expect(within(region).getByText('A document counts in the era its volume covers, not by its own date.')).toBeTruthy();
+    // What a region is ends on where else the reader has met it, Browse's clusters.
+    expect(within(region).getByText(/ Browse lists the same groups under Clusters\.$/)).toBeTruthy();
     expect(within(keys).getAllByRole('option')[0]?.getAttribute('aria-selected')).toBe('true');
     const regionAsk = server.mock.calls.map(([url]) => new URL(url, 'http://localhost')).find((url) => url.pathname === '/api/v1/semantic/map/regions/1');
     expect(regionAsk?.searchParams.get('layout')).toBe(regions.layoutIdentity);
@@ -535,6 +608,7 @@ describe('the map’s tools (S28e)', () => {
     y: 600,
     headline: 'Foreign Relations, 1969–1976, Volume XII · d45',
     ids: 'frus1969-76v12 · d45',
+    volumeName: 'FRUS, 1969–1976, vol. XII',
     title: undefined,
     served: false,
   };
@@ -548,10 +622,15 @@ describe('the map’s tools (S28e)', () => {
   const slice: SemanticMapSlice = {
     from: 'frus1961-63v06',
     to: 'frus1969-76v12',
+    fromName: point.volumeName,
+    toName: far.volumeName,
     gridExtent: 30_000,
     scale: { minYear: 1862, maxYear: 1988, undatedCount: 0, hasDatedYears: true },
     ticks: [{ year: 1875, y: -24_000 }, { year: 1925, y: -2_000 }, { year: 1975, y: 20_000 }],
-    caveat: 'Left to right is how far each document leans from frus1961-63v06 toward frus1969-76v12. The reading is approximate.',
+    caveat:
+      'Left to right is how far each document leans in meaning from FRUS, 1961–1963, vol. VI, toward FRUS, 1969–1976, vol. XII. Positions are approximate, so a small gap means little. Up and down is the middle year each document’s volume covers, with later years higher, not the document’s own date.',
+    position:
+      'On this slice, left to right is how far each document leans from FRUS, 1961–1963, vol. VI, toward FRUS, 1969–1976, vol. XII. Up and down is the middle year each document’s volume covers, with later years higher, not the document’s own date.',
   };
   /** A point of the slice's: row 4, d1's, at 1,000 and 2,000; the rest at the middle. */
   function slicePoints() {
@@ -563,9 +642,9 @@ describe('the map’s tools (S28e)', () => {
   }
   const reveals = (url: URL) =>
     url.searchParams.get('document') === 'frus1961-63v06/d1'
-      ? { lens: 'cluster', reveal: { key: 'frus1961-63v06/d1', revealed: true, point, camera: { x: 120, y: 210, halfExtent: 900 }, volumeTitle: 'x' } }
+      ? { lens: 'cluster', reveal: { key: 'frus1961-63v06/d1', revealed: true, point, camera: { x: 120, y: 210, halfExtent: 900 } } }
       : url.searchParams.get('document') === 'frus1969-76v12/d45'
-        ? { lens: 'cluster', reveal: { key: 'frus1969-76v12/d45', revealed: true, point: far, camera: { x: -500, y: 600, halfExtent: 900 }, volumeTitle: 'x' } }
+        ? { lens: 'cluster', reveal: { key: 'frus1969-76v12/d45', revealed: true, point: far, camera: { x: -500, y: 600, halfExtent: 900 } } }
         : { lens: 'cluster' };
 
   it('sets the axis’s two poles from points’ cards, lays out the slice in the address, and goes back to the map', async () => {
@@ -585,9 +664,11 @@ describe('the map’s tools (S28e)', () => {
     expect(heldOff(to)).toBe(true);
     fireEvent.click(within(card1).getByRole('button', { name: 'Axis: from here' }));
     const axis = await screen.findByRole('region', { name: 'Axis' });
-    expect(within(axis).getByText('frus1961-63v06')).toBeTruthy();
-    expect(within(axis).getByText(/^Select a document in a different volume and choose “…to here”\./)).toBeTruthy();
+    expect(within(axis).getByText('FRUS, 1961–1963, vol. VI')).toBeTruthy();
+    expect(within(axis).getByText(/^Select a document in a different volume and choose “…to here\.” The map will then display /)).toBeTruthy();
     expect(heldOff(to)).toBe(false);
+    // The map names its regions, so its key sends the reader to their names.
+    expect(await screen.findByText('Each color marks several regions, so go by the names on the map.')).toBeTruthy();
     // Another volume's document, from a region's card, as the high end: the server lays the slice out.
     const keys = screen.getByRole('listbox', { name: 'Semantic map' });
     fireEvent.focus(keys);
@@ -597,11 +678,14 @@ describe('the map’s tools (S28e)', () => {
     const card45 = await screen.findByRole('region', { name: far.headline });
     fireEvent.click(within(card45).getByRole('button', { name: '…to here' }));
     await waitFor(() => expect(router.state.location.search).toEqual({ document: 'frus1961-63v06/d1', from: 'frus1961-63v06', to: 'frus1969-76v12' }));
-    expect(await within(axis).findByText('frus1961-63v06 → frus1969-76v12')).toBeTruthy();
+    expect(await within(axis).findByText('FRUS, 1961–1963, vol. VI → FRUS, 1969–1976, vol. XII')).toBeTruthy();
     expect(await screen.findByText(slice.caveat ?? '')).toBeTruthy();
     await waitFor(() => expect(document.querySelector('.semantic-map-frame')?.getAttribute('data-layout')).toBe('slice:frus1961-63v06|frus1969-76v12'));
     // No names on a slice; its scale is drawn over the canvas, which jsdom gives no size (the browser suite reads it).
     expect(document.querySelector('.semantic-map-frame')?.getAttribute('data-names')).toBe('none');
+    // So its key says what the colors are without them (S38a).
+    expect(screen.getByText('Each color marks several of the semantic map’s regions, so a color alone does not say which.')).toBeTruthy();
+    expect(screen.queryByText('Each color marks several regions, so go by the names on the map.')).toBeNull();
     const asked = server.mock.calls.map(([url]) => new URL(url, 'http://localhost')).find((url) => url.pathname === '/api/v1/semantic/map/slice');
     expect(asked?.searchParams.get('from')).toBe('frus1961-63v06');
     expect(asked?.searchParams.get('to')).toBe('frus1969-76v12');
@@ -611,7 +695,10 @@ describe('the map’s tools (S28e)', () => {
     expect(screen.queryByRole('region', { name: 'Axis' })).toBeNull();
     expect(document.activeElement).toBe(keys);
     await waitFor(() => expect(document.querySelector('.semantic-map-frame')?.getAttribute('data-layout')).toBe('map'));
-    expect(screen.getByText('Layout preserves local similarity; distances between far regions are not meaningful.')).toBeTruthy();
+    expect(document.querySelector('.semantic-map-caveat')?.textContent).toBe(
+      'Documents near each other are alike in meaning, but distance between far-apart regions means nothing.',
+    );
+    expect(screen.getByText('Each color marks several regions, so go by the names on the map.')).toBeTruthy();
   });
 
   it('leaves a reader who has gone to another page there as the slice comes (S36c)', async () => {
@@ -647,12 +734,9 @@ describe('the map’s tools (S28e)', () => {
     const map = document.querySelector('.semantic-map-frame');
     await waitFor(() => expect(map?.getAttribute('data-marker')).toBe('1000 2000'));
     expect(map?.getAttribute('data-layout')).toBe('slice:frus1961-63v06|frus1969-76v12');
-    // The regions' summary says what a point's place on the slice means, between the slice's two ends (FRUS-Explorer#2185).
-    expect(
-      await screen.findByText(
-        /more sit between regions and are not listed\. On this slice, left to right is how far each document leans from frus1961-63v06 toward frus1969-76v12\. Up and down is the volume’s coverage midpoint, not each document’s own date\.$/,
-      ),
-    ).toBeTruthy();
+    // The regions' summary says what a point's place on the slice means, between the slice's two ends (FRUS-Explorer#2185),
+    // in the server's words, to a screen reader; the slice's own caveat says it on screen.
+    await waitFor(() => expect(document.querySelector('.semantic-regions-summary .visually-hidden')?.textContent).toBe(` ${slice.position}`));
     // On a slice, a point's card no longer says what a slice adds.
     expect(screen.queryByText(/^On the map no direction has a meaning\./)).toBeNull();
   });
@@ -665,6 +749,8 @@ describe('the map’s tools (S28e)', () => {
       '/api/v1/semantic/map/slice': {
         from: 'frus1961-63v06',
         to: 'frus1961-63v06',
+        fromName: point.volumeName,
+        toName: point.volumeName,
         refusal: { reason: 'sameVolume', notice: 'An axis runs between two volumes, and both of these documents are in the same one. Pick a document from a different volume as the second end.' },
       },
     });
@@ -675,7 +761,7 @@ describe('the map’s tools (S28e)', () => {
     const axis = await screen.findByRole('region', { name: 'Axis' });
     expect(await within(axis).findByText(/^An axis runs between two volumes, and both of these documents are in the same one\./)).toBeTruthy();
     expect(within(axis).getByRole('status').textContent).toMatch(/^An axis runs between two volumes/);
-    expect(within(axis).getByText('frus1961-63v06')).toBeTruthy();
+    expect(within(axis).getByText('FRUS, 1961–1963, vol. VI')).toBeTruthy();
     expect(router.state.location.search).toEqual({ document: 'frus1961-63v06/d1' });
     // The low end stands, so the high end may be chosen again.
     expect(heldOff(within(card1).getByRole('button', { name: '…to here' }))).toBe(false);
@@ -684,7 +770,7 @@ describe('the map’s tools (S28e)', () => {
     expect(screen.queryByRole('region', { name: 'Axis' })).toBeNull();
   });
 
-  it('lists a point’s nearest in language, each showing its point, and says why there are none', async () => {
+  it('lists a point’s nearest in meaning, each showing its point, and says why there are none', async () => {
     drawing();
     const server = serve({
       '/api/v1/semantic/map/request': reveals,
@@ -694,39 +780,68 @@ describe('the map’s tools (S28e)', () => {
     });
     renderAt('/analytics/semantic?document=frus1961-63v06%2Fd1');
     const card1 = await screen.findByRole('region', { name: point.headline });
-    const list = await within(card1).findByRole('list', { name: 'Nearest in language' });
+    const list = await within(card1).findByRole('list', { name: 'Nearest in meaning' });
     expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       '2. Letter From President Kennedy to Chairman Khrushchev87%',
       '10. Memorandum of Conversation60%',
     ]);
-    expect(within(card1).getByText(/^Drawn only from volumes on this server/)).toBeTruthy();
+    expect(
+      within(card1).getByText('This list covers only volumes this server has indexed and has a match file for. The series may hold nearer documents.'),
+    ).toBeTruthy();
     fireEvent.click(within(list).getByRole('button', { name: '10. Memorandum of Conversation' }));
     await waitFor(() =>
       expect(
         server.mock.calls.some(([url]) => new URL(url, 'http://localhost').searchParams.get('document') === 'frus1969-76ve09p1/d10'),
       ).toBe(true),
     );
-    // A point whose vectors the server lacks says so.
+    // A point whose volume's match file the server lacks says so, under the list's name.
     const keys = screen.getByRole('listbox', { name: 'Semantic map' });
     fireEvent.focus(keys);
     fireEvent.keyDown(keys, { key: 'Enter' });
     const region = await screen.findByRole('region', { name: 'Region' });
     fireEvent.click(await within(region).findByRole('button', { name: 'Show on the map: Foreign Relations, 1969–1976, Volume XII · d45' }));
     const card45 = await screen.findByRole('region', { name: far.headline });
-    expect(await within(card45).findByText('Finding nearest documents needs this volume’s vectors, which are not on this server.')).toBeTruthy();
+    expect(
+      await within(card45).findByText('This list needs match files that aren’t on this server. Ask the person who runs it to restart or update it.'),
+    ).toBeTruthy();
+    expect(within(card45).getByRole('heading', { level: 3, name: 'Nearest in meaning' })).toBeTruthy();
+  });
+
+  it('says that no volume is indexed yet where the nearest have none to be found in, and says nothing where none is nearer (S38a)', async () => {
+    drawing();
+    serve({ '/api/v1/semantic/map/request': reveals, '/api/v1/semantic/map/nearest': { document: 'frus1961-63v06/d1', neighbours: [], empty: 'noIndex' } });
+    renderAt('/analytics/semantic?document=frus1961-63v06%2Fd1');
+    const card1 = await screen.findByRole('region', { name: point.headline });
+    expect(await within(card1).findByText('This list compares the volumes this server has indexed, and there are none yet.')).toBeTruthy();
+    expect(within(card1).getByRole('heading', { level: 3, name: 'Nearest in meaning' })).toBeTruthy();
+    cleanup();
+    const answered = gate();
+    serve({
+      '/api/v1/semantic/map/request': reveals,
+      '/api/v1/semantic/map/nearest': () => {
+        answered.open();
+        return { document: 'frus1961-63v06/d1', neighbours: [] };
+      },
+    });
+    renderAt('/analytics/semantic?document=frus1961-63v06%2Fd1');
+    const again = await screen.findByRole('region', { name: point.headline });
+    await answered.opened;
+    await waitFor(() => expect(within(again).queryByText('Finding nearest documents…')).toBeNull());
+    expect(within(again).queryByRole('heading', { level: 3, name: 'Nearest in meaning' })).toBeNull();
+    expect(again.querySelector('.semantic-card-nearest')).toBeNull();
   });
 
   it('saves a region as a working corpus where the server keeps user data, and says where it is', async () => {
     drawing();
     const server = serve({
       '/api/v1/me': me,
-      '/api/v1/semantic/map/regions/1': { ...card, total: 9_000, kept: 7_500 },
+      '/api/v1/semantic/map/regions/1': { ...card, total: 37_899, kept: 15_000, stopsIn: 'FRUS, 1943, China' },
       'POST /api/v1/me/working-corpora/region': {
         id: 'c1',
         name: 'berlin soviet access — Nov 25, 2026 at 9:41 AM',
-        documentCount: 7_500,
+        documentCount: 15_000,
         wasTruncatedAtCapture: true,
-        totalMatchCountAtCapture: 9_000,
+        totalMatchCountAtCapture: 37_899,
         truncationWarns: true,
         isMeaningCapture: false,
       },
@@ -737,9 +852,14 @@ describe('the map’s tools (S28e)', () => {
     fireEvent.keyDown(keys, { key: 'Enter' });
     const region = await screen.findByRole('region', { name: 'Region' });
     fireEvent.click(await within(region).findByRole('button', { name: 'Save as Working Corpus' }));
-    const line = await within(region).findByText('Saved as “berlin soviet access — Nov 25, 2026 at 9:41 AM”. Find it under Working Corpora, where it can scope a search.');
+    // The period inside the name's quotation marks, and the volume a corpus cut short stops in.
+    const line = await within(region).findByText('Saved as “berlin soviet access — Nov 25, 2026 at 9:41 AM.” Find it under Working Corpora, where it can scope a search.');
     await waitFor(() => expect(document.activeElement).toBe(line));
-    expect(within(region).getByText('Saved the first 7,500 of 9,000.')).toBeTruthy();
+    expect(
+      within(region).getByText(
+        'It has the first 15,000 of the region’s 37,899 documents, in order by volume, so it stops in FRUS, 1943, China. A working corpus can hold no more.',
+      ),
+    ).toBeTruthy();
     expect(within(region).queryByRole('button', { name: 'Save as Working Corpus' })).toBeNull();
     const [url, init] = server.mock.calls.find(([, init]) => init?.method === 'POST') ?? [];
     const asked = new URL(url ?? '', 'http://localhost');
@@ -752,7 +872,7 @@ describe('the map’s tools (S28e)', () => {
     drawing();
     const showing = gate();
     const saving = gate();
-    const shown = { lens: 'cluster', reveal: { key: 'frus1961-63v06/d1', revealed: true, point, camera: { x: 120, y: 210, halfExtent: 900 }, volumeTitle: 'x' } };
+    const shown = { lens: 'cluster', reveal: { key: 'frus1961-63v06/d1', revealed: true, point, camera: { x: 120, y: 210, halfExtent: 900 } } };
     serve({
       '/api/v1/me': me,
       '/api/v1/semantic/map/regions/1': card,
@@ -779,7 +899,7 @@ describe('the map’s tools (S28e)', () => {
 
     pressAndLeave(region.getByRole('button', { name: 'Save as Working Corpus' }));
     saving.open();
-    const line = 'Saved as “berlin”. Find it under Working Corpora, where it can scope a search.';
+    const line = 'Saved as “berlin.” Find it under Working Corpora, where it can scope a search.';
     expect(await region.findByText(line)).toBeTruthy();
     await waitFor(() => expect(lastSaid()).toBe(line));
     expect(document.activeElement).toBe(keys);
@@ -824,16 +944,17 @@ describe('the map’s tools (S28e)', () => {
     const caught: SemanticMapLassoAnswer = {
       scoped: false,
       capture: {
-        total: 9_120,
-        kept: 7_500,
+        total: 19_120,
+        kept: 15_000,
+        stopsIn: 'FRUS, 1914–1920, Lansing Papers, vol. I.',
         regionNames: ['berlin soviet', 'spanish salazar'],
-        coverage: { indexedCount: 80, totalCount: 7_500, missingVolumeIds: ['frus1969-76v12'], isComplete: false },
+        coverage: { indexedCount: 80, totalCount: 15_000, missingVolumeIds: ['frus1969-76v12'], isComplete: false },
       },
     };
     const server = serve({
       '/api/v1/me': me,
       'POST /api/v1/semantic/map/lasso': caught,
-      'POST /api/v1/me/working-corpora/lasso': { id: 'c2', name: 'berlin soviet, spanish salazar — Nov 25, 2026 at 9:42 AM', documentCount: 7_500 },
+      'POST /api/v1/me/working-corpora/lasso': { id: 'c2', name: 'berlin soviet, spanish salazar — Nov 25, 2026 at 9:42 AM', documentCount: 15_000 },
     });
     renderAt('/analytics/semantic');
     await screen.findByRole('listbox', { name: 'Semantic map' });
@@ -849,11 +970,16 @@ describe('the map’s tools (S28e)', () => {
     }
     fireEvent.pointerUp(frame, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 10, clientY: 60 });
     const card = await screen.findByRole('region', { name: 'Lasso' });
-    expect(within(card).getByRole('heading', { level: 2, name: '9,120 documents' })).toBeTruthy();
+    expect(within(card).getByRole('heading', { level: 2, name: '19,120 documents' })).toBeTruthy();
     expect(within(card).getByText('berlin soviet · spanish salazar')).toBeTruthy();
-    expect(within(card).getByRole('img', { name: 'Source: computed by this app.' }).textContent).toContain('This app\'s model');
-    expect(within(card).getByText('Saving the first 7,500 of 9,120.')).toBeTruthy();
-    expect(within(card).getByText('80 of 7,500 documents indexed on this server')).toBeTruthy();
+    expect(within(card).getByRole('img', { name: 'Source: computed by this app.' }).textContent).toContain('This app’s model');
+    // Where a corpus of it would stop, said before one is made, with one period where the citation ends in its own.
+    expect(
+      within(card).getByText(
+        'A working corpus can hold 15,000 documents. This one would have the first 15,000 of these 19,120, in order by volume, and stop in FRUS, 1914–1920, Lansing Papers, vol. I.',
+      ),
+    ).toBeTruthy();
+    expect(within(card).getByText('80 of 15,000 documents indexed on this server')).toBeTruthy();
     // The stroke as it was sent: thinned at four pixels, its first point, then three more, the second dropped.
     const sent = server.mock.calls.find(([url, init]) => init?.method === 'POST' && String(url).includes('/semantic/map/lasso'));
     expect((JSON.parse(String(sent?.[1]?.body)) as { polygon: number[][] }).polygon).toHaveLength(4);
@@ -869,18 +995,18 @@ describe('the map’s tools (S28e)', () => {
     drawing();
     serve({
       '/api/v1/semantic/map/slice': slice,
-      '/api/v1/semantic/map/slice/points': new ProblemAnswer(503, 'SEMANTIC_MAP_UNAVAILABLE', 'The semantic map could not be read: a test.'),
+      '/api/v1/semantic/map/slice/points': new ProblemAnswer(503, 'SEMANTIC_MAP_UNAVAILABLE', 'This server couldn’t read its data for this map: a test.'),
     });
     renderAt('/analytics/semantic?from=frus1961-63v06&to=frus1969-76v12');
     const axis = await screen.findByRole('region', { name: 'Axis' });
-    expect(await within(axis).findByText('The semantic map could not be read: a test.')).toBeTruthy();
+    expect(await within(axis).findByText('This server couldn’t read its data for this map: a test.')).toBeTruthy();
     expect(within(axis).queryByText(/^Select a document in a different volume/)).toBeNull();
     expect(document.querySelector('.semantic-map-frame')?.getAttribute('data-layout')).toBe('map');
   });
 
   it('never draws a slice again once the map has been, while the next slice comes', async () => {
     drawing();
-    const other: SemanticMapSlice = { ...slice, from: 'frus1969-76v12', to: 'frus1961-63v06' };
+    const other: SemanticMapSlice = { ...slice, from: 'frus1969-76v12', to: 'frus1961-63v06', fromName: far.volumeName, toName: point.volumeName };
     serve({
       '/api/v1/semantic/map/request': reveals,
       '/api/v1/semantic/map/nearest': nearest,
@@ -895,7 +1021,7 @@ describe('the map’s tools (S28e)', () => {
       return frame;
     });
     const axis = await screen.findByRole('region', { name: 'Axis' });
-    expect(within(axis).getByRole('status').textContent).toBe('Laid out from frus1961-63v06 to frus1969-76v12.');
+    expect(within(axis).getByRole('status').textContent).toBe('Laid out from FRUS, 1961–1963, vol. VI, to FRUS, 1969–1976, vol. XII.');
     expect(within(axis).getByText('Up the side, the years 1862 to 1988.')).toBeTruthy();
     fireEvent.click(within(axis).getByRole('button', { name: 'Back to the map' }));
     await waitFor(() => expect(map?.getAttribute('data-layout')).toBe('map'));
@@ -963,7 +1089,7 @@ describe('the map’s tools (S28e)', () => {
     fireEvent.click(lasso);
     drawLasso();
     expect(await screen.findByText('polygon: each point is two finite numbers on the map’s grid')).toBeTruthy();
-    expect(screen.getByRole('alert').textContent).toMatch(/^The lasso could not be read\./);
+    expect(screen.getByRole('alert').textContent).toMatch(/^The lasso couldn’t be read\./);
     // One refused once another scope is chosen says nothing there.
     fail = false;
     drawLasso();
@@ -1107,6 +1233,8 @@ describe('the reader’s own sets (S34b)', () => {
       '/api/v1/semantic/map/slice': {
         from: 'frus1961-63v06',
         to: 'frus1961-63v06',
+        fromName: point.volumeName,
+        toName: point.volumeName,
         refusal: { reason: 'sameVolume', notice: 'An axis runs between two volumes, and both of these documents are in the same one. Pick a document from a different volume as the second end.' },
       },
       '/api/v1/semantic/map/frame': { camera: { x: 120, y: 210, halfExtent: 900 } },
@@ -1157,11 +1285,11 @@ describe('the reader’s own sets (S34b)', () => {
           ? new Promise<SemanticMapScope>((resolve) => {
               answer = resolve;
             })
-          : { ...whole, label: 'Foreign Relations, 1961–1963, Volume VI', volumeIds: ['frus1961-63v06'], documentCount: 3, volumeCount: 1, summary: 'In scope: 3 mapped documents — whole volumes, 1 of 553.' },
+          : { ...whole, label: 'Foreign Relations, 1961–1963, Volume VI', volumeIds: ['frus1961-63v06'], documentCount: 3, volumeCount: 1, summary: 'In scope: all 3 documents on the map from 1 of the series’ 553 volumes.' },
       '/api/v1/semantic/map/frame': {},
     });
     renderAt('/analytics/semantic?volume=frus1961-63v06');
-    expect(await screen.findByText('In scope: 3 mapped documents — whole volumes, 1 of 553.')).toBeTruthy();
+    expect(await screen.findByText('In scope: all 3 documents on the map from 1 of the series’ 553 volumes.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Analysis scope / }));
     await screen.findByRole('heading', { name: 'Your Research: Saved Search' });
     pickScope('Analysis scope', `set:savedSearch:${search}`);
@@ -1169,7 +1297,7 @@ describe('the reader’s own sets (S34b)', () => {
     await waitFor(() => expect(document.querySelector('.semantic-scope-summary')?.textContent).toBe('Running the saved search…'));
     expect(screen.getAllByRole('status').some((region) => region.textContent === 'Running the saved search…')).toBe(true);
     expect(document.querySelector('.semantic-scope-summary')?.getAttribute('role')).toBeNull();
-    expect(screen.queryByText('In scope: 3 mapped documents — whole volumes, 1 of 553.')).toBeNull();
+    expect(screen.queryByText('In scope: all 3 documents on the map from 1 of the series’ 553 volumes.')).toBeNull();
     answer({ ...whole, label: 'Untitled', documentCount: 0, volumeCount: 0, regions: [], scopeRecord: `savedSearch:${search}`, summary: 'The search ran over the 3 volumes indexed on this server. No mapped documents in this scope.' });
     expect(await screen.findByText('The search ran over the 3 volumes indexed on this server. No mapped documents in this scope.')).toBeTruthy();
     expect(screen.queryByText('Running the saved search…')).toBeNull();
@@ -1181,7 +1309,7 @@ describe('the reader’s own sets (S34b)', () => {
     serve({
       '/api/v1/semantic/map/request': (url: URL) => ({
         lens: 'cluster',
-        reveal: { key: url.searchParams.get('document'), revealed: true, point: url.searchParams.get('document') === 'frus1961-63v06/d1' ? point : between, camera: { x: 120, y: 210, halfExtent: 900 }, volumeTitle: 'x' },
+        reveal: { key: url.searchParams.get('document'), revealed: true, point: url.searchParams.get('document') === 'frus1961-63v06/d1' ? point : between, camera: { x: 120, y: 210, halfExtent: 900 } },
       }),
     });
     renderAt('/analytics/semantic?document=frus1961-63v06%2Fd1');

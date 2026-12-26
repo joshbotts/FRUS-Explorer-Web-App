@@ -31,7 +31,7 @@ public struct Project: Codable, Equatable, Sendable, ResponseEncodable {
     public var createdAt: String?
     public var lastModified: String?
     /// In the list alone, what is filed under it, as Settings ▸ Projects' rows say it, the kit's
-    /// `ResearchItemCounts.ProjectTally.summary`: "12 notes · 3 collections", or "Nothing filed yet".
+    /// `ResearchItemCounts.ProjectTally.summary`: "12 notes · 3 collections", or "No notes or collections yet".
     public var tally: String?
     /// The project's version, which a change, a deletion or a merge names, and who made it and changed it last (S38d).
     public var version: RecordStamp

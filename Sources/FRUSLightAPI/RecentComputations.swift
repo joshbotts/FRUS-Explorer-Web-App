@@ -41,14 +41,14 @@ public struct RecentSearches: Sendable {
     }
 }
 
-/// The results the app keeps of each search ordered lately by date over one served index: the first
-/// 7,500 the kit ranks, as the Mac's search window keeps them, which the date order sorts whole
+/// The results kept of each search ordered lately by date over one served index: the first
+/// 7,500 the kit ranks, as the Mac's search window keeps its own list, which the date order sorts whole
 /// (`SearchSortOrder.sorted(_:)`). Each is kept by whose search it is and the query fields that say it,
 /// so its other pages, in either order of the date, fetch them once.
 ///
-/// Two are kept: one holds up to 7,500 results with their snippets, as the Mac's window holds one,
-/// about 20 MB by estimate over the whole corpus. A search no request waits for any more is
-/// stopped, as the Mac's window stops one a later search replaced (#1698).
+/// Two are kept: one holds up to 7,500 results with their snippets, about 20 MB by estimate over the
+/// whole corpus. A search no request waits for any more is stopped, as the Mac's window stops one a
+/// later search replaced (#1698).
 public struct RetainedResults: Sendable {
     let kept: RecentComputations<[SearchResult]>
 
@@ -56,7 +56,7 @@ public struct RetainedResults: Sendable {
         kept = RecentComputations(capacity: capacity, stopsAbandoned: true)
     }
 
-    /// The results the app keeps of the search `parameters` say, best first, as kept lately or as
+    /// The results kept of the search `parameters` say, best first, as kept lately or as
     /// `scoped` ranks them.
     func results(of parameters: SearchParameters, in scoped: ServedSearch) async throws -> [SearchResult] {
         try await kept.value(for: scoped.key + SearchRequest.signature(parameters)) {

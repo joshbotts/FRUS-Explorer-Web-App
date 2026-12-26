@@ -176,7 +176,8 @@ struct ServedFile: Equatable {
         let mismatches = ParseParity.recordMismatches(queries: queries, golden: expressions, linux: inspections)
         #expect(mismatches.isEmpty, "\(mismatches.count) differ:\n\(mismatches.map(\.description).joined(separator: "\n"))")
         let refused = inspections.filter { $0.search.error != nil }.count
-        #expect(refused == 43 && records.filter { $0.error != nil }.count == 43)
+        // 43 until the app's 1.1.1, whose kit searches for the words of q460 and q461 (index version 81's search text).
+        #expect(refused == 41 && records.filter { $0.error != nil }.count == 41)
 
         // Against the golden results, as check 3 compares them: order, apart from exact Mac ties.
         switch try GoldenValidation.load(.results, as: ResultsGolden.self, layout: Repository.layout) {

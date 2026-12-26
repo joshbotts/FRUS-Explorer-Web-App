@@ -250,7 +250,9 @@ private struct FixedKey: NARACatalogKeyProvider {
 private func body(_ response: TestResponse) -> String { String(buffer: response.body) }
 
 @Suite struct OutsideServicesTests {
-    static let missingKey = "A NARA Catalog API key is required to search for lot files and Presidential Library records. Add your key in Settings ▸ Keys."
+    static let missingKey = "A free API key is required to search the NARA Catalog. Add your key in Settings ▸ Keys."
+    /// The server's sentence of an answer of NARA's it cannot read.
+    static let unread = "This server couldn’t read the NARA Catalog’s answer. Try again later."
 
     // MARK: The done-when
 
@@ -321,7 +323,8 @@ private func body(_ response: TestResponse) -> String { String(buffer: response.
     }
 
     /// The kit's sentences the server says, each naming the Mac's place for keys where the web names its own: a
-    /// sentence reworded upstream fails here before it reaches a reader with the Mac's place in it.
+    /// sentence reworded upstream fails here before it reaches a reader with the Mac's place in it. Two of NARA's are the
+    /// server's own, each beside the kit's here: the kit's names the app, and the reader's connection, where a server asks.
     @Test func theKitsSentencesNameTheWebsPlaceForKeys() {
         let nara: [NARACatalogError] = [.missingAPIKey, .apiKeyRejected]
         for error in nara {
@@ -331,7 +334,7 @@ private func body(_ response: TestResponse) -> String { String(buffer: response.
         }
         #expect(NARARoutes.problem(.missingAPIKey).detail == Self.missingKey)
         #expect(NARARoutes.problem(.apiKeyRejected).detail
-            == "NARA Catalog API key was rejected (HTTP 403). Check the key in Settings ▸ Keys.")
+            == "The NARA Catalog didn’t accept your API key. Check it in Settings ▸ Keys.")
         #expect(ZoteroAPIError.missingCredentials.errorDescription == "Connect a Zotero account in Settings first.")
         #expect(ZoteroRoutes.problem(.missingCredentials).detail == "Connect a Zotero account in Settings ▸ Keys first.")
         // The rest name no place, and pass unchanged.
@@ -339,9 +342,24 @@ private func body(_ response: TestResponse) -> String { String(buffer: response.
                       .unavailable(retryAfter: 1)] {
             #expect(ZoteroRoutes.problem(error).detail == error.errorDescription)
         }
-        for error in [NARACatalogError.rateLimited, .decodingError, .unexpectedResponse(statusCode: 502), .networkError(underlying: URLError(.timedOut))] {
+        for error in [NARACatalogError.rateLimited, .unexpectedResponse(statusCode: 502)] {
             #expect(NARARoutes.problem(error).detail == error.errorDescription)
         }
+        let unreached = NARACatalogError.networkError(underlying: URLError(.timedOut))
+        #expect(unreached.errorDescription == "The app couldn’t reach the NARA Catalog. Check your connection and try again.")
+        #expect(NARARoutes.problem(unreached).detail == "This server couldn’t reach the NARA Catalog. Try again later.")
+        #expect(NARACatalogError.decodingError.errorDescription == "The app couldn’t read the NARA Catalog’s answer. Try again later.")
+        #expect(NARARoutes.problem(.decodingError).detail == Self.unread)
+        // And where the key is this server's, whose it is and who can change it are the server's to say, by whether it keeps
+        // user data, and so has a place for a key of the reader's own.
+        #expect(NARARoutes.problem(.rateLimited, owner: .instance).detail
+            == "This server’s key has reached the NARA Catalog’s limit on requests for now. Try again later, or add your own NARA Catalog API key in Settings ▸ Keys.")
+        #expect(NARARoutes.problem(.rateLimited, owner: .instance, keepsUserData: false).detail
+            == "This server’s key has reached the NARA Catalog’s limit on requests for now. Try again later.")
+        #expect(NARARoutes.problem(.apiKeyRejected, owner: .instance).detail
+            == "The NARA Catalog didn’t accept this server’s API key. An admin can store another in Administration ▸ Keys, or you can add your own in Settings ▸ Keys.")
+        #expect(NARARoutes.problem(.apiKeyRejected, owner: .instance, keepsUserData: false).detail
+            == "The NARA Catalog didn’t accept this server’s API key. Its admin can give it another in FRUS_NARA_API_KEY.")
     }
 
     // MARK: Whose key
@@ -469,7 +487,7 @@ private func body(_ response: TestResponse) -> String { String(buffer: response.
     }
 
     /// A NARA answer of 200 whose body is not JSON, the page NARA's CDN served for every API request on 2026-11-16, is an
-    /// error and not "no records" since the kit's FRUS-Explorer#1908: the proxy answers 502 in the kit's sentence and
+    /// error and not "no records" since the kit's FRUS-Explorer#1908: the proxy answers 502 in the server's sentence and
     /// keeps nothing, so a second search asks NARA again; each call is counted against the user as it is made, as every
     /// call the server makes with its key is, NARA's answer or not. A lot's lookup over the live shape, its record group
     /// on the record group's ancestor alone, resolves.
@@ -481,7 +499,7 @@ private func body(_ response: TestResponse) -> String { String(buffer: response.
             let search = #"{"strategy": "keywordRG59", "query": "Laos"}"#
             for round in 1...2 {
                 let refused = try problem(try await browser.send(.post, "/api/v1/nara/search", search), .badGateway)
-                #expect(refused.code == "NARA_UNEXPECTED_ANSWER" && refused.detail == "Could not interpret the NARA Catalog response.")
+                #expect(refused.code == "NARA_UNEXPECTED_ANSWER" && refused.detail == Self.unread)
                 #expect(ServiceStub.requests(with: "stub-nara-html-quota").count == round, "each search asks NARA")
             }
             #expect(try decode(NARAStatus.self, try await browser.get("/api/v1/nara")).quota == NARAStatus.Quota(used: 2, limit: 4),
@@ -637,8 +655,8 @@ private func body(_ response: TestResponse) -> String { String(buffer: response.
 
     // MARK: Refusals
 
-    /// NARA's refusals in the kit's sentences, none of them kept, and nothing of the key or of the error's own
-    /// description in an answer or the log.
+    /// NARA's refusals in the kit's sentences and the server's, none of them kept, and nothing of the key or of the
+    /// error's own description in an answer or the log.
     @Test func naraRefusalsAreTheKitsSentencesAndNeverTheKey() async throws {
         let fixture = try await OutsideFixture()
         defer { withExtendedLifetime(fixture) {} }
@@ -655,7 +673,7 @@ private func body(_ response: TestResponse) -> String { String(buffer: response.
                 let refused = try await browser.send(.post, "/api/v1/nara/search", #"{"route": "recordGroup", "recordGroup": "59", "keywords": "Laos"}"#)
                 let body = try problem(refused, status)
                 #expect(body.code == code, "\(key)")
-                if key.contains("-html-") { #expect(body.detail == "Could not interpret the NARA Catalog response.") }
+                if key.contains("-html-") { #expect(body.detail == Self.unread) }
                 #expect(!String(buffer: refused.body).contains(key) && !String(buffer: refused.body).contains("catalog.archives.gov"))
             }
             #expect(await fixture.services.outside.answers.count == 0, "a refusal is never kept")
@@ -729,7 +747,7 @@ private func body(_ response: TestResponse) -> String { String(buffer: response.
             #expect(queued.status == .accepted && !body(queued).contains(key))
             let job = try #require(try decode(ZoteroSendState.self, queued).job)
             let sent = try await ZoteroSendTests.follow(browser, job.id)
-            #expect(sent.job?.state == "succeeded" && sent.job?.progress == "Added 1 document and 1 notes to Zotero.")
+            #expect(sent.job?.state == "succeeded" && sent.job?.progress == "Added 1 document and 1 note to Zotero.")
             #expect(sent.sent == ZoteroSent(addedItems: 1, failedItems: 0, addedNotes: 1, itemsLeftInLibrary: 0,
                                             webURL: "https://www.zotero.org/frus-stub/library"))
             #expect(sent.stopped == nil && sent.failure == nil)

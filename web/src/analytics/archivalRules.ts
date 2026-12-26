@@ -5,7 +5,7 @@
 // draw is the server's, the kit's.
 import type { CollectionsAnswer, FlowEndpoint, LibraryAnswer } from '../api/archivalAnalytics';
 import type { SeriesChart, SeriesDashboard } from '../api/aboutSeries';
-import { type ChartSpec, config, keyColumns, nameLimit, numberedAxis } from './analyticsRules';
+import { type ChartSpec, config, decadeBar, keyColumns, nameLimit, numberedAxis } from './analyticsRules';
 
 // ─── The colours ────────────────────────────────────────────────────────────
 
@@ -102,7 +102,10 @@ export function rankingSpec(answer: CollectionsAnswer, dark: boolean, custodianN
           },
         },
       },
-      { mark: { type: 'text', align: 'left', dx: 4, color: dark ? '#bbbbbb' : '#6e6e73' }, encoding: { text: { field: 'value', type: 'quantitative' } } },
+      {
+        mark: { type: 'text', align: 'left', dx: 4, color: dark ? '#bbbbbb' : '#6e6e73' },
+        encoding: { text: { field: 'value', type: 'quantitative', format: ',d' } },
+      },
     ],
   };
 }
@@ -158,8 +161,9 @@ function provenanceColor(title: string, keys: string[], names: string[]) {
 
 // ─── About the Series' charts ───────────────────────────────────────────────
 
-/** A year axis with no grouping, as `SeriesChartKind.yearAxisFormat` writes it. */
-const yearAxis = (title: string) => ({ title, format: 'd', labelOverlap: true });
+/** A year axis with no grouping, as `SeriesChartKind.yearAxisFormat` writes it, and with one line and label alone, at `only`,
+ *  under the one bar of a chart of one decade (`SeriesDecadeChart.axis`). */
+const yearAxis = (title: string, only?: number) => ({ title, format: 'd', labelOverlap: true, ...(only === undefined ? {} : { values: [only] }) });
 
 /** A chart of a dashboard, as its card draws it, from the server's marks. */
 export function seriesSpec(dashboard: SeriesDashboard, chart: SeriesChart, dark: boolean): ChartSpec {
@@ -170,8 +174,13 @@ export function seriesSpec(dashboard: SeriesDashboard, chart: SeriesChart, dark:
     legend: legend ? { orient: 'bottom', direction: 'horizontal', columns: keyColumns(chart.series, 3) } : null,
   });
   const numeric = chart.marks.map((mark, index) => ({ ...mark, year: Number(mark.x), index }));
+  // A chart by decade's marks as bars, each about its decade's first year.
+  const decades = numeric.map((mark) => {
+    const [start, end] = decadeBar(mark.year);
+    return { ...mark, start, end };
+  });
   const domain = chart.domain && chart.domain.length === 2 ? chart.domain : undefined;
-  // The dashboard's years as they are, which Swift Charts' `chartXScale(domain:)` never rounds out to a nicer end.
+  // The server's axis as it is, which Swift Charts' `chartXScale(domain:)` never rounds out to a nicer end.
   const yearScale = { domain, zero: false, nice: false };
   const base = { $schema: schema, width: 'container', autosize: { type: 'fit-x', contains: 'padding' }, config: config(dark) };
   const key = `${dashboard}.${chart.id}`;
@@ -199,18 +208,30 @@ export function seriesSpec(dashboard: SeriesDashboard, chart: SeriesChart, dark:
         ],
       };
     case 'production.perYear':
-    case 'sourcing.density':
-      // Bars a year wide, stacked by era (`BarMark` over a fixed domain), or a decade's notes.
+      // Bars a year wide, stacked by era (`BarMark` over a fixed domain).
       return {
         ...base,
         height: 240,
-        data: { values: numeric.map((mark) => ({ ...mark, end: mark.year + (key === 'sourcing.density' ? 10 : 1) })) },
-        mark: { type: 'bar', ...(key === 'sourcing.density' ? { color: accent(dark) } : {}) },
+        data: { values: numeric.map((mark) => ({ ...mark, end: mark.year + 1 })) },
+        mark: { type: 'bar' },
         encoding: {
           x: { field: 'year', type: 'quantitative', scale: yearScale, axis: yearAxis(chart.xLabel) },
           x2: { field: 'end' },
           y: { field: 'y', type: 'quantitative', stack: 'zero', title: chart.yLabel },
-          ...(key === 'production.perYear' ? { color: color(true) } : {}),
+          color: color(true),
+        },
+      };
+    case 'sourcing.density':
+      // Each decade's notes, a bar on its first year (`SeriesDecadeChart.count`).
+      return {
+        ...base,
+        height: 240,
+        data: { values: decades },
+        mark: { type: 'bar', color: accent(dark) },
+        encoding: {
+          x: { field: 'start', type: 'quantitative', scale: yearScale, axis: yearAxis(chart.xLabel, chart.onlyDecade) },
+          x2: { field: 'end' },
+          y: { field: 'y', type: 'quantitative', title: chart.yLabel },
         },
       };
     case 'production.cumulative':
@@ -229,14 +250,20 @@ export function seriesSpec(dashboard: SeriesDashboard, chart: SeriesChart, dark:
       };
     case 'geography.trend':
     case 'sourcing.mix':
-      // Each decade's shares stacked to 100%, by region or by provenance (`AreaMark`).
+      // Each decade's shares stacked to 100%, by region or by provenance (`SeriesDecadeChart.share`): an area, or for one
+      // decade a bar, since an area of one decade has no width.
       return {
         ...base,
         height: key === 'sourcing.mix' ? 300 : 280,
-        data: { values: numeric.map((mark) => ({ ...mark, order: chart.series.indexOf(mark.series ?? '') })) },
-        mark: { type: 'area' },
+        data: { values: decades.map((mark) => ({ ...mark, order: chart.series.indexOf(mark.series ?? '') })) },
+        mark: { type: chart.onlyDecade === undefined ? 'area' : 'bar' },
         encoding: {
-          x: { field: 'year', type: 'quantitative', scale: yearScale, axis: yearAxis(chart.xLabel) },
+          ...(chart.onlyDecade === undefined
+            ? { x: { field: 'year', type: 'quantitative', scale: yearScale, axis: yearAxis(chart.xLabel) } }
+            : {
+                x: { field: 'start', type: 'quantitative', scale: yearScale, axis: yearAxis(chart.xLabel, chart.onlyDecade) },
+                x2: { field: 'end' },
+              }),
           y: { field: 'y', type: 'quantitative', stack: 'zero', scale: { domain: [0, 1] }, axis: { format: '.0%', title: chart.yLabel } },
           color: color(true),
           order: { field: 'order', type: 'quantitative' },
@@ -337,7 +364,7 @@ export function ribbonPath(origin: Frame, frame: Frame, count: number, maxCount:
   ].join(' ');
 }
 
-/** A ribbon's opacity: deeper for the hand-off selected. */
+/** A ribbon's opacity: deeper for the flow selected. */
 export function ribbonOpacity(isSelected: boolean): number {
   return isSelected ? 0.55 : 0.28;
 }
@@ -462,4 +489,9 @@ export function markdownRuns(body: string): { text: string; strong?: boolean; em
   }
   if (last < body.length) runs.push({ text: body.slice(last) });
   return runs;
+}
+
+/** A Markdown body's words with no marks among them, for what is said rather than drawn. */
+export function markdownText(body: string): string {
+  return markdownRuns(body).map((run) => run.text).join('');
 }

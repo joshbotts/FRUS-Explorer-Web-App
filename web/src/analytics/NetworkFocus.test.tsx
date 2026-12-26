@@ -77,11 +77,12 @@ describe('the keyboard, as the people’s network is explored', () => {
   const table = { title: 'People', columns: [], rows: [] };
   const people: PersonAnswer = {
     years: { start: 1861, end: 1990, isCustom: false },
+    chartYears: { start: 1861, end: 1990 },
     scope: { label: 'All indexed volumes' },
-    ranking: { heading: '', subtitle: '', rows: [], table },
+    ranking: { heading: '', subtitle: '', rows: [], gathering: false, notes: [], table },
     comparison: {
       heading: '', people: [], missing: [], atCap: false, capNote: '', prompt: '', isNormalized: false, byDecade: false, periodLabel: '', xAxisLabel: '',
-      valueAxisLabel: '', points: [], caption: '', table,
+      valueAxisLabel: '', points: [], lines: [], caption: '', notes: [], table,
     },
   };
   const person = (rollupId: number, name: string, isFocus: boolean): NetworkNode => ({
@@ -148,7 +149,7 @@ describe('the keyboard, as the archives’ network is explored', () => {
         held.then(() => around(url.searchParams.get('focus') ?? 'c1', url.searchParams.get('selected') ?? undefined)),
     });
     renderAt('/analytics/archives?mode=network');
-    await explores({ first: 'Collections co-cited with Lot 66 D 204', second: 'Collections co-cited with Lot 59 D 95', explore: 'Explore This Collection', place }, () => {
+    await explores({ first: 'Collections cited in the same volumes as Lot 66 D 204', second: 'Collections cited in the same volumes as Lot 59 D 95', explore: 'Explore This Collection', place }, () => {
       const shut = gate();
       held = shut.opened;
       return shut.open;

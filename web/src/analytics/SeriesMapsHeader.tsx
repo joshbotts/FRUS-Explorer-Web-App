@@ -1,8 +1,9 @@
 // The header of the map Series Maps shows (PLAN's S34d), the app's `SeriesMapsHeader` (L93): its title and the line
 // saying what it is drawn from, and on Meaning alone the model's warning, which collapses to a line of its own that
 // brings the rest back. A header a map, since one header said of all three what was true of one. The Timeline's and the
-// Cross-References' lines are the kit's, with the bundled index's counts once the server has read it; Meaning's words
-// are the app's. Whether Meaning's shows whole is remembered in this browser under the app's own key, shown at first.
+// Cross-References' lines are the kit's, and say what each draws without counting it, which the line under each does;
+// Meaning's words are the app's. Whether Meaning's shows whole is remembered in this browser under the app's own key,
+// shown at first.
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { seriesMapsLinesQuery } from '../api/seriesMaps';
