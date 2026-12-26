@@ -1,6 +1,6 @@
 # Upstream: a host's place in the kit's device sentences (FRUS-Explorer#2197)
 
-Written by S38g on 19 December 2026 for [FRUS-Explorer#2311](https://github.com/joshbotts/FRUS-Explorer/pull/2311), the pull request it opened for #2197 and #2273, cut from `v2` at `c5f27b39`. Not merged yet. When it is: the merge commit `[merge commit]`, and the names below as merged. The web's call sites and tests are read at `main` `6fbfa74`, pinned at `a07411b7` (`1.1-release`). The same pull request makes `CollectionExportTally.init(documents:options:)` public, with its own hand-over in `upstream-export-tally-init.md`.
+Written by S38g on 19 December 2026 for [FRUS-Explorer#2311](https://github.com/joshbotts/FRUS-Explorer/pull/2311), the pull request it opened for #2197 and #2273, cut from `v2` at `c5f27b39` and merged on 20 December as `bb54ab91`, with the names below. The web's call sites and tests are read at `main` `6fbfa74`, pinned at `a07411b7` (`1.1-release`). The same pull request makes `CollectionExportTally.init(documents:options:)` public, with its own hand-over in `upstream-export-tally-init.md`.
 
 ## What it adds
 
@@ -27,7 +27,7 @@ The as-printed notes (`collection.wordCloud.distinctive.comparedAsPrinted`, `col
 
 ## The web's steps
 
-1. **The pin move** (S38a), to a `v2` commit at or past `[merge commit]`, by COORDINATION §5's checklist.
+1. **The pin move** (S38a), to a `v2` commit at or past `bb54ab91`, by COORDINATION §5's checklist.
 2. **The server gives `.server`** where it makes these calls:
    - Beyond your library: `RelatedDocuments.swift` :389.
    - The map's exports: `SemanticMapTools.swift` :505 and :532.
