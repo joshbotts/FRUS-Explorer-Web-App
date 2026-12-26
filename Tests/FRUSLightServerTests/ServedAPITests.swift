@@ -220,7 +220,8 @@ func servingSyntheticExport(volumes: [String] = [], edits: String? = nil, includ
                 ("keywords=-treaties", "A search can’t run on exclusions alone. Add a term to search for."),
                 ("keywords=-treaties+-canal", "A search can’t run on exclusions alone. Add a term to search for."),
                 ("keywords=\(nested)", "A search can’t run with parentheses nested more than 32 deep. Take some out, and search again."),
-                ("keywords=NEAR%28treaties+OR+canal%29", "NEAR(treaties OR canal) cannot be searched as written: a NEAR(…) holds only words, phrases and prefixes, with an optional distance. OR, NOT, AND, a minus sign and parentheses cannot go inside one. Nothing was searched, because dropping the NEAR would run a different search."),
+                // The NEAR is named as the parser reads it back, a space between its parts.
+                ("keywords=NEAR%28treaties+OR+canal%29", "NEAR( treaties OR canal ) cannot be searched as written: a NEAR(…) holds only words, phrases and prefixes, with an optional distance. OR, NOT, AND, a minus sign and parentheses cannot go inside one. Nothing was searched, because dropping the NEAR would run a different search."),
                 ("keywords=treaties&includeDocumentText=false&includeSummaries=false&includeNotes=false",
                  "Enable at least one of Documents, Notes, or Summaries to search."),
             ] {

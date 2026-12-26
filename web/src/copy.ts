@@ -1114,10 +1114,10 @@ export const copy = {
       'A quotation is a copy, so a correction cannot change what it prints — what it can change is whether those words are still in the record it cites. This is the same check that runs when a collection is exported, and it reads the whole document, footnotes included. So a quotation can be affected by a correction described above as touching only the notes, and a quotation can fail this check for reasons older than any correction. Nothing here edits or removes a quotation: it belongs to its collection, and the collection editor is where you change it.',
     othersHeader: 'Other Annotations',
     othersNone: 'No other annotations on this document.',
-    notesCount: (count: number) => `${count} notes`,
-    tagsCount: (count: number) => `${count} tags`,
-    collectionsCount: (count: number) => `in ${count} collections`,
-    summariesCount: (count: number) => `${count} summaries`,
+    notesCount: (count: number) => (count === 1 ? '1 note' : `${count.toLocaleString('en-US')} notes`),
+    tagsCount: (count: number) => (count === 1 ? '1 tag' : `${count.toLocaleString('en-US')} tags`),
+    collectionsCount: (count: number) => (count === 1 ? 'in 1 collection' : `in ${count.toLocaleString('en-US')} collections`),
+    summariesCount: (count: number) => (count === 1 ? '1 summary' : `${count.toLocaleString('en-US')} summaries`),
     inVisitPlan: 'in an archive-visit plan',
     openNote: 'Open note',
     editTags: 'Edit Tags…',
@@ -1444,16 +1444,18 @@ export const copy = {
     catalogHelp: 'View this collection in the NARA Catalog',
     catalogNAID: (naId: string) => `NAID ${naId}`,
     local: 'In Your Library',
-    localLoading: 'Counting your indexed documents…',
+    /** Of the volumes this server has indexed, here and below: the app's reader indexed theirs, and a reader here indexes none. */
+    localLoading: 'Counting the indexed documents…',
     /** The form is the documents'; `volumes` is their volumes, counted in words (`CountCopy.volumes`). */
-    localCountsOne: (documents: string) => `In your indexed volumes, ${documents} document cites this collection.`,
+    localCountsOne: (documents: string) => `In the volumes this server has indexed, ${documents} document cites this collection.`,
     localCountsMany: (documents: string, volumes: string) =>
-      `In your indexed volumes, ${documents} documents in ${volumes} cite this collection.`,
+      `In the volumes this server has indexed, ${documents} documents in ${volumes} cite this collection.`,
     localEmpty:
-      'No document in your indexed volumes cites this collection. The volumes that cite it, or list it as a source, are below, under Cited Across the Series.',
-    localFooter: 'This counts only the volumes you’ve indexed. Cited Across the Series, below, covers every volume, downloaded or not.',
+      'No document in the volumes this server has indexed cites this collection. The volumes that cite it, or list it as a source, are below, under Cited Across the Series.',
+    localFooter:
+      'This counts only the volumes this server has indexed. Cited Across the Series, below, covers every volume, indexed or not.',
     neighbours: 'Show Archival Neighbors',
-    neighboursHint: 'Lists your indexed documents drawn from this collection',
+    neighboursHint: 'Lists the indexed documents drawn from this collection',
     /** The unit-grain add (S30d), its count on the control and again on the picker's banner. */
     addToVisitOne: (count: string) => `Add the ${count} citing document to an Archives Visit…`,
     addToVisitMany: (count: string) => `Add the ${count} citing documents to an Archives Visit…`,
@@ -1539,8 +1541,9 @@ export const copy = {
     divided: (count: string) => `NARA divided this lot file across ${count} series. Choose Collection below to see them.`,
     neighbours: 'Archival Neighbors',
     neighboursHelp: 'Show indexed documents drawn from this archival source',
+    /** Of the volumes this server has indexed, where the app's are the reader's own. */
     neighboursZeroHelp:
-      'No document in your indexed volumes cites this source as it’s listed here. The list also tries any other names the app knows for it.',
+      'No document in the volumes this server has indexed cites this source as it’s listed here. The list also tries any other names the app knows for it.',
     /** The button's name for a screen reader where its count is known, in the count's two forms (`CountCopy.phrase`), the number grouped. */
     neighboursCountOne: (count: string) => `Archival Neighbors, ${count} indexed document`,
     neighboursCountMany: (count: string) => `Archival Neighbors, ${count} indexed documents`,
@@ -4426,31 +4429,47 @@ export const copy = {
       keepingCurrentFooter: 'Updating re-downloads and re-indexes a volume. Your notes, highlights, tags, and summaries are preserved.',
       checkCorrections: 'Check for Corrections',
       checkingCorrections: 'Checking…',
-      checkCorrectionsHelp:
-        'Compares each downloaded volume against the FRUS repository and lists any that changed since you downloaded them',
+      checkCorrectionsHelp: 'Compares this server’s volumes with the published copies, and lists any that differ',
       upToDate: 'All downloaded volumes are up to date',
-      upToDateDetail: 'Nothing has changed upstream since you downloaded them.',
-      changedUpstream: (count: number) =>
-        count === 1 ? 'One downloaded volume changed upstream.' : `${count.toLocaleString('en-US')} downloaded volumes changed upstream.`,
+      upToDateDetail: 'This server’s volumes in its catalog match their published copies.',
+      differing: (count: number) =>
+        count === 1
+          ? 'One downloaded volume differs from its published copy.'
+          : `${count.toLocaleString('en-US')} downloaded volumes differ from their published copies.`,
       update: 'Update',
       updateA11y: (volume: string) => `Update ${volume}`,
       updateAll: 'Update All',
-      sideloadedCopy: 'Your side-loaded copy. Update replaces it with the published volume.',
+      sideloadedCopy: 'An admin added this copy from a file. Update replaces it with the published volume.',
       updateQueued: (subject: string) => `The update of ${subject} is queued as a job, which Jobs follows: its indexing follows it.`,
       updateWaits: 'Its corrected file waits to be indexed again, which the indexing after a download does, and Index asks for.',
       // After an Update, in the app's words, of every user's research on this server.
       afterUpdate: 'After an Update',
       noChanges: 'No changes waiting',
-      noChangesDetail: 'No volume update on this server has changed a document since it was last indexed.',
+      noChangesDetail: 'There are no changes from volume updates to review.',
       changesWaiting: 'Updates changed documents',
-      changesTotals: (changed: number, volumes: number, annotated: number) =>
-        `${changed} documents changed in ${volumes} updated volumes. ${annotated} of them carry research on this server.`,
+      changesTotals: (changed: number, volumes: number) =>
+        `${changed === 1 ? '1 document' : `${changed.toLocaleString('en-US')} documents`} changed in ${volumes === 1 ? '1 updated volume' : `${volumes.toLocaleString('en-US')} updated volumes`}.`,
+      /** How many of the changed documents carry anyone's research: one changed document is "it", and none of several is said in words. */
+      changesCarried: (changed: number, annotated: number) =>
+        changed === 1
+          ? annotated === 0
+            ? 'It doesn’t carry research on this server.'
+            : 'It carries research on this server.'
+          : annotated === 0
+            ? 'None of them carry research on this server.'
+            : annotated === 1
+              ? '1 of them carries research on this server.'
+              : `${annotated.toLocaleString('en-US')} of them carry research on this server.`,
       changedBody: (count: number) => `${count} with changed text`,
       changedApparatus: (count: number) => `${count} with changed footnotes, source note, or heading`,
       changedVanished: (count: number) => `${count} no longer in the volume`,
-      changedAnnotated: (annotated: number, changed: number) => `${annotated} of ${changed} changed documents carry research`,
+      changedAnnotated: (annotated: number, changed: number) =>
+        `${annotated.toLocaleString('en-US')} of ${changed === 1 ? '1 changed document' : `${changed.toLocaleString('en-US')} changed documents`} ${annotated === 1 ? 'carries' : 'carry'} research`,
+      /** A volume none of whose changed documents carry research, which the app's list leaves out. */
+      changedAlone: (changed: number) =>
+        changed === 1 ? '1 changed document, with no research on it' : `${changed.toLocaleString('en-US')} changed documents, with no research on them`,
       afterUpdateFooter:
-        'When a volume is updated, the server compares every document with the copy it indexed before and records which ones changed. A document counts if it carries a note, tag, highlight, quotation, collection entry, summary, or archive-visit plan of anyone’s. Each user’s Research page lists the changed documents they annotated under Changed by an update, until they review them. A change leaves these counts once everyone whose research is on the document has reviewed it, or, on a document no one annotated, once anyone has.',
+        'When a volume update changes a document that carries someone’s research (a note, tag, highlight, quotation, collection, summary, or Archives Visit), that person’s Research page lists it under “Changed by an update” until they review it. A change leaves these counts once everyone whose research is on the document has reviewed it, or, on a document no one annotated, once anyone has.',
       // Import mode's comparison of the served index with the TEI folder (SPEC's import step 5), the web's own.
       teiCheck: 'The TEI folder against the index',
       teiCheckRunning: (done: number, total: number, volume?: string, waiting = false, recheck = false) =>

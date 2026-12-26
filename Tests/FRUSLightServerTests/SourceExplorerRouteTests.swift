@@ -75,14 +75,14 @@ import Testing
                                  try await client.execute(uri: "\(base)?lotFile=66%20D%20204&anchor=\(Self.volume)", method: .get))
             #expect(row.scope == "volume" && row.anchorVolumeId == Self.volume)
             #expect(row.whyEmpty == "source" && row.emptyMessage
-                    == "No document in this scope cites this archival source. Choose All volumes to search everything you’ve indexed.")
+                    == "No document in this scope cites this archival source. Choose All volumes to search everything this server has indexed.")
             let cls = try decode(ArchivalNeighborsAnswer.self, try await client.execute(uri: "\(base)?decimalClass=611.61", method: .get))
             #expect(cls.scopes.isEmpty && cls.scope == "all" && cls.anchorVolumeId == nil)
             let collection = try decode(ArchivalNeighborsAnswer.self, try await client.execute(uri: "\(base)?collection=lot:66D204", method: .get))
             #expect(collection.scopes.isEmpty && collection.scope == "all")
             for list in [cls, collection] {
                 #expect(list.whyEmpty == "source" && list.emptyMessage
-                        == "No document in your indexed volumes cites this archival source. You can index more volumes and look again.")
+                        == "No document in the volumes this server has indexed cites this archival source. This server may index more volumes later.")
             }
             // A Sources row naming its record for the fallback, which the route reads from the authority off the pool.
             let fallback = try decode(ArchivalNeighborsAnswer.self, try await client.execute(
@@ -130,12 +130,12 @@ import Testing
         let alone = try await UserDataFixture(indexed: true, edits: citing("d1"))
         defer { withExtendedLifetime(alone) {} }
         try await alone.app.test(.router) { client in
-            let everywhere = "No other document in your indexed volumes cites this archival source. You can index more volumes and look again."
+            let everywhere = "No other document in the volumes this server has indexed cites this archival source. This server may index more volumes later."
             let all = try decode(ArchivalNeighborsAnswer.self, try await client.execute(uri: document, method: .get))
             #expect(all.documents.isEmpty && all.whyEmpty == "document" && all.emptyMessage == everywhere && all.basis == "Lot 66 D 204")
             let here = try decode(ArchivalNeighborsAnswer.self, try await client.execute(uri: "\(document)&scope=volume", method: .get))
             #expect(here.whyEmpty == "document" && here.emptyMessage
-                    == "No other document in this scope cites this archival source. Choose All volumes to search everything you’ve indexed.")
+                    == "No other document in this scope cites this archival source. Choose All volumes to search everything this server has indexed.")
             let panel = try decode(SourceExplorerAnswer.self, try await client.execute(uri: sources, method: .get)).neighbours
             #expect(panel.documents.isEmpty && panel.emptyState == "noNeighbors" && panel.emptyMessage == everywhere)
         }
@@ -166,6 +166,41 @@ import Testing
             }
             let panel = try decode(SourceExplorerAnswer.self, try await client.execute(uri: sources, method: .get)).neighbours
             #expect(panel.documents.isEmpty && panel.emptyState == "failed" && panel.emptyMessage == nil)
+        }
+    }
+
+    /// The kit's sentences for an empty list, each as the kit writes it and as this server says it. A sentence that the kit
+    /// rewords fails on its left side, before a page tells a reader that they indexed a volume, or can index one.
+    @Test func whyAListIsEmptyIsSaidOfTheServer() {
+        let said: [(kit: String, app: String, server: String)] = [
+            (SourceExplorerCopy.noNeighbors(.noNeighbors),
+             "No other document in your indexed volumes cites this archival source. You can index more volumes and look again.",
+             "No other document in the volumes this server has indexed cites this archival source. This server may index more volumes later."),
+            (SourceExplorerCopy.noNeighbors(.subjectNumericNoNeighbors),
+             "This source note cites the Subject-Numeric File, and no other document in your indexed volumes cites the same file. You can index more volumes and look again.",
+             "This source note cites the Subject-Numeric File, and no other document in the volumes this server has indexed cites the same file. This server may index more volumes later."),
+            (SourceExplorerCopy.emptyNeighborsList(.document, isScoped: false),
+             "No other document in your indexed volumes cites this archival source. You can index more volumes and look again.",
+             "No other document in the volumes this server has indexed cites this archival source. This server may index more volumes later."),
+            (SourceExplorerCopy.emptyNeighborsList(.source, isScoped: false),
+             "No document in your indexed volumes cites this archival source. You can index more volumes and look again.",
+             "No document in the volumes this server has indexed cites this archival source. This server may index more volumes later."),
+            (SourceExplorerCopy.emptyNeighborsList(.document, isScoped: true),
+             "No other document in this scope cites this archival source. Choose All volumes to search everything you’ve indexed.",
+             "No other document in this scope cites this archival source. Choose All volumes to search everything this server has indexed."),
+            (SourceExplorerCopy.emptyNeighborsList(.source, isScoped: true),
+             "No document in this scope cites this archival source. Choose All volumes to search everything you’ve indexed.",
+             "No document in this scope cites this archival source. Choose All volumes to search everything this server has indexed."),
+        ]
+        for sentence in said {
+            #expect(sentence.kit == sentence.app)
+            #expect(ArchivalNeighborsWords.server(sentence.kit) == sentence.server)
+        }
+        // The rest speak of the source note alone, and pass as the kit writes them.
+        for sentence in [SourceExplorerCopy.noNeighbors(.subjectNumericUnkeyed), SourceExplorerCopy.noNeighbors(.unmatched),
+                         SourceExplorerCopy.noNeighbors(.noSourceNote), SourceExplorerCopy.emptyNeighborsList(.documentUnmatched, isScoped: true),
+                         SourceExplorerCopy.emptyNeighborsList(.documentUnmatched, isScoped: false)] {
+            #expect(ArchivalNeighborsWords.server(sentence) == sentence && !sentence.contains("index"))
         }
     }
 

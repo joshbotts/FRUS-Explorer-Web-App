@@ -79,7 +79,10 @@ test('follows a lot file’s note to its collection’s record and their neighbo
   await expect(page.getByRole('heading', { level: 1, name: 'Collection', exact: true })).toBeFocused();
   await expect(textIn(page.getByRole('region', { name: 'Archival Collection', exact: true }), name, { exact: true })).toBeVisible();
   await expect(
-    textIn(page.getByRole('region', { name: 'In Your Library', exact: true }), /^In your indexed volumes, [\d,]+ documents in \d+ volumes? cite this collection\.$/),
+    textIn(
+      page.getByRole('region', { name: 'In Your Library', exact: true }),
+      /^In the volumes this server has indexed, [\d,]+ documents in \d+ volumes? cite this collection\.$/,
+    ),
   ).toBeVisible();
   await expect(page.getByRole('region', { name: /^Cited Across the Series/ }).getByRole('link').first()).toBeVisible();
   // The sections S22d's follow-up adds, in the app's order: the catalogue's link, the collections cited alongside,

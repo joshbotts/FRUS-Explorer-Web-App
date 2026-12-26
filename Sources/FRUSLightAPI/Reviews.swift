@@ -146,7 +146,9 @@ enum DocumentChangeWords {
         case .notFound:
             return "Not found in the current text. The passage may have been edited, or this document may have been renumbered."
         case .ambiguous(let count):
-            return "Found \(count) times, so the app cannot tell which one is yours."
+            return CountCopy.phrase(count, one: appWords("document.review.search.ambiguous.one", "Found %@ time, so the app cannot tell which one is yours."),
+                                    many: appWords("document.review.search.ambiguous.many", "Found %@ times, so the app cannot tell which one is yours."),
+                                    locale: SearchItem.locale)
         case .refused(.tooShort):
             return "Too short to look for: a passage this brief can repeat, so finding it once would not prove anything."
         case .noPassage, .refused:

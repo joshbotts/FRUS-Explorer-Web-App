@@ -500,7 +500,7 @@ import Testing
                 try fixture.rows.run("UPDATE collection_entries SET text = ? WHERE upper(id) = ?", [.text(text), .text(added.entryIds[0])])
             }
             let check = try decode(ExcerptCheck.self, try await owner.get("\(path)/excerpt-check"))
-            #expect(check.summary == "One quotation was not found in the document it cites. 1 could not be checked — its volume is not downloaded. 1 was too short to check.")
+            #expect(check.summary == "One quotation was not found in the document it cites. 1 could not be checked — this server has not indexed its volume. 1 was too short to check.")
             #expect(check.hasFailures && check.verified == 1)
             #expect(check.notFound.map(\.documentId) == ["d1"] && check.notFound.first?.text == phrase)
             #expect(check.notIndexed.map(\.documentId) == ["d40"] && check.inconclusive.map(\.text) == ["in May"])
@@ -518,7 +518,7 @@ import Testing
                 "volumeId": Self.volume, "documentId": "d1", "startOffset": start, "endOffset": end, "renderingVersion": version,
             ]))
             let check = try decode(ExcerptCheck.self, try await owner.get("\(Self.base)/\(quotes.id)/excerpt-check"))
-            #expect(check.summary == "1 could not be checked — its volume is not downloaded." && !check.hasFailures)
+            #expect(check.summary == "1 could not be checked — this server has not indexed its volume." && !check.hasFailures)
         }
     }
 

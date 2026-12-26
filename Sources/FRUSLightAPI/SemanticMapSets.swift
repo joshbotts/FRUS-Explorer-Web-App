@@ -11,7 +11,7 @@
 // the name a request was sent under. The map reads no text and draws the whole series, so a set keeps every document its
 // record names, as the app's reader keeps them: a tag's assignments, a collection's document and excerpt entries
 // (`ResearchDocumentAggregation.distinctDocumentKeys`) or its saved search's results, a corpus's keys, and a saved search
-// run as the reader's search over the volumes this server serves, at the app's `SearchViewModel.searchHardLimit`, 1,000.
+// run as the reader's search over the volumes this server serves, its first 1,000 results (the kit's `SavedSearchCut.limit`).
 // A record the reader does not have, deleted or another reader's, and any for a request that acts for no one, reads as
 // gone, in the kit's words: nothing is in scope, and the map is never the whole series. The line under the controls says
 // nothing of the volumes a word cloud counts, the plan's settled point, so the kit is given no indexed volumes; the
@@ -54,9 +54,9 @@ enum SemanticMapSets {
     /// The parameters the scope bar and the administration menu name a scope by, which a set is never named beside.
     static let volumeParameters = ["subseries", "volume", "topic", "subtopic", "volumes", "administration"]
 
-    /// The most results a saved search's set keeps: the app's `SearchViewModel.searchHardLimit`, which the reader's
-    /// `read(_:id:)` passes, the kit's `SmartCollectionSnapshot.resultLimit`.
-    static let searchLimit = SmartCollectionSnapshot.resultLimit
+    /// The most of a saved search's results its set keeps, as the app's reader keeps them: 1,000, which is fewer than Search
+    /// lists, there and here (FRUS-Explorer#2339).
+    static let searchLimit = SavedSearchCut.limit
 
     /// Whose sets a request reads: the space it acts in, the team `X-FRUS-Space` names or the person's own, with its store,
     /// or no one's.

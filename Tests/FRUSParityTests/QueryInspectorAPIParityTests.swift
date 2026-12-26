@@ -251,9 +251,10 @@ import Testing
             (SearchParameters(keywords: "containment " + nested("europe", limit + 1)), .nestedTooDeeply),
             (SearchParameters(keywords: nested("europe", limit + 1), phrase: "cold war"), .nestedTooDeeply),
             (SearchParameters(keywords: nested("europe", limit + 1), excludedTerms: ["korea"]), .nestedTooDeeply),
-            (SearchParameters(keywords: "NEAR(cold OR war, 3)"), .malformedProximity("NEAR(cold OR war, 3)")),
+            // Named as the parser reads it back, a space between its parts.
+            (SearchParameters(keywords: "NEAR(cold OR war, 3)"), .malformedProximity("NEAR( cold OR war, 3 )")),
             // The NEAR is what the reader has to change, whatever else is excluded beside it.
-            (SearchParameters(keywords: "NEAR(cold OR war, 3) -Berlin"), .malformedProximity("NEAR(cold OR war, 3)")),
+            (SearchParameters(keywords: "NEAR(cold OR war, 3) -Berlin"), .malformedProximity("NEAR( cold OR war, 3 )")),
             (SearchParameters(keywords: ""), .nothingToSearch),
             (SearchParameters(keywords: "\""), .nothingToSearch),
             (SearchParameters(keywords: "("), .nothingToSearch),

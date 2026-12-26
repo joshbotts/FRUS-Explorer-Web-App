@@ -76,16 +76,19 @@ describe('a collection’s record, every section', () => {
   it('counts the documents in your library that cite it, and says what the count leaves out', async () => {
     await open('many', [{ ...collection, id: 'many', documentCount: 1234, volumeCount: 5 }]);
     const local = section('In Your Library');
-    expect(within(local).getByText('In your indexed volumes, 1,234 documents in 5 volumes cite this collection.')).toBeTruthy();
+    // Of the volumes the server has indexed: a reader here has indexed none, and downloaded none.
+    expect(within(local).getByText('In the volumes this server has indexed, 1,234 documents in 5 volumes cite this collection.')).toBeTruthy();
     expect(
-      within(local).getByText('This counts only the volumes you’ve indexed. Cited Across the Series, below, covers every volume, downloaded or not.'),
+      within(local).getByText(
+        'This counts only the volumes this server has indexed. Cited Across the Series, below, covers every volume, indexed or not.',
+      ),
     ).toBeTruthy();
     cleanup();
     vi.unstubAllGlobals();
     await open('none', [{ ...collection, id: 'none', documentCount: 0, volumeCount: 0 }]);
     expect(
       within(section('In Your Library')).getByText(
-        'No document in your indexed volumes cites this collection. The volumes that cite it, or list it as a source, are below, under Cited Across the Series.',
+        'No document in the volumes this server has indexed cites this collection. The volumes that cite it, or list it as a source, are below, under Cited Across the Series.',
       ),
     ).toBeTruthy();
     expect(within(section('In Your Library')).queryByRole('link', { name: 'Show Archival Neighbors' })).toBeNull();
@@ -106,7 +109,7 @@ describe('a collection’s record, every section', () => {
     renderAt('/archival-collection?id=once');
     await screen.findByRole('region', { name: 'Archival Collection' });
     expect(within(section('Archival Collection')).getByText('1 more spelling')).toBeTruthy();
-    expect(within(section('In Your Library')).getByText('In your indexed volumes, 1 document cites this collection.')).toBeTruthy();
+    expect(within(section('In Your Library')).getByText('In the volumes this server has indexed, 1 document cites this collection.')).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'Add the 1 citing document to an Archives Visit…' })).toBeTruthy();
     expect(
       within(section('Unprinted Material')).getByText('In 1 volume, the editors’ footnotes cite unprinted records in this collection once.'),

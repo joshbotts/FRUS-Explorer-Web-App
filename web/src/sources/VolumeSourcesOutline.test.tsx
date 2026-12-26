@@ -210,7 +210,7 @@ describe('a volume’s Sources outline', () => {
     expect(none.className).toContain('vs-none');
     expect(none.textContent).toBe('Archival Neighbors0');
     expect(none.getAttribute('title')).toBe(
-      'No document in your indexed volumes cites this source as it’s listed here. The list also tries any other names the app knows for it.',
+      'No document in the volumes this server has indexed cites this source as it’s listed here. The list also tries any other names the app knows for it.',
     );
     expect(within(collections).getByText('NARA divided this lot file across 4 series. Choose Collection below to see them.')).toBeTruthy();
     // No count known: the button drawn plain.

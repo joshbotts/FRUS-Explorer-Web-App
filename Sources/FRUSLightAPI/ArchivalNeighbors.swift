@@ -36,8 +36,8 @@ public struct ArchivalNeighborsAnswer: Codable, Equatable, Sendable, ResponseEnc
     /// source; `source`, where none cites it; `documentUnmatched`, where the document gives nothing to match on; or
     /// `failed`, where the search index didn't answer.
     public var whyEmpty: String?
-    /// The kit's sentence for it, by the scope. None for `failed`, which the browser says in its own words, since the
-    /// app's asks the reader to close the list and open it again.
+    /// The kit's sentence for it, by the scope, in the server's words (`ArchivalNeighborsWords`). None for `failed`, which
+    /// the browser says in its own words, since the app's asks the reader to close the list and open it again.
     public var emptyMessage: String?
 
     /// A row, as the sheet's draws it: the head, or the document's id for none, its volume and dateline.
@@ -46,6 +46,22 @@ public struct ArchivalNeighborsAnswer: Codable, Equatable, Sendable, ResponseEnc
         public var documentId: String
         public var title: String
         public var dateline: String?
+    }
+}
+
+/// The kit's sentences for a list of archival neighbors with nothing in it (`SourceExplorerCopy`), in the server's words, for
+/// the neighbours' page and for Source Explorer's own list. The app speaks to a reader who indexed the volumes and can index
+/// more. A reader here does neither, so the volumes are the ones that this server has indexed, and what comes next is the
+/// server's too (PLAN's S38a).
+enum ArchivalNeighborsWords {
+    static let replacements: [(app: String, server: String)] = [
+        ("in your indexed volumes", "in the volumes this server has indexed"),
+        ("to search everything you’ve indexed.", "to search everything this server has indexed."),
+        ("You can index more volumes and look again.", "This server may index more volumes later."),
+    ]
+
+    static func server(_ sentence: String) -> String {
+        replacements.reduce(sentence) { $0.replacingOccurrences(of: $1.app, with: $1.server) }
     }
 }
 
@@ -101,7 +117,8 @@ enum ArchivalNeighborsRoutes {
         if found.documents.isEmpty {
             answer.whyEmpty = "\(found.whyEmpty)"
             if found.whyEmpty != .failed {
-                answer.emptyMessage = SourceExplorerCopy.emptyNeighborsList(found.whyEmpty, isScoped: scope != .all)
+                answer.emptyMessage = ArchivalNeighborsWords.server(
+                    SourceExplorerCopy.emptyNeighborsList(found.whyEmpty, isScoped: scope != .all))
             }
         }
         return answer

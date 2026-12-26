@@ -424,8 +424,10 @@ import Testing
             #"String(localized: "search.layer.empty.searchLibrary", defaultValue: "Search the Whole Library for These Words")"#,
             #"defaultValue: "None of the results you are searching within passes your filters.")"#,
         ], file: "SearchLayerViews.swift")
-        // The layered routes' rules, read as the kit reads them.
+        // The layered routes' rules, read as the kit reads them, and the comma after a ranked list's query, which it sets
+        // inside the query's quotation marks.
         NoteViewParityTests.expect(scope, holds: [
+            #"SemanticMapPlateScope.insideQuotes(String(format: String(localized: "corpus.save.source.rankedByMeaning %@", defaultValue: "Search results for %@, ranked by a question"), $0))"#,
             "case .meaning, .wordsInMatches: return false",
             "case .rankedByMeaning(_, let wholeMatch?): return wholeMatch.isCut",
             "case .rankedByMeaning: if let layerBaseWasCut { return layerBaseWasCut }",
@@ -480,6 +482,11 @@ import Testing
         }
         return text
     }
+
+    /// The record of a keyword list ranked by a question, named by `label`, the list's query in its quotation marks or a
+    /// browse's name without any: the kit's template filled in, and its comma set by the kit's own `insideQuotes(_:)`, as
+    /// `theServersLayerWordsAreTheApps` holds the kit to setting it.
+    static func ranked(_ label: String) -> String { SemanticMapPlateScope.insideQuotes(fill("source ranked", label)) }
 
     /// What the server says of a layer's rows, `LayerScope`, is what the app's `ResultSetScope` says of the two layered
     /// routes, case by case: the header, the capture's warnings, its record and its flags, each sentence the app's own
@@ -553,13 +560,22 @@ import Testing
         #expect(scope(.wordsInMatches(base: 1_100), loaded: 1_007, narrowing: ["years 1945", "documents only"]).captureProvenanceDescription
             == Self.fill("source narrowed", Self.fill("source words", "1,007", "1,100"), "years 1945; documents only"))
         #expect(scope(.rankedByMeaning(unranked: 0), loaded: 212, total: 212, label: "“treaties”", baseCut: false).captureProvenanceDescription
-            == Self.fill("source ranked", "“treaties”"))
+            == Self.ranked("“treaties”"))
+        // The comma is inside a query's quotation marks, none follows a query that ends in a question mark, and a browse's
+        // name, which comes without marks, has it after it.
+        for (label, record) in [
+            ("“treaties”", "Search results for “treaties,” ranked by a question"),
+            ("“who won?”", "Search results for “who won?” ranked by a question"),
+            ("Berlin Crisis", "Search results for Berlin Crisis, ranked by a question"),
+        ] {
+            #expect(scope(.rankedByMeaning(unranked: 0), loaded: 212, total: 212, label: label, baseCut: false).captureProvenanceDescription == record)
+        }
         #expect(scope(.rankedByMeaning(unranked: 0), loaded: 212, total: 212, baseCut: false).captureProvenanceDescription
             == Self.fill("source ranked unlabelled"))
         #expect(scope(.rankedByMeaning(unranked: 0, wholeMatch: whole), loaded: 7_500, label: "“war”").captureProvenanceDescription
-            == Self.fill("source ranked", "“war”") + Self.fill("source whole", "7,500", "35,275"))
+            == Self.ranked("“war”") + Self.fill("source whole", "7,500", "35,275"))
         #expect(scope(.rankedByMeaning(unranked: 3, wholeMatch: filtered), loaded: 4_012, label: "“war”").captureProvenanceDescription
-            == Self.fill("source ranked", "“war”") + Self.fill("source whole unranked", "4,009", "4,012", "3"))
+            == Self.ranked("“war”") + Self.fill("source whole unranked", "4,009", "4,012", "3"))
         #expect(scope(.rankedByMeaning(unranked: 24, wholeMatch: noneRanked), loaded: 24).captureProvenanceDescription
             == Self.fill("source ranked unlabelled") + Self.fill("source highest", "24", "24"))
         #expect(scope(.rankedByMeaning(unranked: 0), loaded: 7_500, total: 9_000, baseCut: true, baseHidden: 1).captureProvenanceDescription

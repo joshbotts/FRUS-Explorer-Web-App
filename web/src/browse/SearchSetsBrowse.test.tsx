@@ -80,7 +80,7 @@ describe('Browse’s Working Corpora', () => {
             documentCount: 7500,
             sourceQuery: '"long telegram"',
             quotableSourceQuery: 'long telegram',
-            truncationLine: 'Saved 7500 of 9,000 matches',
+            truncationLine: 'Saved 7,500 of 9,000 matches',
             truncationWarns: true,
           }),
         ],
@@ -92,7 +92,7 @@ describe('Browse’s Working Corpora', () => {
     expect(rows[0]!.querySelector('.meta')?.textContent).toBe('2 documents · Search results (years 1960) · Oct 24, 2026');
     expect(within(rows[1]!).getByRole('link').textContent).toBe('Untitled Corpus');
     expect(rows[1]!.querySelectorAll('.meta')[0]?.textContent).toBe('7,500 documents · captured from “long telegram”');
-    expect(rows[1]!.querySelector('.meta.warning')?.textContent).toBe('Saved 7500 of 9,000 matches');
+    expect(rows[1]!.querySelector('.meta.warning')?.textContent).toBe('Saved 7,500 of 9,000 matches');
     cleanup();
     server();
     renderAt('/browse/corpora');

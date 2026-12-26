@@ -181,7 +181,7 @@ import WordCloudKit
         let era = WordCloudRoutes.answer(.volume(volumeId: "frus1961-63v06", subseries: "1961-63"), lens: .topics, settings: .standard,
                                          resources: try Self.serving(appsVolumes))
         let familyEra = WordCloudParityTests.Host.list(try Self.core(), "1961-63", .topics)
-        #expect(era.state == "terms" && era.fallbackSubseries == "1961-63" && era.chip == "Topics · 1961-63 (era)")
+        #expect(era.state == "terms" && era.fallbackSubseries == "1961-63" && era.chip == "Topics · 1961–63 subseries")
         #expect(era.terms.map { "\($0.term) \($0.count)" } == familyEra, "the family's era, never the app's volume")
         let appsCore = try folder("apps-core", [(Self.resources.appendingPathComponent("cloud-vectors-core.json"), "cloud-vectors-core.json"),
                                                 (Self.folder.appendingPathComponent("cloud-vectors-volumes.json"), "cloud-vectors-volumes.json")])

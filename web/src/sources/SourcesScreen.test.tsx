@@ -475,7 +475,9 @@ describe('An archival collection’s record', () => {
     expect(within(overview).getAllByRole('listitem')).toHaveLength(6);
     expect(within(overview).getByText(`${collection.aliases.length - 6} more spellings`)).toBeTruthy();
     const local = section('In Your Library');
-    expect(within(local).getByText(`In your indexed volumes, ${collection.documentCount} documents in 1 volume cite this collection.`)).toBeTruthy();
+    expect(
+      within(local).getByText(`In the volumes this server has indexed, ${collection.documentCount} documents in 1 volume cite this collection.`),
+    ).toBeTruthy();
     expect(within(local).getByRole('link', { name: 'Show Archival Neighbors' }).getAttribute('href')).toContain('collection=lot%3A66D204');
     const cited = screen.getByRole('region', { name: /^Cited Across the Series/ });
     expect(within(cited).getAllByRole('link')).toHaveLength(5);

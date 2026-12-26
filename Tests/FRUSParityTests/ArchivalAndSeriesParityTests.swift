@@ -278,7 +278,9 @@ import Testing
         let host = try Host.open()
         let data = host.collections(nil)
         let asks = [(0, ArchivalUnitLens.namedCollections, ArchivalWeight.documents), (1, .centralFileClasses, .volumes),
-                    (2, .namedCollections, .unprintedPointers), (4, .centralFileClasses, .documents)]
+                    (2, .namedCollections, .unprintedPointers), (4, .centralFileClasses, .documents),
+                    // The era whose source notes name the Central Files without years, which the list leaves out as the chart does.
+                    (2, .namedCollections, .documents)]
         let answers = try await Self.read(ArchivalUnitsAnswer.self, asks.map {
             "/api/v1/analytics/archives/units?band=\($0.0)&lens=\($0.1.rawValue)&weight=\($0.2.rawValue)"
         })

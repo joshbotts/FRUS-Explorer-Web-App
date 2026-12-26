@@ -334,8 +334,9 @@ public struct SourceExplorerAnswer: Codable, Equatable, Sendable, ResponseEncoda
         /// Why the list is empty (`relatedEmptyState`): `noNeighbors`, `subjectNumericNoNeighbors`,
         /// `subjectNumericUnkeyed`, `unmatched` or `noSourceNote`; or `failed`, where the search index didn't answer.
         public var emptyState: String?
-        /// The kit's sentence for that state (`SourceExplorerCopy.noNeighbors`). None for `failed`, which the browser says
-        /// in its own words, since the app's asks the reader to close Source Explorer and open it again.
+        /// The kit's sentence for that state (`SourceExplorerCopy.noNeighbors`), in the server's words
+        /// (`ArchivalNeighborsWords`). None for `failed`, which the browser says in its own words, since the app's asks the
+        /// reader to close Source Explorer and open it again.
         public var emptyMessage: String?
         /// The footer's key (`relatedMatchKey`).
         public var matchKey: String?
@@ -1117,7 +1118,7 @@ extension SourceExplorerRoutes {
             } else {
                 let state = SourceExplorerPanels.relatedEmptyState(for: parsed, note: note)
                 section.emptyState = "\(state)"
-                section.emptyMessage = SourceExplorerCopy.noNeighbors(state)
+                section.emptyMessage = ArchivalNeighborsWords.server(SourceExplorerCopy.noNeighbors(state))
             }
             return section
         }

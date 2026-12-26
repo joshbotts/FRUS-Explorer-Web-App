@@ -156,7 +156,8 @@ import WordCloudKit
                             "\(scope.signature) \(lens)")
                     #expect(answer.listed == list.count && answer.removed == 0 && answer.settingsNotShown == nil, "\(scope.signature) \(lens)")
                     #expect(answer.countLine == "\(list.count) terms", "\(scope.signature) \(lens)")
-                    #expect(answer.chip == (fallback.map { "\(answer.lens.shortLabel) · \($0) (era)" } ?? answer.lens.shortLabel), "\(scope.signature) \(lens)")
+                    let years = fallback?.replacingOccurrences(of: "-", with: "–")
+                    #expect(answer.chip == (years.map { "\(answer.lens.shortLabel) · \($0) subseries" } ?? answer.lens.shortLabel), "\(scope.signature) \(lens)")
                     #expect(answer.scope == .init(signature: scope.signature, title: scope.title), "\(scope.signature)")
                     count += 1
                     if answer.fallbackSubseries != nil { fallbacks += 1 }

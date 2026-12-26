@@ -830,9 +830,16 @@ enum CollectionExportRoutes {
         func quotations(_ requests: [ExcerptVerifier.Request]?) -> [ExcerptQuotation] {
             (requests ?? []).map { ExcerptQuotation(volumeId: $0.volumeId, documentId: $0.documentId, text: $0.text) }
         }
-        return ExcerptCheck(summary: report?.summary, hasFailures: report?.hasFailures ?? false, verified: report?.verifiedCount ?? 0,
+        return ExcerptCheck(summary: report?.summary.map(inServersWords), hasFailures: report?.hasFailures ?? false, verified: report?.verifiedCount ?? 0,
                             notFound: quotations(report?.failures), notIndexed: quotations(report?.unindexed),
                             vanished: quotations(report?.vanished), inconclusive: quotations(report?.inconclusive))
+    }
+
+    /// The quotation check's summary, the kit's, with the volumes it couldn't look in as ones this server has not indexed,
+    /// where the app's are ones its reader has not downloaded.
+    static func inServersWords(_ summary: String) -> String {
+        summary.replacingOccurrences(of: "its volume is not downloaded", with: "this server has not indexed its volume")
+            .replacingOccurrences(of: "their volumes are not downloaded", with: "this server has not indexed their volumes")
     }
 
     // MARK: - Fields

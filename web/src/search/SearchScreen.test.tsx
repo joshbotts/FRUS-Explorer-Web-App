@@ -194,7 +194,8 @@ describe('SearchScreen', () => {
       '/api/v1/volumes': { total: 0, limit: 1000, offset: 0, items: [], coverage },
       '/api/v1/search/inspect': { inspection: undefined },
       '/api/v1/search': (url: URL): SearchResultList => ({
-        total: url.searchParams.get('keywords') === 'government' ? 20_000 : 7_499,
+        // A match the search keeps the whole of is not cut short, though it is as long as the most a search keeps.
+        total: url.searchParams.get('keywords') === 'government' ? 20_000 : 7_500,
         countBasis: 'exact',
         limit: 20,
         offset: 0,

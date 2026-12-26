@@ -5,7 +5,8 @@
 // counts, and the app's caveat, by keyboard, Frequency bringing the family's list back. With FRUS_E2E_LANGUAGE, on the
 // smoke test's Standalone server, whose index holds the three fixture volumes: a real volume's ranking read the same way,
 // and a search's collocates chosen from the Reading picker by keyboard, what the scan measured the list's first row, its
-// window widened and its order changed, and a neighbour's search opened, each list the server's, axe at each state. Each
+// window widened and its order changed, and a neighbour's search opened, each list the server's, axe at each state; and a
+// list with names too rare for the series' counts, what "unpriced" means just above the first of them in either order. Each
 // test sets back the reader's word cloud settings and this browser's measure, window and order.
 import type { Locator, Page } from '@playwright/test';
 import { axeCheck } from './axe';
@@ -215,6 +216,32 @@ test('reads a search’s collocates by keyboard, widens the window, ranks by Con
     await expect(page.getByRole('heading', { level: 1, name: 'Search' })).toBeFocused();
     await expect(page.getByRole('list', { name: 'Results' }).getByRole('link').first()).toBeVisible();
     await axeCheck(page);
+  } finally {
+    await reset(page);
+  }
+});
+
+test('says what “unpriced” means just above the first word marked so, by Evidence and by Concentration', async ({ page }) => {
+  test.skip(!standalone, 'runs on the smoke test’s Standalone server, with FRUS_E2E_LANGUAGE');
+  test.setTimeout(120_000);
+  await page.goto('search');
+  await reset(page);
+  try {
+    // Near the Mosquito Reservation, in the 1894 volume, are names the series' counts leave out, as Wiltbank's; near Berlin,
+    // above, there are none, and the list has no such row.
+    await page.goto('search?keywords=Mosquito&reading=collocates');
+    const fifty = page.getByRole('group', { name: 'Within' }).getByRole('button', { name: '±50 words' });
+    await fifty.click();
+    await expect(fifty).toHaveAttribute('aria-pressed', 'true');
+    const collocates = await asked<Collocates>(page, 'api/v1/search/collocates?keywords=Mosquito&window=50');
+    expect(collocates.items.some((item) => item.unpriced)).toBe(true);
+    await expect.poll(() => neighbours(page)).toEqual(collocates.items.map((item) => item.term));
+    await showsItsNotes(page, collocates, 'evidence');
+    const concentration = page.getByRole('group', { name: 'Rank by' }).getByRole('button', { name: 'Concentration' });
+    await concentration.click();
+    await expect(concentration).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => neighbours(page)).toEqual(collocates.orders.effect!.map((position) => collocates.items[position]!.term));
+    await showsItsNotes(page, collocates, 'effect');
   } finally {
     await reset(page);
   }

@@ -539,8 +539,8 @@ actor SemanticMapReading {
         return "\(keys.count).\(String(hash, radix: 16))"
     }
 
-    /// The documents `parameters` find for `user`, as `"volumeId/documentId"` keys in the search's order, at the app's
-    /// `SearchViewModel.searchHardLimit`: run once while the served index and the store stand as they were, and kept
+    /// The documents `parameters` find for `space`, as `"volumeId/documentId"` keys in the search's order, the first
+    /// `SavedSearchCut.limit` of them: run once while the served index and the store stand as they were, and kept
     /// for the last few sets asked, which every view of a scoped map asks for again. Two asks at once share one run, and
     /// a run that fails is not kept.
     func searched(_ parameters: SearchParameters, for space: SpaceID, in store: any UserDataStore,

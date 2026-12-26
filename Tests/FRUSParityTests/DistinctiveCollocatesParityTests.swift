@@ -481,13 +481,17 @@ extension WordCloudLiveParityTests {
             }
 
             // The fixtures hold every match the index has of "treaty", so the caveat measured every matching document, which it
-            // opens with; what *unpriced* means is beside it.
+            // opens with.
             let treaty = try await Self.collocates(client, "keywords=treaty")
             #expect(treaty.state == "ranked" && treaty.items.count > 10, "treaty: \(treaty.reason ?? "")")
             #expect(treaty.caveat?.hasPrefix("Measured over every result this search loaded, which is every matching document: ") == true, "\(treaty.caveat ?? "")")
-            let cutoff = (treaty.referenceCutoffCount ?? 0).formatted(.number.locale(SearchItem.locale))
-            #expect(treaty.items.contains(where: \.unpriced) && treaty.unpricedNote == "Unpriced: a word used fewer than \(cutoff) times in the whole series has no series-wide count, so it scores as if the series never used it.",
-                    "\(treaty.unpricedNote ?? "no word near a treaty is unpriced")")
+            // What *unpriced* means is said where a list has a word so rare, and only there (FRUS-Explorer#2290): these volumes
+            // have none near a treaty, and near the Mosquito Reservation names the series' counts leave out, as Wiltbank's.
+            #expect(!treaty.items.contains(where: \.unpriced) && treaty.unpricedNote == nil, "\(treaty.unpricedNote ?? "a word near a treaty is unpriced")")
+            let mosquito = try await Self.collocates(client, "keywords=Mosquito&window=50")
+            let cutoff = (mosquito.referenceCutoffCount ?? 0).formatted(.number.locale(SearchItem.locale))
+            #expect(mosquito.items.contains(where: \.unpriced) && mosquito.unpricedNote == "Unpriced: a word used fewer than \(cutoff) times in the whole series has no series-wide count, so it scores as if the series never used it.",
+                    "\(mosquito.unpricedNote ?? "no word near the Mosquito Reservation is unpriced")")
 
             // In Checklist Mode, the results kept less those it hides, and the caveat counts them.
             let first = try await service.search(parameters: try SearchRequest(formEncoded: "keywords=treaty").parameters, limit: 3, offset: 0)

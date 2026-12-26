@@ -72,7 +72,7 @@ test('searches the researcher’s notes, summaries and tags, as Search in and My
     const myTags = page.locator('details.my-tags > summary');
     await tabTo(page, myTags);
     await page.keyboard.press('Enter');
-    const berlin = page.getByRole('checkbox', { name: 'Berlin: 1 documents in your current results' });
+    const berlin = page.getByRole('checkbox', { name: 'Berlin: 1 document in your current results' });
     await expect(berlin).toBeVisible();
     await expect(textIn(page, 'Counts are documents in your current results carrying that tag.')).toBeVisible();
     await axeCheck(page);

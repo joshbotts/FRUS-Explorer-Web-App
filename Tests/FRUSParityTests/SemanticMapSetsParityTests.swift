@@ -38,7 +38,7 @@ import Testing
             let page = try await SemanticMapReadingParityTests.json(SearchResultList.self, client, "/api/v1/search",
                                                                    "\(search)&limit=50&offset=\(keys.count)")
             keys += page.items.map { "\($0.volumeId)/\($0.documentId)" }
-            if page.items.isEmpty || keys.count >= min(page.total, SmartCollectionSnapshot.resultLimit) { return keys }
+            if page.items.isEmpty || keys.count >= min(page.total, SavedSearchCut.limit) { return keys }
         }
     }
 
@@ -72,8 +72,8 @@ import Testing
         let smart = try ServedFixture.decode(CollectionDetail.self, try await send(client, .post, "/api/v1/me/collections", #"{"name": "Smart"}"#)).id
         _ = try await send(client, .patch, "/api/v1/me/collections/\(smart)", #"{"savedSearchId": "\#(search)"}"#)
         let ran = SemanticMapScopeReading.Source.search(
-            searchedVolumes: served.count, keptFirst: found.count >= SmartCollectionSnapshot.resultLimit ? SmartCollectionSnapshot.resultLimit : nil)
-        #expect(!corpusKeys.isEmpty && !found.isEmpty && found.count < SmartCollectionSnapshot.resultLimit)
+            searchedVolumes: served.count, keptFirst: found.count >= SavedSearchCut.limit ? SavedSearchCut.limit : nil)
+        #expect(!corpusKeys.isEmpty && !found.isEmpty && found.count < SavedSearchCut.limit)
         return [
             Made(query: "scopeRecord=tag:\(tag.id)", name: "Kennedy and the canal",
                  reading: SemanticMapScopeReading(kind: .tag, documentKeys: tagged.map { "\($0.0)/\($0.1)" }, source: .record)),
@@ -262,7 +262,16 @@ import Testing
              sets, #"workingCorpora: read.map { .init(id: $0.id.uuidString, name: WorkingCorpusRoutes.displayName($0)) },"#),
             (resolver, #"search.name.isEmpty ? String(localized: "semanticMap.scope.research.untitled", defaultValue: "Untitled") : search.name"#,
              sets, #"saved.name.isEmpty ? appWords("semanticMap.scope.research.untitled", "Untitled") : saved.name"#),
-            // A saved search keeps the app's hard limit of results, and says where it stopped.
+            // A saved search's set keeps as many of its results as the app's, which is fewer than Search lists, and says where
+            // it stopped. The app first finds the search's person again among its index's people (FRUS-Explorer#2269); here a
+            // saved search runs by the person's number it was saved with, wherever it runs.
+            (resolver, #"let limit = SavedSearchCut.limit do {"#, sets, #"static let searchLimit = SavedSearchCut.limit"#),
+            (resolver, #"""
+             let results = try await searchService.search(
+                 parameters: saved.searchParameters.findingPerson(using: personMentionStore), limit: limit)
+             """#,
+             "Sources/FRUSLightAPI/SemanticMapReading.swift",
+             #"return .success(try await search.service.search(parameters: parameters, limit: SemanticMapSets.searchLimit)"#),
             (resolver, #"keptFirst: results.count >= limit ? limit : nil))"#,
              sets, #"keptFirst: keys.count >= searchLimit ? searchLimit : nil))"#),
             // The point's card opens its region in Browse, under the map's layout (L79).

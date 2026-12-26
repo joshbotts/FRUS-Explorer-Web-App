@@ -2,7 +2,8 @@
 // chips and summary through the API are the kit's `ChronologyGrouping` over the pipeline's rows, as the app's view
 // model's `reload()` loads them, computed here with a host's own pipeline apart from the server: at each
 // granularity, in either order, with the colours at their fewest, and with the legend's filter on. The labels are
-// the kit's, in US English (FRUS-Explorer#1912), on Linux too.
+// the kit's, in US English (FRUS-Explorer#1912), on Linux too, and so is the form of the statement its file and its
+// figure carry.
 
 import FRUSLightCore
 import FRUSLightTestSupport
@@ -205,6 +206,60 @@ import Testing
         }
         #expect(tally.days > 0 && tally.months > 0 && tally.years > 0 && tally.spanning > 0 && tally.overflow > 0, "\(tally)")
         #expect(tally.filtered > 0 && tally.empty > 0 && tally.approximate > 0, "\(tally)")
+    }
+
+    /// The chart's file and its figure carry the kit's method block, for a statement of the web's own, since the app's
+    /// Chronology exports nothing: what it counts and what it leaves out, over volumes on a server, in US English, at the
+    /// export's moment in the reader's time zone.
+    @Test func theChartsStatementIsInTheKitsForm() async throws {
+        let catalogue = try FixedVolumeCatalogue(contentsOf: ServedFixture.resources.appendingPathComponent("manifest.json")).citableEntries
+        let zone = "America/New_York"
+        let timeZone = try #require(TimeZone(identifier: zone))
+        let indexed = AnalyticsProvenance.IndexedVolumes(
+            indexedVolumeIds: Set(ParityFixtures.volumes),
+            catalog: AnalyticsProvenance.SeriesCatalog(offeredVolumeIds: Set(catalogue.map(\.volumeId)), listing: nil),
+            place: .server)
+        let server = AnalyticsProvenance.Host(appVersion: "for Teams \(FRUSLightVersion.string)", place: .server,
+                                              locale: Locale(identifier: "en_US"), calendar: Calendar(identifier: .gregorian),
+                                              timeZone: timeZone)
+        let ranges: [(from: String, to: String, axis: String, years: ClosedRange<Int>)] = [
+            ("1962-10-01", "1962-11-30", "By Day", 1962...1962), ("1961-01-01", "1963-12-31", "By Month", 1961...1963),
+            ("1860-01-01", "1999-12-31", "By Year", 1860...1999),
+        ]
+        let read = try await ServedFixture.run { client, _ in
+            var read: [(csv: String, plate: AnalyticsPlate, moments: ClosedRange<Date>)] = []
+            for range in ranges {
+                let query = "from=\(range.from)&to=\(range.to)&timeZone=\(zone)"
+                let before = Date()
+                let file = try await client.execute(uri: "/api/v1/chronology/export?\(query)", method: .get)
+                guard file.status == .ok else { throw APIParityError("\(query): \(file.status.code) \(String(buffer: file.body))") }
+                let plate = try ServedFixture.decode(AnalyticsPlate.self,
+                                                     try await client.execute(uri: "/api/v1/chronology/plate?\(query)", method: .get))
+                read.append((String(buffer: file.body), plate, before...Date()))
+            }
+            return read
+        }
+        for (range, (csv, plate, moments)) in zip(ranges, read) {
+            // Written between the first request's start and the second's end: either minute's rendering.
+            let statements = [moments.lowerBound, moments.upperBound].map { moment in
+                AnalyticsProvenance(
+                    figureTitle: "Chronology, \(range.from) to \(range.to)", axisLabel: range.axis, indexedVolumeCount: indexed.count,
+                    seriesCoverage: indexed.coverage, yearRange: range.years, countingUnit: "Documents",
+                    datingRule: "Each document sits at its TEI date, and is shown no more precisely than its source supports — with the editor’s annotated precision (day/month/year) and certainty (exact vs. approximate) preserved.",
+                    extraCaveats: ["The chart leaves out documents whose dates span more than a year, most of them editorial notes.",
+                                   "The chart leaves out documents dated to a span that starts before the range or ends after it.",
+                                   "The chart leaves out documents with no date."],
+                    exportDate: moment)
+            }
+            let written = csv.split(separator: "\n", omittingEmptySubsequences: false).map(String.init).prefix { $0.hasPrefix("#") }
+            let preambles = statements.map { $0.csvPreambleLines(for: server) }
+            #expect(preambles.contains(Array(written)), "\(range): \(written)")
+            #expect(written.contains("#,\"Corpus: counts cover only the 3 volumes indexed on this server, not the entire FRUS series.\""),
+                    "\(range): \(written)")
+            let words = plate.lines.map(\.text)
+            let plates = statements.map { $0.plateLines(for: server).map(\.text) }
+            #expect(plates.contains(words), "\(range): \(words)")
+        }
     }
 
     /// The labels are the kit's, written in US English (FRUS-Explorer#1912) on Linux too, where the process's locale is

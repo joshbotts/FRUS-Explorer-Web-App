@@ -5,8 +5,9 @@
 // over the kit's document totals, the curve with its zeros and its breaks (`ChartLine`), By Decade's axis and its note
 // on whole decades, By Month's and By Day's points, By Subseries' and By Volume's bars, the footnote, the words in place
 // of a chart with nothing in it, the table (`AnalyticsChartTables.corpusSeriesTable`) and the hand-off's count and
-// dispersion (`AnalyticsSearchHandoff`, `CorpusDispersion`); and each CSV's method block, line for line, is the kit's
-// `AnalyticsProvenance.csvPreambleLines(for:)` for the statement the app's view writes. Chronology's sections,
+// dispersion (`AnalyticsSearchHandoff`, `CorpusDispersion`); and each CSV's method block and the words under each figure,
+// line for line, are the kit's (`AnalyticsProvenance.csvPreambleLines(for:)`, `plateLines(for:)`) for the statement the
+// app's view writes, over volumes on a server. Chronology's sections,
 // rows, chart, chips and summary are the kit's `ChronologyGrouping` over the pipeline's rows. And the server's and
 // the browser app's mirrors of the views' own rules and words, held to the app's source.
 
@@ -490,7 +491,8 @@ import Testing
     }
 
     /// Each CSV's method block is the kit's, for the statement the app's view writes (`exportProvenance`), and its
-    /// table the kit's `ChartInspectorData.csv`.
+    /// table the kit's `ChartInspectorData.csv`. So are the words under the figure of a chart over time, drawn with its curve
+    /// or without, and the whole method its file carries.
     @Test func everyCSVsPreambleIsTheKits() async throws {
         let host = try await Host.open()
         let corpusMaxYear = CorpusAnalyticsRoutes.corpusMaxYear(host.catalogue)
@@ -507,47 +509,74 @@ import Testing
         let zone = "America/New_York"
         let timeZone = try #require(TimeZone(identifier: zone))
         let read = try await ServedFixture.run { client, _ in
-            var read: [(String, CorpusAnalyticsAnswer, ClosedRange<Date>, String?)] = []
-            for ask in asks {
+            var read: [(csv: String, answer: CorpusAnalyticsAnswer, moments: ClosedRange<Date>, disposition: String?,
+                        figure: (plate: AnalyticsPlate, moments: ClosedRange<Date>)?)] = []
+            for (index, ask) in asks.enumerated() {
                 let answer = try ServedFixture.decode(CorpusAnalyticsAnswer.self,
                                                       try await client.execute(uri: "/api/v1/analytics/corpus?\(ask.query)", method: .get))
                 let before = Date()
                 let response = try await client.execute(uri: "/api/v1/analytics/corpus/export?\(ask.query)&timeZone=\(zone)", method: .get)
                 let after = Date()
                 #expect(response.status == .ok && response.headers[.contentType] == "text/csv; charset=utf-8", "\(ask)")
-                read.append((String(buffer: response.body), answer, before...after, response.headers[.contentDisposition]))
+                // Every other figure with its curve. A breakdown has no figure.
+                let figureBefore = Date()
+                let drawn = try await client.execute(
+                    uri: "/api/v1/analytics/corpus/plate?\(ask.query)&timeZone=\(zone)&fitLine=\(index.isMultiple(of: 2))", method: .get)
+                let figureAfter = Date()
+                var figure: (plate: AnalyticsPlate, moments: ClosedRange<Date>)?
+                if ask.axis.isDateBased {
+                    figure = (try ServedFixture.decode(AnalyticsPlate.self, drawn), figureBefore...figureAfter)
+                } else {
+                    #expect(drawn.status == .notFound, "\(ask) has no figure")
+                }
+                read.append((String(buffer: response.body), answer, before...after, response.headers[.contentDisposition], figure))
             }
             return read
         }
         // The statement is the kit's builder's since Copy-1b (`CorpusAnalyticsExport.provenance`), over the volumes the
-        // fixture serves set against the catalogue the server reads (L118): no listing read, so the three volumes claim
-        // nothing of the series.
-        let resources = try ServerResources.load(from: ServedFixture.resources, language: RepositoryFiles.language)
-        let indexed = resources.indexedVolumes(Set(ParityFixtures.volumes))
+        // fixture index holds, indexed on a server and set against the catalogue the server reads (L118): no listing read, so
+        // the three volumes claim nothing of the series.
+        let indexed = AnalyticsProvenance.IndexedVolumes(
+            indexedVolumeIds: Set(ParityFixtures.volumes),
+            catalog: AnalyticsProvenance.SeriesCatalog(offeredVolumeIds: Set(host.catalogue.map(\.volumeId)), listing: nil),
+            place: .server)
         #expect(indexed.count == ParityFixtures.volumes.count && indexed.coverage == nil)
-        for (ask, (csv, answer, moments, disposition)) in zip(asks, read) {
+        // The volumes are this server's, not a device's, and the day and the hour are the reader's.
+        let locale = Locale(identifier: "en_US")
+        let server = AnalyticsProvenance.Host(appVersion: "for Teams \(FRUSLightVersion.string)", place: .server, locale: locale,
+                                              calendar: Calendar(identifier: .gregorian), timeZone: timeZone)
+        for (index, (ask, (csv, answer, moments, disposition, figure))) in zip(asks, read).enumerated() {
             let unit: AnalyticsValueUnit = AnalyticsValueUnit(rawValue: answer.measure.effective) ?? .documents
             let scopeLabel = ask.volumes == nil ? nil : "Selected volumes"
-            #expect(answer.figureTitle == CorpusAnalyticsExport.figureTitle(terms: [ask.term], axis: ask.axis), "\(ask)")
+            #expect(answer.figureTitle == CorpusAnalyticsExport.figureTitle(terms: [ask.term], axis: ask.axis, locale: locale), "\(ask)")
             // The years chosen cut a decade of a chart by decade, which then counts it whole.
             let cut = ask.axis == .byDecade && (ask.start % 10 != 0 || ask.end % 10 != 9)
-            let locale = Locale(identifier: "en_US")
-            func preamble(_ date: Date) -> [String] {
+            func statement(_ date: Date, showsFitLine: Bool) -> AnalyticsProvenance {
                 var statement = CorpusAnalyticsExport.provenance(
                     terms: [ask.term], axis: ask.axis, scopeLabel: scopeLabel, indexedVolumes: indexed,
                     yearRange: ask.start...ask.end, isNormalized: answer.values.isNormalized,
-                    normalizationMode: ask.normalization, unit: unit, decadesAreCut: cut, locale: locale, timeZone: timeZone)
+                    normalizationMode: ask.normalization, unit: unit, showsFitLine: showsFitLine, decadesAreCut: cut,
+                    locale: locale, timeZone: timeZone)
                 statement.exportDate = date
-                // The volumes are this server's, not a device's.
-                return statement.csvPreambleLines(for: AnalyticsProvenance.Host(appVersion: "for Teams \(FRUSLightVersion.string)",
-                                                                                place: .server, locale: locale,
-                                                                                calendar: Calendar(identifier: .gregorian),
-                                                                                timeZone: timeZone))
+                return statement
+            }
+            // The figure's words, each line under its role, and the method in its file, at either minute's rendering.
+            if let figure {
+                let words = figure.plate.lines.map { "\($0.role): \($0.text)" }
+                let kits = [figure.moments.lowerBound, figure.moments.upperBound].map {
+                    statement($0, showsFitLine: index.isMultiple(of: 2))
+                }
+                let isTheKits = kits.contains { kit in
+                    kit.plateLines(for: server).map { "\($0.role): \($0.text)" } == words && kit.methodText(for: server) == figure.plate.method
+                }
+                #expect(isTheKits, "\(ask): \(words)")
+                #expect(words.contains { $0.contains("in the 3 volumes this server has indexed") }, "\(ask): \(words)")
             }
             let lines = csv.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
             let written = Array(lines.prefix { $0.hasPrefix("#") })
             // The moment is the export's, between the request's start and end: either minute's rendering.
-            #expect(written == preamble(moments.lowerBound) || written == preamble(moments.upperBound), "\(ask): \(written)")
+            let preambles = [moments.lowerBound, moments.upperBound].map { statement($0, showsFitLine: true).csvPreambleLines(for: server) }
+            #expect(preambles.contains(written), "\(ask): \(written)")
             // Each line of it a quoted cell, so a comma in one makes no column; and what the statement says of its years, its
             // volumes and what it counts, in the words a reader of the file meets.
             #expect(written.allSatisfy { $0 == "#" || ($0.hasPrefix("#,\"") && $0.hasSuffix("\"")) }, "\(ask): \(written)")

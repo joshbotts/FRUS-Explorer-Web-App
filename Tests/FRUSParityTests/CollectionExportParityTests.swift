@@ -287,6 +287,23 @@ import Testing
         return String(decoding: page[..<(end - script.count)] + page[end...], as: UTF8.self)
     }
 
+    /// The quotation check's summary names the volumes it couldn't look in as ones this server has not indexed, where the
+    /// kit's are ones its reader has not downloaded: for one quotation, for several, and never the kit's words.
+    @Test func theQuotationChecksSummaryIsInAServersWords() {
+        func summaries(_ texts: [String]) -> (kit: String?, server: String?) {
+            let kit = ExcerptVerificationReport(outcomes: Dictionary(uniqueKeysWithValues: texts.map {
+                (ExcerptVerifier.Request(volumeId: "frus1861", documentId: "d1", text: $0), .documentNotIndexed)
+            })).summary
+            return (kit, kit.map(CollectionExportRoutes.inServersWords))
+        }
+        let one = summaries(["The Trent was stopped."])
+        #expect(one.kit == "1 could not be checked — its volume is not downloaded.")
+        #expect(one.server == "1 could not be checked — this server has not indexed its volume.")
+        let two = summaries(["The Trent was stopped.", "The envoys were taken off."])
+        #expect(two.kit == "2 could not be checked — their volumes are not downloaded.")
+        #expect(two.server == "2 could not be checked — this server has not indexed their volumes.")
+    }
+
     /// The preview's links (PLAN's S33g) lead where the app's preview leads them: the app's navigation policy, which the
     /// server's script mirrors, an http, https or mailto address opening outside and an anchor followed in place; and the
     /// preview's policy runs that script alone, by the SHA-256 of its text. The served page holds the script at its place,
