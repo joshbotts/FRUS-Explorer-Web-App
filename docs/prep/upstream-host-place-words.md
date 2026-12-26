@@ -73,10 +73,10 @@ At `4313ab3a`, these of the kit's sentences take no place, and the server says e
 | --- | --- | --- |
 | `SourceExplorerCopy.noNeighbors(_:)` and `emptyNeighborsList(_:isScoped:)` | "in your indexed volumes", "everything you’ve indexed", "You can index more volumes and look again." | `ArchivalNeighborsWords` (`ArchivalNeighbors.swift`) |
 | Search's sentences for a search that found nothing or was refused (`ZeroResultCopy`, `QueryInspectorCopy`) | "you’ve indexed", "on this device", "The app refused" | `SearchScreenWords` (`Search.swift`) |
-| The facet panel's (`FacetPanelCopy`) | the volumes the reader has indexed | the table in `Facets.swift` |
+| The facet panel's (`FacetPanelCopy`) | "The app read the source notes of", "The app is still preparing subjects for your library" | the table in `Facets.swift` |
 | A Meaning search's (`SemanticSearchCopy`, and a held list's row, `SearchLayering`) | "this device’s index", "volumes you haven’t downloaded", and the match files to download | `MeaningSearchWords` (`MeaningSearch.swift`) |
-| The semantic map's lens scope (`SemanticMapLens`) | "on this device" | `SemanticMapSets.swift` |
-| The cross-reference graph's volumes to download | "On this device" | `CrossReferenceGraph.swift` |
-| Your Library's introduction and the flows' scope line | "you’ve indexed", "regardless of what you have downloaded" | `ArchivalLibrary.swift`, `ArchivalFlows.swift` |
-| The quotation check before an export, and a collection's row | "its volume is not downloaded" | `CollectionExports.swift`, `Collections.swift` |
+| The line for one of the reader's own sets on the semantic map | "on this device" | `SemanticMapSets.swift` |
+| What a visit of the graph's documents lists (`visitBasis`) | "On this device" | `CrossReferenceGraph.swift` |
+| Your Library's introduction (`ArchivalCounts.libraryIntro`) | "you’ve indexed" | `ArchivalLibrary.swift` |
+| The quotation check before an export (`ExcerptVerifier`), and a preview's missing volumes (`CollectionScreenCopy.previewMissingVolumes`) | "its volume is not downloaded", "not downloaded" | `CollectionExports.swift`, `Collections.swift` |
 | A word cloud's caveat in a file (`WordCloudAnalyticsExport.kindOfWordCaveat`) | the tagger of the reader's device | nowhere yet: the web exports no cloud, and would need this first |

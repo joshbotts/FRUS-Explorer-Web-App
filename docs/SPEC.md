@@ -214,23 +214,24 @@ The image carries `FRUSExplorer/Resources/` from the same commit as the server s
 
 | Group | Files (size) | Used by |
 | --- | --- | --- |
-| Catalog | `manifest.json` (783 KB), `volume-tag-taxonomy.json` (100 KB), `volume-annotations-index.json` (72 KB), `administrations.json` (6 KB), `tei-rendering-config.json` (3 KB) | Browse, its Editors’ Annotations, scopes, administration presets |
-| Reader and search | `broken-refs-index.json` (23 KB), `document-subject-index.json` (6.05 MB), `volume-subject-profiles-index.json` (224 KB) | muted dead links, subject facets, Top subjects, Topic Index |
-| People | `person-authority-index.json` (2.54 MB), `pocom-index.json` (531 KB) | People browser, the person sheet's lifespan line, VIAF and Wikidata links, careers, the pre-1906 addressee rule |
-| Archival | `central-files-index.json` (3.61 MB), `presidential-library-catalog.json` (3.27 MB), `collection-authority.json` (1.93 MB), `volume-sources-index.json` (1.09 MB), `collection-usage-index.json` (644 KB), `accession-series-index.json` (619 KB), `external-citation-index.json` (605 KB), `roll-scans-index.json` (278 KB), `provenance-flow-index.json` (260 KB), `digitized-ranges-index.json` (194 KB), `subject-numeric-labels.json` (161 KB), `source-provenance-index.json` (138 KB), `lot-claimants-index.json` (132 KB), `curated-library-resolutions.json` (127 KB), `series-facts-index.json` (122 KB), `decimal-class-labels.json` (60 KB), `curated-lot-resolutions.json` (8 KB) | Source Explorer, Archival Analytics, the Archival Sourcing dashboard, Archives Visits |
+| Catalog | `manifest.json` (769 KB), `volume-tag-taxonomy.json` (100 KB), `volume-annotations-index.json` (72 KB), `administrations.json` (6 KB), `presidential-handovers.json` (31 KB, since 1.1.1), `tei-rendering-config.json` (3 KB) | Browse, its Editors’ Annotations, scopes, administration presets, and which of two presidents a document of a handover's day falls under |
+| Reader and search | `broken-refs-index.json` (15 KB), `document-subject-index.json` (6.05 MB), `volume-subject-profiles-index.json` (224 KB) | muted dead links, subject facets, Top subjects, Topic Index |
+| People | `person-authority-index.json` (2.48 MB), `pocom-index.json` (603 KB) | People browser, the person sheet's lifespan line, VIAF and Wikidata links, careers, the pre-1906 addressee rule |
+| Archival | `central-files-index.json` (3.61 MB), `presidential-library-catalog.json` (3.27 MB), `collection-authority.json` (1.81 MB), `volume-sources-index.json` (773 KB), `collection-usage-index.json` (677 KB), `accession-series-index.json` (619 KB), `external-citation-index.json` (856 KB), `roll-scans-index.json` (278 KB), `provenance-flow-index.json` (704 KB), `digitized-ranges-index.json` (194 KB), `subject-numeric-labels.json` (148 KB), `source-provenance-index.json` (130 KB), `lot-claimants-index.json` (132 KB), `curated-library-resolutions.json` (147 KB), `series-facts-index.json` (145 KB), `decimal-class-labels.json` (60 KB), `curated-lot-resolutions.json` (8 KB) | Source Explorer, Archival Analytics, the Archival Sourcing dashboard, Archives Visits |
 | Citation graph | `resolved-edge-index.json` (1.11 MB), `cited-page-map.json` (536 KB) | complete inbound citations; cross-volume page references, which the indexer reads and the reader's page links follow |
 | Series dashboards | `administration-profiles-index.json` (172 KB) | About the Series |
 | Semantic | `semantic-vectors-binary.bin` (20.47 MB), `semantic-map.bin` (1.89 MB), `semantic-vectors-index.json` (73 KB), `semantic-shards-manifest.json` (66 KB), `semantic-map-index.json` (20 KB) | map, related documents, meaning search |
+| Series Maps | `series-dates.bin` (2.52 MB), `series-layout.bin` (1.26 MB), `series-links.bin` (1.17 MB), `series-maps-index.json` (2 KB) | Series Maps' Timeline and Cross-References, and an administration's documents on the semantic map, by their own dates |
 | Word cloud | `cloud-vectors-volumes.json` (1.29 MB), `keyness-baseline.json` (1.25 MB), `keyness-baseline-printed.json` (1.25 MB), `cloud-vectors-core.json` (261 KB), `word-cloud-lexicons.json` (5 KB), `word-cloud-stopwords.json` (3 KB) | the lexicons and the stop lists, which every word the server counts and ranks reads, and the language family's files are held to (PLAN's S29d); the four clouds and references, counted by NaturalLanguage, which S24i's Word Cloud read, are in the image and read by nothing since S29d, the server reading the family's, counted by the web's tagger, from a folder of their own (Configuration, `FRUS_LANGUAGE_DIR`) |
-| Reader assets | `frus-offset-engine.js`, `frus-highlights.js`, `frus-selection.js`, `frus-print.css` | none: the reader iframe loads the kit's three scripts, which these copy, and `frus-print.css` is collection exports' |
+| Reader assets | `frus-selection.js`, `frus-print.css` | none: the reader iframe loads the kit's three scripts, one of which the first copies, and `frus-print.css` is collection exports' |
 
-Not used on the web: `LaunchScreen.storyboard`, `Assets.xcassets` apart from icons, and `PrivacyInfo.xcprivacy`.
+Not used on the web: `LaunchScreen.storyboard`, `Assets.xcassets` apart from icons, `PrivacyInfo.xcprivacy` and `whats-new.json`.
 
 ### Storage for a full corpus
 
 - TEI XML: 3.34 GB.
 - Index: 2.9 GB, the size of the app's full export at version 81, as at 78, and of the server's own index of all 553 volumes at 78. The app's estimate is about 9.3 GB, by its 2.8× overhead factor (`StorageReport.indexOverheadFactor`), and the manual says 9–10 GB.
-- Shards 162 MB, encoder 310 MB, bundled data 52 MB.
+- Shards 162 MB, encoder 310 MB, bundled data 62 MB.
 - Compaction and import swaps need room for a second copy of the index. Stripping an export of the owner's writing (Import procedure, step 3) needs about twice the copy's size more while it runs: for `VACUUM`'s copy of the index, which the server keeps in `/data/tmp`, not the tmpfs `/tmp`, and for the journal beside the copy. The server asks for three times the export's size before it copies one.
 
 ### Regenerating artifacts
