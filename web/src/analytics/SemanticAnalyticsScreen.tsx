@@ -384,6 +384,10 @@ export function SemanticAnalyticsScreen() {
       ? { scope: chosen, layout: search.from !== undefined && search.to !== undefined ? `slice:${search.from}|${search.to}` : 'map' }
       : undefined,
   );
+  // The camera the map was last brought to, a set's frame paid, a reveal's or a region's, which a map drawn anew opens on:
+  // kept, as the graph's is below, until the reader moves the map or leaves the scope.
+  const [focus, setFocus] = useState<MapFocus | undefined>(undefined);
+  const focusSerial = useRef(0);
   // The frame a set is owed on the graph (L80), from its choice or the address that names it, until the graph is shown
   // with the set's documents, and let go by any move of the graph's or another scope, as the app's graph owes its own
   // (`SeriesViewsModel.requestScopeFrame`). Paid, it is kept as the graph's focus until the same, so that the graph drawn
@@ -401,6 +405,7 @@ export function SemanticAnalyticsScreen() {
     // its own, as one chosen from the menu is.
     if (owed?.scope === cardsScope) setOwed(undefined);
     if (chosen.startsWith(setValue) && owed?.scope !== chosen) setOwed({ scope: chosen, layout: layoutKey });
+    setFocus(undefined);
     setGraphOwed(chosen.startsWith(setValue) ? chosen : undefined);
     setGraphFocus(undefined);
   }
@@ -440,8 +445,6 @@ export function SemanticAnalyticsScreen() {
   const [exportFailure, setExportFailure] = useState<string | undefined>(undefined);
   const lassoSerial = useRef(0);
   const openings = useRef(0);
-  const [focus, setFocus] = useState<MapFocus | undefined>(undefined);
-  const focusSerial = useRef(0);
   const pointHeading = useRef<HTMLHeadingElement>(null);
   const keysRef = useRef<HTMLDivElement>(null);
   const cardsRef = useRef<HTMLDivElement>(null);
@@ -500,6 +503,12 @@ export function SemanticAnalyticsScreen() {
       });
     return () => controller.abort();
   }, [owedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A move of the map lets the set's frame go, owed or paid (`cancelCameraMove`), as the graph's does below.
+  function dropMapFrame() {
+    setOwed(undefined);
+    setFocus(undefined);
+  }
 
   // The graph's frame owed to the set chosen, asked for once the graph is shown and drawn under the set's own answer,
   // and paid unless a move of the graph has taken its place since; a set none of whose documents the graph places leaves
@@ -1041,7 +1050,7 @@ export function SemanticAnalyticsScreen() {
                     marker={marker}
                     focus={focus}
                     markers={markers}
-                    onMove={() => setOwed(undefined)}
+                    onMove={dropMapFrame}
                     onRegion={(id) => {
                       returnTo.current = undefined;
                       openings.current += 1;

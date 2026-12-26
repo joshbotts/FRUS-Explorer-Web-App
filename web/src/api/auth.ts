@@ -4,7 +4,7 @@
 // the server alone says whether there is one. Signing in or out forgets everything the browser holds
 // of a user, its queries and what the tab keeps, so that no one sees the last person's research.
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
-import { servedPath } from './base';
+import { request } from './base';
 import { ApiError, getJSON } from './client';
 import type { AuthSession, Me } from './types';
 import { meQuery } from './userData';
@@ -19,7 +19,7 @@ export const sessionQuery = queryOptions({
 
 /** Signs in with `name` and `password`; gives the user, or throws the server's refusal as an `ApiError`. */
 export async function signIn(name: string, password: string): Promise<Me> {
-  const response = await fetch(servedPath('/api/v1/auth/sign-in'), {
+  const response = await request('/api/v1/auth/sign-in', {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, password }),
@@ -30,7 +30,7 @@ export async function signIn(name: string, password: string): Promise<Me> {
 
 /** Ends this browser's session; the server clears its cookie whether or not it named one. */
 export async function signOut(): Promise<void> {
-  const response = await fetch(servedPath('/api/v1/auth/sign-out'), { method: 'POST', headers: { Accept: 'application/json' } });
+  const response = await request('/api/v1/auth/sign-out', { method: 'POST', headers: { Accept: 'application/json' } });
   if (!response.ok) throw await ApiError.from(response);
 }
 

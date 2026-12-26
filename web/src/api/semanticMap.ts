@@ -4,7 +4,7 @@
 import { infiniteQueryOptions, keepPreviousData, type QueryClient, queryOptions } from '@tanstack/react-query';
 import type { AnalyticsPlate } from './analytics';
 import type { ArchivalScope } from './archivalAnalytics';
-import { servedPath } from './base';
+import { request } from './base';
 import { ApiError, getFile, getJSON } from './client';
 import { appendScope } from './personAnalytics';
 import type { CorpusCoverage, WorkingCorpus } from './searchSets';
@@ -45,7 +45,7 @@ export const bytesPerPoint = 6;
 
 /** `GET /api/v1/semantic/map`: the points, as the server sends them. Throws an `ApiError` for an error status. */
 export async function semanticMapPoints(signal?: AbortSignal): Promise<ArrayBuffer> {
-  const response = await fetch(servedPath('/api/v1/semantic/map'), { signal, headers: { Accept: 'application/octet-stream' } });
+  const response = await request('/api/v1/semantic/map', { signal, headers: { Accept: 'application/octet-stream' } });
   if (!response.ok) throw await ApiError.from(response);
   return response.arrayBuffer();
 }
@@ -240,8 +240,7 @@ export const semanticMapSetsQuery = queryOptions({
 
 async function bytes(path: string, params: URLSearchParams, signal?: AbortSignal): Promise<Uint8Array> {
   const query = params.toString();
-  const url = servedPath(path);
-  const response = await fetch(query ? `${url}?${query}` : url, { signal, headers: { Accept: 'application/octet-stream' } });
+  const response = await request(query ? `${path}?${query}` : path, { signal, headers: { Accept: 'application/octet-stream' } });
   if (!response.ok) throw await ApiError.from(response);
   return new Uint8Array(await response.arrayBuffer());
 }
@@ -444,8 +443,8 @@ export function semanticMapSlicePointsQuery(poles: SemanticMapPoles) {
   return queryOptions({
     queryKey: ['semanticMap', 'slicePoints', poles.from, poles.to],
     queryFn: async ({ signal }) => {
-      const url = `${servedPath('/api/v1/semantic/map/slice/points')}?${sliceParams(poles).toString()}`;
-      const response = await fetch(url, { signal, headers: { Accept: 'application/octet-stream' } });
+      const path = `/api/v1/semantic/map/slice/points?${sliceParams(poles).toString()}`;
+      const response = await request(path, { signal, headers: { Accept: 'application/octet-stream' } });
       if (!response.ok) throw await ApiError.from(response);
       return { poles, points: await response.arrayBuffer() };
     },
@@ -508,8 +507,8 @@ function lassoParams(scope: SemanticMapScopeAsk, poles: SemanticMapPoles | undef
 /** What a lasso drawn on the grid encloses, under the scope, among the points drawn. */
 export async function semanticMapLasso(path: LassoPath, scope: SemanticMapScopeAsk, poles: SemanticMapPoles | undefined, signal?: AbortSignal): Promise<SemanticMapLassoAnswer> {
   const query = lassoParams(scope, poles);
-  const url = servedPath('/api/v1/semantic/map/lasso');
-  const response = await fetch(query ? `${url}?${query}` : url, {
+  const asked = '/api/v1/semantic/map/lasso';
+  const response = await request(query ? `${asked}?${query}` : asked, {
     method: 'POST',
     signal,
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },

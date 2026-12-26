@@ -9,13 +9,14 @@
 // is tried again the next time its run is shown. Since S27d a run is of an engine too: the same words searched
 // by meaning are another run, which refreshes the row the screen last wrote, as the Mac's writer does.
 import type { QueryClient } from '@tanstack/react-query';
+import { spaceKey } from '../api/base';
 import { formEncode } from '../api/form';
 import { recordSearch, type SearchAnchor } from '../api/research';
 import { heldList, keepAnchor } from './heldLists';
 import { filterFields, type SearchState } from './searchState';
 
-/** Where the tab keeps them. */
-const storageKey = 'frus.search.trail';
+/** Where the tab keeps them, each space's by itself (S39a): a run in one is no refresh of a row written in another. */
+const storageKey = spaceKey('frus.search.trail');
 
 interface Kept {
   anchor?: SearchAnchor;

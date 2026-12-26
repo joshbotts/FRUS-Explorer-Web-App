@@ -87,8 +87,8 @@ export const copy = {
     settings: 'Settings',
     /** Over a page with no index to read, where none is on its way: the packet's title for the same (`noIndex.ts`, S38a). */
     indexNotReady: 'The search index isn’t ready',
-    /** The browser tab's title for a screen. */
-    title: (screen: string) => `${screen} – FRUS Explorer for Teams`,
+    /** The browser tab's title for a screen, in a team's space with the team's name (S39a). */
+    title: (screen: string, team?: string) => (team ? `${screen} – ${team} – FRUS Explorer for Teams` : `${screen} – FRUS Explorer for Teams`),
     /** The footer's name, beside the header's, the app's name (S18e). */
     footerLabel: 'About this instance',
     footer:
@@ -135,6 +135,40 @@ export const copy = {
     submit: 'Sign In',
     signingIn: 'Signing In…',
     help: 'An admin makes each account, and sets a new password for one whose password is forgotten.',
+  },
+  /**
+   * The spaces a person works in, their own and their teams' (PLAN's S39a): the header's switcher, which someone in no team
+   * never sees, and what a page says at the address of a team that isn't theirs, or is theirs no longer. The web's own, since
+   * the app has one library, its reader's.
+   */
+  spaces: {
+    own: 'Your Own Space',
+    /** The switcher's button in a team's space, which says where the reader is on every page. */
+    team: (name: string) => `Team: ${name}`,
+    /** And at the address of a team the reader isn't in. */
+    choose: 'Choose a Space',
+    roles: { viewer: 'Viewer', editor: 'Editor', manager: 'Manager' },
+    saving: 'Saving what you changed before this page goes…',
+    kept: 'Something you changed here wasn’t saved, so this page is still open. Choose the space again to leave without it.',
+    toOwn: 'Go to Your Own Space',
+    absentTitle: 'You aren’t in this team',
+    /** The same for a team that doesn't exist, since the server says nothing of a team to someone outside it. */
+    absentBody:
+      'This page belongs to a team you aren’t a member of, or to one that no longer exists. If a teammate sent you the link, ask one of the team’s managers to add you.',
+    unreadTitle: 'Your teams could not be read',
+    tryAgain: 'Try Again',
+    gone: (name: string) => `You are no longer in ${name}.`,
+    goneBody:
+      'You were removed from the team, or it was deleted. What you wrote on this page is still here, but the team can’t save it. Copy what you want to keep before you go.',
+    /** What a request refused for it says, where the page shows its refusals. */
+    refused: (name?: string) =>
+      name ? `You are no longer in ${name}, so this can’t be read or saved there.` : 'You aren’t in this team, so nothing of it can be read or saved.',
+    /** Settings' second list in a team's space, under the team's own, which has the team's name. */
+    ownSettings: 'Yours in Every Space',
+    managersData: 'Only the team’s managers can export its research as JSON or import into it.',
+    ownData: 'Your query log and your match feedback are yours, not the team’s.',
+    toOwnData: 'Open Settings ▸ Data in Your Own Space',
+    ownHistory: 'This is your own history, from every space you work in. The others in the team can’t see it.',
   },
   /**
    * The project picker and the "Working on:" line (PLAN's S17f), in the app's words. The picker's
@@ -3939,6 +3973,11 @@ export const copy = {
     empty: 'No research notes to export.',
     footer:
       'One Markdown file per research note, with a citation and link back to the source document. Compatible with Obsidian and similar note-taking tools.',
+    // A team's export and import (S39a), the web's own words, since the Mac has no teams.
+    teamNoSummaries: 'The team has no generated summaries to add yet.',
+    teamJSONFooter:
+      'One JSON file with the team’s notes, tags, highlights, collections, collection templates, custom prompts, projects, Archives Visits, saved searches, working corpora, volume scopes, reviewed changes, and Suggested Next leads. It holds nothing of what a member read or searched, and none of their settings.',
+    teamImportLead: 'What the file holds becomes the team’s, for every member to read. A file’s history and settings are its owner’s, and are left out.',
     // The import (PLAN's S16c), the web's own words, as the web's pane is its own, but for the records'
     // names, which are the app's export sheet's Contents, and the missing search's sentence. The rules are
     // the kit's, which the app's Import from JSON… takes too, since FRUS Explorer 1.0 (1823).

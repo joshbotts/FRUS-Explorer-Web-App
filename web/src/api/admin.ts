@@ -6,6 +6,7 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { getJSON } from './client';
 import type { SecretList, SecretName, SecretStatus } from './secrets';
+import { spacesQuery } from './spaces';
 import type { Readiness } from './types';
 import { change } from './userData';
 
@@ -321,16 +322,22 @@ export async function eraseResearch(client: QueryClient, counted: ResearchHoldin
   return erased;
 }
 
+/** After a change of a team's, the switcher's list too, since the admin may be in it (S39a). */
+function teamsChanged(client: QueryClient) {
+  changed(client);
+  void client.invalidateQueries({ queryKey: spacesQuery.queryKey });
+}
+
 /** Makes a team named `name`, with `manager` its first manager (S38b). */
 export async function makeTeam(client: QueryClient, team: { name: string; manager: string }): Promise<AdminTeam | null> {
   const made = await change<AdminTeam>(client, 'POST', '/api/v1/admin/teams', team);
-  changed(client);
+  teamsChanged(client);
   return made;
 }
 
 export async function renameTeam(client: QueryClient, id: string, name: string): Promise<AdminTeam | null> {
   const renamed = await change<AdminTeam>(client, 'PATCH', `/api/v1/admin/teams/${userSegment(id)}`, { name });
-  changed(client);
+  teamsChanged(client);
   return renamed;
 }
 
@@ -338,7 +345,7 @@ export async function renameTeam(client: QueryClient, id: string, name: string):
 export async function deleteTeam(client: QueryClient, counted: ResearchHoldings): Promise<ResearchHoldings | null> {
   const expected = Object.fromEntries(counted.holdings.map((holding) => [holding.table, holding.count]));
   const deleted = await change<ResearchHoldings>(client, 'DELETE', `/api/v1/admin/teams/${userSegment(counted.userId)}`, { expected });
-  changed(client);
+  teamsChanged(client);
   return deleted;
 }
 

@@ -1,0 +1,192 @@
+// The header's switcher (PLAN's S39a) from one's own space: for someone in teams, where they are and the way to each, a
+// link to the page there that answers to this one, taken once what was changed here is saved. Someone in no team has none,
+// and asks for nothing they didn't but whether they are in one; and a server with no sign-in is not asked that.
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ProjectHome } from '../api/research';
+import type { Me } from '../api/types';
+import { copy } from '../copy';
+import { me } from '../test/notes';
+import { preferences } from '../test/research';
+import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
+import { browser } from './leaving';
+
+const cuba = { id: 'team-6f1d2c3b-4a59-4687-9a0b-1c2d3e4f5061', name: 'Cuba Desk', kind: 'team', role: 'editor' };
+const berlin = { id: 'team-0a1b2c3d-4e5f-4061-8273-94a5b6c7d8e9', name: 'Berlin Desk', kind: 'team', role: 'viewer' };
+const eli: Me = { ...me, userId: 'eli', displayName: 'Eli', auth: 'local', roles: ['reader'] };
+const tag = { id: 'B0000000-0000-4000-8000-000000000000', name: 'Berlin' };
+const projectId = 'D0000000-0000-4000-8000-000000000000';
+const project = { id: projectId, name: 'Missiles', researchQuestion: 'What did Berlin fear?', tally: '1 note' };
+const home: ProjectHome = {
+  project,
+  isActive: false,
+  counts: { collections: 0, notes: 1, documentsVisited: 0, searches: 0 },
+  coverage: [],
+  hasTags: false,
+  focusTags: [],
+  leads: [],
+  recentVisits: [],
+  recentNotes: [],
+  recentSearches: [],
+  isEmpty: false,
+};
+
+const answers = {
+  '/readyz': ready,
+  '/api/v1/auth/session': { auth: 'local', signedIn: true },
+  '/api/v1/me': eli,
+  '/api/v1/me/spaces': { spaces: [berlin, cuba] },
+  '/api/v1/me/tags': { total: 1, items: [tag] },
+  '/api/v1/me/projects': { total: 1, items: [project] },
+  '/api/v1/me/preferences': preferences,
+};
+
+const switcher = () => screen.findByRole('button', { name: copy.spaces.own });
+
+beforeEach(() => {
+  vi.spyOn(browser, 'open').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('the switcher, in one’s own space', () => {
+  it('says where the reader is, and has each space for a link to its own address of this page, with what they may do there', async () => {
+    stubServer(answers);
+    renderAt('/settings/tags', { askSession: true });
+    const button = await switcher();
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: copy.spaces.own })).toBe(button);
+    expect(document.title).toBe('Tags – FRUS Explorer for Teams');
+    expect(document.querySelector('.app-header')!.classList.contains('in-team')).toBe(false);
+    fireEvent.click(button);
+    const items = screen.getAllByRole('menuitemradio');
+    expect(items.map((item) => [item.textContent, item.getAttribute('aria-checked'), item.getAttribute('href')])).toEqual([
+      [copy.spaces.own, 'true', '/settings/tags'],
+      ['Berlin DeskViewer', 'false', `/teams/${berlin.id}/settings/tags`],
+      ['Cuba DeskEditor', 'false', `/teams/${cuba.id}/settings/tags`],
+    ]);
+    const second = screen.getByRole('menuitemradio', { name: 'Berlin Desk' });
+    expect(document.getElementById(second.getAttribute('aria-describedby')!)!.textContent).toBe('Viewer');
+  });
+
+  it('leaves out of the way there what names a record of one’s own', async () => {
+    stubServer(answers);
+    renderAt(`/search?keywords=cuba&userTagIds=${tag.id}`, { askSession: true });
+    fireEvent.click(await switcher());
+    expect(screen.getByRole('menuitemradio', { name: 'Cuba Desk' }).getAttribute('href')).toBe(`/teams/${cuba.id}/search?keywords=cuba`);
+  });
+
+  it('opens the space chosen, another page for the browser to load, and does nothing for the one the page is in', async () => {
+    stubServer(answers);
+    renderAt('/settings/tags', { askSession: true });
+    const button = await switcher();
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: copy.spaces.own }));
+    await act(() => new Promise<void>((done) => setTimeout(done, 20)));
+    expect(browser.open).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Cuba Desk' }));
+    await waitFor(() => expect(browser.open).toHaveBeenCalledExactlyOnceWith(`/teams/${cuba.id}/settings/tags`));
+  });
+
+  it('sends the words a field has yet to save, waits for the answer, and says so if it is slow', async () => {
+    let saved: (project: unknown) => void = () => {};
+    const fetch = stubServer({
+      ...answers,
+      [`/api/v1/me/projects/${projectId}/home`]: home,
+      [`PATCH /api/v1/me/projects/${projectId}`]: () => new Promise((done) => (saved = done)),
+    });
+    renderAt(`/projects/${projectId}`, { askSession: true });
+    const field = await screen.findByRole('textbox', { name: 'Research question' });
+    fireEvent.change(field, { target: { value: 'What did Berlin know?' } });
+    fireEvent.click(await switcher());
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Cuba Desk' }));
+    const sent = () => fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => JSON.parse(String(init!.body)) as unknown);
+    await waitFor(() => expect(sent()).toEqual([expect.objectContaining({ researchQuestion: 'What did Berlin know?' })]));
+    expect(await screen.findByText(copy.spaces.saving, {}, { timeout: 2000 })).toBeTruthy();
+    expect(browser.open).not.toHaveBeenCalled();
+    await act(async () => saved({ ...project, researchQuestion: 'What did Berlin know?' }));
+    // A project's page has no page of its own there.
+    await waitFor(() => expect(browser.open).toHaveBeenCalledExactlyOnceWith(`/teams/${cuba.id}/research`));
+    expect(screen.queryByText(copy.spaces.saving)).toBeNull();
+  });
+
+  it('stays, and says why, when the server won’t take what was changed; and goes when the space is chosen again', async () => {
+    stubServer({
+      ...answers,
+      [`/api/v1/me/projects/${projectId}/home`]: home,
+      [`PATCH /api/v1/me/projects/${projectId}`]: new ProblemAnswer(503, 'USER_DATA_UNAVAILABLE', 'The disk is full.'),
+    });
+    renderAt(`/projects/${projectId}`, { askSession: true });
+    const field = await screen.findByRole('textbox', { name: 'Research question' });
+    fireEvent.change(field, { target: { value: 'What did Berlin know?' } });
+    const button = await switcher();
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Cuba Desk' }));
+    const line = await screen.findByText(copy.spaces.kept);
+    expect(line.getAttribute('role')).toBe('alert');
+    expect(browser.open).not.toHaveBeenCalled();
+    expect((field as HTMLTextAreaElement).value).toBe('What did Berlin know?');
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Cuba Desk' }));
+    await waitFor(() => expect(browser.open).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('someone in no team', () => {
+  /** Every request made at `href`, in the order of their addresses, with the header a team's page sends. */
+  async function asked(href: string, given: Record<string, unknown>) {
+    const fetch = stubServer(given);
+    renderAt(href, { askSession: true });
+    await screen.findByRole('heading', { level: 1 });
+    await act(() => new Promise<void>((done) => setTimeout(done, 50)));
+    return fetch.mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${url} ${new Headers(init?.headers).get('X-FRUS-Space')}`).sort();
+  }
+
+  it('has no switcher, and the header, the title and the settings they had', async () => {
+    stubServer({ ...answers, '/api/v1/me/spaces': { spaces: [] } });
+    renderAt('/settings/tags', { askSession: true });
+    await screen.findByRole('button', { name: /^Berlin/ });
+    await act(() => new Promise<void>((done) => setTimeout(done, 50)));
+    expect(document.querySelector('.space-switcher')).toBeNull();
+    expect(screen.queryByText(copy.spaces.own)).toBeNull();
+    expect(document.querySelector('.app-header')!.className).toBe('app-header');
+    expect(document.title).toBe('Tags – FRUS Explorer for Teams');
+    const panes = screen.getByRole('navigation', { name: copy.settings.panes });
+    expect(within(panes).getAllByRole('list')).toHaveLength(1);
+    expect(within(panes).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['Tags', '/settings/tags'],
+      ['Projects', '/settings/projects'],
+      ['Research Sessions', '/settings/sessions'],
+      ['Reading', '/settings/reading'],
+      ['Word Cloud', '/settings/word-cloud'],
+      ['Account', '/settings/account'],
+      ['Data', '/settings/data'],
+      ['Keys', '/settings/keys'],
+    ]);
+  });
+
+  it('asks for what they did, at the addresses they did, with no space named, and once whether they are in a team', async () => {
+    const own = { ...answers, '/api/v1/me/spaces': { spaces: [] } };
+    for (const href of ['/settings/tags', '/research', '/search?keywords=cuba', '/browse/corpora']) {
+      const requests = await asked(href, own);
+      cleanup();
+      expect(requests.filter((line) => line.includes('/me/spaces')), href).toEqual(['GET /api/v1/me/spaces null']);
+      for (const line of requests) expect(line, href).toMatch(/ null$/);
+      for (const line of requests) expect(line, href).not.toContain('/api/v1/spaces/');
+      // On a server with no sign-in, whose one reader can be in no team, the same but that.
+      const alone = await asked(href, { ...own, '/api/v1/auth/session': { auth: 'none', signedIn: true }, '/api/v1/me': { ...eli, auth: 'none' } });
+      cleanup();
+      expect(alone, href).toEqual(requests.filter((line) => !line.includes('/me/spaces')));
+    }
+  });
+
+  it('is told of no team’s pages at an address that is no team’s', async () => {
+    stubServer({ ...answers, '/api/v1/me/spaces': { spaces: [] } });
+    renderAt('/teams/cuba-desk/browse', { askSession: true });
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(copy.notFound.title);
+  });
+});

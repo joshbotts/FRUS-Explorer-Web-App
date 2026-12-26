@@ -3,7 +3,8 @@
 // /api/v1/me/import, whose job the pane follows until it is done. Its report says, for each kind of
 // record, how many the file held and how many came in, replaced an older copy or left a copy as new or
 // newer as it was, in the order and the words of the app's export sheet; then what the import made of
-// what an older file does not say, the notes and summaries whose text it replaced among them.
+// what an older file does not say, the notes and summaries whose text it replaced among them; and, of an import into a
+// team's space, which its managers make, what of the file is each person's own and was left out, in the server's sentence.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
 import { errorMessage } from '../api/client';
@@ -11,6 +12,7 @@ import type { ImportTypeCount, ResearchImportReport, ResearchType } from '../api
 import { importStatusQuery, researchImported, startImport } from '../api/userData';
 import { copy } from '../copy';
 import { HeldButton } from '../shell/HeldButton';
+import { useSpace } from '../shell/space';
 
 /**
  * The export sheet's Contents, in its order, with the parts it counts in one row beside it: tags and
@@ -50,6 +52,7 @@ const number = (value: number) => value.toLocaleString('en-US');
 export function ImportSection() {
   const client = useQueryClient();
   const inputId = useId();
+  const team = useSpace();
   const [file, setFile] = useState<File | null>(null);
   const [started, setStarted] = useState<{ id: string; name: string } | null>(null);
   const [sending, setSending] = useState<string | null>(null);
@@ -94,6 +97,7 @@ export function ImportSection() {
     <section className="import" aria-labelledby={`${inputId}-title`}>
       <h2 id={`${inputId}-title`}>{words.importTitle}</h2>
       <p>{words.importLead}</p>
+      {team && <p>{words.teamImportLead}</p>}
       <div className="import-controls">
         <label htmlFor={inputId}>{words.importFile}</label>
         <input
@@ -118,6 +122,7 @@ export function ImportSection() {
           {words.importLost(started.name)} {errorMessage(status.error)}
         </p>
       )}
+      {started && state === 'succeeded' && status.data?.leftOut && <p>{status.data.leftOut.detail}</p>}
       {started && state === 'succeeded' && status.data?.report && <Report report={status.data.report} />}
     </section>
   );

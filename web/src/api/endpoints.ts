@@ -1,6 +1,6 @@
 // One function per endpoint the app calls, and the query options that cache them.
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
-import { servedPath } from './base';
+import { request, servedPath } from './base';
 import { ApiError, getJSON, postForm } from './client';
 import { formEncode, type FormValue } from './form';
 import type {
@@ -55,7 +55,7 @@ export type ReadingWidth = 'narrow' | 'standard' | 'wide';
 
 /** `/readyz` answers 503 with the step until an index is served, so its body is read either way. */
 export async function fetchReadiness(signal?: AbortSignal): Promise<Readiness> {
-  const response = await fetch(servedPath('/readyz'), { signal, headers: { Accept: 'application/json' } });
+  const response = await request('/readyz', { signal, headers: { Accept: 'application/json' } });
   return (await response.json()) as Readiness;
 }
 

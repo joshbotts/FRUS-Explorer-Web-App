@@ -1036,4 +1036,6 @@ export interface ImportStatus {
   formatVersion: number;
   report: ResearchImportReport | null;
   problem: { code: string; detail: string } | null;
+  /** What an import into a team's space left out of the file, each person's own and the server's, with the sentence that says it (S38c). */
+  leftOut?: { detail: string };
 }

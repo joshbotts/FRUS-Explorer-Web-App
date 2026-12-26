@@ -3,12 +3,13 @@
 // /research, which opened All Notes until S19b's Research page, /lookup, Citation Lookup, from
 // S19a, Browse's Working Corpora and My Scopes from S17e, and from S17f Project Home, the History
 // screen and Settings' Projects, Research Sessions and Reading, and from S18d the Collections tab and a
-// collection's editor, under the path the server serves the app at. Query strings have the API's form semantics, so
+// collection's editor, under the path the server serves the app at, and in a team's space under /teams/<id>/, where every
+// route is the team's (S39a). Query strings have the API's form semantics, so
 // a search's URL reads as its request does. Its imports, its routes and its tree are grouped by area, under
 // a line each, as copy.ts's blocks are (PLAN's S20a): a new page's lines go beside their area's kin, never at
 // the end.
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
-import { basePath } from './api/base';
+import { pageSpace, spacePath } from './api/base';
 import { formDecode, formEncode, type FormValue } from './api/form';
 import type { FollowedPage } from './api/types';
 // ─── The shell ──────────────────────────────────────────────────────────────
@@ -680,7 +681,8 @@ export const routeTree = rootRoute.addChildren([
   adminKeysRoute,
 ]);
 
-export function makeRouter(basepath: string = basePath) {
+/** The router of the space the page stands in, whose links stay in it; another space's pages are another page's (S39a). */
+export function makeRouter(basepath: string = spacePath(pageSpace)) {
   return createRouter({ routeTree, basepath, parseSearch, stringifySearch, scrollRestoration: true, defaultErrorComponent: ScreenFailed });
 }
 

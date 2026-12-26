@@ -11,7 +11,7 @@
 // project's plan, or makes one from the project's engaged documents, and is offered with either.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import { dismissLead, findingLeads, projectHomeQuery, type ProjectHome, refreshLeads, updateProject } from '../api/research';
 import { meQuery, tagsQuery } from '../api/userData';
@@ -21,6 +21,7 @@ import { announce } from '../shell/announce';
 import { restoreFocus } from '../shell/focus';
 import { useHeadingReady } from '../shell/headingFocus';
 import { HeldButton } from '../shell/HeldButton';
+import { useSentOnLeaving } from '../shell/leaving';
 import { Modal } from '../shell/Modal';
 import { useNotePage } from '../shell/notePage';
 import { changedRecordOf, useVersionRead } from '../shell/recordChanged';
@@ -208,10 +209,9 @@ function Question({ projectId, question, version }: { projectId: string; questio
       setFailure(changed ? `${errorMessage(error)} ${copy.recordChanged.keptTyped}` : errorMessage(error));
     }
   }
-  const flush = useEffectEvent(() => {
+  useSentOnLeaving(() => {
     if (!stale) void commit(draft);
   });
-  useEffect(() => () => flush(), []);
 
   return (
     <div className="research-question">

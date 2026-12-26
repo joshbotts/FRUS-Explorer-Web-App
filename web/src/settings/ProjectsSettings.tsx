@@ -24,7 +24,7 @@ import { useActiveProjectId } from '../shell/ProjectPicker';
 import { useVersionRead } from '../shell/recordChanged';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { SettingsPanes } from './SettingsPanes';
-import { useListOrder } from './syncedPreferences';
+import { useListOrder, useOrderToSave } from './syncedPreferences';
 
 export function ProjectsSettingsScreen() {
   const client = useQueryClient();
@@ -34,6 +34,7 @@ export function ProjectsSettingsScreen() {
   const tags = useQuery({ ...tagsQuery, enabled: keepsUserData });
   const scopes = useQuery({ ...volumeScopesQuery, enabled: keepsUserData });
   const { projectOrder } = useListOrder();
+  const orderToSave = useOrderToSave();
   const heading = useRef<HTMLHeadingElement>(null);
   const activeId = useId();
   const listId = useId();
@@ -70,7 +71,7 @@ export function ProjectsSettingsScreen() {
     if (!next) return;
     const row = button.closest('li');
     void run(async () => {
-      await updatePreferences(client, { projectOrder: next });
+      await updatePreferences(client, { projectOrder: orderToSave(next, projectOrder) });
       // The focus stays with the project's row, on the command it can still take.
       restoreFocus(() => {
         const moved = row?.parentElement?.querySelector<HTMLElement>(`li[data-id="${project.id}"]`);

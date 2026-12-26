@@ -8,15 +8,27 @@
 // disabled while it is open closes, the keyboard back on its button. A menu opens from its button's edge, and is moved in
 // where the window, its dialog or the scrolling box around it has no room for it there, as on a narrow screen or at large
 // text (S36c). An item may have a second line under its label, as the app's two-line items have, which describes the item
-// and is no part of its name (PLAN's S38a).
-import { type ReactNode, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
+// and is no part of its name (PLAN's S38a). One that opens another page, which the browser loads, is a link, so that it opens
+// in a tab of its own too; and where the items are a choice of one, each says whether it is the one chosen (S39a).
+import { type MouseEvent, type ReactNode, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
+
+type Item = {
+  label: string;
+  detail?: string;
+  onSelect: () => void;
+  disabled?: boolean;
+  hint?: string;
+  destructive?: boolean;
+  /** The address the item opens, which `onSelect` opens on a plain press. */
+  href?: string;
+  /** For a choice of one among the menu's items, whether this is the one chosen. */
+  chosen?: boolean;
+};
 
 export type MenuEntry =
-  | { kind: 'item'; label: string; detail?: string; onSelect: () => void; disabled?: boolean; hint?: string; destructive?: boolean }
+  | ({ kind: 'item' } & Item)
   | { kind: 'separator' }
   | { kind: 'group'; label: string; items: { label: string; onSelect: () => void; disabled?: boolean; hint?: string }[] };
-
-type Item = { label: string; detail?: string; onSelect: () => void; disabled?: boolean; hint?: string; destructive?: boolean };
 
 /** The box around `element` that scrolls by itself, within its dialog if it is in one; nothing where the page does. */
 function scrollingBox(element: Element): Element | undefined {
@@ -54,7 +66,7 @@ export function MenuButton({
   const [open, setOpen] = useState<null | 'first' | 'last'>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const items = useRef<(HTMLButtonElement | null)[]>([]);
+  const items = useRef<(HTMLElement | null)[]>([]);
   const menuId = useId();
   const flat: Item[] = entries.flatMap((entry) =>
     entry.kind === 'item' ? [entry] : entry.kind === 'group' ? entry.items : [],
@@ -135,34 +147,48 @@ export function MenuButton({
   function itemButton(item: Item, key: string) {
     const at = places.get(item) ?? 0;
     const lineId = `${menuId}-${at}`;
-    return (
-      <button
-        key={key}
-        ref={(element) => {
-          items.current[at] = element;
-        }}
-        type="button"
-        role="menuitem"
-        tabIndex={-1}
-        className={item.destructive ? 'destructive' : undefined}
-        aria-disabled={item.disabled || undefined}
-        aria-labelledby={item.detail ? `${lineId}-label` : undefined}
-        aria-describedby={item.detail ? `${lineId}-detail` : undefined}
-        title={item.hint}
-        onClick={() => choose(item)}
-      >
-        {item.detail ? (
-          <>
-            <span id={`${lineId}-label`}>{item.label}</span>
-            <span id={`${lineId}-detail`} className="menu-detail">
-              {item.detail}
-            </span>
-          </>
-        ) : (
-          item.label
-        )}
-      </button>
+    const shared = {
+      ref: (element: HTMLElement | null) => {
+        items.current[at] = element;
+      },
+      role: item.chosen === undefined ? 'menuitem' : 'menuitemradio',
+      'aria-checked': item.chosen,
+      tabIndex: -1,
+      className: item.destructive ? 'destructive' : undefined,
+      'aria-disabled': item.disabled || undefined,
+      'aria-labelledby': item.detail ? `${lineId}-label` : undefined,
+      'aria-describedby': item.detail ? `${lineId}-detail` : undefined,
+      title: item.hint,
+    };
+    const content = item.detail ? (
+      <>
+        <span id={`${lineId}-label`}>{item.label}</span>
+        <span id={`${lineId}-detail`} className="menu-detail">
+          {item.detail}
+        </span>
+      </>
+    ) : (
+      item.label
     );
+    return item.href === undefined ? (
+      <button key={key} {...shared} type="button" onClick={() => choose(item)}>
+        {content}
+      </button>
+    ) : (
+      <a key={key} {...shared} href={item.href} onClick={(event) => follow(event, item)}>
+        {content}
+      </a>
+    );
+  }
+
+  /** A link's press: the browser's own where the reader asks for another tab or window, or to save the link; else the menu's. */
+  function follow(event: MouseEvent, item: Item) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      close(true);
+      return;
+    }
+    event.preventDefault();
+    choose(item);
   }
 
   return (
@@ -220,6 +246,10 @@ export function MenuButton({
               close(true);
             } else if (event.key === 'Tab') {
               close(false);
+            } else if (event.key === ' ' && event.target instanceof HTMLAnchorElement) {
+              // As a button's, which the browser presses for Space.
+              event.preventDefault();
+              event.target.click();
             } else if (event.key.length === 1 && /\S/.test(event.key)) {
               const letter = event.key.toLocaleLowerCase('en-US');
               for (let step = 1; step <= flat.length; step += 1) {

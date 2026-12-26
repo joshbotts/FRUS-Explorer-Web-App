@@ -1,7 +1,8 @@
 // Requests to the server's API, all same-origin under the app's base path, and its errors, which are
 // RFC 9457 problem details. A change sends JSON with the token the server gave (api/userData.ts), and
 // since S38d the version of the record it was made from, which the server holds it to.
-import { servedPath } from './base';
+import { request } from './base';
+import { counted, outliving } from './changes';
 import { noteRecordAt } from './recordVersions';
 import type { ChangedRecord, Problem } from './types';
 
@@ -22,6 +23,23 @@ export function sayChangedRecordsWith(line: (record: ChangedRecord) => string) {
   changedRecordLine = line;
 }
 
+/**
+ * How a request into a team the person is no longer in is said to have been refused (S39a), which `shell/space.ts` gives, by
+ * the team's name; and what is told of each such refusal, a read's or a change's, wherever it came.
+ */
+let teamGoneLine: (() => string) | null = null;
+const toldOfTeamGone = new Set<() => void>();
+
+export function sayTeamGoneWith(line: () => string) {
+  teamGoneLine = line;
+}
+
+/** Calls `told` of each refusal of a team that is gone, until what this gives is called. */
+export function onTeamGone(told: () => void): () => void {
+  toldOfTeamGone.add(told);
+  return () => void toldOfTeamGone.delete(told);
+}
+
 /** A response the server answered with an error; `code` names it, as the server's problems do. */
 export class ApiError extends Error {
   readonly status: number;
@@ -29,7 +47,8 @@ export class ApiError extends Error {
 
   constructor(status: number, problem: Problem | null) {
     const changed = problem?.code === 'RECORD_CHANGED' ? problem.record : undefined;
-    super((changed && changedRecordLine?.(changed)) || (problem?.detail ?? `The server answered ${status}.`));
+    const gone = problem?.code === 'SPACE_NOT_FOUND';
+    super((changed && changedRecordLine?.(changed)) || (gone && teamGoneLine?.()) || (problem?.detail ?? `The server answered ${status}.`));
     this.name = 'ApiError';
     this.status = status;
     this.problem = problem;
@@ -59,6 +78,7 @@ export class ApiError extends Error {
     if (problem?.code === 'RECORD_CHANGED' && problem.record) {
       noteRecordAt(problem.record.kind, problem.record.id, problem.record.version.number);
     }
+    if (problem?.code === 'SPACE_NOT_FOUND') for (const tell of [...toldOfTeamGone]) tell();
     return new ApiError(response.status, problem);
   }
 }
@@ -74,8 +94,7 @@ export function errorMessage(error: unknown): string {
  */
 export async function getJSON<T>(path: string, params?: URLSearchParams, signal?: AbortSignal): Promise<T> {
   const query = params?.toString();
-  const url = servedPath(path);
-  const response = await fetch(query ? `${url}?${query}` : url, { signal, headers: { Accept: 'application/json' } });
+  const response = await request(query ? `${path}?${query}` : path, { signal, headers: { Accept: 'application/json' } });
   if (!response.ok) throw await ApiError.from(response);
   return (await response.json()) as T;
 }
@@ -86,7 +105,7 @@ export async function getJSON<T>(path: string, params?: URLSearchParams, signal?
  * an error status, so that a page can say why there is no file.
  */
 export async function getFile(path: string, name: string): Promise<{ blob: Blob; name: string }> {
-  const response = await fetch(servedPath(path), { headers: { Accept: 'application/json' } });
+  const response = await request(path, { headers: { Accept: 'application/json' } });
   if (!response.ok) throw await ApiError.from(response);
   return { blob: await response.blob(), name: fileName(response, name) };
 }
@@ -114,7 +133,7 @@ export function fileName(response: Response, name: string): string {
  */
 export async function sendForFile(path: string, token: string, body: unknown, name: string): Promise<{ blob: Blob; name: string }> {
   const headers = { Accept: 'application/json', 'X-CSRF-Token': token, 'Content-Type': 'application/json' };
-  const response = await fetch(servedPath(path), { method: 'POST', headers, body: JSON.stringify(body) });
+  const response = await request(path, { method: 'POST', headers, body: JSON.stringify(body) });
   if (!response.ok) throw await ApiError.from(response);
   return { blob: await response.blob(), name: fileName(response, name) };
 }
@@ -125,7 +144,7 @@ export async function sendForFile(path: string, token: string, body: unknown, na
  * for an error status.
  */
 export async function postForm<T>(path: string, fields: URLSearchParams, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(servedPath(path), { method: 'POST', signal, headers: { Accept: 'application/json' }, body: fields });
+  const response = await request(path, { method: 'POST', signal, headers: { Accept: 'application/json' }, body: fields });
   if (!response.ok) throw await ApiError.from(response);
   return (await response.json()) as T;
 }
@@ -136,9 +155,11 @@ export async function postForm<T>(path: string, fields: URLSearchParams, signal?
  */
 export async function sendFile<T>(path: string, token: string, file: Blob, contentType: string): Promise<T> {
   const headers = { Accept: 'application/json', 'X-CSRF-Token': token, 'Content-Type': contentType };
-  const response = await fetch(servedPath(path), { method: 'POST', headers, body: file });
-  if (!response.ok) throw await ApiError.from(response);
-  return (await response.json()) as T;
+  return counted(async () => {
+    const response = await request(path, { method: 'POST', headers, body: file });
+    if (!response.ok) throw await ApiError.from(response);
+    return (await response.json()) as T;
+  });
 }
 
 /**
@@ -157,7 +178,7 @@ export async function sendJSON<T>(
   const headers: Record<string, string> = { Accept: 'application/json', 'X-CSRF-Token': token };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (version !== undefined) headers[recordVersionHeader] = String(version);
-  const response = await fetch(servedPath(path), { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const response = await request(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), ...outliving() });
   if (!response.ok) throw await ApiError.from(response);
   return response.status === 204 ? null : ((await response.json()) as T);
 }

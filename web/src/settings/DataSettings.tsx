@@ -8,6 +8,8 @@
 // a Method Appendix, the kit's Markdown table and CSV of every search the trail holds, each its own
 // link, since a browser saves one file at a time; or the app's line while no search is recorded. From S26d, after
 // it, the app's Semantic Match Feedback, the verdicts on Related Documents' semantic matches (SemanticFeedbackSection).
+// In a team's space (S39a) the pane is the team's: its notes, for every member, and the JSON export and the import, which
+// its managers alone may do; the query log and the feedback are the reader's, and a link leads to them in their own space.
 import { useQuery } from '@tanstack/react-query';
 import { errorMessage } from '../api/client';
 import { servedPath } from '../api/base';
@@ -15,6 +17,7 @@ import { appendixPath } from '../api/research';
 import { exportContentsQuery, meQuery, notesExportPath, notesQuery } from '../api/userData';
 import { copy } from '../copy';
 import { useHeadingReady } from '../shell/headingFocus';
+import { addressIn, useSpace } from '../shell/space';
 import { useDocumentTitle } from '../shell/useDocumentTitle';
 import { ExportSection } from './ExportSection';
 import { ImportSection } from './ImportSection';
@@ -24,7 +27,9 @@ import { SettingsPanes } from './SettingsPanes';
 export function DataSettingsScreen() {
   const me = useQuery(meQuery);
   const keepsUserData = me.data?.userData === true;
-  const contents = useQuery({ ...exportContentsQuery, enabled: keepsUserData });
+  const team = useSpace();
+  const mayExport = !team || team.role === 'manager';
+  const contents = useQuery({ ...exportContentsQuery, enabled: keepsUserData && mayExport });
   const notes = useQuery({ ...notesQuery, staleTime: 0, enabled: keepsUserData });
   useDocumentTitle(copy.dataSettings.title);
   useHeadingReady(!me.isPending);
@@ -42,7 +47,7 @@ export function DataSettingsScreen() {
     const total = notes.data?.total;
     body = (
       <>
-        <ExportSection contents={contents} />
+        {mayExport ? <ExportSection contents={contents} /> : <p>{copy.spaces.managersData}</p>}
         {notes.isError ? (
           <p className="error" role="alert">
             {errorMessage(notes.error)}
@@ -60,9 +65,17 @@ export function DataSettingsScreen() {
           </p>
         )}
         <p className="note">{copy.dataSettings.footer}</p>
-        <MethodAppendix searches={contents.data?.types.find((type) => type.type === 'SearchHistoryEntry')?.count} />
-        {keepsUserData && <SemanticFeedbackSection />}
-        {keepsUserData && <ImportSection />}
+        {team ? (
+          <p>
+            {copy.spaces.ownData} <a href={addressIn(null, 'settings/data')}>{copy.spaces.toOwnData}</a>
+          </p>
+        ) : (
+          <>
+            <MethodAppendix searches={contents.data?.types.find((type) => type.type === 'SearchHistoryEntry')?.count} />
+            {keepsUserData && <SemanticFeedbackSection />}
+          </>
+        )}
+        {keepsUserData && mayExport && <ImportSection />}
       </>
     );
   }

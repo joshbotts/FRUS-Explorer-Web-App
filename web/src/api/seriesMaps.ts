@@ -10,7 +10,7 @@
 // card; the frame a set is owed; and its CSV and its figure.
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import type { AnalyticsPlate } from './analytics';
-import { servedPath } from './base';
+import { request } from './base';
 import { ApiError, getFile, getJSON } from './client';
 import { keptFor, type SemanticMapScopeAsk, scopeParams, zoned } from './semanticMap';
 
@@ -103,8 +103,8 @@ export function seriesTimelineCountsQuery(scope: SemanticMapScopeAsk, lens: stri
   return queryOptions({
     queryKey: ['seriesMaps', 'timeline', 'counts', params.toString()],
     queryFn: async ({ signal }): Promise<SeriesTimelineCounts> => {
-      const url = servedPath('/api/v1/semantic/series/timeline/counts');
-      const response = await fetch(`${url}?${params.toString()}`, { signal, headers: { Accept: 'application/octet-stream' } });
+      const path = `/api/v1/semantic/series/timeline/counts?${params.toString()}`;
+      const response = await request(path, { signal, headers: { Accept: 'application/octet-stream' } });
       if (!response.ok) throw await ApiError.from(response);
       return { bytes: new Uint8Array(await response.arrayBuffer()), tag: strongTag(response.headers.get('ETag')) };
     },
@@ -246,8 +246,7 @@ export function seriesGraphQuery(scope: SemanticMapScopeAsk) {
 /** An octet-stream answer's bytes. */
 async function octets(path: string, params: URLSearchParams | undefined, signal?: AbortSignal): Promise<Response> {
   const query = params?.toString();
-  const url = servedPath(path);
-  const response = await fetch(query ? `${url}?${query}` : url, { signal, headers: { Accept: 'application/octet-stream' } });
+  const response = await request(query ? `${path}?${query}` : path, { signal, headers: { Accept: 'application/octet-stream' } });
   if (!response.ok) throw await ApiError.from(response);
   return response;
 }

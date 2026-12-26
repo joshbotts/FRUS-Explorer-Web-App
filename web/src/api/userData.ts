@@ -6,6 +6,7 @@
 // asks for a new one and is sent once more. A change to the user's notes, summaries or tags changes
 // what their searches find, so every search the browser holds is asked again.
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
+import { counted } from './changes';
 import { ApiError, getFile, getJSON, sendFile, sendJSON } from './client';
 import { formEncode } from './form';
 import { fromVersion, versionToSend } from './recordVersions';
@@ -108,14 +109,16 @@ export async function change<T>(
   body?: unknown,
   version?: number,
 ) {
-  const me = await client.ensureQueryData(meQuery);
-  try {
-    return await sendJSON<T>(method, path, me.csrfToken, body, version);
-  } catch (error) {
-    if (!(error instanceof ApiError && error.code === 'CSRF_TOKEN_INVALID')) throw error;
-    const fresh = await client.fetchQuery({ ...meQuery, staleTime: 0 });
-    return await sendJSON<T>(method, path, fresh.csrfToken, body, version);
-  }
+  return counted(async () => {
+    const me = await client.ensureQueryData(meQuery);
+    try {
+      return await sendJSON<T>(method, path, me.csrfToken, body, version);
+    } catch (error) {
+      if (!(error instanceof ApiError && error.code === 'CSRF_TOKEN_INVALID')) throw error;
+      const fresh = await client.fetchQuery({ ...meQuery, staleTime: 0 });
+      return await sendJSON<T>(method, path, fresh.csrfToken, body, version);
+    }
+  });
 }
 
 /** Whether the server refused a change because its record changed after the page read it (S38d). */

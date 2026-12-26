@@ -1,7 +1,8 @@
 // The menu button a screen's toolbar disables as a whole (PLAN's S34c): one disabled is read as unavailable, keeps its
 // place for the keyboard and opens nothing, and one disabled while it is open closes, with the keyboard back on the
 // button, so that it is never open again with nothing focused when it is offered again. An item's second line, which
-// describes it (S38a). And where a menu is drawn when the window has no room for it from its button's edge (S36c).
+// describes it (S38a). An item that opens another page is a link, and one of a choice says whether it is chosen (S39a). And
+// where a menu is drawn when the window has no room for it from its button's edge (S36c).
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MenuButton } from './MenuButton';
@@ -51,6 +52,60 @@ describe('a menu the screen disables', () => {
     // Offered again, it opens as before.
     fireEvent.keyDown(button, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Working Corpus…' }));
+  });
+});
+
+describe('an item that opens another page (S39a)', () => {
+  const page = (onSelect = vi.fn()) => (
+    <MenuButton
+      label="Your Own Space"
+      entries={[
+        { kind: 'item', label: 'Your Own Space', href: '/browse', chosen: true, onSelect },
+        { kind: 'item', label: 'Cuba Desk', href: '/teams/cuba/browse', chosen: false, onSelect },
+      ]}
+    />
+  );
+
+  it('is a link, which a plain press or a key opens by the page, and says which of the choice is chosen', () => {
+    const onSelect = vi.fn();
+    render(page(onSelect));
+    const button = screen.getByRole('button', { name: 'Your Own Space' });
+    button.focus();
+    fireEvent.keyDown(button, { key: 'ArrowDown' });
+    const items = screen.getAllByRole('menuitemradio');
+    expect(items.map((item) => [item.tagName, item.getAttribute('href'), item.getAttribute('aria-checked')])).toEqual([
+      ['A', '/browse', 'true'],
+      ['A', '/teams/cuba/browse', 'false'],
+    ]);
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(items[0]!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[1]);
+    // Space presses it as it does a button; Enter is the browser's own press of a link.
+    expect(fireEvent.keyDown(items[1]!, { key: ' ' })).toBe(false);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.click(button);
+    expect(fireEvent.click(screen.getByRole('menuitemradio', { name: 'Cuba Desk' }))).toBe(false);
+    expect(onSelect).toHaveBeenCalledTimes(2);
+  });
+
+  it('is the browser’s to open in a tab or a window of its own', () => {
+    const onSelect = vi.fn();
+    render(page(onSelect));
+    for (const held of ['metaKey', 'ctrlKey', 'shiftKey']) {
+      fireEvent.click(screen.getByRole('button', { name: 'Your Own Space' }));
+      let left = false;
+      // Whether the page left the press to the browser, which jsdom, having no tabs, is kept from taking.
+      const after = (event: Event) => {
+        left = !event.defaultPrevented;
+        event.preventDefault();
+      };
+      document.addEventListener('click', after, { once: true });
+      fireEvent.click(screen.getByRole('menuitemradio', { name: 'Cuba Desk' }), { [held]: true });
+      expect(left, held).toBe(true);
+      expect(onSelect, held).not.toHaveBeenCalled();
+      expect(screen.queryByRole('menu'), held).toBeNull();
+    }
   });
 });
 

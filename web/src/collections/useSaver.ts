@@ -7,10 +7,11 @@
 // the record changed after that says who changed it and when, and waits for the reader: a leave sends
 // nothing, and the next keystroke sends it again, from the version the refusal named, the field's owner
 // showing what is there now beside what was typed.
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import { copy } from '../copy';
 import { announce } from '../shell/announce';
+import { useSentOnLeaving } from '../shell/leaving';
 import { changedRecordOf, useVersionRead } from '../shell/recordChanged';
 
 /** How long the typing pauses before the field saves, in milliseconds. */
@@ -86,11 +87,10 @@ export function useSaver<T>(
     }
   }
 
-  // A field that goes, its row deleted or its dialog closed, sends what it was given.
-  const leave = useEffectEvent(() => {
+  // A field that goes, its row deleted, its dialog closed or its page left, sends what it was given.
+  useSentOnLeaving(() => {
     if (waiting.current) void send();
   });
-  useEffect(() => () => leave(), []);
 
   return {
     change: (value: T) => {
