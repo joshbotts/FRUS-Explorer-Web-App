@@ -3,13 +3,14 @@
 // that isn't the reader's asks the team for nothing; and a team lost while its page is open says so, and takes nothing the
 // reader was writing with it. This file's page is in the team's space from the first, as a page is for as long as it lives.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectHome } from '../api/research';
 import type { Me } from '../api/types';
 import { copy } from '../copy';
 import { exportContents, me } from '../test/notes';
 import { preferences } from '../test/research';
-import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
+import { coverage, ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 import { browser } from './leaving';
 
 const cuba = vi.hoisted(() => {
@@ -56,7 +57,7 @@ const asked = (fetch: ReturnType<typeof stubServer>) =>
     method: init?.method ?? 'GET',
     path: new URL(url, 'http://localhost').pathname,
     space: new Headers(init?.headers).get('X-FRUS-Space'),
-    body: init?.body === undefined ? undefined : (JSON.parse(String(init.body)) as unknown),
+    body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined,
   }));
 const settle = (time = 50) => act(() => new Promise<void>((done) => setTimeout(done, time)));
 
@@ -66,6 +67,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   window.localStorage.clear();
   window.sessionStorage.clear();
   vi.unstubAllGlobals();
@@ -185,6 +187,29 @@ describe('a team lost while its page is open', () => {
     expect(asked(fetch).slice(before).filter(({ method, path }) => method === 'GET' && path.startsWith('/api/v1/spaces'))).toEqual([]);
   });
 
+  it.each([
+    ['a tag’s new name, in its dialog', '/settings/tags', 'Tag name', `PATCH ${space}/tags/${missiles}`],
+    ['a scope’s, on its page', `/browse/scopes/${projectId}/edit`, 'Name', `PATCH ${space}/volume-scopes/${projectId}`],
+  ])('keeps %s', async (_what, address, field, change) => {
+    let lost = false;
+    stubServer({
+      ...answers,
+      '/api/v1/me/spaces': () => ({ spaces: lost ? [] : [desk] }),
+      [`${space}/volume-scopes/${projectId}`]: { id: projectId, name: 'Missiles', volumeIds: [], version: { number: 1, changedAt: null } },
+      '/api/v1/volumes': { total: 0, limit: 1000, offset: 0, items: [], coverage },
+      [change]: gone,
+    });
+    renderAt(address, { askSession: true });
+    if (address === '/settings/tags') fireEvent.click(await screen.findByRole('button', { name: /^Missiles/ }));
+    const name = (await screen.findByRole('textbox', { name: field })) as HTMLInputElement;
+    lost = true;
+    await userEvent.type(name, ', sent{Enter}');
+    expect(await screen.findByText(copy.spaces.refused('Cuba Desk'))).toBeTruthy();
+    expect(await screen.findByText('You are no longer in Cuba Desk.')).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: field })).toBe(name);
+    expect(name.value).toBe('Missiles, sent');
+  });
+
   it('leaves what the page had read on it when a read is refused, and says so once', async () => {
     let lost = false;
     const fetch = stubServer({
@@ -204,15 +229,34 @@ describe('a team lost while its page is open', () => {
     expect(screen.getAllByRole('alert')).toHaveLength(1);
   });
 
-  it('is the reader’s page again if they are added back before they leave it', async () => {
-    let lost = true;
-    stubServer({ ...answers, '/api/v1/me/spaces': () => ({ spaces: lost ? [] : [desk] }) });
-    renderAt('/settings/tags', { askSession: true });
-    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(copy.spaces.absentTitle);
+  it('is the reader’s page again if they are added back before they leave it, with what they were writing', async () => {
+    let lost = false;
+    const saved: unknown[] = [];
+    stubServer({
+      ...answers,
+      '/api/v1/me/spaces': () => ({ spaces: lost ? [] : [desk] }),
+      [`PATCH ${space}/projects/${projectId}`]: (_: URL, init?: RequestInit) => {
+        if (lost) return gone;
+        const body = JSON.parse(String(init!.body)) as object;
+        saved.push(body);
+        return { ...project, ...body };
+      },
+    });
+    renderAt(`/projects/${projectId}`, { askSession: true });
+    const field = (await screen.findByRole('textbox', { name: 'Research question' })) as HTMLTextAreaElement;
+    lost = true;
+    fireEvent.change(field, { target: { value: 'Who proposed it, and when?' } });
+    await screen.findByText('You are no longer in Cuba Desk.', {}, { timeout: 3000 });
     lost = false;
-    cleanup();
-    renderAt('/settings/tags', { askSession: true });
-    expect(await screen.findByRole('button', { name: /^Missiles/ })).toBeTruthy();
+    // The list is read again once it is a minute old and the window is come back to.
+    const later = Date.now() + 61_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => later);
+    act(() => void document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
+    await waitFor(() => expect(screen.queryByText('You are no longer in Cuba Desk.')).toBeNull());
+    expect(screen.getByRole('textbox', { name: 'Research question' })).toBe(field);
+    expect(field.value).toBe('Who proposed it, and when?');
+    fireEvent.change(field, { target: { value: 'Who proposed it, and when, and why?' } });
+    await waitFor(() => expect(saved).toEqual([{ researchQuestion: 'Who proposed it, and when, and why?' }]), { timeout: 3000 });
   });
 
   it('shows whoever signs in next none of it', async () => {
@@ -293,6 +337,27 @@ describe('Settings in a team’s space', () => {
       expect(asked(fetch).some(({ path }) => path.startsWith('/api/v1/me/semantic-feedback') || path.startsWith('/api/v1/me/history')), role).toBe(false);
       cleanup();
     }
+  });
+
+  it('say what an import into the team left out, in the server’s words', async () => {
+    const id = 'E0000000-0000-4000-8000-000000000000';
+    const detail = 'The file’s 3 documents visited are a person’s own, so they were left out of the team.';
+    const fetch = stubServer({
+      ...answers,
+      '/api/v1/me/spaces': { spaces: [{ ...desk, role: 'manager' }] },
+      [`${space}/export/contents`]: exportContents({ ResearchNote: 2 }),
+      [`${space}/notes`]: { total: 2, limit: 1, offset: 0, items: [] },
+      [`POST ${space}/import`]: { id, state: 'queued', formatVersion: 8, report: null, problem: null },
+      [`${space}/import/${id}`]: { id, state: 'succeeded', formatVersion: 8, report: null, problem: null, leftOut: { detail } },
+    });
+    renderAt('/settings/data', { askSession: true });
+    const section = within(await screen.findByRole('region', { name: copy.dataSettings.importTitle }));
+    expect(section.getByText(copy.dataSettings.teamImportLead)).toBeTruthy();
+    expect(section.queryByText(detail)).toBeNull();
+    await userEvent.upload(section.getByLabelText('Export file'), new File(['{}'], 'desk.json', { type: 'application/json' }));
+    await userEvent.click(section.getByRole('button', { name: 'Import' }));
+    expect(await section.findByText(detail, undefined, { timeout: 3000 })).toBeTruthy();
+    expect(asked(fetch).filter(({ path }) => path.includes('/import')).every(({ path }) => path.startsWith(`${space}/import`))).toBe(true);
   });
 
   it('keep the order the reader gave their own tags when they move one of the team’s', async () => {
