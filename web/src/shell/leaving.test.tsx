@@ -117,6 +117,7 @@ describe('a page the browser kept, and brings back', () => {
     for (const [session, who] of [
       [{ auth: 'local', signedIn: false }, new ProblemAnswer(403, 'NOT_SIGNED_IN', 'Sign in first.')],
       [{ auth: 'local', signedIn: true }, { ...eli, userId: 'vida', displayName: 'Vida' }],
+      [{ auth: 'header', signedIn: true }, new ProblemAnswer(403, 'NOT_SIGNED_IN', 'The proxy names no one.')],
     ] as const) {
       const now = { session: answers['/api/v1/auth/session'] as unknown, who: eli as unknown };
       const fetch = stubServer({ ...answers, '/api/v1/auth/session': () => now.session, '/api/v1/me': () => now.who });

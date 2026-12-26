@@ -6,7 +6,7 @@
 // way back in, to a page the browser kept whole, which shows nothing until it has asked who is reading.
 import type { QueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent } from 'react';
-import { sessionQuery } from '../api/auth';
+import { isSignedOut, sessionQuery } from '../api/auth';
 import { changesSoFar, everyChangeAnswered, noteGoing } from '../api/changes';
 import { meQuery } from '../api/userData';
 
@@ -37,7 +37,13 @@ function sendWhatWaits(): void {
 async function whoReads(client: QueryClient): Promise<string | null> {
   const session = await client.fetchQuery({ ...sessionQuery, staleTime: 0 });
   if (session.auth === 'local' && !session.signedIn) return null;
-  return (await client.fetchQuery({ ...meQuery, staleTime: 0 })).userId;
+  try {
+    return (await client.fetchQuery({ ...meQuery, staleTime: 0 })).userId;
+  } catch (error) {
+    // A session that ended just then, or a proxy that names no one.
+    if (isSignedOut(error)) return null;
+    throw error;
+  }
 }
 
 /** Draws the page, or nothing of it, with the focus, the scroll and what is written on it kept. */
