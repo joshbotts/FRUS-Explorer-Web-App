@@ -81,8 +81,7 @@ export function ExportSection({ contents }: { contents: UseQueryResult<ExportCon
               {contentsRows.map((row) => (
                 <tr key={row.types.join()}>
                   <th scope="row">{row.label ?? words.types[row.types[0]]}</th>
-                  {/* As the app's sheet writes each count, an interpolated number, which groups no digits. */}
-                  <td>{String(row.types.reduce((sum, type) => sum + countOf(contents.data, type), 0))}</td>
+                  <td>{row.types.reduce((sum, type) => sum + countOf(contents.data, type), 0).toLocaleString('en-US')}</td>
                 </tr>
               ))}
             </tbody>

@@ -424,7 +424,7 @@ import Testing
             #expect(all.collection.includeWordCloud && all.collection.tocStyle == "citation")
             #expect(all.collection.apparatusSummary == everything.summary)
             #expect(all.sentence == CollectionApparatusChange(from: none, to: everything).sentence)
-            #expect(all.sentence.hasPrefix("Added Bibliography, Chronology, ") && all.sentence.hasSuffix(" Word-cloud overview on."))
+            #expect(all.sentence.hasPrefix("Added Bibliography; Chronology; ") && all.sentence.hasSuffix(" Word-cloud overview on."))
             #expect(all.undo.removed.isEmpty && all.undo.added.count == 9)
             #expect(all.collection.projectIds.isEmpty, "a change of step 2's files the collection under no project")
             let again = try await apparatus(#"{"shortcut": "all"}"#)
@@ -607,7 +607,7 @@ import Testing
             #expect(fresh.bodyDepthsWithoutText == ["summaryOnly", "index"], "the kit's depths that print no text")
             #expect(fresh.documentsSummary == "Like Full text as printed · 2 differ"
                     && fresh.documentsSummary == CollectionSavedTemplates.summary(of: new, saved: []))
-            #expect(fresh.documentsDifferences == "Like Full text as printed, except Archival source note, Off and Research notes, On."
+            #expect(fresh.documentsDifferences == "Like Full text as printed, except Archival source note, Off; and Research notes, On."
                     && fresh.documentsDifferences == CollectionDocumentsState(new).differencesSentence(new))
             let unset = ["volumeHeading", "full", "all", "-", "-", "1", "0", "0"]
             #expect(try stored() == unset, "a new collection's footnote flags read from its legacy style")
@@ -703,6 +703,26 @@ import Testing
             let refused = try await owner.send(.post, "\(path)/sort", #"{"scope": "byTitle"}"#)
             #expect(refused.status == .badRequest && problemCode(refused) == "INVALID_FIELD")
         }
+    }
+
+    /// Sort by Date writes nothing where the documents are in date order already (S38a): each entry keeps the number it
+    /// has, gaps included, as an import or another device left it. A sort that moves one numbers them all from 0.
+    @Test func aSortThatMovesNothingLeavesEachEntryAsItWas() throws {
+        let dates = ["\(Self.volume)/d1": "1960-11-09", "\(Self.volume)/d2": "1960-11-10"]
+        var collection = CollectionRoutes.newCollection(name: "Berlin", projectIds: [], at: Date(timeIntervalSince1970: 0))
+        for (document, order) in [("d1", 2), ("d2", 5)] {
+            collection.entries.append(CollectionEditing.newEntry(documentId: document, volumeId: Self.volume, sortOrder: order,
+                                                                 at: Date(timeIntervalSince1970: 0)))
+        }
+        let before = collection
+        for scope in CollectionEditing.DateSortScope.allCases {
+            CollectionEditing.sortByDate(scope, in: &collection, documentDates: dates, manifest: [])
+            #expect(collection == before, "\(scope)")
+        }
+        collection.entries.reverse()
+        CollectionEditing.sortByDate(.wholeCollection, in: &collection, documentDates: dates, manifest: [])
+        #expect(collection.entries.map(\.documentId) == ["d1", "d2"])
+        #expect(collection.entries.map(\.sortOrder) == [0, 1])
     }
 
     /// The inspector shows a document's notes and highlights with what the entry includes, each named by its

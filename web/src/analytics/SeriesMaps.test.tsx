@@ -336,8 +336,8 @@ describe('Series Maps', () => {
     expect(scrolls).not.toHaveBeenCalled();
     fireEvent.click(within(card).getByRole('button', { name: 'Next day with documents' }));
     expect(await screen.findByRole('region', { name: 'January 6, 1970' })).toBeTruthy();
-    // To its foot, at 272 where the frame ends at 250, and no farther.
-    expect(scrolls.mock.calls).toEqual([[{ top: 22, behavior }]]);
+    // To its foot, at 272 where the frame ends at 250, and no farther: once the day's card is drawn, a moment after it.
+    await waitFor(() => expect(scrolls.mock.calls).toEqual([[{ top: 22, behavior }]]));
   });
 
   it('shows a decade’s busiest day when the keyboard presses its strip', async () => {

@@ -408,7 +408,7 @@ describe('the export sheet', () => {
       // A job (S35b), which the row follows to what it added.
       [`POST ${path}/zotero`]: { job: { id: 'send-1', state: 'running', progress: 'Checking your Zotero key…' } },
       '/api/v1/me/zotero/sends/send-1': {
-        job: { id: 'send-1', state: 'succeeded', progress: 'Added 2 documents and 1 notes to Zotero. 1 failed.' },
+        job: { id: 'send-1', state: 'succeeded', progress: 'Added 2 documents and 1 note to Zotero. 1 failed.' },
         sent: { addedItems: 2, failedItems: 1, addedNotes: 1, itemsLeftInLibrary: 0, webURL: 'https://www.zotero.org/frus-stub/collections/COLL0000' },
       },
       [`POST ${path}/export`]: () =>
@@ -425,7 +425,7 @@ describe('the export sheet', () => {
     expect(await within(sheet).findByText('Over the Zotero web API — carries your tags & research notes.')).toBeTruthy();
     await userEvent.click(within(sheet).getByRole('button', { name: 'Send to Zotero Library' }));
     await waitFor(() =>
-      expect(within(sheet).getByText(/^Added 2 documents and 1 notes to Zotero\. 1 failed\.$/)).toBeTruthy(),
+      expect(within(sheet).getByText(/^Added 2 documents and 1 note to Zotero\. 1 failed\.$/)).toBeTruthy(),
     );
     expect(within(sheet).getByRole('link', { name: 'View in Zotero' }).getAttribute('href')).toBe('https://www.zotero.org/frus-stub/collections/COLL0000');
     expect(fetch.mock.calls.filter(([url, init]) => String(url).endsWith(`${path}/zotero`) && init?.method === 'POST')).toHaveLength(1);

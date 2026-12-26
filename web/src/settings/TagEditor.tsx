@@ -8,6 +8,7 @@ import { errorMessage } from '../api/client';
 import type { UserTag } from '../api/types';
 import { deleteTag, mergeTag, renameTag } from '../api/userData';
 import { copy } from '../copy';
+import { insideQuotes } from '../quotes';
 import { HeldButton } from '../shell/HeldButton';
 import { Modal } from '../shell/Modal';
 import { useVersionRead } from '../shell/recordChanged';
@@ -250,7 +251,7 @@ export function MergeTagDialog({
             </label>
           ))}
         </fieldset>
-        <p className="note">{copy.mergeTag.explanation(source.name)}</p>
+        <p className="note">{insideQuotes(copy.mergeTag.explanation(source.name))}</p>
         {failure && (
           <p className="error" role="alert">
             {failure}

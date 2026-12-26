@@ -115,6 +115,7 @@ import Testing
             let summary = try decode(SemanticFeedbackSummary.self, try await alice.get("/api/v1/me/semantic-feedback"))
             #expect(summary.total == 1 && summary.helpful == 1)
             #expect(summary.byEra == [.init(era: "2", label: "1945–1990", count: 1)], "the kit's label for the era")
+            #expect(SemanticFeedbackRoutes.eraLabel("unknown") == "Undated documents", "the app's words for an anchor with no date")
             #expect(summary.address == "feedback@frusexplorer.app" && summary.fileName == "frus-semantic-feedback.json")
             let bobs = try decode(SemanticFeedbackSummary.self, try await bob.get("/api/v1/me/semantic-feedback"))
             #expect(bobs.total == 1 && bobs.helpful == 0)
@@ -174,6 +175,8 @@ import Testing
             let response = try await Browser(client: client).send(.post, "/api/v1/me/semantic-feedback",
                                                                   try Self.verdict("helpful", on: "\(Self.volume)/d2"))
             #expect(response.status == .serviceUnavailable && problemCode(response) == "SEMANTIC_UNAVAILABLE")
+            #expect(try decode(APIProblem.Body.self, response).detail
+                    == "This server can’t match documents by subject, so it has no semantic match to judge.")
             let list = try await Self.related(Browser(client: client))
             #expect(list.axes.first { $0.id == "semanticSimilarity" }?.available == false && list.beyondLibrary == nil)
             #expect(list.rows.allSatisfy { $0.semanticScore == nil })

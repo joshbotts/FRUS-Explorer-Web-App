@@ -1,15 +1,16 @@
 // A collection's record (PLAN's S22d's follow-up) over a stubbed server answering with the server's own records,
 // lot 66 D 204's and lot 64 D 563's (sourcesFixtures.ts): the app's sections in its order, the NARA Catalog link,
 // Related Collections with each row's record, shared volumes and overlap, Cited Over Time's chart, caption and
-// table, Divided at NARA's series, and Pointed At, Not Printed's volumes, each capped list at the kit's cap the
-// server sends until Show all; and the rules the rows are written by, as the app's view writes them.
+// table, Divided at NARA's series, and Unprinted Material's volumes, each capped list at the kit's cap the
+// server sends until Show all; each count's line at one; an address an update has changed; and the rules the rows are
+// written by, as the app's view writes them.
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ArchivalCollection } from '../api/sources';
 import { said } from '../test/access';
 import { me } from '../test/notes';
-import { ready, renderAt, stubServer } from '../test/renderRoute';
+import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 import { collection, dividedCollection } from './sourcesFixtures';
 import { claimantCaption, neighboursLabel, overlapMeterWidth, overlapPercent, relatedCaption } from './sourcesRules';
 
@@ -45,17 +46,72 @@ describe('a collection’s record, every section', () => {
       'Related Collections',
       'Cited Over Time',
       ...(collection.divided ? ['Divided at NARA'] : []),
-      ...(collection.pointers ? ['Pointed At, Not Printed'] : []),
+      ...(collection.pointers ? ['Unprinted Material'] : []),
       `Cited Across the Series (${collection.volumes.length} volumes)`,
       'Sub-Series',
     ]);
     const catalog = section('NARA Catalog');
-    const link = within(catalog).getByRole('link', { name: 'View in National Archives Catalog' });
+    const link = within(catalog).getByRole('link', { name: 'View in NARA Catalog' });
     expect(link.getAttribute('href')).toBe(collection.catalog!.url);
-    expect(link.getAttribute('title')).toBe('View this collection in the National Archives Catalog');
+    expect(link.getAttribute('title')).toBe('View this collection in the NARA Catalog');
     expect(link.getAttribute('target')).toBe('_blank');
-    expect(within(catalog).getByText(`NAID ${collection.catalog!.naId} — resolved offline from the bundled index; no API key required.`)).toBeTruthy();
+    expect(within(catalog).getByText(`NAID ${collection.catalog!.naId}`)).toBeTruthy();
     expect(within(catalog).getByRole('img', { name: 'Source: FRUS joined to the National Archives catalog.' })).toBeTruthy();
+  });
+
+  it('names the record’s repository, record group and lot as a reader knows them, and the first six other spellings', async () => {
+    await open(collection.id);
+    const overview = section('Archival Collection');
+    const rows = [...overview.querySelectorAll('dl > div')].map((row) => [row.querySelector('dt')?.textContent, row.querySelector('dd')?.textContent]);
+    // The lot as the State Department writes it, where the authority's key runs its parts together.
+    expect(rows).toEqual([
+      ['Repository', 'Department of State'],
+      ['Record Group', 'RG 59'],
+      ['Lot File', '66 D 204'],
+    ]);
+    expect(within(overview).getAllByRole('listitem').map((item) => item.textContent)).toEqual(collection.aliases.slice(0, 6));
+    expect(within(overview).getByText(`${collection.aliases.length - 6} more spellings`)).toBeTruthy();
+  });
+
+  it('counts the documents in your library that cite it, and says what the count leaves out', async () => {
+    await open('many', [{ ...collection, id: 'many', documentCount: 1234, volumeCount: 5 }]);
+    const local = section('In Your Library');
+    expect(within(local).getByText('In your indexed volumes, 1,234 documents in 5 volumes cite this collection.')).toBeTruthy();
+    expect(
+      within(local).getByText('This counts only the volumes you’ve indexed. Cited Across the Series, below, covers every volume, downloaded or not.'),
+    ).toBeTruthy();
+    cleanup();
+    vi.unstubAllGlobals();
+    await open('none', [{ ...collection, id: 'none', documentCount: 0, volumeCount: 0 }]);
+    expect(
+      within(section('In Your Library')).getByText(
+        'No document in your indexed volumes cites this collection. The volumes that cite it, or list it as a source, are below, under Cited Across the Series.',
+      ),
+    ).toBeTruthy();
+    expect(within(section('In Your Library')).queryByRole('link', { name: 'Show Archival Neighbors' })).toBeNull();
+  });
+
+  it('writes each count’s line in the form for one', async () => {
+    const volume = collection.pointers!.volumes[0]!;
+    const once: ArchivalCollection = {
+      ...collection,
+      id: 'once',
+      aliases: collection.aliases.slice(0, 7),
+      documentCount: 1,
+      volumeCount: 1,
+      volumes: collection.volumes.slice(0, 1),
+      pointers: { total: 1, volumes: [{ ...volume, count: 1 }] },
+    };
+    stubServer({ '/readyz': ready, '/api/v1/me': me, [path]: once });
+    renderAt('/archival-collection?id=once');
+    await screen.findByRole('region', { name: 'Archival Collection' });
+    expect(within(section('Archival Collection')).getByText('1 more spelling')).toBeTruthy();
+    expect(within(section('In Your Library')).getByText('In your indexed volumes, 1 document cites this collection.')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Add the 1 citing document to an Archives Visit…' })).toBeTruthy();
+    expect(
+      within(section('Unprinted Material')).getByText('In 1 volume, the editors’ footnotes cite unprinted records in this collection once.'),
+    ).toBeTruthy();
+    expect(section('Cited Across the Series (1 volume)')).toBeTruthy();
   });
 
   it('lists the related collections at the cap, each opening its own record, and all of them on Show all', async () => {
@@ -74,12 +130,12 @@ describe('a collection’s record, every section', () => {
     expect(target.pathname).toBe('/archival-collection');
     expect(target.searchParams.get('id')).toBe(first.id);
     expect(links[0]!.textContent).toContain(first.name);
-    expect(links[0]!.textContent).toContain(`${first.sharedVolumeCount} shared vols`);
+    expect(links[0]!.textContent).toContain(`${first.sharedVolumeCount} shared volumes`);
     expect(links[0]!.textContent).toContain(`Overlap ${overlapPercent(first.overlap)}`);
     const meter = links[0]!.querySelector('.se-meter');
     expect(meter?.getAttribute('aria-hidden')).toBe('true');
     expect((meter?.firstElementChild as HTMLElement).style.width).toBe(`${overlapMeterWidth(first.overlap)}px`);
-    expect(within(related).getByText(/^These collections appear alongside this one/)).toBeTruthy();
+    expect(within(related).getByText(/^These collections are cited in the same volumes as this one, in a list of sources or in a document’s source note\./)).toBeTruthy();
     await user.click(within(related).getByRole('button', { name: `Show all ${all.length} related collections` }));
     expect(within(related).getAllByRole('link')).toHaveLength(all.length);
     expect(within(related).getByRole('button', { name: 'Show fewer', expanded: true })).toBeTruthy();
@@ -103,7 +159,7 @@ describe('a collection’s record, every section', () => {
     const cited = section(/^Cited Across the Series/);
     expect(within(cited).getAllByRole('link')).toHaveLength(dividedCollection.volumes.length);
     expect(within(cited).getByRole('button', { name: 'Show fewer', expanded: true })).toBeTruthy();
-    expect(within(section('Pointed At, Not Printed')).getAllByRole('listitem')).toHaveLength(dividedCollection.pointers!.volumes.length);
+    expect(within(section('Unprinted Material')).getAllByRole('listitem')).toHaveLength(dividedCollection.pointers!.volumes.length);
     expect(within(section('Related Collections')).getAllByRole('link')).toHaveLength(dividedCollection.previewRowCap);
   });
 
@@ -130,7 +186,7 @@ describe('a collection’s record, every section', () => {
     const figure = chart.closest('figure')!;
     expect(figure.lastElementChild?.tagName).toBe('FIGCAPTION');
     expect(figure.lastElementChild?.textContent).toBe(
-      `Citing volumes by coverage era (the citing-volume list × the manifest’s date ranges). ${collection.timeline!.narrative}`,
+      `Each bar counts the volumes that cite this collection, and each volume is in one bar. ${collection.timeline!.narrative}`,
     );
     expect(chart.querySelectorAll('path.chart-column')).toHaveLength(eras.filter((era) => era.volumeCount > 0).length);
     expect(within(timeline).getByText(eras[0]!.shortLabel)).toBeTruthy();
@@ -159,7 +215,7 @@ describe('a collection’s record, every section', () => {
     await open(dividedCollection.id);
     const divided = section('Divided at NARA');
     const answer = dividedCollection.divided!;
-    expect(within(divided).getByText(`NARA later distributed material cited as this lot across ${answer.claimants.length} catalog series.`)).toBeTruthy();
+    expect(within(divided).getByText(`NARA divided this lot file across ${answer.claimants.length} series.`)).toBeTruthy();
     expect(!!within(divided).queryByText(/^The NARA Catalog link above points to one of them/)).toBe(answer.includesRecordsNAID);
     const rows = within(divided).getAllByRole('listitem');
     expect(rows).toHaveLength(answer.claimants.length);
@@ -171,21 +227,19 @@ describe('a collection’s record, every section', () => {
     const view = within(rows[0]!).getByRole('link', { name: 'View' });
     expect(view.getAttribute('href')).toBe(first.catalogURL);
     expect(document.getElementById(view.getAttribute('aria-describedby')!)?.textContent).toBe(first.title);
-    expect(
-      within(divided).getByText(
-        `From the bundled lot-claimants index — ${answer.dividedLots} lots series-wide are claimed by more than one NARA series. Offline; no API key required.`,
-      ),
-    ).toBeTruthy();
+    expect(within(divided).getByText(`FRUS cites ${answer.dividedLots} lots that NARA divided among more than one series.`)).toBeTruthy();
     expect(within(divided).getByRole('img', { name: 'Source: FRUS joined to the National Archives catalog.' })).toBeTruthy();
   });
 
   it('counts the footnotes that point at the record, five volumes with their counts, then all of them', async () => {
     const user = userEvent.setup();
     await open(dividedCollection.id);
-    const pointers = section('Pointed At, Not Printed');
+    const pointers = section('Unprinted Material');
     const answer = dividedCollection.pointers!;
     expect(
-      within(pointers).getByText(`FRUS editors point at unprinted material here ${answer.total} times, across ${answer.volumes.length} volumes.`),
+      within(pointers).getByText(
+        `In ${answer.volumes.length} volumes, the editors’ footnotes cite unprinted records in this collection ${answer.total} times.`,
+      ),
     ).toBeTruthy();
     const cap = dividedCollection.previewRowCap;
     const rows = within(pointers).getAllByRole('listitem');
@@ -195,7 +249,7 @@ describe('a collection’s record, every section', () => {
     expect(link.getAttribute('href')).toBe(`/browse/${first.volumeId}`);
     expect(link.getAttribute('title')).toBe('Opens this volume in the browser');
     expect(within(rows[0]!).getByText(first.count.toLocaleString('en-US'))).toBeTruthy();
-    expect(within(pointers).getByText(/^Counted from editors’ footnotes naming material FRUS did not print\./)).toBeTruthy();
+    expect(within(pointers).getByText(/^These are records the editors cite but don’t print\./)).toBeTruthy();
     await user.click(within(pointers).getByRole('button', { name: `Show all ${answer.volumes.length} volumes` }));
     expect(within(pointers).getAllByRole('listitem')).toHaveLength(answer.volumes.length);
   });
@@ -226,7 +280,51 @@ describe('a collection’s record, every section', () => {
     await open(bare.id, [bare]);
     expect(screen.queryByRole('region', { name: 'NARA Catalog' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Divided at NARA' })).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Pointed At, Not Printed' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Unprinted Material' })).toBeNull();
+  });
+});
+
+describe('an address that names no record', () => {
+  it('leads an address an update changed to the record as it is now listed (S38a)', async () => {
+    const user = userEvent.setup();
+    stubServer({
+      '/readyz': ready,
+      [path]: (url: URL) =>
+        url.searchParams.get('id') === collection.id
+          ? collection
+          : new ProblemAnswer(404, 'COLLECTION_NOT_FOUND', 'No collection has this id.', {
+              successor: { id: collection.id, name: collection.name },
+            }),
+    });
+    const { router } = renderAt('/archival-collection?id=lot%3ALOT66D204');
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Collection Unavailable' });
+    expect(screen.getByText('An update changed this collection’s address. The app now lists it as:')).toBeTruthy();
+    // Where to look for it is said only where no record is known to be it.
+    expect(screen.queryByText(/^The app can’t find this collection\./)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.click(screen.getByRole('link', { name: collection.name }));
+    expect(router.state.location.search).toEqual({ id: collection.id });
+    await screen.findByText(collection.name, { selector: '.se-record-title' });
+    expect(heading.isConnected).toBe(false);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Collection' })));
+  });
+
+  it('says where to look for a collection no record is known to be, and links it (S38a)', async () => {
+    stubServer({
+      '/readyz': ready,
+      [path]: new ProblemAnswer(404, 'COLLECTION_NOT_FOUND', 'No collection has this id.'),
+    });
+    renderAt('/archival-collection?id=lot%3ANO');
+    await screen.findByRole('heading', { level: 1, name: 'Collection Unavailable' });
+    expect(
+      screen.getByText(
+        'The app can’t find this collection. Its name may have changed in an update, so look for it under Collections in Archival Analytics.',
+      ),
+    ).toBeTruthy();
+    const main = screen.getByRole('main');
+    expect(within(main).getByRole('link', { name: 'Archival Analytics' }).getAttribute('href')).toBe('/analytics/archives');
+    expect(screen.queryByText(/^An update changed this collection’s address\./)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 
@@ -246,9 +344,7 @@ describe('the record’s and the outline’s rules', () => {
     expect(claimantCaption({ naId: '4682721', recordGroup: '59', dateRange: '1948–1961' })).toBe('NAID 4682721 · RG 59 · 1948–1961');
     expect(claimantCaption({ naId: '4682721' })).toBe('NAID 4682721');
     expect(neighboursLabel(undefined)).toBe('Archival Neighbors');
-    expect(neighboursLabel(0)).toBe(
-      'Archival Neighbors — no documents in your indexed volumes cite this collection; indexing more volumes may surface some',
-    );
+    expect(neighboursLabel(0)).toBe('Archival Neighbors, 0 indexed documents');
     expect(neighboursLabel(1)).toBe('Archival Neighbors, 1 indexed document');
     expect(neighboursLabel(1234)).toBe('Archival Neighbors, 1,234 indexed documents');
   });

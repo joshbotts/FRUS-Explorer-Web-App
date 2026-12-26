@@ -166,7 +166,7 @@ describe('Chronology’s This Range (L56)', () => {
   it('says the kit’s sentence in the question’s place, and the save’s refusal or failure in the question', async () => {
     const user = userEvent.setup();
     const over =
-      'The range cannot be saved: its first day with documents, Oct 1, 1962, holds 7,501 of them, more than the 7,500 a working corpus keeps.';
+      'The range cannot be saved: its first day with documents, Oct 1, 1962, holds 15,001 of them, more than the 15,000 a working corpus keeps.';
     const nothing = 'The range holds no document, so there is nothing to save.';
     let asked: unknown = { refusal: over };
     let saved: unknown = new ProblemAnswer(400, 'CAPTURE_REFUSED', nothing);
@@ -264,21 +264,21 @@ describe('the graph’s Save As (L42)', () => {
     ],
     referenceList: { inbound: ['frus1961-63v06/d2'], outbound: [], extended: [] },
   };
-  const name = 'Cross-references of frus1961-63v06, Doc. 1 — Dec 9, 2026 at 10:15 AM';
+  const name = 'Cross-references of FRUS, 1961–1963, vol. VI, Doc. 1 — Dec 9, 2026 at 10:15 AM';
   const question = {
     name,
     documentCount: 2,
-    sourceDescription: 'Cross-reference graph of frus1961-63v06, Doc. 1, at one hop',
-    statement: ['Cross-reference graph of frus1961-63v06, Doc. 1, at one hop.', '2 of 2 documents indexed on this server.'],
+    sourceDescription: 'Cross-reference graph of FRUS, 1961–1963, vol. VI, Doc. 1, at one hop',
+    statement: ['Cross-reference graph of FRUS, 1961–1963, vol. VI, Doc. 1, at one hop.', '2 of 2 documents indexed on this server.'],
   };
-  const basis = 'from the cross-reference graph of frus1961-63v06, Doc. 1, at one hop. On this server a visit of these documents lists 3 targets.';
+  const basis = 'from the cross-reference graph of FRUS, 1961–1963, vol. VI, Doc. 1, at one hop. On this server a visit of these documents lists 3 targets.';
   const seeds = {
     documents: [
       { volumeId: 'frus1961-63v06', documentId: 'd1' },
       { volumeId: 'frus1961-63v06', documentId: 'd2' },
     ],
     basis,
-    suggestedName: 'Cross-references of frus1961-63v06, Doc. 1',
+    suggestedName: 'Cross-references of FRUS, 1961–1963, vol. VI, Doc. 1',
   };
   const planId = '5E34C000-0000-4000-8000-000000000001';
   const plan = { id: planId, name: 'Berlin', displayName: 'Berlin', documentCount: 3, indexedDocumentCount: 3 };

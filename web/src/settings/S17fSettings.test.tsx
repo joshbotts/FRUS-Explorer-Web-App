@@ -24,7 +24,7 @@ const berlin = 'A0000000-0000-4000-8000-000000000002';
 const projects: ProjectList = {
   total: 2,
   items: [
-    { id: berlin, name: 'Berlin', researchQuestion: 'How did the wall go up?', tally: 'Nothing filed yet' },
+    { id: berlin, name: 'Berlin', researchQuestion: 'How did the wall go up?', tally: 'No notes or collections yet' },
     { id: grain, name: 'Grain', tally: '1 note' },
   ],
   activeProjectId: grain,
@@ -69,8 +69,12 @@ describe('Settings ▸ Projects', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Projects' })).toBeTruthy();
     const list = within(await screen.findByRole('region', { name: 'All Projects' }));
     const rows = list.getAllByRole('button').filter((button) => button.classList.contains('settings-row'));
-    expect(rows.map((row) => row.textContent)).toEqual(['BerlinNothing filed yetHow did the wall go up?›', 'Grain1 note · active›']);
-    expect(screen.getByText('The active project scopes the notes, collections, history, and searches you see. Global Context shows everything.')).toBeTruthy();
+    expect(rows.map((row) => row.textContent)).toEqual(['BerlinNo notes or collections yetHow did the wall go up?›', 'Grain1 note · active›']);
+    expect(
+      screen.getByText(
+        'The app files your new notes, collections, Archives Visits, summaries, and history under the active project. Your lists still show everything, whichever project is active. In Global Context, new work belongs to no project.',
+      ),
+    ).toBeTruthy();
     expect(within(screen.getByRole('region', { name: 'Related' })).getByText('1 tag')).toBeTruthy();
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Active Project' }), berlin);
@@ -127,8 +131,13 @@ describe('Settings ▸ Projects', () => {
     const edit = within(await screen.findByRole('dialog', { name: 'Edit Project' }));
     expect(edit.getByText(/Merging moves everything filed here into the project you choose/)).toBeTruthy();
     await user.click(edit.getByRole('button', { name: 'Delete Project' }));
-    const ask = within(await screen.findByRole('alertdialog', { name: 'Delete Project?' }));
-    expect(ask.getByText('Activity records are kept but unlinked from this project.')).toBeTruthy();
+    // The question names the project, and says what goes with it and what stays.
+    const ask = within(await screen.findByRole('alertdialog', { name: 'Delete “Berlin”?' }));
+    expect(
+      ask.getByText(
+        'Its research question and focus settings go with it. Your notes, collections, Archives Visits, summaries, and history stay, but they no longer belong to this project.',
+      ),
+    ).toBeTruthy();
     await user.click(ask.getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(fetch.mock.calls.some(([url, init]) => String(url).endsWith(`/projects/${berlin}`) && init?.method === 'DELETE')).toBe(true));
     await waitFor(() => expect(said()).toBe('Deleted Berlin.'));
@@ -151,6 +160,11 @@ describe('Settings ▸ Projects', () => {
     await user.click(await screen.findByRole('button', { name: /^Berlin/ }));
     await user.click(within(await screen.findByRole('dialog', { name: 'Edit Project' })).getByRole('button', { name: 'Merge into Another Project…' }));
     const merge = within(await screen.findByRole('dialog', { name: 'Merge Project' }));
+    expect(
+      merge.getByText(
+        'The app moves every note, collection, Archives Visit, summary, and history entry in “Berlin” to the project you choose. Then it deletes “Berlin,” with its research question and focus settings.',
+      ),
+    ).toBeTruthy();
     await user.click(merge.getByRole('radio', { name: 'Grain' }));
     await user.click(merge.getByRole('button', { name: 'Merge' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -178,7 +192,13 @@ describe('Settings ▸ Research Sessions', () => {
     await waitFor(() => expect(fetch.mock.calls.some(([url, init]) => String(url).endsWith('/preferences') && sent(init).body?.researchLoggingEnabled === false)).toBe(true));
     await user.click(screen.getByRole('button', { name: 'Delete Recorded Sessions…' }));
     const ask = within(await screen.findByRole('alertdialog', { name: 'Delete Recorded Sessions?' }));
-    expect(ask.getByText(/^3 events will be permanently deleted/)).toBeTruthy();
+    expect(
+      ask.getByText(
+        'The app permanently deletes 3 events: every document you opened, every search you ran, and every collection you exported. Your notes, highlights, tags, and collections are kept.',
+      ),
+    ).toBeTruthy();
+    // The records are on this server, which keeps nothing on a device or in iCloud.
+    expect(document.body.textContent).not.toMatch(/this device|iCloud/);
     await user.click(ask.getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(fetch.mock.calls.some(([url, init]) => String(url).endsWith('/me/history') && init?.method === 'DELETE')).toBe(true));
   });
@@ -196,9 +216,22 @@ describe('Settings ▸ Research Sessions', () => {
     expect(activityText(log.sessions[0]!.activities[1]!)).toBe('“wheat” — 1 result');
     expect(activityText({ id: 'E', kind: 'export', timestamp: '', format: 'zotero-api', documentCount: 3 })).toBe('Exported zotero-api — 3 documents');
     expect(sessionLength({ ...log.sessions[0]!, isOngoing: false, duration: 3_725 })).toBe('1h 2m');
+    expect(sessionLength({ ...log.sessions[0]!, isOngoing: false, duration: 1 })).toBe('1s');
+    expect(sessionLength({ ...log.sessions[0]!, isOngoing: false, duration: 0.9 })).toBeUndefined();
+    expect(activityText({ id: 'E', kind: 'export', timestamp: '', collectionName: 'Berlin', documentCount: 1_200 })).toBe('Exported Berlin — 1,200 documents');
     expect(summaryText({ sessionCount: 0, isSessionCountExact: true, eventCount: 0 })).toBe('Nothing recorded yet');
     expect(summaryText({ sessionCount: 1000, isSessionCountExact: false, eventCount: 1, lastSessionStart: '2026-10-23T10:00:00.000Z' }, new Date('2026-10-23T12:00:00.000Z')))
-      .toMatch(/^at least 1000 sessions · 1 event · last today /);
+      .toMatch(/^at least 1,000 sessions · 1 event · last today /);
+  });
+});
+
+describe('a session of a single activity', () => {
+  it('says no length, where it lasted no second, as the app’s row leaves it out', async () => {
+    const alone = { ...log.sessions[0]!, isOngoing: false, duration: 0, activityCount: 1, activities: [] };
+    stubServer({ '/readyz': ready, '/api/v1/me': me, '/api/v1/me/preferences': preferences, '/api/v1/me/history/sessions': { ...log, sessions: [alone] } });
+    renderAt('/settings/sessions/log');
+    const caption = (await screen.findByText('October 23, 2026')).parentElement?.querySelector('.caption');
+    expect(caption?.textContent).toMatch(/^\d{1,2}:\d{2}\s[AP]M · 1 event$/);
   });
 });
 
@@ -218,7 +251,7 @@ describe('the Session Log’s Show More (S36c)', () => {
     renderAt('/settings/sessions/log');
     (await screen.findByRole('button', { name: 'Show More' })).focus();
     await user.keyboard('{Enter}');
-    await waitFor(() => expect(said()).toBe('Showing the most recent 2000 of 3000 recorded activities.'), { timeout: 2_000 });
+    await waitFor(() => expect(said()).toBe('Showing the most recent 2,000 of 3,000 events.'), { timeout: 2_000 });
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Show More' }));
     await user.keyboard('{Enter}');
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Show More' })).toBeNull());
@@ -300,7 +333,7 @@ describe('Settings ▸ Data’s method appendix', () => {
     const markdown = await screen.findByRole('link', { name: 'Markdown table (frus-query-log.md)' });
     expect(markdown.getAttribute('href')).toMatch(/^\/api\/v1\/me\/history\/appendix\?format=markdown&timeZone=/);
     expect(screen.getByRole('link', { name: 'CSV (frus-query-log.csv)' }).getAttribute('download')).toBe('frus-query-log.csv');
-    expect(screen.getByText(/^Every search you ran, in a Markdown table and a CSV\./)).toBeTruthy();
+    expect(screen.getByText(/^Every search the app recorded, in a Markdown table and a CSV\./)).toBeTruthy();
     cleanup();
     stubServer({ '/readyz': ready, '/api/v1/me': me, '/api/v1/me/export/contents': exportContents(), '/api/v1/me/notes': { total: 0, items: [] } });
     renderAt('/settings/data');

@@ -259,6 +259,28 @@ describe('a smart collection’s link to its saved search', () => {
       ),
     ).toBeTruthy();
   });
+
+  it('says a linked search filters by a tag deleted since, in place of the line on where its documents come from (S38a)', async () => {
+    const linked = { savedSearchId: searchId, savedSearchName: 'Berlin wall', takesHandAddedEntries: false };
+    const deleted =
+      'This saved search filters by a tag that has been deleted, here or on another device, so this collection has no documents. Unlink it, then link another saved search or add documents by hand.';
+    const comeFromSearch = 'Documents are resolved from this saved search at export time. Static entries are ignored.';
+    for (const { savedSearchTagDeleted, shown, notShown } of [
+      { savedSearchTagDeleted: true, shown: deleted, notShown: comeFromSearch },
+      { savedSearchTagDeleted: undefined, shown: comeFromSearch, notShown: deleted },
+    ]) {
+      server({ [`${base}/${berlinId}`]: detail({ ...linked, savedSearchTagDeleted }), '/api/v1/me/saved-searches': { total: 1, items: [saved] } });
+      renderAt(`/collections/${berlinId}`);
+      await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
+      const smart = within(screen.getByRole('dialog', { name: 'Collection settings' })).getByRole('region', { name: 'Smart Collection' });
+      expect(within(smart).getByText('Berlin wall')).toBeTruthy();
+      expect(within(smart).getByText(shown)).toBeTruthy();
+      expect(within(smart).queryByText(notShown)).toBeNull();
+      // Unlink, which the line tells the reader to press.
+      expect(within(smart).getByRole('button', { name: 'Unlink' })).toBeTruthy();
+      cleanup();
+    }
+  });
 });
 
 describe('a smart collection’s entries from before its link', () => {

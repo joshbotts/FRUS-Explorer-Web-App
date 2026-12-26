@@ -463,7 +463,7 @@ enum CollectionEditing {
         return true
     }
 
-    // MARK: - Sort by Date (`CollectionEntryData.sortedByDate`)
+    // MARK: - Sort by Date (`CollectionDateSort.apply`, `CollectionEntryData.sortedByDate`)
 
     /// The two scopes of Sort by Date (`CollectionDateSortScope`).
     enum DateSortScope: String, CaseIterable, Sendable {
@@ -471,22 +471,29 @@ enum CollectionEditing {
         case withinSections
     }
 
-    /// `CollectionEntryData.sortedByDate(_:documentDates:manifest:withinSections:)` and the editor's
-    /// `sortByDate(withinSections:)`: the documents reordered by their dates into the places documents
-    /// hold, every other entry staying put, across the collection or within each heading's run, then
-    /// renumbered.
+    /// `CollectionDateSort.apply(_:to:in:documentDates:manifest:after:)` without the record its Undo reads: the
+    /// documents in date order in `scope`, and the entries numbered in the new order. A sort that moves nothing
+    /// writes nothing (PLAN's S38a).
     static func sortByDate(_ scope: DateSortScope, in collection: inout CollectionExport,
                            documentDates: [String: String], manifest: [VolumeManifestEntry]) {
+        let sorted = sortedByDate(collection.entries, scope, documentDates: documentDates, manifest: manifest)
+        guard sorted.map(\.id) != collection.entries.map(\.id) else { return }
+        collection.entries = sorted
+        renumber(&collection.entries)
+    }
+
+    /// `CollectionEntryData.sortedByDate(_:documentDates:manifest:withinSections:)`: the documents reordered by their
+    /// dates into the places documents hold, every other entry staying put, across the collection or within each
+    /// heading's run.
+    private static func sortedByDate(_ entries: [CollectionEntryExport], _ scope: DateSortScope,
+                                     documentDates: [String: String], manifest: [VolumeManifestEntry]) -> [CollectionEntryExport] {
         // Built with a loop, so that a duplicate manifest row cannot crash the sort.
         var volumeDateMap: [String: String] = [:]
         for entry in manifest {
             if let date = entry.dateRange.earliest { volumeDateMap[entry.volumeId] = date }
         }
-        let entries = collection.entries
         guard scope == .withinSections else {
-            collection.entries = globalSortedByDate(entries, documentDates: documentDates, volumeDateMap: volumeDateMap)
-            renumber(&collection.entries)
-            return
+            return globalSortedByDate(entries, documentDates: documentDates, volumeDateMap: volumeDateMap)
         }
         var result: [CollectionEntryExport] = []
         result.reserveCapacity(entries.count)
@@ -501,8 +508,7 @@ enum CollectionEditing {
         if !run.isEmpty {
             result.append(contentsOf: globalSortedByDate(run, documentDates: documentDates, volumeDateMap: volumeDateMap))
         }
-        collection.entries = result
-        renumber(&collection.entries)
+        return result
     }
 
     /// `CollectionEntryData.globalSortedByDate`: the document entries by their day, else their volume's

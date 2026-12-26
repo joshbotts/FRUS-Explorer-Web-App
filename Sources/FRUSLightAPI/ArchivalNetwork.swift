@@ -201,7 +201,12 @@ enum ArchivalNetworkRoutes {
                 return ArchivalNetworkView.noFocus(usageAvailable: resources.bundledAnalytics.usage.value(in: resources.directory) != nil)
             }
             let graph = try await graph(ask, collections: collections, resources: resources)
-            return ArchivalNetworkView(ask: ask, graph: graph, usage: resources.bundledAnalytics.usage.value(in: resources.directory)).answer()
+            var view = ArchivalNetworkView(ask: ask, graph: graph, usage: resources.bundledAnalytics.usage.value(in: resources.directory))
+            // Read only where the empty state says it: for a focus with partners, none of which shares a document with it.
+            if graph.nodes.isEmpty, graph.partnersTotal > 0 {
+                view.isMatched = try await matchedCollectionIds(resources).contains(ask.focus.id)
+            }
+            return view.answer()
         }
         router.get("/api/v1/analytics/archives/network/candidates") { request, _ -> ArchivalFocusCandidates in
             let query = try FormQuery(request.uri.query)
@@ -288,6 +293,17 @@ enum ArchivalNetworkRoutes {
         }
     }
 
+    /// The collections that the app matched a document to, as the usage index's `hasRow(forCollectionId:)` says of one.
+    /// The kit keeps that to itself, so the server reads it from what the Collections mode ranks by the same counts, over
+    /// the whole series: a collection has a row there when a document of some era was matched to it.
+    static func matchedCollectionIds(_ resources: ServerResources) async throws -> Set<String> {
+        let data = try await ArchivalAnalyticsRoutes.collections(.whole, resources: resources)
+        return try await Blocking.run {
+            Set(data.ranking(bands: ArchivalEraBand.all, lens: .namedCollections, weight: .documents,
+                             hidingUmbrella: false, limit: .max).rows.map(\.id))
+        }
+    }
+
     /// The neighbourhood's table and statement (`exportNeighbourhood(_:)`), refused for an empty network, where the
     /// app offers no export.
     static func export(query: FormQuery, resources: ServerResources) async throws -> (ChartInspectorData, AnalyticsProvenance) {
@@ -322,6 +338,9 @@ struct ArchivalNetworkView {
     let ask: ArchivalNetworkAsk
     let graph: ArchivalNetworkGraph
     let usage: CollectionUsageIndex?
+    /// Whether the app matched a document to the focus (`ArchivalNetworkRoutes.matchedCollectionIds(_:)`), which the empty
+    /// state's sentence says.
+    var isMatched = false
 
     /// The measure in force: shared documents needs the usage index.
     static func measure(_ stored: ArchivalEdgeMeasure, usage: CollectionUsageIndex?) -> ArchivalEdgeMeasure {
@@ -447,9 +466,8 @@ struct ArchivalNetworkView {
     var emptyState: ArchivalNetworkAnswer.Empty {
         ArchivalNetworkAnswer.Empty(
             title: appWords("archival.network.none.title", "No Links to Show"),
-            detail: ArchivalCounts.networkNothingToDraw(
-                graph.focus, partners: graph.partnersTotal,
-                isMatched: usage?.hasRow(forCollectionId: graph.focus.id) ?? false, locale: SearchItem.locale))
+            detail: ArchivalCounts.networkNothingToDraw(graph.focus, partners: graph.partnersTotal, isMatched: isMatched,
+                                                        locale: SearchItem.locale))
     }
 
     /// The answer for a server whose authority gives no focus to seed: the view's "Choose a Collection".

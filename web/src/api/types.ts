@@ -386,14 +386,14 @@ export type CollocationOrder = 'evidence' | 'effect';
 /** A word near a search's matches (S29f): the kit's `KeynessScore` over the merged windows. */
 export interface CollocatesNeighbour {
   term: string;
-  /** Occurrences within the windows, and in the corpus reference. */
+  /** Occurrences within the windows, and in the whole series. */
   nearby: number;
   corpusWide: number;
   logLikelihood: number;
   logRatio: number;
-  /** How many times more often here than corpus-wide. */
+  /** How many times more often here than across the series. */
   fold: number;
-  /** Rarer corpus-wide than the reference prices: its corpus count is unknown, not zero. */
+  /** Rarer across the series than the reference prices: its count there is unknown, not zero. */
   unpriced: boolean;
   /** The row's numbers, the kit's sentence: the multiple, both counts, and unpriced said plainly. */
   counts: string;
@@ -413,8 +413,12 @@ export interface SearchCollocates {
   mismatches?: string[];
   /** The row a ranking of printed forms opens with. */
   printedFormsNote?: string;
-  /** What the scan could and could not see, above the list. */
+  /** What the scan could and could not see, the list's first row. */
   caveat?: string;
+  /** What a word's number at the end of its row is, which that row adds under Evidence. */
+  scoreNote?: string;
+  /** What "unpriced" means, for a row of its own above the first word marked so; absent where none is (S38a). */
+  unpricedNote?: string;
   items: CollocatesNeighbour[];
   /** Each order, as positions in items. */
   orders: Partial<Record<CollocationOrder, number[]>>;

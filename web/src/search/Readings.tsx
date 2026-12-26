@@ -5,11 +5,11 @@
 // S24i offered refused until the server's tagger. Each says which set it read, in the Mac's words. The
 // server computes each with the kit: the timeline's years are its Years facet over what the search
 // keeps, the concordance its lines for the page, with each of its orders, and Collocates its ranking of
-// the words near the matches against the corpus reference, with each of its orders, so the browser
+// the words near the matches against the series' word counts, with each of its orders, so the browser
 // sorts nothing and counts nothing itself.
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { memo, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, memo, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import { collocatesQuery, concordanceQuery, timelineQuery } from '../api/endpoints';
 import type {
@@ -482,13 +482,13 @@ export function storedCollocationOrder(): CollocationOrder {
 
 /**
  * Collocates, as the Mac's `CollocationView` lays them out: Within and Rank by, which stay whatever the
- * panel shows, over a caveat that says which set was measured and how much of it the scan saw, then the
- * neighbours, most distinctive first, each with its multiple and its two counts, and the number the list
- * is ordered on. The server ranks over the results the search keeps, in the order chosen, less those
- * Checklist Mode hides, under the reader's Word Cloud settings, once they are known; a change of window
- * asks again, and while it is asked the caveat of the last window goes with its list; a change of order
- * asks nothing. Each neighbour opens a search for itself, as a word of the Word Cloud does, where the
- * Mac's row offers Copy.
+ * panel shows, over a list whose first row says which set was measured and how much of it the scan saw,
+ * then the neighbours, most distinctive first, each with its multiple and its two counts, and the number
+ * the list is ordered on. The server ranks over the results the search keeps, in the order chosen, less
+ * those Checklist Mode hides, under the reader's Word Cloud settings, once they are known; a change of
+ * window asks again, and while it is asked the last window's list goes, its notes with it; a change of
+ * order asks nothing. Each neighbour opens a search for itself, as a word of the Word Cloud does, where
+ * the Mac's row offers Copy.
  */
 export function CollocatesReading({
   state,
@@ -557,7 +557,6 @@ export function CollocatesReading({
             </button>
           ))}
         </div>
-        {!loading && data.state === 'ranked' && data.caveat && <p className="caption">{data.caveat}</p>}
       </div>
       {collocates.isError && !collocates.isFetching ? (
         <p className="error" role="alert">
@@ -565,33 +564,43 @@ export function CollocatesReading({
         </p>
       ) : loading ? (
         <p role="status">{copy.collocates.loading}</p>
-      ) : (
+      ) : data.state === 'unavailable' ? (
         <>
-          {/* A ranking of printed forms says so before its first row, and so does a refusal that is a result of the count. */}
+          {/* A refusal that is a result of a count of printed forms says it is one, as a ranking of them does in its list. */}
           {data.printedFormsNote && <p className="caption collocates-printed">{data.printedFormsNote}</p>}
-          {data.state === 'unavailable' ? (
-            <div className="empty-reading">
-              <h3>{data.message?.title}</h3>
-              <p>{data.message?.detail}</p>
-            </div>
-          ) : (
-            <CollocatesList collocates={data} order={order} />
-          )}
+          <div className="empty-reading">
+            <h3>{data.message?.title}</h3>
+            <p>{data.message?.detail}</p>
+          </div>
         </>
+      ) : (
+        <CollocatesList collocates={data} order={order} />
       )}
     </div>
   );
 }
 
-/** The neighbours in the order chosen, which the server gives as positions, so a change of order asks nothing. */
+/**
+ * The neighbours in the order chosen, which the server gives as positions, so a change of order asks nothing, among the
+ * Mac's three notes, each a row of the list: what the scan could and could not see first, with what the number at the end
+ * of a row is under Evidence, since Concentration's is the multiple the row says; the line a ranking of printed forms says;
+ * and what "unpriced" means, just above the first word marked so, which another order moves with that word.
+ */
 const CollocatesList = memo(function CollocatesList({ collocates, order }: { collocates: SearchCollocates; order: CollocationOrder }) {
   const positions = collocates.orders[order] ?? collocates.items.map((_, index) => index);
+  const neighbours = positions.flatMap((position) => collocates.items[position] ?? []);
+  const firstUnpriced = neighbours.findIndex((neighbour) => neighbour.unpriced);
+  const scanNote = [collocates.caveat, order === 'evidence' ? collocates.scoreNote : undefined].filter(Boolean).join(' ');
   return (
     <ol className="collocates-list" aria-label={copy.collocates.list}>
-      {positions.map((position, rank) => {
-        const neighbour = collocates.items[position];
-        return neighbour ? <CollocatesRow key={neighbour.term} neighbour={neighbour} rank={rank + 1} order={order} /> : null;
-      })}
+      {scanNote && <li className="caption collocates-note">{scanNote}</li>}
+      {collocates.printedFormsNote && <li className="caption collocates-note">{collocates.printedFormsNote}</li>}
+      {neighbours.map((neighbour, index) => (
+        <Fragment key={neighbour.term}>
+          {index === firstUnpriced && collocates.unpricedNote && <li className="caption collocates-note">{collocates.unpricedNote}</li>}
+          <CollocatesRow neighbour={neighbour} rank={index + 1} order={order} />
+        </Fragment>
+      ))}
     </ol>
   );
 });

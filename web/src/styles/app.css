@@ -1053,19 +1053,15 @@ button.facet-row:hover {
   white-space: nowrap;
 }
 
-/* Collocates (S29f), the Mac's panel: Within and Rank by over the caveat, then each neighbour on a row, its rank, the
-   word with its multiple and counts beneath, and the number the list is ordered on at the right. */
+/* Collocates (S29f), the Mac's panel: Within and Rank by over a list whose notes are rows of their own, the scan's first,
+   and each neighbour a row, its rank, the word with its multiple and counts beneath, and the number the list is ordered
+   on at the right. */
 .collocates-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 1rem;
   margin: 0.75rem 0 0.5rem;
-}
-
-.collocates-header .caption {
-  flex-basis: 100%;
-  margin: 0;
 }
 
 .collocates-list {
@@ -1082,6 +1078,11 @@ button.facet-row:hover {
   gap: 0.75rem;
   padding: 0.375rem 0.25rem;
   border-bottom: 1px solid var(--border);
+}
+
+.collocates-list .collocates-note {
+  display: block;
+  margin: 0;
 }
 
 .collocates-rank,

@@ -1,8 +1,8 @@
 // An archival collection's record (PLAN's S22d and its follow-up), at /archival-collection?id=…: the app's
-// `CollectionDetailView`, every section in its order. The record's name, its FRUS-text chip, its repository, record
-// group and lot, the last two as a reader knows them rather than as the authority keys them, and up to six of the
-// forms FRUS also cites it by; its NARA Catalog link, where the server's central files do not mark its NAID as a
-// mis-resolution; In Your Library, the documents of this server's index that cite it, with their Archival Neighbors;
+// `CollectionDetailView`, every section in its order. The record's name, its FRUS-text chip, its repository and its
+// lot by the names a reader knows rather than the authority's keys, its record group, and up to six of the forms FRUS
+// also cites it by; its NARA Catalog link, where the server's central files do not mark its NAID as a mis-resolution;
+// In Your Library, the documents of this server's index that cite it, with their Archival Neighbors;
 // Related Collections, each opening its own record, with its shared volumes and its overlap's meter; Cited Over Time,
 // its citing volumes by coverage era, drawn as the search timeline draws its chart, with the kit's reading beneath and
 // its table; Divided at NARA, the series NARA divided its lot across; Unprinted Material, the volumes whose footnotes

@@ -315,7 +315,10 @@ import Testing
                                              #"{"polygon":[[\#(x - 50),\#(y - 50)],[\#(x + 50),\#(y - 50)],[\#(x + 50),\#(y + 50)],[\#(x - 50),\#(y + 50)]]}"#)
             #expect(saved.status == .created, "\(String(buffer: saved.body))")
             let corpus = try decode(WorkingCorpus.self, saved)
-            #expect(corpus.documentCount == 1 && corpus.sourceDescription == SemanticMapCapture.sourceDescription(scopeLabel: "Canal"))
+            #expect(corpus.documentCount == 1)
+            // The set as an exported figure names one, by its kind and its name.
+            #expect(corpus.sourceDescription == SemanticMapCapture.sourceDescription(scope: .set(.tag, name: "Canal"), locale: SearchItem.locale))
+            #expect(corpus.sourceDescription == "Semantic map selection from the documents tagged “Canal”")
             // The saved corpus is a set the menu lists at once.
             #expect(try await Self.sets(client).workingCorpora.contains { $0.id.lowercased() == corpus.id.lowercased() })
         }

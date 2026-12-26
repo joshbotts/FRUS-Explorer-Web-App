@@ -312,8 +312,10 @@ import Testing
              Self.networkServer, #"detail: ArchivalNetworkBuilder.cardDetail(for: node, in: graph, usage: usage, locale: SearchItem.locale),"#),
             (Self.network, #"caption: node.kind == .collection ? node.category.displayName : String(localized: "archival.network.class.caption.v2","#,
              Self.networkServer, #"caption: node.kind == .collection ? node.category.displayName : appWords("archival.network.class.caption.v2","#),
+            // The kit keeps `hasRow(forCollectionId:)` to itself, so the server knows a matched collection by the documents
+            // that the Collections mode ranks; `theMatchedCollectionsAreTheUsageIndexs` holds the two alike for every one.
             (Self.network, #"ArchivalCounts.networkNothingToDraw(graph.focus, partners: graph.partnersTotal, isMatched: usage?.hasRow(forCollectionId: graph.focus.id) ?? false)"#,
-             Self.networkServer, #"ArchivalCounts.networkNothingToDraw(graph.focus, partners: graph.partnersTotal, isMatched: usage?.hasRow(forCollectionId: graph.focus.id) ?? false, locale: SearchItem.locale)"#),
+             Self.networkServer, #"ArchivalCounts.networkNothingToDraw(graph.focus, partners: graph.partnersTotal, isMatched: isMatched, locale: SearchItem.locale)"#),
             (Self.network, #"measure.detail(shared: node.sharedVolumeCount, documents: node.sharedDocumentCount))"#,
              Self.networkServer, #"measure.detail(shared: node.sharedVolumeCount, documents: node.sharedDocumentCount))"#),
             (Self.network, #"kind, node.category.displayName,"#,

@@ -396,14 +396,14 @@ function Editor({ detail }: { detail: CollectionDetail }) {
             {
               kind: 'item',
               label: copy.collectionEditor.sortWhole,
-              hint: copy.collectionEditor.sortWholeDetail,
+              detail: copy.collectionEditor.sortWholeDetail,
               disabled: !sortable,
               onSelect: () => void sort('wholeCollection'),
             },
             {
               kind: 'item',
               label: copy.collectionEditor.sortSections,
-              hint: copy.collectionEditor.sortSectionsDetail,
+              detail: copy.collectionEditor.sortSectionsDetail,
               disabled: !sortable,
               onSelect: () => void sort('withinSections'),
             },

@@ -3,8 +3,9 @@
 // d2, dated 9 and 10 November 1960, say "treaties", and frus1894Nicaragua's d1, of 25 January 1894, says "canal".
 // Corpus Analytics opens from the header's Analytics menu; a term is charted by keyboard; Group by changes the
 // axis and Measure the unit, by keyboard, each read back from the table beside the chart; the CSV with the method
-// block and the figure, PNG and SVG, are saved. Then Chronology shows a range, its legend filters the list by
-// keyboard, and its table and sections are read. Vega draws under the app's policy: the suite fails on any console
+// block and the figure, PNG and SVG, are saved. A chart by decade whose years start and end partway through one says that it
+// counts whole decades, and years with no match say so (PLAN's S38a). Then Chronology shows a range, its legend filters the
+// list by keyboard, and its table and sections are read. Vega draws under the app's policy: the suite fails on any console
 // error, a policy violation among them. The test leaves the measure, values and colours this browser keeps as it
 // found them.
 import { readFile } from 'node:fs/promises';
@@ -51,7 +52,7 @@ test('charts a term, changes its axis and unit by keyboard, reads the table and 
     await tabTo(page, page.getByRole('searchbox', { name: 'Term' }));
     await page.keyboard.type('treaties');
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('heading', { level: 2, name: '"treaties" — by Year' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: '“treaties” — by Year' })).toBeVisible();
     expect(await table(page)).toEqual([
       ['Term', 'Year', 'Matching documents', 'Indexed documents in period', 'Share of indexed documents (%)', 'Plotted value'],
       ['treaties', '1960', '2', '2', '100', '2'],
@@ -59,15 +60,15 @@ test('charts a term, changes its axis and unit by keyboard, reads the table and 
     await expect(textIn(page, '2 documents matched', { exact: true })).toBeVisible();
     // Search's count of the documents the link opens.
     await expect(page.getByRole('link', { name: /View 2 documents/ })).toBeVisible();
-    await expect(page.getByRole('img', { name: '"treaties" — by Year. The table beside the chart lists its numbers.' }).locator('svg')).toBeVisible();
+    await expect(page.getByRole('img', { name: '“treaties” — by Year. The table beside the chart lists its numbers.' }).locator('svg')).toBeVisible();
     await axeCheck(page);
 
     // The axis, by keyboard: Group by's arrow keys move along its options, By Year to By Volume.
     const groupBy = page.getByRole('combobox', { name: 'Group by' });
     await tabTo(page, groupBy);
     for (const [step, heading] of [
-      [1, '"treaties" — by Month'],
-      [2, '"treaties" — by Day'],
+      [1, '“treaties” — by Month'],
+      [2, '“treaties” — by Day'],
       [3, '“treaties” — by Subseries'],
       [4, '“treaties” — by Volume'],
     ] as const) {
@@ -82,21 +83,24 @@ test('charts a term, changes its axis and unit by keyboard, reads the table and 
     expect(byVolume[1]?.[2]).toBe('2');
     // A breakdown's row opens its documents in Search.
     await expect(page.locator('.analytics-table').getByRole('link', { name: byVolume[1]?.[1] ?? '' })).toBeVisible();
-    await expect(textIn(page, 'The year range applies to the time views; the breakdowns show the whole span.')).toBeVisible();
+    await expect(textIn(page, 'By Subseries and By Volume count every year, whatever years you’ve chosen.')).toBeVisible();
     await axeCheck(page);
 
     // Back to By Year, and the unit, by keyboard: Measure's arrow keys move from Documents to Occurrences.
     for (let step = 0; step < 4; step += 1) await page.keyboard.press('ArrowUp');
-    await expect(page.getByRole('heading', { level: 2, name: '"treaties" — by Year' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: '“treaties” — by Year' })).toBeVisible();
     const documents = page.getByRole('radio', { name: 'Documents', exact: true });
     await tabTo(page, documents);
     await expect(documents).toBeChecked();
     await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('radio', { name: 'Occurrences', exact: true })).toBeChecked();
     await expect(page).toHaveURL(/measure=occurrences/);
-    await expect.poll(async () => (await table(page))[0]?.[2]).toBe('Occurrences (index stems)');
-    expect((await table(page))[1]).toEqual(['treaties', '1960', '2', '2', '100', '2']);
-    await expect(textIn(page, '2 occurrences', { exact: true })).toBeVisible();
+    // The table gives a share of documents alone, so it has none beside occurrences.
+    await expect.poll(async () => (await table(page))[0]).toEqual(['Term', 'Year', 'Occurrences (every form)', 'Indexed documents in period', 'Plotted value']);
+    expect((await table(page))[1]).toEqual(['treaties', '1960', '2', '2', '2']);
+    // Under the chart, and beside the volume they come from in its legend.
+    await expect(page.locator('.analytics-footnote')).toHaveText('2 occurrences');
+    await expect(page.getByRole('list', { name: 'Volumes' }).getByRole('listitem')).toHaveText(/ 2 occurrences$/);
     // Values are a share of documents alone, so they yield under Occurrences.
     await expect(page.getByRole('radio', { name: '% of documents', exact: true })).toBeDisabled();
     await axeCheck(page);
@@ -109,11 +113,12 @@ test('charts a term, changes its axis and unit by keyboard, reads the table and 
     const csvSaving = page.waitForEvent('download');
     await page.keyboard.press('Enter');
     const csv = await csvSaving;
-    expect(csv.suggestedFilename()).toMatch(/^FRUS-Analytics-treaties-By-Year-\d{4}-\d{2}-\d{2}\.csv$/);
+    expect(csv.suggestedFilename()).toMatch(/^FRUS-Analytics-treaties-by-Year-\d{4}-\d{2}-\d{2}\.csv$/);
     const text = await readFile(await csv.path(), 'utf8');
-    expect(text).toContain('# FRUS Explorer — analytics export\n#\n# Figure: "treaties" — By Year\n# Term(s): treaties\n# Grouped by: By Year\n');
-    expect(text).toContain('# Counting: Occurrences (stems)\n');
-    expect(text).toContain('\nTerm,Year,Occurrences (index stems),Indexed documents in period,Share of indexed documents (%),Plotted value\ntreaties,1960,2,2,100,2\n');
+    // Each line of the method in one cell, after a mark that a script can be told to skip.
+    expect(text).toContain('#,"FRUS Explorer — analytics export"\n#\n#,"Figure: “treaties” — by Year"\n#,"Term(s): treaties"\n#,"Grouped by: By Year"\n');
+    expect(text).toContain('#,"Counting: Occurrences (every form)"\n');
+    expect(text).toContain('\nTerm,Year,Occurrences (every form),Indexed documents in period,Plotted value\ntreaties,1960,2,2,2\n');
     // The menu hands the focus back to its button once an item is chosen, as the app's menus do.
     await expect(exportMenu).toBeFocused();
     for (const [item, steps, extension, start] of [
@@ -126,7 +131,7 @@ test('charts a term, changes its axis and unit by keyboard, reads the table and 
       const saving = page.waitForEvent('download');
       await page.keyboard.press('Enter');
       const figure = await saving;
-      expect(figure.suggestedFilename()).toMatch(new RegExp(`^FRUS-Analytics-treaties-By-Year-\\d{4}-\\d{2}-\\d{2}\\.${extension}$`));
+      expect(figure.suggestedFilename()).toMatch(new RegExp(`^FRUS-Analytics-treaties-by-Year-\\d{4}-\\d{2}-\\d{2}\\.${extension}$`));
       expect([...(await readFile(await figure.path())).subarray(0, 4)]).toEqual([...start]);
       await expect(exportMenu).toBeFocused();
     }
@@ -134,6 +139,31 @@ test('charts a term, changes its axis and unit by keyboard, reads the table and 
   } finally {
     await forget(page);
   }
+});
+
+test('says where a chart by decade counts more than the years chosen, and where a term has no match in them', async ({ page }) => {
+  await page.goto('search');
+  await forget(page);
+  // By Decade counts all of the 1950s and the 1960s, and its axis labels each at its first year.
+  await page.goto('analytics/corpus?term=treaties&axis=byDecade&from=1955&to=1965');
+  await expect(page.getByRole('heading', { level: 2, name: '“treaties” — by Decade' })).toBeVisible();
+  await expect(textIn(page, 'By Decade counts whole decades, so this chart includes years outside 1955–1965.')).toBeVisible();
+  const drawn = page.getByRole('img', { name: '“treaties” — by Decade. The table beside the chart lists its numbers.' }).locator('svg');
+  await expect(drawn).toBeVisible();
+  await expect(textIn(drawn, '1950', { exact: true })).toBeVisible();
+  await expect(textIn(drawn, '1960', { exact: true })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Curve' })).toBeChecked();
+  await axeCheck(page);
+  // Reset shows every year again, and whole decades are then what the reader asked for.
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(page).not.toHaveURL(/from=1955/);
+  await expect(textIn(page, /^By Decade counts whole decades/)).toHaveCount(0);
+
+  await page.goto('analytics/corpus?term=treaties&axis=byMonth&from=1950&to=1955');
+  await expect(page.getByRole('heading', { level: 3, name: 'No Matches in These Years' })).toBeVisible();
+  await expect(textIn(page, 'No document dated from 1950 to 1955 matches “treaties.” Choose other years above the chart.')).toBeVisible();
+  await expect(textIn(page, '0 documents matched · 2 in all years', { exact: true })).toBeVisible();
+  await axeCheck(page);
 });
 
 test('shows a range in Chronology, filters its list by the legend by keyboard, and reads its table', async ({ page }) => {

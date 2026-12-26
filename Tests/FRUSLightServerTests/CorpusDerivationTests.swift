@@ -133,16 +133,15 @@ enum DerivationSeeds {
     }
 
     /// What the question says of the kit's `outcome`, read against the served index's `indexed` volumes: the kit's
-    /// refusal, or its capture's name, count and description, and its statement a sentence a line, each document
-    /// indexed on this server where the kit's is indexed on this device.
+    /// refusal, or its capture's name, count and description, and its statement a sentence a line, in the kit's words for
+    /// volumes a server holds.
     static func kits(_ outcome: WorkingCorpusDerivation.Outcome, indexed: Set<String>) -> CorpusDerivation {
         guard case .saves(let capture, let notes) = outcome else { return CorpusDerivation(refusal: outcome.refusal(locale: locale)) }
         let coverage = WorkingCorpusResolver(indexedVolumeIds: indexed).resolve(documentKeys: capture.documentKeys)
-        let statement = capture.statement(coverage: coverage, notes: notes, locale: locale)
-        #expect(statement.contains(" indexed on this device."), "the kit's words, which the server's replace")
+        let statement = capture.statement(coverage: coverage, notes: notes, place: .server, locale: locale)
+        #expect(statement.contains(" indexed on this server.") && !statement.contains("device"), "the kit's words for a server")
         return CorpusDerivation(name: capture.name, documentCount: capture.documentKeys.count, sourceDescription: capture.sourceDescription,
-                                statement: statement.replacingOccurrences(of: " indexed on this device.", with: " indexed on this server.")
-                                    .components(separatedBy: "\n"))
+                                statement: statement.components(separatedBy: "\n"))
     }
 
     /// Combine… and Documents in Common…: the kit's corpus, named oldest first from whichever order they come in, with
@@ -171,7 +170,7 @@ enum DerivationSeeds {
             #expect(try await Self.derive(owner, "combine", [Seeds.cuba, Seeds.laos, Seeds.berlin]) == three, "named alike in any order")
 
             let same = try await Self.derive(owner, "combine", [Seeds.berlin, Seeds.part])
-            #expect(same.documentCount == 3 && same.statement?.last == "It holds the same documents as “Berlin”.")
+            #expect(same.documentCount == 3 && same.statement?.last == "It holds the same documents as “Berlin.”")
             // L94 (D7): a Meaning search's closest matches are no capture cut short.
             let meaning = try await Self.derive(owner, "combine", [Seeds.berlin, Seeds.meaning])
             #expect(meaning.sourceDescription?.contains("“Meaning” (2 documents, captured Oct 6, 2026; Meaning search — the 2 closest matches)") == true)
@@ -212,9 +211,9 @@ enum DerivationSeeds {
             #expect(cuba.name == "Cuba without Berlin — \(Self.stamp)" && cuba.documentCount == 1)
 
             let nothing = try await Self.derive(owner, "subtract", [Seeds.inside, Seeds.berlin])
-            #expect(nothing == CorpusDerivation(refusal: "Every document of “Inside” is in “Berlin”, so nothing would be left. Nothing was saved."))
+            #expect(nothing == CorpusDerivation(refusal: "Every document of “Inside” is in “Berlin,” so nothing would be left. Nothing was saved."))
             let whole = try await Self.derive(owner, "subtract", [Seeds.berlin, Seeds.elsewhere])
-            #expect(whole.documentCount == 3 && whole.statement?.last == "It holds the same documents as “Berlin”.")
+            #expect(whole.documentCount == 3 && whole.statement?.last == "It holds the same documents as “Berlin.”")
             // L94 (D7): the removed corpus cut short is named so, and leaves the result as whole as the kept one.
             let removed = try await Self.derive(owner, "subtract", [Seeds.berlin, Seeds.cut])
             #expect(removed.sourceDescription?.contains("cut short at its capture") == true)
@@ -317,7 +316,7 @@ enum DerivationSeeds {
 
             let refused = try await Self.save(owner, "subtract", [Seeds.inside, Seeds.berlin], name: "Nothing")
             #expect(try problem(refused, .badRequest).detail
-                    == "Every document of “Inside” is in “Berlin”, so nothing would be left. Nothing was saved.")
+                    == "Every document of “Inside” is in “Berlin,” so nothing would be left. Nothing was saved.")
             #expect(problemCode(refused) == "DERIVATION_REFUSED")
 
             let after = try decode(WorkingCorpusList.self, try await owner.get("/api/v1/me/working-corpora"))
@@ -327,12 +326,12 @@ enum DerivationSeeds {
     }
 
     /// The reader's time zone writes the stamp and the days the sources were captured; a combination past the record's
-    /// budget is the kit's refusal, and one at it is saved.
+    /// budget is the kit's refusal, and one at it is saved, opened and searched inside.
     @Test(arguments: UserStoreKind.available) func theZoneAndTheBudgetAreTheKits(_ kind: UserStoreKind) async throws {
         let fixture = try await CorpusDerivationFixture(kind: kind)
         defer { fixture.test.close() }
-        let first = Seeds.source(20, "First", (1...4_000).map { "v1/d\($0)" })
-        let second = Seeds.source(21, "Second", (3_501...7_500).map { "v1/d\($0)" })
+        let first = Seeds.source(20, "First", (1...8_000).map { "frus1961-63v06/d\($0)" })
+        let second = Seeds.source(21, "Second", (7_001...15_000).map { "frus1961-63v06/d\($0)" })
         let third = Seeds.source(22, "Third", ["v9/d1"])
         try fixture.keep(Seeds.berlin, Seeds.cuba, first, second, third)
         try await fixture.app.test(.router) { client in
@@ -344,13 +343,27 @@ enum DerivationSeeds {
             #expect(there.sourceDescription?.contains("“Berlin” (3 documents, captured Oct 3, 2026;") == true, "noon in UTC is the evening there")
 
             let fits = try await Self.derive(owner, "combine", [first, second])
-            #expect(fits.refusal == nil && fits.documentCount == 7_500)
+            #expect(fits.refusal == nil && fits.documentCount == 15_000)
             let over = try await Self.derive(owner, "combine", [first, second, third])
             #expect(over == CorpusDerivation(
-                refusal: "The new corpus would hold 7,501 documents, more than the 7,500 a working corpus keeps. Nothing was saved."))
+                refusal: "The new corpus would hold 15,001 documents, more than the 15,000 a working corpus keeps. Nothing was saved."))
             let saved = try await Self.save(owner, "combine", [first, second], name: "At the budget")
             #expect(saved.status == .created)
-            #expect(try decode(WorkingCorpus.self, saved).documentCount == 7_500)
+            let kept = try decode(WorkingCorpus.self, saved)
+            #expect(kept.documentCount == 15_000)
+            // One of as many as a corpus keeps opens whole, its two dated documents by their days and the rest by number, 9
+            // before 10; and a search inside it, which gives SQLite a value for each of its documents, runs with its facets
+            // and its timeline.
+            let detail = try decode(WorkingCorpusDetail.self, try await owner.get("/api/v1/me/working-corpora/\(kept.id)"))
+            #expect(detail.sections.map(\.documents.count) == [15_000])
+            let undated = detail.sections[0].documents.map(\.documentId).filter { $0 != "d1" && $0 != "d2" }
+            #expect(undated == (3...15_000).map { "d\($0)" }, "the documents of one day by number")
+            let search = "keywords=treaties&workingCorpusId=\(kept.id)"
+            #expect(try decode(SearchResultList.self, try await owner.get("/api/v1/search?\(search)")).total == 2)
+            for reading in ["facets?section=years&", "facets?section=volumes&", "timeline?"] {
+                let response = try await owner.get("/api/v1/search/\(reading)\(search)")
+                #expect(response.status == .ok, "\(reading): \(String(buffer: response.body))")
+            }
         }
     }
 

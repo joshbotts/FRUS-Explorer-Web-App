@@ -170,8 +170,8 @@ enum CitationRoutes {
 
         // The index's row and number first, as the Mac's citation popover takes them; for a row
         // with no number, or no row, the number the reader takes from the TEI, its printed number
-        // or else its first numbered head (`readersNumber(of:)`). The reader cites without search,
-        // so a stack that cannot be had leaves the TEI.
+        // or else, but for a section, its first numbered head (`IndexingPipeline.documentNumber(of:)`).
+        // The reader cites without search, so a stack that cannot be had leaves the TEI.
         var entry: DocumentBrowserEntry?
         if let served = try? await provider.servedIfReady() {
             entry = try await served.pipeline.document(forDocumentId: documentId, inVolume: volumeId)
@@ -185,7 +185,7 @@ enum CitationRoutes {
         if number == nil {
             do {
                 let parsed = try await reader.document(volume: volumeId, document: documentId)
-                number = given(readersNumber(of: parsed.ast))
+                number = given(IndexingPipeline.documentNumber(of: parsed.ast))
                 if number != nil { numberSource = "tei" }
                 // Chicago's and Turabian's note leads with the document's heading and dateline since
                 // FRUS-Explorer#2053 (decision 232), so a document the index lacks is cited with the two

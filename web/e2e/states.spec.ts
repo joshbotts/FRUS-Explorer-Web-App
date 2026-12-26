@@ -184,7 +184,7 @@ test('states: a corpus renamed and deleted', async ({ page }) => {
   await expect(said(page)).toHaveText('Renamed to States: pacts.');
 
   const remove = page.getByRole('button', { name: 'Delete Corpus' });
-  const deleting = page.getByRole('alertdialog', { name: 'Delete Working Corpus?' });
+  const deleting = page.getByRole('alertdialog', { name: 'Delete “States: pacts”?' });
   await opened(page, deleting, remove, () => press(page, remove));
   await press(page, deleting.getByRole('button', { name: 'Delete' }));
   await expect(page).toHaveURL(/browse\/corpora$/);

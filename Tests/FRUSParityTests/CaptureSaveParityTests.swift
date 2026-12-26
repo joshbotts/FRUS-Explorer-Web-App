@@ -6,8 +6,8 @@
 // view model builds, computed here with a host's own store): every document drawn, its pages left out and counted, a
 // brushed range honoured, the kit's sentence where it leaves none, and a visit's seeds with the picker's basis, the kit's
 // line over the packet a visit of them derives. The kit writes a brushed range's two days in the process's locale; the
-// server writes them in US English, and says this server where the kit says this device. Mirrored: the app's save of
-// each screen, the menus that offer them and when, and every word.
+// server writes them in US English, and says this server where a visit's basis in the kit says this device. Mirrored:
+// the app's save of each screen, the menus that offer them and when, and every word.
 
 import FRUSLightCore
 import FRUSLightTestSupport
@@ -69,12 +69,11 @@ import Testing
     }
 
     /// The question the app asks before `capture` is saved (`WorkingCorpusSaveModifier`): the kit's statement over what
-    /// the served index holds of it, a sentence a line, of this server where the kit's says this device.
+    /// the served index holds of it, a sentence a line, in its words for volumes a server holds.
     static func question(_ capture: WorkingCorpusCapture, notes: [String]) -> CorpusDerivation {
         let coverage = WorkingCorpusResolver(indexedVolumeIds: served).resolve(documentKeys: capture.documentKeys)
         return CorpusDerivation(name: capture.name, documentCount: capture.documentKeys.count, sourceDescription: capture.sourceDescription,
-                                statement: capture.statement(coverage: coverage, notes: notes, locale: locale)
-                                    .replacingOccurrences(of: " indexed on this device", with: " indexed on this server")
+                                statement: capture.statement(coverage: coverage, notes: notes, place: .server, locale: locale)
                                     .components(separatedBy: "\n"))
     }
 
@@ -107,7 +106,8 @@ import Testing
         let layout = ask.layout ?? (eligible ? .timeline : .network)
         let capture = CrossReferenceGraphDisplay.capture(nodes: nodes, edges: edges, graph: graph, dateValues: values,
                                                          dateWindow: layout == .timeline && eligible ? ask.domain : nil)
-        return (capture, CrossReferenceGraphCapture.documentLabel(volumeId: key.volumeId, documentId: key.documentId,
+        return (capture, CrossReferenceGraphCapture.documentLabel(volumeId: key.volumeId, volumeName: host.volumeName(key.volumeId),
+                                                                  documentId: key.documentId,
                                                                   documentNumber: graph.nodeMetadata[key.compositeString]?.documentNumber))
     }
 
@@ -320,8 +320,8 @@ import Testing
              Self.graphServer, #"let window = layout == .timeline && eligible ? request.domain : nil"#),
             (Self.graphModel, #"return CrossReferenceGraphDisplay.capture(nodes: baseDisplayNodes, edges: baseDisplayEdges, graph: graph, dateValues: nodeDateValues, dateWindow: drawnDateWindow)"#,
              Self.graphServer, #"let capture = CrossReferenceGraphDisplay.capture(nodes: nodes, edges: edges, graph: loaded, dateValues: dateValues, dateWindow: window)"#),
-            (Self.graphModel, #"CrossReferenceGraphCapture.documentLabel(volumeId: centralVolumeId, documentId: centralDocumentId, documentNumber: graph?.nodeMetadata[centralKey]?.documentNumber)"#,
-             Self.graphServer, #"let label = CrossReferenceGraphCapture.documentLabel(volumeId: volumeId, documentId: documentId, documentNumber: loaded.nodeMetadata[centralKey]?.documentNumber)"#),
+            (Self.graphModel, #"CrossReferenceGraphCapture.documentLabel(volumeId: centralVolumeId, volumeName: volumeName(of: centralVolumeId), documentId: centralDocumentId, documentNumber: graph?.nodeMetadata[centralKey]?.documentNumber)"#,
+             Self.graphServer, #"let label = CrossReferenceGraphCapture.documentLabel(volumeId: volumeId, volumeName: volumeName(volumeId), documentId: documentId, documentNumber: loaded.nodeMetadata[centralKey]?.documentNumber)"#),
             (graph, #"guard capture.documentCount > 0 else { saveOutcome = CrossReferenceGraphCapture.nothingToSave"#,
              Self.graphServer, #"return (saved.capture.documentCount > 0 ? saved : nil, served)"#),
             (graph, #"let corpus = capture.workingCorpus(documentLabel: vm.saveDocumentLabel, stamp: WorkingCorpusCapture.stamp(for: Date()))"#,

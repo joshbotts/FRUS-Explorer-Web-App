@@ -149,7 +149,7 @@ describe('the keyboard, as the archives’ network is explored', () => {
         held.then(() => around(url.searchParams.get('focus') ?? 'c1', url.searchParams.get('selected') ?? undefined)),
     });
     renderAt('/analytics/archives?mode=network');
-    await explores({ first: 'Collections co-cited with Lot 66 D 204', second: 'Collections co-cited with Lot 59 D 95', explore: 'Explore This Collection', place }, () => {
+    await explores({ first: 'Collections cited in the same volumes as Lot 66 D 204', second: 'Collections cited in the same volumes as Lot 59 D 95', explore: 'Explore This Collection', place }, () => {
       const shut = gate();
       held = shut.opened;
       return shut.open;

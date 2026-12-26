@@ -73,20 +73,20 @@ describe('Source Explorer', () => {
     expect(within(provenance).getByRole('img', { name: 'Source: the FRUS volumes only.' })).toBeTruthy();
     const bundled = section('NARA Catalog Record');
     expect(within(bundled).getByRole('link', { name: 'Open Series in NARA Catalog' }).getAttribute('target')).toBe('_blank');
-    expect(within(bundled).getByText(/^Resolved from the bundled index/)).toBeTruthy();
+    expect(within(bundled).getByText(/^The app found this series by its lot number\./)).toBeTruthy();
+    // The entry number is asked for with the lot, where the series has one.
+    expect(within(bundled).getByText(/^When you ask NARA for the original records, give the HMS\/MLR entry number with the lot number\./)).toBeTruthy();
     // With no key, the user's or the instance's, the app's prompt, naming the web's place for keys, and no search.
     const catalog = section('NARA Catalog');
     expect(await within(catalog).findByText('NARA Catalog API Key Required')).toBeTruthy();
-    expect(
-      within(catalog).getByText(
-        'A free NARA Catalog API key is required to search for lot file and Presidential Library records. Add your key in Settings ▸ Keys.',
-      ),
-    ).toBeTruthy();
+    expect(within(catalog).getByText('A free API key is required to search the NARA Catalog. Add your key in Settings ▸ Keys.')).toBeTruthy();
     expect(within(catalog).queryByRole('link', { name: 'Search NARA Catalog Manually' })).toBeNull();
-    // The neighbours: the kit's line, the rows, the count, the match and the way to their three scopes.
+    // The neighbours: the kit's line, the rows, the count, how many the rows leave out, the match and the way to their
+    // three scopes.
     const neighbours = section('Archival Neighbors');
     expect(within(neighbours).getByText(sources.lot!.neighbours.basis!)).toBeTruthy();
     expect(within(neighbours).getByText(String(sources.lot!.neighbours.totalCount))).toBeTruthy();
+    expect(within(neighbours).getByText('Not shown: 55 more documents that share this source.')).toBeTruthy();
     expect(within(neighbours).getByText(`Matching archival source: ${sources.lot!.neighbours.matchKey}`)).toBeTruthy();
     const first = sources.lot!.neighbours.documents[0]!;
     expect(within(neighbours).getByRole('link', { name: new RegExp(first.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).getAttribute('href')).toBe(
@@ -98,7 +98,7 @@ describe('Source Explorer', () => {
     const collection = section('Archival Collection');
     expect(within(collection).getByRole('link', { name: sources.lot!.collection!.name }).getAttribute('href')).toContain('/archival-collection?id=');
     expect(within(collection).getByText(`Cited in ${sources.lot!.collection!.volumeCount} volumes across the series`)).toBeTruthy();
-    expect(within(collection).getByText('Matched against the bundled cross-volume collection authority.')).toBeTruthy();
+    expect(within(collection).getByText('The app matched this source note to its own list of the collections FRUS cites.')).toBeTruthy();
   });
 
   it('gives the classification chip its words for a screen reader', async () => {
@@ -113,25 +113,36 @@ describe('Source Explorer', () => {
     expect(row(provenance, 'Type')).toBe('State Dept. Subject-Numeric File (February 1963–1973)');
     expect(row(provenance, 'File Designation')).toBe('POL Libya-U.S');
     expect(row(provenance, 'File Years')).toBe('1970–73');
+    // What to give NARA for the record, in the kit's words.
+    expect(within(provenance).getByText(/^To request the original record from NARA, you will need the file designation above/)).toBeTruthy();
     const period = section('NARA Finding Aids by Period');
     expect(row(period, 'Filing Period')).toBe('February 1963–1973 (Subject-Numeric File)');
     expect(within(period).getByRole('link', { name: 'Open NARA Finding Aids for This Period' })).toBeTruthy();
     expect(within(period).getByRole('link', { name: 'Filing Manual for This Period (PDF)' })).toBeTruthy();
   });
 
-  it('shows a central-files citation its filing period, its finding aids and its manual', async () => {
+  it('shows a central-files citation what to give NARA, its filing period, its finding aids and its manual', async () => {
     await open(sources.centralFiles!);
-    expect(row(section('Provenance'), 'Type')).toBe('State Dept. Central Files (RG 59)');
+    const provenance = section('Provenance');
+    expect(row(provenance, 'Type')).toBe('State Dept. Central Files (RG 59)');
+    expect(within(provenance).getByText(/^To request the original record from NARA, give them the file number above\./)).toBeTruthy();
     const period = section('NARA Finding Aids by Period');
     expect(row(period, 'Filing Period')).toBe('1960–January 1963');
     expect(within(period).getByRole('link', { name: 'Filing Manual for This Period (PDF)' })).toBeTruthy();
+    expect(within(period).getByText(/^The filing manual for this period is available on the linked NARA page/)).toBeTruthy();
+  });
+
+  it('writes a collection’s one citing volume in the form for one', async () => {
+    const { collection: record, ...rest } = sources.lot!;
+    await open({ ...rest, collection: { ...record!, volumeCount: 1 } });
+    expect(within(section('Archival Collection')).getByText('Cited in 1 volume across the series')).toBeTruthy();
   });
 
   it('shows a pre-1906 document the series it was likely filed in, with its confidence and its rolls', async () => {
     await open(sources.pre1906!);
     expect(screen.queryByRole('region', { name: 'Source Note' })).toBeNull();
-    const series = section('Digitized Department of State Records (pre-1906)');
-    expect(within(series).getByText(/^This document predates the 1906 Numerical File/)).toBeTruthy();
+    const series = section('Digitized Department of State Records (to August 1906)');
+    expect(within(series).getByText(/^This document is older than the Department’s Numerical File, which began in August 1906\./)).toBeTruthy();
     expect(within(series).getByRole('img', { name: 'Confidence: Likely' })).toBeTruthy();
     expect(within(series).getByRole('img', { name: 'Source: FRUS joined to the National Archives catalog.' })).toBeTruthy();
     const roll = sources.pre1906!.countrySeries!.homes[0]!.rolls[0]!;
@@ -146,9 +157,9 @@ describe('Source Explorer', () => {
       'This document’s dateline misprints its date, so its rolls below are those that cover the date the Office of the Historian’s editors gave it.';
     const pre1906 = sources.pre1906!;
     await open({ ...pre1906, countrySeries: { ...pre1906.countrySeries!, rollsNote } });
-    const series = section('Digitized Department of State Records (pre-1906)');
+    const series = section('Digitized Department of State Records (to August 1906)');
     const captions = Array.from(series.querySelectorAll('.se-caption')).map((caption) => caption.textContent);
-    expect(captions[0]).toMatch(/^This document predates the 1906 Numerical File/);
+    expect(captions[0]).toMatch(/^This document is older than the Department’s Numerical File/);
     expect(captions[1]).toBe(rollsNote);
   });
 
@@ -194,10 +205,10 @@ describe('Source Explorer', () => {
     // A refusal says the server's words, with the manual search; none says the app's line, with it too.
     await open(withQuery({ sectionTitle: 'NARA Catalog', isVerified: true }), {
       '/api/v1/nara': { key: 'user', offline: false } satisfies NARAStatus,
-      'POST /api/v1/nara/search': new ProblemAnswer(502, 'NARA_UNREACHABLE', 'Network unavailable. Connect to look up this source in the NARA Catalog.'),
+      'POST /api/v1/nara/search': new ProblemAnswer(502, 'NARA_UNREACHABLE', 'This server couldn’t reach the NARA Catalog. Try again later.'),
     });
     const failed = section('NARA Catalog');
-    expect((await within(failed).findByRole('alert')).textContent).toBe('Network unavailable. Connect to look up this source in the NARA Catalog.');
+    expect((await within(failed).findByRole('alert')).textContent).toBe('This server couldn’t reach the NARA Catalog. Try again later.');
     expect(within(failed).getByRole('link', { name: 'Search NARA Catalog Manually' })).toBeTruthy();
     cleanup();
     await open(withQuery({ sectionTitle: 'NARA Catalog', isVerified: true }), {
@@ -240,17 +251,46 @@ describe('Source Explorer', () => {
     expect(within(offline).queryByText('NARA Catalog API Key Required')).toBeNull();
   });
 
-  it('says why no roll was found for a document with no note, and the era’s likely series', async () => {
+  it('says why no roll was found for a document with no note, where the era’s records are, and that it has no neighbours', async () => {
     await open(sources.noNote!);
     const source = section('Archival Source');
     expect(within(source).getByText(/couldn’t be predicted from its dateline and FRUS chapter\.$/)).toBeTruthy();
-    expect(within(source).getByText(/country-arranged diplomatic series/)).toBeTruthy();
+    // The kit's sentence for the document's year, as the server sends it.
+    expect(within(source).getByText(sources.noNote!.noSourceNote!.likelyFiling!)).toBeTruthy();
+    const neighbours = section('Archival Neighbors');
+    expect(within(neighbours).getByText('This document has no source note, so the app can’t match it to other documents.')).toBeTruthy();
+    expect(within(neighbours).queryByRole('link', { name: 'Archival Neighbors…' })).toBeNull();
+  });
+
+  it('says why a note has no neighbours, in the kit’s words, and a search that did not answer in the web’s own (S38a)', async () => {
+    await open(sources.cfpf!);
+    expect(
+      within(section('Archival Neighbors')).getByText(
+        'The app can’t match this source note to other documents. It matches a lot number, a central-files number, a film number, a CIA job number, a series in a record group, or a library’s collection.',
+      ),
+    ).toBeTruthy();
+    cleanup();
+    vi.unstubAllGlobals();
+    // The server sends no sentence for a search that failed: the app's says to close Source Explorer and open it again.
+    await open({ ...sources.lot!, neighbours: { documents: [], totalCount: 0, emptyState: 'failed', matchKey: 'Lot 66 D 204' } });
+    const failed = section('Archival Neighbors');
+    expect(
+      within(failed).getByText(
+        'The app couldn’t look for archival neighbors, because the search index didn’t answer. Reload this page to try again.',
+      ),
+    ).toBeTruthy();
+    expect(within(failed).queryByText(/^No other document/)).toBeNull();
   });
 
   it('says of a repository outside NARA’s custody that the catalogue has no record, and where the papers are', async () => {
     await open(sources.outside!);
     const finding = section('Finding Aid');
     expect(within(finding).getByRole('link', { name: 'Henry A. Kissinger Papers, Part I' })).toBeTruthy();
+    // What the finding aid covers, in its note for a reader.
+    expect(within(finding).getByText(/^Part I of Henry Kissinger’s papers covers his years as National Security Adviser, 1969–1975/)).toBeTruthy();
+    // A library that is no presidential one is a repository.
+    expect(row(section('Provenance'), 'Type')).toBe('Library or Archive');
+    expect(row(section('Provenance'), 'Repository')).toBe('Library of Congress');
     const catalog = section('NARA Catalog');
     expect(within(catalog).getByText(/^Library of Congress is not a National Archives repository/)).toBeTruthy();
     expect(within(catalog).getByRole('link', { name: 'Open Library of Congress, Manuscript Division' })).toBeTruthy();
@@ -258,6 +298,8 @@ describe('Source Explorer', () => {
 
   it('shows the bundled library catalogue’s answer, and each unprinted pointer as the volume prints it and as it is said', async () => {
     await open(sources.library!);
+    expect(row(section('Provenance'), 'Type')).toBe('Presidential Library');
+    expect(row(section('Provenance'), 'Library')).toBe('Kennedy Library');
     const offline = sources.library!.provenance.find((panel) => panel.kind === 'offlineLibrary')!.libraryOutcome!;
     expect(screen.getByText(offline.caveat!)).toBeTruthy();
     const unprinted = section('Unprinted Material');
@@ -272,7 +314,18 @@ describe('Source Explorer', () => {
   it('shows a CFPF citation its research resources, a CIA citation CREST, and a named series its explainer', async () => {
     await open(sources.cfpf!);
     expect(row(section('Provenance'), 'Type')).toBe('State Dept. Central Foreign Policy File (1973–1979)');
-    expect(within(section('Research Resources')).getByRole('link', { name: 'Search AAD Electronic Telegrams Database' })).toBeTruthy();
+    expect(within(section('Provenance')).getByText(/^The app found no film number in this source note\./)).toBeTruthy();
+    const resources = section('Research Resources');
+    expect(within(resources).getByRole('link', { name: 'CFPF Frequently Asked Questions (PDF)' })).toBeTruthy();
+    expect(within(resources).getByRole('link', { name: 'Search AAD Electronic Telegrams Database' })).toBeTruthy();
+    expect(within(resources).getByText(sources.cfpf!.provenance[0]!.explainer!)).toBeTruthy();
+    cleanup();
+    vi.unstubAllGlobals();
+    // A document the National Archives' telegram database cannot hold is not sent there: the server gives one link.
+    const [panel, ...others] = sources.cfpf!.provenance;
+    await open({ ...sources.cfpf!, provenance: [{ ...panel!, links: panel!.links!.slice(0, 1) }, ...others] });
+    expect(within(section('Research Resources')).getAllByRole('link')).toHaveLength(1);
+    expect(within(section('Research Resources')).queryByRole('link', { name: /AAD/ })).toBeNull();
     cleanup();
     vi.unstubAllGlobals();
     await open(sources.cia!);
@@ -318,16 +371,18 @@ describe('Archival Neighbors', () => {
     expect(screen.getByRole('radio', { name: 'This volume' })).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'This subseries' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Back to Source Explorer' }).getAttribute('href')).toBe('/sources/frus1961-63v06/d3');
-    const more = neighbours.totalCount - neighbours.documents.length;
-    expect(screen.getByText(`${more} more share this source — open Source Explorer to see them all.`)).toBeTruthy();
+    expect(screen.getByText('Not shown: 55 more documents that share this source.')).toBeTruthy();
   });
 
-  it('lists the scope chosen, and says a scope with none should be widened', async () => {
+  it('lists the scope chosen, and says why a scope has none in the server’s words', async () => {
+    const why = 'No other document in this scope matches this source note.';
     const fetch = stubServer({
       '/readyz': ready,
       [path]: (url: URL) => {
         const scope = (url.searchParams.get('scope') ?? 'all') as ArchivalNeighbours['scope'];
-        return scope === 'volume' ? { ...neighbours, scope, documents: [], totalCount: 0 } : { ...neighbours, scope };
+        return scope === 'volume'
+          ? { ...neighbours, scope, documents: [], totalCount: 0, notShown: undefined, whyEmpty: 'document', emptyMessage: why }
+          : { ...neighbours, scope };
       },
     });
     const user = userEvent.setup();
@@ -337,8 +392,34 @@ describe('Archival Neighbors', () => {
     await waitFor(() => expect(router.state.location.search).toMatchObject({ scope: 'volume' }));
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).includes('scope=volume'))).toBe(true));
     expect(await screen.findByRole('heading', { level: 2, name: 'No Archival Neighbors' })).toBeTruthy();
-    expect(screen.getByText(/^No documents in this scope cite this archival source/)).toBeTruthy();
+    expect(screen.getByText(why)).toBeTruthy();
     await waitFor(() => expect(said()).toBe('No Archival Neighbors'), { timeout: 2_000 });
+  });
+
+  it('says that a search did not answer, on the page and to a screen reader, and not that there are none (S38a)', async () => {
+    const failed = 'The app couldn’t look for archival neighbors, because the search index didn’t answer. Reload this page to try again.';
+    stubServer({
+      '/readyz': ready,
+      [path]: (url: URL) => {
+        const scope = (url.searchParams.get('scope') ?? 'all') as ArchivalNeighbours['scope'];
+        // A failed search has no sentence of the server's.
+        return scope === 'subseries'
+          ? { ...neighbours, scope, documents: [], totalCount: 0, notShown: undefined, whyEmpty: 'failed' }
+          : { ...neighbours, scope };
+      },
+    });
+    const user = userEvent.setup();
+    renderAt('/archival-neighbors?volumeId=frus1961-63v06&documentId=d3');
+    await screen.findByText(neighbours.basis!);
+    await user.click(screen.getByRole('radio', { name: 'This subseries' }));
+    expect(await screen.findByText(failed, { selector: '.neighbours-empty p' })).toBeTruthy();
+    await waitFor(() => expect(said()).toBe(failed), { timeout: 2_000 });
+  });
+
+  it('counts the documents its add to an Archives Visit takes, in the form for one', async () => {
+    stubServer({ '/readyz': ready, '/api/v1/me': me, [path]: { ...neighbours, documents: neighbours.documents.slice(0, 1) } });
+    renderAt('/archival-neighbors?volumeId=frus1961-63v06&documentId=d3');
+    expect(await screen.findByRole('button', { name: 'Add the 1 document shown to an Archives Visit…' })).toBeTruthy();
   });
 
   it('says that the list is another once the reader chooses a scope, and not for the one it opens on, which is the server’s (S36c)', async () => {
@@ -389,12 +470,12 @@ describe('An archival collection’s record', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Collection' })).toBeTruthy();
     const overview = await screen.findByRole('region', { name: 'Archival Collection' });
     expect(within(overview).getByText(collection.name)).toBeTruthy();
-    expect(row(overview, 'Lot File')).toBe('66D204');
+    expect(row(overview, 'Lot File')).toBe('66 D 204');
     // Six aliases, then how many more.
     expect(within(overview).getAllByRole('listitem')).toHaveLength(6);
-    expect(within(overview).getByText(`${collection.aliases.length - 6} more variant forms`)).toBeTruthy();
+    expect(within(overview).getByText(`${collection.aliases.length - 6} more spellings`)).toBeTruthy();
     const local = section('In Your Library');
-    expect(within(local).getByText(`${collection.documentCount} documents in ${collection.volumeCount} of your indexed volumes cite this collection.`)).toBeTruthy();
+    expect(within(local).getByText(`In your indexed volumes, ${collection.documentCount} documents in 1 volume cite this collection.`)).toBeTruthy();
     expect(within(local).getByRole('link', { name: 'Show Archival Neighbors' }).getAttribute('href')).toContain('collection=lot%3A66D204');
     const cited = screen.getByRole('region', { name: /^Cited Across the Series/ });
     expect(within(cited).getAllByRole('link')).toHaveLength(5);
@@ -420,7 +501,7 @@ describe('An archival collection’s record', () => {
     stubServer({ '/readyz': ready, [path]: new ProblemAnswer(404, 'COLLECTION_NOT_FOUND', 'The collection authority has no record x.') });
     renderAt('/archival-collection?id=x');
     expect(await screen.findByRole('heading', { level: 1, name: 'Collection Unavailable' })).toBeTruthy();
-    expect(screen.getByText('This collection is not in the bundled archival authority.')).toBeTruthy();
+    expect(screen.getByText(/^The app can’t find this collection\. Its name may have changed in an update/)).toBeTruthy();
   });
 });
 

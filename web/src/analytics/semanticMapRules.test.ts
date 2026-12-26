@@ -2,7 +2,8 @@
 // app's scale, the shader's projection and its inverse, the zoom about a point that stays put, the pan by pointer and by
 // keyboard, the limits and the zoom in words; since S28c a pick's tolerance from the view, a click on a drawn name, a
 // name carried with the map, a camera from the server and the address; since S28e a lasso's stroke, a point's place in
-// a points answer and a slice's poles in the address; since S34b a set in the address and a marker's size in a figure.
+// a points answer and a slice's poles in the address; since S34b a set in the address and a marker's size in a figure;
+// since S38a one period after a volume's citation that ends in its own.
 import { describe, expect, it } from 'vitest';
 import { plateMarkerSize, plateSize } from './semanticMapFigure';
 import {
@@ -18,6 +19,7 @@ import {
   lassoPointLimit,
   lassoStep,
   magnification,
+  onePeriod,
   onGround,
   panned,
   pickTolerance,
@@ -227,6 +229,14 @@ describe('the map’s tools (S28e)', () => {
     const short = long.slice(0, 10);
     expect(thinnedLasso(short, lassoPointLimit)).toEqual(short);
     expect(lassoPointLimit).toBe(2_000);
+  });
+
+  it('ends a sentence on a volume’s citation with one period, wherever the citation stands (S38a)', () => {
+    expect(onePeriod('It stops in FRUS, 1914–1920, Lansing Papers, vol. I.. A working corpus can hold no more.')).toBe(
+      'It stops in FRUS, 1914–1920, Lansing Papers, vol. I. A working corpus can hold no more.',
+    );
+    expect(onePeriod('Laid out from FRUS, 1943, China, to FRUS, 1919, Paris, vol. I..')).toBe('Laid out from FRUS, 1943, China, to FRUS, 1919, Paris, vol. I.');
+    expect(onePeriod('It stops in FRUS, 1943, China. A working corpus can hold no more.')).toBe('It stops in FRUS, 1943, China. A working corpus can hold no more.');
   });
 
   it('reads a point’s place from a points answer, six bytes a point', () => {

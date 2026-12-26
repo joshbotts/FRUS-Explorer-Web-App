@@ -3,10 +3,11 @@
 // hold it. The kit makes each corpus (`WorkingCorpusDerivation`), and `CorpusDerivationTests` holds the server's answers
 // to the kit's own. Mirrored here: the record the kit reads each corpus from (`WorkingCorpusSource.init(_:)`, with
 // `CorporaAxis.displayName`), the volumes a part's description names (`volumeNames(ofKeys:in:)`), the save of what the
-// kit captured (`WorkingCorpusCapture.save(in:indexedVolumeCount:name:)`), the question's message in the kit's words
-// with this server where the app says this device; and in the browser, the actions the app's menus offer on the counts
+// kit captured (`WorkingCorpusCapture.save(in:indexedVolumeCount:name:)`), the question's message in the kit's words for
+// a server, where the app's speaks of this device; and in the browser, the actions the app's menus offer on the counts
 // they need, which corpus a subtraction keeps, a volume's whole run chosen at once, and every word in the app's words.
 
+import FRUSCoreKit
 import FRUSLightTestSupport
 import Foundation
 import Testing
@@ -51,17 +52,16 @@ import Testing
              Self.server, #"sourceQuery: nil, sourceDescription: capture.sourceDescription, indexedVolumeCountAtCapture: served?.indexedVolumeIds.count ?? 0, wasTruncatedAtCapture: capture.recordedWasTruncated, totalMatchCountAtCapture: capture.recordedTotalMatchCount,"#),
             // The question's message: the kit's statement over what is indexed, by the resolver a corpus searches by.
             (Self.sheet, #"Text(verbatim: request.capture.statement(coverage: coverage(of: request.capture), notes: request.notes))"#,
-             Self.server, #"return capture.statement(coverage: coverage, notes: notes, locale: SearchItem.locale)"#),
+             Self.server, #"return capture.statement(coverage: coverage, notes: notes, place: .server, locale: SearchItem.locale)"#),
             (Self.sheet, #"WorkingCorpusResolver(indexedVolumeIds: appState.indexedVolumeIds).resolve(documentKeys: capture.documentKeys)"#,
              Self.server, #"let coverage = WorkingCorpusResolver(indexedVolumeIds: served?.indexedVolumeIds ?? []).resolve(documentKeys: capture.documentKeys)"#),
             (Self.sheet, #"outcome = WorkingCorpusCapture.outcome(savedName: corpus.name)"#,
              Self.derivation, #"onSaved(words.saved(corpus.name));"#),
         ])
-        // The kit's coverage says "on this device"; the server's question says "on this server", the one change it makes.
-        let kit = try ArchivalAndSeriesMirrorParityTests.source(Self.resolver)
-        #expect(kit.contains(#"defaultValue: "%2$@ of %1$@ documents indexed on this device")"#))
-        let server = try ArchivalAndSeriesMirrorParityTests.source(Self.server)
-        #expect(server.contains(#".replacingOccurrences(of: " indexed on this device", with: " indexed on this server")"#))
+        // The kit's coverage has a sentence for each place a library is, and the server's question takes the server's.
+        let two = WorkingCorpusResolution(indexedKeys: ["v1/d1", "v1/d2"], totalCount: 5, missingVolumeIds: ["v2"])
+        #expect(two.coverageDescription(for: .server) == "2 of 5 documents indexed on this server")
+        #expect(two.coverageDescription(for: .device) == "2 of 5 documents indexed on this device")
     }
 
     /// The browser's actions on the counts the app's menus need, its questions, and its choosing.

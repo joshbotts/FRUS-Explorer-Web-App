@@ -178,12 +178,12 @@ export function EntryInspector({ detail, entryId, onClose }: { detail: Collectio
             onChoose={(chosen) => void change({ summaryPromptIdOverride: chosen === '' ? null : chosen })}
           >
             <option value="">{follows('summaryPrompt')}</option>
-            {promptGone && <option value={prompt}>{settings.promptNotFound}</option>}
             {detail.prompts.map((held) => (
               <option key={held.id} value={held.id}>
                 {held.name}
               </option>
             ))}
+            {promptGone && <option value={prompt}>{settings.promptNotFound}</option>}
           </ChosenSelect>
         </div>
         <OverridePicker

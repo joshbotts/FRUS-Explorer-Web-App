@@ -5,12 +5,13 @@
 // document with no note shows; the Archival Neighbors; the Archival Collection; and the Unprinted Material.
 // Everything shown is resolved on the server by the kit, whose sentences come in the answer wherever the kit
 // chooses one by what the note gives; the words that never change are copy.ts's. The web's own: the way back, a
-// link to the neighbours in their three scopes, and the line for a search that did not answer. From PLAN's S22e the NARA Catalog section runs the query the app's `load()` runs, through the server's
-// NARA proxy, once there is a key, the user's or the instance's, and shows what the app's section shows. From PLAN's
-// S30d the Source Note's header carries Add to Archives Visit, the app's menu of three: the archival source, the
-// unprinted references, with their count, or both, an option with nothing behind it absent, each opening the plan picker
-// over this one document, on a server that keeps user data; for a document with pointers and no note, the Unprinted
-// Material's header carries it, as the app's does, the one way in such a document has.
+// link to the neighbours in their three scopes, and the line for a search that did not answer. From PLAN's S22e the
+// NARA Catalog section runs the query the app's `load()` runs, through the server's NARA proxy, once there is a key,
+// the user's or the instance's, and shows what the app's section shows. From PLAN's S30d the Source Note's header
+// carries Add to Archives Visit, the app's menu of three: the archival source, the unprinted references, with their
+// count, or both, an option with nothing behind it absent, each opening the plan picker over this one document, on a
+// server that keeps user data; for a document with pointers and no note, the Unprinted Material's header carries it, as
+// the app's does, the one way in such a document has.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { Children, type ReactNode, useId, useRef, useState } from 'react';

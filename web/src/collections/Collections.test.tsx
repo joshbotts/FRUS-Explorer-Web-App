@@ -620,11 +620,13 @@ describe('a collection’s editor', () => {
       server({ [`/api/v1/me/collections/${berlinId}`]: detail({ entries }) });
       renderAt(`/collections/${berlinId}`);
       await userEvent.click(await screen.findByRole('button', { name: 'Sort by Date' }));
-      const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
-      expect(items.map((item) => item.textContent)).toEqual([
-        'Across the Whole CollectionDocuments can move to another section',
-        'Within Each SectionDocuments stay in their sections',
-      ]);
+      const menu = within(screen.getByRole('menu'));
+      const items = [
+        menu.getByRole('menuitem', { name: 'Across the Whole Collection', description: 'Documents can move to another section' }),
+        menu.getByRole('menuitem', { name: 'Within Each Section', description: 'Documents stay in their sections' }),
+      ];
+      expect(menu.getAllByRole('menuitem')).toEqual(items);
+      expect(menu.getByText('Documents can move to another section')).toBeTruthy();
       expect(items.map((item) => item.getAttribute('aria-disabled'))).toEqual(offered ? [null, null] : ['true', 'true']);
       cleanup();
     }
@@ -1477,7 +1479,7 @@ describe('a collection’s editor', () => {
     const sheet = screen.getByRole('dialog', { name: 'Berlin' });
     expect(
       await within(sheet).findByText(
-        'At Selected passages, the selected passages are this document’s text, and the rest of it is left out. Unselecting every one prints the document’s heading only. Highlights in body says whether the passages print in their colors.',
+        'At Selected passages, the selected passages are this document’s text, and the rest of it is left out. Unselecting every one prints the passages from the collection file instead. Highlights in body says whether the passages print in their colors.',
       ),
     ).toBeTruthy();
     expect(within(sheet).queryByText(/turns highlights off for it/)).toBeNull();
@@ -1569,6 +1571,8 @@ describe('a collection’s editor', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Configure: 1. Telegram From the Embassy in the Soviet Union' }));
     const sheet = screen.getByRole('dialog', { name: 'Berlin' });
     await userEvent.click(await within(sheet).findByRole('checkbox', { name: 'Include the passage “to congratulate you”' }));
+    // The document keeps no collection file's passages, so with none of the reader's selected its heading prints alone.
+    expect(within(sheet).getByText(/Unselecting every one prints the document’s heading only\./)).toBeTruthy();
     await waitFor(() => expect(fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([, init]) => sent(init).body)).toEqual([
       { highlight: { id: 'H2', included: false } },
     ]));
@@ -1602,6 +1606,39 @@ describe('a collection’s editor', () => {
     );
   });
 
+  it('shows the Summary prompt where only a section prints summaries, and a prompt this server lacks as not found (S38a)', async () => {
+    const gone = 'B0000000-0000-4000-8000-00000000000B';
+    const briefing = { id: 'B0000000-0000-4000-8000-00000000000C', name: 'Briefing' };
+    const shown = async (fields: Partial<CollectionDetail>) => {
+      server({ [`/api/v1/me/collections/${berlinId}`]: detail({ summariesAvailable: true, bodyDepths: ['full', 'summaryOnly', 'index'], prompts: [briefing], ...fields }) });
+      renderAt(`/collections/${berlinId}`);
+      await userEvent.click(await screen.findByRole('button', { name: 'Collection settings' }));
+      const settings = screen.getByRole('dialog', { name: 'Collection settings' });
+      await userEvent.click(within(settings).getByRole('button', { name: 'Step 1, Documents' }));
+      return within(settings).queryByRole<HTMLSelectElement>('combobox', { name: 'Summary prompt' });
+    };
+    const options = (menu: HTMLSelectElement | null) => [...(menu?.options ?? [])].map((option) => option.textContent);
+
+    // Nothing in the collection prints a summary.
+    expect(await shown({ entries: outline })).toBeNull();
+    cleanup();
+    // One section's documents print theirs, and follow the collection's prompt.
+    const summaries = outline.map((each) => (each.id === 'E1' ? { ...each, bodyDepthOverride: 'summaryOnly' } : each));
+    let menu = await shown({ entries: summaries });
+    expect(options(menu)).toEqual(['Select…', 'Briefing']);
+    expect(menu?.selectedOptions[0]?.textContent).toBe('Select…');
+    cleanup();
+    // The prompt chosen is one this server has.
+    menu = await shown({ entries: summaries, summaryPromptId: briefing.id });
+    expect(options(menu)).toEqual(['Select…', 'Briefing']);
+    expect(menu?.selectedOptions[0]?.textContent).toBe('Briefing');
+    cleanup();
+    // It is one this server lacks: the menu says so, where it said none was chosen.
+    menu = await shown({ entries: summaries, summaryPromptId: gone });
+    expect(options(menu)).toEqual(['Select…', 'Briefing', 'Prompt not found']);
+    expect(menu?.selectedOptions[0]?.textContent).toBe('Prompt not found');
+  });
+
   it('sets a section’s defaults in its sheet, its headnote default among them, each following the collection until set (L43, L44)', async () => {
     const inspector: EntryInspector = {
       entryId: 'E1',
@@ -1624,9 +1661,11 @@ describe('a collection’s editor', () => {
       },
       excerpts: [],
     };
-    const heading = { ...outline[0]!, bodyDepthFollows: 'Follow the collection: Full document' };
+    // Its own summary prompt is one this server lacks (S38a).
+    const gone = 'B0000000-0000-4000-8000-00000000000B';
+    const heading = { ...outline[0]!, bodyDepthFollows: 'Follow the collection: Full document', summaryPromptIdOverride: gone };
     const fetch = server({
-      [`/api/v1/me/collections/${berlinId}`]: detail({ entries: [heading, ...outline.slice(1)] }),
+      [`/api/v1/me/collections/${berlinId}`]: detail({ entries: [heading, ...outline.slice(1)], prompts: [{ id: 'B0000000-0000-4000-8000-00000000000C', name: 'Briefing' }] }),
       [`/api/v1/me/collections/${berlinId}/entries/E1/inspector`]: inspector,
       [`PATCH /api/v1/me/collections/${berlinId}/entries/E1`]: detail({ entries: [{ ...heading, headnoteDefault: true }, ...outline.slice(1)] }),
     });
@@ -1647,6 +1686,9 @@ describe('a collection’s editor', () => {
       'See also',
       'Headnotes',
     ]);
+    const prompt = within(defaults).getByRole('combobox', { name: 'Summary prompt' }) as HTMLSelectElement;
+    expect([...prompt.options].map((option) => option.textContent)).toEqual(['Follow the collection: None', 'Briefing', 'Prompt not found']);
+    expect(prompt.selectedOptions[0]?.textContent).toBe('Prompt not found');
     const headnotes = within(defaults).getByRole('combobox', { name: 'Headnotes' }) as HTMLSelectElement;
     expect(headnotes.selectedOptions[0]?.textContent).toBe('Follow the collection: Off');
     expect(within(defaults).getByText('Documents in this section adopt these settings as their defaults. You can override them for each document.')).toBeTruthy();

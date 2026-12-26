@@ -60,7 +60,7 @@ func buildRouter(state: ServerState, resources: ServerResources, reader: ReaderS
     }
     CatalogRoutes.add(to: router, state: state, provider: provider, resources: resources, reader: reader)
     AnnotationRoutes.add(to: router, resources: resources)
-    PeopleRoutes.add(to: router, provider: provider, resources: resources)
+    PeopleRoutes.add(to: router, provider: provider, resources: resources, indexer: indexer)
     SearchRoutes.add(to: router, provider: provider, resources: resources, users: users)
     // Search by meaning (PLAN's S27d), the kit's Meaning engine over the served index, the vectors and the encoder.
     MeaningSearchRoutes.add(to: router, provider: provider, resources: resources, users: users, engine: meaning)

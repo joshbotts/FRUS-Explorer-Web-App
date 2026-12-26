@@ -21,6 +21,7 @@ import FRUSLightCore
 import FRUSRichText
 import Foundation
 import Hummingbird
+import SourceNoteKit
 import Synchronization
 
 /// A collection after a change that added entries, with the ids of those it added, in order.
@@ -889,7 +890,8 @@ enum CollectionEntryRoutes {
             excerpts: collection.entries.filter {
                 $0.entryKind == .excerpt && $0.volumeId == entry.volumeId && $0.documentId == entry.documentId
             }.map { .init(id: $0.id.uuidString, text: $0.text ?? "") },
-            sourceNote: facts?.sourceNote,
+            // As the export asks for it (PLAN's S38a).
+            sourceNote: SourceNoteParser.sourceNote(facts?.sourceNote, inVolume: entry.volumeId),
             summaryOnlyOffered: !shown.isEmpty,
             headnote: headnote.map {
                 let authorship = $0.authorship.flatMap(SummaryAuthorship.init(rawValue:)) ?? .aiGenerated

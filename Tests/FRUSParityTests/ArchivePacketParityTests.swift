@@ -24,12 +24,15 @@ import Testing
     static let day = "2026-11-25"
     static let noon = ISO8601DateFormatter().date(from: "2026-11-25T12:00:00Z")!
 
-    /// The kit's packet of `plan` derived as `derived`, as the app's sheet renders it (`render(_:)`), on the day given.
+    /// The kit's packet of `plan` derived as `derived`, as the app's sheet renders it (`render(_:)`), on the day given, but for
+    /// the place its coverage report names: the server's index, where the app's sheet names the reader's device
+    /// (joshbotts/FRUS-Explorer#2197).
     static func kitPacket(_ derived: ArchiveVisitDerivation.Derived, plan: ArchiveVisitPlanExport, scope: String?) -> String {
         var exporter = TripPacketExporter(model: derived.model, projectName: ArchiveVisitPlanWrites.displayName(of: plan.name))
         exporter.facilityScope = scope
         exporter.deliverables = plan.deliverables
         exporter.overlay = derived.overlay
+        exporter.place = .server
         exporter.seededDocumentCount = derived.seededDocumentCount
         exporter.resolvedDocumentCount = derived.indexedDocumentCount
         exporter.generatedOn = noon
@@ -73,6 +76,7 @@ import Testing
             let text = try #require(whole.text)
             #expect(text == Self.kitPacket(kit, plan: plan, scope: nil), "the whole plan's packet, the kit's to the byte")
             #expect(text.contains("FRUS Explorer made this packet on November 25, 2026.") && text.contains("## What this packet covers"))
+            #expect(text.contains("documents this plan is built from are indexed on this server.") && !text.contains("this device"))
             #expect(whole.repositories == offered && whole.repository == nil && whole.day == Self.day)
             #expect(whole.drafts.map(\.repository) == offered)
             for draft in whole.drafts {

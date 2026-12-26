@@ -382,8 +382,10 @@ export const copy = {
     rename: 'Rename Corpus',
     renameTitle: 'Rename Working Corpus',
     delete: 'Delete Corpus',
-    deleteTitle: 'Delete Working Corpus?',
-    deleteMessage: 'The corpus is deleted. Its documents, and searches saved inside it, are not.',
+    /** The app's question, by the name the list shows; its message is the web's own, but for the last sentence. */
+    deleteTitle: (name: string) => `Delete “${name}”?`,
+    deleteMessage:
+      'The corpus is deleted. Its documents, and searches saved inside it, are not. Any corpora you made from it stay as they are.',
     deleteConfirm: 'Delete',
     /**
      * A corpus made from others (S34a, L66 and L94), in the app's words (`WorkingCorpusActionCopy`, `ResultSelectionCopy`,
@@ -692,14 +694,14 @@ export const copy = {
     failed: 'The concordance could not be built.',
   },
   /**
-   * Collocates (S29f), the Mac's `CollocationView`: its controls and its loading line, the app's, and each neighbour's row as
-   * the app composes it, the multiple whole from ten and to one place below, its two counts grouped, as #1683 grouped the
-   * caveat's, where the app's row prints them through `%lld`. The list's name and a failure are the web's own.
+   * Collocates (S29f), the Mac's `CollocationView`: its controls and its loading line, the app's, and the number at the end of
+   * each neighbour's row, the multiple whole from ten and to one place below. The list's notes and a row's own numbers are
+   * the kit's sentences, from the server. The list's name and a failure are the web's own.
    */
   collocates: {
     within: 'Within',
-    /** The Within picker's choices and Rank by's, the app's (`search.collocation.window %lld`, `CollocationOrder.pickerLabel`). */
-    window: (size: number) => `±${size} words`,
+    /** The Within picker's choices and Rank by's, the app's (`search.collocation.window.many`, `CollocationOrder.pickerLabel`). */
+    window: (size: number) => `±${size.toLocaleString('en-US')} ${size === 1 ? 'word' : 'words'}`,
     orders: { evidence: 'Evidence', effect: 'Concentration' },
     rankBy: 'Rank by',
     loading: 'Reading the words around your matches…',
@@ -1146,8 +1148,9 @@ export const copy = {
     errorTitle: 'Couldn’t Send to Zotero',
     section: 'Send to a Reference Manager',
     recover: 'Save a Zotero file instead',
-    documentResult: (items: number, notes: number) => `Added ${items} document and ${notes} notes to Zotero.`,
-    collectionResult: (items: number, notes: number) => `Added ${items} documents and ${notes} notes to Zotero.`,
+    /** What a send added, a document's and a collection's: the form is the notes', and `documents` is counted in words. */
+    resultOne: (notes: string, documents: string) => `Added ${documents} and ${notes} note to Zotero.`,
+    resultMany: (notes: string, documents: string) => `Added ${documents} and ${notes} notes to Zotero.`,
     failed: (count: number) => `${count} failed.`,
     /**
      * A send that stopped part-way, which the row finishes (S35b, FRUS-Explorer#2056), in the app's words; and the
@@ -1505,7 +1508,7 @@ export const copy = {
   /**
    * A volume's Sources outline (PLAN's S22d and its follow-up), in the words of the app's `VolumeSourcesView`,
    * which Browse opens for a Sources section, with its rows' Archival Neighbors button, Collection and
-   * cross-volume links and line for a lot NARA divides, and the Cross-Volume Provenance sheet the second opens.
+   * cross-volume links and line for a lot NARA divides, and the Volumes with This Heading sheet the second opens.
    * The neighbours' name is the app's spoken one, since the web draws no glyph for the button.
    */
   volumeSources: {
@@ -2064,7 +2067,7 @@ export const copy = {
     recentNotes: 'Recent Notes',
     recentSearches: 'Recent Searches',
     untitledSearch: '(no query text)',
-    results: (count: number) => `${count.toLocaleString('en-US')} results`,
+    results: (count: number) => `${count.toLocaleString('en-US')} ${count === 1 ? 'result' : 'results'}`,
     actionCollections: 'Collections',
     actionResearch: 'Research',
     actionSearch: 'Search',
@@ -2097,8 +2100,8 @@ export const copy = {
     showMore: 'Show More',
     delete: 'Delete',
     deleteNamed: (title: string) => `Delete ${title}`,
-    resultCount: (count: number) => `${count.toLocaleString('en-US')} results`,
-    documentCount: (count: number) => `${count.toLocaleString('en-US')} documents`,
+    resultCount: (count: number) => `${count.toLocaleString('en-US')} ${count === 1 ? 'result' : 'results'}`,
+    documentCount: (count: number) => `${count.toLocaleString('en-US')} ${count === 1 ? 'document' : 'documents'}`,
     loading: 'Loading the history…',
   },
   /**
@@ -2135,10 +2138,10 @@ export const copy = {
     emptyTag: 'No documents have notes or tags matching this tag.',
     emptyCollection: 'This collection has no documents.',
     emptyHighlight: 'No documents have highlights in this color.',
-    summaries: (count: number) => `${count} summaries`,
+    summaries: (count: number) => (count === 1 ? '1 summary' : `${count.toLocaleString('en-US')} summaries`),
     inVisitPlan: 'In a visit plan',
     moreHighlights: (count: number) => `and ${count} more`,
-    noteCount: (count: number) => `${count} notes`,
+    noteCount: (count: number) => (count === 1 ? '1 note' : `${count.toLocaleString('en-US')} notes`),
     noText: 'Highlighted passage',
     highlightColor: (color: string) => `${color} highlight: `,
     tagLabel: 'Tag: ',
@@ -3107,16 +3110,21 @@ export const copy = {
     document: (documentId: string) => `Document ${documentId}`,
     viewInChronology: 'View in Chronology',
     show: 'Show',
-    /** The web's own: since S34f the names lenses count the names the server's tagger finds. */
+    /** The app's info sheet's Lenses, but for what picks the words out: the server's tagger, where the app's is its device's. */
     lensHelp:
-      'The lens narrows the cloud to a kind of term. People, Places and Organizations count the names this server’s tagger detects in the text.',
+      'Each lens narrows the cloud to one kind of word. People, Places, and Organizations show names; Topics, Actions, and Descriptors show nouns, verbs, and adjectives. This server’s tagger picks those out, and it gets some wrong. Concepts and Sentiment show only the words on the app’s own lists.',
     sizeBy: 'Size words by',
-    measureHelp: 'Frequency sizes each word by how often it appears here. Distinctive compares this scope with the whole corpus.',
+    /**
+     * From the app's info sheet's Frequency vs. Distinctive: what sizes the words under each measure, and what Distinctive
+     * counts, which is why its count line can name fewer documents than Frequency's.
+     */
+    measureHelp:
+      'Frequency sizes each word by how often it appears here. Distinctive compares this scope with bundled reference data for the whole series. It sizes each word by how strong the evidence is that the word is used more here than across the series. Distinctive counts the documents alone, as the reference data does. It leaves out each volume’s front matter and the editors’ notes that open its chapters.',
     positive: 'Positive',
     negative: 'Negative',
     neither: 'Neither',
     boilerplate: 'Hide common diplomatic words',
-    showHidden: (count: number) => `Show ${count} hidden words`,
+    showHidden: (count: number) => `Show ${count.toLocaleString('en-US')} hidden ${count === 1 ? 'word' : 'words'}`,
     settingsLink: 'Word Cloud Settings',
     analyze: 'Analyze in Corpus Analytics',
     searchTerm: 'Search for this term',
@@ -3127,23 +3135,23 @@ export const copy = {
     hiddenAnnouncement: (term: string) => `${term} hidden from this word cloud`,
     hiddenInLens: (term: string) => `${term} hidden in this lens`,
     hiddenEverywhere: (term: string) => `${term} hidden in all word clouds`,
-    keynessTitle: 'No Distinctiveness Ranking',
+    keynessTitle: 'No Distinctive Ranking',
     /**
      * Distinctive's list (S29f), the app's keyness list: each word's multiple and its two counts, composed as the app's row,
      * the counts grouped as the app's are, its G² to one place and the app's reading of it aloud.
-     * The list's name, its columns and the cloud's label are the web's own.
+     * The list's name, its columns, which call G² the score as the app's reading does, and the cloud's label are the web's own.
      */
     keynessListTitle: 'Terms by distinctiveness',
-    keyness: 'Keyness',
+    keyness: 'Score',
     foldPhrase: (multiple: string) => `${multiple}× more often here`,
     keynessCounts: (here: number, seriesWide: number) => `${here.toLocaleString('en-US')} here · ${seriesWide.toLocaleString('en-US')} series-wide`,
     keynessCountsUnpriced: (here: number, cutoff: number) =>
       `${here.toLocaleString('en-US')} here · fewer than ${cutoff.toLocaleString('en-US')} series-wide (unpriced)`,
     keynessValue: (logLikelihood: number) =>
       logLikelihood.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1, roundingMode: 'halfEven' }),
-    keynessA11y: (value: string, fold: string, counts: string) => `keyness ${value}; ${fold}; ${counts}`,
+    keynessA11y: (value: string, fold: string, counts: string) => `score ${value}; ${fold}; ${counts}`,
     keynessCanvasLabel: (drawn: number, total: number) =>
-      `Word cloud of ${drawn} of ${total} terms, each sized by how distinctive it is of this scope. The list below names every term with its keyness.`,
+      `Word cloud of ${drawn} of ${total} terms, each sized by how distinctive it is of this scope. The list below names every term with its score.`,
     backToDocument: 'Back to the document',
     /** A count that outlasts a request (S29e), the web's own: its job, followed until it ends. */
     jobWaiting: 'Waiting for the server’s other jobs to finish.',
@@ -3825,9 +3833,9 @@ export const copy = {
     tags: 'Tags',
     tagsEmpty:
       'No tags yet. Tags are the labels you apply to research notes and documents as you read — create one here, or from any note.',
-    tagsFooter: 'Tags are global labels you apply to research notes and documents. They are not scoped to a project.',
+    tagsFooter: 'Tags are labels you apply to research notes and documents. They work in every project.',
     // S17f: the reader's own order, which the Move commands set.
-    tagsOrderFooter: 'This order is also the order of your tags in the note editor, the document tag picker and Search.',
+    tagsOrderFooter: 'This order is also the order of your tags in the note editor, the document tag picker, and Search.',
     newTag: 'New Tag…',
     newTagDefault: 'New Tag',
     edit: (name: string) => `Edit ${name}`,
@@ -3855,8 +3863,13 @@ export const copy = {
   },
   mergeTag: {
     title: 'Merge Tag',
-    into: (name: string) => `Merge ‘${name}’ into:`,
-    explanation: (name: string) => `All notes tagged ‘${name}’ will be re-tagged with the selected tag. ‘${name}’ will be deleted.`,
+    into: (name: string) => `Merge “${name}” into:`,
+    /**
+     * Read through `insideQuotes`, whose period goes inside the name's quotation marks. The app's names the saved searches
+     * that filter by the tag too, which this server leaves as they are.
+     */
+    explanation: (name: string) =>
+      `The app switches every note and document that uses “${name}” to the tag you choose. Then it deletes “${name}”.`,
     cancel: 'Cancel',
     confirm: 'Merge',
   },
@@ -3883,11 +3896,15 @@ export const copy = {
     tagsAndAssignments: 'Tags & Assignments',
     includeSummaries: 'Include AI-Generated Summaries',
     includeSummariesFooter: (count: number) =>
-      `Adds all ${count.toLocaleString('en-US')} generated summaries to the JSON export. Off by default since AI output can be large.`,
+      count === 0
+        ? 'You have no generated summaries to add yet.'
+        : count === 1
+          ? 'Adds 1 generated summary to the JSON export. Off by default since AI output can be large.'
+          : `Adds all ${count.toLocaleString('en-US')} generated summaries to the JSON export. Off by default since AI output can be large.`,
     exportJSON: 'Export as JSON',
     jsonError: (detail: string) => `Couldn’t prepare the export: ${detail}`,
     jsonFooter:
-      'One JSON file with your notes, tags, highlights, collections, collection templates, custom prompts, projects, archive visit plans, saved searches, working corpora, volume scopes, corrections, reviewed changes, Suggested Next leads, and synced settings. It also holds your research trail: every document you opened, every search you ran and how many results it returned, and every collection you exported.',
+      'One JSON file with your notes, tags, highlights, collections, collection templates, custom prompts, projects, Archives Visits, saved searches, working corpora, volume scopes, corrections, reviewed changes, Suggested Next leads, and synced settings. It also holds the research trail the app recorded: the documents you opened, the searches you ran and how many documents each one found, and the collections you exported.',
     exportMarkdown: (count: number) => `Export Notes as Markdown (${count.toLocaleString('en-US')})`,
     preparing: 'Preparing export…',
     empty: 'No research notes to export.',
@@ -3954,7 +3971,7 @@ export const copy = {
     appendixAction: 'Export Query Log as a Method Appendix',
     appendixEmpty: 'No searches recorded yet.',
     appendixFooter:
-      'Every search you ran, in a Markdown table and a CSV. Each row gives the scope the search ran under and how many volumes were indexed at the time. Counts that hit the app’s row ceiling appear as “at least N”, so a partial result is never printed as a total.',
+      'Every search the app recorded, in a Markdown table and a CSV. Each row lists the scope the search ran under and how many volumes were indexed at the time. If the app couldn’t count every document a search found, the table says “at least 15,000,” for example, so a partial count is never printed as a total.',
     appendixMarkdown: 'Markdown table (frus-query-log.md)',
     appendixCSV: 'CSV (frus-query-log.csv)',
     /** What the app's lists call a collection with no name (`CollectionEditorNaming.listName`). */
@@ -4062,18 +4079,20 @@ export const copy = {
     activeLabel: 'Active Project',
     global: 'Global Context',
     home: 'Project Home',
-    activeFooter: 'The active project scopes the notes, collections, history, and searches you see. Global Context shows everything.',
-    empty: 'No projects yet. A project keeps one line of research — its notes, collections, history and searches — separate from the rest.',
+    activeFooter:
+      'The app files your new notes, collections, Archives Visits, summaries, and history under the active project. Your lists still show everything, whichever project is active. In Global Context, new work belongs to no project.',
+    empty:
+      'No projects yet. A project gathers the notes, collections, Archives Visits, summaries, and history of one line of research.',
     listHeader: 'All Projects',
     new: 'New Project…',
-    listFooter: "This order is also the order of the Active Project picker, the project switcher and the note editor's project list.",
+    listFooter: 'This order is also the order of the Active Project picker, the project switcher, and the note editor’s project list.',
     active: 'active',
     edit: 'Edit',
     mergeShort: 'Merge into…',
     relatedHeader: 'Related',
     tags: 'Tags',
     scopes: 'Volume Scopes',
-    relatedFooter: 'Open Tags to rename, merge or delete a tag. Open Volume Scopes to edit or delete a scope — scopes cannot be merged.',
+    relatedFooter: 'Open Tags to rename, merge, or delete a tag. Open Volume Scopes to edit or delete a scope — scopes cannot be merged.',
     noneYet: 'None yet',
     tagCount: (count: number) => (count === 1 ? '1 tag' : `${count.toLocaleString('en-US')} tags`),
     scopeCount: (count: number) => (count === 1 ? '1 scope' : `${count.toLocaleString('en-US')} scopes`),
@@ -4093,14 +4112,17 @@ export const copy = {
       'Merging needs a second project to merge into. Deleting keeps your notes, collections, and history — it only unlinks them from this project.',
     manageFooter:
       'Merging moves everything filed here into the project you choose. Deleting keeps your notes, collections, and history — it only unlinks them from this project.',
-    deleteTitle: 'Delete Project?',
-    deleteMessage: 'Activity records are kept but unlinked from this project.',
+    /** The question names the project, unless its name is empty; its message leaves out the app's other devices, since nothing syncs. */
+    deleteTitle: (name: string) => (name.trim() === '' ? 'Delete Project?' : `Delete “${name.trim()}”?`),
+    deleteMessage:
+      'Its research question and focus settings go with it. Your notes, collections, Archives Visits, summaries, and history stay, but they no longer belong to this project.',
     deleteConfirm: 'Delete',
     deleteCancel: 'Cancel',
     mergeTitle: 'Merge Project',
     mergeInto: (name: string) => `Merge “${name}” into:`,
+    /** Read through `insideQuotes`, whose comma goes inside the name's quotation marks. */
     mergeExplanation: (name: string) =>
-      `All notes, collections, summaries, and reading history assigned to “${name}” will be re-assigned to the selected project. “${name}” will be deleted.`,
+      `The app moves every note, collection, Archives Visit, summary, and history entry in “${name}” to the project you choose. Then it deletes “${name}”, with its research question and focus settings.`,
     mergeCancel: 'Cancel',
     mergeConfirm: 'Merge',
     loading: 'Loading the projects…',
@@ -4112,25 +4134,29 @@ export const copy = {
     moveDown: 'Move Down',
     moveLabel: (command: string, name: string) => `${command}: ${name}`,
   },
-  /** Settings ▸ Research Sessions and the Session Log, in the app's words. */
+  /**
+   * Settings ▸ Research Sessions and the Session Log, in the app's words, but for where the records are: on this server,
+   * where the app's are on the device and in iCloud.
+   */
   sessions: {
     title: 'Research Sessions',
     recording: 'Recording',
     logging: 'Log Research Sessions',
     loggingFooter:
-      'Despite the name, this switch covers everything the app can track about your work. That means the documents you open, the text of the searches you run, and the collections you export. The app keeps one record of each. The History screen, a project’s Recently Read and Recent Searches cards, its Documents Visited and Searches Run counts, and the Session Log all read those same records. The Session Log groups them into sessions, and a session ends after 30 minutes of inactivity. The records stay on this device, and in your private iCloud database if iCloud sync is on. Turn the switch off and all of that recording stops. Those surfaces will thin out and eventually empty. That is the switch working, not a fault. Anything recorded before you turned it off stays until you delete it.',
+      'Despite its name, this switch covers everything the app can track about your work: the documents you open, the text of the searches you run, and the collections you export. The app keeps one record of each. The History screen, a project’s Recently Read and Recent Searches cards, its Documents Visited and Searches Run counts, and the Session Log all read those same records. The Session Log groups them into sessions, and a session ends after 30 minutes without activity. The records stay on this server. When you turn the switch off, the recording stops. Anything recorded before you turned it off stays until you delete it.',
     activity: 'Recorded Activity',
     log: 'Session Log',
-    activityEmpty: 'Nothing has been recorded yet. Open a document or run a search and it will appear here.',
+    activityEmpty:
+      'Nothing has been recorded yet. While the switch is on, the documents you open and the searches you run appear here.',
     activityFooter:
       'The app infers sessions from the times you opened documents, ran searches, and exported collections. A gap of 30 minutes starts a new session. The same records fill the History screen and a project’s Recents.',
     manage: 'Manage',
     deleteAll: 'Delete Recorded Sessions…',
     manageFooter:
-      'This deletes the whole record of your work: every document you opened, every search you ran, and every collection you exported. It goes from this device, and from your iCloud database if iCloud sync is on. Your notes, highlights, tags, and collections are not touched. To delete single entries instead, use the History screen.',
+      'This deletes the whole record of your work: every document you opened, every search you ran, and every collection you exported. It goes from this server. Your notes, highlights, tags, and collections are not touched. To delete single entries instead, use the History screen.',
     deleteTitle: 'Delete Recorded Sessions?',
     deleteMessage: (events: string) =>
-      `${events} will be permanently deleted from this device. If iCloud sync is on, the same records go from iCloud too. A session is made of every document you opened, every search you ran, and every collection you exported. Your notes, highlights, tags, and collections are not affected.`,
+      `The app permanently deletes ${events}: every document you opened, every search you ran, and every collection you exported. Your notes, highlights, tags, and collections are kept.`,
     deleteConfirm: 'Delete',
     deleteCancel: 'Cancel',
     nothingRecorded: 'Nothing recorded yet',
@@ -4138,22 +4164,23 @@ export const copy = {
       exact
         ? count === 1
           ? '1 session'
-          : `${count} sessions`
+          : `${count.toLocaleString('en-US')} sessions`
         : count === 1
           ? 'at least 1 session'
-          : `at least ${count} sessions`,
-    eventCount: (count: number) => (count === 1 ? '1 event' : `${count} events`),
+          : `at least ${count.toLocaleString('en-US')} sessions`,
+    eventCount: (count: number) => (count === 1 ? '1 event' : `${count.toLocaleString('en-US')} events`),
     lastToday: (time: string) => `last today ${time}`,
     lastOlder: (date: string) => `last ${date}`,
     emptyTitle: 'No Sessions Yet',
     emptyDetail: 'Your research activity will appear here as you open documents, run searches, and export collections.',
     showMore: 'Show More',
-    showingRecent: (shown: number, total: number) => `Showing the most recent ${shown} of ${total} recorded activities.`,
+    showingRecent: (shown: number, total: number) =>
+      `Showing the most recent ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} events.`,
     oldestPartial: 'The oldest session listed may reach further back than the activity loaded.',
     ongoing: 'Ongoing',
-    results: (count: number) => (count === 1 ? '1 result' : `${count} results`),
+    results: (count: number) => (count === 1 ? '1 result' : `${count.toLocaleString('en-US')} results`),
     searchLine: (query: string, results: string) => `“${query}” — ${results}`,
-    documents: (count: number) => (count === 1 ? '1 document' : `${count} documents`),
+    documents: (count: number) => (count === 1 ? '1 document' : `${count.toLocaleString('en-US')} documents`),
     exportLine: (format: string, documents: string) => `Exported ${format} — ${documents}`,
     loading: 'Loading the sessions…',
   },
@@ -4173,7 +4200,7 @@ export const copy = {
     markings: 'Filter classification markings',
     foldPlurals: 'Merge plural and singular forms',
     markingsFooter:
-      'Classification markings include terms like “Top Secret” and “Confidential”, precedence words like “Priority” and “Immediate”, and month names. These words describe the handling of a document, not its content. Left in, they crowd the cloud, especially the named-entity lenses.',
+      'Classification markings include terms like “Top Secret” and “Confidential,” precedence words like “Priority” and “Immediate,” and month names. These words describe the handling of a document, not its content. Left in, they crowd the cloud, especially the named-entity lenses.',
     thresholds: 'Thresholds',
     minLength: 'Minimum word length',
     minCount: 'Minimum occurrences',
@@ -4210,9 +4237,9 @@ export const copy = {
     empty: 'No custom words yet.',
     remove: (word: string) => `Remove ${word}`,
     removeShort: 'Remove',
-    globalFooter: 'Words listed here are removed from every word cloud, on top of the built-in stop lists.',
+    globalFooter: 'The app leaves these words out of every word cloud, as it does common words like “the” and “which.”',
     lensFooter:
-      'Words hidden only when the selected lens is active — useful for trimming a recurring false positive (for example, a place the recognizer keeps mistaking) without affecting other lenses.',
+      'The app leaves these words out only in the lens you chose. Use it for a word the app keeps getting wrong there, such as a name it takes for a place.',
     noSettings: 'This server keeps no reader’s settings, so its word clouds are drawn at the app’s own settings.',
   },
   /**
@@ -4228,7 +4255,7 @@ export const copy = {
       '“Remember Last” reopens documents in the mode you used last, Read or Research. Research mode shows the Research rail in a side panel beside the document. Read mode hides the rail so you can just read. The rail toggle inside a document always wins for that document.',
     citations: 'Citations',
     citationStyle: 'Citation Style',
-    citationFooter: 'Used when copying or sharing a citation.',
+    citationFooter: 'Used when you copy or share a citation. New collections start with it too, and each can choose its own.',
     /** The kit's names for the styles in Settings (`CitationStyle.displayName`). */
     styles: { historyAtState: 'History at State (Recommended)', chicago: 'Chicago', turabian: 'Turabian' },
   },

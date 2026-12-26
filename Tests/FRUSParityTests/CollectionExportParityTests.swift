@@ -249,7 +249,8 @@ import Testing
                 }
                 // What the export sheet says each format prints (L35, PLAN's S38a): the kit's sentence over the app's count.
                 let said = try ServedFixture.decode(CollectionExportRoutes.Sentences.self, try await session.get("\(base)/\(collection)/export-sentences"))
-                #expect(said == .init(formats: try await kit.sentences(collection)), "what \(collection)'s exports print: \(said)")
+                let theirs = try await kit.sentences(collection)
+                #expect(said.formats == theirs, "what \(collection)'s exports print: \(said.formats)")
                 for renderAll in [false, true] {
                     try await Self.sameDay { day in
                         let served = String(buffer: try await session.get("\(base)/\(collection)/preview?renderAll=\(renderAll)&timeZone=UTC").body)
@@ -964,12 +965,15 @@ struct KitReference: Sendable {
             ? collection.entries.filter { $0.entryKind == .document || $0.entryKind == .heading }.sorted { $0.sortOrder < $1.sortOrder } : []
         let items = try await assembly(collection, readsText: false).resolve(entries: counted.map(Self.entry), introduction: nil, purpose: .preview)
         let tally = CollectionExportTally(documents: items.documents, options: CollectionExportOptions(composing: collection))
-        let prints: [(format: String, prints: CollectionExportSentence.Prints)] = [
+        var formats: [(name: String, prints: CollectionExportSentence.Prints)] = [
             ("pdf", .renderedText), ("html", .renderedText), ("docx", .renderedText), ("bibtex", .citations), ("zoteroJSON", .citations),
-        ] + (collection.savedSearchId == nil ? [("fruscollection", .collectionFile)] : [])
-        return prints.map {
-            .init(format: $0.format, sentence: CollectionExportSentence.text(for: tally, prints: $0.prints, drawsWordCloud: false,
-                                                                             locale: Locale(identifier: "en_US")), lacks: nil)
+        ]
+        if collection.savedSearchId == nil { formats.append((name: "fruscollection", prints: .collectionFile)) }
+        return formats.map { format in
+            CollectionExportRoutes.Sentence(
+                format: format.name,
+                sentence: CollectionExportSentence.text(for: tally, prints: format.prints, drawsWordCloud: false, locale: Locale(identifier: "en_US")),
+                lacks: nil)
         }
     }
 

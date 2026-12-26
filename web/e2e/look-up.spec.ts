@@ -58,7 +58,12 @@ test('looks a passage up and sends a citation to Zotero, by keyboard', async ({ 
     const detected = sheet.getByRole('region', { name: 'Detected in This Passage' });
     const lot = detected.getByRole('button').first();
     await expect(lot).toContainText('Lot 66 D 204');
-    await expect(lot).toContainText(/NAID \d+ — from the bundled index; no API key needed/);
+    await expect(lot).toContainText(/NAID \d+, from the records that come with the app/);
+    // The record opens from a link of its own, beside the button that fills the search.
+    await expect(detected.getByRole('link', { name: 'View in NARA Catalog' }).first()).toHaveAttribute(
+      'href',
+      /^https:\/\/catalog\.archives\.gov\/id\/\d+$/,
+    );
     await expect(sheet.getByRole('radio', { name: 'Lot file — RG 59 (State Dept.)' })).toBeChecked();
     await axeCheck(page);
     await tabTo(page, lot);

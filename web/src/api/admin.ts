@@ -391,9 +391,9 @@ export interface SearchModelReport {
 }
 
 /**
- * Administration ▸ Semantic's Vectors (PLAN's S26c): the bundled generation, its model and its count, and the shards
- * in the image of those the bundled manifest publishes, each checked by the server before it answers, with any refused
- * and why; `unavailable`, with the reason, when the bundled vectors are refused.
+ * Administration ▸ Semantic's Match Files (PLAN's S26c): the bundled generation, its model and its count, and the
+ * volumes' files in the image of those the bundled manifest publishes, each checked by the server before it answers,
+ * with any refused and why; `unavailable`, with the reason, when the bundled pair is refused.
  */
 export interface VectorsReport {
   state: 'available' | 'unavailable';

@@ -1,10 +1,11 @@
 // Archives Visits through the API (PLAN's S30c), over the kit's fixture index imported as an export, held to the kit: a
 // plan seeding every fixture document, with stored state on targets it derives, a row minted under a key the re-index
 // re-spelled, a row another is shown over and an orphan, derives through /api/v1/me/visits as `ArchiveVisitDerivation.derive`
-// derives the same plan over the same index and the six bundled files, its sections, rows, words and stored targets; a
-// write through the overlay of the plan as it stands writes the rows the kit's rule answers, the re-spelled row found
-// through the overlay's stored keys; and the import fixture's Mac plan derives as its export says, its
-// `decimal|737.00/1-161` an orphan. The view's order and words over the kit's values are `ArchiveVisitMirrorParityTests`'.
+// derives the same plan over the same index and the six bundled files, its sections, rows, words and stored targets; each
+// target's own read gives the kit's documents and citations of it whole; a write through the overlay of the plan as it
+// stands writes the rows the kit's rule answers, the re-spelled row found through the overlay's stored keys; and the import
+// fixture's Mac plan derives as its export says, its `decimal|737.00/1-161` an orphan. The view's order and words over the
+// kit's values are `ArchiveVisitMirrorParityTests`'.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -96,7 +97,8 @@ import Testing
     }
 
     /// Each target the kit derives, as a line the answer's row must carry, read straight from the kit's values: key,
-    /// label, section, records and access lines, claims, lots, tier, exclusion and note.
+    /// label, section, records and access lines, claims with the footnotes the second are in and the documents whose files
+    /// NARA has digitized or filmed, lots, tier, exclusion and note.
     static func lines(_ derived: ArchiveVisitDerivation.Derived) -> [String: String] {
         let overlay = derived.overlay
         return Dictionary(uniqueKeysWithValues: derived.model.targets.map { target in
@@ -104,7 +106,10 @@ import Testing
                 target.label, ArchiveVisitCounts.sectionHeading(for: target), target.recordsLine ?? "-",
                 TripPacketExporter.restrictionLines(target.restriction).joined(separator: " / "),
                 "drawn \(target.drawnFrom.count): " + target.drawnFrom.prefix(8).map(\.id).joined(separator: ","),
-                "pointed \(target.pointedAt.count): " + target.pointedAt.prefix(8).map { TripPacketExporter.footnoteLine(for: $0) }.joined(separator: " | "),
+                "digitized " + target.drawnFrom.prefix(8).filter { derived.model.substitutes.matchesByDocument[$0.id] != nil }
+                    .map(\.id).joined(separator: ","),
+                "pointed \(target.pointedAt.count) in \(target.footnoteCount): "
+                    + target.pointedAt.prefix(8).map { TripPacketExporter.footnoteLine(for: $0) }.joined(separator: " | "),
                 "lots " + target.lots.map(\.lotAsPrinted).joined(separator: ","),
                 "tier " + (overlay.tier(for: target.key)?.id.uuidString ?? "-"), "excluded \(overlay.excludedKeys.contains(target.key))",
                 "note " + (overlay.notes[target.key] ?? "-"),
@@ -119,7 +124,8 @@ import Testing
                 let parts: [String] = [
                     target.label, section.heading, target.recordsLine ?? "-", target.accessLines.joined(separator: " / "),
                     "drawn \(target.drawnFromCount): " + target.drawnFrom.map { "\($0.volumeId)/\($0.documentId)" }.joined(separator: ","),
-                    "pointed \(target.pointedAtCount): " + target.pointedAt.map(\.line).joined(separator: " | "),
+                    "digitized " + target.drawnFrom.filter(\.digitized).map { "\($0.volumeId)/\($0.documentId)" }.joined(separator: ","),
+                    "pointed \(target.pointedAtCount) in \(target.footnoteCount): " + target.pointedAt.map(\.line).joined(separator: " | "),
                     "lots " + target.lots.map { String($0.title.dropFirst("Lot ".count).prefix { $0 != "—" }.dropLast()) }.joined(separator: ","),
                     "tier " + (target.tierId ?? "-"), "excluded \(target.excluded)", "note " + (target.note ?? "-"),
                 ]
@@ -186,9 +192,25 @@ import Testing
             let nothing = try #require(answer.documents.first { $0.key == documents[2].compositeString })
             #expect(!nothing.includeSource && !nothing.includeExternalRefs)
             #expect(answer.documents.allSatisfy { $0.hasSourceNote != nil && $0.referenceCount != nil && $0.header != nil })
-            #expect(answer.documents.map(\.key) == documents.map(\.compositeString).sorted())
+            #expect(answer.documents.map(\.key) == DocumentPlace.sorted(documents.map(\.compositeString), byKey: { $0 }),
+                    "by volume, and in a volume by number, the kit's order")
+            #expect(answer.documents.allSatisfy { $0.indexed == true && !$0.label.isEmpty })
             #expect(answer.sparsity.map { $0.indexed > 0 && $0.withReferences <= $0.indexed } == true)
             #expect(answer.createdAt == "2026-11-01T00:00:00.000Z" && answer.lastModified == "2026-11-01T00:00:00.000Z")
+
+            // Each target whose row lists fewer than all it has, read whole: the kit's documents and citations, in its order.
+            let long = kit.model.targets.filter { max($0.drawnFrom.count, $0.pointedAt.count) > TripPacketExporter.seedingRowLimit }
+            #expect(long.contains { $0.key == "lot|66D204" }, "the lot most of the letters are from: \(long.map(\.key))")
+            for target in long {
+                let key = try #require(target.key.addingPercentEncoding(withAllowedCharacters: .alphanumerics))
+                let whole = try ServedFixture.decode(VisitTargetSeedings.self, try await session.get(
+                    "/api/v1/me/visits/\(Self.planId.uuidString)/targets?key=\(key)"))
+                #expect(whole.key == target.key)
+                #expect(whole.drawnFrom.map { "\($0.volumeId)/\($0.documentId) \($0.citation) \($0.sourceNote)" }
+                    == target.drawnFrom.map { "\($0.id) \($0.citation) \($0.sourceNote)" }, "\(target.key)")
+                #expect(whole.pointedAt.map { "\($0.line) \($0.rawText)" }
+                    == target.pointedAt.map { "\(TripPacketExporter.footnoteLine(for: $0)) \($0.rawText)" }, "\(target.key)")
+            }
 
             // A tier written to the re-spelled target's row: the kit's rule over the overlay of the plan as it stands finds
             // the row through the overlay's stored keys and writes its tier alone, minting none.

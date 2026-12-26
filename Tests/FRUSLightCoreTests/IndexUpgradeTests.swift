@@ -3,7 +3,8 @@
 // as the app's launch runs it, while the index is served and `/readyz` names the volumes still to go; an
 // upgrade a stop cut short is finished by the next start, whose pass takes every volume again, as the app's
 // does; full-text tables of an earlier generation are rebuilt from the documents the index holds before it
-// is served; and a removal or a reset a stop cut short is finished.
+// is served; the people a stop left ungrouped are grouped before it is served; and a removal or a reset a stop cut
+// short is finished.
 
 @testable import FRUSCoreKit
 @testable import FRUSLightCore
@@ -170,6 +171,34 @@ import Testing
         let readiness = await next.state.readiness()
         #expect(await next.state.index != nil, "\(readiness)")
         #expect(try matches() == before)
+    }
+
+    /// The people of the volumes a job indexed, which a stop of the server before the passes after its last volume left
+    /// ungrouped, are grouped by the next start before the index is served, with no job, as the app's launch groups them:
+    /// until a volume was next indexed, the People screen would otherwise list no one.
+    @Test func peopleAStopLeftUngroupedAreGroupedAtTheNextStart() async throws {
+        let f = try await Self.indexed(["frus1961-63v06"])
+        defer { withExtendedLifetime(f.directory) {} }
+        func grouped() throws -> [Int64] {
+            let db = try SQLiteConnection(FTS5Store.readOnlyURI(for: f.files.liveIndex), readOnly: true)
+            defer { db.close() }
+            return try ["person_rollup", "person_rollup_member", "persons"].map {
+                try db.scalar("SELECT count(*) FROM \($0)")?.integer ?? 0
+            }
+        }
+        let before = try grouped()
+        #expect(before[0] > 0 && before[1] == before[2], "\(before)")
+        do {
+            let db = try SQLiteConnection(f.files.liveIndex.path, readOnly: false)
+            defer { db.close() }
+            try db.execute("DELETE FROM person_rollup_member")
+            try db.execute("DELETE FROM person_rollup")
+        }
+        #expect(try grouped() == [0, 0, before[2]])
+        let (next, job) = try await Self.start(after: f)
+        #expect(job == nil, "no volume waits to be indexed")
+        #expect(await next.state.index != nil)
+        #expect(try grouped() == before)
     }
 
     /// A removal a stop of the server cut short, kept in the stamps, is finished by the next start: the

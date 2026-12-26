@@ -64,7 +64,8 @@ import Testing
         NoteViewParityTests.expect(migrations, holds: ["PRIMARY KEY (user_id, space_id, subject, zotero_user_id)"], file: "UserStoreMigrations.swift")
         // Disconnect drops every stopped send: the app's, and the server's when the Zotero key is removed.
         NoteViewParityTests.expect(try sources.app("Zotero/ZoteroAccountStore.swift"), holds: [
-            "UserDefaults.standard.removeObject(forKey: usernameKey) ZoteroSendProgressStore.removeAll() }",
+            "func disconnect(sendsIn sends: URL = ZoteroSendProgressStore.defaultDirectory) throws { try deleteKey()",
+            "defaults.removeObject(forKey: usernameKey) ZoteroSendProgressStore.removeAll(in: sends) }",
         ], file: "ZoteroAccountStore.swift")
         NoteViewParityTests.expect(try ProjectHistoryParityTests.server("Sources/FRUSLightAPI/Secrets.swift"), holds: [
             "if name == .zotero, case .user(let id) = owner { try store.removeZoteroSends(of: id) }",

@@ -227,7 +227,8 @@ import Testing
                     #expect(answer.total == ranking.results.count && answer.layer.route == LayerRoute(kind: "rankedByMeaning", unranked: tail))
                     #expect(answer.layer.disclosure == MeaningDisclosure(ranking.disclosure), "\(name)")
                     #expect(answer.layer.strip == MeaningSearchWords.strip(ranking.disclosure, beyondCount: 0))
-                    let signature = SearchScopeSignature.semanticSignature(for: gated)
+                    // The app's own: a ranking's filters were asked of every row it lists (`meaningSignature`, by `executedRoute`).
+                    let signature = SearchScopeSignature.semanticSignature(for: gated, route: .rankedByMeaning(unranked: tail), askedOf: nil)
                     #expect(answer.layer.signature == SearchScopeSignature.layered(signature, parameters: gated, basePart: keywordBase.signaturePart))
                     #expect(answer.layer.renderedExpression == SemanticSearchBackend.renderedExpression(
                         rankingAll: keywordBase.members.count, model: Self.model) + keywordBase.renderedExpressionSuffix)
@@ -451,8 +452,8 @@ import Testing
         "warn whole unranked": "These %1$@ documents are the %2$@ closest to your question of %3$@ matching documents, and %4$@ that it could not rank. Counts you take inside this corpus cover only these documents.",
         "warn highest": "These %1$@ documents are the highest-scoring of %2$@ matching documents. Counts you take inside this corpus cover only these documents.",
         "warn highest unknown": "These %@ documents are the highest-scoring of a larger match, not all of it. Counts you take inside this corpus cover only these documents.",
-        "checklist one": "Checklist mode is hiding %@ reviewed document. It won’t be in this corpus.",
-        "checklist": "Checklist mode is hiding %@ reviewed documents. They won’t be in this corpus.",
+        "checklist one": "Checklist Mode is hiding %@ reviewed document. It won’t be in this corpus.",
+        "checklist": "Checklist Mode is hiding %@ reviewed documents. They won’t be in this corpus.",
         "source words within": "Words found in a Meaning search’s closest matches to %3$@ — %1$@ of %2$@",
         "source words": "Words found in a Meaning search’s closest matches — %1$@ of %2$@",
         "source ranked": "Search results for %@, ranked by a question", "source ranked unlabelled": "Search results, ranked by a question",

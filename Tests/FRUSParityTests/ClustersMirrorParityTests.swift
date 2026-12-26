@@ -3,8 +3,8 @@
 // computed on the server and held to the kit by `ClustersParityTests`; what is mirrored is the app's view: the drill's
 // pages and their sections (`ClusterDocumentsView` over `CorporaAxis`), the coverage line and the save's record of it,
 // See on the semantic map's request, the histogram's bars (`ClusterEraHistogramView`), the axis's place in the Mac's
-// sidebar, and every word the server writes and copy.ts holds, under the app's key. A pin move that changes one fails
-// here until the web follows it.
+// sidebar, and every word the server writes and copy.ts holds, under the app's key, those the app keeps off its view since
+// its L176 among them (`SemanticMapCopy`). A pin move that changes one fails here until the web follows it.
 
 import FRUSLightTestSupport
 import Foundation
@@ -13,6 +13,7 @@ import Testing
 @Suite struct ClustersMirrorParityTests {
     static let view = "Browser/ClustersBrowseView.swift"
     static let corpora = "Browser/CorpusBrowseView.swift"
+    static let mapCopy = "Semantic/Map/SemanticMapCopy.swift"
     static let sidebar = "App/MacCorpusBrowserWindow.swift"
     static let axis = "kit:FRUSCoreKit/Semantic/ClustersAxis.swift"
     static let server = "Sources/FRUSLightAPI/Clusters.swift"
@@ -50,13 +51,16 @@ import Testing
              Self.server, #"let listed = Array(keys.prefix(shown))"#),
             (Self.view, #"if shownCount < keys.count { showMoreSection }"#, Self.screen, #"{pages.hasNextPage && ("#),
             // `CorporaAxis`: a section a volume, the volumes by id; a section's documents by date, then the volume's first day
-            // of coverage, then none, ties by id; a volume the device has indexed opening its documents.
+            // of coverage, then none, and those of one day by number, each place read once; a volume the device has indexed
+            // opening its documents.
             (Self.corpora, #"guard parts.count == 2 else { continue }"#, Self.server, #"guard parts.count == 2 else { continue }"#),
             (Self.corpora, #"return byVolume.keys.sorted().map { VolumeSection(volumeId: $0, documents: byVolume[$0] ?? []) }"#,
              Self.server, #"for volumeId in byVolume.keys.sorted() where onlyVolumes?.contains(volumeId) ?? true {"#),
             (Self.corpora, #"dateISO ?? volumeEarliest ?? "9999""#,
              Self.server, #"func sortKey(_ id: String) -> String { dates["\(volumeId)/\(id)"] ?? earliest ?? "9999" }"#),
-            (Self.corpora, #"if a != b { return a < b } return $0.documentId < $1.documentId"#, Self.server, #"return x != y ? x < y : a < b"#),
+            (Self.corpora, #"return (document, date, DocumentPlace(volumeId: document.volumeId, documentId: document.documentId))"#,
+             Self.server, #"(id, sortKey(id), DocumentPlace(volumeId: volumeId, documentId: id))"#),
+            (Self.corpora, #"a.date == b.date ? a.place < b.place : a.date < b.date"#, Self.server, #"a.date == b.date ? a.place < b.place : a.date < b.date"#),
             (Self.view, #"ForEach(CorporaAxis.ordered(section.documents, dates: dates, volumeEarliest: entry?.dateRange.earliest)) { ref in"#,
              Self.server, #"let earliest = entry?.dateRange.earliest"#),
             (Self.corpora, #"if volumeIndexed { return .open }"#, Self.server, #"let indexed = served?.indexedVolumeIds.contains(volumeId) ?? false"#),
@@ -70,7 +74,7 @@ import Testing
             (Self.view, #"let resolution = WorkingCorpusResolver(indexedVolumeIds: appState.indexedVolumeIds) .resolve(WorkingCorpus(name: "", documentKeys: keys))"#,
              Self.server, #"WorkingCorpusResolver(indexedVolumeIds: $0.indexedVolumeIds).resolve(documentKeys: keys)"#),
             (Self.view, #"if !keys.isEmpty { Text(resolution.coverageDescription)"#, Self.screen, #"{first.coverage && first.total > 0 && ("#),
-            (Self.view, #".foregroundStyle(resolution.isComplete ? Color.secondary : Color.orange)"#,
+            (Self.view, #".foregroundStyle(resolution.isComplete ? Color.secondary : FRUSTheme.warningText)"#,
              Self.screen, #"<p className={first.coverage.isComplete ? 'count' : 'count warning'}>"#),
         ])
     }
@@ -85,9 +89,15 @@ import Testing
              Self.server, #"id: UUID(), name: name, documentKeys: capture.documentKeys, capturedAt: time, sourceQuery: nil, sourceDescription: ClustersAxis.corpusSourceDescription, indexedVolumeCountAtCapture: served?.indexedVolumeIds.count ?? 0,"#),
             (Self.view, #"wasTruncatedAtCapture: capture.isTruncated, totalMatchCountAtCapture: capture.total)"#,
              Self.server, #"wasTruncatedAtCapture: capture.isTruncated, totalMatchCountAtCapture: capture.total,"#),
-            // The confirmation, amber for a capture cut short at the app's 7,500.
-            (Self.view, #"if savedCapture.isTruncated {"#, Self.screen, #"warns: truncated,"#),
-            (Self.view, #".foregroundStyle(.orange)"#, Self.screen, #"<p className={saved?.warns ? 'note warning' : 'note'} role="status">"#),
+            // The confirmation, and for a capture cut short at the app's 15,000 the volume it stops in, amber: its last
+            // document's volume, since a capture takes documents in order by volume, by its short citation, which the server
+            // gives with the cluster.
+            (Self.mapCopy, #"guard capture.isTruncated else { return saved } return saved + " " + cutShort("#,
+             Self.screen, #"cut === true && total !== undefined && region.stopsIn !== undefined ? { line: `${line} ${onePeriod(copy.clusters.savedCutShort(corpus.documentCount, total, region.stopsIn))}`, warns: true } : { line, warns: false },"#),
+            (Self.view, #"let saved = Text(SemanticMapCopy.clusterSaved(savedCorpusName, capture: savedCapture) { volumeID in ReaderCopy.volumeName(volumeID, entry: appState.manifestStore.entry(forVolumeId: volumeID)) })"#,
+             Self.server, #"total: keys.count, stopsIn: reading.stopsIn(ClustersAxis.capture(keys: keys, cluster: cluster)),"#),
+            (Self.view, #"if savedCapture.isTruncated { saved.foregroundStyle(FRUSTheme.warningText) } else { saved }"#,
+             Self.screen, #"<p className={saved?.warns ? 'note warning' : 'note'} role="status">"#),
             (Self.view, #".disabled(keys.isEmpty)"#,
              Self.screen, #"<button type="button" disabled={first.total === 0} aria-disabled={saving ? 'true' : undefined} onClick={() => void save(first)}>"#),
             (Self.view, #".disabled(keys.isEmpty)"#, Self.server, #"guard !capture.documentKeys.isEmpty else {"#),
@@ -121,8 +131,10 @@ import Testing
     @Test func theWordsAndTheAxissPlaceAreTheApps() throws {
         let sources = NoteViewParityTests.Sources()
         let view = try sources.app(Self.view)
+        let mapCopy = try sources.app(Self.mapCopy)
         let sidebar = try sources.app(Self.sidebar)
         let axis = try sources.app(String(Self.axis.dropFirst("kit:".count)))
+        let screen = try SearchSetParityTests.web("browse/ClustersScreen.tsx")
         let copy = try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts")
         let block = try NoteViewParityTests.block("clusters", of: copy)
         let axesBlock = try NoteViewParityTests.block("axes", of: copy)
@@ -143,7 +155,6 @@ import Testing
             ("browser.clusters.pending", "Loading the cluster data…", "loading: 'Loading the cluster data…',"),
             ("browser.clusters.unavailable.title", "Clusters Unavailable", "unavailableTitle: 'Clusters Unavailable',"),
             ("browser.clusters.row.help", "Browse this cluster’s documents, grouped by volume", "rowHelp: 'Browse this cluster’s documents, grouped by volume',"),
-            ("browser.clusters.drill.unavailable", "This cluster’s data could not be loaded.", "drillUnavailable: 'This cluster’s data could not be loaded.',"),
             ("browser.clusters.drill.count", "Documents in the series", "countLabel: 'Documents in the series',"),
             ("browser.clusters.seeOnMap", "See on the semantic map", "seeOnMap: 'See on the semantic map',"),
             ("browser.clusters.saveCorpus", "Save as Working Corpus", "saveCorpus: 'Save as Working Corpus',"),
@@ -152,39 +163,52 @@ import Testing
             #expect(NoteViewParityTests.writes(view, key, words), "the app writes \(key)")
             #expect(block.contains(line), "copy.ts holds \(line)")
         }
-        // The words with counts and names in them, the app's integers grouped as the web groups numbers.
-        for (key, words, line) in [
-            ("browser.clusters.row.count", #"\(cluster.documentCount) documents"#,
-             "rowCount: (count: number) => `${count.toLocaleString('en-US')} documents`,"),
-            ("browser.clusters.row.a11y", #"\(label), \(cluster.documentCount) documents"#,
-             "rowLabel: (label: string, count: number) => `${label}, ${count.toLocaleString('en-US')} documents`,"),
-            ("browser.clusters.saved", #"Saved “\(savedCorpusName)”."#, "saved: (name: string) => `Saved “${name}”.`,"),
-            ("browser.clusters.saved.truncated", #"Saved “\(savedCorpusName)” with the first \(savedCapture.documentKeys.count) of \(savedCapture.total) documents."#,
-             "savedTruncated: (name: string, kept: number, total: number) => `Saved “${name}” with the first ${kept.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} documents.`,"),
-            ("browser.clusters.paging", #"Showing the first \(shownCount) of \(keys.count) documents, in volume order."#,
-             "paging: (shown: number, total: number) => `Showing the first ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} documents, in volume order.`,"),
+        // The words with counts in them, one document in the singular (`CountCopy.phrase`), the app's integers grouped as
+        // the web groups numbers.
+        for (key, one, many, line) in [
+            ("browser.clusters.row.count", "%@ document", "%@ documents",
+             "rowCount: (count: number) => `${count.toLocaleString('en-US')} ${count === 1 ? 'document' : 'documents'}`,"),
+            ("browser.clusters.row.a11y", "%2$@, %1$@ document", "%2$@, %1$@ documents",
+             "rowLabel: (label: string, count: number) => `${label}, ${count.toLocaleString('en-US')} ${count === 1 ? 'document' : 'documents'}`,"),
+            ("browser.clusters.paging", "Showing the first %2$@ of %1$@ document, in volume order.", "Showing the first %2$@ of %1$@ documents, in volume order.",
+             "paging: (shown: number, total: number) => `Showing the first ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} ${total === 1 ? 'document' : 'documents'}, in volume order.`,"),
         ] {
-            #expect(NoteViewParityTests.writes(view, key, words), "the app writes \(key)")
+            #expect(NoteViewParityTests.writes(view, "\(key).one", one), "the app writes \(key).one")
+            #expect(NoteViewParityTests.writes(view, "\(key).many", many), "the app writes \(key).many")
             #expect(block.contains(line), "copy.ts holds \(line)")
         }
+        #expect(view.contains(#"Text(CountCopy.phrase(cluster.documentCount, one: String(localized: "browser.clusters.row.count.one","#))
+        #expect(view.contains(#"CountCopy.phrase(cluster.documentCount, one: String(localized: "browser.clusters.row.a11y.one","#) && view.contains("then: [label])"))
+        #expect(view.contains(#"Text(CountCopy.phrase(keys.count, one: String(localized: "browser.clusters.paging.one","#) && view.contains("then: [shownCount.formatted()]))"))
+        // The save's words, each read through the rule for its end: the period inside the name's closing quotation mark, and
+        // one after a volume's citation that ends in a period of its own.
+        #expect(mapCopy.contains(#"let saved = SemanticMapPlateScope.insideQuotes(String(localized: "browser.clusters.saved", defaultValue: "Saved “\(name)”."))"#))
+        #expect(block.contains("saved: (name: string) => `Saved “${name}”.`,"))
+        #expect(screen.contains("const line = insideQuotes(copy.clusters.saved(corpus.name));"))
+        #expect(NoteViewParityTests.writes(mapCopy, "browser.clusters.saved.cutShort %@ %@ %@",
+                                           "It has the first %1$@ of the cluster’s %2$@ documents, in order by volume, so it stops in %3$@. A working corpus can hold no more."))
+        #expect(block.contains("savedCutShort: (kept: number, total: number, stopsIn: string) => `It has the first ${kept.toLocaleString('en-US')} of the cluster’s ${total.toLocaleString('en-US')} documents, in order by volume, so it stops in ${stopsIn}. A working corpus can hold no more.`,"))
         let footer = "A cluster is a grouping detected by an AI model that the corpus fell into on its own. It is comprised of documents whose language reads alike to an AI model. It is detected mathematically by turning its text into numeric vectors and clustering documents measured as similar rather than chosen by an editor. Its label is automatically assigned from the most distinctive words in a sample of the cluster’s documents. It is not a subject heading. Era counts reflect each volume’s coverage era, not each document’s own date."
         #expect(NoteViewParityTests.writes(view, "browser.clusters.drill.footer", footer))
         #expect(block.contains("footer: '\(footer)',"))
 
-        // The kit's caption over the list, its counts the server's and its figures the web's.
-        #expect(axis.contains(NoteViewParityTests.flattened(#"""
-            return String(localized: "browser.clusters.caption",
-                          defaultValue: """
-                          \(clusterCount) clusters computed from document text. Labels are the most \
-                          distinctive sampled terms, not subject headings. \(unclusteredCount) documents \
-                          (\(percentText)%) belong to no cluster and cannot be reached from this list. \
-                          Era bars reflect each volume's coverage era, not document dates.
-                          """)
-            """#)))
+        // The kit's caption over the list, its counts the server's and its figures the web's, in the singular for one cluster
+        // and for one document in none.
+        let grouped = " by meaning. Each cluster’s name is the most distinctive words in a sample of its documents, not a subject heading. The semantic map draws each cluster as a colored region. The bars count a cluster’s documents by the era each one’s volume covers, not by its own date."
+        for (key, words) in [
+            ("browser.clusters.caption.one", "An AI model and a clustering algorithm grouped the series’ documents into %1$@ cluster" + grouped),
+            ("browser.clusters.caption.many", "An AI model and a clustering algorithm grouped the series’ documents into %1$@ clusters" + grouped),
+            ("browser.clusters.caption.unclustered.one", "Another %1$@ document (%2$@%%) belongs to no cluster, so it isn’t in this list."),
+            ("browser.clusters.caption.unclustered.many", "Another %1$@ documents (%2$@%%) belong to no cluster, so they aren’t in this list."),
+        ] {
+            #expect(NoteViewParityTests.writes(axis, key, words), "the kit writes \(key)")
+        }
+        #expect(axis.contains("let unclustered = CountCopy.phrase(unclusteredCount,") && axis.contains("then: [percentText])"))
+        #expect(axis.contains("return CountCopy.phrase(clusterCount,") && axis.contains(#"+ " " + unclustered"#))
         #expect(axis.contains("let percent = documentCount > 0 ? Double(unclusteredCount) / Double(documentCount) * 100 : 0"))
         #expect(axis.contains("let percentText = percent.formatted(.number.precision(.fractionLength(1)))"))
         #expect(block.contains(NoteViewParityTests.flattened("""
-            `${clusters.toLocaleString('en-US')} clusters computed from document text. Labels are the most distinctive sampled terms, not subject headings. ${unclustered.toLocaleString('en-US')} documents (${(documents > 0 ? (unclustered / documents) * 100 : 0).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%) belong to no cluster and cannot be reached from this list. Era bars reflect each volume's coverage era, not document dates.`,
+            `An AI model and a clustering algorithm grouped the series’ documents into ${clusters.toLocaleString('en-US')} ${clusters === 1 ? 'cluster' : 'clusters'}\(grouped) Another ${unclustered.toLocaleString('en-US')} ${unclustered === 1 ? 'document' : 'documents'} (${(documents > 0 ? (unclustered / documents) * 100 : 0).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%) ${unclustered === 1 ? 'belongs to no cluster, so it isn’t in this list.' : 'belong to no cluster, so they aren’t in this list.'}`,
             """)))
         #expect(view.contains(NoteViewParityTests.flattened("""
             Text(ClustersAxis.indexCaption(
@@ -194,14 +218,16 @@ import Testing
             """)))
         #expect(server.contains("layoutIdentity: index.layoutIdentity, clusterCount: index.clusters.count, documentCount: index.documentCount, unclusteredCount: index.layout.unclusteredCount,"))
 
-        // A document of a volume this server lacks, and the server's refusals, the app's, its device and build a server.
+        // A document of a volume this server lacks, the app's device a server; and the one sentence for data that can't be
+        // read, on the list and on a cluster's page, which on a server is for its reader to pass on: they can't quit it, or
+        // look for an update to it. The server puts it before the file and the reason, and the page shows what the server says.
         #expect(NoteViewParityTests.writes(view, "browser.clusters.row.notIndexed", "Not indexed on this device"))
         #expect(block.contains("notIndexed: 'Not indexed on this server',"))
-        #expect(NoteViewParityTests.writes(view, "browser.clusters.mismatch",
-                                           "The cluster data and the semantic vectors come from different releases, so the list is not shown."))
-        #expect(server.contains(#"static let mismatchWords = "The cluster data and the semantic vectors come from different releases, so the list is not shown.""#))
-        #expect(NoteViewParityTests.writes(view, "browser.clusters.missing",
-                                           "This build’s cluster data could not be read. Reinstalling the app restores it."))
-        #expect(server.contains(#"static let unreadableWords = "This server’s cluster data could not be read.""#))
+        #expect(NoteViewParityTests.writes(mapCopy, "browser.clusters.missing",
+                                           "The app couldn’t read its data on semantic clusters. Quit the app and open it again. If this page still doesn’t load, check for an update to the app."))
+        #expect(view.contains("default: return SemanticMapCopy.clustersUnreadable") && view.contains("description: Text(SemanticMapCopy.clustersUnreadable)"))
+        #expect(server.contains(#"static let unreadableWords = serverCouldNotRead("its data on semantic clusters")"#))
+        #expect(server.contains(#"return APIProblem(problem.status, code: "CLUSTERS_UNAVAILABLE", detail: unreadableWords + reason)"#))
+        #expect(screen.contains("<p>{errorMessage(error)}</p>"))
     }
 }

@@ -1,7 +1,7 @@
 // The menu button a screen's toolbar disables as a whole (PLAN's S34c): one disabled is read as unavailable, keeps its
 // place for the keyboard and opens nothing, and one disabled while it is open closes, with the keyboard back on the
-// button, so that it is never open again with nothing focused when it is offered again. And where a menu is drawn when the
-// window has no room for it from its button's edge (S36c).
+// button, so that it is never open again with nothing focused when it is offered again. An item's second line, which
+// describes it (S38a). And where a menu is drawn when the window has no room for it from its button's edge (S36c).
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MenuButton } from './MenuButton';
@@ -51,6 +51,26 @@ describe('a menu the screen disables', () => {
     // Offered again, it opens as before.
     fireEvent.keyDown(button, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Working Corpus…' }));
+  });
+});
+
+describe('an item with a second line', () => {
+  it('shows it under the label, and is read by its label with the line as its description', () => {
+    render(
+      <MenuButton
+        label="Sort"
+        entries={[
+          { kind: 'item', label: 'Within Each Section', detail: 'Documents stay in their sections', onSelect: vi.fn() },
+          { kind: 'item', label: 'By Name', onSelect: vi.fn() },
+        ]}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Sort' }));
+    const item = screen.getByRole('menuitem', { name: 'Within Each Section', description: 'Documents stay in their sections' });
+    expect([...item.children].map((line) => line.textContent)).toEqual(['Within Each Section', 'Documents stay in their sections']);
+    // An item without one is its label alone.
+    const plain = screen.getByRole('menuitem', { name: 'By Name', description: '' });
+    expect(plain.innerHTML).toBe('By Name');
   });
 });
 

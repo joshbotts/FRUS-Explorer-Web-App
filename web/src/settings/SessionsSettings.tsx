@@ -206,10 +206,14 @@ function DeleteTrailConfirmation({
   );
 }
 
-/** A session's length, as the app's row gives it: Ongoing, or seconds, minutes, or hours and minutes. */
-export function sessionLength(session: SessionLog['sessions'][number]): string {
+/**
+ * A session's length, as the app's row gives it (`SessionLogView.length(of:asOf:)`): Ongoing, or seconds, minutes, or hours
+ * and minutes; none for a session of less than a second, as one of a single activity is.
+ */
+export function sessionLength(session: SessionLog['sessions'][number]): string | undefined {
   if (session.isOngoing) return copy.sessions.ongoing;
   const interval = session.duration;
+  if (interval < 1) return undefined;
   if (interval < 60) return `${Math.floor(interval)}s`;
   if (interval < 3_600) return `${Math.floor(interval / 60)}m`;
   return `${Math.floor(interval / 3_600)}h ${Math.floor((interval % 3_600) / 60)}m`;
@@ -276,7 +280,9 @@ export function SessionLogScreen() {
                 <summary>
                   <span className="session-date">{longDate(session.startedAt)}</span>{' '}
                   <span className="caption">
-                    {[time(session.startedAt), sessionLength(session), copy.sessions.eventCount(session.activityCount)].join(' · ')}
+                    {[time(session.startedAt), sessionLength(session), copy.sessions.eventCount(session.activityCount)]
+                      .filter((part) => part !== undefined)
+                      .join(' · ')}
                   </span>
                 </summary>
                 <ul>

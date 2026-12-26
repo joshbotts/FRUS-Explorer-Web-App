@@ -2,11 +2,11 @@
 // (`NARACatalogLookupView`) runs it. Its sections in the iOS sheet's order: Search Text, the selection,
 // trimmed, to edit; Detected in This Passage, the kit's readings of the selection and the passage around it,
 // best first, each filling the search with its query and its strategy, and showing the record the bundled
-// indexes give it with no key, with a link that opens it; Query Strategy, the kit's six, opened on the first reading's or Keywords in
-// RG 59, with the strategy's hint and, without a key, the app's warning; then, for Central files identifier,
-// NARA's finding aids for each filing period, and for the others, once Search has run, NARA Catalog
-// Results. Nothing is searched until Search, which needs text and a key, the user's or the instance's: a
-// tap fills, Search looks up, as the app's sheet does, through the server's NARA proxy. A reading, a change
+// indexes give it with no key, with a link that opens it; Query Strategy, the kit's six, opened on the first
+// reading's or Keywords in RG 59, with the strategy's hint and, without a key, the app's warning; then, for
+// Central files identifier, NARA's finding aids for each filing period, and for the others, once Search has
+// run, NARA Catalog Results. Nothing is searched until Search, which needs text and a key, the user's or the
+// instance's: a tap fills, Search looks up, as the app's sheet does, through the server's NARA proxy. A reading, a change
 // of strategy and a new search each clear the last results, and an answer that comes after them is dropped;
 // as the app's `isSearching` outlasts them, Search waits for the search out to answer. The web's own: the
 // line while the passage is read, what the results' line says of a search that found records, Search held

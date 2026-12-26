@@ -695,7 +695,9 @@ describe('the map’s tools (S28e)', () => {
     expect(screen.queryByRole('region', { name: 'Axis' })).toBeNull();
     expect(document.activeElement).toBe(keys);
     await waitFor(() => expect(document.querySelector('.semantic-map-frame')?.getAttribute('data-layout')).toBe('map'));
-    expect(screen.getByText('Documents near each other are alike in meaning, but distance between far-apart regions means nothing.')).toBeTruthy();
+    expect(document.querySelector('.semantic-map-caveat')?.textContent).toBe(
+      'Documents near each other are alike in meaning, but distance between far-apart regions means nothing.',
+    );
     expect(screen.getByText('Each color marks several regions, so go by the names on the map.')).toBeTruthy();
   });
 
@@ -970,7 +972,7 @@ describe('the map’s tools (S28e)', () => {
     const card = await screen.findByRole('region', { name: 'Lasso' });
     expect(within(card).getByRole('heading', { level: 2, name: '19,120 documents' })).toBeTruthy();
     expect(within(card).getByText('berlin soviet · spanish salazar')).toBeTruthy();
-    expect(within(card).getByRole('img', { name: 'Source: computed by this app.' }).textContent).toContain('This app\'s model');
+    expect(within(card).getByRole('img', { name: 'Source: computed by this app.' }).textContent).toContain('This app’s model');
     // Where a corpus of it would stop, said before one is made, with one period where the citation ends in its own.
     expect(
       within(card).getByText(

@@ -129,9 +129,16 @@ import Testing
         #expect(answer.meaning.disclosure == MeaningDisclosure(kit.disclosure), "\(asked.path)")
         #expect(Self.beyond(answer.meaning.beyondLibrary) == Self.beyond(kit.beyondLibrary), "\(asked.path)")
         #expect(answer.meaning.strip == MeaningSearchWords.strip(kit.disclosure, beyondCount: kit.beyondLibrary.count))
+        #expect(answer.meaning.emptyTitle == MeaningSearchWords.emptyTitle(kit.disclosure))
         #expect(answer.meaning.emptyStatement == MeaningSearchWords.emptyStatement(kit.disclosure))
+        // What the percentage means, on the first page alone, where a row of it or a hit beyond the library shows one, and
+        // without the ranges where the question ranked a set, as the app's list says it (`SemanticScoreCopy.listNote`).
+        let shown = asked.offset == 0 && (page.contains { $0.semanticScore != nil } || !kit.beyondLibrary.isEmpty)
+        #expect(answer.meaning.scoreNote == (shown ? SemanticScoreCopy.explanation(insideASet: kit.disclosure.rankedWithin != nil) : nil),
+                "\(asked.path)")
         #expect(answer.meaning.beyondHeader == (kit.beyondLibrary.isEmpty ? nil : MeaningSearchWords.beyondHeader(kit.beyondLibrary.count)))
-        #expect(answer.meaning.signature == SearchScopeSignature.semanticSignature(for: asked.parameters))
+        #expect(answer.meaning.signature == SearchScopeSignature.semanticSignature(for: asked.parameters, route: .meaning,
+                                                                                   askedOf: kit.disclosure.filtersAskedOf), "\(asked.path)")
         #expect(answer.meaning.renderedExpression == "route=semantic; model=embeddinggemma-2-Q8_0; top=100")
         #expect(answer.meaning.question == asked.question)
         return kit
@@ -314,6 +321,13 @@ import Testing
             // A held list's row (PLAN's S27e): its Meaning list's hits beyond the library, which no layer searches.
             try #require(SearchWithinParityTests.leftOut(notDownloaded: 1)),
             try #require(SearchWithinParityTests.leftOut(notDownloaded: 2)),
+            // What a run across the series says when it lists nothing: its filters, or an index without the matches.
+            try #require(SemanticModeStripCopy.emptyStatement(disclosure: SemanticSearchBackend.Disclosure(
+                unscoredCandidates: 0, unscoredVolumes: 0, downloadingVolumes: 0, filtersApplied: true, filteredOut: 2,
+                beyondUncheckedByFilters: false), locale: locale)),
+            try #require(SemanticModeStripCopy.emptyStatement(disclosure: SemanticSearchBackend.Disclosure(
+                unscoredCandidates: 0, unscoredVolumes: 0, downloadingVolumes: 0, filtersApplied: false, filteredOut: 0,
+                beyondUncheckedByFilters: false, notIndexedHere: 2), locale: locale)),
         ] + SemanticModeStripCopy.parts(
             disclosure: SemanticSearchBackend.Disclosure(unscoredCandidates: 0, unscoredVolumes: 0, downloadingVolumes: 0, filtersApplied: true,
                                                          filteredOut: 2, beyondUncheckedByFilters: true),
@@ -333,6 +347,29 @@ import Testing
             "Of the close matches, 3 aren’t listed: this server’s index doesn’t hold those documents.",
             "The set you are searching within holds no documents on this server, so there is nothing to rank.",
         ])
+        #expect(MeaningSearchWords.emptyStatement(SemanticSearchBackend.Disclosure(
+            unscoredCandidates: 0, unscoredVolumes: 0, downloadingVolumes: 0, filtersApplied: true, filteredOut: 2,
+            beyondUncheckedByFilters: false)) == "None of the matches the server found passes all of your filters. Try changing or removing one.")
+        #expect(MeaningSearchWords.emptyStatement(SemanticSearchBackend.Disclosure(
+            unscoredCandidates: 0, unscoredVolumes: 0, downloadingVolumes: 0, filtersApplied: false, filteredOut: 0,
+            beyondUncheckedByFilters: false, notIndexedHere: 2)) == "None of the matches the server found is in this server’s index.")
+        // A run that lists nothing and leaves no reason to give says "No Results" alone, and one short of match files, which
+        // a server with every shard never is, that there are none yet.
+        let bare = SemanticSearchBackend.Disclosure(unscoredCandidates: 0, unscoredVolumes: 0, downloadingVolumes: 0, filtersApplied: false,
+                                                    filteredOut: 0, beyondUncheckedByFilters: false)
+        #expect(MeaningSearchWords.emptyStatement(bare) == nil && MeaningSearchWords.emptyTitle(bare) == "No Results")
+        let short = SemanticSearchBackend.Disclosure(unscoredCandidates: 4, unscoredVolumes: 2, downloadingVolumes: 0, filtersApplied: false,
+                                                     filteredOut: 0, beyondUncheckedByFilters: false)
+        #expect(MeaningSearchWords.emptyTitle(short) == "No semantic matches yet")
+        // What the percentage means: over a ranking's own rows, on their first page, where one shows a percentage.
+        let meaning = "The percentage is how close a match’s meaning is to your question, not a probability."
+        let ranges = "The best match is usually 50% to 70% if the series covers your subject, and 20% to 40% if it doesn’t."
+        func note(_ route: ExecutedSearchRoute, offset: Int = 0, within: Int? = nil, shows: Bool = true) -> String? {
+            MeaningSearchWords.scoreNote(route: route, offset: offset, rankedWithin: within, showsAPercentage: shows)
+        }
+        #expect(note(.meaning) == "\(meaning) \(ranges)" && note(.meaning, within: 12) == meaning, "no ranges inside a set")
+        #expect(note(.rankedByMeaning(unranked: 1), within: 12) == meaning)
+        #expect(note(.meaning, offset: 20) == nil && note(.meaning, shows: false) == nil && note(.keywords) == nil)
         #expect(MeaningSearchWords.beyondHeader(2) == "In volumes this server does not serve (2)")
         // The opening is the kit's as it stands: it names no device.
         #expect(MeaningSearchWords.strip(SemanticSearchBackend.Disclosure(
@@ -341,9 +378,9 @@ import Testing
         #expect(SemanticScoreCopy.chipLabel(for: 0.6449) == "Semantic match · 64%")
     }
 
-    /// The browser app's words for search by meaning: the app's picker, its field's prompt, its tip, its header's count,
-    /// its empty state's title and a hit in a volume not on the device, which the web says of a volume the server does
-    /// not serve, with no download to offer.
+    /// The browser app's words for search by meaning: the app's picker, its field's prompt, its tip and a hit in a volume
+    /// not on the device, which the web says of a volume the server does not serve, with no download to offer; and the
+    /// header's count and the empty state's heading, the kit's, which the server sends.
     @Test func theBrowserAppsWordsAreTheApps() throws {
         let sources = NoteViewParityTests.Sources()
         let models = try sources.app("Search/SearchModels.swift")
@@ -362,8 +399,10 @@ import Testing
         #expect(NoteViewParityTests.writes(models, "search.tips.note.meaningMode", tip) && block.contains("tip: '\(tip)'"))
         // The header's count is the kit's (`ResultSetScope.headerDescription`, FRUS-Explorer#2202), which the server sends.
         #expect(!block.contains("closest:") && !block.contains("noResults:"))
-        #expect(NoteViewParityTests.writes(views, "search.semantic.empty.title", "No semantic matches yet"))
-        #expect(block.contains("emptyTitle: 'No semantic matches yet'"))
+        // The empty state's heading is the kit's, which the server sends with its sentence (`emptyTitle(disclosure:)`).
+        #expect(views.contains("SemanticModeStripCopy.emptyTitle(disclosure:"))
+        #expect(!block.contains("emptyTitle:"))
+        #expect(try sources.web("search/MeaningSearch.tsx").contains("{meaning.emptyTitle}"))
         #expect(shared.contains(#"localized: "search.semantic.row.undownloaded %@ %@", defaultValue: "Document %1$@ in %2$@")"#))
         #expect(block.contains("beyondDocument: (documentId: string, volumeTitle: string) => `Document ${documentId} in ${volumeTitle}`"))
         #expect(NoteViewParityTests.writes(shared, "search.semantic.row.notDownloaded",

@@ -1,12 +1,13 @@
 // Distinctive and Collocates (PLAN's S29f) over the fixture index: each ranking through the API is the kit's
-// `KeynessCloud.rank` of the same count against the same reference, and each collocation through the API is the kit's
-// `SearchService.collocation` over the same index, results and reference, each made here apart from the server: the
-// count by the kit's `WordCloudCount.count` with the web's tagger over the fixture index's own pipeline, the results by
-// the fixture index's own search service, the configuration by the kit over the word lists decoded here, and the
-// references by the kit's reading of the family's two files by URL. The refusals are the kit's, each in the app's words:
-// a reader's settings the reference was not counted under, a reference another tokenizer counted, none at all, and a
-// scope whose text the served index does not hold; and the scan runs on the queue it prefers, off Swift's cooperative
-// pool.
+// `KeynessCloud.rank` of the same count's documents of the series against the same reference (PLAN's S38a), and each
+// collocation through the API is the kit's `SearchService.collocation` over the same index, results and reference, each
+// made here apart from the server: the count by the kit's `WordCloudCount.count` with the web's tagger over the fixture
+// index's own pipeline, given the bundled semantic index's list of the series, the results by the fixture index's own
+// search service, the configuration by the kit over the word lists decoded here, and the references by the kit's reading
+// of the family's two files by URL. The refusals are the kit's, each in the app's words, or in the server's where the
+// app's are a device's: a reader's settings the reference was not counted under, a reference another tokenizer counted,
+// none at all, a scope of the whole series or of none of it, and one whose text the served index does not hold; and the
+// scan runs on the queue it prefers, off Swift's cooperative pool.
 
 import Dispatch
 import FRUSCoreKit
@@ -18,6 +19,7 @@ import Foundation
 import Hummingbird
 import HummingbirdTesting
 import ParityFormat
+import SemanticVectorsKit
 import Testing
 import WordCloudKit
 
@@ -63,16 +65,27 @@ enum LanguageReadings {
 @Suite(.serialized) struct DistinctiveParityTests {
     typealias Fixture = WordCloudLiveParityTests.Fixture
 
-    /// The kit's ranking of `count`, as the app's view ranks the terms its cloud shows (`WordCloudView.recomputeKeyness`),
-    /// made apart: its terms less `hidden`, its true total, the terms it fetched against the app's limit of 1,000
-    /// (`WordCloudLoader.standardTermLimit`), the reader's tuning and layer, the count's verdict and the tagger's identity.
+    /// The kit's Distinctive reading of `count`, as the app's view ranks the count its cloud made
+    /// (`WordCloudView.recomputeKeyness`), made apart: the count's tally of the scope's documents of the series, less
+    /// `hidden`, against the app's limit of 1,000 (`WordCloudLoader.standardTermLimit`), the reference the kit's lookup finds
+    /// for the reader's tuning and layer, the count's verdict and the tagger's identity, and the floor the tuning sets.
     static func kitsRanking(_ count: WordCloudResult, lens: WordCloudLens, hidden: Set<String> = [], tuning: WordCloudTuning = .standard,
                             includeDiplomatic: Bool = true, references: KeynessReferences = LanguageReadings.references) -> KeynessCloud.Outcome {
         let tagger = FRUSWordCloudTagger()
-        return KeynessCloud.rank(terms: count.visibleTerms(excluding: hidden), scopeTotal: count.totalTokenCount,
-                                 fetchedTermCount: count.terms.count, termLimit: 1_000, lens: lens, tuning: tuning,
-                                 includeDiplomatic: includeDiplomatic, languageAnalysis: count.languageAnalysis ?? tagger.health,
-                                 references: references, tokenizer: tagger.identity)
+        return KeynessCloud.rank(distinctiveOf: count, hiding: hidden, termLimit: 1_000,
+                                 availability: references.baseline(for: lens, tuning: tuning, includeDiplomatic: includeDiplomatic,
+                                                                   languageAnalysis: count.languageAnalysis ?? tagger.health,
+                                                                   tokenizer: tagger.identity),
+                                 minimumScopeCount: KeynessCloud.minimumScopeCount(for: tuning))
+    }
+
+    /// The kit's ranking of `count`'s own terms, everything it counted, which is what a scope was ranked by before the kit
+    /// ranked its documents of the series alone.
+    static func rankingOfEverything(_ count: WordCloudResult, lens: WordCloudLens) -> KeynessCloud.Outcome {
+        let tagger = FRUSWordCloudTagger()
+        return KeynessCloud.rank(terms: count.terms, scopeTotal: count.totalTokenCount, fetchedTermCount: count.terms.count, termLimit: 1_000,
+                                 lens: lens, tuning: .standard, includeDiplomatic: true, languageAnalysis: tagger.health,
+                                 references: LanguageReadings.references, tokenizer: tagger.identity)
     }
 
     /// The kit's name of a refusal.
@@ -86,10 +99,13 @@ enum LanguageReadings {
         case .languageAnalysisUnavailable: return "languageAnalysisUnavailable"
         case .noTermsAboveFloor: return "noTermsAboveFloor"
         case .nothingOverRepresented: return "nothingOverRepresented"
+        case .wholeSeries: return "wholeSeries"
+        case .noSeriesDocuments: return "noSeriesDocuments"
         }
     }
 
-    /// Holds the server's reading to the kit's outcome, word for word and number for number.
+    /// Holds the server's reading to the kit's outcome, word for word and number for number: `documents`, the scope's documents
+    /// of the series, which the ranking counted.
     static func expect(_ reading: CloudDistinctive?, isTheKits outcome: KeynessCloud.Outcome, documents: Int, _ label: String) {
         guard let reading else {
             Issue.record("\(label): no Distinctive reading")
@@ -98,7 +114,7 @@ enum LanguageReadings {
         switch outcome {
         case .unavailable(let reason):
             #expect(reading.state == "unavailable" && reading.reason == Self.reason(outcome) && reading.scores.isEmpty, "\(label): \(reason)")
-            #expect(reading.message?.title == "No Distinctiveness Ranking", "\(label)")
+            #expect(reading.message?.title == "No Distinctive Ranking", "\(label)")
         case .ranked(let ranking):
             #expect(reading.state == "ranked", "\(label): \(reading.reason ?? "")")
             #expect(reading.scores.map(\.term) == ranking.scores.map(\.term), "\(label): the words, in the kit's order")
@@ -114,9 +130,10 @@ enum LanguageReadings {
                     && reading.minimumScopeCount == ranking.minimumScopeCount && reading.referenceRetained == ranking.referenceRetained
                     && reading.referenceDistinct == ranking.referenceDistinct && reading.referenceCutoffCount == ranking.referenceCutoffCount
                     && reading.generated == ranking.generated && reading.wordForm == ranking.wordForm.rawValue, "\(label): the ranking's facts")
+            #expect(reading.referenceTotal == ranking.referenceTotal && reading.documentCount == documents, "\(label): what is compared")
             // The app's words over the kit's facts (`keynessCaveat`, `headerCountLine`), which the words suite holds to its source.
             let bound = ranking.rankedAmongTopFrequent
-                ? "Ranked among this scope’s \(ranking.candidateCount) most frequent words."
+                ? "Ranked among this scope’s \(ranking.candidateCount.formatted(.number.locale(SearchItem.locale))) most frequent words."
                 : "Ranked over every word occurring at least \(ranking.minimumScopeCount) times here."
             let cutoff = ranking.referenceCutoffCount.formatted(.number.locale(SearchItem.locale))
             #expect(reading.caveat == "\(bound) Unpriced: a word used fewer than \(cutoff) times in the whole series has no series-wide count, so it scores as if the series never used it.",
@@ -140,7 +157,7 @@ enum LanguageReadings {
             // A volume, which the family holds a list of, counted live under Distinctive at the family's settings, as the
             // app's view counts every scope it ranks: every row the index holds of it.
             let rows = try await WordCloudLiveParityTests.rows("frus1961-63v06", in: pipeline)
-            let volume = try await WordCloudLiveParityTests.kitsCount(rows, lens: .allTerms, pipeline: pipeline)
+            let volume = try await WordCloudLiveParityTests.kitsCount(rows, lens: .allTerms, seriesList: fixture.seriesList, pipeline: pipeline)
             let ranked = try await Self.cloud(client, "vol:frus1961-63v06", .allTerms)
             #expect(ranked.source == "live" && ranked.state == "terms" && ranked.documentCount == rows.count)
             #expect(ranked.terms.map { "\($0.term) \($0.count)" } == WordCloudLiveParityTests.lines(volume.terms), "the volume's count is the kit's")
@@ -150,26 +167,33 @@ enum LanguageReadings {
                 return
             }
             #expect(ranking.scores.count > 20 && ranking.rankedAmongTopFrequent, "a volume's thousand words are a pool the limit cut")
-            Self.expect(ranked.distinctive, isTheKits: outcome, documents: rows.count, "the volume under All terms")
+            // What is ranked is the volume's documents of the series alone (FRUS-Explorer#2299): a count of them by themselves,
+            // ranked whole, is the same ranking, and a ranking of every row, the front matter's among them, is another.
+            let listed = WordCloudLiveParityTests.seriesDocuments(rows, on: fixture.seriesList)
+            #expect(!listed.isEmpty && listed.count < rows.count, "\(listed.count) of the volume's \(rows.count) rows are the series'")
+            Self.expect(ranked.distinctive, isTheKits: outcome, documents: listed.count, "the volume under All terms")
+            let alone = try await WordCloudLiveParityTests.kitsCount(listed, lens: .allTerms, pipeline: pipeline)
+            #expect(Self.rankingOfEverything(alone, lens: .allTerms) == outcome, "the documents of the series, counted and ranked by themselves")
+            #expect(Self.rankingOfEverything(volume, lens: .allTerms) != outcome, "the front matter's words would change the ranking")
 
             // The words hidden from this cloud alone: ranked without them, the fetched count still the thousand.
             let hidden = ranking.scores.prefix(2).map(\.term)
             let without = try await Self.cloud(client, "vol:frus1961-63v06", .allTerms, hidden: hidden)
-            Self.expect(without.distinctive, isTheKits: Self.kitsRanking(volume, lens: .allTerms, hidden: Set(hidden)), documents: rows.count,
+            Self.expect(without.distinctive, isTheKits: Self.kitsRanking(volume, lens: .allTerms, hidden: Set(hidden)), documents: listed.count,
                         "the volume without \(hidden)")
             #expect(without.distinctive?.scores.contains { hidden.contains($0.term) } == false)
             #expect(without.terms.count == ranked.terms.count, "the count's terms are the count's; the page hides them under Frequency")
 
             // The sentiment lens: each word with the lexicon's polarity.
-            let sentimentCount = try await WordCloudLiveParityTests.kitsCount(rows, lens: .sentiment, pipeline: pipeline)
+            let sentimentCount = try await WordCloudLiveParityTests.kitsCount(rows, lens: .sentiment, seriesList: fixture.seriesList, pipeline: pipeline)
             let sentiment = try await Self.cloud(client, "vol:frus1961-63v06", .sentiment)
-            Self.expect(sentiment.distinctive, isTheKits: Self.kitsRanking(sentimentCount, lens: .sentiment), documents: rows.count, "the volume under Sentiment")
+            Self.expect(sentiment.distinctive, isTheKits: Self.kitsRanking(sentimentCount, lens: .sentiment), documents: listed.count, "the volume under Sentiment")
             let host = try WordCloudParityTests.Host.open()
             #expect(sentiment.distinctive?.scores.allSatisfy { $0.polarity == host.lexicons.polarity(of: $0.term.lowercased()) } == true)
 
             // A document of another volume, whatever the kit's ranking of it says.
             let key = WordCloudDocumentKey(volumeId: "frus1969-76ve09p1", documentId: "d12")
-            let one = try await WordCloudLiveParityTests.kitsCount([key], lens: .topics, pipeline: pipeline)
+            let one = try await WordCloudLiveParityTests.kitsCount([key], lens: .topics, seriesList: fixture.seriesList, pipeline: pipeline)
             let document = try await Self.cloud(client, "doc:frus1969-76ve09p1/d12", .topics)
             Self.expect(document.distinctive, isTheKits: Self.kitsRanking(one, lens: .topics), documents: 1, "a document under Topics")
 
@@ -179,6 +203,73 @@ enum LanguageReadings {
             let refused = try await client.execute(uri: "/api/v1/cloud?scope=corpus&lens=allTerms&hidden=treaty", method: .get)
             #expect(refused.status == .badRequest && String(buffer: refused.body).contains("INVALID_PARAMETER"))
         }
+    }
+
+    /// A series of `count` documents, the first of `volume`: the bundled index's file with that volume alone, cut short, so
+    /// that a scope of a few documents holds the whole of it.
+    static func series(ofTheFirst count: Int, of volume: String, in bundled: SemanticVectorIndex) -> SemanticVectorIndex {
+        let file = bundled.file
+        return SemanticVectorIndex(file: SemanticVectorsArtifacts.Index(
+            schema: file.schema, generated: file.generated, provenance: file.provenance, harvestGenerated: file.harvestGenerated,
+            harvestScriptSHA256: file.harvestScriptSHA256, documentCount: count,
+            volumes: [SemanticVectorsArtifacts.VolumeEntry(volumeID: volume, rowOffset: 0, documentCount: count,
+                                                           idSegments: [DocumentIDSegments.Segment(start: 0, id: "d1", count: count)])],
+            subseries: file.subseries, retrieval: file.retrieval))
+    }
+
+    /// The two scopes Distinctive has nothing to rank or to compare (FRUS-Explorer#2299): one that holds text and none of the
+    /// series' documents, a page of front matter asked for alone, and one that holds every document of the series, whatever
+    /// else it holds. Front matter beside documents of the series is Frequency's alone: the documents are what is ranked.
+    @Test func aScopeOfNoneOfTheSeriesOrOfTheWholeOfItIsRefusedInTheAppsWords() async throws {
+        let fixture = try await WordCloudLiveParityTests.shared.value
+        let volume = "frus1961-63v06"
+        let rows = try await WordCloudLiveParityTests.rows(volume, in: fixture.pipeline)
+        let listed = WordCloudLiveParityTests.seriesDocuments(rows, on: fixture.seriesList)
+        let front = try #require(rows.first { !listed.contains($0) }, "a page of the volume the series' list leaves out")
+        let first = try (1...12).map { number in
+            try #require(listed.first { $0.documentId == "d\(number)" }, "\(volume)/d\(number)")
+        }
+        try await ServedFixture.run { client, _ in
+            let alone = try await Self.cloud(client, "doc:\(front.volumeId)/\(front.documentId)", .allTerms)
+            #expect(alone.source == "live" && alone.state == "terms" && alone.documentCount == 1 && !alone.terms.isEmpty, "Frequency counts the page")
+            let reading = try #require(alone.distinctive)
+            #expect(reading.state == "unavailable" && reading.reason == "noSeriesDocuments" && reading.scores.isEmpty && reading.countLine == nil)
+            #expect(reading.message == .init(title: "No Distinctive Ranking", detail: "Distinctive counts the series’ documents alone, as the reference data does. This scope holds none of those documents, only front matter or the editors’ notes that open a chapter. Size words by frequency to see its most common words."),
+                    "\(String(describing: reading.message))")
+        }
+
+        let references = LanguageReadings.references
+        let lexicons = fixture.resources.familyClouds.lexicons(in: fixture.resources.directory)
+        func distinctive(_ count: WordCloudResult) -> CloudDistinctive {
+            CloudRules.distinctive(count, lens: .allTerms, settings: .standard, hidden: [], references: references, lexicons: lexicons)
+        }
+        // The page beside twelve documents of the series: counted with them, and left out of what is ranked.
+        let both = try await WordCloudLiveParityTests.count([front] + first, fixture: fixture)
+        let documents = try await WordCloudLiveParityTests.kitsCount(first, lens: .allTerms, seriesList: fixture.seriesList, pipeline: fixture.pipeline)
+        let beside = distinctive(both)
+        #expect(both.documentCount == 13 && beside.state == "ranked", "\(beside.reason ?? "")")
+        Self.expect(beside, isTheKits: Self.kitsRanking(documents, lens: .allTerms), documents: 12, "twelve documents beside front matter")
+
+        // A series of those twelve alone, which the same scope holds the whole of; and a scope short of one of them, ranked.
+        let twelve = Self.series(ofTheFirst: 12, of: volume, in: fixture.seriesList)
+        let whole = try await WordCloudLive.count([front] + first, lens: .allTerms, settings: .standard, served: fixture.served,
+                                                  resources: fixture.resources, seriesList: twelve)
+        let refused = distinctive(whole)
+        Self.expect(refused, isTheKits: Self.kitsRanking(whole, lens: .allTerms), documents: 12, "the whole of a series")
+        #expect(refused.reason == "wholeSeries" && refused.message?.detail == "Distinctive compares a scope with the whole series. This scope holds every document in the series, so there’s nothing to compare it with. Size words by frequency to see its most common words.",
+                "\(String(describing: refused.message))")
+        let short = try await WordCloudLive.count([front] + first.dropLast(), lens: .allTerms, settings: .standard, served: fixture.served,
+                                                  resources: fixture.resources, seriesList: twelve)
+        Self.expect(distinctive(short), isTheKits: Self.kitsRanking(short, lens: .allTerms), documents: 11, "a series but one")
+        #expect(distinctive(short).state == "ranked")
+
+        // A count made without the list, which a server that refused the file makes, has no documents of the series to rank,
+        // and is never given for one that has.
+        let unlisted = try await WordCloudLive.count(first, lens: .allTerms, settings: .standard, served: fixture.served,
+                                                     resources: fixture.resources, seriesList: nil)
+        #expect(distinctive(unlisted).reason == "noArtifact" && unlisted.documentCount == 12)
+        #expect(!WordCloudLive.isReusable(unlisted, lens: .allTerms, seriesList: fixture.seriesList))
+        #expect(WordCloudLive.isReusable(unlisted, lens: .allTerms, seriesList: nil) && WordCloudLive.isReusable(both, lens: .allTerms, seriesList: fixture.seriesList))
     }
 
     @Test func aReadersSettingsTheReferenceWasNotCountedUnderAreRefusedInTheAppsWords() async throws {
@@ -193,9 +284,9 @@ enum LanguageReadings {
             }
             // Each setting the kit's rule names, in the app's words, as the reference's lookup refuses it.
             let cases: [(json: String, mismatch: KeynessBaselineFile.Configuration.Mismatch, words: String)] = [
-                (#"{"minLength":2}"#, .minimumLength, "your minimum word length is shorter"),
-                (#"{"minLength":3,"foldPlurals":false}"#, .foldPlurals, "plural folding differs"),
-                (#"{"foldPlurals":true,"filterMarkings":false}"#, .filterMarkings, "classification-marking filtering differs"),
+                (#"{"minLength":2}"#, .minimumLength, "“Minimum word length” is below 3"),
+                (#"{"minLength":3,"foldPlurals":false}"#, .foldPlurals, "“Merge plural and singular forms” is off"),
+                (#"{"foldPlurals":true,"filterMarkings":false}"#, .filterMarkings, "“Filter classification markings” is off"),
                 (#"{"filterMarkings":true,"excludeBoilerplate":false}"#, .diplomaticLayer, "“Hide common diplomatic words” is off"),
             ]
             for each in cases {
@@ -205,13 +296,21 @@ enum LanguageReadings {
                 let reading = try #require(answer.distinctive, "\(each.mismatch)")
                 #expect(reading.state == "unavailable" && reading.reason == "configurationMismatch" && reading.mismatches == [each.mismatch.rawValue],
                         "\(each.mismatch): \(reading.reason ?? "")")
-                #expect(reading.message?.detail == "Your settings count words differently from the bundled corpus reference, so the two can’t be compared: \(each.words). Restore that setting to compare this scope with the corpus.",
+                #expect(reading.message?.detail == "Distinctive compares this scope with the series’ word counts, and your Word Cloud settings count words differently: \(each.words). To use Distinctive, change that back in Settings → Word Cloud.",
                         "\(each.mismatch): \(reading.message?.detail ?? "")")
             }
-            // A longer word than the reference's is no mismatch: it trims the scope, which the kit ranks.
-            try await patch(#"{"minLength":5,"excludeBoilerplate":true}"#)
+            // Two settings at once, the last case's and a shorter word.
+            try await patch(#"{"minLength":2}"#)
+            let two = try await Self.cloud(client, "doc:frus1961-63v06/d3", .allTerms).distinctive
+            #expect(two?.mismatches == ["diplomaticLayer", "minimumLength"], "\(two?.mismatches ?? [])")
+            #expect(two?.message?.detail == "Distinctive compares this scope with the series’ word counts, and your Word Cloud settings count words differently: “Hide common diplomatic words” is off; “Minimum word length” is below 3. To use Distinctive, change those back in Settings → Word Cloud.",
+                    "\(two?.message?.detail ?? "")")
+            // A longer word than the reference's is no mismatch, nor is a higher count: each trims the scope, which the kit
+            // ranks, its floor the reader's minimum count where that is above the measure's own three.
+            try await patch(#"{"minLength":5,"minCount":5,"excludeBoilerplate":true}"#)
             let longer = try await Self.cloud(client, "vol:frus1961-63v06", .allTerms)
-            #expect(longer.distinctive?.state == "ranked" && longer.distinctive?.scores.allSatisfy { $0.term.count >= 5 } == true)
+            #expect(longer.distinctive?.state == "ranked" && longer.distinctive?.scores.allSatisfy { $0.term.count >= 5 && $0.scopeCount >= 5 } == true)
+            #expect(longer.distinctive?.minimumScopeCount == 5)
 
             // A volume the served index holds none of: the family's list, which Distinctive cannot rank, says why.
             let unheld = try await Self.cloud(client, "vol:frus1961-63v05", .allTerms)
@@ -240,29 +339,32 @@ enum LanguageReadings {
                 dictionaryAt: folder.url.appendingPathComponent("keyness-baseline.json"),
                 printedAt: folder.url.appendingPathComponent("keyness-baseline-printed.json"),
                 lexiconsAt: apps.appendingPathComponent("word-cloud-lexicons.json"), stopwordsAt: apps.appendingPathComponent("word-cloud-stopwords.json")))
-            Self.expect(reading, isTheKits: kits, documents: rows.count, words.isEmpty ? "no reference" : "another tokenizer's")
+            Self.expect(reading, isTheKits: kits, documents: count.series?.documentCount ?? 0, words.isEmpty ? "no reference" : "another tokenizer's")
             if words.isEmpty {
                 #expect(kits == .unavailable(.noArtifact))
-                #expect(reading.message?.detail == "The bundled corpus reference could not be loaded, so there is nothing to measure this scope against.")
+                #expect(reading.message?.detail == "This server couldn’t read its word counts for the series, so Distinctive has nothing to compare this scope with. Ask the person who runs it to restart or update it.",
+                        "\(reading.message?.detail ?? "")")
             } else {
                 #expect(kits == .unavailable(.configurationMismatch([.tokenizer])))
-                #expect(reading.mismatches == ["tokenizer"] && reading.message?.detail.contains(": \(words). Restore") == true, "\(reading.message?.detail ?? "")")
+                #expect(reading.mismatches == ["tokenizer"] && reading.message?.detail.contains(": \(words). To use Distinctive, change that back") == true,
+                        "\(reading.message?.detail ?? "")")
             }
         }
     }
 }
 
 extension WordCloudLiveParityTests {
-    /// The server's own count of `keys` under All terms at the standard settings.
+    /// The server's own count of `keys` under All terms at the standard settings, given the series' list as the server gives it.
     static func count(_ keys: [WordCloudDocumentKey], fixture: Fixture) async throws -> WordCloudResult {
-        try await WordCloudLive.count(keys, lens: .allTerms, settings: .standard, served: fixture.served, resources: fixture.resources)
+        try await WordCloudLive.count(keys, lens: .allTerms, settings: .standard, served: fixture.served, resources: fixture.resources,
+                                      seriesList: fixture.seriesList)
     }
 }
 
 /// Serialized, since its scans tag the fixture volumes' words in a debug build beside the target's live servers.
 @Suite(.serialized) struct CollocatesParityTests {
-    /// The kit's collocation of the search `query` says over the fixture index, made apart from the server, as the Mac's
-    /// window builds it: the results it keeps, 7,500 at most, less `reviewed`; the kit's configuration over the word lists
+    /// The kit's collocation of the search `query` says over the fixture index, made apart from the server, as the app's
+    /// panel builds it: the results the server keeps, 7,500 at most, less `reviewed`; the kit's configuration over the word lists
     /// decoded here, at the app's own settings; the reference the kit's lookup gives it; and the kit's scan with the web's
     /// tagger.
     static func kits(_ query: String, window: Int, reviewed: Set<String> = []) async throws -> (CollocationAnalysis.Outcome, results: Int) {
@@ -290,6 +392,8 @@ extension WordCloudLiveParityTests {
         switch outcome {
         case .unavailable(let reason):
             #expect(served.state == "unavailable" && served.reason == CollocationRules.name(of: reason) && served.items.isEmpty, "\(label): \(reason)")
+            #expect(served.caveat == nil && served.scoreNote == nil && served.unpricedNote == nil && served.printedFormsNote == nil,
+                    "\(label): no list to note")
             #expect(served.message?.title == "No Collocates", "\(label)")
         case .ranked(let result):
             #expect(served.state == "ranked", "\(label): \(served.reason ?? "")")
@@ -318,6 +422,19 @@ extension WordCloudLiveParityTests {
             #expect(served.caveat?.contains(CollocationCaveatCopy.counted(occurrences: result.anchorCount, documents: result.documentsScanned,
                                                                           locale: SearchItem.locale)) == true,
                     "\(label): \(served.caveat ?? "")")
+            // The note says how a phrase's words, or a proximity search's, were read, and how many occurrences the bound for one
+            // document left out, where the scan's result says so and nowhere else.
+            for together in [WordsSoughtTogether.inPhrase, .nearOneAnother] {
+                #expect(served.caveat?.contains(CollocationCaveatCopy.eachWordCounts(together)) == (result.wordsSoughtTogether == together), "\(label): \(together)")
+            }
+            #expect(served.caveat?.hasSuffix(CollocationCaveatCopy.omitted(result.omittedAnchorCount, locale: SearchItem.locale)) == (result.omittedAnchorCount > 0),
+                    "\(label): \(result.omittedAnchorCount) left out")
+            // What a row's number is, and what *unpriced* means where a word is, each a row of its own the page places.
+            #expect(served.scoreNote == CollocationCaveatCopy.score, "\(label): what the score is")
+            #expect(served.unpricedNote == (result.scores.contains(where: unpriced)
+                                            ? CollocationCaveatCopy.unpriced(cutoff: result.referenceCutoffCount, locale: SearchItem.locale) : nil),
+                    "\(label): \(served.unpricedNote ?? "no definition")")
+            #expect(served.caveat?.contains("Unpriced") == false && served.caveat?.contains("G²") == false, "\(label): neither is in the note")
             // Each row's numbers, the kit's sentence (FRUS-Explorer#2205).
             for neighbour in served.items {
                 let fold = neighbour.fold >= 10
@@ -341,22 +458,34 @@ extension WordCloudLiveParityTests {
     @Test func eachCollocationThroughTheAPIIsTheKitsOverTheSameIndex() async throws {
         let service = try await FixtureIndex.value().index.service
         try await ServedFixture.run { client, _ in
-            // Searches of the three volumes: a word in all three, a name in one, two words together, and a sparse name,
-            // each within a window the panel offers, the app's ten when none is asked.
-            for (query, window) in [("keywords=treaty", 10), ("keywords=Berlin&window=5", 5), ("keywords=nuclear%20test&window=20", 20),
-                                    ("keywords=Mosquito&window=50", 50), ("keywords=Zorin", 10)] {
+            // Searches of the three volumes: a word in all three, a name in one, two words together, a phrase of them, the two
+            // near one another, and a sparse name, each within a window the panel offers, the app's ten when none is asked.
+            for (query, window, together) in [("keywords=treaty", 10, WordsSoughtTogether?.none), ("keywords=Berlin&window=5", 5, nil),
+                                              ("keywords=nuclear%20test&window=20", 20, nil), ("keywords=%22nuclear%20test%22", 10, .inPhrase),
+                                              ("keywords=NEAR%28nuclear%20test%2C%205%29", 10, .nearOneAnother),
+                                              ("keywords=Mosquito&window=50", 50, nil), ("keywords=Zorin", 10, nil)] {
                 let served = try await Self.collocates(client, query)
                 let (outcome, results) = try await Self.kits(query.components(separatedBy: "&window=")[0], window: window)
                 Self.expect(served, isTheKits: outcome, window: window, query)
                 #expect(served.retainedCount == results && served.retainedLimit == 7_500, "\(query)")
+                // A search that asked for its words together says that each of them counts wherever it stands (FRUS-Explorer#2338).
+                if let together {
+                    guard case .ranked(let result) = outcome else {
+                        Issue.record("\(query): the kit ranks the search: \(outcome)")
+                        continue
+                    }
+                    #expect(result.wordsSoughtTogether == together, "\(query)")
+                }
             }
 
-            // The fixtures hold every match the index has of "treaty", so the caveat measured every matching document.
+            // The fixtures hold every match the index has of "treaty", so the caveat measured every matching document, which it
+            // opens with; what *unpriced* means is beside it.
             let treaty = try await Self.collocates(client, "keywords=treaty")
             #expect(treaty.state == "ranked" && treaty.items.count > 10, "treaty: \(treaty.reason ?? "")")
-            #expect(treaty.caveat?.contains("Measured over every result this search loaded, which is every matching document: ") == true)
+            #expect(treaty.caveat?.hasPrefix("Measured over every result this search loaded, which is every matching document: ") == true, "\(treaty.caveat ?? "")")
             let cutoff = (treaty.referenceCutoffCount ?? 0).formatted(.number.locale(SearchItem.locale))
-            #expect(treaty.caveat?.hasPrefix("Unpriced: a word used fewer than \(cutoff) times in the whole series has no series-wide count, so it scores as if the series never used it. ") == true)
+            #expect(treaty.items.contains(where: \.unpriced) && treaty.unpricedNote == "Unpriced: a word used fewer than \(cutoff) times in the whole series has no series-wide count, so it scores as if the series never used it.",
+                    "\(treaty.unpricedNote ?? "no word near a treaty is unpriced")")
 
             // In Checklist Mode, the results kept less those it hides, and the caveat counts them.
             let first = try await service.search(parameters: try SearchRequest(formEncoded: "keywords=treaty").parameters, limit: 3, offset: 0)
@@ -380,7 +509,8 @@ extension WordCloudLiveParityTests {
             // A search that matched nothing, and one with no word the scan can centre on.
             let none = try await Self.collocates(client, "keywords=zzyzx")
             #expect(none.state == "unavailable" && none.reason == "noMatches" && none.retainedCount == 0)
-            #expect(none.message?.detail == "None of these results contains a whole word this measure can center on. Phrase, wildcard and proximity searches match in ways a word window cannot anchor to.")
+            #expect(none.message?.detail == "Collocates couldn’t find your words in the text of these results. It can’t use an exact-word search (=) or some wildcards, and it doesn’t look in your notes or summaries.")
+            #expect(none.caveat == nil && none.scoreNote == nil && none.unpricedNote == nil, "a refusal has no list to note")
             // A window the panel does not offer is refused.
             let refused = try await client.execute(uri: "/api/v1/search/collocates?keywords=treaty&window=13", method: .get)
             #expect(refused.status == .badRequest && String(buffer: refused.body).contains("INVALID_PARAMETER"))
@@ -401,7 +531,7 @@ extension WordCloudLiveParityTests {
                                                           resources: fixture.resources)
         #expect(mismatch == .unavailable(.configurationMismatch([.diplomaticLayer, .minimumLength])))
         #expect(CollocationRules.detail(for: try #require(mismatch.reason))
-                == "Your Word Cloud settings count words differently from the bundled corpus reference, so the two can’t be compared: “Hide common diplomatic words” is off; your minimum word length is shorter. Restore that setting to rank these neighbors.")
+                == "Collocates compares your results with the series’ word counts, and your Word Cloud settings count words differently: “Hide common diplomatic words” is off; “Minimum word length” is below 3. To use Collocates, change those back in Settings → Word Cloud.")
 
         // A reference another tokenizer counted, the app's bundled ones, and none at all.
         let apps = ServedFixture.resources
@@ -416,9 +546,10 @@ extension WordCloudLiveParityTests {
                                                              resources: resources)
             #expect(outcome == expected)
         }
-        #expect(CollocationRules.detail(for: .configurationMismatch([.tokenizer])).contains(": the reference was counted by another tokenizer. Restore"))
+        #expect(CollocationRules.detail(for: .configurationMismatch([.tokenizer]))
+            .contains(": the reference was counted by another tokenizer. To use Collocates, change that back"))
         #expect(CollocationRules.detail(for: .noArtifact)
-                == "The bundled corpus reference could not be loaded, so there is nothing to measure these neighborhoods against.")
+                == "This server couldn’t read its word counts for the series, so Collocates has nothing to compare your results with. Ask the person who runs it to restart or update it.")
         // No results, before anything is read.
         #expect(try await CollocatesRoutes.outcome(of: [], parameters: parameters, window: 10, settings: .standard, scoped: scoped,
                                                    resources: fixture.resources) == .unavailable(.noMatches))
@@ -481,17 +612,25 @@ extension WordCloudLiveParityTests {
     }
 
     @Test func theScopeSentenceIsTheAppsForEachSet() {
-        // Every match kept; the 7,500 reached, or a count above what was kept; inside a corpus captured short; and the
-        // reviewed documents Checklist Mode excludes, one and more: the kit's note (FRUS-Explorer#2205) over the server's
-        // scope of each.
-        func note(_ facts: CollocationScopeFacts) -> String { facts.scope.collocationNote(occurrences: 1_234, documents: 56) }
+        // Every match kept, a list as long as the 7,500 the server keeps among them, where the match is no longer; a match of
+        // more than was kept; inside a corpus captured short; the reviewed documents Checklist Mode excludes, one and more; and a
+        // search that asked for its words together, which the note says between the two: the kit's note (FRUS-Explorer#2205,
+        // #2338) over the server's scope of each.
+        func note(_ facts: CollocationScopeFacts, _ together: WordsSoughtTogether? = nil) -> String {
+            facts.scope.collocationNote(occurrences: 1_234, documents: 56, wordsSoughtTogether: together)
+        }
         let counted = "1,234 occurrences of your terms, in 56 documents that had indexed text"
         let complete = "Measured over every result this search loaded, which is every matching document: \(counted)."
         let capped = "Measured over every result this search loaded, not the page on screen: \(counted). Those are the highest-scoring matches, not a sample of all of them."
         #expect(note(.init(loaded: 30, shown: 30, total: 30, insideTruncatedCorpus: false)) == complete)
+        #expect(note(.init(loaded: 7_500, shown: 7_500, total: 7_500, insideTruncatedCorpus: false)) == complete, "a full list that is the whole match")
         #expect(note(.init(loaded: 7_500, shown: 7_499, total: 9_012, insideTruncatedCorpus: false)) == capped + " 1 reviewed document is excluded.")
         #expect(note(.init(loaded: 40, shown: 40, total: 41, insideTruncatedCorpus: false)) == capped)
         #expect(note(.init(loaded: 12, shown: 10, total: 12, insideTruncatedCorpus: true)) == capped + " 2 reviewed documents are excluded.")
+        #expect(note(.init(loaded: 30, shown: 29, total: 30, insideTruncatedCorpus: false), .inPhrase)
+                == complete + " Each of your words counts wherever it stands in those documents, not only in the phrase. 1 reviewed document is excluded.")
+        #expect(note(.init(loaded: 40, shown: 40, total: 41, insideTruncatedCorpus: false), .nearOneAnother)
+                == capped + " Each of your words counts wherever it stands in those documents, not only near the others.")
     }
 
     @Test func theScanRunsOnTheQueueItPrefersOffTheCooperativePool() async throws {

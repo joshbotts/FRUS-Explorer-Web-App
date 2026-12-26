@@ -51,6 +51,7 @@ import Testing
         let excerpts = try Self.app("Collections/CollectionExcerpts.swift")
         let passages = try Self.app("Collections/CollectionSelectedPassages+App.swift")
         let addDocuments = try Self.app("Collections/CollectionAddDocumentsSheet.swift")
+        let outline = try Self.app("Collections/CollectionOutline+App.swift")
         // The kit's words for a setting's values, which step 1's lists and the inspector's choices print (L44).
         let settingKit = try Self.kit("FRUSCoreKit/Collections/CollectionExporter.swift")
         let exporter = try Self.kit("FRUSCoreKit/Collections/CollectionExporter.swift")
@@ -133,14 +134,13 @@ import Testing
              "settings: 'Collection settings'"),
             (data, "CollectionEntryData", "collection.sort.date.scope.whole", "Across the Whole Collection", "collectionEditor",
              "sortWhole: 'Across the Whole Collection'"),
-            (data, "CollectionEntryData", "collection.sort.date.scope.whole.help",
-             "Order every document into one chronology — a document may move past a section heading", "collectionEditor",
-             "sortWholeHelp: 'Order every document into one chronology — a document may move past a section heading'"),
+            // What each scope can do to the reader's sections, its item's second line (L173).
+            (data, "CollectionEntryData", "collection.sort.date.scope.whole.detail", "Documents can move to another section",
+             "collectionEditor", "sortWholeDetail: 'Documents can move to another section'"),
             (data, "CollectionEntryData", "collection.sort.date.scope.sections", "Within Each Section", "collectionEditor",
              "sortSections: 'Within Each Section'"),
-            (data, "CollectionEntryData", "collection.sort.date.scope.sections.help",
-             "Order documents chronologically within each section — documents stay under their heading", "collectionEditor",
-             "sortSectionsHelp: 'Order documents chronologically within each section — documents stay under their heading'"),
+            (data, "CollectionEntryData", "collection.sort.date.scope.sections.detail", "Documents stay in their sections",
+             "collectionEditor", "sortSectionsDetail: 'Documents stay in their sections'"),
             (rows, "CollectionEntryRows", "collection.section.expand", "Expand section", "collectionEditor", "expandSection: 'Expand section'"),
             (rows, "CollectionEntryRows", "collection.section.collapse", "Collapse section", "collectionEditor", "collapseSection: 'Collapse section'"),
             (rows, "CollectionEntryRows", "collection.heading.placeholder", "Section heading", "collectionEditor",
@@ -356,9 +356,9 @@ import Testing
             (sameSettings, "CollectionSameSettingsSheet", "collection.sameSettings.source.header %@", "The settings of %@",
              "collectionSameSettings", "sourceHeader: (name: string) => `The settings of ${name}`"),
             (sameSettings, "CollectionSameSettingsSheet", "collection.sameSettings.source.footer",
-             "Gives the eight settings above, as they are here. A setting on “Follow” stays “Follow”, so a document elsewhere in the collection may get a different value. Titles, date lines, selected notes and highlights, and headnote text are never changed.",
+             "Gives the eight settings above, as they are here. A setting on “Follow” stays “Follow,” so a document elsewhere in the collection may get a different value. Titles, date lines, selected notes and highlights, and headnote text are never changed.",
              "collectionSameSettings",
-             "sourceFooter: 'Gives the eight settings above, as they are here. A setting on “Follow” stays “Follow”, so a document elsewhere in the collection may get a different value. Titles, date lines, selected notes and highlights, and headnote text are never changed.'"),
+             "sourceFooter: 'Gives the eight settings above, as they are here. A setting on “Follow” stays “Follow,” so a document elsewhere in the collection may get a different value. Titles, date lines, selected notes and highlights, and headnote text are never changed.'"),
             (sameSettings, "CollectionSameSettingsSheet", "collection.sameSettings.targets.header", "Give them to", "collectionSameSettings",
              "targetsHeader: 'Give them to'"),
             (sameSettings, "CollectionSameSettingsSheet", "collection.sameSettings.none",
@@ -539,7 +539,9 @@ import Testing
              "No stored passage text — open the document and re-create this highlight to excerpt it.", "collectionInspector",
              "noText: 'No stored passage text — open the document and re-create this highlight to excerpt it.'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.summary", "AI summary", "collectionInspector", "summary: 'AI summary'"),
-            (inspector, "CollectionEntryInspector", "collection.inspector.override.prompt.none", "None", "collectionInspector", "promptNone: 'None'"),
+            // A prompt that's gone, wherever a collection's settings name the one they were given (L174).
+            (outline, "CollectionOutline+App", "collection.setting.prompt.notFound", "Prompt not found", "collectionSettings",
+             "promptNotFound: 'Prompt not found'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.overrides", "Export Overrides", "collectionInspector",
              "overrides: 'Export Overrides'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.sectionDefaults", "Section Defaults", "collectionInspector",
@@ -587,6 +589,11 @@ import Testing
              "At Selected passages, the selected passages are this document’s text, and the rest of it is left out. Unselecting every one prints the document’s heading only. Highlights in body says whether the passages print in their colors.",
              "collectionInspector",
              "passagesCaption: 'At Selected passages, the selected passages are this document’s text, and the rest of it is left out. Unselecting every one prints the document’s heading only. Highlights in body says whether the passages print in their colors.'"),
+            // The same where the document keeps a collection file's passages, which print then (FRUS-Explorer#2217, L134).
+            (inspector, "CollectionEntryInspector", "collection.inspector.highlight.passagesCaption.fileKept",
+             "At Selected passages, the selected passages are this document’s text, and the rest of it is left out. Unselecting every one prints the passages from the collection file instead. Highlights in body says whether the passages print in their colors.",
+             "collectionInspector",
+             "passagesCaptionFileKept: 'At Selected passages, the selected passages are this document’s text, and the rest of it is left out. Unselecting every one prints the passages from the collection file instead. Highlights in body says whether the passages print in their colors.'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.passages.fromFile", "From the collection file", "collectionInspector",
              "fromFile: 'From the collection file'"),
             (inspector, "CollectionEntryInspector", "collection.inspector.passages.fromFile.prints",
@@ -812,8 +819,14 @@ import Testing
             (mac, "MacCollectionManagerView", #"Button("Create") { createAndDismiss() }"#, "collections", "newCreate: 'Create'"),
             (rows, "CollectionEntryRows", #"String(localized: "collection.section.collapsedCount %lld", defaultValue: "%lld hidden"), Int64(sectionEntryCount))"#,
              "collectionEditor", "hidden: (count: number) => `${count} hidden`"),
-            (rows, "CollectionEntryRows", #"String(localized: "collection.section.delete.confirm.message %lld", defaultValue: "Deletes this heading and the %lld entries it contains."), Int64(sectionEntryCount))"#,
-             "collectionEditor", "deleteSectionMessage: (count: number) => `Deletes this heading and the ${count} entries it contains.`"),
+            // A section's question (`CollectionHeadingRow.deleteSectionMessage(entries:)`): a heading with nothing under it
+            // has a sentence of its own.
+            (rows, "CollectionEntryRows", #"guard entries > 0 else { return String(localized: "collection.section.delete.confirm.message.none", defaultValue: "Deletes this heading. It contains no entries.") }"#,
+             "collectionEditor", "deleteSectionMessage: (count: number) => count === 0 ? 'Deletes this heading. It contains no entries.'"),
+            (rows, "CollectionEntryRows", #"one: String(localized: "collection.section.delete.confirm.message.one", defaultValue: "Deletes this heading and the %@ entry it contains."),"#,
+             "collectionEditor", ": count === 1 ? 'Deletes this heading and the 1 entry it contains.'"),
+            (rows, "CollectionEntryRows", #"many: String(localized: "collection.section.delete.confirm.message.many", defaultValue: "Deletes this heading and the %@ entries it contains."))"#,
+             "collectionEditor", ": `Deletes this heading and the ${count.toLocaleString('en-US')} entries it contains.`"),
             (rows, "CollectionEntryRows", #"defaultValue: "Document \(primaryLine)")"#,
              "collectionEditor", "documentLabel: (title: string) => `Document ${title}`"),
             (rows, "CollectionEntryRows", #"defaultValue: "Excerpt from \(entry.documentId): \(entry.text ?? "")")"#,
@@ -822,16 +835,16 @@ import Testing
              "collectionEditor", "generatedCount: (count: number) => `Lists ${count} document${count === 1 ? '' : 's'}.`"),
             (rows, "CollectionEntryRows", #"defaultValue: "Generated block: \(title)")"#,
              "collectionEditor", "generatedLabel: (title: string) => `Generated block: ${title}`"),
-            (rows, "CollectionEntryRows", #"String(localized: "collection.entry.chip.notes.other %lld", defaultValue: "%lld notes"), Int64(noteCount))"#,
-             "collectionEditor", "notes: (count: number) => (count === 1 ? '1 note' : `${count} notes`)"),
+            (rows, "CollectionEntryRows", #"many: String(localized: "collection.entry.chip.notes.other", defaultValue: "%@ notes")))"#,
+             "collectionEditor", "notes: (count: number) => (count === 1 ? '1 note' : `${count.toLocaleString('en-US')} notes`)"),
             // Add Documents' toast and its button, the kit's since Copy-6m: the browser keeps them, since what it added and
             // what the reader chose count them.
             (screenCopy, "CollectionScreenCopy", #"one: String(localized: "collection.addDocs.addedToast.one %@", defaultValue: "Added %@ document"),"#,
              "collectionEditor", "addedOne: 'Added 1 document'"),
             (screenCopy, "CollectionScreenCopy", #"many: String(localized: "collection.addDocs.addedToast.many %@", defaultValue: "Added %@ documents"),"#,
              "collectionEditor", "addedMany: (count: number) => `Added ${count.toLocaleString('en-US')} documents`"),
-            (inspector, "CollectionEntryInspector", #"defaultValue: "\(highlightCount) highlights")"#,
-             "collectionInspector", "highlightCount: (count: number) => (count === 1 ? '1 highlight' : `${count} highlights`)"),
+            (inspector, "CollectionEntryInspector", #"many: String(localized: "collection.inspector.highlight.many", defaultValue: "%@ highlights")))"#,
+             "collectionInspector", "highlightCount: (count: number) => (count === 1 ? '1 highlight' : `${count.toLocaleString('en-US')} highlights`)"),
             (inspector, "CollectionEntryInspector", #"defaultValue: "AI summary — \(name)")"#,
              "collectionInspector", "summaryFromPrompt: (name: string) => `AI summary — ${name}`"),
             (excerpts, "CollectionExcerpts", #"defaultValue: "Insert \(selectedIds.count) Excerpt\(selectedIds.count == 1 ? "" : "s")")"#,
@@ -852,6 +865,37 @@ import Testing
             #expect(format.source.contains(format.line), "\(format.file) holds \(format.line)")
             #expect(blocks[format.block]?.contains(format.web) == true, "copy.ts's \(format.block) block holds \(format.web)")
         }
+        // The banner's three sentences and the picker's go through `insideQuotes` on both sides, whose period goes inside the
+        // marks around the name (L169).
+        NoteViewParityTests.expect(screenCopy, holds: [
+            #"SemanticMapPlateScope.insideQuotes(String( localized: "collections.filterBanner.showingAll","#,
+            #"return SemanticMapPlateScope.insideQuotes(String( localized: "collections.filterBanner.filtered.noHidden","#,
+            #"return SemanticMapPlateScope.insideQuotes(CountCopy.phrase( hidden, one: String(localized: "collections.filterBanner.filtered.withHidden.one %1$@ %2$@","#,
+        ], file: "CollectionScreenCopy.swift")
+        NoteViewParityTests.expect(try Self.web("collections/CollectionsScreen.tsx"), holds: [
+            "const scopeLine = insideQuotes( showAll ? copy.collections.showingAll(projectName) : hidden > 0 ? copy.collections.filteredWithHidden(projectName, hidden) : copy.collections.filteredNoHidden(projectName), );",
+        ], file: "CollectionsScreen.tsx")
+        NoteViewParityTests.expect(picker, holds: [#"Text(SemanticMapPlateScope.insideQuotes(String( localized: "collection.picker.noResults","#],
+                                   file: "CollectionPickerSheet.swift")
+        NoteViewParityTests.expect(try Self.web("collections/CollectionPicker.tsx"), holds: ["<p>{insideQuotes(words.pickerNoResults(search))}</p>"],
+                                   file: "CollectionPicker.tsx")
+        // Sort by Date's two items, each with its second line, dimmed where two documents are not there to put in order
+        // (`CollectionDateSortItems`, `CollectionDateSort.isOffered(for:savedSearchId:)`, L173).
+        NoteViewParityTests.expect(editor, holds: [
+            "Label(scope.displayLabel, systemImage: scope.systemImage) Text(scope.detail)",
+            "CollectionDateSort.isOffered(for: sortedEntries, savedSearchId: collection.savedSearchId)",
+        ], file: "CollectionEditorView.swift")
+        NoteViewParityTests.expect(data, holds: [
+            "SmartCollectionRule.takesHandAddedEntries(savedSearchId: savedSearchId) && outline.lazy.filter { $0.entryKind == .document }.prefix(2).count == 2",
+        ], file: "CollectionEntryData.swift")
+        NoteViewParityTests.expect(try Self.web("collections/CollectionEditorScreen.tsx"), holds: [
+            "label: copy.collectionEditor.sortWhole, detail: copy.collectionEditor.sortWholeDetail, disabled: !sortable,",
+            "label: copy.collectionEditor.sortSections, detail: copy.collectionEditor.sortSectionsDetail, disabled: !sortable,",
+            "const sortable = sortIsOffered(detail);",
+        ], file: "CollectionEditorScreen.tsx")
+        NoteViewParityTests.expect(try Self.web("collections/collectionRules.ts"), holds: [
+            "return collection.takesHandAddedEntries && collection.entries.filter((entry) => entry.kind === 'document').length > 1;",
+        ], file: "collectionRules.ts")
         // The inspector's choices since L44 (FRUS-Explorer#2058) say what they follow, *Follow the section: On*, the kit's
         // words (`CollectionSetting.follows(_:fromSection:)`), which the server sends as each choice's first item, where
         // 1.0's read *Default → On*; and See also's caption no longer says when it is off. Neither is written since S33c.
@@ -913,6 +957,9 @@ import Testing
             "if entry.entryKind == .heading, !run.isEmpty {",
             #"let aDate = documentDates["\(a.volumeId)/\(a.documentId)"] ?? volumeDateMap[a.volumeId] ?? "9999""#,
             "return entries.map { $0.entryKind == .document ? (docs.next() ?? $0) : $0 }",
+            // and its tail (`CollectionDateSort.apply`, L173): a sort that moves nothing writes nothing.
+            "let sorted = CollectionEntryData.sortedByDate(outline, documentDates: documentDates, manifest: manifest, withinSections: scope == .withinSections)",
+            "guard sorted.map(\\.id) != outline.map(\\.id) else { return sort } outline = sorted CollectionEntryOrdering.renumber(outline, in: collection) return sort",
         ], file: "CollectionEntryData.swift")
         // An added entry lands before the back matter since FRUS-Explorer#2029 (L29), as the server's appends do since S32b:
         // the back matter is the apparatus after the last entry of another kind, moved up past what is added, with room.
@@ -928,6 +975,7 @@ import Testing
         ], file: "CollectionEntryData.swift")
         #expect(try Self.app("Collections/CollectionDocumentAppend.swift").contains("static let bulkDocumentLimit = 1_000"))
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/CollectionEditing.swift"), holds: [
+            "guard sorted.map(\\.id) != collection.entries.map(\\.id) else { return } collection.entries = sorted renumber(&collection.entries)",
             "static let bulkDocumentLimit = 1_000", "static let backMatterRoom = bulkDocumentLimit",
             "if let last = ordered.lastIndex(where: { $0.entryKind != .generated }) { return (last + 1)..<ordered.endIndex }",
             #"let leads = ordered.prefix { entry in CollectionGeneratedBlockType(rawValue: entry.generatedBlockType ?? "")?.defaultPosition == .frontMatter } return leads.endIndex..<ordered.endIndex"#,
@@ -948,8 +996,6 @@ import Testing
             // the move
             "let to = newOffset >= visible.count ? sortedEntries.count : visible[newOffset]",
             "guard let reordered = CollectionOutline.applyingMove( sortedEntries, fromIndex: from, toOffset: to) else { return } sortedEntries = reordered finishOutlineMutation()",
-            // Sort by Date's tail
-            "withinSections: withinSections) reindexEntries()",
             // the commits and recordEdit: the name, and the Rename alert's, where a name left empty keeps the old (#1831)
             "collection.name = fieldText.trimmingCharacters(in: .whitespacesAndNewlines)",
             "static func name(_ fieldText: String, to collection: Collection) -> Bool { guard !CollectionEditorNaming.fieldAgrees(fieldText, withSavedName: collection.name) else { return false } collection.name = fieldText.trimmingCharacters(in: .whitespacesAndNewlines) return true }",
@@ -1258,18 +1304,20 @@ import Testing
             "let shown = collectionPromptId.flatMap { pid in summaries.first { $0.promptId == pid } } ?? summaries.first",
         ], file: "CollectionEntryInspector.swift")
         // A document's settings at Selected passages since FRUS-Explorer#2069 (L46), S33d's, where 1.0 read an empty
-        // selection as every highlight: an empty selection chooses none while a collection file's passages print, the
-        // none-chosen mark is no highlight's, and at the depth unselecting the last stores the mark, which prints the
-        // heading only, where every one selected stays explicit while the entry keeps a file's passages; and each passage
-        // the export leaves out is marked, a file's only while they print (#2090, L113). And the server's mirrors, over the
-        // export's values, the depth through the kit's cascade.
-        let passagesWritten = "if selected.isEmpty { entry.selectedHighlightIds = [CollectionSelectedPassages.noneChosen] } else if Set(selected).isSuperset(of: allIds), importedPassages.isEmpty { entry.selectedHighlightIds = [] } else { entry.selectedHighlightIds = selected } return }"
+        // selection as every highlight: an empty selection chooses none while a collection file's passages print, and the
+        // none-chosen mark is no highlight's. What a change stores at the depth is the kit's rule since #2217 (L134),
+        // `CollectionSelectedPassages.selection(afterSetting:included:in:highlightIds:keepsFilePassages:)`, which both
+        // call, so that unselecting the last returns the document to the passages of the file it came with, where it keeps
+        // any, and otherwise to its heading only; none chosen, however it was stored, prints a file's passages
+        // (`choosesNoHighlight(_:)`); and each passage the export leaves out is marked, a file's only while they print
+        // (#2090, L113). The server's mirrors are over the export's values, the depth through the kit's cascade.
         NoteViewParityTests.expect(inspector, holds: [
             "private var isAtPassagesDepth: Bool { !isHeading && effectiveBodyDepth == .selectedPassages }",
-            "isAtPassagesDepth && !importedPassages.isEmpty && entry.selectedHighlightIds.isEmpty",
+            "isAtPassagesDepth && !importedPassages.isEmpty && CollectionSelectedPassages.choosesNoHighlight(entry.selectedHighlightIds)",
             "if entry.selectedHighlightIds.isEmpty { return !importedPassagesPrint } return entry.selectedHighlightIds.contains(id)",
-            "let current = entry.selectedHighlightIds.isEmpty ? (importedPassagesPrint ? [] : allIds) : entry.selectedHighlightIds var selected = current.filter { $0 != CollectionSelectedPassages.noneChosen } if isAtPassagesDepth {",
-            passagesWritten,
+            "if isAtPassagesDepth { entry.selectedHighlightIds = CollectionSelectedPassages.selection( afterSetting: id, included: include, in: entry.selectedHighlightIds, highlightIds: allIds, keepsFilePassages: !importedPassages.isEmpty) return }",
+            "let current = entry.selectedHighlightIds.isEmpty ? allIds : entry.selectedHighlightIds var selected = current.filter { $0 != CollectionSelectedPassages.noneChosen }",
+            "Text(importedPassages.isEmpty ? String(localized: \"collection.inspector.highlight.passagesCaption\",",
             "isAtPassagesDepth && highlightIncluded(choice.id) && passagesResolution?.leavesOut(choice.passage) == true",
             "if importedPassagesPrint, passagesResolution?.leavesOut(passage) == true { leftOutMark }",
         ], file: "CollectionEntryInspector.swift")
@@ -1281,14 +1329,22 @@ import Testing
         NoteViewParityTests.expect(inspector, gone: passagesGone, file: "CollectionEntryInspector.swift")
         NoteViewParityTests.expect(editing, gone: passagesGone, file: "CollectionEditing.swift")
         NoteViewParityTests.expect(editing, holds: [
-            "isAtPassagesDepth && !importedPassages(of: entry).isEmpty && (entry.selectedHighlightIds ?? []).isEmpty",
+            "isAtPassagesDepth && !importedPassages(of: entry).isEmpty && CollectionSelectedPassages.choosesNoHighlight(entry.selectedHighlightIds ?? [])",
             "if held.isEmpty { return !importedPassagesPrint(entry, atPassagesDepth: isAtPassagesDepth) } return held.contains(id)",
-            "let current = held.isEmpty ? (importedPassagesPrint ? [] : allIds) : held var selected = current.filter { $0 != CollectionSelectedPassages.noneChosen } if isAtPassagesDepth {",
-            passagesWritten,
+            "if isAtPassagesDepth { entry.selectedHighlightIds = CollectionSelectedPassages.selection( afterSetting: id, included: include, in: held, highlightIds: allIds, keepsFilePassages: !importedPassages(of: entry).isEmpty) return }",
+            "var selected = (held.isEmpty ? allIds : held).filter { $0 != CollectionSelectedPassages.noneChosen }",
             "collection.entries[index].entryKind == .document && bodyDepths(of: collection)[index] == .selectedPassages",
             "CollectionBodyDepth.resolve(entryOverride: outline[index].bodyDepthOverride, sectionOverride: sections[index], collectionDefault: collectionDefault)",
         ], file: "CollectionEditing.swift")
+        NoteViewParityTests.expect(try Self.web("collections/EntryInspector.tsx"), holds: [
+            "{data.passages.fromFile.length > 0 ? words.passagesCaptionFileKept : words.passagesCaption}",
+        ], file: "EntryInspector.tsx")
+        // The provenance's source note, asked for as the export asks for it (L173): none for a volume that prints none, nor
+        // for a mark of the book's own.
+        NoteViewParityTests.expect(inspector, holds: ["sourceNote = SourceNoteParser.sourceNote(stored, inVolume: vid)"],
+                                   file: "CollectionEntryInspector.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/CollectionEntries.swift"), holds: [
+            "sourceNote: SourceNoteParser.sourceNote(facts?.sourceNote, inVolume: entry.volumeId),",
             "leftOut: atPassagesDepth && included && resolution?.leavesOut(CollectionSelectedPassages.Passage(passage)) == true)",
             "leftOut: importedPassagesPrint && resolution.leavesOut(passage))",
         ], file: "CollectionEntries.swift")
@@ -1394,6 +1450,8 @@ import Testing
             "case .bodyDepth: return collection.defaultBodyDepth case",
             "case .headnotes: return collection.defaultIncludeHeadnote }",
             #"default: words = String(localized: "collection.inspector.override.prompt.none", defaultValue: "None")"#,
+            // A prompt that's gone (L174), which read "None", as if none had been chosen.
+            #"static var promptNotFound: String { String(localized: "collection.setting.prompt.notFound", defaultValue: "Prompt not found") }"#,
             #"one: String(localized: "collection.setting.ownCount.one", defaultValue: "%@ sets its own"), many: String(localized: "collection.setting.ownCount.many", defaultValue: "%@ set their own"))"#,
             "case .headnotes: if entry.entryKind == .heading { entry.headnoteDefault = nil } else { entry.includeHeadnote = nil }",
         ], file: "CollectionOutline+App.swift")
@@ -1401,7 +1459,11 @@ import Testing
             "let rows = CollectionOwnSettings.rows(setting: setting, in: CollectionApparatusRows.liveOutline(of: collection)) if !rows.isEmpty { let phrase = CollectionOwnSettings.countPhrase(rows.count)",
             "Text(CollectionOwnSettings.valueName(setting, of: entry, promptName: promptName))",
             "CollectionOwnSettings.clear(setting, of: rows.filter { chosen.contains($0.id) })",
+            "allPrompts.first { $0.id == id }?.name ?? CollectionOwnSettings.promptNotFound",
         ], file: "CollectionCompositionRows.swift")
+        for file in ["Collections/CollectionEntryInspector.swift", "Collections/CollectionSameSettingsSheet.swift"] {
+            NoteViewParityTests.expect(try Self.app(file), holds: ["?.name ?? CollectionOwnSettings.promptNotFound"], file: file)
+        }
         NoteViewParityTests.expect(try Self.app("Collections/CollectionEditorView.swift"), holds: [
             "name: { CollectionOwnSettings.rowName($0, headers: documentHeaders) },",
         ], file: "CollectionEditorView.swift")
@@ -1412,13 +1474,17 @@ import Testing
             "case .headnotes: return collection.defaultIncludeHeadnote ?? false",
             "default: words = promptNone",
             #"static let promptNone = appWords("collection.inspector.override.prompt.none", "None")"#,
+            #"static let promptNotFound = appWords("collection.setting.prompt.notFound", "Prompt not found")"#,
             #"one: appWords("collection.setting.ownCount.one", "%@ sets its own"), many: appWords("collection.setting.ownCount.many", "%@ set their own"),"#,
             "case .headnotes: if outline[index].entryKind == .heading { outline[index].headnoteDefault = nil } else { outline[index].includeHeadnote = nil }",
         ], file: "CollectionEditing.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/Collections.swift"), holds: [
             "let rows = CollectionEditing.rows(setting: setting, in: entries) guard !rows.isEmpty else { return nil }",
-            "return .init(setting: setting.rawValue, count: CollectionEditing.countPhrase(rows.count), rows: rows.map { row in .init(entryId: row.id.uuidString, name: CollectionEditing.rowName(row, headers: headers), value: CollectionEditing.valueName(setting, of: row) { prompts[$0.uuidString] ?? CollectionEditing.promptNone })",
+            "return .init(setting: setting.rawValue, count: CollectionEditing.countPhrase(rows.count), rows: rows.map { row in .init(entryId: row.id.uuidString, name: CollectionEditing.rowName(row, headers: headers), value: CollectionEditing.valueName(setting, of: row) { prompts[$0.uuidString] ?? CollectionEditing.promptNotFound })",
         ], file: "Collections.swift")
+        for file in ["CollectionEntries.swift", "CollectionSameSettings.swift"] {
+            NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/\(file)"), holds: ["?? CollectionEditing.promptNotFound"], file: file)
+        }
         NoteViewParityTests.expect(entries, holds: [
             "CollectionEditing.clear(setting, of: ids, in: &collection.entries)",
         ], file: "CollectionEntries.swift")
@@ -1559,8 +1625,29 @@ import Testing
         ], file: "Collections.swift")
         NoteViewParityTests.expect(try Self.app("Collections/CollectionCompositionRows.swift"), holds: [
             "return available.contains(current) ? available : available + [current]",
-            "if bodyDepth.wrappedValue == .summaryOnly {",
+            // The Summary prompt, shown too where only a section or a document prints a summary, and with an item for a
+            // prompt that's gone (L174).
+            "if CollectionOwnSettings.printsASummary(collection, outline: CollectionApparatusRows.liveOutline(of: collection)) {",
+            "if let chosen = collection.summaryPromptId, !allPrompts.contains(where: { $0.id == chosen }) { Text(CollectionOwnSettings.promptNotFound).tag(UUID?.some(chosen)) }",
         ], file: "CollectionCompositionRows.swift")
+        NoteViewParityTests.expect(try Self.app("Collections/CollectionEntryInspector.swift"), holds: [
+            "if let chosen = entry.summaryPromptIdOverride, !promptChoices.contains(where: { $0.id == chosen }) { Text(CollectionOwnSettings.promptNotFound).tag(UUID?.some(chosen)) }",
+        ], file: "CollectionEntryInspector.swift")
+        NoteViewParityTests.expect(try Self.app("Collections/CollectionOutline+App.swift"), holds: [
+            "let summary = CollectionBodyDepth.summaryOnly.rawValue return collection.defaultBodyDepth == summary || outline.contains { ($0.entryKind == .heading || $0.entryKind == .document) && $0.bodyDepthOverride == summary }",
+        ], file: "CollectionOutline+App.swift")
+        NoteViewParityTests.expect(try Self.web("collections/collectionRules.ts"), holds: [
+            "return (collection.defaultBodyDepth === 'summaryOnly' || collection.entries.some((entry) => (entry.kind === 'heading' || entry.kind === 'document') && entry.bodyDepthOverride === 'summaryOnly'));",
+        ], file: "collectionRules.ts")
+        NoteViewParityTests.expect(try Self.web("collections/CollectionSettings.tsx"), holds: [
+            "const summaries = printsASummary(detail);",
+            "const promptGone = detail.summaryPromptId !== undefined && !detail.prompts.some((held) => held.id === detail.summaryPromptId);",
+            "{promptGone && <option value={detail.summaryPromptId}>{words.promptNotFound}</option>}",
+        ], file: "CollectionSettings.tsx")
+        NoteViewParityTests.expect(try Self.web("collections/EntryInspector.tsx"), holds: [
+            "const promptGone = prompt !== undefined && !detail.prompts.some((held) => held.id === prompt);",
+            "{promptGone && <option value={prompt}>{settings.promptNotFound}</option>}",
+        ], file: "EntryInspector.tsx")
         // Step 1 and Citations & wording (L43, L44; PLAN's S33a), each control's binding, and the lines of the server and
         // the browser app that mirror it: Highlights in body where the body depth prints the text (L46), where 1.0's asked
         // for the full text; the openings in the picker's order; See also; the style, History at State for none; Wording's
@@ -1702,7 +1789,7 @@ import Testing
             NoteViewParityTests.expect(try Self.app(file), holds: ["c.applyNewCollectionDefaults(citationStyle: .current)"], file: file)
         }
         NoteViewParityTests.expect(try Self.app("Citation/CitationStyle+Preference.swift"), holds: [
-            "guard let raw = UserDefaults.standard.string(forKey: SettingsKeys.citationStyle), let style = CitationStyle(rawValue: raw) else { return .historyAtState } return style",
+            "guard let raw = defaults.string(forKey: SettingsKeys.citationStyle), let style = CitationStyle(rawValue: raw) else { return .historyAtState } return style",
         ], file: "CitationStyle+Preference.swift")
         NoteViewParityTests.expect(try Self.app("Settings/SettingsSyncCoordinator.swift"), holds: [
             #"record.citationStyleRaw = store.string(forKey: SettingsKeys.citationStyle) ?? """#,

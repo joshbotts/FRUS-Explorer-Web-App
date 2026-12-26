@@ -1,5 +1,5 @@
-// Settings ▸ Word Cloud (PLAN's S24i), the app's `WordCloudSettingsView`: Sample, the settings bench's kept words from
-// its stand-in sample (`WordCloudBench`), sized by rank; Filtering, the three switches; Thresholds, the minimum word
+// Settings ▸ Word Cloud (PLAN's S24i), the app's `WordCloudSettingsView`: Sample, the words the settings bench keeps of
+// its example words (`WordCloudBench`), sized by rank; Filtering, the three switches; Thresholds, the minimum word
 // length and occurrences with the bench's Effect line; Appearance, the typeface and density, kept in this browser as the
 // app keeps them on each device; and Hidden Words, one editor whose Applies to picks every cloud's list or a lens's own.
 // The criteria and the hidden words are the reader's synced preferences, which follow them to any browser and to the Mac

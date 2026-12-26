@@ -756,7 +756,8 @@ enum WorkingCorpusRoutes {
 
     /// The drill: `CorporaAxis.volumeSections(from:)`, a section a volume by id and a key that is no
     /// `volumeId/documentId` passed over, each section's documents by `CorporaAxis.ordered`, the day the
-    /// index dates each by, then its volume's first day of coverage, then none last, a tie by id.
+    /// index dates each by, then its volume's first day of coverage, then none last, and the documents of
+    /// one day by number, 9 before 10 (the kit's `DocumentPlace`).
     static func detail(_ corpus: WorkingCorpusExport, version: RecordVersion, served: ServedIndex,
                        resources: ServerResources) async throws -> WorkingCorpusDetail {
         var byVolume: [String: [String]] = [:]
@@ -781,12 +782,16 @@ enum WorkingCorpusRoutes {
             }
             let earliest = entry?.dateRange.earliest
             func sortKey(_ id: String) -> String { dates["\(volumeId)/\(id)"] ?? earliest ?? "9999" }
-            let ordered = documentIds.sorted { a, b in
-                let (x, y) = (sortKey(a), sortKey(b))
-                return x != y ? x < y : a < b
+            // Each document's day and place read once, before the sort: a section can hold thousands.
+            typealias Placed = (id: String, date: String, place: DocumentPlace)
+            let placed: [Placed] = documentIds.map { id in
+                (id, sortKey(id), DocumentPlace(volumeId: volumeId, documentId: id))
+            }
+            let ordered = placed.sorted { (a: Placed, b: Placed) -> Bool in
+                a.date == b.date ? a.place < b.place : a.date < b.date
             }
             sections.append(.init(volumeId: volumeId, title: entry?.displayTitle, indexed: indexed, documents: ordered.map {
-                .init(volumeId: volumeId, documentId: $0, displayTitle: titles[$0], dateISO: dates["\(volumeId)/\($0)"])
+                .init(volumeId: volumeId, documentId: $0.id, displayTitle: titles[$0.id], dateISO: dates["\(volumeId)/\($0.id)"])
             }))
         }
         return WorkingCorpusDetail(corpus: WorkingCorpus(corpus, served: served, version: version), sections: sections,

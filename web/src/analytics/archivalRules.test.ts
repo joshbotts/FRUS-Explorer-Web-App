@@ -14,6 +14,7 @@ import {
   diagramHeight,
   focusFrame,
   markdownRuns,
+  markdownText,
   nodeOpacity,
   partyColors,
   provenanceColors,
@@ -281,5 +282,11 @@ describe('a Markdown body', () => {
     expect(markdownRuns('The profile of **your** library')).toEqual([{ text: 'The profile of ' }, { text: 'your', strong: true }, { text: ' library' }]);
     expect(markdownRuns('sent you *away* to.')).toEqual([{ text: 'sent you ' }, { text: 'away', emphasis: true }, { text: ' to.' }]);
     expect(markdownRuns('plain')).toEqual([{ text: 'plain' }]);
+  });
+
+  it('is said without its marks', () => {
+    expect(markdownText('Try another era, or change **Show** or **Count by**.')).toBe('Try another era, or change Show or Count by.');
+    expect(markdownText('sent you *away* to.')).toBe('sent you away to.');
+    expect(markdownText('plain')).toBe('plain');
   });
 });

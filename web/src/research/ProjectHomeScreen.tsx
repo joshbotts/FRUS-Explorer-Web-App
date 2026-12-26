@@ -104,7 +104,7 @@ function Workspace({ home, onFailure }: { home: ProjectHome; onFailure: () => vo
           <li key={tile.corpusId} className="tile coverage" aria-label={`${tile.corpusName}: ${tile.description}`}>
             <span className="tile-label">{tile.corpusName}</span>
             <span className="tile-value">
-              {tile.engagedCount}/{tile.totalCount}
+              {tile.engagedCount.toLocaleString('en-US')}/{tile.totalCount.toLocaleString('en-US')}
             </span>
             <span className="tile-caption">{tile.untouched}</span>
             {tile.truncationLine && <span className={tile.truncationWarns ? 'tile-caption warn' : 'tile-caption'}>{tile.truncationLine}</span>}

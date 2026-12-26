@@ -237,7 +237,7 @@ import Testing
         }
         // The JSON row's footer since format 8 (`…json.footer.templates`, L47, FRUS-Explorer#2092), which names the
         // collection templates the web's file carries since S32b.
-        let footer = "One JSON file with your notes, tags, highlights, collections, collection templates, custom prompts, projects, archive visit plans, saved searches, working corpora, volume scopes, corrections, reviewed changes, Suggested Next leads, and synced settings. It also holds your research trail: every document you opened, every search you ran and how many results it returned, and every collection you exported."
+        let footer = "One JSON file with your notes, tags, highlights, collections, collection templates, custom prompts, projects, Archives Visits, saved searches, working corpora, volume scopes, corrections, reviewed changes, Suggested Next leads, and synced settings. It also holds the research trail the app recorded: the documents you opened, the searches you ran and how many documents each one found, and the collections you exported."
         #expect(Self.writes(try sources.app("Export/ResearchDataExportView.swift"), "settings.export.json.footer.templates", footer))
         #expect(try Self.block("dataSettings", of: copy).contains("jsonFooter: '\(footer)'"), "copy.dataSettings.jsonFooter is \(footer)")
     }
@@ -266,9 +266,15 @@ import Testing
             ("Export/ResearchDataExportView.swift", "settings.export.json.error",
              #"Couldn’t prepare the export: \(error.localizedDescription)"#, "dataSettings",
              "jsonError: (detail: string) => `Couldn’t prepare the export: ${detail}`,"),
-            ("Export/ResearchDataExportView.swift", "settings.export.includeSummaries.footer",
-             #"Adds all \(summaries.count) generated summaries to the JSON export. Off by default since AI output can be large."#, "dataSettings",
-             "includeSummariesFooter: (count: number) => `Adds all ${count.toLocaleString('en-US')} generated summaries to the JSON export. Off by default since AI output can be large.`,"),
+            // `summariesFooter(_:)` (#2229, L139): a sentence of its own for none, one, and more than one.
+            ("Export/ResearchDataExportView.swift", "settings.export.includeSummaries.footer.none", "You have no generated summaries to add yet.",
+             "dataSettings", "includeSummariesFooter: (count: number) => count === 0 ? 'You have no generated summaries to add yet.'"),
+            ("Export/ResearchDataExportView.swift", "settings.export.includeSummaries.footer.one",
+             "Adds %@ generated summary to the JSON export. Off by default since AI output can be large.", "dataSettings",
+             ": count === 1 ? 'Adds 1 generated summary to the JSON export. Off by default since AI output can be large.'"),
+            ("Export/ResearchDataExportView.swift", "settings.export.includeSummaries.footer.many",
+             "Adds all %@ generated summaries to the JSON export. Off by default since AI output can be large.", "dataSettings",
+             ": `Adds all ${count.toLocaleString('en-US')} generated summaries to the JSON export. Off by default since AI output can be large.`,"),
         ]
         let sources = Sources()
         for format in formats {
@@ -299,11 +305,11 @@ import Testing
         let start = try #require(sheet.range(of: #"Section(String(localized: "settings.export.section.contents""#))
         let end = try #require(sheet.range(of: "Section { Toggle(", range: start.upperBound..<sheet.endIndex))
         let contents = String(sheet[start.upperBound..<end.lowerBound])
-        let rows = contents.matches(of: /LabeledContent\(String\(localized: "settings\.export\.(\w+)", defaultValue: "[^"]*"\), value: "\\\((.*?)\)"\)/)
+        let rows = contents.matches(of: /LabeledContent\(String\(localized: "settings\.export\.(\w+)", defaultValue: "[^"]*"\), value: (.*?)\.formatted\(\)\)/)
             .map { (String($0.1), String($0.2)) }
         let expected: [(key: String, count: String, types: [String])] = [
             ("notes", #"DuplicateCopies.count(notes, id: \.id)"#, ["ResearchNote"]),
-            ("tags", #"DuplicateCopies.count(tags, id: \.id) + DuplicateCopies.count(tagAssignments, id: \.id)"#,
+            ("tags", #"(DuplicateCopies.count(tags, id: \.id) + DuplicateCopies.count(tagAssignments, id: \.id))"#,
              ["UserTag", "DocumentTagAssignment"]),
             ("highlights", #"DuplicateCopies.count(highlights, id: \.id)"#, ["DocumentHighlight"]),
             ("collections", #"DuplicateCopies.count(collections, id: \.id)"#, ["Collection"]),
@@ -329,8 +335,8 @@ import Testing
         }
         #expect(webRows == expected.map(\.types), "\(webRows)")
         #expect(web.contains("{ types: ['UserTag', 'DocumentTagAssignment'], label: words.tagsAndAssignments },"))
-        // Each count as the sheet's `value: "\(…)"` writes it, an interpolated number, no digit grouped.
-        #expect(web.contains("<td>{String(row.types.reduce((sum, type) => sum + countOf(contents.data, type), 0))}</td>"))
+        // Each count with its commas, as the sheet's `.formatted()` writes it (#2229, L139).
+        #expect(web.contains("<td>{row.types.reduce((sum, type) => sum + countOf(contents.data, type), 0).toLocaleString('en-US')}</td>"))
     }
 
     /// All Notes' rows, as the kit's `NotesPaneSnapshot` builds them, and its filters and count, as it

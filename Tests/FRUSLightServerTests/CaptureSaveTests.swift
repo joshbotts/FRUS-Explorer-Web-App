@@ -1,5 +1,5 @@
 // Saving from Chronology and the cross-reference graph through the API (PLAN's S34c), on either store. A Chronology range
-// is saved by the kit's rule (`ChronologyRangeSave`) over a synthetic export whose October 1962 is seeded past the 7,500
+// is saved by the kit's rule (`ChronologyRangeSave`) over a synthetic export whose October 1962 is seeded past the 15,000
 // documents a working corpus keeps: cut at the last whole day that fits, with the kit's sentence saying where and from
 // which day to save the rest, and refused, in the kit's words, where the first day with documents already holds more. The
 // question says that the legend's filter does not narrow the save while one is on, and a range that holds nothing is the
@@ -42,6 +42,8 @@ struct CaptureSaveFixture {
 
 @Suite struct CaptureSaveTests {
     static let volume = "frus1961-63v06"
+    /// The volume by the name a reader knows it by, as the graph's saves name the document they're made from.
+    static let named = "FRUS, 1961–1963, vol. VI"
     static let chronology = "/api/v1/me/working-corpora/chronology"
     static let graph = "/api/v1/me/volumes/frus1961-63v06/documents/d1/graph"
     static let locale = Locale(identifier: "en_US")
@@ -49,8 +51,8 @@ struct CaptureSaveFixture {
     /// The name's stamp at the fixture's moment in UTC.
     static let stamp = WorkingCorpusCapture.stamp(for: CorpusDerivationFixture.now, locale: locale, timeZone: utc)
 
-    /// The days of October 1962's seeded documents: 7,501 on the 1st, 4,000 on the 2nd, 3,600 on the 3rd and 1 on the 4th.
-    static let october: [(day: String, count: Int)] = [("1962-10-01", 7_501), ("1962-10-02", 4_000), ("1962-10-03", 3_600),
+    /// The days of October 1962's seeded documents: 15,001 on the 1st, 8,000 on the 2nd, 7,200 on the 3rd and 1 on the 4th.
+    static let october: [(day: String, count: Int)] = [("1962-10-01", 15_001), ("1962-10-02", 8_000), ("1962-10-03", 7_200),
                                                          ("1962-10-04", 1)]
 
     /// The seeded documents, `oct1` on, each dated one day, as the export's own are.
@@ -108,16 +110,16 @@ struct CaptureSaveFixture {
         try await fixture.app.test(.router) { client in
             let owner = Browser(client: client)
             let cut = try await Self.question(owner, "from=1962-10-02&to=1962-10-04&timeZone=UTC")
-            #expect(cut.refusal == nil && cut.documentCount == 4_000, "the 2nd's documents, all of them")
+            #expect(cut.refusal == nil && cut.documentCount == 8_000, "the 2nd's documents, all of them")
             #expect(Self.plain(cut.name) == "Chronology, Oct 2, 1962 — \(Self.plain(Self.stamp) ?? "")")
             #expect(Self.plain(cut.sourceDescription) == "Chronology, Oct 2, 1962: every document whose dates overlap the range")
             let lines = try #require(cut.statement).compactMap(Self.plain)
             #expect(lines == [
                 "Chronology, Oct 2, 1962: every document whose dates overlap the range.",
-                "4,000 of 4,000 documents indexed on this server.",
-                "Oct 2 – 4, 1962 holds 7,601 documents, more than the 7,500 a working corpus keeps, so the save ends on Oct 2, 1962, "
+                "8,000 of 8,000 documents indexed on this server.",
+                "Oct 2 – 4, 1962 holds 15,201 documents, more than the 15,000 a working corpus keeps, so the save ends on Oct 2, 1962, "
                     + "the last whole day that fits. To save the rest, save again from Oct 3, 1962.",
-                "4,000 are dated inside the range.",
+                "8,000 are dated inside the range.",
             ])
             // The kit's plan over the same documents says each line.
             guard case .saves(let kit) = ChronologyRangeSave.plan(entries: Self.entries(from: "1962-10-02", to: "1962-10-04"),
@@ -131,24 +133,24 @@ struct CaptureSaveFixture {
 
             // The legend's filter does not narrow the save, and the question says so last.
             let filtered = try await Self.question(owner, "from=1962-10-02&to=1962-10-04&legendFiltered=true&timeZone=UTC")
-            #expect(filtered.documentCount == 4_000 && filtered.statement?.last == ChronologyRangeSave.legendFilterSentence)
+            #expect(filtered.documentCount == 8_000 && filtered.statement?.last == ChronologyRangeSave.legendFilterSentence)
             #expect(filtered.statement?.last == "This saves every volume’s documents in the range, not just the ones you’re showing.")
             #expect(Array((filtered.statement ?? []).dropLast()) == cut.statement ?? [])
 
-            // The 1st holds 7,501, so no whole day fits, whichever day before it the range begins on.
-            let refusal = "The range cannot be saved: its first day with documents, Oct 1, 1962, holds 7,501 of them, more than the 7,500 a working corpus keeps."
+            // The 1st holds 15,001, so no whole day fits, whichever day before it the range begins on.
+            let refusal = "The range cannot be saved: its first day with documents, Oct 1, 1962, holds 15,001 of them, more than the 15,000 a working corpus keeps."
             for range in ["from=1962-10-01&to=1962-10-04", "from=1962-09-30&to=1962-10-02", "from=1962-10-01&to=1962-10-01"] {
                 let over = try await Self.question(owner, range)
                 #expect(Self.plain(over.refusal) == refusal && over.documentCount == nil && over.statement == nil, "\(range)")
             }
-            #expect(ChronologyRoutes.refusal(of: .firstDayOverLimit(day: "1962-10-01", count: 7_501))
-                    == ChronologyRangeSave.firstDayOverLimitSentence(day: "1962-10-01", count: 7_501, locale: Self.locale))
+            #expect(ChronologyRoutes.refusal(of: .firstDayOverLimit(day: "1962-10-01", count: 15_001))
+                    == ChronologyRangeSave.firstDayOverLimitSentence(day: "1962-10-01", count: 15_001, locale: Self.locale))
 
             // Under the budget, the range whole, and no cut said.
             let whole = try await Self.question(owner, "from=1962-10-03&to=1962-10-04")
-            #expect(whole.documentCount == 3_601 && whole.statement?.count == 3)
+            #expect(whole.documentCount == 7_201 && whole.statement?.count == 3)
             #expect(Self.plain(whole.name) == "Chronology, Oct 3 – 4, 1962 — \(Self.plain(Self.stamp) ?? "")")
-            #expect(whole.statement?.last == "3,601 are dated inside the range.")
+            #expect(whole.statement?.last == "7,201 are dated inside the range.")
 
             let nothing = try await Self.question(owner, "from=1950-01-01&to=1950-12-31")
             #expect(nothing == CorpusDerivation(refusal: "The range holds no document, so there is nothing to save."))
@@ -176,10 +178,10 @@ struct CaptureSaveFixture {
             }
             #expect(saved.name == "\(kit.subject(locale: Self.locale)) — \(stamp)" && stamp != Self.stamp,
                     "either day first, the range as a load takes it, named in the reader's zone")
-            #expect(saved.documentCount == 4_000 && saved.sourceQuery == nil && saved.quotableSourceQuery == nil)
+            #expect(saved.documentCount == 8_000 && saved.sourceQuery == nil && saved.quotableSourceQuery == nil)
             #expect(Self.plain(saved.sourceDescription) == "Chronology, Oct 2, 1962: every document whose dates overlap the range")
             #expect(saved.capturedAt == UserStoreDate.text(CorpusDerivationFixture.now))
-            #expect(saved.wasTruncatedAtCapture == false && saved.totalMatchCountAtCapture == 4_000 && !saved.truncationWarns)
+            #expect(saved.wasTruncatedAtCapture == false && saved.totalMatchCountAtCapture == 8_000 && !saved.truncationWarns)
             #expect(saved.indexedVolumeCountAtCapture == 2)
             let export = try ResearchDataEnvelope.makeDecoder().decode(
                 ResearchDataEnvelope.self, from: Data(buffer: try await owner.get("/api/v1/me/export").body))
@@ -187,10 +189,10 @@ struct CaptureSaveFixture {
             // Each once and sorted, as the app's `WorkingCorpus.init` keeps them, where the range read them by date:
             // "oct10" before "oct2".
             #expect(kept.documentKeys == Self.entries(from: "1962-10-02", to: "1962-10-02").map(\.key).sorted())
-            #expect(kept.documentKeys.count == 4_000)
+            #expect(kept.documentKeys.count == 8_000)
 
             for (range, words) in [
-                ("from=1962-10-01&to=1962-10-04", "The range cannot be saved: its first day with documents, Oct 1, 1962, holds 7,501 of them, more than the 7,500 a working corpus keeps."),
+                ("from=1962-10-01&to=1962-10-04", "The range cannot be saved: its first day with documents, Oct 1, 1962, holds 15,001 of them, more than the 15,000 a working corpus keeps."),
                 ("from=1950-01-01&to=1950-12-31", "The range holds no document, so there is nothing to save."),
             ] {
                 let refused = try await Self.save(owner, "\(Self.chronology)?\(range)")
@@ -212,8 +214,8 @@ struct CaptureSaveFixture {
             #expect(asked.status == .ok, "\(String(buffer: asked.body))")
             let question = try decode(CorpusDerivation.self, asked)
             #expect(question.refusal == nil && (question.documentCount ?? 0) >= 1)
-            #expect(question.name?.hasPrefix("Cross-references of \(Self.volume), ") == true && question.name?.hasSuffix(" — \(Self.stamp)") == true)
-            #expect(question.sourceDescription?.hasPrefix("Cross-reference graph of \(Self.volume), ") == true)
+            #expect(question.name?.hasPrefix("Cross-references of \(Self.named), ") == true && question.name?.hasSuffix(" — \(Self.stamp)") == true)
+            #expect(question.sourceDescription?.hasPrefix("Cross-reference graph of \(Self.named), ") == true)
             #expect(question.statement?.first == "\(question.sourceDescription ?? "").")
 
             let response = try await Self.save(owner, "\(Self.graph)/working-corpus")
@@ -227,7 +229,7 @@ struct CaptureSaveFixture {
             let visit = try decode(GraphVisitDocuments.self, try await owner.get("\(Self.graph)/visit-documents"))
             #expect(visit.refusal == nil && visit.documents.map { "\($0.volumeId)/\($0.documentId)" }.contains("\(Self.volume)/d1"))
             #expect(visit.documents.count == question.documentCount)
-            #expect(visit.basis?.hasPrefix("from the cross-reference graph of \(Self.volume), ") == true)
+            #expect(visit.basis?.hasPrefix("from the cross-reference graph of \(Self.named), ") == true)
             #expect(visit.basis?.contains(". On this server a visit of these documents lists ") == true)
             #expect(visit.basis?.contains("device") == false && visit.basis?.hasSuffix(".") == true)
             // The plan's name is the corpus's subject, with no stamp.

@@ -47,8 +47,12 @@ describe('a send to Zotero’s words', () => {
     expect(documentResult(sent({ addedItems: 1, addedNotes: 2 }))).toBe('Added 1 document and 2 notes to Zotero.');
     expect(documentResult(sent({ addedNotes: 1 }))).toBe('Added 1 note to Zotero.');
     expect(documentResult(sent({ addedNotes: 1200 }))).toBe('Added 1,200 notes to Zotero.');
-    expect(documentResult(sent({}))).toBe('Added 0 document and 0 notes to Zotero.');
-    expect(collectionResult(sent({ addedItems: 2, addedNotes: 1, failedItems: 1 }))).toBe('Added 2 documents and 1 notes to Zotero. 1 failed.');
+    // Each count in its own form, and grouped: one note, one document, and none of either.
+    expect(documentResult(sent({ addedItems: 1, addedNotes: 1 }))).toBe('Added 1 document and 1 note to Zotero.');
+    expect(documentResult(sent({}))).toBe('Added 0 documents and 0 notes to Zotero.');
+    expect(collectionResult(sent({ addedItems: 1, addedNotes: 0 }))).toBe('Added 1 document and 0 notes to Zotero.');
+    expect(collectionResult(sent({ addedItems: 1250, addedNotes: 3400 }))).toBe('Added 1,250 documents and 3,400 notes to Zotero.');
+    expect(collectionResult(sent({ addedItems: 2, addedNotes: 1, failedItems: 1 }))).toBe('Added 2 documents and 1 note to Zotero. 1 failed.');
     expect(collectionResult(sent({ addedItems: 10, itemsLeftInLibrary: 1 }))).toBe(
       'Added 10 documents and 0 notes to Zotero. 1 document removed from this collection since the send stopped stays in your Zotero library.',
     );

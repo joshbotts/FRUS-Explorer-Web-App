@@ -3,7 +3,8 @@
 // bundled source-provenance aggregate and the administrations through FRUSCoreKit's, and the three fixture volumes as
 // the server's, whose index the server imports and serves. Each lens's slots, under each scope its mask, its sentence
 // and its regions, the names for several views, the picks at many points of the grid, a link's request, revealing or
-// focusing, and a region's card with its documents are the kit's, byte for byte and field for field.
+// focusing, and a region's card with its documents are the kit's, byte for byte and field for field: every region with a
+// document in the scope, with its count and the era most of them share counted there, and what the regions hold of it.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -29,10 +30,32 @@ import Testing
         let positions: [SIMD2<Int16>]
         /// The bundled series maps (PLAN's S34d), whose dates a president's term is read by (L97).
         let series: SeriesBundledMaps
+        /// Who was in office when each document of a day two presidents held was written, by which a term takes it (L168).
+        let handovers: PresidentialHandovers
 
         var index: SemanticVectorIndex { tiers.index }
         var clusters: [SemanticMapArtifacts.Cluster] { map.index.clusters }
         var mapped: Set<String> { Set(index.volumes.map(\.volumeID)) }
+
+        /// A volume's era, by which a scope counts its regions' documents (L126).
+        func era(_ volume: String) -> CoverageEra? { SemanticMapVolumes.era(of: catalogue[volume]) }
+
+        /// A volume as the map's sentences name it: its short citation, or its id.
+        func volumeName(_ volume: String) -> String { ReaderCopy.volumeName(volume, entry: catalogue[volume]) }
+
+        /// The mask of whole volumes, of a set's documents, or of a president's term.
+        func mask(volumes: Set<String>?) -> SemanticMapColouring.ScopeMask? {
+            SemanticMapColouring.scopeMask(volumeIDs: volumes, map: map.vectors, index: index, eraForVolume: era)
+        }
+
+        func mask(documents keys: [String]) -> SemanticMapColouring.ScopeMask {
+            SemanticMapColouring.scopeMask(documentKeys: keys, map: map.vectors, index: index, eraForVolume: era)
+        }
+
+        func mask(term: SemanticMapTerm, handovers: PresidentialHandovers?) -> SemanticMapColouring.ScopeMask {
+            SemanticMapColouring.scopeMask(term: term, dates: series.dates, map: map.vectors, index: index,
+                                           handovers: handovers, eraForVolume: era)
+        }
 
         static func open() throws -> Kit {
             let directory = ServedFixture.resources
@@ -49,7 +72,8 @@ import Testing
                 catalogue: Dictionary(uniqueKeysWithValues: catalogue.map { ($0.volumeId, $0) }),
                 byVolume: try SourceProvenanceIndex(contentsOf: at("source-provenance-index.json")).byVolume,
                 administrations: try AdministrationProfilesIndex(contentsOf: at("administration-profiles-index.json")).administrations,
-                positions: SemanticMapPicking.positions(of: map.vectors), series: series)
+                positions: SemanticMapPicking.positions(of: map.vectors), series: series,
+                handovers: try PresidentialHandovers(contentsOf: at("presidential-handovers.json")))
         }
 
         /// The app's headline for a point: the volume's title and the document's id, the ids where the catalogue has none.
@@ -72,12 +96,23 @@ import Testing
         var term: SemanticMapTerm? = nil
     }
 
-    /// The kit's mask for a scope: its volumes', or a term's by the series' dates (`scopeMask(term:dates:map:index:)`).
+    /// The kit's mask for a scope: its volumes', or a term's by the series' dates and the bundled list of the documents of
+    /// days two presidents held (`scopeMask(term:dates:map:index:handovers:eraForVolume:)`).
     static func mask(_ kit: Kit, _ scope: Scope) -> SemanticMapColouring.ScopeMask? {
-        if let term = scope.term {
-            return SemanticMapColouring.scopeMask(term: term, dates: kit.series.dates, map: kit.map.vectors, index: kit.index)
+        scope.term.map { kit.mask(term: $0, handovers: kit.handovers) } ?? kit.mask(volumes: scope.volumes)
+    }
+
+    /// The regions the kit lists of a scope, in the order the app's accessibility list reads them.
+    static func listed(_ kit: Kit, _ mask: SemanticMapColouring.ScopeMask?) -> [SemanticMapArtifacts.Cluster] {
+        SemanticMapLabelLayout.listedClusters(kit.clusters, scope: mask).sorted {
+            $0.documentCount == $1.documentCount ? $0.id < $1.id : $0.documentCount > $1.documentCount
         }
-        return SemanticMapColouring.scopeMask(volumeIDs: scope.volumes, map: kit.map.vectors, index: kit.index)
+    }
+
+    /// What a region says of itself to a screen reader: its documents, and the era more than half of them share, if any.
+    static func spoken(_ cluster: SemanticMapArtifacts.Cluster) -> String {
+        let count = CountCopy.documents(cluster.documentCount, locale: SearchItem.locale)
+        return SemanticMapRegionRows.eraOfMost(cluster).map { "\(count), mostly \($0.label)" } ?? count
     }
 
     static func scopes(_ kit: Kit) throws -> [Scope] {
@@ -139,12 +174,18 @@ import Testing
         #expect(reading.lenses.map(\.id) == available.map(\.rawValue))
         #expect(reading.layoutIdentity == kit.map.index.layoutIdentity && reading.mappedVolumes == 553)
         for (answer, lens) in zip(reading.lenses, available) {
-            #expect(answer.name == (lens == .availability ? "On This Server" : lens.displayName))
-            #expect(answer.legend == (lens == .availability ? ["Not on this server", "On this server"] : lens.legend))
-            #expect(answer.caption == lens.caption && answer.namesEveryColour == lens.namesEveryColour)
+            // The kit's words for a server, which holds every volume it serves (#2197).
+            #expect(answer.name == lens.displayName(for: .server) && answer.legend == lens.legend(for: .server))
+            #expect(answer.namesEveryColour == lens.namesEveryColour)
+            // What the colors mean where the regions are named, and where they are not (L176).
+            #expect(answer.caption == lens.caption(namesRegions: true) && answer.captionWithoutNames == lens.caption(namesRegions: false))
             #expect(answer.palette == SemanticMapColouring.palette(for: lens).map { [$0.x, $0.y, $0.z, $0.w] }, "\(lens)'s palette")
         }
         #expect(reading.lenses.map(\.name) == ["Regions", "Era", "On This Server", "Provenance"])
+        #expect(reading.lenses.first { $0.id == "availability" }?.legend == ["Not on this server", "On this server"])
+        let regions = try #require(reading.lenses.first)
+        #expect(regions.caption == "Each color marks several regions, so go by the names on the map.")
+        #expect(regions.captionWithoutNames == "Each color marks several of the semantic map’s regions, so a color alone does not say which.")
         // The administration menu: each presidency with its volumes the map places; some none, which disables them.
         #expect(reading.administrations.map(\.id) == kit.administrations.map(\.id))
         for (answer, profile) in zip(reading.administrations, kit.administrations) {
@@ -178,14 +219,19 @@ import Testing
     /// A scope's facts, its regions for the keyboard's list and its mask: the kit's.
     static func scope(_ kit: Kit, _ scope: Scope, mask: SemanticMapColouring.ScopeMask?, _ client: any TestClientProtocol) async throws {
         let answer = try await json(SemanticMapScopeAnswer.self, client, "/api/v1/semantic/map/scope", scope.query)
-        let labelled = SemanticMapLabelLayout.labelledClusters(kit.clusters, scope: mask).sorted {
-            $0.documentCount == $1.documentCount ? $0.id < $1.id : $0.documentCount > $1.documentCount
-        }
-        #expect(answer.regions.map(\.id) == labelled.map(\.id), "the regions under \(scope.query)")
-        #expect(answer.regions.map(\.documentCount) == labelled.map(\.documentCount))
-        #expect(answer.regions.map(\.name) == labelled.map { $0.terms.prefix(3).joined(separator: " ") })
-        #expect(answer.regions.allSatisfy { $0.accessibilityLabel == "\($0.name), region" && $0.accessibilityValue.contains(" documents") })
+        // Every region with a document in the scope, counted there, with the era of most of them (L126).
+        let listed = listed(kit, mask)
+        #expect(answer.regions.map(\.id) == listed.map(\.id), "the regions under \(scope.query)")
+        #expect(answer.regions.map(\.documentCount) == listed.map(\.documentCount))
+        #expect(answer.regions.map(\.name) == listed.map { $0.terms.prefix(3).joined(separator: " ") })
+        #expect(answer.regions.allSatisfy { $0.accessibilityLabel == "\($0.name), region" })
+        #expect(answer.regions.map(\.accessibilityValue) == listed.map(spoken), "the regions' values under \(scope.query)")
+        // What they hold of the scope, and what is between them: the counts of the list's opening line.
+        let coverage = SemanticMapLabelLayout.coverage(of: listed, documentCount: mask?.documentCount ?? kit.map.vectors.documentCount)
+        #expect(answer.inRegions == coverage.inRegions && answer.betweenRegions == coverage.between, "\(scope.query)")
+        #expect(answer.inRegions + answer.betweenRegions == answer.documentCount)
         guard let mask else {
+            #expect(answer.inRegions == 226_557 && answer.betweenRegions == 88_059)
             #expect(answer.summary == nil && answer.regionCounts == nil && answer.label == nil && answer.volumeIds == nil)
             #expect(answer.documentCount == 314_616 && answer.volumeCount == 553 && answer.regions.count == 140)
             let refused = try await client.execute(uri: "/api/v1/semantic/map/scope/flags", method: .get)
@@ -195,7 +241,8 @@ import Testing
         #expect(answer.documentCount == mask.documentCount && answer.volumeCount == mask.volumeCount && mask.documentCount > 0)
         // A term's line names its documents and days (L97); a scope of volumes keeps the volumes' sentence.
         #expect(answer.summary == (scope.term.map { SemanticMapColouring.scopeSummary(term: $0, mask: mask, locale: SearchItem.locale) }
-            ?? SemanticMapColouring.scopeSummary(documents: mask.documentCount, volumes: mask.volumeCount, ofVolumes: 553)))
+            ?? SemanticMapColouring.scopeSummary(documents: mask.documentCount, volumes: mask.volumeCount, ofVolumes: 553,
+                                                 locale: SearchItem.locale)))
         #expect(answer.regionCounts == Dictionary(uniqueKeysWithValues: mask.regionCounts.map { (String($0.key), $0.value) }))
         #expect(answer.volumeIds.map(Set.init) == scope.volumes)
         let flags = try await get(client, "/api/v1/semantic/map/scope/flags", scope.query)
@@ -268,6 +315,7 @@ import Testing
             #expect(point.regionId == (cluster == SemanticMapArtifacts.unclustered ? nil : Int(cluster)))
             #expect(point.headline == kit.headline(document.volumeID, document.documentID))
             #expect(point.ids == "\(document.volumeID) · \(document.documentID)")
+            #expect(point.volumeName == kit.volumeName(document.volumeID))
             #expect(point.served == served.contains(document.volumeID))
             #expect(point.served == (point.title != nil), "a served document is titled from the index, another is not")
             #expect(mask.map { $0.flags[hit.row] == 0 } ?? true, "a pick never lands outside the scope")
@@ -292,6 +340,9 @@ import Testing
                 #expect(card.eraRows.map(\.label) == SemanticMapRegionRows.eraRows(cluster, locale: Locale(identifier: "en_US")).map(\.label))
                 #expect(card.eraRows.map(\.count) == SemanticMapRegionRows.eraRows(cluster, locale: Locale(identifier: "en_US")).map(\.count))
                 #expect(card.total == capture.total && card.kept == capture.documentKeys.count && card.offset == offset)
+                // One cut short names the volume its last document is in, as the app's sentence does.
+                let last = capture.documentKeys.last.flatMap(SemanticMapReveal.documentKey)
+                #expect(card.stopsIn == (capture.isTruncated ? last.map { kit.volumeName($0.volumeID) } : nil), "region \(cluster.id)")
                 let page = Array(capture.documentKeys.dropFirst(offset).prefix(limit))
                 #expect(card.documents.map { "\($0.volumeId)/\($0.documentId)" } == page, "region \(cluster.id) from \(offset)")
                 for document in card.documents {
@@ -328,12 +379,16 @@ import Testing
             #expect(reveal.point?.served == revealed.selection.isDownloaded && revealed.selection.isDownloaded == served.contains(parts.volumeID))
             #expect(reveal.camera == .init(x: revealed.camera.centre.x, y: revealed.camera.centre.y, halfExtent: revealed.camera.halfExtent))
             #expect(reveal.camera?.halfExtent == SemanticMapReveal.documentHalfExtent)
-            #expect(reveal.volumeTitle == kit.catalogue[parts.volumeID]?.displayTitle)
+            #expect(reveal.detail == nil, "a document revealed needs no notice")
         }
-        // A document the map has no point for, a chapter's opening, and a key with no document: no place on the map.
-        for (key, volume) in [("frus1961-63v06/ch1", "frus1961-63v06"), ("frus1961-63v06/d999999", "frus1961-63v06"), ("nothing", "nothing")] {
+        // A document the map has no point for, a chapter's opening, and a key with no document: no place on the map, and
+        // the notice says which documents have one, by the day the map was made, and which pages never do.
+        let made = try #require(AnalyticsProvenance.dayText(ofStamp: kit.map.index.generated, locale: SearchItem.locale))
+        for key in ["frus1961-63v06/ch1", "frus1961-63v06/d999999", "nothing"] {
             let answer = try await json(SemanticMapRequestAnswer.self, client, path, "document=\(key)")
-            #expect(answer.reveal == .init(key: key, revealed: false, volumeTitle: kit.catalogue[volume]?.displayTitle ?? volume), "\(key)")
+            #expect(answer.reveal == .init(
+                key: key, revealed: false,
+                detail: "The map has a point for each document in the series as of \(made). Front matter, chapter openings, and other pages that aren’t documents have none."), "\(key)")
         }
         // A region focused in its layout; in another, or one the layout has not, the map opens unfocused.
         let region = kit.clusters[42]
@@ -350,5 +405,86 @@ import Testing
         // A document and a region both named: the document's reveal is the finer ask, as the app takes it.
         let both = try await json(SemanticMapRequestAnswer.self, client, path, "document=frus1961-63v06/d1&region=42&layout=\(kit.map.index.layoutIdentity)")
         #expect(both.reveal?.revealed == true && both.focus == nil)
+    }
+
+    /// A scope's list names the regions the map draws no name for: each with fewer than five of the scope's documents, one
+    /// included. The eras are the scope's own, so a region most of whose documents in the whole series are of another era
+    /// says the volume's, and a region of one document says none (L126).
+    @Test func aScopesListNamesEveryRegionAndCountsItsErasThere() async throws {
+        let kit = try Kit.open()
+        try await ServedFixture.run { client, _ in
+            var small = 0, singles = 0, otherEra = 0
+            // The fixture volumes, and one of 1906, most of whose largest region is of the years before 1900.
+            for volume in Self.served.sorted() + ["frus1906p2"] {
+                let mask = try #require(kit.mask(volumes: [volume]))
+                let named = Set(SemanticMapLabelLayout.labelledClusters(kit.clusters, scope: mask).map(\.id))
+                let answer = try await Self.json(SemanticMapScopeAnswer.self, client, "/api/v1/semantic/map/scope", "volume=\(volume)")
+                #expect(Set(answer.regions.map(\.id)) == Set(mask.regionCounts.keys.map(Int.init)), "\(volume)'s regions")
+                let era = try #require(kit.era(volume))
+                for region in answer.regions {
+                    if !named.contains(region.id) {
+                        small += 1
+                        #expect(region.documentCount < SemanticMapLabelLayout.minimumLabelledInScope)
+                    }
+                    if region.documentCount == 1 {
+                        singles += 1
+                        #expect(region.accessibilityValue == "1 document", "one document has no era of most")
+                        continue
+                    }
+                    #expect(region.accessibilityValue.hasSuffix(" documents, mostly \(era.label)"), "\(volume): \(region.accessibilityValue)")
+                    let whole = try #require(kit.clusters.first { $0.id == region.id })
+                    if SemanticMapRegionRows.eraOfMost(whole) != era { otherEra += 1 }
+                }
+            }
+            #expect(small > 0 && singles > 0, "the fixture volumes have regions the map names nowhere under them")
+            #expect(otherEra > 0, "and one whose era in the whole series is another")
+        }
+    }
+
+    /// "Mostly" is more than half: a region whose documents in the scope are evenly of two eras says its count alone. Here
+    /// two volumes of two eras with as many documents in one region each.
+    @Test func aRegionEvenlyOfTwoErasSaysItsCountAlone() async throws {
+        let kit = try Kit.open()
+        var seen: [String: (volume: String, era: CoverageEra)] = [:]
+        var even: (volumes: [String], region: Int)?
+        for volume in kit.mapped.sorted() where even == nil {
+            guard let era = kit.era(volume), let mask = kit.mask(volumes: [volume]) else { continue }
+            for (region, count) in mask.regionCounts.sorted(by: { $0.key < $1.key }) {
+                if let other = seen["\(region) \(count)"], other.era != era {
+                    even = ([other.volume, volume], Int(region))
+                    break
+                }
+                seen["\(region) \(count)"] = (volume, era)
+            }
+        }
+        let (volumes, region) = try #require(even, "two volumes of two eras share a region evenly")
+        try await ServedFixture.run { client, _ in
+            let answer = try await Self.json(SemanticMapScopeAnswer.self, client, "/api/v1/semantic/map/scope",
+                                             "volumes=\(volumes[0])&volumes=\(volumes[1])&scopeLabel=Two")
+            let shared = try #require(answer.regions.first { $0.id == region })
+            #expect(shared.accessibilityValue == CountCopy.documents(shared.documentCount, locale: SearchItem.locale), "\(volumes)")
+        }
+    }
+
+    /// A document written on a day two presidents held is in the term of whoever was in office when it was written, by the
+    /// bundled list: Kennedy's term holds two more of the map's documents than its days alone would give it.
+    @Test func aTermTakesTheDocumentsOfAHandoverByWhoWasInOffice() async throws {
+        let kit = try Kit.open()
+        try await ServedFixture.run { client, _ in
+            var moved: [String: Int] = [:]
+            for id in ["eisenhower", "kennedy", "l-johnson"] {
+                let profile = try #require(kit.administrations.first { $0.id == id })
+                let term = try #require(SemanticMapTerm(profile: profile))
+                let mask = kit.mask(term: term, handovers: kit.handovers)
+                let byDays = kit.mask(term: term, handovers: nil)
+                moved[id] = mask.documentCount - byDays.documentCount
+                let answer = try await Self.json(SemanticMapScopeAnswer.self, client, "/api/v1/semantic/map/scope", "administration=\(id)")
+                #expect(answer.documentCount == mask.documentCount, "\(profile.president)'s documents")
+                #expect(answer.summary == SemanticMapColouring.scopeSummary(term: term, mask: mask, locale: SearchItem.locale))
+                let flags = try await Self.get(client, "/api/v1/semantic/map/scope/flags", "administration=\(id)")
+                #expect(Array(flags.body.readableBytesView) == mask.flags && mask.flags != byDays.flags, "\(profile.president)'s mask")
+            }
+            #expect(moved["kennedy"] == 2, "\(moved)")
+        }
     }
 }

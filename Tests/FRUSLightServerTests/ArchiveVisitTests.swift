@@ -2,8 +2,10 @@
 // that no target derives and each write is the plan's own: New under the active project with its research question, the
 // list's order and words, Rename's draft, Duplicate under the copy's derived ids with its tiers kept, Delete's cascade,
 // Re-seed from Project with its topic filled, unchanged or asked about, a seed's two switches and its Remove, the tiers'
-// sheet, each row stamped as the app's save stamps it; the refusals; and two users' plans apart. The derivation and a
-// target's writes over targets that derive are `ArchiveVisitParityTests`', over the kit's fixture index.
+// sheet, each row stamped as the app's save stamps it; the refusals; and two users' plans apart. With source notes and
+// citations added to the export (PLAN's S38a): a plan whose choices were stored under the keys an older index gave its
+// notes' files, a target's documents and citations whole, and the order of a plan's documents. The derivation and a
+// target's writes over the targets the fixtures derive are `ArchiveVisitParityTests`', over the kit's fixture index.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -78,6 +80,21 @@ import Testing
         try fixture.store.visitPlanRows(id, of: user).map(ArchiveVisitRoutes.record)
     }
 
+    /// The SQL that gives a document of `volume` the source note `note`, a file number of the Department's central files, as
+    /// an index stores one.
+    static func fileNote(_ document: String, _ note: String) -> String {
+        """
+        INSERT INTO document_sources (volume_id, document_id, repository, record_group, series_name, citation_era, raw_text)
+        VALUES ('\(volume)', '\(document)', 'Department of State', '59', '\(note.split(separator: ":").first ?? "")', 'decimal', '\(note)');
+
+        """
+    }
+
+    /// Each of the plan's targets, by its key.
+    static func targets(_ plan: VisitPlanDetail) -> [String: VisitPlanDetail.Target] {
+        Dictionary(uniqueKeysWithValues: plan.sections.flatMap(\.targets).map { ($0.key, $0) })
+    }
+
     /// New Archives Visit: under the active project, its research question the topic, untitled; in the Global Context,
     /// neither; listed most recently changed first, a plan with no seeds counting its documents.
     @Test func aNewPlanBelongsToTheActiveProjectAndCopiesItsQuestion() async throws {
@@ -111,7 +128,7 @@ import Testing
             #expect(list.items[0].summary == nil && list.items[0].documentCount == 0)
             // The synthetic export holds both seeds' volume and derives nothing from them.
             #expect(list.items[2].documentCount == 2 && list.items[2].indexedDocumentCount == 2)
-            #expect(list.items[2].summary == "0 targets · 0 repositories")
+            #expect(list.items[2].summary == "0 targets", "no repository is counted where no target is at one")
         }
     }
 
@@ -345,7 +362,8 @@ import Testing
             let owner = Browser(client: client)
             let stranger = "/api/v1/me/visits/\(UUID().uuidString)"
             for (method, path) in [(HTTPRequest.Method.get, stranger), (.patch, stranger), (.delete, stranger), (.post, "\(stranger)/duplicate"),
-                                   (.post, "\(stranger)/reseed"), (.post, "\(stranger)/tiers")] {
+                                   (.post, "\(stranger)/reseed"), (.post, "\(stranger)/tiers"),
+                                   (.get, "\(stranger)/targets?key=lot%7C66D204")] {
                 let response = method == .get ? try await owner.get(path) : try await owner.send(method, path, method == .patch ? "{}" : nil)
                 #expect(problemCode(response) == "VISIT_NOT_FOUND", "\(method) \(path)")
             }
@@ -353,7 +371,8 @@ import Testing
             // The synthetic export derives no target: the orphans are the stored rows.
             let read = try Self.detail(try await owner.get(path))
             #expect(read.sections.isEmpty && read.storedTargets.map(\.key) == ["decimal|737.00/1-161", "lot|66D204"])
-            #expect(read.storedTargets.map(\.label) == ["737.00/1-161", "66D204"] && read.storedTargets.allSatisfy { $0.kind == "orphan" })
+            #expect(read.storedTargets.map(\.label) == ["737.00/1-161", "Lot 66 D 204"], "each by what its key names, not the key")
+            #expect(read.storedTargets.allSatisfy { $0.kind == "orphan" })
             #expect(problemCode(try await owner.send(.patch, "\(path)/targets", try Self.json(["key": "lot|61D21", "note": "x"]))) == "TARGET_NOT_FOUND")
             #expect(problemCode(try await owner.send(.patch, "\(path)/targets", try Self.json(["key": "lot|66D204", "note": "x", "included": false])))
                     == "INVALID_PARAMETER")
@@ -371,6 +390,166 @@ import Testing
         }
     }
 
+    /// A plan kept from an older index, whose choices were stored under the keys it gave their files. FRUS prints a file with a
+    /// mark after its class, `800.51 W 89/—`, which index version 80 and those before it cut to `800.51W`. A choice stored
+    /// under the class as it was follows its note to the file the note is keyed on now, with its tier, its note and its
+    /// exclusion, and a write finds its row, whose id and key stay as they were, so a Mac on either version reads it. A
+    /// choice whose notes went to two files answers for neither, and one whose note gained its file's initials (index
+    /// version 80) stays with the file it was set on: both are kept with all they hold, and named by their files. The notes
+    /// are FRUS's own, as the kit's suite takes them from the corpus.
+    @Test func aChoiceStoredUnderAnOlderIndexsKeyFollowsItsNote() async throws {
+        let notes = [("d1", "800.51 W 89/—"), ("d2", "352.1153 St 2/–: Telegram"), ("d3", "462.00 R 294/39: Telegram"),
+                     ("d4", "462.00 R 29/254: Telegram"), ("d5", "740.0011 EW39/31460½")]
+        let fixture = try await UserDataFixture(indexed: true, edits: notes.map { Self.fileNote($0.0, $0.1) }.joined())
+        defer { withExtendedLifetime(fixture) {} }
+        var plan = Self.macPlan()
+        let tier = plan.tiers[0].id
+        plan.documents = notes.map { document, _ in
+            let key = "\(Self.volume)/\(document)"
+            return ArchiveVisitDocumentExport(id: ArchiveVisitPlanWrites.derivedChildId(planId: plan.id, key: key), documentKey: key,
+                                              includeSource: true, includeExternalRefs: false, createdAt: Self.earlier,
+                                              lastModified: Self.earlier)
+        }
+        let storedKeys = ["class|352.1153", "class|462.00R", "class|740.0011", "class|800.51W"]
+        plan.targets = storedKeys.map { key in
+            ArchiveVisitTargetExport(id: ArchiveVisitPlanWrites.derivedChildId(planId: plan.id, key: key), targetKey: key, tierId: tier,
+                                     included: false, userNote: "Set on \(key)", createdAt: Self.earlier, lastModified: Self.earlier)
+        }
+        try Self.stored(fixture, plan)
+        let path = "/api/v1/me/visits/\(plan.id.uuidString)"
+        let planId = plan.id
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let read = try Self.detail(try await owner.get(path))
+            let targets = Self.targets(read)
+            #expect(targets.keys.sorted()
+                == ["class|352.1153St2", "class|462.00R29", "class|462.00R294", "class|740.0011-EW", "class|800.51W89"])
+            for (key, storedKey) in [("class|800.51W89", "class|800.51W"), ("class|352.1153St2", "class|352.1153")] {
+                let target = try #require(targets[key])
+                #expect(target.tierId == tier.uuidString && target.excluded && target.note == "Set on \(storedKey)", "\(key)")
+            }
+            for key in ["class|462.00R29", "class|462.00R294", "class|740.0011-EW"] {
+                let target = try #require(targets[key])
+                #expect(target.tierId == nil && !target.excluded && target.note == nil, "\(key) starts with no choice")
+            }
+            #expect(read.storedTargets.map(\.key) == ["class|462.00R", "class|740.0011"])
+            #expect(read.storedTargets.map(\.label) == ["Central Decimal File 462.00R", "Central Decimal File 740.0011"])
+            #expect(read.storedTargets.allSatisfy { $0.kind == "orphan" && $0.tierId == tier.uuidString && $0.note == "Set on \($0.key)" })
+            #expect(read.tiers.first?.members == 4, "each still in its tier")
+
+            // Under the key the target has now, a write lands on the row the reader set, and changes what it names alone.
+            let noted = try Self.detail(try await owner.send(.patch, "\(path)/targets",
+                                                             try Self.json(["key": "class|800.51W89", "note": "Box 4"])))
+            #expect(Self.targets(noted)["class|800.51W89"]?.note == "Box 4" && Self.targets(noted)["class|800.51W89"]?.excluded == true)
+            let included = try Self.detail(try await owner.send(.patch, "\(path)/targets",
+                                                                try Self.json(["key": "class|352.1153St2", "included": true])))
+            #expect(Self.targets(included)["class|352.1153St2"]?.excluded == false)
+            let held = try #require(try Self.held(fixture, planId.uuidString))
+            #expect(held.targets.map(\.targetKey).sorted() == storedKeys, "no row made, and none under a new key")
+            for row in held.targets {
+                #expect(row.id == ArchiveVisitPlanWrites.derivedChildId(planId: planId, key: row.targetKey) && row.tierId == tier)
+                #expect(row.userNote == (row.targetKey == "class|800.51W" ? "Box 4" : "Set on \(row.targetKey)"), "\(row.targetKey)")
+                #expect(row.included == (row.targetKey == "class|352.1153"), "\(row.targetKey)")
+            }
+            // A target that starts with no choice takes one of its own, and the stored one beside it stays.
+            let own = try Self.detail(try await owner.send(.patch, "\(path)/targets", try Self.json(["key": "class|462.00R29", "note": "Box 9"])))
+            #expect(Self.targets(own)["class|462.00R29"]?.note == "Box 9" && Self.targets(own)["class|462.00R294"]?.note == nil)
+            #expect(own.storedTargets.map(\.key) == ["class|462.00R", "class|740.0011"])
+
+            // The research export writes the rows under the keys they were stored with, which the Mac reads by the same rule.
+            let export = try ResearchDataEnvelope.makeDecoder().decode(ResearchDataEnvelope.self,
+                                                                       from: Data(buffer: try await owner.get("/api/v1/me/export").body))
+            #expect(export.archiveVisits.first?.targets.map(\.targetKey).sorted() == (storedKeys + ["class|462.00R29"]).sorted())
+        }
+    }
+
+    /// A plan lists its documents by volume, and in a volume by number, however they were added: `d10` after `d2`. Each says
+    /// what it is called where the index holds no head for it, and whether the index holds its volume, without which its
+    /// two halves say nothing.
+    @Test func aPlansDocumentsAreListedByVolumeAndByNumber() async throws {
+        let fixture = try await UserDataFixture(indexed: true)
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let elsewhere = "frus1969-76ve09p1"
+            let documents: [[String: String]] = [(elsewhere, "d3"), (Self.volume, "d10"), (Self.volume, "d2"), (Self.volume, "d1")]
+                .map { ["volumeId": $0.0, "documentId": $0.1] }
+            let plan = try await Self.created(owner, [
+                "name": "Berlin", "documents": documents, "includeSource": true, "includeExternalRefs": true,
+            ])
+            #expect(plan.documents.map(\.key) == ["\(Self.volume)/d1", "\(Self.volume)/d2", "\(Self.volume)/d10", "\(elsewhere)/d3"])
+            #expect(plan.documents.map(\.header) == ["1. Telegram From the Embassy in the Soviet Union", "2. Memorandum of Conversation",
+                                                     nil, nil])
+            #expect(plan.documents.map(\.label) == ["Document 1", "Document 2", "Document 10", "Document 3"])
+            #expect(plan.documents.map(\.indexed) == [true, true, true, false], "the synthetic export holds no \(elsewhere)")
+            #expect(plan.documentCount == 4 && plan.indexedDocumentCount == 3)
+        }
+    }
+
+    /// A target's row lists the first eight of its documents, by number, and the first eight citations of it, and says how
+    /// many footnotes those are in; its own read, which Show all asks for, gives every one in the same order. It is refused
+    /// for a key no target derives under, a stored target's among them, and while no index is served.
+    @Test func aTargetsOwnReadGivesEveryDocumentAndCitation() async throws {
+        let numbers = Array(1...12)
+        let edits = numbers.map { number in
+            """
+            INSERT INTO document_sources (volume_id, document_id, repository, record_group, lot_file, lot_file_norm, citation_era, raw_text)
+            VALUES ('\(Self.volume)', 'd\(number)', 'Department of State', '59', '66 D 204', '66D204', 'lot_file',
+                    'Source: Department of State, Presidential Correspondence: Lot 66 D 204. No classification marking.');
+            INSERT INTO external_citations (volume_id, document_id, note_ordinal, note_label, citation_index, anchor, repository, lot_file,
+                                            lot_file_norm, raw_text)
+            VALUES ('\(Self.volume)', 'd\(number)', 1, '2', 0, 'lotFile', 'Department of State', '77 D 163', '77D163',
+                    'Department of State, Presidential Correspondence: Lot 77 D 163');
+
+            """
+        }.joined() + """
+            INSERT INTO external_citations (volume_id, document_id, note_ordinal, note_label, citation_index, anchor, repository, lot_file,
+                                            lot_file_norm, raw_text)
+            VALUES ('\(Self.volume)', 'd1', 1, '2', 1, 'lotFile', 'Department of State', '77 D 163', '77D163', 'Ibid.: Lot 77 D 163');
+            """
+        let fixture = try await UserDataFixture(indexed: true, edits: edits)
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let seeds: [[String: String]] = numbers.reversed().map { ["volumeId": Self.volume, "documentId": "d\($0)"] }
+            let plan = try await Self.created(owner, [
+                "name": "Vienna", "documents": seeds, "includeSource": true, "includeExternalRefs": true,
+            ])
+            let path = "/api/v1/me/visits/\(plan.id)/targets"
+            let targets = Self.targets(plan)
+            #expect(targets.keys.sorted() == ["lot|66D204", "lot|77D163"])
+
+            let drawn = try #require(targets["lot|66D204"])
+            #expect(drawn.drawnFrom.map(\.documentId) == numbers.prefix(8).map { "d\($0)" } && drawn.drawnFromCount == 12)
+            let documents = try decode(VisitTargetSeedings.self, try await owner.get("\(path)?key=lot%7C66D204"))
+            #expect(documents.key == "lot|66D204" && documents.pointedAt.isEmpty)
+            #expect(documents.drawnFrom.map(\.documentId) == numbers.map { "d\($0)" }, "by number, d10 after d9")
+            #expect(Array(documents.drawnFrom.prefix(8)) == drawn.drawnFrom, "the row's own, then the rest")
+
+            let cited = try #require(targets["lot|77D163"])
+            #expect(cited.pointedAt.count == 8 && cited.pointedAtCount == 13 && cited.footnoteCount == 12, "a footnote that cites it twice is one")
+            let citations = try decode(VisitTargetSeedings.self, try await owner.get("\(path)?key=lot%7C77D163"))
+            #expect(citations.drawnFrom.isEmpty)
+            #expect(citations.pointedAt.map(\.documentId) == ["d1"] + numbers.map { "d\($0)" })
+            #expect(Array(citations.pointedAt.prefix(8)) == cited.pointedAt)
+
+            #expect(problemCode(try await owner.get(path)) == "INVALID_PARAMETER")
+            #expect(problemCode(try await owner.get("\(path)?key=lot%7C54D423")) == "TARGET_NOT_FOUND")
+            let mac = Self.macPlan()
+            try Self.stored(fixture, mac)
+            #expect(problemCode(try await owner.get("/api/v1/me/visits/\(mac.id.uuidString)/targets?key=decimal%7C737.00%2F1-161"))
+                    == "TARGET_NOT_FOUND", "a stored target leads to no document")
+        }
+        let waiting = try await UserDataFixture()
+        defer { withExtendedLifetime(waiting) {} }
+        try await waiting.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let plan = try await Self.created(owner, ["name": "Vienna"])
+            let refused = try await owner.get("/api/v1/me/visits/\(plan.id)/targets?key=lot%7C66D204")
+            #expect(refused.status == .serviceUnavailable && problemCode(refused) == "INDEX_NOT_READY")
+        }
+    }
+
     /// Two users' plans stay apart: one's are not listed, read, changed, copied, re-seeded or deleted by the other.
     @Test func eachUsersPlansAreTheirsAlone() async throws {
         let fixture = try await UserDataFixture(indexed: true, auth: .header, trustedProxies: SignInTests.loopback)
@@ -385,8 +564,8 @@ import Testing
             #expect(try await UserHalfSearchTests.answer(VisitPlanList.self, alice, "/api/v1/me/visits").items.map(\.displayName) == ["Hers"])
             #expect(try await UserHalfSearchTests.answer(VisitPlanList.self, bob, "/api/v1/me/visits").items.map(\.displayName) == ["His"])
             let path = "/api/v1/me/visits/\(hers.id)"
-            for (method, tail) in [(HTTPRequest.Method.get, ""), (.patch, ""), (.post, "/duplicate"), (.post, "/reseed"), (.post, "/tiers"),
-                                   (.delete, "")] {
+            for (method, tail) in [(HTTPRequest.Method.get, ""), (.get, "/targets?key=lot%7C66D204"), (.patch, ""), (.post, "/duplicate"),
+                                   (.post, "/reseed"), (.post, "/tiers"), (.delete, "")] {
                 // A live client sends a POST with no body in chunks, which the guard reads as a body to be JSON.
                 let response = method == .get ? try await bob.get(path + tail)
                     : try await bob.send(method, path + tail, method == .delete ? nil : #"{}"#)

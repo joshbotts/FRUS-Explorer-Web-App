@@ -1,8 +1,8 @@
 // S22d's follow-up, over the kit's fixture index imported as an export and the pinned bundled files: a collection's
 // record and a volume's Sources outline through the API, each part held to what the app's two views compute with the
-// same kit calls over the same files. `CollectionDetailView`'s NARA Catalog link, Related Collections, Cited Over
-// Time, Divided at NARA and Pointed At, Not Printed, for a sample of the authority's records and the records the
-// fixtures cite; and `VolumeSourcesView`'s row affordances, the Collection link, a heading's volumes, the line for a
+// same kit calls over the same files. `CollectionDetailView`'s repository and lot, its NARA Catalog link, Related
+// Collections, Cited Over Time, Divided at NARA and Unprinted Material, for a sample of the authority's records and the
+// records the fixtures cite; and `VolumeSourcesView`'s row affordances, the Collection link, a heading's volumes, the line for a
 // lot NARA divides and the Archival Neighbors button, whose count is the neighbours' page's total for the row. The
 // views' stores read the bundled files; here the kit's loaders read the repository's copies, as
 // `SourceExplorerTestSupport.swift` gives the kit's own suites the app's stores. The words, formats and mirrored view
@@ -53,8 +53,8 @@ import Testing
     /// view's `body`, and each value the kit's, from the stores.
     static func viewsSections(_ record: AuthorityCollectionRecord, _ stores: Stores) -> ArchivalCollectionAnswer {
         var view = ArchivalCollectionAnswer(
-            id: record.id, name: record.name, repository: record.repository, recordGroup: record.recordGroup,
-            lotFileNorm: record.lotFileNorm, aliases: record.aliases, documentCount: 0, volumeCount: 0,
+            id: record.id, name: record.name, repository: record.repositoryName, recordGroup: record.recordGroup,
+            lotNumber: record.lotNumber, aliases: record.aliases, documentCount: 0, volumeCount: 0,
             volumes: record.volumeIds.map { .init(volumeId: $0, title: stores.manifest[$0]?.displayTitle) },
             children: record.children.map { .init(name: $0.name, decimalClass: $0.decimalClass, volumeCount: $0.volumeIds.count) },
             previewRowCap: CollectionRelations.previewRowCap)
@@ -65,15 +65,12 @@ import Testing
         // `relatedCollectionsSection`, shown for a record citing two or more volumes, from `loadRelated`.
         if record.volumeIds.count >= CollectionRelations.minimumSharedVolumes {
             view.related = CollectionRelations.related(to: record, in: stores.authority.collections).map {
-                .init(id: $0.record.id, name: $0.record.name, repository: $0.record.repository, recordGroup: $0.record.recordGroup,
+                .init(id: $0.record.id, name: $0.record.name, repository: $0.record.repositoryName, recordGroup: $0.record.recordGroup,
                       sharedVolumeCount: $0.sharedVolumeCount, overlap: $0.overlap)
             }
         }
         // `loadTimeline`, and `citedOverTimeSection` where it buckets anything.
-        let midpoints = record.volumeIds.compactMap { volumeId -> Int? in
-            guard let entry = stores.manifest[volumeId] else { return nil }
-            return CollectionRelations.midpointYear(earliest: entry.dateRange.earliest, latest: entry.dateRange.latest)
-        }
+        let midpoints = record.volumeIds.compactMap { stores.manifest[$0]?.coveredYears?.middle }
         let buckets = CollectionRelations.citedOverTime(volumeMidpoints: midpoints)
         if !buckets.isEmpty {
             view.timeline = .init(eras: buckets.map { .init(shortLabel: $0.era.shortLabel, fullLabel: $0.era.fullLabel, volumeCount: $0.volumeCount) },
@@ -116,7 +113,9 @@ import Testing
         let alone = try #require(records.first {
             $0.volumeIds.count >= CollectionRelations.minimumSharedVolumes && CollectionRelations.related(to: $0, in: records).isEmpty
         })
-        let named = ["lot:64D563", "lot:66D204", "lot:77D163", longest.id, alone.id]
+        // One whose repository the authority names by a keyword, "Nixon", and a reader by its name.
+        let keyworded = try #require(records.first { $0.repositoryName != $0.repository })
+        let named = ["lot:64D563", "lot:66D204", "lot:77D163", longest.id, alone.id, keyworded.id]
         let sample = Set(records.enumerated().compactMap { $0.offset % 20 == 0 ? $0.element.id : nil }).union(named).sorted()
         let answers = try await ServedFixture.run { client, _ in
             var answers: [String: ArchivalCollectionAnswer] = [:]
@@ -133,11 +132,13 @@ import Testing
             let record = try #require(stores.authority.record(id: id), "\(id)")
             let answer = try #require(answers[id], "\(id)")
             let view = Self.viewsSections(record, stores)
+            #expect(answer.name == view.name && answer.repository == view.repository && answer.recordGroup == view.recordGroup, "\(id)")
+            #expect(answer.lotNumber == view.lotNumber, "\(id): the lot, as the State Department writes it")
             #expect(answer.catalog == view.catalog, "\(id): the NARA Catalog link")
             #expect(Self.rows(answer.related) == Self.rows(view.related), "\(id): Related Collections")
             #expect(answer.timeline == view.timeline, "\(id): Cited Over Time")
             #expect(answer.divided == view.divided, "\(id): Divided at NARA")
-            #expect(answer.pointers == view.pointers, "\(id): Pointed At, Not Printed")
+            #expect(answer.pointers == view.pointers, "\(id): Unprinted Material")
             #expect(answer.previewRowCap == CollectionRelations.previewRowCap)
             #expect(answer.volumes == view.volumes && answer.children == view.children && answer.aliases == view.aliases, "\(id)")
             if view.catalog != nil { shown.catalog += 1 }
@@ -149,6 +150,8 @@ import Testing
         print("[SourceExplorerRecordParity] \(sample.count) records: catalog \(shown.catalog), related \(shown.related) (+\(shown.relatedEmpty) empty), timeline \(shown.timeline), divided \(shown.divided), pointers \(shown.pointers)")
         // Every section is reached; lot 64 D 563's figures, which the access proof printed, are said.
         #expect(shown.catalog > 0 && shown.related > 0 && shown.relatedEmpty > 0 && shown.timeline > 0 && shown.divided > 0 && shown.pointers > 0)
+        #expect(answers["lot:64D563"]?.lotNumber == "64 D 563")
+        #expect(answers[keyworded.id]?.repository == keyworded.repositoryName && answers[keyworded.id]?.repository != keyworded.repository)
         let divided = try #require(answers["lot:64D563"])
         print("[SourceExplorerRecordParity] lot 64 D 563: \(divided.related?.count ?? 0) related, \(divided.divided?.claimants.count ?? 0) claiming series, \(divided.divided?.dividedLots ?? 0) divided lots, \(divided.pointers?.total ?? 0) pointers across \(divided.pointers?.volumes.count ?? 0) volumes")
     }
@@ -188,6 +191,7 @@ import Testing
             let entries = try await FRUSDocumentParser()
                 .parseVolumeFull(volumeURL: Repository.layout.tei.appendingPathComponent("\(volume).xml")).volumeSources
             let rows = try #require(outlines[volume]).rows
+            #expect(outlines[volume]?.indexed == true, "\(volume): the index holds it")
             #expect(rows.map(\.text) == entries.map(\.rawText), "\(volume): the rows in the TEI's order")
             for (entry, row) in zip(entries, rows) {
                 figures.rows += 1

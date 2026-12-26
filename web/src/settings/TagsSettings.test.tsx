@@ -48,7 +48,7 @@ describe('Settings ▸ Tags', () => {
       'Move Up: Cold War',
     ]);
     expect(screen.getByRole('button', { name: 'New Tag…' })).toBeTruthy();
-    expect(screen.getByText('Tags are global labels you apply to research notes and documents. They are not scoped to a project.')).toBeTruthy();
+    expect(screen.getByText('Tags are labels you apply to research notes and documents. They work in every project.')).toBeTruthy();
   });
 
   it('says where tags come from when there are none, and that a read-only server keeps none', async () => {
@@ -178,7 +178,10 @@ describe('Settings ▸ Tags', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Cold War' }));
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Edit Tag' })).getByRole('button', { name: 'Merge into Another Tag…' }));
     const merge = await screen.findByRole('dialog', { name: 'Merge Tag' });
-    expect(within(merge).getByRole('group', { name: 'Merge ‘Cold War’ into:' })).toBeTruthy();
+    expect(within(merge).getByRole('group', { name: 'Merge “Cold War” into:' })).toBeTruthy();
+    expect(
+      within(merge).getByText('The app switches every note and document that uses “Cold War” to the tag you choose. Then it deletes “Cold War.”'),
+    ).toBeTruthy();
     expect(within(merge).getAllByRole('radio').map((radio) => radio.closest('label')?.textContent?.trim())).toEqual(['Berlin']);
     expect(heldOff(within(merge).getByRole('button', { name: 'Merge' }))).toBe(true);
     await userEvent.click(within(merge).getByRole('radio', { name: 'Berlin' }));

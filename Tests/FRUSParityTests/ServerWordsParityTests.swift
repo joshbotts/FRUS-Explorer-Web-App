@@ -56,6 +56,14 @@ import Testing
         (SourceNames.mapCopy, "browser.clusters.missing",
          "The app couldn’t read its data on semantic clusters. Quit the app and open it again. If this page still doesn’t load, check for an update to the app.",
          "Sources/FRUSLightAPI/Clusters.swift", #"serverCouldNotRead("its data on semantic clusters")"#),
+        (SourceNames.wordCloud, "wordcloud.keyness.unavailable.noArtifact",
+         "The app couldn’t read its word counts for the series, so Distinctive has nothing to compare this scope with. Quit the app and open it again. If Distinctive still doesn’t work, check for an update to the app.",
+         "Sources/FRUSLightAPI/WordCloudDistinctive.swift",
+         #"serverCouldNotRead("its word counts for the series", so: "Distinctive has nothing to compare this scope with")"#),
+        (SourceNames.collocates, "search.collocation.unavailable.noArtifact",
+         "The app couldn’t read its word counts for the series, so Collocates has nothing to compare your results with. Quit the app and open it again. If Collocates still doesn’t load, check for an update to the app.",
+         "Sources/FRUSLightAPI/Collocates.swift",
+         #"serverCouldNotRead("its word counts for the series", so: "Collocates has nothing to compare your results with")"#),
     ]
 
     /// The app's files these sentences are in.
@@ -65,6 +73,8 @@ import Testing
         static let archival = "Analytics/ArchivalAnalyticsView.swift"
         /// The semantic map's sentences and Browse's clusters'.
         static let mapCopy = "Semantic/Map/SemanticMapCopy.swift"
+        static let wordCloud = "Analytics/WordCloud/WordCloudView.swift"
+        static let collocates = "Search/CollocationView.swift"
     }
 
     @Test func dataTheServerCouldNotReadIsSaidInItsOwnWords() throws {

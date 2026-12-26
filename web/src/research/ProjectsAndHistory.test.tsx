@@ -28,7 +28,7 @@ const berlin = 'A0000000-0000-4000-8000-000000000002';
 const projects: ProjectList = {
   total: 2,
   items: [
-    { id: berlin, name: 'Berlin', researchQuestion: 'How did the wall go up?', tally: 'Nothing filed yet' },
+    { id: berlin, name: 'Berlin', researchQuestion: 'How did the wall go up?', tally: 'No notes or collections yet' },
     { id: grain, name: 'Grain', tally: '1 note' },
   ],
   activeProjectId: berlin,
@@ -39,7 +39,7 @@ const home: ProjectHome = {
   isActive: true,
   counts: { collections: 0, notes: 1, documentsVisited: 2, searches: 3 },
   coverage: [
-    { corpusId: 'C1', corpusName: 'Treaties', engagedCount: 1, totalCount: 2, untouched: '1 not yet opened', description: 'Treaties: 1 of 2', truncationWarns: false },
+    { corpusId: 'C1', corpusName: 'Treaties', engagedCount: 1200, totalCount: 14900, untouched: '13,700 not yet opened', description: '1,200 of 14,900', truncationWarns: false },
   ],
   hasTags: true,
   focusTags: [{ id: 'T1', name: 'Wheat' }],
@@ -49,7 +49,10 @@ const home: ProjectHome = {
   ],
   recentVisits: [{ volumeId: 'frus1961-63v06', documentId: 'd1', title: 'A telegram' }],
   recentNotes: [{ id: 'N1', volumeId: 'frus1961-63v06', documentId: 'd2' }],
-  recentSearches: [{ id: 'S1', queryText: 'treaties', resultCount: 1204 }],
+  recentSearches: [
+    { id: 'S1', queryText: 'treaties', resultCount: 1204 },
+    { id: 'S2', queryText: 'zanzibar', resultCount: 1 },
+  ],
   isEmpty: false,
 };
 
@@ -81,7 +84,7 @@ describe('Project Home', () => {
     expect((screen.getByRole('textbox', { name: 'Research question' }) as HTMLTextAreaElement).value).toBe('Why wheat?');
     expect(screen.getByText('From 1969')).toBeTruthy();
     expect(screen.getByText('Searches Run')).toBeTruthy();
-    expect(screen.getByRole('listitem', { name: 'Treaties: Treaties: 1 of 2' }).textContent).toContain('1/2');
+    expect(screen.getByRole('listitem', { name: 'Treaties: 1,200 of 14,900' }).textContent).toContain('1,200/14,900');
     const leads = within(screen.getByRole('region', { name: 'Suggested Next' }));
     expect(leads.getByRole('link', { name: 'Lead two' })).toBeTruthy();
     expect(leads.getByText('NEW')).toBeTruthy();
@@ -89,6 +92,7 @@ describe('Project Home', () => {
     expect(within(screen.getByRole('region', { name: 'Focus tags' })).getByText('Wheat')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'A telegram' }).getAttribute('href')).toBe('/doc/frus1961-63v06/d1');
     expect(screen.getByText('1,204 results')).toBeTruthy();
+    expect(screen.getByText('1 result')).toBeTruthy();
   });
 
   it('dismisses a lead, the focus going on to the next, and saves the question as it is typed, trimmed', async () => {
