@@ -5,9 +5,10 @@
 // each where the app writes it; the kit's rules the sheet calls, the lifespan line's `PersonLifespan`, the subjects'
 // `PersonSubjectAffinity` and a post's words, called by the server and never copied, and over the fixture index every
 // sheet's lifespan line, Career, Subjects and each chip's pivot the app's sheet's over the same kit calls (S21g's
-// follow-up); the corrections' sequence, the kit's calls the app's stores make; and the words the browser app takes,
-// each where the app's source writes it under its key and in copy.ts's block, "syncs across your devices" the web's
-// "for everyone on this server". A pin move that changes one fails here until the web follows it.
+// follow-up); whether a list with no one in it is still being filled (`AppState.isGatheringPeople`); the corrections'
+// sequence, the kit's calls the app's stores make; and the words the browser app takes, each where the app's source
+// writes it under its key and in copy.ts's block, "syncs across your devices" the web's "for everyone on this server".
+// A pin move that changes one fails here until the web follows it.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -29,12 +30,12 @@ import Testing
             // PersonIndexRow.subtitle
             "if let roleEra = indexEntry.entry.roleEraSubtitle { parts.append(roleEra) }",
             "if indexEntry.volumeCount > 1 {",
-            #"parts.append(String(localized: "people.row.volumeCount", defaultValue: "\(indexEntry.volumeCount) volumes"))"#,
+            #"parts.append(CountCopy.phrase(indexEntry.volumeCount, one: String(localized: "people.row.volumeCount.one", defaultValue: "%@ volume"), many: String(localized: "people.row.volumeCount.many", defaultValue: "%@ volumes")))"#,
             #"return parts.isEmpty ? nil : parts.joined(separator: " · ")"#,
-            // PersonIndexRow.accessibilityLabelText's mentions, in the kit's one form at exactly one, grouped
-            // (`spokenMentionCount`, FRUS-Explorer#2185).
+            // PersonIndexRow.accessibilityLabelText's documents, in the kit's one form at exactly one, grouped
+            // (`spokenMentionCount`).
             "parts.append(PersonIndexView.spokenMentionCount(indexEntry.mentionCount))",
-            #"CountCopy.phrase(count, one: String(localized: "people.row.mentionCount.a11y.one", defaultValue: "%@ mention"), many: String(localized: "people.row.mentionCount.a11y.many", defaultValue: "%@ mentions"))"#,
+            "nonisolated static func spokenMentionCount(_ count: Int) -> String { CountCopy.documents(count) }",
             // PersonIndexSection.makeSections
             ##"let letter = e.entry.name.isEmpty ? "#" : String(e.entry.name.prefix(1).uppercased())"##,
             "return dict.keys.sorted().map { PersonIndexSection(letter: $0, entries: dict[$0]!) }",
@@ -52,12 +53,14 @@ import Testing
             "guard let slug = authorityEntry?.s, !slug.isEmpty else { return nil }",
             "return POCOMIndexStore.shared?.career(forSlug: slug)",
             "let lifespan = PersonLifespan.text(authority: authorityEntry, career: career)",
-            // Career: drawn for a career with a post, the posts in order, each its title, its dates and a note it has.
+            // Career: drawn for a career with a post, the posts in order, each its title, its dates, how it ended and the
+            // register's note on it, where it has them.
             "if let career, !career.a.isEmpty { careerSection(career) }",
             "ForEach(career.a) { assignment in",
             "Text(assignment.titleText)",
             "if let range = assignment.dateRangeText {",
-            "if let note = assignment.nt, !note.isEmpty {",
+            "if let ending = assignment.endNoteText { Text(ending)",
+            "if let note = assignment.pn { Text(note)",
             // Subjects: the kit's ranking of the person's mentions over the profiles, eight at most, shown when it has one.
             "let profiles = VolumeSubjectProfilesStore.shared,",
             "let counts = try? await store.volumeMentionCounts(forRollupId: rollupId),",
@@ -77,7 +80,9 @@ import Testing
             "guard let career, !career.a.isEmpty else { return [] }",
             "title = assignment.titleText",
             "dates = assignment.dateRangeText",
-            "note = assignment.nt.flatMap { $0.isEmpty ? nil : $0 }",
+            "ending = assignment.endNoteText",
+            "note = assignment.pn",
+            #"parts.append(CountCopy.phrase(entry.volumeCount, one: appWords("people.row.volumeCount.one", "%@ volume"), many: appWords("people.row.volumeCount.many", "%@ volumes"), locale: SearchItem.locale))"#,
             "static let subjectLimit = 8",
             "let counts = try? await persons.volumeMentionCounts(forRollupId: rollupId),",
             "!counts.isEmpty else { return [] }",
@@ -93,6 +98,7 @@ import Testing
         #expect(PeopleRules.subtitle(entry("A", role: "Ambassador", start: 1961, end: 1963, volumes: 2)) == "Ambassador · 1961–1963 · 2 volumes")
         #expect(PeopleRules.subtitle(entry("A", start: 1953)) == "1953")
         #expect(PeopleRules.subtitle(entry("A", volumes: 3)) == "3 volumes")
+        #expect(PeopleRules.subtitle(entry("A", volumes: 1_204)) == "1,204 volumes", "grouped, as the kit's CountCopy groups it")
         #expect(PeopleRules.subtitle(entry("A")) == nil)
         #expect(PeopleRules.letter(of: "adenauer") == "A" && PeopleRules.letter(of: "") == "#")
         #expect(PeopleRules.sections([entry("Bundy"), entry("Acheson"), entry("Ball"), entry("")]).map(\.letter) == ["#", "A", "B"])
@@ -101,14 +107,43 @@ import Testing
         #expect(PeopleRules.mentions(1) == "1 document" && PeopleRules.mentions(12) == "12 documents")
     }
 
+    /// A list with no one in it while volumes are indexed, the app's *Still Gathering People* in place of *No People
+    /// Indexed*: the app counts its queue of volumes and the grouping after it (`AppState.isGatheringPeople`), and the server
+    /// its indexing job, which groups the people before it ends; the page asks again until they come, as the app's reads
+    /// its list again when they are grouped. The people a quit or a stop left ungrouped are grouped at the next start, both
+    /// by the kit's `hasUngroupedPeople()`.
+    @Test func aListStillBeingFilledSaysSoAsTheAppsDoes() throws {
+        let view = try Self.app("Browser/PersonIndexView.swift")
+        #expect(view.contains("if searchText.isEmpty, appState.isGatheringPeople { StillGatheringPeople() } else if searchText.isEmpty {"))
+        #expect(try Self.app("App/AppState.swift").contains("var isGatheringPeople: Bool { indexingBatch != nil || peopleGatherings > 0 }"))
+        #expect(try Self.app("App/FRUSExplorerApp.swift").contains(
+            "let gathering = await pipeline.hasUngroupedPeople() ? appState.beginGatheringPeople() : nil"))
+        NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/People.swift"), holds: [
+            "guard let indexer, indexer.mode == .standalone else { return false }",
+            "return await indexer.status().jobActive",
+            "let gathering = await PeopleRules.isGathering(indexer) let served = try await provider.served()",
+            "gathering: gathering && list.entries.isEmpty)",
+        ], file: "People.swift")
+        #expect(try Self.server("Sources/FRUSLightCore/IndexUpkeep.swift").contains(
+            "} else if !stamps.isResetting(), await pipeline.hasUngroupedPeople() {"))
+        let screen = try SearchSetParityTests.web("people/PeopleScreen.tsx")
+        #expect(screen.contains(") : list.count === 0 && list.gathering ? ("), "before the empty list's own words")
+        #expect(try SearchSetParityTests.web("api/people.ts").contains("refetchInterval: (query) => (query.state.data?.gathering ? 15_000 : false),"))
+    }
+
     /// The sheet's gates that the bundled files never meet, over the kit's own values decoded as its files decode: a
     /// slug left empty names no career; a career with no post draws no Career and still gives the lifespan line its
-    /// year; a post with no date gives none, and an empty note draws none.
+    /// year; a post with no date gives none, an empty note on how it ended draws none and nor does one the dates say, and
+    /// one that was declined says so.
     @Test func theSheetsGatesHoldOverValuesTheBundledFilesLack() throws {
         let register = try JSONDecoder().decode(POCOMIndex.self, from: Data(#"""
             {"careers": {"b-a": {"n": "B, A", "b": 1900, "a": []},
                          "d-c": {"n": "D, C", "a": [{"r": "Counselor", "nt": ""},
-                                                    {"r": "Ambassador", "p": "France", "st": "1961", "nt": "Left post on"}]}}}
+                                                    {"r": "Ambassador", "p": "France", "st": "1961", "nt": "Left post on"},
+                                                    {"r": "Ambassador", "p": "Iran", "st": "1941", "en": "1943", "nt": "Left post on"},
+                                                    {"r": "Ambassador", "p": "Chile", "st": "1943", "en": "1943", "nt": "Died at post on",
+                                                     "pn": "Commissioned to Chile."},
+                                                    {"r": "Minister", "p": "Austria", "ap": "1870", "pn": "Declined appointment."}]}}}
             """#.utf8))
         func authority(_ slug: String) throws -> PersonAuthorityIndex.AuthorityEntry {
             try JSONDecoder().decode(PersonAuthorityIndex.AuthorityEntry.self, from: Data(#"{"n": "B, A", "s": "\#(slug)"}"#.utf8))
@@ -120,8 +155,10 @@ import Testing
         #expect(PeopleRules.posts(bare).isEmpty, "a career with no post draws no Career")
         #expect(PersonLifespan.text(authority: unposted, career: bare) == "Born 1900", "and still fills the lifespan line")
         let full = try #require(PeopleRules.career(posted, in: register))
-        #expect(PeopleRules.posts(full).map { [$0.title, $0.dates ?? "-", $0.note ?? "-"] }
-            == [["Counselor", "-", "-"], ["Ambassador — France", "from 1961", "Left post on"]])
+        #expect(PeopleRules.posts(full).map { [$0.title, $0.dates ?? "-", $0.ending ?? "-", $0.note ?? "-"] }
+            == [["Counselor", "-", "-", "-"], ["Ambassador — France", "from 1961", "Left post", "-"],
+                ["Ambassador — Iran", "1941 – 1943", "-", "-"], ["Ambassador — Chile", "1943", "Died at post", "Commissioned to Chile."],
+                ["Minister — Austria", "Appointed 1870", "-", "Declined appointment."]])
     }
 
     /// A chip's pivot, the app's `VolumeSubjectVolumesSheet.coveringVolumes(excluding:)`: the server's two branches are
@@ -205,17 +242,20 @@ import Testing
         #expect(sheets.count > 50, "the fixture volumes' people")
 
         var filled = 0
+        var careerPosts: [[String]] = []
         for sheet in sheets {
             // `authorityEntry` and `career`, as the app's sheet reads them, then its header's lifespan line.
             let authority = sheet.authorityId.flatMap { authorities.entry(for: $0) }
             let career = authority?.s.flatMap { $0.isEmpty ? nil : register.career(forSlug: $0) }
             #expect(sheet.lifespan == PersonLifespan.text(authority: authority, career: career), "\(sheet.name)'s lifespan line")
             if sheet.lifespan != PersonLifespan.text(born: authority?.b, died: authority?.d) { filled += 1 }
-            // `careerSection`, drawn for a career with a post: each post's title, its dates and its note where it has one.
-            let posts = (career.map { $0.a.isEmpty ? [] : $0.a } ?? []).map {
-                [$0.titleText, $0.dateRangeText ?? "-", $0.nt.flatMap { $0.isEmpty ? nil : $0 } ?? "-"]
+            // `careerSection`, drawn for a career with a post: each post's title, its dates, how it ended and the register's
+            // note on it, where it has them.
+            let posts: [[String]] = (career.map { $0.a.isEmpty ? [] : $0.a } ?? []).map {
+                [$0.titleText, $0.dateRangeText ?? "-", $0.endNoteText ?? "-", $0.pn ?? "-"]
             }
-            #expect(sheet.career.map { [$0.title, $0.dates ?? "-", $0.note ?? "-"] } == posts, "\(sheet.name)'s Career")
+            #expect(sheet.career.map { [$0.title, $0.dates ?? "-", $0.ending ?? "-", $0.note ?? "-"] } == posts, "\(sheet.name)'s Career")
+            careerPosts += posts
             // `loadSubjectAffinities`: the kit's ranking of the person's mentions in each volume over the profiles.
             let counts = try await persons.volumeMentionCounts(forRollupId: sheet.rollupId)
             let ranked = counts.isEmpty ? [] : PersonSubjectAffinity.rank(mentionCounts: counts,
@@ -234,6 +274,8 @@ import Testing
         let careers = sheets.filter { !$0.career.isEmpty }
         #expect(careers.count > 0 && sheets.contains { $0.lifespan != nil } && pivots.values.contains { $0.volumes.count > 1 })
         #expect(filled > 0, "a year the name authority lacks, filled from the register, as the app's sheet fills it")
+        #expect(careerPosts.contains { $0[2] != "-" } && careerPosts.contains { $0[3] != "-" }, "posts whose end and whose note the register gives")
+        #expect(careerPosts.contains { $0[1] == "Appointed 1972-09-11" && $0[3] == "Declined appointment." }, "one never held, which says so")
         #expect(sheets.filter { !$0.subjects.isEmpty }.count > sheets.count / 2, "most people have subjects")
         print("PeopleParityTests: \(sheets.count) sheets, \(sheets.filter { $0.lifespan != nil }.count) with a lifespan line, "
               + "\(filled) of them with a year the register filled, \(careers.count) with Career, "
@@ -301,6 +343,7 @@ import Testing
         let rail = try Self.app("DocumentView/ResearchRailView.swift")
         let tagging = try Self.app("Browser/AnnotationsAxisViews.swift")
         let pivot = try Self.app("Browser/VolumeSubjectsView.swift")
+        let counts = try Self.kit("FRUSCoreKit/Models/CountCopy.swift")
         let words: [(source: String, key: String, value: String, block: String, web: String)] = [
             // S21g's follow-up: Subjects, Career and a chip's pivot from a person, which excludes no volume.
             (view, "people.detail.subjects.header", "Subjects", people, "subjectsHeader: 'Subjects'"),
@@ -313,8 +356,10 @@ import Testing
             (view, "people.detail.subjectChip.help", "Subject of volumes where this person is mentioned — click to see all volumes covering it",
              people, "subjectChipHelp: 'Subject of volumes where this person is mentioned — click to see all volumes covering it'"),
             (view, "people.detail.career", "Career", people, "careerHeader: 'Career'"),
-            (view, "people.detail.career.source", "From the Department’s Principal Officers and Chiefs of Mission register.", people,
-             "careerSource: 'From the Department’s Principal Officers and Chiefs of Mission register.'"),
+            (view, "people.detail.career.source",
+             "From the Department’s Principal Officers and Chiefs of Mission register. The register lists some older posts under a later title, and some countries under a later name. Check a title in the volumes before you cite it.",
+             people,
+             "careerSource: 'From the Department’s Principal Officers and Chiefs of Mission register. The register lists some older posts under a later title, and some countries under a later name. Check a title in the volumes before you cite it.'"),
             (pivot, "browser.volume.subjectVolumes.header.all.one", "1 volume covers this subject", people,
              "subjectVolumesOne: (count: string) => `${count} volume covers this subject`"),
             (pivot, "browser.volume.subjectVolumes.row.hint", "Opens this volume in the browser", people,
@@ -326,11 +371,15 @@ import Testing
             (view, "people.title", "People", people, "title: 'People'"),
             (view, "people.loading", "Loading people\\u{2026}", people, "loading: 'Loading people…'"),
             (view, "people.empty.title", "No People Indexed", people, "emptyTitle: 'No People Indexed'"),
+            // With no index served yet, and a list with no one in it while volumes are indexed, whose sentence is below.
+            (view, "people.window.preparing", "Preparing your index…", people, "preparing: 'Preparing your index…'"),
+            (tagging, "people.gathering.title", "Still Gathering People", people, "gatheringTitle: 'Still Gathering People'"),
             (view, "people.search.prompt", "Search people", people, "searchPrompt: 'Search people'"),
             (view, "people.corrections.toolbar", "Corrections", people, "corrections: 'Corrections'"),
-            // A row's mentions, spoken in the one form at exactly one (`spokenMentionCount`, FRUS-Explorer#2185).
-            (view, "people.row.mentionCount.a11y.one", "%@ mention", people, "mentionCountSpokenOne: (count: string) => `${count} mention`"),
-            (view, "people.row.mentionCount.a11y.many", "%@ mentions", people, "mentionCountSpokenMany: (count: string) => `${count} mentions`"),
+            // A row's number, the documents that name the person, spoken in the kit's one form at exactly one
+            // (`spokenMentionCount`, `CountCopy.documents`).
+            (counts, "count.documents.one", "%@ document", people, "mentionCountSpokenOne: (count: string) => `${count} document`"),
+            (counts, "count.documents.many", "%@ documents", people, "mentionCountSpokenMany: (count: string) => `${count} documents`"),
             (view, "people.row.candidate.a11y", "Possible duplicate", people, "possibleDuplicate: 'Possible duplicate'"),
             (view, "people.row.candidate.help", "May be the same as another person — open to review", people,
              "candidateHelp: 'May be the same as another person — open to review'"),
@@ -423,7 +472,7 @@ import Testing
              people, "subjectChipValue: (category: string, volumes: string) => `${category}, in ${volumes} mentioning this person`"),
             (view, #"volume\(affinity.volumeCount == 1 ? "" : "s")"#, people, "subjectChipVolumeOne: (count: string) => `${count} volume`"),
             (view, #"volume\(affinity.volumeCount == 1 ? "" : "s")"#, people, "subjectChipVolumeMany: (count: string) => `${count} volumes`"),
-            (pivot, #"defaultValue: "%lld volumes cover this subject"), Int64(otherVolumeIds.count))"#, people,
+            (pivot, #"many: String(localized: "browser.volume.subjectVolumes.header.all.many", defaultValue: "%@ volumes cover this subject"))"#, people,
              "subjectVolumesMany: (count: string) => `${count} volumes cover this subject`"),
         ]
         for format in formats {
@@ -431,7 +480,10 @@ import Testing
             #expect(source.contains(NoteViewParityTests.flattened(format.app)), "the app holds \(format.app.prefix(50))")
             #expect(format.block.contains(NoteViewParityTests.flattened(format.web)), "copy.ts holds \(format.web.prefix(50))")
         }
-        // "Syncs across your devices", "you" and "Settings ▸ Search": everyone on this server, and here.
+        // "Syncs across your devices", "you" and Settings' own list: everyone on this server, and here. The app that indexes
+        // "your volumes" is this server, indexing its own. The app's two questions about a classification, a correction's and
+        // a restore's, name the charts of its Research Guide, which are About the Series' here, and the windows a reader opens
+        // again, which are the browser's pages.
         let adapted: [(source: String, app: String, web: String)] = [
             (view, "Use this when one person appears under different names and the app kept them apart. The change syncs across your devices and can be undone from Corrections.",
              "Use this when one person appears under different names and the index kept them apart. The change is for everyone on this server and can be undone from Corrections."),
@@ -442,12 +494,21 @@ import Testing
             (rail, "FRUS tags this as %@ — reclassified by you.", "FRUS tags this as ${what} — reclassified on this server."),
             (rail, "FRUS now tags this the same way, so your correction no longer changes anything. You can restore FRUS’s classification.",
              "FRUS now tags this the same way, so this server’s correction no longer changes anything. You can restore FRUS’s classification."),
-            (rail, "The document’s body styling, badges, search filters, counts, and exports will follow the new classification on all your devices. Bundled series-analytics dashboards are computed from the published corpus and cannot see this change, and other open windows reflect it when reopened. You can restore FRUS’s own classification at any time from here or from Settings ▸ Search.",
-             "The document’s body styling, badges, search filters, counts, and exports will follow the new classification for everyone on this server. Bundled series-analytics dashboards are computed from the published corpus and cannot see this change, and other open pages reflect it when reloaded. You can restore FRUS’s own classification at any time from here."),
+            (rail, "The document’s styling and badges, Search’s filters, counts, and exports will follow your correction, on your other devices too once they sync. The charts in the FRUS Research Guide won’t. Other open windows show the change when you reopen them. You can restore FRUS’s classification at any time, here or in Settings → Reading & Search → Search.",
+             "The document’s styling and badges, Search’s filters, counts, and exports will follow your correction, for everyone on this server. The charts in About the Series won’t. Other open pages show the change when you reload them. You can restore FRUS’s classification here at any time."),
+            (rail, "The document’s styling and badges, Search’s filters, counts, and exports will follow FRUS’s classification again, on your other devices too once they sync. Other open windows show the change when you reopen them.",
+             "The document’s styling and badges, Search’s filters, counts, and exports will follow FRUS’s classification again, for everyone on this server. Other open pages show the change when you reload them."),
+            (tagging, "The app is indexing your volumes. When it has finished, it lists the people in them here.",
+             "This server is indexing its volumes. When it has finished, it lists the people in them here."),
         ]
         for line in adapted {
             #expect(line.source.contains(line.app), "the app holds \(line.app.prefix(50))")
             #expect((people + classification).contains(line.web), "copy.ts holds \(line.web.prefix(50))")
         }
+        // Which of the two questions is asked: the restore's where a correction is kept.
+        #expect(rail.contains("Text(ClassificationQuestion.message(restores: hasOverride, hasOtherWindows: hasOtherWindows))"))
+        let section = try SearchSetParityTests.web("research/ClassificationSection.tsx")
+        #expect(section.contains("restores={!!data.correction}"))
+        #expect(section.contains("{restores ? copy.classification.restoreWarning : copy.classification.warning}"))
     }
 }

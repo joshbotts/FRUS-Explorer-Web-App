@@ -537,7 +537,8 @@ export const copy = {
    * app's words. "Syncs across your devices" is "for everyone on this server", where one curator's correction
    * changes everyone's people; "your" corrections and those "you make in the People browser" are the ones made on
    * this server, where a curator undoes them (Corrections' help and its empty list), and the corrections "the app
-   * kept apart" are the index's. An empty server's sentence, who made a correction, the lines for one kept or undone
+   * kept apart" are the index's. The app that is "indexing your volumes" is this server, indexing its own. An empty
+   * server's sentence, who made a correction, the lines for one kept or undone
    * for the next export or a job and for people rebuilt since a page was loaded, and the note on an Import server
    * are the web's own. S21g's follow-up adds the sheet's Subjects and Career and a chip's pivot, the app's
    * `VolumeSubjectVolumesSheet` opened from a person, in the app's words, its counts in the app's one and many as
@@ -547,6 +548,11 @@ export const copy = {
   people: {
     title: 'People',
     loading: 'Loading people…',
+    /** With no index served yet, over the server's own sentence. */
+    preparing: 'Preparing your index…',
+    /** A list with no one in it while a Standalone server indexes volumes, whose people it groups once it has finished. */
+    gatheringTitle: 'Still Gathering People',
+    gatheringDetail: 'This server is indexing its volumes. When it has finished, it lists the people in them here.',
     emptyTitle: 'No People Indexed',
     emptyDetail: 'The served index lists no people yet: they come with the volumes it holds.',
     searchPrompt: 'Search people',
@@ -554,8 +560,9 @@ export const copy = {
     noResultsDetail: 'Check the spelling or try a new search.',
     corrections: 'Corrections',
     correctionsHelp: 'Review and undo the merge and separate corrections made on this server',
-    mentionCountSpokenOne: (count: string) => `${count} mention`,
-    mentionCountSpokenMany: (count: string) => `${count} mentions`,
+    /** A row's number, which counts a document once for each person it names. */
+    mentionCountSpokenOne: (count: string) => `${count} document`,
+    mentionCountSpokenMany: (count: string) => `${count} documents`,
     possibleDuplicate: 'Possible duplicate',
     candidateHelp: 'May be the same as another person — open to review',
     taggingCaption: (volumes: string) =>
@@ -582,7 +589,8 @@ export const copy = {
     wikidata: 'View on Wikidata',
     wikidataHelp: 'Open this person’s Wikidata item',
     careerHeader: 'Career',
-    careerSource: 'From the Department’s Principal Officers and Chiefs of Mission register.',
+    careerSource:
+      'From the Department’s Principal Officers and Chiefs of Mission register. The register lists some older posts under a later title, and some countries under a later name. Check a title in the volumes before you cite it.',
     /** A chip's pivot: the volumes covering its subject, none excluded, as the app's sheet lists them from a person. */
     subjectVolumesOne: (count: string) => `${count} volume covers this subject`,
     subjectVolumesMany: (count: string) => `${count} volumes cover this subject`,
@@ -834,9 +842,10 @@ export const copy = {
    * `VolumeAnnotationsSection`), and Browse's axis of that name with a layer's page and its lists
    * (`AnnotationLayer`, `AnnotationsAxis`, `AnnotationsAxisViews`).
    * A count's two forms are the app's one and many, which browse/annotationRules.ts chooses as the app's
-   * `CountCopy` does; a `%1$@`/`%2$@` form takes its arguments in the app's order. The web's own: five
+   * `CountCopy` does; a `%1$@`/`%2$@` form takes its arguments in the app's order. The web's own: six
    * of the "In the app" sentences (`appUse`), where the app's name a screen this server does not have
-   * yet, and the line for a server that cannot read the bundled file, where the app's says to reinstall it.
+   * yet, or a way in. Of a bundled file the server couldn't read, a page says the server's own sentence
+   * under the app's title.
    */
   annotations: {
     title: 'Editors’ Annotations',
@@ -977,18 +986,19 @@ export const copy = {
         'Older volumes print the number a diplomatic post gave each despatch it sent, “No. 74.”, by which the despatch is found in the archives.',
       numbered: 'The editors numbered the documents in print, so that each heading opens with its number: “12. Telegram From …”.',
       crossReferences:
-        "The editors' notes point to other documents in the volume, to other volumes and to printed pages: “See Document 12”, “see p. 123”.",
+        "The editors' notes point to other documents in the volume, to other volumes and to printed pages: “See Document 12,” “see p. 123.”",
       editorialNotes: 'Where no single document tells the story, the editors wrote a note of their own, set between the documents.',
       footnotes: "The editors' footnotes usually explain context or reference other documents.",
       marginalNotes: "A few volumes print notes written in a document's margin, set off from its text.",
       printedAids:
-        'Besides its documents, a volume prints front and back matter to help readers use it: a preface, lists of sources, abbreviations and persons, an index.',
+        'Besides its documents, a volume prints front and back matter to help you use it: a preface; lists of sources, abbreviations, and persons; and an index.',
     },
     /**
      * What the app does with each layer, as the app's `appUse` says it where every screen it names is
      * this server's too; for people, source notes, classification and cross-references the sentence is
      * the web's own, naming only what the web edition has, and despatch numbers take the app's line for
-     * a layer nothing else reads.
+     * a layer nothing else reads. Front and back matter's is the web's own too: a volume's page here lists
+     * its persons and doesn't open them, which the reader does where Next or a link reaches them.
      */
     appUse: {
       people: 'The reader opens a linked person’s entry. Where a volume does not link its names, rely on keyword search instead.',
@@ -999,7 +1009,7 @@ export const copy = {
       crossReferences: 'The reader follows each one.',
       editorialNotes: 'Search can limit its results to editorial notes.',
       footnotes: 'The reader shows each footnote with its document.',
-      printedAids: "A volume's page lists them under Front Matter and Back Matter, and the reader opens each one.",
+      printedAids: 'A volume’s page lists them under Front Matter and Back Matter, and the reader opens each one.',
       none: 'The reader shows these as printed. Nothing else in the app reads them yet.',
     },
     // A layer's lists.
@@ -1022,7 +1032,6 @@ export const copy = {
     noteTermsUnlinked: 'Prints a List of Abbreviations, but none of its documents links a term to it.',
     noteBefore1925: 'Published before the 1925 order, when the editors marked an omission with a row of asterisks, not a bracketed note.',
     unavailableTitle: 'Editors’ Annotations Unavailable',
-    unavailableDetail: 'The bundled annotation data could not be loaded.',
   },
 
   // ─── The reader ───────────────────────────────────────────────────────────
@@ -1762,11 +1771,12 @@ export const copy = {
   /**
    * The rail's Classification (PLAN's S21g), the app's classification control (`ClassificationInfoSection`, the
    * footer of the rail's Document tools), in the app's words, with "reclassified by you" a curator's of this
-   * server and "on all your devices" everyone on it; in the warning, the app's other "windows" that reflect it when
-   * "reopened" are the browser's pages, reloaded, and the restore is offered here alone, since the web's Settings has
-   * no Search pane with the app's list of corrections. The section, which the web's rail has in place of the app's
-   * info popover, a document the index does not hold, a correction kept for the next export, the warning's sentence
-   * on an Import server, and what a change did once made, are the web's own.
+   * server and "on your other devices too once they sync" everyone on it; in its two questions, one for a correction and
+   * one for a restore (`ClassificationQuestion`), the app's other "windows" that show the change when "you reopen them"
+   * are the browser's pages, reloaded, the charts of the app's FRUS Research Guide are About the Series', and the restore
+   * is offered here alone, since the web's Settings has no Search pane with the app's list of corrections. The section,
+   * which the web's rail has in place of the app's info popover, a document the index does not hold, a correction kept
+   * for the next export, the questions' sentence on an Import server, and what a change did once made, are the web's own.
    */
   classification: {
     title: 'Classification',
@@ -1781,7 +1791,9 @@ export const copy = {
     documentInline: 'a document',
     nowRedundant: 'FRUS now tags this the same way, so this server’s correction no longer changes anything. You can restore FRUS’s classification.',
     warning:
-      'The document’s body styling, badges, search filters, counts, and exports will follow the new classification for everyone on this server. Bundled series-analytics dashboards are computed from the published corpus and cannot see this change, and other open pages reflect it when reloaded. You can restore FRUS’s own classification at any time from here.',
+      'The document’s styling and badges, Search’s filters, counts, and exports will follow your correction, for everyone on this server. The charts in About the Series won’t. Other open pages show the change when you reload them. You can restore FRUS’s classification here at any time.',
+    restoreWarning:
+      'The document’s styling and badges, Search’s filters, counts, and exports will follow FRUS’s classification again, for everyone on this server. Other open pages show the change when you reload them.',
     warningImport: 'This server serves an export made on the Mac, so the change is applied when the next export is installed.',
     cancel: 'Cancel',
     notIndexed: 'The served index does not hold this document, so its classification cannot be corrected here.',

@@ -407,7 +407,8 @@ import Testing
     }
 
     /// What the browser app mirrors of the app's canvases, line beside line: the co-mention network's layout, discs and
-    /// edges, the comparison's cap and matches, Values' key, and the heat matrix's shading and legend.
+    /// edges, the comparison's cap and matches, its lines, their breaks and their marks, both charts' years, a share's axis,
+    /// Values' key, and the heat matrix's shading and legend.
     @Test func theBrowsersRulesAreTheApps() throws {
         let rules = try Self.web("analytics/personReferenceRules.ts")
         let screen = try Self.web("analytics/PersonAnalyticsScreen.tsx")
@@ -463,7 +464,9 @@ import Testing
         }
         #expect(try Self.kit("FRUSCoreKit/Analytics/PersonAnalyticsMath.swift").contains("public static let storageKey = \"frus.personAnalytics.normalizationMode\""))
         #expect(screen.contains("const valuesKey = 'frus.personAnalytics.normalizationMode';"))
-        // The share axis is Corpus Analytics', held to `axisShare` there.
+        // A share's axis, which Corpus Analytics' chart takes too: one to three figures, with no zeros after the last.
+        #expect(try Self.kit("FRUSCoreKit/Analytics/Export/AnalyticsChartTables.swift").contains(
+            "public static func axisShare(_ share: Double, locale: Locale = .autoupdatingCurrent) -> String { share.formatted(.number.precision(.significantDigits(1...3)).locale(locale)) }"))
         #expect(try Self.web("analytics/analyticsRules.ts").contains("export const shareAxis = { labelExpr: \"format(datum.value, '.3~r') + '%'\" };"))
     }
 

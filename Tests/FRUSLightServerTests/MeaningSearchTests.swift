@@ -82,13 +82,17 @@ actor WatchedShards: SemanticShardSource {
             let status = try decode(ServerStatus.self, try await client.execute(uri: "/api/v1/status", method: .get))
             #expect(status.semantic?.encoder == true && status.semantic?.vectors == true && status.semantic?.searchByMeaning == true)
         }
-        // Its vectors refused, a server searches nothing by meaning, though its encoder could start.
+        // Its vectors refused, a server searches nothing by meaning, though its encoder could start, and says who can help
+        // and not which file is wrong, which is the administrator's to read.
         let empty = try TemporaryDirectory()
         try await Self.app(fixture, encoder: encoder, vectors: SemanticVectors(resources: empty.url, shards: empty.url)).test(.router) { client in
             let status = try decode(ServerStatus.self, try await client.execute(uri: "/api/v1/status", method: .get))
             #expect(status.semantic?.encoder == true && status.semantic?.searchByMeaning == false)
             let refused = try await client.execute(uri: "/api/v1/search/meaning?keywords=Berlin", method: .get)
             #expect(refused.status == .serviceUnavailable && problemCode(refused) == "SEMANTIC_UNAVAILABLE")
+            #expect(try decode(APIProblem.Body.self, refused).detail
+                    == "This server couldn’t read its match files, so it can’t search by meaning. Ask the person who runs it to restart or update it.")
+            #expect(MeaningSearchRoutes.problem(.vectorsUnavailable).detail == MeaningSearchRoutes.unreadable.detail)
         }
         await encoder.shutdown()
     }

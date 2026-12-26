@@ -126,10 +126,15 @@ import Testing
                 #expect(answer.documentCount == each.documents && answer.volumeCount == each.volumes, "\(each.record)")
                 #expect(answer.summary == each.summary, "\(each.record): \(answer.summary ?? "")")
                 #expect(answer.markers?.count == each.documents, "a small scope's documents are each ringed")
-                // A document between regions is in scope and in no region's count. A region is labelled under a scope only
-                // with the kit's five of its documents in it, so a set this small labels none.
-                #expect(answer.regionCounts?.values.reduce(0, +) ?? 0 <= each.documents)
-                #expect(answer.regions.allSatisfy { $0.documentCount >= SemanticMapLabelLayout.minimumLabelledInScope })
+                // The list holds every region with a document of the set, however few, and a document between regions is in
+                // scope and in no region's count. The map names a region under a scope only with the kit's five of its
+                // documents in it, so a set this small names none.
+                #expect(answer.regions.allSatisfy { $0.documentCount > 0 } && answer.regions.reduce(0) { $0 + $1.documentCount } == answer.inRegions)
+                #expect(answer.regionCounts == Dictionary(uniqueKeysWithValues: answer.regions.map { ("\($0.id)", $0.documentCount) }))
+                #expect(answer.inRegions + answer.betweenRegions == each.documents, "\(each.record): \(answer.inRegions) and \(answer.betweenRegions)")
+                let named = try decode(SemanticMapLabelsAnswer.self, try await owner.get(
+                    "/api/v1/semantic/map/labels?x=0&y=0&halfExtent=30000&width=900&height=600&scopeRecord=\(each.record)"))
+                #expect(each.documents < SemanticMapLabelLayout.minimumLabelledInScope && named.labels.isEmpty, "\(each.record): \(named.labels.map(\.text))")
                 let flags = Array(try await owner.get("/api/v1/semantic/map/scope/flags?scopeRecord=\(each.record)").body.readableBytesView)
                 #expect(flags.count == 314_616 && flags.filter { $0 == 0 }.count == each.documents, "\(each.record)'s mask")
                 // The name an address carried gives way to the record's own.
@@ -162,6 +167,7 @@ import Testing
             #expect(try await owner.send(.delete, "/api/v1/me/tags/\(tag)").status == .noContent)
             let gone = try await Self.scope(client, Self.record("tag", tag, "Canal"))
             #expect(gone.label == "Canal" && gone.documentCount == 0 && gone.volumeCount == 0 && gone.regions.isEmpty)
+            #expect(gone.inRegions == 0 && gone.betweenRegions == 0)
             #expect(gone.summary == Self.gone[0].1 && gone.markers == [] && gone.scopeRecord == "tag:\(tag.uppercased())")
             // Nothing is in scope, and the map is never the whole series: every point is ghosted.
             let flags = Array(try await owner.get("/api/v1/semantic/map/scope/flags?\(Self.record("tag", tag))").body.readableBytesView)
@@ -301,11 +307,12 @@ import Testing
             let tag = try await WordCloudRouteTests.tag(owner, "Canal", on: [("frus1894Nicaragua", "d1")])
             let point = try await Self.point(client, "frus1894Nicaragua/d1")
             let line = "In scope: the tag’s 1 document on the map, in 1 volume."
-            // The CSV's statement ends with the set's line, where a scope of volumes keeps its count.
+            // The CSV's statement ends with what its table counts and the set's line, where a scope of volumes gives its count.
             let csv = String(buffer: try await owner.get("/api/v1/semantic/map/export?\(Self.record("tag", tag, "Canal"))&lens=cluster&timeZone=UTC").body)
-            #expect(csv.contains("Every count in this export is taken inside the current scope. \(line)"), "\(csv.prefix(2_000))")
+            #expect(csv.contains("This table counts only documents inside the current scope. \(line)"), "\(csv.prefix(2_000))")
             let volume = String(buffer: try await owner.get("/api/v1/semantic/map/export?volume=frus1894Nicaragua&lens=cluster&timeZone=UTC").body)
-            #expect(volume.contains("The current scope covers 138 of those documents") && !volume.contains("In scope:"))
+            #expect(volume.contains("The current scope covers 138 of those documents, and this table counts only documents inside it.")
+                    && !volume.contains("In scope:"), "\(volume.prefix(2_000))")
             // A lasso under the set is scoped to it, and its corpus says so.
             let x = point.x, y = point.y
             let around = #"{"polygon":[[\#(x - 50),\#(y - 50)],[\#(x + 50),\#(y - 50)],[\#(x + 50),\#(y + 50)],[\#(x - 50),\#(y + 50)]]}"#

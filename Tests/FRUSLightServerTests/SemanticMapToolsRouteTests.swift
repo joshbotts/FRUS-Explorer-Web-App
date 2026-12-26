@@ -75,7 +75,10 @@ import Testing
             // A lasso draws on the whole series, with no coverage while no index is served.
             let caught = try decode(SemanticMapLassoAnswer.self, try await Self.lasso(client, "", Self.band))
             let capture = try #require(caught.capture)
-            #expect(capture.total > 7_500 && capture.kept == 7_500 && capture.regionNames.count == 3 && capture.coverage == nil && !caught.scoped)
+            #expect(capture.total > 15_000 && capture.kept == 15_000 && capture.regionNames.count == 3 && capture.coverage == nil && !caught.scoped)
+            // Cut short, it names the volume a saved corpus would stop in, by its short citation.
+            #expect(capture.stopsIn == ReaderCopy.volumeName("frus1895p2", entry: fixture.resources.volume("frus1895p2"))
+                    && capture.stopsIn?.hasPrefix("FRUS, 1895") == true, "\(capture.stopsIn ?? "none")")
             // Two points, and an unscoped lasso over bare ground, make no card; a scoped one says it holds nothing.
             let two = try decode(SemanticMapLassoAnswer.self, try await Self.lasso(client, "", #"{"polygon":[[0,0],[10,10]]}"#))
             #expect(two.capture == nil)
@@ -98,14 +101,28 @@ import Testing
             let slice = try decode(SemanticMapSliceAnswer.self, try await client.execute(
                 uri: "/api/v1/semantic/map/slice?from=frus1961-63v06&to=frus1969-76ve09p1", method: .get))
             #expect(slice.refusal == nil && slice.gridExtent == 30_000 && slice.scale?.undatedCount == 0 && slice.gutterY == nil)
-            #expect(slice.caveat?.hasPrefix("Left to right is how far each document leans from frus1961-63v06 toward frus1969-76ve09p1.") == true)
-            // The figure of the whole map names its regions, and its method, for the image's metadata, states the frame; a
-            // slice's names none. Its short plate leaves the method to the metadata (FRUS-Explorer#2201, decision 633).
+            // Each volume by its short citation, the second of the two in a sentence without the names the first has given.
+            #expect(slice.fromName == "FRUS, 1961–1963, vol. VI" && slice.toName == "FRUS, 1969–1976, vol. E–9, pt. 1", "\(slice.fromName), \(slice.toName)")
+            let ends = SemanticMapExport.sliceVolumeNames(negative: ("frus1961-63v06", fixture.resources.volume("frus1961-63v06")),
+                                                          positive: ("frus1969-76ve09p1", fixture.resources.volume("frus1969-76ve09p1")))
+            #expect(slice.caveat == "Left to right is how far each document leans in meaning from \(ends.from), toward \(ends.to). "
+                    + "Positions are approximate, so a small gap means little. Up and down is the middle year each document’s volume covers, "
+                    + "with later years higher, not the document’s own date.", "\(slice.caveat ?? "none")")
+            // The figure of the whole map names its regions, and its method, for the image's metadata, says that it is the whole
+            // map; one of a part of it counts the documents it shows, on its plate and in its method. A slice's names none. A
+            // short plate leaves the method to the metadata (FRUS-Explorer#2201, decision 633).
             let plate = try decode(SemanticMapFigure.self, try await client.execute(
                 uri: "/api/v1/semantic/map/plate?x=0&y=0&halfExtent=32767", method: .get))
             #expect(plate.width == 1_144 && plate.height == 900 && !plate.labels.isEmpty && plate.labels.count <= 22)
-            #expect(plate.plate.method.contains("Frame: rendered at 1144 × 900 points"))
+            #expect(plate.plate.method.contains("Frame: the figure shows the whole map."))
+            #expect(plate.plate.lines.contains { $0.text.hasPrefix("The figure covers all 314,616 documents FRUS Explorer counted in the series on October 15, 2026.") },
+                    "\(plate.plate.lines.map(\.text))")
             #expect(!plate.plate.lines.contains { $0.text.hasPrefix("Frame: ") })
+            let part = try decode(SemanticMapFigure.self, try await client.execute(
+                uri: "/api/v1/semantic/map/plate?x=0&y=0&halfExtent=9000", method: .get))
+            #expect(part.plate.method.contains("Frame: the figure shows part of the map, with "))
+            #expect(part.plate.lines.contains { $0.text.hasPrefix("The figure shows part of the map, with ") }
+                    && !part.plate.lines.contains { $0.text.contains("The figure covers all ") }, "\(part.plate.lines.map(\.text))")
             let slicePlate = try decode(SemanticMapFigure.self, try await client.execute(
                 uri: "/api/v1/semantic/map/plate?x=0&y=0&halfExtent=30000&from=frus1961-63v06&to=frus1969-76ve09p1", method: .get))
             // The kit writes a slice's method sentence since Copy-5, over the two volumes' short citations (FRUS-Explorer#2201).
@@ -187,7 +204,7 @@ import Testing
             #expect(lasso.status == .created, "\(String(buffer: lasso.body))")
             let caught = try decode(WorkingCorpus.self, lasso)
             #expect(lasso.headers[.location] == "/api/v1/me/working-corpora/\(caught.id)")
-            #expect(caught.documentCount == 7_500 && caught.wasTruncatedAtCapture == true && (caught.totalMatchCountAtCapture ?? 0) > 7_500)
+            #expect(caught.documentCount == 15_000 && caught.wasTruncatedAtCapture == true && (caught.totalMatchCountAtCapture ?? 0) > 15_000)
             #expect(caught.name.hasSuffix(" — \(stamp)") && caught.sourceDescription == "Semantic map selection" && caught.sourceQuery == nil)
             #expect(caught.indexedVolumeCountAtCapture == 2 && caught.capturedAt == UserStoreDate.text(UserDataFixture.now))
             // A region under a scope, in the reader's time zone: "edc nato nuclear", frus1961-63v06's 79.
@@ -197,7 +214,11 @@ import Testing
                                                 timeZone: try #require(TimeZone(identifier: "America/New_York")))
             #expect(region.name == SemanticMapCapture.corpusName(regionNames: ["edc nato nuclear"], stamp: york))
             #expect(region.documentCount == 79 && region.wasTruncatedAtCapture == false && region.totalMatchCountAtCapture == 79)
-            #expect(region.sourceDescription?.hasPrefix("Semantic map selection, scoped to ") == true)
+            // Its scope by the volume's own title, as the app's description names a scope (`SemanticMapCapture.sourceDescription`).
+            #expect(region.sourceDescription == SemanticMapCapture.sourceDescription(
+                scope: .volumes(name: try #require(fixture.server.resources.volume("frus1961-63v06")?.displayTitle), volumeCount: 1),
+                locale: Locale(identifier: "en_US")), "\(region.sourceDescription ?? "none")")
+            #expect(region.sourceDescription?.hasPrefix("Semantic map selection from the documents in “") == true)
             #expect(try decode(WorkingCorpusList.self, try await owner.get("/api/v1/me/working-corpora")).total == 2)
 
             let bare: [[Double]] = [[32_000, 32_000], [32_700, 32_000], [32_700, 32_700]]

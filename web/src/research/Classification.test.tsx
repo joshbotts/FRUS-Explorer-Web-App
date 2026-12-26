@@ -77,7 +77,8 @@ describe('the rail’s Classification', () => {
     expect(await within(rail).findByText('Document')).toBeTruthy();
     await userEvent.click(within(rail).getByRole('button', { name: 'Reclassify as Editorial Note…' }));
     const question = await screen.findByRole('alertdialog', { name: 'Reclassify as Editorial Note…' });
-    expect(question.textContent).toContain('will follow the new classification for everyone on this server');
+    expect(question.textContent).toContain('will follow your correction, for everyone on this server. The charts in About the Series won’t.');
+    expect(question.textContent).toContain('You can restore FRUS’s classification here at any time.');
     expect(document.activeElement?.textContent).toBe('Cancel');
     await userEvent.click(within(question).getByRole('button', { name: 'Reclassify as Editorial Note…' }));
     expect(await within(rail).findByText('The index follows the new classification.')).toBeTruthy();
@@ -102,6 +103,9 @@ describe('the rail’s Classification', () => {
     const rail = await openSection();
     await userEvent.click(await within(rail).findByRole('button', { name: 'Restore FRUS’s Classification' }));
     const question = await screen.findByRole('alertdialog', { name: 'Restore FRUS’s Classification' });
+    // The restore's own question, which offers no restore.
+    expect(question.textContent).toContain('will follow FRUS’s classification again, for everyone on this server.');
+    expect(question.textContent).not.toContain('You can restore FRUS’s classification');
     expect(question.textContent).toContain('so the change is applied when the next export is installed.');
     await userEvent.click(within(question).getByRole('button', { name: 'Restore FRUS’s Classification' }));
     expect(await within(rail).findByText('FRUS’s classification is put back when the next export is installed.', { selector: '[role=status]' })).toBeTruthy();

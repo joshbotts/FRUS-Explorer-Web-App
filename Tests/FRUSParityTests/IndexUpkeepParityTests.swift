@@ -1,8 +1,8 @@
 // The index's upkeep's mirrors of the app (PLAN's S21e), held to the app's source at the pin: the
 // compaction's rule, `IndexCompaction` in `FRUSExplorer/Settings/SettingsComponents.swift`, app code, which
-// `IndexCompactionRule` runs as written there; and the note beneath a side-loaded volume's citation,
-// `DocumentViewModel.citationProvenanceNote`'s sentence, made the server's. Every other rule the upkeep
-// follows is the kit's, compiled from the submodule.
+// `IndexCompactionRule` runs as written there; and the two notes beneath the citation of a volume the catalogue
+// doesn't list, `DocumentViewModel.provenanceNote(readerAddedIt:)`'s sentences, made the server's. Every other rule
+// the upkeep follows is the kit's, compiled from the submodule.
 
 import FRUSCoreKit
 @testable import FRUSLightAPI
@@ -34,16 +34,29 @@ import Testing
         #expect(IndexCompactionRule.minimumWorthwhileBytes == 200 * 1024 * 1024 && IndexCompactionRule.freeSpaceSafetyMargin == 1.15)
     }
 
-    /// The note is the app's sentence, the app's "The app cannot confirm" this server's.
-    @Test func theSideloadedCitationsNoteIsTheApps() throws {
+    /// Each note is the app's sentence, "The app can’t confirm" this server's: a volume the reader added from a file, an
+    /// admin's side-load here, and any other that the catalog, the app's there and this server's here, doesn't list. The app
+    /// tells them apart by its record of what the reader side-loaded, and the server by its library's.
+    @Test func theCitationsNotesAreTheApps() throws {
         let app = try LibraryParityTests.app(Self.documentViewModel)
-        let key = #"String(localized: "citation.sideloaded.note","#
-        #expect(app.contains(key))
         let lines = app.components(separatedBy: "\n")
-        let at = try #require(lines.firstIndex { $0.contains(key) })
-        let line = lines[at + 1].trimmingCharacters(in: .whitespaces)
-        let sentence = try #require(line.split(separator: "\"", omittingEmptySubsequences: false).dropFirst().first.map(String.init))
-        #expect(sentence.contains("The app cannot confirm it is published"))
-        #expect(CitationRoutes.sideloadedNote == sentence.replacingOccurrences(of: "The app cannot confirm", with: "This server cannot confirm"))
+        func sentence(_ key: String) throws -> String {
+            let at = try #require(lines.firstIndex { $0.contains(#"String(localized: "\#(key)","#) }, "\(key)")
+            let line = lines[at + 1].trimmingCharacters(in: .whitespaces)
+            return try #require(line.split(separator: "\"", omittingEmptySubsequences: false).dropFirst().first.map(String.init))
+        }
+        let (sideloaded, unlisted) = (try sentence("citation.sideloaded.note"), try sentence("citation.unlisted.note"))
+        #expect(sideloaded.contains("The app can’t confirm it’s published, so the citation has no history.state.gov link."))
+        #expect(unlisted.contains("The app can’t confirm it’s published, so the citation has no history.state.gov link."))
+        func servers(_ sentence: String) -> String {
+            sentence.replacingOccurrences(of: "The app can’t confirm", with: "This server can’t confirm")
+                .replacingOccurrences(of: "You added this volume from a file;", with: "An admin added this volume from a file;")
+                .replacingOccurrences(of: "The app’s catalog doesn’t list", with: "This server’s catalog doesn’t list")
+        }
+        #expect(CitationRoutes.provenanceNote(adminAddedIt: true) == servers(sideloaded))
+        #expect(CitationRoutes.provenanceNote(adminAddedIt: false) == servers(unlisted))
+        #expect(app.contains("return Self.provenanceNote(readerAddedIt: DownloadManager.recordsSideload(of: entry.volumeId))"))
+        #expect(try Self.web("Sources/FRUSLightAPI/Citation.swift")
+            .contains("? provenanceNote(adminAddedIt: await library?.isSideloaded(cited.volumeId) ?? false) : nil"))
     }
 }

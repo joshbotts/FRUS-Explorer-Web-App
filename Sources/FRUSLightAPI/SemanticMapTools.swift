@@ -472,7 +472,7 @@ actor SemanticMapTools {
         defer { withExtendedLifetime(served) {} }
         guard case .success(let bundle) = await vectors.bundle() else {
             throw APIProblem(.serviceUnavailable, code: "SEMANTIC_UNAVAILABLE",
-                             detail: serverCouldNotRead("its semantic vectors", so: "it can’t find the nearest documents"))
+                             detail: serverCouldNotRead("its match files", so: "it can’t find the nearest documents"))
         }
         let (pool, missing) = try await Self.candidates(anchor, bundle: bundle, shards: vectors, served: served)
         let neighbours = pool.candidates.map { candidate in

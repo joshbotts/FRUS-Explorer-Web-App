@@ -63,15 +63,20 @@ test('reads a person’s Career and Subjects, and follows a subject chip to a vo
   await page.keyboard.press('Enter');
   const sheet = page.getByRole('dialog', { name: /^Bohlen, Charles Eustis/ });
 
-  // The lifespan line, and Career: the register's posts in its order, each its title, its dates and its note.
+  // The lifespan line, and Career: the register's posts in its order, each its title, its dates and its note, and not how
+  // one ended where its dates say so ("Left post on").
   await expect(textIn(sheet, '1904–1974', { exact: true })).toBeVisible();
   const career = sheet.getByRole('region', { name: 'Career' });
   const posts = career.getByRole('listitem');
   await expect(posts).toHaveCount(8);
   await expect(posts.nth(0)).toHaveText('Counselor 1947-08-01 – 1949-08-03');
-  await expect(posts.nth(4)).toHaveText('Career Ambassador from 1960-06-24');
-  await expect(posts.nth(5)).toHaveText('Ambassador Extraordinary and Plenipotentiary — France 1962-10-27 – 1968-02-09 Left post on');
-  await expect(career).toContainText('From the Department’s Principal Officers and Chiefs of Mission register.');
+  await expect(posts.nth(4)).toHaveText(
+    'Career Ambassador Appointed 1960-06-24 Was Special Assistant to the Secretary of State at the time.',
+  );
+  await expect(posts.nth(5)).toHaveText('Ambassador Extraordinary and Plenipotentiary — France 1962-10-27 – 1968-02-09');
+  await expect(career).toContainText(
+    'From the Department’s Principal Officers and Chiefs of Mission register. The register lists some older posts under a later title, and some countries under a later name.',
+  );
 
   // Subjects: the chips of the kit's ranking, each said with its category and how many of his volumes carry it.
   const chip = sheet.getByRole('region', { name: 'Subjects' }).getByRole('button').first();

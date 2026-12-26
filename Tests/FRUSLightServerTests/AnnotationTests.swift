@@ -565,7 +565,9 @@ import Testing
             for uri in ["/api/v1/annotations", "/api/v1/annotations/people", "/api/v1/annotations/people/drills/with",
                         "/api/v1/annotations/people/eras/1955-1968", "/api/v1/volumes/frus1890/annotations"] {
                 let response = try await client.execute(uri: uri, method: .get)
-                #expect(try problem(response, .serviceUnavailable).code == "ANNOTATIONS_UNAVAILABLE", "\(uri)")
+                let unread = try problem(response, .serviceUnavailable)
+                #expect(unread.code == "ANNOTATIONS_UNAVAILABLE", "\(uri)")
+                #expect(unread.detail == "This server couldn’t read its data on the editors’ annotations. Ask the person who runs it to restart or update it.", "\(uri)")
             }
         }
     }

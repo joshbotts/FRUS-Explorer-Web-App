@@ -476,7 +476,7 @@ test('offers the app’s templates in step 1, says what a choice changed and und
     /^Citations with source notes/,
     /^Full text with everything/,
   ]);
-  await expect(textIn(templates, 'Like Full text as printed, except Archival source note, Off and Research notes, On.')).toBeVisible();
+  await expect(textIn(templates, 'Like Full text as printed, except Archival source note, Off; and Research notes, On.')).toBeVisible();
   await expect(settings.getByRole('combobox', { name: 'Opening' })).toHaveValue('volumeHeading');
   await axeCheck(page);
   // Full text with your annotations, the second of its row: its seven, what changed said under the row, and Undo the
@@ -629,7 +629,7 @@ test('ticks step 2’s blocks with their lines, applies its shortcuts and undoes
   await all.click();
   const line = shortcuts.getByRole('status');
   await expect(line).toHaveText(
-    'Added Bibliography, Sources & Archives, Thematic Index, Documents Cited, Not Included, Abbreviations & Terms and Archival Files Cited. Word-cloud overview on.',
+    'Added Bibliography; Sources & Archives; Thematic Index; Documents Cited, Not Included; Abbreviations & Terms; and Archival Files Cited. Word-cloud overview on.',
   );
   for (const name of blockNames) await expect(tick(name)).toBeChecked();
   await expect(settings.getByRole('switch', { name: 'Word-cloud overview' })).toBeChecked();

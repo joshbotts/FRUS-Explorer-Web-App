@@ -460,10 +460,12 @@ extension WordCloudLiveParityTests {
         try await ServedFixture.run { client, _ in
             // Searches of the three volumes: a word in all three, a name in one, two words together, a phrase of them, the two
             // near one another, and a sparse name, each within a window the panel offers, the app's ten when none is asked.
-            for (query, window, together) in [("keywords=treaty", 10, WordsSoughtTogether?.none), ("keywords=Berlin&window=5", 5, nil),
-                                              ("keywords=nuclear%20test&window=20", 20, nil), ("keywords=%22nuclear%20test%22", 10, .inPhrase),
-                                              ("keywords=NEAR%28nuclear%20test%2C%205%29", 10, .nearOneAnother),
-                                              ("keywords=Mosquito&window=50", 50, nil), ("keywords=Zorin", 10, nil)] {
+            let searches: [(query: String, window: Int, together: WordsSoughtTogether?)] = [
+                ("keywords=treaty", 10, nil), ("keywords=Berlin&window=5", 5, nil), ("keywords=nuclear%20test&window=20", 20, nil),
+                ("keywords=%22nuclear%20test%22", 10, .inPhrase), ("keywords=NEAR%28nuclear%20test%2C%205%29", 10, .nearOneAnother),
+                ("keywords=Mosquito&window=50", 50, nil), ("keywords=Zorin", 10, nil),
+            ]
+            for (query, window, together) in searches {
                 let served = try await Self.collocates(client, query)
                 let (outcome, results) = try await Self.kits(query.components(separatedBy: "&window=")[0], window: window)
                 Self.expect(served, isTheKits: outcome, window: window, query)

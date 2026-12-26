@@ -418,7 +418,7 @@ function ProjectEditor({
           </div>
         </div>
       </Modal>
-      {confirming && (
+      {project && confirming && (
         <DeleteProjectConfirmation
           name={project.name}
           busy={busy}

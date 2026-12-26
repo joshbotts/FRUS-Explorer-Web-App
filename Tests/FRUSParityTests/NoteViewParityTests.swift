@@ -153,7 +153,8 @@ import Testing
             ("ResearchNoteEditor/ResearchNoteEditorView.swift", "note.editor.summaries.header", "Generated Summaries", "noteEditor", "summaries"),
             ("ResearchNoteEditor/ResearchNoteEditorView.swift", "note.editor.summary.insert", "Insert into note", "noteEditor", "insert"),
             ("ResearchNoteEditor/ResearchNoteEditorView.swift", "note.editor.summary.remove", "Remove from note", "noteEditor", "remove"),
-            // Discard Changes?, since FRUS-Explorer#1941 (L19), and the editor's Delete Note? in All Notes' keys and words.
+            // Discard Changes?, since FRUS-Explorer#1941 (L19), and Delete Note?, which the editor and All Notes both ask, in the
+            // words the editor's file writes for both since L173.
             ("ResearchNoteEditor/ResearchNoteEditorView.swift", "note.editor.discard.title", "Discard Changes?", "noteEditor", "discardTitle"),
             ("ResearchNoteEditor/ResearchNoteEditorView.swift", "note.editor.discard.confirm", "Discard Changes", "noteEditor", "discardConfirm"),
             ("ResearchNoteEditor/ResearchNoteEditorView.swift", "note.editor.discard.keepEditing", "Keep Editing", "noteEditor", "keepEditing"),
@@ -188,10 +189,6 @@ import Testing
             ("Research/AllNotesScreen.swift", "settings.notes.none.title", "No Notes", "allNotes", "noneTitle"),
             ("Research/AllNotesScreen.swift", "settings.notes.empty", "No notes yet. Notes you write from a document appear here.", "allNotes", "empty"),
             ("Research/AllNotesScreen.swift", "settings.notes.none.filtered", "No notes match the selected filters.", "allNotes", "noneFiltered"),
-            ("Research/AllNotesScreen.swift", "settings.notes.delete.title", "Delete Note?", "allNotes", "deleteTitle"),
-            ("Research/AllNotesScreen.swift", "settings.notes.delete.message", "This note will be permanently deleted.", "allNotes", "deleteMessage"),
-            ("Research/AllNotesScreen.swift", "settings.notes.delete.confirm", "Delete", "allNotes", "deleteConfirm"),
-            ("Research/AllNotesScreen.swift", "settings.notes.delete.cancel", "Cancel", "allNotes", "deleteCancel"),
             ("Export/ResearchDataExportView.swift", "settings.export.preparing", "Preparing export…", "dataSettings", "preparing"),
             ("Export/ResearchDataExportView.swift", "settings.export.markdown.empty", "No research notes to export.", "dataSettings", "empty"),
             ("Export/ResearchDataExportView.swift", "settings.export.markdown.footer",
@@ -368,7 +365,13 @@ import Testing
             "current.filtered(project: projectFilter, tagId: tagFilter, query: query)",
             "$0.formatted(date: .abbreviated, time: .omitted)",
             "NotesPaneSnapshot.showingCount(shown: filtered.count, of: current.total)",
+            // A row's Delete, which asks the editor's Delete Note? (L173), as `DeleteNote` asks it on both of the web's pages.
+            "Label(NoteEditorDialogCopy.deleteAction, systemImage: \"trash\")",
+            ".modifier(DeleteNoteConfirmation(isPresented: $isAsking, delete: delete))",
         ], file: "AllNotesScreen.swift")
+        Self.expect(try sources.web("research/AllNotesScreen.tsx"), holds: [
+            "{deleting && (<DeleteNote note={deleting.note} version={deleting.note.version?.number}",
+        ], file: "AllNotesScreen.tsx")
         Self.expect(try sources.web("research/notesRules.ts"), holds: [
             "export const titleLimit = 90;",
             #"const newlines = /\r\n|[\n\v\f\r\u{0085}\u{2028}\u{2029}]/u;"#,

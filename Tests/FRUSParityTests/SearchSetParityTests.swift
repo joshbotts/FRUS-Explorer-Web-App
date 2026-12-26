@@ -50,6 +50,7 @@ import Testing
         // the reader's marks as they make them, with no request.
         let strip = try Self.kit("FRUSCoreKit/Search/ChecklistCopy.swift")
         let browser = try Self.app("App/MacCorpusBrowserWindow.swift")
+        let questions = try Self.app("Settings/DeleteQuestion.swift")
         let words: [(source: String, file: String, key: String, value: String, block: String, web: String)] = [
             (sheet, "SearchSheet", "search.saveSearch.a11y", "Save this search", "savedSearches", "save: 'Save this search'"),
             (sheet, "SearchSheet", "search.saveSearch.help", "Save this search so you can quickly run it again", "savedSearches",
@@ -120,8 +121,11 @@ import Testing
             (editor, "ScopeEditorView", "browser.scopeEditor.name.prompt", "Scope name", "scopes", "namePrompt: 'Scope name'"),
             (editor, "ScopeEditorView", "browser.scopeEditor.clearName.a11y", "Clear the scope name", "scopes", "clearName: 'Clear the scope name'"),
             (editor, "ScopeEditorView", "browser.scopeEditor.addVolumes", "Add Volumes…", "scopes", "addVolumes: 'Add Volumes…'"),
-            (editor, "ScopeEditorView", "browser.scopeEditor.addVolumes.help", "Choose volumes from the All Volumes catalogue", "scopes",
-             "addVolumesHelp: 'Choose volumes from the All Volumes catalogue'"),
+            (editor, "ScopeEditorView", "browser.scopeEditor.addVolumes.help", "Choose volumes from the All Volumes catalog", "scopes",
+             "addVolumesHelp: 'Choose volumes from the All Volumes catalog'"),
+            // A volume the catalog can't name, in the server's for the app's "this device’s".
+            (editor, "ScopeEditorView", "browser.scopeEditor.unresolved", "Not in this device’s catalog", "scopes",
+             "unresolved: 'Not in this server’s catalog'"),
             (editor, "ScopeEditorView", "browser.scopeEditor.picker.done", "Done", "scopes", "pickerDone: 'Done'"),
             (editor, "ScopeEditorView", "browser.scopeEditor.picker.cancel", "Cancel", "scopes", "pickerCancel: 'Cancel'"),
             (editor, "ScopeEditorView", "browser.scopeEditor.unavailable.title", "Scope Unavailable", "scopes",
@@ -156,8 +160,9 @@ import Testing
              "savedSearches", "fresh: (count: number) => `+${count.toLocaleString('en-US')} since last run`"),
             (sheet, "SearchSheet", #"String(localized: "search.corpusScope.label %@", defaultValue: "Inside “%@”"), name)"#,
              "corpora", "inside: (name: string) => `Inside “${name}”`"),
-            (filter, "SearchFilterView", #"String(localized: "search.scope.custom.indexed %lld %lld", defaultValue: "%lld of %lld volumes indexed"), Int64(ids.count), Int64(scope.volumeIds.count))"#,
-             "scopes", "`${indexed.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} volumes indexed`"),
+            // The volume the scope holds in the singular for one, as the app counts it through `CountCopy`.
+            (filter, "SearchFilterView", #"Text(CountCopy.phrase(scope.volumeIds.count, one: String(localized: "search.scope.custom.indexed.one", defaultValue: "%2$@ of %1$@ volume indexed"), many: String(localized: "search.scope.custom.indexed.many", defaultValue: "%2$@ of %1$@ volumes indexed"), then: [ids.count.formatted()]))"#,
+             "scopes", "`${indexed.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} ${total === 1 ? 'volume' : 'volumes'} indexed`"),
             // A row's count in the singular for one, the caption's since FRUS-Explorer#2187 and the label VoiceOver reads
             // since FRUS-Explorer#2185, through `CountCopy`.
             (corpora, "CorpusBrowseView", #"var parts = [CountCopy.documents(corpus.documentCount)]"#,
@@ -171,8 +176,17 @@ import Testing
             (scopes, "ScopeBrowseView", #"defaultValue: "\(CountCopy.volumes(volumes)) · edited \(modified.formatted(date: .abbreviated, time: .omitted))")"#,
              "scopes", "`${count.toLocaleString('en-US')} ${count === 1 ? 'volume' : 'volumes'}${edited ? ` · edited ${edited}` : ''}`"),
             (scopes, "ScopeBrowseView", #"defaultValue: "Edit \(ScopeAxis.displayName(scope))")"#, "scopes", "edit: (name: string) => `Edit ${name}`"),
-            (scopes, "ScopeBrowseView", #"defaultValue: "\(resolved.count) volumes in this scope, by volume number.")"#,
-             "scopes", "drillCaption: (count: number) => `${count.toLocaleString('en-US')} volumes in this scope, by volume number.`"),
+            (scopes, "ScopeBrowseView", #"one: String(localized: "browser.scopes.drill.caption.one", defaultValue: "%@ volume in this scope, by volume number."), many: String(localized: "browser.scopes.drill.caption.many", defaultValue: "%@ volumes in this scope, by volume number."))"#,
+             "scopes", "drillCaption: (count: number) => `${count.toLocaleString('en-US')} ${count === 1 ? 'volume' : 'volumes'} in this scope, by volume number.`"),
+            // The members the server's catalog can't name, for the app's "this device’s".
+            (scopes, "ScopeBrowseView", #"String(localized: "browser.scopes.drill.missing", defaultValue: "Entries referencing volumes outside this device’s catalog: \(missing).")"#,
+             "scopes", "drillMissing: (count: number) => `Entries referencing volumes outside this server’s catalog: ${count.toLocaleString('en-US')}.`"),
+            // A corpus's deletion is asked for by the name the list shows. The app's message says that its other devices
+            // lose it too, and nothing syncs from this server: the web says what stays, and ends in the app's last sentence.
+            (questions, "DeleteQuestion", #"String(localized: "settings.delete.title.named %@", defaultValue: "Delete “%@”?")"#,
+             "corpora", "deleteTitle: (name: string) => `Delete “${name}”?`"),
+            (questions, "DeleteQuestion", #"message: String(localized: "corpora.delete.message.one", defaultValue: "The app deletes it on your other devices too, once they sync. Any corpora you made from it stay as they are."))"#,
+             "corpora", "deleteMessage: 'The corpus is deleted. Its documents, and searches saved inside it, are not. Any corpora you made from it stay as they are.'"),
             (editor, "ScopeEditorView", #"defaultValue: "Volumes (\(scope.volumeIds.count))")"#,
              "scopes", "volumesHeader: (count: number) => `Volumes (${count.toLocaleString('en-US')})`"),
             (editor, "ScopeEditorView", #"defaultValue: "Remove \(volumeId) from this scope")"#,
@@ -213,6 +227,18 @@ import Testing
             "let (x, y) = (a.element.corpus.capturedAt ?? .distantPast, b.element.corpus.capturedAt ?? .distantPast) return x != y ? x > y : a.offset < b.offset",
             "let (x, y) = (a.element.scope.lastModified ?? .distantPast, b.element.scope.lastModified ?? .distantPast) return x != y ? x > y : a.offset < b.offset",
         ], file: "the server's routes")
+        // A corpus's page: each volume's documents by date, a document with none by the volume's first, and those of one day
+        // by number (`CorporaAxis.ordered(_:dates:volumeEarliest:)`).
+        NoteViewParityTests.expect(try Self.app("Browser/CorpusBrowseView.swift"), holds: [
+            "let date = sortKey(dateISO: dates[document.key], volumeEarliest: volumeEarliest)",
+            "return (document, date, DocumentPlace(volumeId: document.volumeId, documentId: document.documentId))",
+            "a.date == b.date ? a.place < b.place : a.date < b.date",
+        ], file: "CorpusBrowseView.swift")
+        NoteViewParityTests.expect(server, holds: [
+            #"func sortKey(_ id: String) -> String { dates["\(volumeId)/\(id)"] ?? earliest ?? "9999" }"#,
+            "(id, sortKey(id), DocumentPlace(volumeId: volumeId, documentId: id))",
+            "a.date == b.date ? a.place < b.place : a.date < b.date",
+        ], file: "WorkingCorpora.swift")
         let filters = try Self.web("search/WorkingCorpora.tsx")
         NoteViewParityTests.expect(filters, holds: [
             "const items = [...(corpora.data?.items ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'en-US'));",
@@ -269,7 +295,7 @@ import Testing
         NoteViewParityTests.expect(try Self.app("App/MacSearchViewModel.swift"), holds: [
             "ResultSetScope(loaded: results.count, shown: displayedResults.count, fetchLimit: lastFetchLimit, totalMatchCount: totalMatchCount,",
             "appliedCorpusTruncation: filterVM?.appliedWorkingCorpusTruncation, route: executedRoute,",
-            "narrowing: ResultSetScope.narrowing(ofRowsSignedBy: filterSignatureOfTheRows))",
+            "narrowing: ResultSetScope.narrowing(ofRowsSignedBy: filterSignatureOfTheRows, route: executedRoute, askedOf: semanticDisclosure?.filtersAskedOf))",
         ], file: "MacSearchViewModel.swift")
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/WorkingCorpora.swift"), holds: [
             #"keys = Array(Set(shown.map { "\($0.volumeId)/\($0.documentId)" })).sorted()"#,
@@ -281,13 +307,15 @@ import Testing
             "var truncationWarning: String? { scope.captureTruncationWarning }",
             "var checklistWarning: String? { scope.captureChecklistWarning }",
             "var provenance: String { scope.captureProvenanceDescription }",
-            "ResultSetScope.narrowing(ofRowsSignedBy: signature, resources: resources, locale: SearchItem.locale)",
+            "ResultSetScope.narrowing(ofRowsSignedBy: signature, route: route, askedOf: askedOf, resources: resources, locale: SearchItem.locale)",
         ], file: "WorkingCorpora.swift")
         // Each case's sentences are the kit's: a complete search, one the fetch cut short, one Checklist Mode hides rows of,
         // one narrowed and one inside a corpus cut short, in the server's locale with its counts grouped.
         let english = Locale(identifier: "en_US")
+        // A match of exactly as many as the server keeps is whole: the count says so, not the ceiling.
         for (loaded, shown, total, narrowing, truncated) in [(3, 3, 3, [String](), false), (7_500, 7_500, 12_345, [], false),
-                                                             (40, 38, 40, ["within 2 volumes"], false), (5, 5, 5, [], true)] {
+                                                             (7_500, 7_500, 7_500, [], false), (40, 38, 40, ["within 2 volumes"], false),
+                                                             (5, 5, 5, [], true)] {
             let kit = ResultSetScope(loaded: loaded, shown: shown, fetchLimit: SearchRequest.retainedLimit, totalMatchCount: total,
                                      documentsOnPage: shown, pageCount: 1,
                                      appliedCorpusTruncation: truncated ? .truncated(total: nil) : nil,
@@ -296,13 +324,37 @@ import Testing
             if shown < loaded {
                 #expect(kit.captureChecklistWarning?.contains((loaded - shown).formatted(.number.locale(english))) == true)
             }
-            #expect(kit.isCapturePartial == (loaded >= SearchRequest.retainedLimit || total > loaded || truncated), "\(loaded) of \(total)")
+            #expect(kit.isCapturePartial == (total > loaded || truncated), "\(loaded) of \(total)")
             #expect(kit.captureProvenanceDescription.hasPrefix("Search results"), "\(kit.captureProvenanceDescription)")
         }
-        // The ceiling the app fetched under, which the server keeps of a search.
+        // The app lists 15,000 of a search on every device, as many as a corpus holds. The server keeps the 7,500 the Mac's
+        // window listed before it: a longer list is a step of its own, for the pages, the readings and the memory it takes.
+        // A capture says where it was cut either way.
         NoteViewParityTests.expect(try Self.app("App/MacSearchViewModel.swift"), holds: [
-            "static let searchHardLimit: Int = 7_500",
+            "init(listLimit: Int = SearchViewModel.listCeiling) { self.listLimit = listLimit lastFetchLimit = listLimit",
+            "let fetchLimit = listLimit",
         ], file: "MacSearchViewModel.swift")
+        NoteViewParityTests.expect(try Self.app("Search/SearchViewModel.swift"), holds: [
+            "nonisolated static let searchHardLimit: Int = 15_000",
+        ], file: "SearchViewModel.swift")
+        #expect(SearchRequest.retainedLimit == 7_500)
+    }
+
+    /// How much of a corpus the served index holds, which the browser says over the counts that several routes send it: the
+    /// kit's sentence for volumes on a server (`WorkingCorpusResolution.coverageDescription(for:)`), with its noun in the
+    /// singular for a corpus of one. The volume's and a section's own pages say the same of their documents.
+    @Test func theBrowsersCoverageIsTheKitsForAServer() throws {
+        let raw = try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts")
+        let phrase = "`${indexed.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} ${total === 1 ? 'document' : 'documents'} indexed on this server`"
+        #expect(try NoteViewParityTests.block("corpora", of: raw).contains("coverage: (indexed: number, total: number) => \(phrase)"))
+        #expect(try NoteViewParityTests.block("browse", of: raw).contains("documentCoverage: (indexed: number, total: number) => \(phrase)"))
+        for (indexed, total) in [(0, 1), (1, 1), (0, 12), (2, 5), (267, 267)] {
+            let kit = WorkingCorpusResolution(indexedKeys: (0..<indexed).map { "v1/d\($0)" }, totalCount: total, missingVolumeIds: [])
+            let browsers = phrase.replacingOccurrences(of: "${indexed.toLocaleString('en-US')}", with: String(indexed))
+                .replacingOccurrences(of: "${total.toLocaleString('en-US')}", with: String(total))
+                .replacingOccurrences(of: "${total === 1 ? 'document' : 'documents'}", with: total == 1 ? "document" : "documents")
+            #expect(browsers == "`\(kit.coverageDescription(for: .server))`")
+        }
     }
 
     /// A recall, as the Mac's window runs one and stamps it: the saved parameters inside the window's
@@ -313,9 +365,12 @@ import Testing
             "parameters = params.runningInside(workingCorpus: filterVM?.appliedWorkingCorpusKeys)",
         ], file: "MacSearchViewModel.swift")
         NoteViewParityTests.expect(try Self.app("Search/SavedSearchFreshnessEvaluator.swift"), holds: [
-            "count = try? await service.searchCount(parameters: saved.searchParameters)",
-            "saved.recordRun(matchCount: count, indexedVolumeCount: indexedVolumeCount)",
-            "let current = try? await service.searchCount(parameters: saved.searchParameters)",
+            "current = await count(of: saved, service: service, people: people)",
+            "saved.recordRun(matchCount: current.matches, indexedVolumeCount: indexedVolumeCount, byPerson: current.byPerson, device: device)",
+            "let current = await count(of: saved, service: service, people: people)",
+            // No count of Documents only from an index that can't tell front matter's two sorts apart.
+            "guard canCount(parameters, indexVersion: service.pipeline.installedDateIndexVersion) else { return (nil, false) }",
+            "parameters.documentTypeFilter != .documentsOnly || !parameters.includeFrontMatter || indexVersion >= IndexingPipeline.historicalFrontMatterIndexVersion",
         ], file: "SavedSearchFreshnessEvaluator.swift")
         NoteViewParityTests.expect(try Self.app("Search/SaveSearchSheet.swift"), holds: [
             "var offeredName: String { words.trimmingCharacters(in: .whitespaces) }",
@@ -327,6 +382,13 @@ import Testing
         NoteViewParityTests.expect(try Self.server("Sources/FRUSLightAPI/SavedSearches.swift"), holds: [
             "self.search = SearchRequest.formFields(search.parameters.runningInside(workingCorpus: nil))",
             "let trimmed = name.trimmingCharacters(in: .whitespaces)",
+            // One count, which a badge compares and a run stamps. The server's index is every reader's, so it names no device,
+            // and a search by person keeps the number it was saved with, as it is run.
+            "let count = await badgeCount(held.search.parameters, for: access.space, in: store, served: served, context: nil)",
+            "SavedSearchFreshness.run(at: UserStoreDate.rounded(time), matchCount: count, indexedVolumeCount: served.indexedVolumeIds.count)",
+            "let current = await badgeCount(saved.parameters, for: access.space, in: store, served: served, context: context)",
+            "guard canCount(parameters, indexVersion: served.corpus.summary.indexVersion) else { return nil }",
+            "parameters.documentTypeFilter != .documentsOnly || !parameters.includeFrontMatter || indexVersion >= IndexingPipeline.historicalFrontMatterIndexVersion",
         ], file: "SavedSearches.swift")
     }
 }

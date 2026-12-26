@@ -1,7 +1,8 @@
 // Corpus Analytics' and Chronology's routes (PLAN's S24f), over the synthetic export: what a request may ask and
 // what is refused, the context both screens read, the export's attachment and the figure's plate, and the
-// answer while no index is served. The charts themselves are held to the kit's over the fixture index in
-// `CorpusAnalyticsParityTests` and `ChronologyParityTests`.
+// answer while no index is served; a time chart's curve, its whole decades and its empty years; and a range of more
+// documents than Chronology's list holds, over seeded ones. The charts themselves are held to the kit's over the fixture
+// index in `CorpusAnalyticsParityTests` and `ChronologyParityTests`.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -97,19 +98,19 @@ import Testing
             #expect(exact.state == "exactUnsupported" && exact.stateDetail?.hasPrefix("=the can’t be charted") == true)
             #expect(problemCode(try await client.execute(uri: "/api/v1/analytics/corpus/documents?term=%3Dthe", method: .get)) == "NOTHING_TO_COUNT")
             let none = try decode(CorpusAnalyticsAnswer.self, try await client.execute(uri: "/api/v1/analytics/corpus?term=zyzzyvaqq", method: .get))
-            #expect(none.state == "empty" && none.stateDetail == "No indexed documents match “zyzzyvaqq”.")
+            #expect(none.state == "empty" && none.stateDetail == "No indexed documents match “zyzzyvaqq.”")
             #expect(problemCode(try await client.execute(uri: "/api/v1/analytics/corpus/export?term=zyzzyvaqq", method: .get)) == "NOTHING_TO_EXPORT")
 
             // The export is an attachment, its name the app's, and the plate the kit's lines.
             let export = try await client.execute(uri: "/api/v1/analytics/corpus/export?term=the&timeZone=Europe/Paris", method: .get)
             #expect(export.status == .ok && export.headers[.contentType] == "text/csv; charset=utf-8")
-            #expect(export.headers[.contentDisposition]?.hasPrefix("attachment; filename=\"FRUS-Analytics-the-By-Year-") == true)
-            #expect(String(buffer: export.body).hasPrefix("# FRUS Explorer — analytics export\n#\n# Figure: \"the\" — By Year\n"))
+            #expect(export.headers[.contentDisposition]?.hasPrefix("attachment; filename=\"FRUS-Analytics-the-by-Year-") == true)
+            #expect(String(buffer: export.body).hasPrefix("#,\"FRUS Explorer — analytics export\"\n#\n#,\"Figure: “the” — by Year\"\n"))
             #expect(problemCode(try await client.execute(uri: "/api/v1/analytics/corpus/export?term=the&timeZone=Mars/Olympus", method: .get))
                     == "INVALID_PARAMETER")
             let plate = try decode(AnalyticsPlate.self, try await client.execute(uri: "/api/v1/analytics/corpus/plate?term=the", method: .get))
-            #expect(plate.lines.first?.role == "title" && plate.lines.first?.text == "\"the\" — By Year")
-            #expect(plate.lines.map(\.role).suffix(2) == ["attribution", "dataPointer"] && plate.fileName.hasPrefix("FRUS-Analytics-the-By-Year-"))
+            #expect(plate.lines.first?.role == "title" && plate.lines.first?.text == "“the” — by Year")
+            #expect(plate.lines.map(\.role).suffix(2) == ["attribution", "dataPointer"] && plate.fileName.hasPrefix("FRUS-Analytics-the-by-Year-"))
 
             // Chronology.
             let range = "from=\(context.chronologyFrom)&to=\(context.chronologyTo)"
@@ -143,6 +144,167 @@ import Testing
         }
     }
 
+    /// A preface with no date in a volume of 1974 to 1980 whose id begins with 1969, as an indexed page with no date is
+    /// stored: a word of its own, `halcyon`, which no document of the export holds.
+    static let undatedPreface = """
+        INSERT INTO document_cache (volume_id, document_id, header, body_text)
+        VALUES ('frus1969-76v37', 'preface', 'Preface', 'A halcyon preface.');
+        INSERT INTO document_dates (volume_id, document_id) VALUES ('frus1969-76v37', 'preface');
+        """
+
+    static func chart(_ client: any TestClientProtocol, _ query: String) async throws -> CorpusAnalyticsAnswer {
+        try decode(CorpusAnalyticsAnswer.self, try await client.execute(uri: "/api/v1/analytics/corpus?\(query)", method: .get))
+    }
+
+    /// The curve comes down to zero in a period that held documents of which none matched, and breaks where there was none
+    /// to match, by year, by month and by day; a page with no date counts in the first year its volume covers, by year and by
+    /// decade alone.
+    @Test func aTimeChartsCurveComesDownToZeroAndBreaks() async throws {
+        let fixture = try await UserDataFixture(indexed: true, edits: Self.undatedPreface)
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            // Two documents of November 1960 match, on two days running; the document of January 1894 and the preface don't.
+            let byYear = try await Self.chart(client, "term=treaties")
+            #expect(byYear.curve == [.init(period: 1894, value: 0, run: 0), .init(period: 1960, value: 2, run: 1), .init(period: 1974, value: 0, run: 2)])
+            #expect(byYear.figureTitle == "“treaties” — by Year" && byYear.footnote == "2 documents matched" && byYear.allYearsTotal == nil)
+            #expect(byYear.decadeAxis == nil && byYear.wholeDecades == nil && byYear.notice == nil && byYear.normalizationCaption == nil)
+            let byMonth = try await Self.chart(client, "term=treaties&axis=byMonth")
+            #expect(byMonth.points == [.init(label: "1894-01", count: 0, run: 0), .init(label: "1960-11", count: 2, run: 1)])
+            let byDay = try await Self.chart(client, "term=treaties&axis=byDay")
+            #expect(byDay.points == [.init(label: "1894-01-25", count: 0, run: 0), .init(label: "1960-11-09", count: 1, run: 1),
+                                     .init(label: "1960-11-10", count: 1, run: 1)])
+            // A share's curve is at zero where the count is, and one of 1960's two documents is half of them.
+            let share = try await Self.chart(client, "term=ambassador&values=percentOfDocuments")
+            #expect(share.curve.map(\.value) == [0, 50, 0] && share.curve.map(\.run) == [0, 1, 2])
+            #expect(share.normalizationCaption
+                    == "The chart divides each year’s matches by all of that year’s documents in the volumes this server has indexed.")
+
+            let preface = try await Self.chart(client, "term=halcyon")
+            #expect(preface.curve == [.init(period: 1894, value: 0, run: 0), .init(period: 1960, value: 0, run: 1), .init(period: 1974, value: 1, run: 2)])
+            #expect(try await Self.chart(client, "term=halcyon&axis=byDecade").segments.map(\.period) == [1970])
+            for axis in ["byMonth", "byDay"] {
+                let undated = try await Self.chart(client, "term=halcyon&axis=\(axis)")
+                #expect(undated.state == "chart" && undated.points.isEmpty && undated.notice?.title == "No Dates to Chart", "\(axis)")
+                #expect(undated.notice?.detail == "None of the documents that match this term has a date. By Year and By Decade count each one in the first year its volume covers.")
+                #expect(undated.footnote == nil && undated.allYearsTotal == nil, "nothing is counted under a sentence that says why")
+            }
+        }
+    }
+
+    /// By Decade counts whole decades, and says so, on the screen, in the file and under the figure, where the years chosen cut
+    /// one; By Month and By Day say that the years hold nothing in place of an empty chart; a scope with nothing in it says
+    /// that it is the scope that has none; and the documents a chart counts are in so many of the volumes searched.
+    @Test func whatAChartSaysOfItsYearsAndItsVolumes() async throws {
+        let fixture = try await UserDataFixture(indexed: true, edits: Self.undatedPreface)
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            let decades = "term=treaties&axis=byDecade&from=1955&to=1965"
+            let cut = try await Self.chart(client, decades)
+            #expect(cut.wholeDecades == "By Decade counts whole decades, so this chart includes years outside 1955–1965.")
+            #expect(cut.decadeAxis?.start == 1945 && cut.decadeAxis?.end == 1965 && cut.decadeAxis?.decades == [1950, 1960])
+            #expect(cut.curve == [.init(period: 1960, value: 2, run: 0)] && cut.segments.map(\.count) == [2])
+            #expect(cut.footnote == "2 documents matched" && cut.allYearsTotal == nil)
+            let whole = try await Self.chart(client, "term=treaties&axis=byDecade&from=1950&to=1969")
+            #expect(whole.wholeDecades == nil && whole.decadeAxis?.decades == [1950, 1960])
+            // The years a chart starts with cut two decades, and no one chose them.
+            let first = try await Self.chart(client, "term=treaties&axis=byDecade")
+            #expect(first.wholeDecades == nil && !first.years.isCustom && first.decadeAxis?.start == 1855)
+            let file = try await client.execute(uri: "/api/v1/analytics/corpus/export?\(decades)&timeZone=America/New_York", method: .get)
+            let lines = String(buffer: file.body).split(separator: "\n").map(String.init)
+            #expect(lines.contains("#,\"Year range: 1955–1965, counted in whole decades (1950–1969)\""), "\(lines)")
+            #expect(lines.contains("#,\"Corpus: counts cover only the 3 volumes indexed on this server, not the entire FRUS series.\""), "\(lines)")
+            let plate = try decode(AnalyticsPlate.self, try await client.execute(uri: "/api/v1/analytics/corpus/plate?\(decades)", method: .get))
+            #expect(plate.lines.contains { $0.text.contains("The figure counts whole decades, so it includes years outside 1955–1965.") }, "\(plate.lines)")
+
+            for axis in ["byMonth", "byDay"] {
+                let none = try await Self.chart(client, "term=treaties&axis=\(axis)&from=1950&to=1955")
+                #expect(none.state == "chart" && none.points.isEmpty, "\(axis)")
+                #expect(none.notice == .init(title: "No Matches in These Years",
+                                             detail: "No document dated from 1950 to 1955 matches “treaties.” Choose other years above the chart."), "\(axis)")
+                #expect(none.footnote == "0 documents matched" && none.allYearsTotal == "2 in all years", "\(axis)")
+                let oneYear = try await Self.chart(client, "term=treaties&axis=\(axis)&from=1950&to=1950")
+                #expect(oneYear.notice?.detail == "No document dated in 1950 matches “treaties.” Choose other years above the chart.", "\(axis)")
+            }
+
+            let scoped = try await Self.chart(client, "term=canal&volume=frus1961-63v06")
+            #expect(scoped.state == "empty" && scoped.stateTitle == "No Results")
+            #expect(scoped.stateDetail == "No indexed document in this scope matches “canal.” Choose another scope above the chart.")
+
+            // Of the volumes the search looked in: every one indexed, or a scope's, less any this server doesn't hold.
+            let two = "volumes=frus1961-63v06&volumes=frus1894Nicaragua"
+            for (scope, dispersion) in [("", "Found in 1 of 3 indexed volumes."), ("&\(two)", "Found in 1 of the 2 indexed volumes in this scope."),
+                                        ("&\(two)&volumes=frus1964-68v01", "Found in 1 of the 2 indexed volumes in this scope."),
+                                        ("&volume=frus1961-63v06", nil)] as [(String, String?)] {
+                let documents = try decode(CorpusAnalyticsDocuments.self, try await client.execute(
+                    uri: "/api/v1/analytics/corpus/documents?term=treaties\(scope)", method: .get))
+                #expect(documents.count == 2 && documents.linkTitle == "View 2 documents" && documents.dispersion == dispersion, "\(scope)")
+            }
+        }
+    }
+
+    /// October 1962 seeded past the 5,000 documents Chronology's list holds: 5,000 on the 1st and 200 on the 2nd, one that
+    /// spans more than a year, and one that reaches past each end of the month.
+    static let october = """
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5200)
+        INSERT INTO document_cache (volume_id, document_id, header, body_text)
+            SELECT 'frus1961-63v06', 'oct' || i, 'Telegram', 'October.' FROM n;
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5200)
+        INSERT INTO document_dates (volume_id, document_id, date_iso, date_iso_max, date_precision)
+            SELECT 'frus1961-63v06', 'oct' || i, day, day, 'day'
+            FROM (SELECT i, CASE WHEN i <= 5000 THEN '1962-10-01' ELSE '1962-10-02' END AS day FROM n);
+        INSERT INTO document_cache (volume_id, document_id, header, body_text)
+        VALUES ('frus1894Nicaragua', 'long', 'Editorial Note', 'A long note.'),
+               ('frus1961-63v06', 'before', 'Letters', 'Letters.'), ('frus1961-63v06', 'after', 'Letters', 'Letters.');
+        INSERT INTO document_dates (volume_id, document_id, date_iso, date_iso_max, date_precision)
+        VALUES ('frus1894Nicaragua', 'long', '1962-10-20', '1964-01-01', 'day'),
+               ('frus1961-63v06', 'before', '1962-09-25', '1962-10-05', 'day'),
+               ('frus1961-63v06', 'after', '1962-10-30', '1962-11-05', 'day');
+        """
+
+    /// A range of more documents than the list holds: the chart counts them all, and the two kinds the list sets apart are
+    /// read whole, though its own 5,000 rows, from either end of the range, hold only some of them, each with its reader's
+    /// summary, and narrowed by the legend's filter.
+    @Test func aRangePastTheListsLimitSetsApartEveryDocumentItShould() async throws {
+        let fixture = try await UserDataFixture(indexed: true, edits: Self.october)
+        defer { withExtendedLifetime(fixture) {} }
+        try await fixture.app.test(.router) { client in
+            let reader = Browser(client: client)
+            let summary = try await reader.send(.post, "/api/v1/me/volumes/frus1894Nicaragua/documents/long/summaries",
+                                                #"{"responseText": "Fifteen months of letters."}"#)
+            #expect(summary.status == .ok || summary.status == .created, "\(String(buffer: summary.body))")
+            let range = "from=1962-10-01&to=1962-10-31"
+            func chronology(_ query: String = "") async throws -> ChronologyAnswer {
+                try decode(ChronologyAnswer.self, try await reader.get("/api/v1/chronology?\(range)\(query)"))
+            }
+            for (order, listed) in [("oldest", 4_999), ("newest", 4_998)] {
+                let answer = try await chronology("&order=\(order)")
+                #expect(answer.isCapped && answer.chartShowsFullDistribution && answer.totalShown == 5_200, "\(order)")
+                #expect(answer.summary == "5,200 documents. The chart shows them all, and the list the first 5,000. Choose fewer days to see the rest.", "\(order)")
+                #expect(answer.table.rows.map(\.last) == ["5000", "200"], "\(order)")
+                // Of the first 5,000 from the oldest, one begins before the month; from the newest, one ends after it, and one
+                // spans more than a year.
+                #expect(answer.groups.reduce(0) { $0 + $1.count } == listed, "\(order)")
+                #expect(answer.spanning?.rows.map(\.documentId) == ["long"] && answer.spanning?.chipTitle == "1 document spans more than a year", "\(order)")
+                #expect(answer.spanning?.rows.first?.snippet == "Fifteen months of letters.", "\(order)")
+                #expect(answer.overflow?.rows.map(\.documentId) == ["before", "after"], "\(order)")
+                #expect(answer.overflow?.chipTitle == "2 documents extend beyond this range", "\(order)")
+            }
+            let nicaragua = try await chronology("&series=frus1894Nicaragua")
+            #expect(nicaragua.spanning?.rows.count == 1 && nicaragua.overflow == nil && nicaragua.totalShown == 5_200)
+            let kennedy = try await chronology("&series=frus1961-63v06")
+            #expect(kennedy.spanning == nil && kennedy.overflow?.rows.count == 2)
+            // The file says what its chart leaves out, and it leaves out nothing for the list's sake.
+            let file = try await client.execute(uri: "/api/v1/chronology/export?\(range)", method: .get)
+            let lines = String(buffer: file.body).split(separator: "\n").map(String.init)
+            for line in ["The chart leaves out documents whose dates span more than a year, most of them editorial notes.",
+                         "The chart leaves out documents dated to a span that starts before the range or ends after it.",
+                         "The chart leaves out documents with no date."] {
+                #expect(lines.contains("#,\"\(line)\""), "\(line)")
+            }
+            #expect(!lines.contains { $0.contains("5,000") }, "\(lines.prefix(20))")
+        }
+    }
+
     /// A query value, percent-encoded.
     static func encoded(_ text: String) -> String {
         var allowed = CharacterSet.alphanumerics
@@ -151,12 +313,21 @@ import Testing
     }
 
     /// The export's file name is the app's `AnalyticsExportDelivery.filenameStem`: the title's letters, digits,
-    /// hyphens and underscores, spaces as hyphens, beside the prefix and the day.
+    /// hyphens and underscores, spaces as hyphens, beside the prefix and the reader's own day.
     @Test func theExportsNameIsTheApps() throws {
+        let greenwich = try #require(TimeZone(identifier: "UTC"))
+        let washington = try #require(TimeZone(identifier: "America/New_York"))
         let day = try #require(ISO8601DateFormatter().date(from: "2026-11-14T12:00:00Z"))
-        #expect(CorpusAnalyticsRoutes.filenameStem(title: "\"cold war\" — By Year", date: day) == "FRUS-Analytics-cold-war-By-Year-2026-11-14")
-        #expect(CorpusAnalyticsRoutes.filenameStem(title: "—", date: day) == "FRUS-Analytics-chart-2026-11-14")
-        let long = CorpusAnalyticsRoutes.filenameStem(title: String(repeating: "a", count: 400), date: day)
+        #expect(CorpusAnalyticsRoutes.filenameStem(title: "“cold war” — by Year", date: day, timeZone: greenwich)
+                == "FRUS-Analytics-cold-war-by-Year-2026-11-14")
+        #expect(CorpusAnalyticsRoutes.filenameStem(title: "—", date: day, timeZone: greenwich) == "FRUS-Analytics-chart-2026-11-14")
+        let long = CorpusAnalyticsRoutes.filenameStem(title: String(repeating: "a", count: 400), date: day, timeZone: greenwich)
         #expect(ExportFileName.length(of: long) + 8 <= ExportFileName.maxLength && long.hasSuffix("-2026-11-14"))
+        // Half past nine in the evening in Washington is the next day in Greenwich.
+        let evening = try #require(ISO8601DateFormatter().date(from: "2026-11-15T02:30:00Z"))
+        #expect(CorpusAnalyticsRoutes.filenameStem(title: "“canal” — by Year", date: evening, timeZone: washington)
+                == "FRUS-Analytics-canal-by-Year-2026-11-14")
+        #expect(CorpusAnalyticsRoutes.filenameStem(title: "“canal” — by Year", date: evening, timeZone: greenwich)
+                == "FRUS-Analytics-canal-by-Year-2026-11-15")
     }
 }

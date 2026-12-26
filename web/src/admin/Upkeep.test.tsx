@@ -188,9 +188,9 @@ describe('Administration ▸ Status, a Standalone server’s index upkeep', () =
 });
 
 describe('Cite, a side-loaded volume’s document', () => {
-  it('says that the server cannot confirm the volume is published, and offers no link', async () => {
+  it('says that the server can’t confirm the volume is published, and offers no link', async () => {
     const note =
-      'This volume was side-loaded, not downloaded from the published catalogue. This server cannot confirm it is published, so no history.state.gov link is included — check the citation before using it.';
+      'An admin added this volume from a file; it wasn’t downloaded from the published catalog. This server can’t confirm it’s published, so the citation has no history.state.gov link. Check the citation before you use it.';
     const cited: DocumentCitation = {
       volumeId: 'draft-volume',
       documentId: 'd1',

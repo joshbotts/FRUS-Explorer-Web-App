@@ -367,12 +367,16 @@ enum MeaningSearchRoutes {
 
     /// The bundled generation, or the refusal of a server whose vectors are refused, which then searches nothing by meaning.
     static func bundle(_ vectors: SemanticVectors) async throws -> SemanticBundle {
-        switch await vectors.bundle() {
-        case .success(let bundle): return bundle
-        case .failure(let refusal):
-            throw APIProblem(.serviceUnavailable, code: "SEMANTIC_UNAVAILABLE",
-                             detail: "This server cannot search by meaning: its semantic vectors are refused. \(refusal.description)")
-        }
+        guard case .success(let bundle) = await vectors.bundle() else { throw unreadable }
+        return bundle
+    }
+
+    /// What a search by meaning is told where the server can't use its bundled vectors, as the app's search says of a build
+    /// without them (`SemanticModeError.unavailable`). Which file is wrong, and how, is the administrator's to read, in
+    /// Administration (`SemanticVectorsReport`), so this leaves it out.
+    static var unreadable: APIProblem {
+        APIProblem(.serviceUnavailable, code: "SEMANTIC_UNAVAILABLE",
+                   detail: serverCouldNotRead("its match files", so: "it can’t search by meaning"))
     }
 
     /// The run of `question` under `parameters` as `scoped` searches it: the one the served index keeps, or the kit's run
@@ -429,8 +433,7 @@ enum MeaningSearchRoutes {
         case .modelNotDownloaded:
             EncoderRefusal.unavailable("the image holds no search model").problem
         case .vectorsUnavailable:
-            APIProblem(.serviceUnavailable, code: "SEMANTIC_UNAVAILABLE",
-                       detail: "This server cannot search by meaning: its semantic vectors are unavailable.")
+            unreadable
         }
     }
 

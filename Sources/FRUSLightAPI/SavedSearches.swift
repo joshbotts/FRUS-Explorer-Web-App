@@ -4,7 +4,7 @@
 // holds to the app's source), and read back as `SavedSearch.searchParameters` reads them
 // (`ResearchExport.savedSearch`). Listed newest first, as the Saved Searches sheet lists them; renamed
 // and deleted as the sheet does; recalled, which stamps the watermark from the saved search's own
-// count, as `SavedSearchFreshnessEvaluator.recordRun(of:service:indexedVolumeCount:context:)` does;
+// count, as `SavedSearchFreshnessEvaluator.recordRun(of:service:people:indexedVolumeCount:context:device:)` does;
 // and each evaluated for "+N since last run" by the kit's rules (`SavedSearchFreshness`), writing the
 // backfill an evaluation may give, as `newResultCount(for:service:people:context:device:)` writes it.
 

@@ -68,7 +68,7 @@ import Testing
 
             // Its citation carries the app's sentence, and no link to a page history.state.gov may not have.
             let cited = try decode(DocumentCitation.self, try await owner.get("/api/v1/volumes/\(id)/documents/d1/citation"))
-            #expect(cited.provenanceNote == CitationRoutes.sideloadedNote)
+            #expect(cited.provenanceNote == CitationRoutes.provenanceNote(adminAddedIt: true))
             #expect(cited.canonicalURL == nil && !cited.bibtex.contains("history.state.gov") && !cited.ris.contains("history.state.gov"))
             let catalogued = try decode(DocumentCitation.self,
                                         try await owner.get("/api/v1/volumes/frus1961-63v06/documents/d1/citation"))
@@ -77,6 +77,25 @@ import Testing
             // Present already: refused, in the kit's words.
             let again = try await Self.sideload(owner, file: "\(id).xml", try Self.fixtureXML())
             #expect(problemCode(again) == "VOLUME_EXISTS" && again.status == .conflict)
+        }
+    }
+
+    /// A volume the catalogue doesn't list that no admin side-loaded here, its file put in the volumes folder by hand or
+    /// left there from a catalogue that listed it, is cited with the app's other note, which claims no side-load, and with
+    /// no link either; side-loaded, as an admin's file under a name of its own is, it has the first.
+    @Test func aVolumeNoAdminAddedIsCitedWithTheAppsOtherNote() async throws {
+        let fixture = try await Fixture(volumes: [])
+        defer { withExtendedLifetime(fixture) {} }
+        let id = "frus1894Nicaragua-found"
+        let folder = fixture.users.server.files.volumesDirectory
+        try Data(try Self.fixtureXML().utf8).write(to: folder.appendingPathComponent("\(id).xml"))
+        await fixture.resources.refreshLocalVolumes(in: folder)
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let cited = try decode(DocumentCitation.self, try await owner.get("/api/v1/volumes/\(id)/documents/d1/citation"))
+            #expect(cited.provenanceNote == CitationRoutes.provenanceNote(adminAddedIt: false))
+            #expect(cited.provenanceNote?.hasPrefix("This server’s catalog doesn’t list this volume.") == true)
+            #expect(cited.canonicalURL == nil && !cited.bibtex.contains("history.state.gov"))
         }
     }
 

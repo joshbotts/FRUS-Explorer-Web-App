@@ -1,8 +1,8 @@
 // The library's indexing through the router (PLAN's S21d): Index, a job whose volumes the served index then
 // holds; the Library's word on each volume, a pass that failed kept with its stage; Status with the job's
-// progress while it runs; a cancel within a volume, which S21a's stop ends once its documents are stored and
-// the next indexing finishes; Remove refused while a job may index the volume; and an Import server, which
-// indexes nothing.
+// progress while it runs; the people's list, which says it is still being filled until the job has grouped them; a
+// cancel within a volume, which S21a's stop ends once its documents are stored and the next indexing finishes; Remove
+// refused while a job may index the volume; and an Import server, which indexes nothing.
 
 @testable import FRUSCoreKit
 @testable import FRUSLightCore
@@ -156,6 +156,42 @@ import Testing
             #expect(try decode(AdminJob.self, try await owner.get("/api/v1/admin/jobs/\(job.id)")).state == "succeeded")
             #expect(try decode(AdminLibrary.self, try await owner.get(Self.library)).indexing == .init(active: false, volume: nil))
         }
+    }
+
+    /// A list of people with no one in it says it is still being filled while a job indexes, and not that the volumes name
+    /// no one: an index of a volume with no list of persons has no people and is not gathering them; while the next job is
+    /// held inside a volume that has one, it is; and once that job ends the people are there, and it is not. An Import
+    /// server, which indexes nothing, never is.
+    @Test func aListOfPeopleWithNoOneInItSaysTheyAreStillGatheredWhileAJobRuns() async throws {
+        let fixture = try await Fixture(volumes: ["frus1894Nicaragua", "frus1961-63v06"])
+        defer { withExtendedLifetime(fixture) {} }
+        let gate = JobGate()
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            #expect(try await owner.send(.post, Self.index, #"{"volumeIds":["frus1894Nicaragua"]}"#).status == .accepted)
+            await fixture.users.jobs.waitUntilIdle()
+            let none = try decode(PeopleList.self, try await owner.get("/api/v1/people"))
+            #expect(none.count == 0 && none.sections.isEmpty && !none.gathering)
+
+            await fixture.indexer.setWriterOpenedTestHook { pipeline in
+                await pipeline.setDocumentBatchStoredTestHook { volumeId, _ in
+                    if volumeId == "frus1961-63v06" { await gate.wait() }
+                }
+            }
+            #expect(try await owner.send(.post, Self.index, #"{"volumeIds":["frus1961-63v06"]}"#).status == .accepted)
+            await gate.untilReached()
+            let during = try decode(PeopleList.self, try await owner.get("/api/v1/people"))
+            gate.open()
+            #expect(during.count == 0 && during.gathering)
+
+            await fixture.users.jobs.waitUntilIdle()
+            let after = try decode(PeopleList.self, try await owner.get("/api/v1/people"))
+            #expect(after.count > 0 && !after.gathering, "\(after.count)")
+        }
+        let importing = try await Fixture(mode: .import, volumes: [])
+        #expect(await PeopleRules.isGathering(importing.indexer) == false)
+        #expect(await PeopleRules.isGathering(nil) == false)
+        withExtendedLifetime(importing) {}
     }
 
     /// A cancel asked for while a volume's pass runs stops it once its documents are stored (S21a's stop):

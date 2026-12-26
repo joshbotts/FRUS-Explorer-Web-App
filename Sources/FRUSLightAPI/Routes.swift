@@ -69,7 +69,7 @@ func buildRouter(state: ServerState, resources: ServerResources, reader: ReaderS
     FacetRoutes.add(to: router, provider: provider, resources: resources, users: users)
     ReadingRoutes.add(to: router, provider: provider, resources: resources, users: users)
     ReaderRoutes.add(to: router, reader: reader, provider: provider, resources: resources, base: base)
-    CitationRoutes.add(to: router, reader: reader, provider: provider, resources: resources)
+    CitationRoutes.add(to: router, reader: reader, provider: provider, resources: resources, library: library)
     SourceExplorerRoutes.add(to: router, provider: provider, resources: resources, reader: reader)
     // Look Up's readings of a selection (PLAN's S22e), which need no key.
     LookUpRoutes.add(to: router, provider: provider, resources: resources, reader: reader)

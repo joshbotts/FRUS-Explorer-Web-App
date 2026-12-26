@@ -64,6 +64,12 @@ import Testing
          "The app couldn’t read its word counts for the series, so Collocates has nothing to compare your results with. Quit the app and open it again. If Collocates still doesn’t load, check for an update to the app.",
          "Sources/FRUSLightAPI/Collocates.swift",
          #"serverCouldNotRead("its word counts for the series", so: "Collocates has nothing to compare your results with")"#),
+        (SourceNames.annotations, "browser.annotations.unavailable.detail",
+         "The app couldn’t read its data on the editors’ annotations. Quit the app and open it again. If this page still doesn’t load, check for an update to the app.",
+         "Sources/FRUSLightAPI/Annotations.swift", #"serverCouldNotRead("its data on the editors’ annotations")"#),
+        // The app's of a build without the vectors, which names no file and nobody to ask.
+        (SourceNames.search, "search.semantic.error.unavailable.mac", "Searching by meaning is not available in this build.",
+         "Sources/FRUSLightAPI/MeaningSearch.swift", #"serverCouldNotRead("its match files", so: "it can’t search by meaning")"#),
     ]
 
     /// The app's files these sentences are in.
@@ -75,6 +81,8 @@ import Testing
         static let mapCopy = "Semantic/Map/SemanticMapCopy.swift"
         static let wordCloud = "Analytics/WordCloud/WordCloudView.swift"
         static let collocates = "Search/CollocationView.swift"
+        static let search = "App/MacSearchViewModel.swift"
+        static let annotations = "Browser/AnnotationsAxisViews.swift"
     }
 
     @Test func dataTheServerCouldNotReadIsSaidInItsOwnWords() throws {

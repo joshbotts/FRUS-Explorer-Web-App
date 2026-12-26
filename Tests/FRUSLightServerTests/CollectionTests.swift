@@ -837,6 +837,44 @@ import Testing
         }
     }
 
+    /// A summary prompt the user holds no more, or never did, as a standard one of the app's, which an export leaves out,
+    /// reads *Prompt not found* wherever a choice names it (L174): what a section and a document follow, a document's own in
+    /// its setting's list, and the settings it would give to others. *None* is said only where no prompt is chosen.
+    @Test func aSummaryPromptTheUserDoesNotHoldReadsPromptNotFound() async throws {
+        let fixture = try await UserDataFixture(volumes: [Self.volume])
+        defer { withExtendedLifetime(fixture) {} }
+        let brief = "AA000000-0000-4000-8000-000000000001", record = "AA000000-0000-4000-8000-000000000002"
+        try fixture.rows.addPrompt(brief, name: "Brief")
+        try fixture.rows.addPrompt(record, name: "Meeting Record")
+        try await fixture.app.test(.router) { client in
+            let owner = Browser(client: client)
+            let made = try await Self.made(owner, "Prompts")
+            let path = "\(Self.base)/\(made.id)"
+            let heading = try await Self.edit(owner, "\(path)/blocks", #"{"kind": "heading"}"#).entryIds[0]
+            let letters = try await Self.edit(owner, "\(path)/documents", try Self.documents(["d1", "d2"])).entryIds
+            _ = try await Self.detail(owner, .patch, path, #"{"summaryPromptId": "\#(brief)"}"#)
+            _ = try await Self.detail(owner, .patch, "\(path)/entries/\(letters[0])", #"{"summaryPromptIdOverride": "\#(record)"}"#)
+
+            /// What the section follows, what the second document does, and the first's own, in the list and in the sheet.
+            func names() async throws -> [String?] {
+                let section = try decode(EntryInspector.self, try await owner.get("\(path)/entries/\(heading)/inspector"))
+                let second = try decode(EntryInspector.self, try await owner.get("\(path)/entries/\(letters[1])/inspector"))
+                let own = try await Self.detail(owner, .get, path).ownSettings.first { $0.setting == "summaryPrompt" }
+                let sheet = try decode(SameSettingsSheet.self, try await owner.get("\(path)/entries/\(letters[0])/same-settings"))
+                return [section.follows["summaryPrompt"], second.follows["summaryPrompt"], own?.rows.first?.value,
+                        sheet.settings.first { $0.setting == "summaryPrompt" }?.value]
+            }
+            #expect(try await names() == ["Follow the collection: Brief", "Follow the collection: Brief", "Meeting Record", "Meeting Record"])
+
+            try fixture.rows.run("DELETE FROM prompts")
+            #expect(try await names() == ["Follow the collection: Prompt not found", "Follow the collection: Prompt not found",
+                                          "Prompt not found", "Prompt not found"])
+            _ = try await Self.detail(owner, .patch, path, #"{"summaryPromptId": null}"#)
+            _ = try await Self.detail(owner, .patch, "\(path)/entries/\(letters[0])", #"{"summaryPromptIdOverride": null}"#)
+            #expect(try await names() == ["Follow the collection: None", "Follow the collection: None", nil, "Follow the collection: None"])
+        }
+    }
+
     /// Selected passages (L46, #2090): a document at the depth, its own or its section's, offers its highlights, each of
     /// them while none is chosen. Its row's chip says what it offers until its document is read (`…/passages`), then what
     /// it prints, a passage whose words its text no longer holds left out; its settings mark that passage Left out and say

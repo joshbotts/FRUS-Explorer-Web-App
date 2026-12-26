@@ -166,7 +166,7 @@ import Testing
             (Self.axis, "browser.annotations.practice.numbered",
              "The editors numbered the documents in print, so that each heading opens with its number: “12. Telegram From …”.", "numbered"),
             (Self.axis, "browser.annotations.practice.crossReferences",
-             "The editors' notes point to other documents in the volume, to other volumes and to printed pages: “See Document 12”, “see p. 123”.",
+             "The editors' notes point to other documents in the volume, to other volumes and to printed pages: “See Document 12,” “see p. 123.”",
              "crossReferences"),
             (Self.axis, "browser.annotations.practice.editorialNotes",
              "Where no single document tells the story, the editors wrote a note of their own, set between the documents.", "editorialNotes"),
@@ -175,18 +175,13 @@ import Testing
             (Self.axis, "browser.annotations.practice.marginalNotes",
              "A few volumes print notes written in a document's margin, set off from its text.", "marginalNotes"),
             (Self.axis, "browser.annotations.practice.printedAids",
-             "Besides its documents, a volume prints front and back matter to help readers use it: a preface, lists of sources, abbreviations and persons, an index.",
+             "Besides its documents, a volume prints front and back matter to help you use it: a preface; lists of sources, abbreviations, and persons; and an index.",
              "printedAids"),
             // The sentences of "In the app" whose screens this server has too; the others are the web's own, below.
             (Self.axis, "browser.annotations.app.abbreviations", "The reader opens a linked abbreviation's meaning.", "abbreviations"),
             (Self.axis, "browser.annotations.app.numbered", "Document titles and citations give the number the volume prints.", "numbered"),
             (Self.axis, "browser.annotations.app.editorialNotes", "Search can limit its results to editorial notes.", "editorialNotes"),
             (Self.axis, "browser.annotations.app.footnotes", "The reader shows each footnote with its document.", "footnotes"),
-            // The reader opens each of a volume's printed aids by its id, as the app's does, its lists of
-            // sources and persons among them, which the app's Browse opens as lists of their own and this
-            // server's names (the follow-ups of S21b).
-            (Self.axis, "browser.annotations.app.printedAids",
-             "A volume's page lists them under Front Matter and Back Matter, and the reader opens each one.", "printedAids"),
             (Self.axis, "browser.annotations.app.none", "The reader shows these as printed. Nothing else in the app reads them yet.", "none"),
             (Self.axis, "browser.annotations.era.retrospective", "the late retrospectives", "eraRetrospective"),
             (Self.axis, "browser.annotations.era.retrospective.short", "Retro.", "eraRetrospectiveShort"),
@@ -249,6 +244,12 @@ import Testing
             ("browser.annotations.app.crossReferences",
              "The reader follows each one, and the Cross-Reference graph and Cross-Volume Connections draw them.",
              "crossReferences", "The reader follows each one."),
+            // The app's Browse opens the list of persons as a list of its own, which this server's page of the volume names
+            // and doesn't open; the reader here opens each of the printed aids by its id, that list among them, where Next
+            // or a link reaches it (the follow-ups of S21b).
+            ("browser.annotations.app.printedAids",
+             "A volume’s page lists them under Front Matter and Back Matter, and you can open each one.",
+             "printedAids", "A volume’s page lists them under Front Matter and Back Matter, and the reader opens each one."),
         ]
         let appUse = try Self.nested("appUse", in: block)
         for sentence in own {
@@ -260,11 +261,10 @@ import Testing
         #expect(NoteViewParityTests.writes(axis, "browser.annotations.app.despatch",
                                            "Source Explorer shows a document's despatch number with its archival series."))
         #expect(!appUse.contains("despatch:"))
-        // The app says to reinstall it; the web keeps its first sentence.
-        let unavailable = "The bundled annotation data could not be loaded."
-        #expect(NoteViewParityTests.writes(try Self.app(Self.views), "browser.annotations.unavailable.detail",
-                                           unavailable + " Reinstalling the app restores it."))
-        #expect(Self.holds(block, "unavailableDetail", unavailable))
+        // Of data that couldn't be read the app says to quit it and open it again. The page here shows the server's own
+        // sentence, which `ServerWordsParityTests` holds beside the app's, under the app's title.
+        #expect(try Self.web("browse/AnnotationsScreen.tsx")
+            .contains("<h2>{words.unavailableTitle}</h2> <p>{error.message}</p>"))
     }
 
     /// The app's format strings, each a function in copy.ts that writes what the format writes, its

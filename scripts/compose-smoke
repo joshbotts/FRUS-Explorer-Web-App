@@ -792,7 +792,7 @@ assert draft["sideloaded"] and not draft["catalogued"] and draft["status"] == "i
 curl -s --max-time 10 -o "$work/draft-citation.json" "$library_base/api/v1/volumes/smoke-draft/documents/d1/citation"
 python3 -c 'import json, sys
 cited = json.load(open(sys.argv[1], encoding="utf-8"))
-assert cited["provenanceNote"].startswith("This volume was side-loaded, not downloaded from the published catalogue. This server cannot confirm it is published"), cited
+assert cited["provenanceNote"].startswith("An admin added this volume from a file; it wasn’t downloaded from the published catalog. This server can’t confirm it’s published"), cited
 assert "canonicalURL" not in cited and "history.state.gov" not in cited["bibtex"], cited' "$work/draft-citation.json" \
   || fail "the side-loaded volume's citation does not carry the app's sentence: $(head -c 400 "$work/draft-citation.json")"
 probe=$(curl -s --max-time 10 "$library_base/api/v1/search?keywords=smokeprobe" | sed -nE 's/.*"total":([0-9]+).*/\1/p')

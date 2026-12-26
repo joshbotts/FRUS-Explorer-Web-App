@@ -62,17 +62,28 @@ import Testing
             // fixture index, in `SourceExplorerParityTests`.
             #expect(document.scope == "all" && document.anchorVolumeId == Self.volume)
             #expect(document.scopes.first == "volume" && document.scopes.last == "all")
+            // The document gives nothing to match on, and its list says so, whichever scope it looks in.
+            let unmatched = "The app can’t match this document to others. For that, it needs a source note with a lot number, a central-files number, a film number, a CIA job number, a series in a record group, or a library’s collection."
+            #expect(document.documents.isEmpty && document.totalCount == 0 && document.notShown == nil)
+            #expect(document.whyEmpty == "documentUnmatched" && document.emptyMessage == unmatched)
             let volume = try decode(ArchivalNeighborsAnswer.self,
                                     try await client.execute(uri: "\(base)?volumeId=\(Self.volume)&documentId=d1&scope=volume", method: .get))
-            #expect(volume.scope == "volume")
-            // A Sources row's opens on This volume; a class alone has no picker.
+            #expect(volume.scope == "volume" && volume.whyEmpty == "documentUnmatched" && volume.emptyMessage == unmatched)
+            // A Sources row's opens on This volume; a class alone has no picker. Neither is a document's, so its empty list
+            // says that none cites the source, and where it looked.
             let row = try decode(ArchivalNeighborsAnswer.self,
                                  try await client.execute(uri: "\(base)?lotFile=66%20D%20204&anchor=\(Self.volume)", method: .get))
             #expect(row.scope == "volume" && row.anchorVolumeId == Self.volume)
+            #expect(row.whyEmpty == "source" && row.emptyMessage
+                    == "No document in this scope cites this archival source. Choose All volumes to search everything you’ve indexed.")
             let cls = try decode(ArchivalNeighborsAnswer.self, try await client.execute(uri: "\(base)?decimalClass=611.61", method: .get))
             #expect(cls.scopes.isEmpty && cls.scope == "all" && cls.anchorVolumeId == nil)
             let collection = try decode(ArchivalNeighborsAnswer.self, try await client.execute(uri: "\(base)?collection=lot:66D204", method: .get))
             #expect(collection.scopes.isEmpty && collection.scope == "all")
+            for list in [cls, collection] {
+                #expect(list.whyEmpty == "source" && list.emptyMessage
+                        == "No document in your indexed volumes cites this archival source. You can index more volumes and look again.")
+            }
             // A Sources row naming its record for the fallback, which the route reads from the authority off the pool.
             let fallback = try decode(ArchivalNeighborsAnswer.self, try await client.execute(
                 uri: "\(base)?lotFile=66%20D%20204&aliasCollection=lot:66D204&anchor=\(Self.volume)", method: .get))
@@ -93,6 +104,67 @@ import Testing
             }
             let aliases = (0...ArchivalNeighborsRoutes.maximumAliases).map { "aliasName=n\($0)" }.joined(separator: "&")
             #expect(problemCode(try await client.execute(uri: "\(base)?lotFile=1&\(aliases)", method: .get)) == "INVALID_PARAMETER")
+        }
+    }
+
+    /// What a list says of itself, over source notes put in the index: that no other document shares a document's source, in
+    /// its scope or in every volume; how many more share it than the list shows; and, where the index can't be asked, that
+    /// the app couldn't look, which is no answer about the source and which the browser says in its own words. Source
+    /// Explorer's own list says the same three things of the same document.
+    @Test func whatANeighboursListSaysOfItself() async throws {
+        let note = "Source: Department of State, Presidential Correspondence: Lot 66 D 204. Secret."
+        /// Documents of the volume that cite the lot, the first of them with its note in the text that `…/sources` reads.
+        func citing(_ documents: String...) -> String {
+            """
+            UPDATE document_cache SET source_note = '\(note)' WHERE volume_id = '\(Self.volume)' AND document_id = 'd1';
+            INSERT INTO document_sources (volume_id, document_id, repository, lot_file, lot_file_norm, series_name, citation_era, raw_text)
+            VALUES \(documents.map { """
+                ('\(Self.volume)', '\($0)', 'Department of State', '66 D 204', '66D204', 'Presidential Correspondence', 'lot_file', '\(note)')
+                """ }.joined(separator: ", "));
+            """
+        }
+        let document = "/api/v1/archival-neighbors?volumeId=\(Self.volume)&documentId=d1"
+        let sources = "/api/v1/volumes/\(Self.volume)/documents/d1/sources"
+
+        let alone = try await UserDataFixture(indexed: true, edits: citing("d1"))
+        defer { withExtendedLifetime(alone) {} }
+        try await alone.app.test(.router) { client in
+            let everywhere = "No other document in your indexed volumes cites this archival source. You can index more volumes and look again."
+            let all = try decode(ArchivalNeighborsAnswer.self, try await client.execute(uri: document, method: .get))
+            #expect(all.documents.isEmpty && all.whyEmpty == "document" && all.emptyMessage == everywhere && all.basis == "Lot 66 D 204")
+            let here = try decode(ArchivalNeighborsAnswer.self, try await client.execute(uri: "\(document)&scope=volume", method: .get))
+            #expect(here.whyEmpty == "document" && here.emptyMessage
+                    == "No other document in this scope cites this archival source. Choose All volumes to search everything you’ve indexed.")
+            let panel = try decode(SourceExplorerAnswer.self, try await client.execute(uri: sources, method: .get)).neighbours
+            #expect(panel.documents.isEmpty && panel.emptyState == "noNeighbors" && panel.emptyMessage == everywhere)
+        }
+
+        // The kit counts the source notes and lists the documents, so a note whose document the index lacks is one more
+        // than the list shows, as the thirty-first of a long list is.
+        let more = try await UserDataFixture(indexed: true, edits: citing("d1", "d2", "d3"))
+        defer { withExtendedLifetime(more) {} }
+        try await more.app.test(.router) { client in
+            let all = try decode(ArchivalNeighborsAnswer.self, try await client.execute(uri: document, method: .get))
+            #expect(all.documents.map(\.documentId) == ["d2"] && all.totalCount == 2)
+            #expect(all.notShown == "Not shown: 1 more document that shares this source.")
+            #expect(all.whyEmpty == nil && all.emptyMessage == nil)
+            let panel = try decode(SourceExplorerAnswer.self, try await client.execute(uri: sources, method: .get)).neighbours
+            #expect(panel.documents.map(\.documentId) == ["d2"] && panel.notShown == all.notShown)
+            #expect(panel.emptyState == nil && panel.emptyMessage == nil)
+        }
+
+        let unread = try await UserDataFixture(indexed: true, edits: citing("d1", "d2")
+                                               + " ALTER TABLE document_sources RENAME TO document_sources_away;")
+        defer { withExtendedLifetime(unread) {} }
+        try await unread.app.test(.router) { client in
+            let base = "/api/v1/archival-neighbors"
+            for asked in [document, "\(document)&scope=volume", "\(base)?lotFile=66%20D%20204&anchor=\(Self.volume)",
+                          "\(base)?decimalClass=611.61", "\(base)?collection=lot:66D204"] {
+                let list = try decode(ArchivalNeighborsAnswer.self, try await client.execute(uri: asked, method: .get))
+                #expect(list.documents.isEmpty && list.whyEmpty == "failed" && list.emptyMessage == nil, "\(asked)")
+            }
+            let panel = try decode(SourceExplorerAnswer.self, try await client.execute(uri: sources, method: .get)).neighbours
+            #expect(panel.documents.isEmpty && panel.emptyState == "failed" && panel.emptyMessage == nil)
         }
     }
 
@@ -152,7 +224,10 @@ import Testing
             let answer = try decode(ArchivalCollectionAnswer.self,
                                     try await client.execute(uri: "/api/v1/archival-collection?id=lot:66D204", method: .get))
             #expect(answer.id == record.id && answer.name == record.name && answer.aliases == record.aliases)
-            #expect(answer.lotFileNorm == record.lotFileNorm && answer.volumes.map(\.volumeId) == record.volumeIds)
+            // The repository and the lot by the names a reader knows, and not by the authority's keys.
+            #expect(answer.repository == record.repositoryName && answer.recordGroup == record.recordGroup)
+            #expect(answer.lotNumber == record.lotNumber && answer.lotNumber == "66 D 204" && record.lotFileNorm == "66D204")
+            #expect(answer.volumes.map(\.volumeId) == record.volumeIds)
             #expect(answer.volumes.allSatisfy { $0.title != nil })
             #expect(answer.children.map(\.name) == record.children.map(\.name))
             // The sections from the bundled files (S22d's follow-up), each held to the view in `SourceExplorerRecordParityTests`.
@@ -166,6 +241,37 @@ import Testing
         }
     }
 
+    /// An address kept from an earlier release (PLAN's S38a): a record's id is its lot's key or its name's, by rules the app's
+    /// data can change, so an id the authority has given up is read by the rules as they are now, and the refusal names the
+    /// record they lead to. An id that they leave as it is, or that leads to no record, is refused as any other is.
+    @Test func anAddressAnUpdateChanged() async throws {
+        let fixture = try await UserDataFixture(indexed: true)
+        defer { withExtendedLifetime(fixture) {} }
+        let authority = try #require(try TestResources.value().collectionAuthority)
+        func address(_ path: String, _ name: String, _ id: String) -> String {
+            "/api/v1/\(path)?\(name)=\(id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? id)"
+        }
+        try await fixture.app.test(.router) { client in
+            for (id, successor) in [
+                // The lot's key once ran on with the words after its number.
+                ("lot:64D563FILESOFTHEPOLICYPLANNINGSTAFF", APIProblem.Successor(id: "lot:64D563", name: "PPS Files, Lot 64 D 563")),
+                // An abbreviation's stops are no part of a name's key.
+                ("txt:|j.c.s. file", APIProblem.Successor(id: "txt:|jcs file", name: "JCS Files")),
+            ] {
+                #expect(authority.record(id: id) == nil && authority.record(id: successor.id)?.name == successor.name, "\(id)")
+                for uri in [address("archival-collection", "id", id), address("archival-neighbors", "collection", id)] {
+                    let refused = try problem(try await client.execute(uri: uri, method: .get), .notFound)
+                    #expect(refused.code == "COLLECTION_NOT_FOUND" && refused.successor == successor, "\(uri)")
+                }
+            }
+            for id in ["txt:|cfm file", "lot:FILE66D329", "nowhere"] {
+                #expect(authority.record(id: id) == nil, "\(id)")
+                let refused = try problem(try await client.execute(uri: address("archival-collection", "id", id), method: .get), .notFound)
+                #expect(refused.code == "COLLECTION_NOT_FOUND" && refused.successor == nil, "\(id)")
+            }
+        }
+    }
+
     /// The panels for notes of the kinds the fixtures lack, through the kit's resolution with no index, as the app's
     /// view draws them while its index starts.
     @Test func aVolumesOutlineAndItsRefusals() async throws {
@@ -175,8 +281,28 @@ import Testing
             let base = "/api/v1/volumes/\(Self.volume)/sources"
             let outline = try decode(VolumeSourcesOutline.self, try await client.execute(uri: base, method: .get))
             #expect(outline.volumeId == Self.volume)
+            // The index holds the volume's documents, and neither its list nor the record that a pass over it finished: the
+            // list isn't there to show, and the page says that it's waiting and not that the volume has none.
+            #expect(outline.rows.isEmpty && !outline.indexed)
             #expect(problemCode(try await client.execute(uri: "\(base)?scope=all", method: .get)) == "UNKNOWN_PARAMETER")
             #expect(problemCode(try await client.execute(uri: "/api/v1/volumes/frus1800nowhere/sources", method: .get)) == "VOLUME_NOT_FOUND")
+        }
+        // A volume whose pass finished and found no list, and one whose list is stored before its pass's end.
+        let finished = try await servingSyntheticExport(includesOwnText: true)
+        defer { withExtendedLifetime(finished) {} }
+        try await finished.app.test(.router) { client in
+            let outline = try decode(VolumeSourcesOutline.self, try await client.execute(
+                uri: "/api/v1/volumes/\(SyntheticExport.ownTextVolume)/sources", method: .get))
+            #expect(outline.rows.isEmpty && outline.indexed)
+        }
+        let listed = try await UserDataFixture(indexed: true, edits: """
+            INSERT INTO volume_sources (volume_id, entry_text, kind) VALUES ('\(Self.volume)', 'Unpublished Sources', 'prose');
+            """)
+        defer { withExtendedLifetime(listed) {} }
+        try await listed.app.test(.router) { client in
+            let outline = try decode(VolumeSourcesOutline.self,
+                                     try await client.execute(uri: "/api/v1/volumes/\(Self.volume)/sources", method: .get))
+            #expect(outline.rows.map(\.text) == ["Unpublished Sources"] && outline.indexed)
         }
     }
 
@@ -205,7 +331,8 @@ import Testing
             VolumeSourceEntry(kind: .item, depth: 0, isHeading: true, rawText: "Documentary Collections"),
         ]
         let lotKey = try #require(IndexingPipeline.neighborCountKey(forLotFile: "66 D 204", recordGroup: "59", series: nil))
-        let rows = VolumeSourcesRoutes.outline(volumeId: Self.volume, entries: entries, counts: [lotKey: 7], resources: resources).rows
+        let rows = VolumeSourcesRoutes.outline(volumeId: Self.volume, indexed: true, entries: entries, counts: [lotKey: 7],
+                                               resources: resources).rows
         #expect(rows.map(\.kind) == ["prose", "item", "item", "item", "item", "item", "item", "item", "item", "bibliography", "item"])
         #expect(rows[0].note == nil && rows[0].catalogURL == nil && rows[0].neighbours == nil)
         #expect(rows[1].isHeading && rows[1].catalogURL == nil && rows[1].neighbours == nil)
@@ -235,7 +362,7 @@ import Testing
         #expect(cited.volumeIds.count > 1 && rows[10].collection == nil && rows[10].crossVolume?.map(\.volumeId) == cited.volumeIds)
         #expect(rows[10].crossVolume?.allSatisfy { $0.title == resources.volume($0.volumeId)?.title } == true)
         // A batch that failed counts none, and each button is drawn plain.
-        let unknown = VolumeSourcesRoutes.outline(volumeId: Self.volume, entries: entries, counts: nil, resources: resources).rows
+        let unknown = VolumeSourcesRoutes.outline(volumeId: Self.volume, indexed: true, entries: entries, counts: nil, resources: resources).rows
         #expect(unknown.compactMap(\.neighbours).allSatisfy { $0.count == nil })
         #expect(unknown[4].neighbours?.lotFile == "66 D 204")
     }
@@ -325,7 +452,8 @@ import Testing
         // A post's lot file (an F lot): RG 84's type and its catalogue search.
         let post = await answer("Moscow Embassy Files: Lot 64 F 75")
         #expect(post.parsed.kind == "lotFile" && post.parsed.fields["recordGroup"] == "RG-84")
-        #expect(post.provenance.first?.postRecords == true && post.provenance.first?.recordGroup == "RG 84")
+        #expect(post.provenance.first?.typeValue == "State Dept. Post Records Lot File (RG 84)"
+                && post.provenance.first?.recordGroup == "RG 84")
         #expect(post.provenance.last?.catalogQuery?.manualSearchURL != nil)
 
         // Previously published: the grammar's publication and what to look for, or none it recognizes.
@@ -334,9 +462,10 @@ import Testing
         let un = await answer("U.N. Doc. A/1857")
         #expect(kinds(un) == ["previouslyPublished"] && un.provenance.first?.publication == nil)
 
-        // A note-less document of 1894, with no index: not checked, and the era's likely series.
+        // A note-less document of 1894, with no index: not checked, and where the Department filed a document of the year.
         let noNote = await answer("", dateline: "Managua, February 1, 1894.")
-        #expect(noNote.provenance.isEmpty && noNote.noSourceNote?.state == "notChecked" && noNote.noSourceNote?.predictedSeries == "diplomatic")
+        #expect(noNote.provenance.isEmpty && noNote.noSourceNote?.state == "notChecked")
+        #expect(noNote.noSourceNote?.likelyFiling == "Until August 1906, the Department of State filed its diplomatic correspondence by country. Those records are at the National Archives, in Record Group 59.")
         #expect(noNote.noSourceNote?.reason == "noDocumentIdentity")
     }
 

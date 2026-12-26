@@ -42,8 +42,9 @@ public struct DocumentCitation: Codable, Equatable, Sendable {
     /// The document's page on history.state.gov; absent for a side-loaded volume's (PLAN's S21e), as the
     /// app's `canonicalDocumentURL` gives none for a volume it cannot confirm is published.
     public var canonicalURL: String?
-    /// The app's note beneath the citation of a side-loaded volume's document, made the server's (PLAN's
-    /// S21e, `DocumentViewModel.citationProvenanceNote`); absent for a catalogue volume's.
+    /// The app's note beneath the citation of a document whose volume the published catalogue doesn't list, made the
+    /// server's (PLAN's S21e, `DocumentViewModel.citationProvenanceNote`): one for a volume an admin side-loaded, and one
+    /// for any other; absent for a catalogue volume's.
     public var provenanceNote: String?
     /// The number the citation names, or nil for a document the volume prints without one.
     public var documentNumber: String?
@@ -84,9 +85,6 @@ struct CitedDocument: Sendable {
     /// None for a side-loaded volume's document, whose page the server cannot vouch for, as the app gives none.
     var canonicalURL: String? { sideloaded ? nil : FRUSCanonicalURL.string(volumeId: volumeId, documentId: documentId) }
 
-    /// The app's sentence for a side-loaded volume's citation, or nil.
-    var provenanceNote: String? { sideloaded ? CitationRoutes.sideloadedNote : nil }
-
     var bibtex: String {
         BibtexExporter().export(volumeId: volumeId, document: document, volume: volume, year: year, url: canonicalURL)
     }
@@ -106,10 +104,15 @@ struct CitedDocument: Sendable {
 }
 
 enum CitationRoutes {
-    /// The app's note beneath a side-loaded volume's citation (`citation.sideloaded.note`, in
-    /// `FRUSExplorer/DocumentView/DocumentViewModel.swift`, app code), made the server's: the app's "The app
-    /// cannot confirm" is this server's. `SideloadParityTests` holds it to the app's.
-    static let sideloadedNote = "This volume was side-loaded, not downloaded from the published catalogue. This server cannot confirm it is published, so no history.state.gov link is included — check the citation before using it."
+    /// The app's note beneath the citation of a volume its catalog doesn't list (`provenanceNote(readerAddedIt:)`, in
+    /// `FRUSExplorer/DocumentView/DocumentViewModel.swift`, app code), made the server's: the volume "you added", an admin
+    /// of this server's side-load; and the catalog that doesn't list any other, as one the Office of the Historian has
+    /// withdrawn from its list since, this server's. `IndexUpkeepParityTests` holds both to the app's.
+    static func provenanceNote(adminAddedIt: Bool) -> String {
+        adminAddedIt
+            ? "An admin added this volume from a file; it wasn’t downloaded from the published catalog. This server can’t confirm it’s published, so the citation has no history.state.gov link. Check the citation before you use it."
+            : "This server’s catalog doesn’t list this volume. This server can’t confirm it’s published, so the citation has no history.state.gov link. Check the citation before you use it."
+    }
 
     static let styles = CitationStyle.allCases.map {
         DocumentCitation.Style(style: $0.rawValue, name: $0.displayName, shortName: $0.shortDisplayName)
@@ -131,18 +134,21 @@ enum CitationRoutes {
         return year
     }
 
+    /// `library` keeps the record of each volume an admin side-loaded, which tells the two notes apart.
     static func add(to router: Router<APIRequestContext>, reader: ReaderService, provider: ServedIndexProvider,
-                    resources: ServerResources) {
+                    resources: ServerResources, library: VolumeLibrary? = nil) {
         router.get("/api/v1/volumes/:volumeId/documents/:documentId/citation") { request, context -> DocumentCitation in
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(["style"])
             let style = try query.choice("style", among: CitationStyle.allCases) ?? .historyAtState
             let cited = try await cite(context: context, reader: reader, provider: provider, resources: resources)
             let citation = style.makeFormatter().format(document: cited.document, volume: cited.volume)
+            let note = cited.sideloaded
+                ? provenanceNote(adminAddedIt: await library?.isSideloaded(cited.volumeId) ?? false) : nil
             return DocumentCitation(
                 volumeId: cited.volumeId, documentId: cited.documentId, style: style.rawValue,
                 citation: citation, plainText: CitationPlainText.plain(citation),
-                canonicalURL: cited.canonicalURL, provenanceNote: cited.provenanceNote, documentNumber: cited.documentNumber,
+                canonicalURL: cited.canonicalURL, provenanceNote: note, documentNumber: cited.documentNumber,
                 documentLabel: cited.documentLabel, numberSource: cited.numberSource,
                 publicationYear: cited.year, publicationYearSource: cited.yearSource,
                 bibtex: cited.bibtex, ris: cited.ris, styles: styles)
