@@ -350,6 +350,16 @@ private func body(_ response: TestResponse) -> String { String(buffer: response.
         #expect(NARARoutes.problem(unreached).detail == "This server couldn’t reach the NARA Catalog. Try again later.")
         #expect(NARACatalogError.decodingError.errorDescription == "The app couldn’t read the NARA Catalog’s answer. Try again later.")
         #expect(NARARoutes.problem(.decodingError).detail == Self.unread)
+        // And where the key is this server's, whose it is and who can change it are the server's to say, by whether it keeps
+        // user data, and so has a place for a key of the reader's own.
+        #expect(NARARoutes.problem(.rateLimited, owner: .instance).detail
+            == "This server’s key has reached the NARA Catalog’s limit on requests for now. Try again later, or add your own NARA Catalog API key in Settings ▸ Keys.")
+        #expect(NARARoutes.problem(.rateLimited, owner: .instance, keepsUserData: false).detail
+            == "This server’s key has reached the NARA Catalog’s limit on requests for now. Try again later.")
+        #expect(NARARoutes.problem(.apiKeyRejected, owner: .instance).detail
+            == "The NARA Catalog didn’t accept this server’s API key. An admin can store another in Administration ▸ Keys, or you can add your own in Settings ▸ Keys.")
+        #expect(NARARoutes.problem(.apiKeyRejected, owner: .instance, keepsUserData: false).detail
+            == "The NARA Catalog didn’t accept this server’s API key. Its admin can give it another in FRUS_NARA_API_KEY.")
     }
 
     // MARK: Whose key

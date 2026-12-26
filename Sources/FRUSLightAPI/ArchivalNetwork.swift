@@ -244,10 +244,7 @@ enum ArchivalNetworkRoutes {
     static func ask(_ query: FormQuery, collections: [AuthorityCollectionRecord], resources: ServerResources) throws -> ArchivalNetworkAsk? {
         let focus: AuthorityCollectionRecord
         if let id = try query.single("focus") {
-            guard let record = collections.first(where: { $0.id == id }) else {
-                throw APIProblem(.notFound, code: "COLLECTION_NOT_FOUND", detail: "The authority holds no collection \(id).")
-            }
-            focus = record
+            focus = try resources.collectionInFocus(id)
         } else if let seeded = ArchivalNetworkView.seedFocus(collections) {
             focus = seeded
         } else {

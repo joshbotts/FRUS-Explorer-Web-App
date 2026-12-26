@@ -123,6 +123,54 @@ import Testing
         // The kit's sentences the server says, with the web's place, are OutsideServicesTests'.
     }
 
+    /// Settings ▸ Keys, the web's pane for the app's Connections: what NARA's key is for, which names Look Up beside Source
+    /// Explorer since 1.1.1, the lines on whether a key is stored, the links to one, the fields, and the actions with the
+    /// question before a removal. The app's keys are in a keychain that the reader's devices share, and the web's on the
+    /// server, for one user, so the web has its own words for where a key is kept and for what a removal does; the removal's
+    /// second sentence is the app's. Zotero's About is its own too, since it names Send to Zotero Library.
+    @Test func theKeysPaneSaysWhatTheAppsConnectionsDo() throws {
+        let sources = NoteViewParityTests.Sources()
+        let app = try sources.app("Settings/ConnectionsView.swift")
+        let keys = try NoteViewParityTests.block("keys", of: try NoteViewParityTests.read(NoteViewParityTests.web, "copy.ts"))
+        let words: [(key: String, value: String, web: String)] = [
+            ("settings.connections.nara.name", "NARA Catalog", "nara"),
+            ("settings.connections.zotero.name", "Zotero", "zotero"),
+            ("settings.connections.nara.status.stored", "Key stored", "stored"),
+            ("settings.connections.nara.status.none", "No key stored", "notStored"),
+            ("settings.connections.nara.about",
+             "This is a free key from the National Archives. Source Explorer and Look Up in NARA need it to search the NARA Catalog. Everything else in the app works without it.",
+             "naraAbout"),
+            ("settings.connections.nara.getKey", "Get a free key from NARA", "naraGetKey"),
+            ("settings.connections.nara.field", "Paste your key", "naraField"),
+            ("settings.connections.nara.field.a11y", "NARA Catalog key", "naraFieldA11y"),
+            ("settings.zotero.getKey", "Create a Zotero API key", "zoteroGetKey"),
+            ("settings.zotero.field.placeholder", "Paste your Zotero API key…", "zoteroField"),
+            ("settings.connections.nara.add", "Add Key…", "add"),
+            ("settings.connections.nara.replace", "Replace Key…", "replace"),
+            ("settings.connections.nara.removeKey", "Remove Key", "remove"),
+            ("settings.connections.save", "Save", "save"),
+            ("settings.connections.cancel", "Cancel", "cancel"),
+            ("settings.connections.saved", "Saved", "saved"),
+            ("settings.connections.removed", "Removed", "removed"),
+            ("settings.connections.nara.remove.title", "Remove the stored key?", "removeTitle"),
+            ("settings.connections.remove", "Remove", "removeConfirm"),
+        ]
+        for word in words {
+            #expect(NoteViewParityTests.writes(app, word.key, word.value), "ConnectionsView.swift writes \(word.key)")
+            #expect(keys.contains(" \(word.web): '\(word.value)',"), "copy.keys.\(word.web)")
+        }
+        #expect(NoteViewParityTests.writes(app, "settings.connections.nara.remove.message",
+                                           "Source Explorer and Look Up in NARA can’t search the NARA Catalog without it, here or on any device that shares your iCloud Keychain. Nothing you’ve already saved is affected."))
+        #expect(keys.contains("removeMessage: 'The server forgets it, for every browser you sign in from. Nothing you’ve already saved is affected.',"))
+        // The app's links, which the pane's have.
+        let pane = try sources.web("settings/KeysSettings.tsx")
+        for link in ["https://www.archives.gov/research/catalog/help/api",
+                     "https://www.zotero.org/settings/keys/new?name=FRUS%20Explorer&library_access=1&notes_access=1&write_access=1"] {
+            #expect(app.contains("\"\(link)\""), "ConnectionsView.swift links to \(link)")
+            #expect(pane.contains("url: '\(link)',"), "KeysSettings.tsx links to \(link)")
+        }
+    }
+
     /// The server's and the browser's mirrors of the app's view code, each held to the lines it mirrors.
     @Test func theMirrorsAreTheApps() throws {
         let sources = NoteViewParityTests.Sources()

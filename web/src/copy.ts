@@ -801,6 +801,10 @@ export const copy = {
       `${indexed.toLocaleString('en-US')} indexed on this server · ${withTEI.toLocaleString('en-US')} with their TEI on this server`,
     noMatches: 'No Matching Volumes',
     noMatchesDetail: 'No volume title or number matches this search.',
+    /** Under the same heading where a subseries is chosen too, the app's sentence for a subseries's page. */
+    noMatchesFilters: 'No volumes match the current filters.',
+    /** Under it where the checkbox alone hides every volume, the app's sentence for its downloaded-only filter, with a server's word for it. */
+    noneIndexed: 'This list shows indexed volumes only, and none of these is indexed on this server.',
     partial: 'Partial',
     planned: 'Planned',
     indexed: 'Indexed',
@@ -1256,7 +1260,7 @@ export const copy = {
         {
           title: 'Links to the National Archives',
           detail:
-            'Whenever a source note or footnote resolves to a NARA series or file unit, the explorer links straight to the National Archives Catalog so you can locate the original record.',
+            'Whenever a source note or footnote resolves to a NARA series or file unit, the explorer links straight to the NARA Catalog so you can locate the original record.',
         },
       ],
     },
@@ -4062,7 +4066,7 @@ export const copy = {
     stored: 'Key stored',
     notStored: 'No key stored',
     naraAbout:
-      'A free key from the National Archives Catalog. Source Explorer needs it to search lot files and Presidential Library records; everything else in the app works without it.',
+      'This is a free key from the National Archives. Source Explorer and Look Up in NARA need it to search the NARA Catalog. Everything else in the app works without it.',
     naraGetKey: 'Get a free key from NARA',
     naraField: 'Paste your key',
     naraFieldA11y: 'NARA Catalog key',

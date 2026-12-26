@@ -494,7 +494,8 @@ import Testing
         let numerical = await answer("File No. 551/79", dateline: "Washington, March 4, 1908.")
         #expect(numerical.year == 1908 && kinds(numerical).contains("numericalFile"))
         #expect(numerical.provenance.first?.typeValue == "State Dept. Central Files (RG 59)")
-        #expect(numerical.provenance.first?.request?.hasPrefix("To request the original record from NARA, give them the file number above.") == true)
+        #expect(numerical.provenance.first?.request
+                == "To request the original record from NARA, give them the file number above. Add any telegram serial number, the from/to information, and the document’s date. Archivists use these details to find the record within the file.")
         // The Department opened the decimal file in the middle of 1910, so a number of that year says which file it is in: a
         // case's is in the Numerical File and a class's isn't, whose period, page and manual are the decimal file's. The
         // export's record of a class's keeps the gap it writes for the year, which no screen shows.
@@ -519,24 +520,29 @@ import Testing
                                 dateline: "Washington, May 4, 1978.")
         let archives = try #require(held.provenance.first)
         #expect(kinds(held) == ["cfpf"] && archives.typeValue == "State Dept. Central Foreign Policy File (1973–1979)")
-        #expect(archives.request?.hasPrefix("To request the original record from NARA, give them the file identifier above.") == true)
+        #expect(archives.request
+                == "To request the original record from NARA, give them the file identifier above. Add any telegram channel and serial numbers, the from/to information, and the document’s date.")
         #expect(archives.links?.map(\.label) == ["CFPF Frequently Asked Questions (PDF)", nil])
         let dated = await answer("Source: Department of State, Central Foreign Policy File, P820123–0667. Secret.",
                                  dateline: "Washington, May 4, 1982.")
         let from1980 = try #require(dated.provenance.first)
         #expect(kinds(dated) == ["cfpf"] && from1980.typeValue == "State Dept. Central Foreign Policy File (from 1980 on)")
-        #expect(from1980.request?.hasPrefix("NARA says that the Department of State still holds its central files from 1980 on.") == true)
+        #expect(from1980.request
+                == "NARA says that the Department of State still holds its central files from 1980 on. To see the original record, send the Department a request under the Freedom of Information Act. Give the file identifier above, any telegram number, the from/to information, and the document’s date.")
         #expect(from1980.links?.map(\.label) == ["CFPF Frequently Asked Questions (PDF)"])
         let filmed = await answer("Source: National Archives, RG 59, Central Foreign Policy File, P800005–0443. Secret; Nodis.",
                                   dateline: "Washington, June 4, 1979.")
         let byFilm = try #require(filmed.provenance.first)
         #expect(byFilm.typeValue == archives.typeValue && byFilm.links?.count == 2)
-        #expect(byFilm.request?.hasPrefix("NARA sends requests for film numbers from P80 on to the Department of State.") == true)
-        #expect(byFilm.explainer?.hasPrefix("The AAD database has index entries for documents dated through 1979") == true)
+        #expect(byFilm.request
+                == "NARA sends requests for film numbers from P80 on to the Department of State. To see the original record, send the Department a request under the Freedom of Information Act. Give the file identifier above, any telegram number, the from/to information, and the document’s date.")
+        #expect(byFilm.explainer
+                == "The AAD database has index entries for documents dated through 1979, so it may list this one. No API key is required for either resource.")
         // A note that gives no number has none "above" to give, and says so.
         let unnumbered = await answer("Source: National Archives, RG 59, Central Foreign Policy File. Secret.",
                                       dateline: "Washington, May 4, 1978.")
-        #expect(unnumbered.provenance.first?.request?.hasPrefix("The app found no film number in this source note.") == true)
+        #expect(unnumbered.provenance.first?.request
+                == "The app found no film number in this source note. To request the original record from NARA, give them the whole note, any telegram number, the from/to information, and the document’s date.")
 
         // A decimal file in a digitized class: NARA's scans of the range its serial lands in.
         let scanned = await answer("File No. 763.72111/6000.")

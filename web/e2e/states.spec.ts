@@ -236,6 +236,7 @@ test('states: an Archives Visit’s stored target removed, and its topic replace
     drawnFromCount: 0,
     pointedAt: [],
     pointedAtCount: 0,
+    footnoteCount: 0,
     substitute: false,
     accessLines: [],
     lots: [],
@@ -256,7 +257,7 @@ test('states: an Archives Visit’s stored target removed, and its topic replace
       summary: '1 target · 1 repository',
       sections: [{ heading: 'National Archives, College Park', unplaced: false, links: [], targets: [target] }],
       storedTargets: stored,
-      documents: [{ key: `${volume}/d1`, volumeId: volume, documentId: 'd1', header: '1. Telegram', volumeTitle: 'Volume VI', hasSourceNote: true, referenceCount: 1, includeSource: true, includeExternalRefs: true }],
+      documents: [{ key: `${volume}/d1`, volumeId: volume, documentId: 'd1', header: '1. Telegram', label: 'Document 1', volumeTitle: 'Volume VI', indexed: true, hasSourceNote: true, referenceCount: 1, includeSource: true, includeExternalRefs: true }],
     } as Plan);
   const at = new RegExp(`/api/v1/me/visits/${visit.id}$`, 'i');
   await changed<Plan>(page, at, full);
@@ -278,8 +279,8 @@ test('states: an Archives Visit’s stored target removed, and its topic replace
 
   const first = page.getByRole('button', { name: 'Actions for Lot File 70 D 199' });
   const removing = page.getByRole('alertdialog', { name: 'Remove this stored target?' });
-  await opened(page, removing, first, () => choose(page, first, 'Remove Stored State'));
-  await press(page, removing.getByRole('button', { name: 'Remove Stored State' }));
+  await opened(page, removing, first, () => choose(page, first, 'Remove Stored Target'));
+  await press(page, removing.getByRole('button', { name: 'Remove Stored Target' }));
   await expect(removing).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Actions for Lot File 77 D 163' })).toBeFocused();
   await expect(said(page)).toHaveText('Removed Lot File 70 D 199.');

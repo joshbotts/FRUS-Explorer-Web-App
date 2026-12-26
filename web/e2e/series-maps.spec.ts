@@ -153,8 +153,9 @@ test('opens the nearest day a click finds, and draws the Timeline under a presid
     const frame = row.closest('.series-timeline-frame');
     if (frame) frame.scrollTop += row.getBoundingClientRect().bottom - frame.getBoundingClientRect().bottom;
   });
+  // The strip's last pixel, which is about a week of a decade: two of them would reach back past December 20 to the 18th.
   const strip = eighties.getByRole('button');
-  await strip.click({ position: { x: ((await strip.boundingBox())?.width ?? 0) - 2, y: 24 } });
+  await strip.click({ position: { x: ((await strip.boundingBox())?.width ?? 0) - 1, y: 24 } });
   await expect(name).toHaveText('December 20, 1989');
   expect(await below(), 'the 1990s are out of view before the step').toBeGreaterThan(1);
   await card.getByRole('button', { name: 'Next day with documents' }).click();

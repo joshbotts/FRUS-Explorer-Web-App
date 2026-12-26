@@ -168,6 +168,41 @@ import Testing
         }
     }
 
+    /// An address kept from an earlier release can put in the focus a collection whose id an update changed (PLAN's S38a): the
+    /// network, the flows and their files open on the record that took its place, and an id that leads to none is refused with
+    /// what a reader can do, in the app's words for a collection it can't find.
+    @Test func anAddressKeptFromBeforeAnUpdateKeepsItsFocus() async throws {
+        let fixture = try await UserDataFixture()
+        defer { withExtendedLifetime(fixture) {} }
+        let authority = try #require(try TestResources.value().collectionAuthority)
+        let retired = "lot:64D563FILESOFTHEPOLICYPLANNINGSTAFF"
+        #expect(authority.record(id: retired) == nil && authority.record(id: "lot:64D563") != nil)
+        try await fixture.app.test(.router) { client in
+            let network = try decode(ArchivalNetworkAnswer.self, try await client.execute(
+                uri: "/api/v1/analytics/archives/network?focus=\(retired)", method: .get))
+            #expect(network.focus?.id == "lot:64D563" && network.focus?.name == "PPS Files, Lot 64 D 563")
+            let flows = try decode(ArchivalFlowsAnswer.self, try await client.execute(
+                uri: "/api/v1/analytics/archives/flows?focus=\(retired)", method: .get))
+            #expect(flows.focus?.id == "lot:64D563" && flows.focusValue == "PPS Files, Lot 64 D 563")
+            for chart in ["network", "flows"] {
+                /// The file's lines, but for the minute it was made.
+                func file(_ focus: String) async throws -> [Substring] {
+                    String(buffer: try await client.execute(
+                        uri: "/api/v1/analytics/archives/export?chart=\(chart)&focus=\(focus)&timeZone=UTC", method: .get).body)
+                        .split(separator: "\n").filter { !$0.contains("Exported: ") }
+                }
+                let (kept, now) = (try await file(retired), try await file("lot:64D563"))
+                #expect(kept.contains { $0.contains("PPS Files, Lot 64 D 563") } && kept == now, "\(chart)")
+            }
+            for path in ["network", "flows"] {
+                let refused = try await client.execute(uri: "/api/v1/analytics/archives/\(path)?focus=lot:FILE66D329", method: .get)
+                #expect(refused.status == .notFound && problemCode(refused) == "COLLECTION_NOT_FOUND")
+                #expect(String(buffer: refused.body)
+                    .contains("The app can’t find this collection. Its name may have changed in an update, so look for it under Focus."))
+            }
+        }
+    }
+
     /// What the Collections page says of a ranking (PLAN's S38a): how many volumes an era has and how a volume gets its era, how
     /// many source notes they have and what the bars account for, where the other kind of unit reaches far more, and the Central
     /// Files left out, with the reason only where it holds. The full list opens under any chart with a bar.

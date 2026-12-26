@@ -114,7 +114,7 @@ enum ArchivalFlowsRoutes {
             let query = try FormQuery(request.uri.query)
             try query.refuseUnknown(parameters)
             let (index, authority) = try await files(resources)
-            let ask = try ask(query, authority: authority, resources: resources)
+            let ask = try ask(query, resources: resources)
             let data = try await flows(ask, index: index, authority: authority, resources: resources)
             return ArchivalFlowsView(ask: ask, data: data, authority: authority).answer()
         }
@@ -164,14 +164,9 @@ enum ArchivalFlowsRoutes {
         return layer
     }
 
-    static func ask(_ query: FormQuery, authority: CollectionAuthorityIndex, resources: ServerResources) throws -> ArchivalFlowsAsk {
+    static func ask(_ query: FormQuery, resources: ServerResources) throws -> ArchivalFlowsAsk {
         var focus: AuthorityCollectionRecord?
-        if let id = try query.single("focus") {
-            guard let record = authority.record(id: id) else {
-                throw APIProblem(.notFound, code: "COLLECTION_NOT_FOUND", detail: "The authority holds no collection \(id).")
-            }
-            focus = record
-        }
+        if let id = try query.single("focus") { focus = try resources.collectionInFocus(id) }
         return ArchivalFlowsAsk(
             layer: try layer(query, resources: resources),
             focus: focus,
@@ -212,7 +207,7 @@ enum ArchivalFlowsRoutes {
     /// The flows' table and statement (`export(_:)`).
     static func export(query: FormQuery, resources: ServerResources) async throws -> (ChartInspectorData, AnalyticsProvenance) {
         let (index, authority) = try await files(resources)
-        let ask = try ask(query, authority: authority, resources: resources)
+        let ask = try ask(query, resources: resources)
         let data = try await flows(ask, index: index, authority: authority, resources: resources)
         let view = ArchivalFlowsView(ask: ask, data: data, authority: authority)
         let (table, provenance) = view.export()

@@ -49,7 +49,7 @@ export function NeighboursScreen() {
   }, [code, navigate]);
   const data = neighbours.data;
   const scope: NeighbourScope = request.scope ?? data?.scope ?? 'all';
-  // Why the list is empty: the kit's sentence, but for a search that did not answer, which is this page's to say.
+  // Why the list is empty: the server's sentence, but for a search that did not answer, which is this page's to say.
   const whyEmpty = data?.emptyMessage ?? words.failed;
   // The scope asked for: the server's own, where none is, comes with its answer. A search that did not answer found
   // nothing out, so it is said in place of the list's heading.

@@ -120,7 +120,8 @@ test('compares a person by keyboard, changes the values and the decades, and rea
     const csv = await saving;
     expect(csv.suggestedFilename()).toMatch(/^FRUS-Analytics-Most-Mentioned-People-\d{4}-\d{2}-\d{2}\.csv$/);
     const text = await readFile(await csv.path(), 'utf8');
-    expect(text).toContain('# Figure: Most-Mentioned People\n');
+    // Each line of the method is one cell, beside its mark.
+    expect(text).toContain('\n#,"Figure: Most-Mentioned People"\n');
     expect(text).toContain('Population: each count is of the dated documents that name the person.');
     expect(text).toContain('\nRank,Person,Chart label,Person id,Dated documents that name the person\n1,"Khrushchev, Nikita Sergeyevich","Khrushchev, Nikita Sergeyevich",1,2\n');
     await expect(page.getByRole('alert')).toHaveCount(0);

@@ -311,4 +311,12 @@ extension ServerResources {
         }
         return current == id ? nil : collectionAuthority?.record(id: current)
     }
+
+    /// The collection that an address puts in Archival Analytics' focus: the authority's record under the id, or the one
+    /// that took its place, so that a graph's address kept from an earlier release opens on the collection it named.
+    func collectionInFocus(_ id: String) throws -> AuthorityCollectionRecord {
+        if let record = try collectionAuthorityRecord(id) ?? collectionAuthoritySuccessor(of: id) { return record }
+        throw APIProblem(.notFound, code: "COLLECTION_NOT_FOUND",
+                         detail: "The app can’t find this collection. Its name may have changed in an update, so look for it under Focus.")
+    }
 }

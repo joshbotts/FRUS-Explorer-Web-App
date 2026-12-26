@@ -893,7 +893,7 @@ function NoSourceNote({ section }: { section: NonNullable<SourceExplorer['noSour
 
 /**
  * `relatedDocumentsSection`: the documents from the same archival source, their line, and the match; or why there are
- * none, in the kit's sentence, but for a search that did not answer, which the web says in its own words.
+ * none, in the server's sentence, but for a search that did not answer, which the page says in its own words.
  */
 function Neighbours({ sources }: { sources: SourceExplorer }) {
   const neighbours = sources.neighbours;
