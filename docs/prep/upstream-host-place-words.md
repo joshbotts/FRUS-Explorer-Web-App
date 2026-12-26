@@ -64,3 +64,19 @@ By S38a's pin move to `1.1.1-release` (the log's entry, Session 38a), steps 1 to
 - **Step 3:** the On This Server lens takes its name and its key from the kit, so `onThisServer` and `onThisServerLegend` are gone, and the save's question takes its coverage from it. The browser still writes the coverage phrase itself, from the counts it has. `SearchSetParityTests` and `CorpusDerivationParityTests` hold it to `coverageDescription(for: .server)`, which costs less than a sentence sent beside each count.
 - **Step 4:** the tests it names hold the server's words, and the parity tests give their own exports `.server`, so an export that lost its place would fail them.
 - **Step 5:** the four records say so.
+
+## What still speaks of a device
+
+At `4313ab3a`, these of the kit's sentences take no place, and the server says each in its own words by replacing the phrase in the finished sentence. A parity test holds each phrase to the kit's, so a pin move that rewords one fails until the web follows. A change upstream would give each the parameter that #2311 gave the rest. None is filed.
+
+| The kit's | The device's phrase | Where the server replaces it |
+| --- | --- | --- |
+| `SourceExplorerCopy.noNeighbors(_:)` and `emptyNeighborsList(_:isScoped:)` | "in your indexed volumes", "everything you’ve indexed", "You can index more volumes and look again." | `ArchivalNeighborsWords` (`ArchivalNeighbors.swift`) |
+| Search's sentences for a search that found nothing or was refused (`ZeroResultCopy`, `QueryInspectorCopy`) | "you’ve indexed", "on this device", "The app refused" | `SearchScreenWords` (`Search.swift`) |
+| The facet panel's (`FacetPanelCopy`) | the volumes the reader has indexed | the table in `Facets.swift` |
+| A Meaning search's (`SemanticSearchCopy`, and a held list's row, `SearchLayering`) | "this device’s index", "volumes you haven’t downloaded", and the match files to download | `MeaningSearchWords` (`MeaningSearch.swift`) |
+| The semantic map's lens scope (`SemanticMapLens`) | "on this device" | `SemanticMapSets.swift` |
+| The cross-reference graph's volumes to download | "On this device" | `CrossReferenceGraph.swift` |
+| Your Library's introduction and the flows' scope line | "you’ve indexed", "regardless of what you have downloaded" | `ArchivalLibrary.swift`, `ArchivalFlows.swift` |
+| The quotation check before an export, and a collection's row | "its volume is not downloaded" | `CollectionExports.swift`, `Collections.swift` |
+| A word cloud's caveat in a file (`WordCloudAnalyticsExport.kindOfWordCaveat`) | the tagger of the reader's device | nowhere yet: the web exports no cloud, and would need this first |

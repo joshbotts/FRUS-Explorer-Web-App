@@ -500,7 +500,7 @@ S38e changed every place above on 19 December, and kept the names this list keep
 
 **Two small things left from phase 5,** with no row of their own, for whichever row next opens the file:
 - A document's details read its date by going through every document's (`Catalog.swift` :285), some 15 ms over the full corpus. The kit reads one by its key, `documentDates(for:)`, as `RelatedDocuments.swift` :300 does.
-- Meaning's map keeps a chosen set's frame as its focus after a move or a change of scope (`web/src/analytics/SemanticAnalyticsScreen.tsx` :1012, where `onMove` lets go only of a frame still owed). The graph's `dropGraphFrame` (:484) lets go of both, and is the fix to copy. S39a will be in this file.
+- Meaning's map keeps a chosen set's frame as its focus after a move or a change of scope (`web/src/analytics/SemanticAnalyticsScreen.tsx` :1044 since S38a, where `onMove` lets go only of a frame still owed). The graph's `dropGraphFrame` (:517) lets go of both, and is the fix to copy. S39a will be in this file.
 
 ## Files
 

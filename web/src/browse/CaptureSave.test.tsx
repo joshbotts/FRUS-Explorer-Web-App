@@ -361,7 +361,7 @@ describe('the graph’s Save As (L42)', () => {
 
   it('says the kit’s sentence where a brushed range leaves no document, and offers no save without user data', async () => {
     const user = userEvent.setup();
-    const empty = 'The graph holds no document within the brushed dates, so there is nothing to save.';
+    const empty = 'The graph has no document in the dates you’ve chosen on the timeline, so there is nothing to save.';
     const refusing = { [`${saves}/visit-documents`]: { refusal: empty, documents: [] }, [`${saves}/working-corpus`]: { refusal: empty } };
     // Each item on a screen of its own, whose line is empty until that item's route answers.
     for (const item of ['Archives Visit…', 'Working Corpus…']) {

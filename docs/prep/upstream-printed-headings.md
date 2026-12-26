@@ -11,3 +11,10 @@ The same pull request closes two more issues that this project met:
 1. **The pin move** past it, by COORDINATION §5's checklist. The preview, the web page and the PDF are all the kit's page, so the move carries both fixes, and there's no workaround to remove.
 2. **A check of the PDF:** a collection printed *Run on* through Gotenberg, with no heading or short text alone on a page.
 3. **Records:** the README's Known gaps line on *Run on*, and COORDINATION §5's paragraph on #2219, which say it waits for the pin move.
+
+## Taken
+
+By S38a, whose pin move to `1.1.1-release` (`4313ab3a`) is past the merge.
+1. **The pin** carries both fixes: the preview, the web page and the PDF keep a heading and a short text with what follows, and *Documents Cited, Not Included* links each document's row and each row of one page.
+2. **The PDF was checked:** a collection of 60 documents from `frus1961-63v06`, with 80 headings and short texts between them, printed *Run on* through Gotenberg. In its 282 pages none stands alone on a page or ends one, and each has text of its document under it. With *New page* each has a page to itself, by the kit's own rule, which starts a page before every document as well as after it (L48).
+3. **The records** say so: the README's line on *Run on* is gone from its Known gaps, and COORDINATION §5's paragraph on #2219 names the move.
