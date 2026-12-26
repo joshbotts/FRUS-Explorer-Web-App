@@ -23,7 +23,8 @@
 # run in nginx on the Compose network in each phase. Then the server signs people in with accounts of
 # its own (S20b), FRUS_AUTH=local, two made with frus-teams user, whose sessions, refusals and slowing
 # it checks, and then check 14's cast (S38c), five more, in two teams whose spaces answer each member by
-# their role and anyone else as for a team that doesn't exist. Last, the server signs people in through the
+# their role and anyone else as for a team that doesn't exist, and with whom the browser suite walks a team's
+# space, under the path and again at the root (S39a). Last, the server signs people in through the
 # proxy (S14e), with FRUS_AUTH=header and nginx's address alone in FRUS_TRUSTED_PROXIES: the install
 # guide's recipe for it runs with a stand-in for its session check, a header from outside the list
 # is refused, and two users' tags stay apart. Its TEI folder holds fixtures/tei's volumes and the
@@ -43,7 +44,8 @@
 #   scripts/compose-smoke --e2e                 also runs web/e2e, Playwright on Chromium, against the
 #                                               imported server at the root, then under the path
 #                                               through nginx, its accounts spec with local
-#                                               accounts, and its sign-in spec through the
+#                                               accounts, its specs of the teams and their spaces
+#                                               with the cast, and its sign-in spec through the
 #                                               proxy that signs people in (scripts/npm ci first)
 # It uses its own Compose project and host port, and removes its containers and volume afterwards.
 # Each step's line names its area, as web/src/router.tsx and copy.ts group theirs: the install (the
@@ -2400,11 +2402,19 @@ case "$(as_session "$otis" "$under/api/v1/spaces/$berlin")" in *'"name":"Berlin 
 echo "   maren, eli, vida, otis and nell made with frus-teams user; erin makes Cuba Desk and Berlin Desk; maren makes eli an editor and vida a viewer; eli's tag addressed in the team's space, which vida reads and may not change; otis and nell answered as for a team that doesn't exist, and no one as not signed in; a search by the team's tag names the team for its members alone, and eli's own finds no such tag"
 
 if [ -n "$e2e" ]; then
-  echo "== teams: the cast's spec in Playwright on Chromium"
-  # In the server's network namespace, under the path, as each of the cast in turn.
+  echo "== teams: the cast's spec and the spaces' in Playwright on Chromium, under the path"
+  # In the server's network namespace, as each of the cast in turn; the spaces' spec makes and deletes a team of its own.
   FRUS_E2E_TEAMS=1 FRUS_E2E_PASSWORD="$password" FRUS_E2E_NETWORK="container:$(docker compose ps -q frus)" \
     FRUS_E2E_BASE_URL=http://localhost:8080/frus-explorer/ scripts/npm --playwright \
-    || fail "the teams spec failed; web/playwright-report has its report"
+    || fail "the teams specs failed; web/playwright-report has their report"
+
+  echo "== teams: the spaces' spec again, at the root (PLAN's S39a)"
+  # The server is made again at the root, with the same accounts and teams; the step after this one makes it again.
+  FRUS_PUBLIC_URL=http://localhost:8080/ FRUS_AUTH=local docker compose up -d frus 2>/dev/null
+  wait_for_200 "$base/readyz" 60 || fail "/readyz did not reach 200 with local accounts at the root"
+  FRUS_E2E_TEAMS=1 FRUS_E2E_PASSWORD="$password" FRUS_E2E_NETWORK="container:$(docker compose ps -q frus)" \
+    FRUS_E2E_BASE_URL=http://localhost:8080/ scripts/npm --playwright spaces.spec.ts \
+    || fail "the spaces spec failed at the root; web/playwright-report has its report"
 fi
 
 echo "== install: signing in through the proxy, FRUS_AUTH=header behind docs/INSTALL.md's recipe"
