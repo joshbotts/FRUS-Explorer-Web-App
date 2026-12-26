@@ -104,7 +104,7 @@ import Testing
         #expect(PeopleRules.sections([entry("Bundy"), entry("Acheson"), entry("Ball"), entry("")]).map(\.letter) == ["#", "A", "B"])
         #expect(PeopleRules.sections([entry("Bundy"), entry("Ball")]).first?.entries.map(\.entry.name) == ["Bundy", "Ball"], "the store's order")
         #expect(PeopleRules.registerRole("Ambassador", description: "ambassador") == nil && PeopleRules.registerRole("Ambassador", description: nil) == "Ambassador")
-        #expect(PeopleRules.mentions(1) == "1 document" && PeopleRules.mentions(12) == "12 documents")
+        #expect([1, 12, 3_123].map(PeopleRules.mentions) == ["1 document", "12 documents", "3,123 documents"])
     }
 
     /// A list with no one in it while volumes are indexed, the app's *Still Gathering People* in place of *No People

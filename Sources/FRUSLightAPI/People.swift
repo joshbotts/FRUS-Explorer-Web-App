@@ -99,8 +99,8 @@ enum PeopleRules {
         return role
     }
 
-    /// The sheet's Mentions: "1 document", "12 documents".
-    static func mentions(_ count: Int) -> String { "\(count) document\(count == 1 ? "" : "s")" }
+    /// The sheet's Mentions: "1 document", "1,234 documents", its thousands with a comma, as the app's text writes a number.
+    static func mentions(_ count: Int) -> String { "\(grouped(count)) document\(count == 1 ? "" : "s")" }
 
     /// The digest a list's rows give, which says whether two answers came from one rollup.
     static func version(_ entries: [PersonIndexEntry]) -> String {
