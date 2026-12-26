@@ -373,7 +373,8 @@ enum WordCloudLive {
     }
 
     /// The documents `resolution` counts, read from `served` as the app's resolver reads them, and, for a saved search
-    /// with more results than `searchLimit`, the kit's cut: how many of how many are counted (`SavedSearchCut`).
+    /// with more results than `searchLimit`, the kit's cut: how many of how many are counted (`SavedSearchCut`). A saved
+    /// search for a person counts theirs, as the index numbers people now (`SearchPerson`).
     static func documents(_ resolution: CloudResolution, served: ServedIndex, services: UserDataServices?,
                           searchLimit: Int = SavedSearchCut.limit) async throws -> (keys: [WordCloudDocumentKey], searchCut: SavedSearchCut?) {
         switch resolution.documents {
@@ -398,13 +399,15 @@ enum WordCloudLive {
             let mark = try await Blocking.run { try store.searchMark() }
             let search = try served.search(for: SearchUser(space: SpaceID(id: user), mark: mark))
             do {
-                let results = try await search.service.search(parameters: parameters, limit: searchLimit)
-                // Results short of the limit are all there are, and need no count.
-                var cut: SavedSearchCut?
-                if results.count >= searchLimit {
-                    cut = SavedSearchCut(counted: results.count, total: try await served.recent.count(of: parameters, in: search))
+                return try await SearchPerson.running(parameters, among: served.persons) { person in
+                    let results = try await search.service.search(parameters: person.parameters, limit: searchLimit)
+                    // Results short of the limit are all there are, and need no count.
+                    var cut: SavedSearchCut?
+                    if results.count >= searchLimit {
+                        cut = SavedSearchCut(counted: results.count, total: try await served.recent.count(of: person.parameters, in: search))
+                    }
+                    return (results.map { WordCloudDocumentKey(volumeId: $0.volumeId, documentId: $0.documentId) }, cut)
                 }
-                return (results.map { WordCloudDocumentKey(volumeId: $0.volumeId, documentId: $0.documentId) }, cut)
             } catch let error as FTS5Error {
                 throw SearchRoutes.refusal(error, for: parameters)
             }

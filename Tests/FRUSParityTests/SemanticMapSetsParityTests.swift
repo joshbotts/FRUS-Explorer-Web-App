@@ -263,9 +263,14 @@ import Testing
             (resolver, #"search.name.isEmpty ? String(localized: "semanticMap.scope.research.untitled", defaultValue: "Untitled") : search.name"#,
              sets, #"saved.name.isEmpty ? appWords("semanticMap.scope.research.untitled", "Untitled") : saved.name"#),
             // A saved search's set keeps as many of its results as the app's, which is fewer than Search lists, and says where
-            // it stopped. The app first finds the search's person again among its index's people (FRUS-Explorer#2269); here a
-            // saved search runs by the person's number it was saved with, wherever it runs.
+            // it stopped. Each finds the search's person again among its index's people first (FRUS-Explorer#2269).
             (resolver, #"let limit = SavedSearchCut.limit do {"#, sets, #"static let searchLimit = SavedSearchCut.limit"#),
+            (resolver, #"parameters: saved.searchParameters.findingPerson(using: personMentionStore), limit: limit)"#,
+             sets, #"""
+             let keys = try await SearchPerson.running(saved.parameters, among: served.persons) { person in
+                 try await reading.searched(person.parameters, for: space, in: store, served: served)
+             }
+             """#),
             (resolver, #"""
              let results = try await searchService.search(
                  parameters: saved.searchParameters.findingPerson(using: personMentionStore), limit: limit)

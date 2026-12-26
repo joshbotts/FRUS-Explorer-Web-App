@@ -120,11 +120,11 @@ import Testing
         let fixture = try await servingSyntheticExport()
         try await fixture.app.test(.router) { client in
             let concordance = try decode(SearchConcordance.self, try await client.execute(
-                uri: "/api/v1/search/concordance?keywords=&personRollupId=1&personLabel=Khrushchev", method: .get))
+                uri: "/api/v1/search/concordance?keywords=&personRollupId=1&personLabel=Khrushchev,%20Nikita%20Sergeyevich", method: .get))
             #expect(concordance.items.isEmpty && concordance.documentsOnPage == 2)
             #expect(concordance.documentsWithLines == 0 && concordance.documentsWithoutLines == 0)
             let timeline = try decode(SearchTimeline.self, try await client.execute(
-                uri: "/api/v1/search/timeline?keywords=&personRollupId=1&personLabel=Khrushchev", method: .get))
+                uri: "/api/v1/search/timeline?keywords=&personRollupId=1&personLabel=Khrushchev,%20Nikita%20Sergeyevich", method: .get))
             #expect(timeline.years.map { "\($0.year) \($0.count)" } == ["1960 2"])
         }
     }

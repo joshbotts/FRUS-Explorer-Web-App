@@ -407,7 +407,8 @@ enum SearchWithinRoutes {
     }
 
     /// The layer `asked` says inside the list `within` names, as the trail records it, a capture saves it and My Tags counts
-    /// it: the one the served index keeps, or one made now.
+    /// it: the one the served index keeps, or one made now. The layer can be for a person and so can its list, so each one's
+    /// person is looked for again once it has run, and the list is held again wherever their number moved.
     static func run(_ asked: SearchRequest, within: HeldListRequest, searcher: LayerUser, provider: ServedIndexProvider,
                     resources: ServerResources, engine: MeaningSearchRoutes.MeaningEngine) async throws -> LayerRun {
         let text = (asked.parameters.keywords ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -418,9 +419,15 @@ enum SearchWithinRoutes {
         let served = try await provider.served()
         let user = try await searcher.user(asked.parameters)
         let outside = try await searcher.inside(asked.workingCorpusId, asked.parameters, user, served)
-        let list = try await heldList(within, searcher: searcher, served: served, resources: resources, engine: engine)
-        return try await ran(text, outside: outside, list: list, scoped: try served.search(for: user), served: served,
-                             engine: engine, resources: resources)
+        let scoped = try served.search(for: user)
+        // The list finds its own person each time it is held.
+        return try await SearchPerson.running(within.search.parameters, among: served.persons) { _ in
+            let list = try await heldList(within, searcher: searcher, served: served, resources: resources, engine: engine)
+            return try await SearchPerson.running(outside, among: served.persons) { person in
+                try await ran(text, outside: person.parameters, list: list, scoped: scoped, served: served, engine: engine,
+                              resources: resources)
+            }
+        }
     }
 
     /// The list `asked` names, for its user: the one the served index keeps, or the kit's `PinnedResultBase` built now from

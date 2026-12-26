@@ -666,8 +666,8 @@ enum ImportServer {
                 == Set(UserStoreSchema.table(for: "SavedSearch")?.columns.map(\.name) ?? []))
 
         // The app's run says too whether it counted a person found by name (#2210), and keeps its own device's count (#2264).
-        // An export carries neither, so an imported mark is the kit's of a run that names no person and no device, as every
-        // run on this server is: one server counts for everyone who reads it.
+        // An export carries neither, so an imported mark is the kit's of a run that counts no person and names no device. A
+        // run on this server says whether it counts one, and names no device: one server counts for everyone who reads it.
         #expect(NotesAndSummariesParityTests.flattened(source).contains(
             "freshnessData = SavedSearchFreshness.run(at: .now, matchCount: matchCount, indexedVolumeCount: indexedVolumeCount, byPerson: byPerson, device: device).encoded"))
         // The kit's encoder sets no order of keys, so the blob is read, not compared byte for byte:

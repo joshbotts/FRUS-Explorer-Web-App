@@ -51,12 +51,24 @@ describe('the search a checklist belongs to, as the app’s ChecklistAnchor says
 
   it('keeps a browse’s marks through a narrowing, and not for another person or subject', () => {
     const person = anchorFor({ keywords: '', personRollupId: '7' });
-    expect(person.browse).toEqual({ personRollupId: '7', subjectBucket: undefined });
+    expect(person.browse).toEqual({ personRollupId: '7', personLabel: undefined, subjectBucket: undefined });
     expect(isSameSearch(person, anchorFor({ keywords: '', personRollupId: '7', subjectBucketKey: 'Warfare/Korea' }))).toBe(true);
     expect(isSameSearch(person, anchorFor({ keywords: '', personRollupId: '8' }))).toBe(false);
     expect(isSameSearch(person, anchorFor({ keywords: '' })), 'a browse given up').toBe(false);
     // With words, a person is a filter like any other.
     expect(anchorFor({ keywords: 'berlin', personRollupId: '7' }).browse).toBeUndefined();
+  });
+
+  it('starts a browse’s marks again for whoever is given its person’s number, and for another person of their name', () => {
+    const brown = { keywords: '', personRollupId: '25', personLabel: 'Brown, George' };
+    const person = anchorFor(brown);
+    expect(isSameSearch(person, anchorFor({ ...brown, yearKeys: ['1965'] }))).toBe(true);
+    expect(isSameSearch(person, anchorFor({ ...brown, personLabel: 'Johnson, Ural Alexis' })), 'their number').toBe(false);
+    expect(isSameSearch(person, anchorFor({ ...brown, personRollupId: '31' })), 'their name').toBe(false);
+    expect(isSameSearch(person, anchorFor({ keywords: '' })), 'a browse given up').toBe(false);
+    // With no name on one side, the number is all the two share.
+    expect(isSameSearch(person, anchorFor({ keywords: '', personRollupId: '25' }))).toBe(true);
+    expect(isSameSearch(person, anchorFor({ keywords: '', personRollupId: '31' }))).toBe(false);
   });
 });
 

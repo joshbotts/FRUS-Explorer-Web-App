@@ -3,8 +3,10 @@
 // store's search database, which the served index attaches (FRUSCoreKit's
 // `SearchUserSource.attachedStore(userId:)`, upstream #1806): the team's that `X-FRUS-Space` names,
 // which only its members may name (PLAN's S38c, `SpaceHeaderGuard`), or else the person's own. A request
-// that acts for no one searches the corpus alone. And GET /api/v1/me/search/tags, and a team's: the
-// space's tags, each counted over a search's results, as the Mac's My Tags toggles count them.
+// that acts for no one searches the corpus alone. And what an address says of a search made ready to run
+// over the served index, for every route that reads one: its person found as the index numbers people now
+// (`SearchPerson`), and the documents of the corpus it runs inside. And GET /api/v1/me/search/tags, and a
+// team's: the space's tags, each counted over a search's results, as the Mac's My Tags toggles count them.
 
 import FRUSCoreKit
 import FRUSLightCore
@@ -99,17 +101,19 @@ struct SearchUsers: Sendable {
         }
     }
 
-    /// `parameters` inside the working corpus `corpusId` (PLAN's S17e), one of the space's: the corpus's
-    /// documents the served index holds, as the kit's resolver finds them by volume
+    /// `parameters`, a search's as an address says it, as the search runs over `served`: for its person as the index
+    /// numbers people now, since the address, kept as a bookmark or sent to a colleague, has the number they had then
+    /// (`SearchPerson.find(_:among:)`); and inside the working corpus `corpusId` (PLAN's S17e), one of the space's: the
+    /// corpus's documents the served index holds, as the kit's resolver finds them by volume
     /// (`WorkingCorpusResolver.resolve(documentKeys:)`), as the search's only document gate
     /// (`SearchParameters.runningInside(workingCorpus:)`), as the Mac runs a search inside the corpus
     /// its window has applied. A corpus none of whose documents the index holds gates the search to
-    /// nothing, the kit's empty gate. No corpus leaves `parameters` as they are; one that is not the
+    /// nothing, the kit's empty gate. No corpus gates nothing; one that is not the
     /// space's, or any for no one, is refused as `CORPUS_NOT_FOUND`. With no index served the corpus is
-    /// only found, for a request that reads none, such as the Query Inspector's compile.
+    /// only found, and the person not looked for, for a request that reads none, such as the Query Inspector's compile.
     func inside(_ corpusId: String?, _ parameters: SearchParameters, for user: SearchUser?,
                 served: ServedIndex?) async throws -> SearchParameters {
-        guard let corpusId else { return parameters }
+        guard let corpusId else { return try await Self.found(parameters, served: served) }
         guard let services, let user else {
             throw APIProblem(.notFound, code: "CORPUS_NOT_FOUND",
                              detail: "No working corpus with the id \(corpusId) is yours to search inside: this request acts for no one, and a search runs inside the corpora of the space a request acts in.")
@@ -124,9 +128,23 @@ struct SearchUsers: Sendable {
         return try await WorkingCorpusRoutes.corpus(corpusId, of: user.space, in: services.store).name
     }
 
-    /// `parameters` inside the working corpus `corpusId` of `space`, as ``inside(_:_:for:served:)``.
+    /// `parameters` as the search runs over `served`, inside the working corpus `corpusId` of `space`, as
+    /// ``inside(_:_:for:served:)``.
     static func inside(_ corpusId: String?, _ parameters: SearchParameters, for space: SpaceID, in store: any UserDataStore,
                        served: ServedIndex?) async throws -> SearchParameters {
+        try await gated(by: corpusId, try await found(parameters, served: served), for: space, in: store, served: served)
+    }
+
+    /// `parameters` with their person found in `served`, or as they are with none served.
+    private static func found(_ parameters: SearchParameters, served: ServedIndex?) async throws -> SearchParameters {
+        guard let served else { return parameters }
+        return try await SearchPerson.find(parameters, among: served.persons).parameters
+    }
+
+    /// `parameters` with the documents of the working corpus `corpusId` of `space` as their gate, and their person as they
+    /// are: what a search saved inside a corpus keeps.
+    static func gated(by corpusId: String?, _ parameters: SearchParameters, for space: SpaceID, in store: any UserDataStore,
+                      served: ServedIndex?) async throws -> SearchParameters {
         guard let corpusId else { return parameters }
         let corpus = try await WorkingCorpusRoutes.corpus(corpusId, of: space, in: store)
         guard let served else { return parameters }

@@ -67,9 +67,10 @@ export function normalizingQuotationMarks(text: string): string {
   return [...text].map((character) => (typographicDoubleQuotationMarks.has(character) ? '"' : character)).join('');
 }
 
-/** What a search with no words browses: the person and the subject area it names. */
+/** What a search with no words browses: the person, by number and by name, and the subject area it names. */
 export interface BrowseSubject {
   personRollupId?: string;
+  personLabel?: string;
   subjectBucket?: string;
 }
 
@@ -97,13 +98,27 @@ export function anchorFor(state: SearchState): ChecklistAnchor {
   return {
     query,
     structuredTerms,
-    browse: { personRollupId: state.personRollupId, subjectBucket: state.subjectBucketKey ?? state.subjectBucket },
+    browse: {
+      personRollupId: state.personRollupId,
+      personLabel: state.personLabel,
+      subjectBucket: state.subjectBucketKey ?? state.subjectBucket,
+    },
   };
+}
+
+/**
+ * Whether two browses name one person: by the number both have, and by the name where both give one, since the index can come
+ * to give the number to someone else. Two people can share a name, and the entry the app tells them apart by is not in an
+ * address, so one person under a new number starts the marks again rather than hide another's documents.
+ */
+function namesTheSamePerson(mine: BrowseSubject, next: BrowseSubject): boolean {
+  if (mine.personRollupId !== next.personRollupId) return false;
+  return mine.personLabel === undefined || next.personLabel === undefined || mine.personLabel === next.personLabel;
 }
 
 /** Whether everything `mine` browsed is still what `next` is of: one it did not name is a narrowing. */
 function isStillBrowsed(mine: BrowseSubject, next: BrowseSubject): boolean {
-  if (mine.personRollupId !== undefined && mine.personRollupId !== next.personRollupId) return false;
+  if (mine.personRollupId !== undefined && !namesTheSamePerson(mine, next)) return false;
   if (mine.subjectBucket !== undefined && mine.subjectBucket !== next.subjectBucket) return false;
   return true;
 }

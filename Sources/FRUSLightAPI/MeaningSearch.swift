@@ -476,7 +476,7 @@ enum MeaningSearchRoutes {
     }
 
     /// The run of the search `asked` says in `space`, as the trail records it and a capture saves it: the one the served
-    /// index keeps, or one made now, inside the space's corpus.
+    /// index keeps, or one made now, inside the space's corpus, its person looked for again once it has run.
     static func run(_ asked: SearchRequest, for space: SpaceID, in store: any UserDataStore, provider: ServedIndexProvider,
                     resources: ServerResources, engine: MeaningEngine) async throws -> MeaningRun {
         let question = try question(of: asked, engine: engine)
@@ -484,7 +484,10 @@ enum MeaningSearchRoutes {
         let user = try await SearchUsers.user(space, searching: asked.parameters, in: store)
         let served = try await provider.served()
         let parameters = try await SearchUsers.inside(asked.workingCorpusId, asked.parameters, for: space, in: store, served: served)
-        return try await ran(question, parameters: parameters, scoped: try served.search(for: user), served: served,
-                             bundle: bundle, engine: engine, resources: resources)
+        let scoped = try served.search(for: user)
+        return try await SearchPerson.running(parameters, among: served.persons) { person in
+            try await ran(question, parameters: person.parameters, scoped: scoped, served: served, bundle: bundle,
+                          engine: engine, resources: resources)
+        }
     }
 }

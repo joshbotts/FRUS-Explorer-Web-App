@@ -27,7 +27,9 @@ import Foundation
 /// - `userTagIds`, a list of the user's tags, every one of which a document must carry: the empty
 ///   list means no filter, and a tag that is not the user's is refused where the user is known;
 /// - `personRollupId`, a person's rollup in the served index, with `personLabel`, the name a filter
-///   shows; and `subjectBucket`, a subject's place in the subject vocabulary, with
+///   shows, which wins: the index numbers everyone again as its volumes change, so the search is for the
+///   person of that name whatever number they have now (`SearchPerson`), and for the number's alone with no
+///   name; and `subjectBucket`, a subject's place in the subject vocabulary, with
 ///   `subjectBucketKey`, its durable name, which wins. The facets set these (`FacetNarrowing`).
 ///
 /// - `workingCorpusId`, one of the user's working corpora (PLAN's S17e), which the search runs inside,
@@ -173,7 +175,8 @@ public struct SearchRequest: Equatable, Sendable {
 
     /// The query fields that say `parameters`, as `parameters(from:alsoTaking:)` reads them: each
     /// field that differs from its default, by name, with its values. A list's empty value is one
-    /// empty string. A field the API does not take is left out.
+    /// empty string. A field the API does not take is left out. A person's number below 0, by which a
+    /// search finds no one (`SearchPerson.nobody`), is said as 0, which is no one's either.
     public static func formFields(_ parameters: SearchParameters) -> [String: [String]] {
         let defaults = SearchParameters()
         var fields: [String: [String]] = [:]
@@ -198,7 +201,7 @@ public struct SearchRequest: Equatable, Sendable {
         flag("includeNotes", parameters.includeNotes, defaults.includeNotes)
         flag("includeFrontMatter", parameters.includeFrontMatter, defaults.includeFrontMatter)
         if !parameters.userTagIds.isEmpty { fields["userTagIds"] = parameters.userTagIds }
-        single("personRollupId", parameters.personRollupId.map(String.init))
+        single("personRollupId", parameters.personRollupId.map { String(max(0, $0)) })
         single("personLabel", parameters.personLabel)
         single("subjectBucket", parameters.subjectBucket.map(String.init))
         single("subjectBucketKey", parameters.subjectBucketKey)

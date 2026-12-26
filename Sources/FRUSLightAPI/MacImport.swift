@@ -809,8 +809,13 @@ enum SavedSearchColumns {
     /// again keeps none.
     static func freshness(lastRunAt: Date?, matchCount: Int?, indexedVolumeCount: Int?) -> SQLiteValue {
         guard lastRunAt != nil || matchCount != nil || indexedVolumeCount != nil else { return .null }
-        let mark = SavedSearchFreshness(lastRunAt: lastRunAt, matchCountAtLastRun: matchCount,
-                                        indexedVolumeCountAtLastRun: indexedVolumeCount)
-        return mark.encoded.map { .text(String(decoding: $0, as: UTF8.self)) } ?? .null
+        return freshness(SavedSearchFreshness(lastRunAt: lastRunAt, matchCountAtLastRun: matchCount,
+                                              indexedVolumeCountAtLastRun: indexedVolumeCount))
+    }
+
+    /// The watermark `mark`, whole, as `encoded` writes it: a run's here keeps whether its count is of a person found in
+    /// the index, which the file has no field for.
+    static func freshness(_ mark: SavedSearchFreshness) -> SQLiteValue {
+        mark.encoded.map { .text(String(decoding: $0, as: UTF8.self)) } ?? .null
     }
 }

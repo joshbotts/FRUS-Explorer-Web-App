@@ -80,7 +80,7 @@ SPEC gives the detail of each.
   - Summarize Again, which is Apple Intelligence;
   - a few parts of search by meaning, the analytics, the Word Cloud, the semantic map and Archives Visits.
 - **The Word Cloud's People, Places and Organizations are the web's tagger's names,** taught by a hand-annotated American English corpus and WordNet's names, not NaturalLanguage's: they agree with the app's in part, by type as [`docs/DEVLOG.md`](docs/DEVLOG.md)'s Session 34f measures it, and each is counted from the served index for every scope, as the app counts them, so a lens over the corpus or a subseries is a job.
-- **A search that filters by a person** keeps that person's number in the served index. A saved or bookmarked search can find someone else once the server serves another index, made from other volumes. The app finds the person again by name since FRUS Explorer 1.1.1 ([FRUS-Explorer#2269](https://github.com/joshbotts/FRUS-Explorer/pull/2269)).
+- **An address of Person Analytics** keeps its people's numbers in the served index, and not their names, so a bookmark of one can show other people once volumes are added or removed, or people are merged. A search for a person, saved or bookmarked, finds them again by name.
 - **The cross-reference graph** has no control for its timeline's range. A graph of more than 40 nodes labels only its central document, its clusters and the selection's neighbours.
 - **NARA and Zotero have been tested only against stand-ins.**
 - **A collection's preview** shows its first 20 documents until Render All, and starts at its top each time it is built again. The app's preview also raises that cap to a document chosen past it, brings the document into view, and keeps your place when it is built again (L36).
