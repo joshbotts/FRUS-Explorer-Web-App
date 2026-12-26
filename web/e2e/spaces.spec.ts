@@ -232,6 +232,57 @@ test.describe('records of one id in a person’s own space and in a team’s, wi
     await loaded(page);
     await signOut(page);
   });
+
+  test('from a page the browser kept whole, as it was for the same person, and nothing of it for someone else', async ({ playwright, browserName, baseURL }) => {
+    test.skip(browserName !== 'chromium', 'starts a Chromium of its own');
+    // Playwright's Chromium keeps no page whole, unless it is started so; a reader's does.
+    const browser = await playwright.chromium.launch({ channel: 'chromium', ignoreDefaultArgs: ['--disable-back-forward-cache'] });
+    try {
+      const page = await (await browser.newContext({ baseURL })).newPage();
+      // What is drawn of a page brought back, at each of its frames until it goes.
+      await page.addInitScript(() => {
+        window.addEventListener('pageshow', (event) => {
+          if (!event.persisted) return;
+          const frames: string[] = [];
+          const frame = () => {
+            frames.push(getComputedStyle(document.documentElement).opacity === '0' ? 'nothing' : (document.querySelector('.signed-in')?.textContent ?? ''));
+            localStorage.setItem('frames', JSON.stringify(frames));
+            requestAnimationFrame(frame);
+          };
+          frame();
+        });
+      });
+      const frames = () => page.evaluate(() => JSON.parse(localStorage.getItem('frames') ?? '[]') as string[]);
+      const back = () => page.goBack({ waitUntil: 'commit' });
+
+      await signIn(page, 'eli', inTeam(`projects/${made.project}`));
+      const question = page.getByRole('textbox', { name: 'Research question' });
+      await question.fill('Who answered first, and how?');
+      await page.goto('settings/account');
+      await settled(page);
+      await back();
+      await expect(question).toHaveValue('Who answered first, and how?');
+      await expect(question).toBeFocused();
+      await expect.poll(async () => (await frames()).at(-1)).toContain('Signed in as eli');
+
+      await page.goto(inTeam('settings/tags'));
+      await expect(textIn(page.locator('main'), 'Desk: letters')).toBeVisible();
+      await page.goto('settings/account');
+      await signOut(page);
+      await page.getByLabel('Name', { exact: true }).fill('otis');
+      await page.getByLabel('Password').fill(password);
+      await page.getByLabel('Password').press('Enter');
+      await expect(textIn(page.getByRole('banner'), 'Signed in as otis')).toBeVisible();
+      await page.evaluate(() => localStorage.removeItem('frames'));
+      await back();
+      await expect(page.getByRole('heading', { level: 1, name: 'You aren’t in this team' })).toBeVisible();
+      // It was kept, and brought back, and drawn at none of its frames.
+      expect(new Set(await frames())).toEqual(new Set(['nothing']));
+      await signOut(page);
+    } finally {
+      await browser.close();
+    }
+  });
 });
 
 // ─── Two members, one note ──────────────────────────────────────────────────
