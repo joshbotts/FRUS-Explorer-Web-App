@@ -2,9 +2,10 @@
 // it. Whether such a page is drawn with a note of a team they have been taken out of meanwhile turns on the order in which it is
 // left and brought back, its rail is closed and opened, the browser loses and finds the network, and the server answers. So this
 // takes these in random orders, the same for a seed each time, each answer as the server had it when it was asked, however late
-// it comes. No such note may be drawn, if only for a frame, unless the server has failed to answer since the page came back, or
-// has kept it waiting for five seconds; and once all is answered there is none. A seed that fails says what was done, to be made
-// a test of its own in TeamNotes.test.tsx.
+// it comes. No such note may be drawn, if only for a frame, but where the server fails to say who is reading, or once the page
+// has been back for five seconds and is still owed that, or both of the answers that would take the note away: the list of the
+// reader's teams, and the notes. And once all is answered there is none. A seed that fails says what was done, to be made a test
+// of its own in TeamNotes.test.tsx.
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -70,18 +71,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** One sequence, and what the page did in it that the model doesn't allow, if anything; `out` counts those the reader came back to out of the team. */
-async function play(seed: number, out: { count: number }): Promise<string | null> {
+/**
+ * One sequence, and what the page did in it that the model doesn't allow, if anything. `seen` counts the sequences that the reader
+ * ended out of the team, and the times such a note was drawn that the model allows.
+ */
+async function play(seed: number, seen: { out: number; allowed: number }): Promise<string | null> {
   const random = numbers(seed);
   const below = (count: number) => Math.floor(random() * count);
   const done: string[] = [];
   let wrong: string | null = null;
   const fault = (what: string) => void (wrong ??= `seed ${seed}: ${what}, after: ${done.join(', ')}`);
 
-  // The server.
+  // The server, and what it has yet to answer: whether it was asked to say who is reading, as the page came back, which takes two
+  // requests, the second once the first is answered; and how many times the page had come back when it was asked.
   let teams = [berlin!, cuba!];
   let fails = false;
-  const waiting: { name: string; answer: () => void }[] = [];
+  let [backs, asking] = [0, 0];
+  const waiting: { name: string; who: boolean; since: number; answer: () => void }[] = [];
   const answerTo = (path: string): object => {
     if (path.endsWith('/session')) return { auth: 'local', signedIn: true };
     if (path.endsWith('/me')) return { ...me, userId: 'eli', auth: 'local', roles: ['reader'] };
@@ -92,11 +98,18 @@ async function play(seed: number, out: { count: number }): Promise<string | null
     new Promise<Response>((take, refuse) => {
       const name = path.replace(/^.*\//, '');
       const body = JSON.stringify(fails ? { status: 503, code: 'USER_DATA_UNAVAILABLE', detail: 'Busy.' } : answerTo(path));
-      const failed = fails;
+      const [failed, who] = [fails, init?.redirect === 'manual'];
+      const since = who && name === 'me' ? asking : backs;
       const one = {
-        name: failed ? `${name} fails` : name,
+        name,
+        who,
+        since,
         answer: () => {
-          if (failed) untold = true;
+          done.push(failed ? `${name} fails` : name);
+          told = Date.now();
+          if (who) asking = since;
+          if (since === backs && who && (failed || name === 'me')) untold = failed;
+          if (since === backs && name === 'spaces') listless = failed;
           take(new Response(body, { status: failed ? 503 : 200, headers: { 'content-type': failed ? 'application/problem+json' : 'application/json' } }));
         },
       };
@@ -108,7 +121,6 @@ async function play(seed: number, out: { count: number }): Promise<string | null
     }));
   const answer = async (at: number) => {
     const [one] = waiting.splice(at, 1);
-    done.push(one!.name);
     one!.answer();
     await settled();
   };
@@ -123,12 +135,20 @@ async function play(seed: number, out: { count: number }): Promise<string | null
   /** Whether the page is loaded anew, as one left before its reader was known is, and this one gone. */
   let anew = false;
   vi.mocked(browser.reload).mockImplementation(() => void (anew = true));
-  /** When it last came back, whether its reader was out of the team by then, and whether the server has failed to answer since. */
+  /** When it last came back, and whether its reader was out of the team by then. */
   let back = 0;
   let isOut = false;
-  let untold = false;
+  /** Whether the server has failed since to say who is reading, and to list their teams; and when it last answered anything. */
+  let [untold, listless, told] = [false, false, 0];
+  const owes = (what: 'spaces' | 'team-notes') => waiting.some(({ name, since }) => name === what && since === backs);
+  /** Whether nothing the server has said since would take the note away: what it said just now is drawn in a task of its own. */
+  const unanswered = () =>
+    told + 1 >= Date.now() || waiting.some(({ who, since }) => who && since === backs) || (owes('team-notes') && (owes('spaces') || listless || !online));
   const look = () => {
-    if (!kept && isOut && drawn() && place.textContent.includes(theirs) && !untold && Date.now() - back < 5_000) fault(`the note is drawn ${Date.now() - back} ms after the page came back`);
+    if (kept || !isOut || untold || !drawn() || !place.textContent.includes(theirs)) return;
+    const passed = Date.now() - back;
+    if (passed < 5_000 || !unanswered()) fault(`the note is drawn ${passed} ms after the page came back`);
+    else seen.allowed += 1;
   };
   const watch = new MutationObserver(look);
   watch.observe(document, { attributes: true, childList: true, characterData: true, subtree: true });
@@ -140,7 +160,8 @@ async function play(seed: number, out: { count: number }): Promise<string | null
   };
   const comeBack = () => {
     done.push('BACK');
-    [kept, back, isOut, untold] = [false, Date.now(), !teams.includes(cuba!), false];
+    backs += 1;
+    [kept, back, isOut, untold, listless] = [false, Date.now(), !teams.includes(cuba!), false, false];
     window.dispatchEvent(new Event('visibilitychange'));
     window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
   };
@@ -154,7 +175,7 @@ async function play(seed: number, out: { count: number }): Promise<string | null
     [18, leave],
     [46, () => (waiting.length > 0 ? answer(below(waiting.length)) : undefined)],
     [16, () => {
-      const time = [0, 1, 20, 300, 2_000][below(5)]!;
+      const time = [0, 1, 20, 300, 2_000, 5_000][below(6)]!;
       done.push(`${time} ms`);
       return pass(time);
     }],
@@ -201,7 +222,7 @@ async function play(seed: number, out: { count: number }): Promise<string | null
 
   // The reader is on the page then, the server well, and all is answered.
   if (kept && !anew) comeBack();
-  if (isOut) out.count += 1;
+  if (isOut) seen.out += 1;
   fails = false;
   for (let round = 0; round < 40 && !anew && wrong === null; round += 1) {
     while (waiting.length > 0) await answer(0);
@@ -222,8 +243,9 @@ async function play(seed: number, out: { count: number }): Promise<string | null
 }
 
 it('is drawn with no note of a team its reader was out of by the time the page came back', { timeout: 120_000 }, async () => {
-  const out = { count: 0 };
-  for (let seed = 1; seed <= sequences; seed += 1) expect(await play(seed, out)).toBeNull();
-  // They were out of it, and often.
-  expect(out.count).toBeGreaterThan(sequences / 2);
+  const seen = { out: 0, allowed: 0 };
+  for (let seed = 1; seed <= sequences; seed += 1) expect(await play(seed, seen)).toBeNull();
+  // They were out of it often, and at times the page couldn't have known.
+  expect(seen.out).toBeGreaterThan(sequences / 2);
+  expect(seen.allowed).toBeGreaterThan(sequences / 50);
 });

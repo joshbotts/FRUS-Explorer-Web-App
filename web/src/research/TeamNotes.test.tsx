@@ -5,9 +5,11 @@
 // for exactly what they did before.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { signedIn } from '../api/auth';
 import { counted } from '../api/changes';
 import type { DocumentTeamNotes, NotesOfTeam, TeamNote } from '../api/teamNotes';
 import type { Me } from '../api/types';
+import { meQuery } from '../api/userData';
 import { copy } from '../copy';
 import { resetPreferences } from '../settings/preferences';
 import { browser } from '../shell/leaving';
@@ -322,6 +324,14 @@ describe('what the reader’s teams have on the document', () => {
     expect(brought).toEqual([text()]);
     expect(within(short!).queryByRole('button')).toBeNull();
   });
+
+  it('shows a note from its first line with something on it, and one with nothing on any as empty', async () => {
+    stubServer({ ...answers, [teamNotes]: answer(of(cuba, teamNote('D', `${'\n'.repeat(12)}  Asked at the embassy.\n\nTwice.\n`), teamNote('E', ' \n\n'))) });
+    renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
+    const texts = rows(await section('Cuba Desk')).map((row) => row.querySelector('.team-note-text')!);
+    expect(texts.map((text) => text.textContent)).toEqual(['  Asked at the embassy.\n\nTwice.', copy.notes.emptyNote]);
+    expect(texts.map((text) => text.classList.contains('empty'))).toEqual([false, true]);
+  });
 });
 
 describe('what the rail shows of a team', () => {
@@ -460,18 +470,19 @@ describe('what the rail shows of a team', () => {
 
 describe('on a page the browser kept whole and brings back, what the reader’s teams have', () => {
   const [berlins, cubas] = [of(berlin, teamNote('B', 'The wall.')), of(cuba, teamNote('A', 'The blockade.'))];
-  /** What the server answers of who is reading, and of the notes. */
-  let [who, given]: (() => unknown)[] = [];
+  /** What the server answers of who is reading, of the teams they are in, and of the notes. */
+  let [who, spaces, given]: (() => unknown)[] = [];
   let fetch: ReturnType<typeof stubServer>;
   const reads = () => asked(fetch).filter((line) => line.endsWith('/team-notes')).length;
   async function open() {
-    fetch = stubServer({ ...answers, '/api/v1/me': () => who!(), [teamNotes]: () => given!() });
-    renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
+    fetch = stubServer({ ...answers, '/api/v1/me': () => who!(), '/api/v1/me/spaces': () => spaces!(), [teamNotes]: () => given!() });
+    const { client } = renderAt(`/doc/${volume}/d1?rail=research`, { askSession: true });
     await rail();
     await settle();
+    return client;
   }
   beforeEach(() => {
-    [who, given] = [() => eli, () => answer(berlins, cubas)];
+    [who, spaces, given] = [() => eli, () => ({ spaces: [berlin, cuba] }), () => answer(berlins, cubas)];
   });
   afterEach(() => act(() => void window.dispatchEvent(new Event('online'))));
 
@@ -505,6 +516,29 @@ describe('on a page the browser kept whole and brings back, what the reader’s 
     expect(drawn()).toBe(false);
     await act(() => vi.advanceTimersByTimeAsync(200));
     expect(drawn()).toBe(true);
+  });
+
+  it('is what the list of their teams leaves of it where the notes are slow to come, since all else is read again meanwhile', async () => {
+    await open();
+    await section('Cuba Desk');
+    const before = asked(fetch).length;
+    await page('pagehide');
+    spaces = () => ({ spaces: [berlin] });
+    const again = gate();
+    given = () => again.opened.then(() => answer(berlins));
+    const gone = watchFor('The blockade.');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await page('pageshow');
+    await act(() => vi.advanceTimersByTimeAsync(4_900));
+    expect(drawn()).toBe(false);
+    const since = asked(fetch).slice(before);
+    // The notes first of all but who is reading, since the page waits for them.
+    expect(since.slice(0, 3)).toEqual(['GET /api/v1/auth/session', 'GET /api/v1/me', `GET ${teamNotes}`]);
+    expect(since).toEqual(expect.arrayContaining(['GET /api/v1/me/spaces', `GET ${own('d1', 'notes')}`]));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(drawn()).toBe(true);
+    expect(screen.getByText('The wall.')).toBeTruthy();
+    expect(gone()).toBe(false);
   });
 
   it('is not what a question from before the page was left is answered with', async () => {
@@ -564,6 +598,28 @@ describe('on a page the browser kept whole and brings back, what the reader’s 
     expect(drawn()).toBe(false);
     await act(() => vi.advanceTimersByTimeAsync(200));
     expect(drawn()).toBe(true);
+  });
+
+  it('is read again as whoever is reading is by then, by a page that no word from before someone signed in on it loads anew', async () => {
+    const reload = vi.spyOn(browser, 'reload').mockImplementation(() => {});
+    const client = await open();
+    await page('pagehide');
+    who = () => ({ ...eli, displayName: 'Eli Marsh' });
+    await page('pageshow');
+    await waitFor(() => expect(client.getQueryData(meQuery.queryKey)?.displayName).toBe('Eli Marsh'));
+    await waitFor(() => expect([drawn(), reads()]).toEqual([true, 2]));
+    // Signed out on another page, which the server says late, after Vida has signed in on this one.
+    await page('pagehide');
+    const late = gate();
+    who = () => late.opened.then(() => new ProblemAnswer(403, 'NOT_SIGNED_IN', 'Sign in first.'));
+    await page('pageshow');
+    await settle();
+    act(() => signedIn(client, { ...eli, userId: vida.id, displayName: vida.name }));
+    await act(async () => late.open());
+    await waitFor(() => expect(drawn()).toBe(true));
+    await settle();
+    expect(reload).not.toHaveBeenCalled();
+    expect(client.getQueryData(meQuery.queryKey)?.userId).toBe(vida.id);
   });
 
   it('is not asked for once someone else is reading, for whom the page is loaded anew at once', async () => {

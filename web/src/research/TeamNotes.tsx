@@ -17,7 +17,7 @@ import { useKeptFocus } from '../shell/focus';
 import { useNow } from '../shell/useNow';
 import { useWayOut } from '../shell/useWayOut';
 import { noteCount, railText, timeSince } from './notesRules';
-import { openingOf, teamNoteAddress, writtenBy } from './teamNoteRules';
+import { openingOf, saidIn, teamNoteAddress, writtenBy } from './teamNoteRules';
 
 const words = copy.teamNotes;
 
@@ -162,7 +162,7 @@ function NoteRow({
   const textId = useId();
   const row = useRef<HTMLLIElement>(null);
   const [whole, setWhole] = useState(false);
-  const opening = openingOf(note.bodyText);
+  const [text, opening] = [saidIn(note.bodyText), openingOf(note.bodyText)];
   return (
     <li ref={row} className="team-note">
       <p className="team-note-by">
@@ -175,8 +175,8 @@ function NoteRow({
           </>
         )}
       </p>
-      <p id={textId} className={note.bodyText === '' ? 'team-note-text empty' : 'team-note-text'}>
-        {opening !== null && !whole ? opening : railText(note.bodyText)}
+      <p id={textId} className={text === '' ? 'team-note-text empty' : 'team-note-text'}>
+        {opening !== null && !whole ? opening : railText(text)}
       </p>
       {opening !== null && (
         <button

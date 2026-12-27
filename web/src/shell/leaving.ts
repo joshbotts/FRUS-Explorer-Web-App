@@ -113,9 +113,9 @@ let timesGone = 0;
 const ofTeams = ({ meta }: Query) => meta?.ofTeams === true;
 
 /**
- * Has what the page shows of its reader's teams read again before any of it is drawn, since they may be in one no longer (S40a).
- * Someone in no team has nothing to wait for. Only the last asking may call for it: one from before the page went again would
- * have this one's reading begun anew, and this one done waiting before it came.
+ * Reads again what the page shows of its reader's teams, which it waits for before any of it is drawn, since they may be in one
+ * no longer (S40a). Someone in no team has nothing to wait for. Only the last asking may call for it: one from before the page
+ * went again would have this one's reading begun anew, and this one done waiting before it came.
  */
 async function readOfTeams(client: QueryClient): Promise<void> {
   // A first reading still on its way as the page was left would answer for this one, with what they were in then.
@@ -127,12 +127,12 @@ async function readOfTeams(client: QueryClient): Promise<void> {
 
 /**
  * A page the browser kept whole as it was left, and brings back by Back or Forward, holds what it did then, and someone may
- * have signed out since in another space's, or someone else signed in. So it was left undrawn, and is drawn once the same
- * person is known to be reading, and what it shows of their teams' has been read again (`readOfTeams`), everything else on it
- * then read again but what never goes out of date, as a pass over the index that the reader asked for; for anyone else, or no
- * one, it is loaded anew, since nothing on it is theirs, nor is what the tab keeps, which a sign-out in another tab leaves
- * there. A server that can't say leaves it as it was, and so does one that hasn't said in some seconds, and the page goes on
- * asking until it does, or says that it won't.
+ * have signed out since in another space's, or someone else signed in. So it was left undrawn. Once the same person is known to
+ * be reading, everything on it is read again but what never goes out of date, as a pass over the index that the reader asked
+ * for, and it is drawn once what it shows of their teams' is there (`readOfTeams`); for anyone else, or no one, it is loaded
+ * anew, since nothing on it is theirs, nor is what the tab keeps, which a sign-out in another tab leaves there. A server that
+ * can't say leaves it as it was, and so does one that hasn't said in some seconds, and the page goes on asking until it does, or
+ * says that it won't.
  */
 async function broughtBack(client: QueryClient): Promise<void> {
   const [time, signed] = [timesGone, signings()];
@@ -150,22 +150,21 @@ async function broughtBack(client: QueryClient): Promise<void> {
     await new Promise((next) => setTimeout(next, patience.back));
     if (!goneAgain()) now = await whoReads();
   }
-  if (now !== null && typeof now !== 'string' && now.me.userId === before && !goneAgain()) await readOfTeams(client);
+  if (now !== null && typeof now !== 'string' && now.me.userId === before && !goneAgain() && !signedSince()) {
+    client.setQueryData(sessionQuery.queryKey, now.session);
+    client.setQueryData(meQuery.queryKey, now.me);
+    const theirs = readOfTeams(client);
+    // The rest at once too, though it isn't waited for: the list of their teams says which they have left, where the notes are slow.
+    void client.invalidateQueries({ predicate: (query) => (query.options as { staleTime?: unknown }).staleTime !== Infinity && !ofTeams(query) });
+    await theirs;
+  }
   clearTimeout(late);
   if (goneAgain()) return;
-  if (typeof now === 'string' || signedSince()) {
-    drawn(true);
-    return;
-  }
-  const anew = (now?.me.userId ?? null) !== before;
+  const anew = typeof now !== 'string' && !signedSince() && (now?.me.userId ?? null) !== before;
   drawn(!anew);
   if (anew) {
     forgetTheTab();
     browser.reload();
-  } else if (now) {
-    client.setQueryData(sessionQuery.queryKey, now.session);
-    client.setQueryData(meQuery.queryKey, now.me);
-    await client.invalidateQueries({ predicate: (query) => (query.options as { staleTime?: unknown }).staleTime !== Infinity && !ofTeams(query) });
   }
 }
 

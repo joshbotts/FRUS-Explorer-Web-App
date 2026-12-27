@@ -76,11 +76,11 @@ async function goBack({ router }: ReturnType<typeof renderAt>) {
 }
 /** The reader is taken to the row of `text`, which is in the rail or comes to be. */
 const takenTo = (text: string) => waitFor(async () => expect(document.activeElement).toBe(await row(text)));
-/** What the server answers with the second note to open in its editor, by the plain field. */
-const toOpen = { ...answers, [`/api/v1/spaces/${cuba}/notes/${two.id}`]: note({ id: two.id, bodyText: two.bodyText }) };
-async function editor(): Promise<HTMLElement> {
+/** What the server answers with either note to open in its editor, by the plain field. */
+const toOpen = { ...answers, ...Object.fromEntries([one, two].map(({ id, bodyText }) => [`/api/v1/spaces/${cuba}/notes/${id}`, note({ id, bodyText })])) };
+async function editor(text: string): Promise<HTMLElement> {
   window.localStorage.setItem('frus.notes.editor.richText', 'false');
-  fireEvent.click(await row('The wall'));
+  fireEvent.click(await row(text));
   return screen.findByRole('dialog', { name: 'Edit Note' });
 }
 /** What has been brought into view, which jsdom, laying nothing out, does not do. */
@@ -247,16 +247,15 @@ describe('an address that names a note', () => {
   it.each([
     ['as the page loaded', false],
     ['on Back, in a list read not a minute before', true],
-  ])('says nothing of a note that its reader deletes there, found %s', async (_when, back) => {
+  ])('says nothing of a note that its reader deletes there, found %s, nor once they have deleted another', async (_when, back) => {
     let items = [one, two];
-    stubServer({
-      ...toOpen,
-      [theirs('d1', 'notes')]: () => list('d1', items),
-      [`DELETE /api/v1/spaces/${cuba}/notes/${two.id}`]: () => {
-        items = [one];
+    const deleting = ({ id }: typeof one) => ({
+      [`DELETE /api/v1/spaces/${cuba}/notes/${id}`]: () => {
+        items = items.filter((each) => each.id !== id);
         return null;
       },
     });
+    stubServer({ ...toOpen, [theirs('d1', 'notes')]: () => list('d1', items), ...deleting(one), ...deleting(two) });
     const page = renderAt(at(two.id), { askSession: true });
     await takenTo('The wall');
     if (back) {
@@ -268,32 +267,45 @@ describe('an address that names a note', () => {
     const said = vi.fn();
     const watch = new MutationObserver(() => void (screen.queryByText(copy.teamNotes.notHere) && said()));
     watch.observe(document, { childList: true, subtree: true });
-    fireEvent.click(await within(await editor()).findByRole('button', { name: 'Delete' }));
-    fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Delete Note?' })).getByRole('button', { name: 'Delete' }));
-    await waitFor(() => expect(screen.queryByText('The wall.')).toBeNull());
-    await settle();
+    for (const [text, left] of [['The wall', 'Notes, 1 note'], ['The blockade', 'Notes']] as const) {
+      fireEvent.click(await within(await editor(text)).findByRole('button', { name: 'Delete' }));
+      fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Delete Note?' })).getByRole('button', { name: 'Delete' }));
+      await waitFor(() => expect(screen.queryByText(`${text}.`)).toBeNull());
+      await settle();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: left }));
+    }
     watch.disconnect();
     expect(said).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Notes, 1 note' }));
     // But the address says it of the note to whoever comes to it from then on.
     await goTo(page, 'd2');
     await goBack(page);
     expect(await screen.findByText(copy.teamNotes.notHere)).toBeTruthy();
   });
 
-  it('says so of one that another member deletes once the reader is at it, and has read it, and takes them on to that', async () => {
+  it('says so of one that another member deletes once the reader is at it, and has read it, and gives them that with the page where it stands', async () => {
     let items = [one, two];
     stubServer({ ...toOpen, [theirs('d1', 'notes')]: () => list('d1', items) });
     renderAt(at(two.id), { askSession: true });
     await takenTo('The wall');
-    fireEvent.click(await within(await editor()).findByRole('button', { name: 'Discard' }));
+    fireEvent.click(await within(await editor('The wall')).findByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await takenTo('The wall');
     items = [one];
     comeBackLater();
     const line = await screen.findByText(copy.teamNotes.notHere);
     await waitFor(() => expect(document.activeElement).toBe(line));
-    expect(shown.at(-1)).toBe(line);
+    // They may have scrolled on meanwhile.
+    expect(shown).toHaveLength(1);
+  });
+
+  it('brings into view the note of another address on the same document, though they were taken to one there', async () => {
+    stubServer(answers);
+    const page = renderAt(at(two.id), { askSession: true });
+    await takenTo('The wall');
+    act(() => (document.activeElement as HTMLElement).blur());
+    await goTo(page, 'd1', one.id);
+    await takenTo('The blockade');
+    expect(shown).toEqual([await row('The wall'), await row('The blockade')]);
   });
 
   it('takes the reader on to the line from a note in a list kept from before, once it is read again without it', async () => {
@@ -311,7 +323,7 @@ describe('an address that names a note', () => {
     await act(async () => again.open());
     const line = await screen.findByText(copy.teamNotes.notHere);
     await waitFor(() => expect(document.activeElement).toBe(line));
-    expect(shown).toEqual([named, line]);
+    expect(shown).toEqual([named]);
   });
 
   it.each([
@@ -333,7 +345,8 @@ describe('an address that names a note', () => {
     comeBackLater();
     await row('The blockade');
     await waitFor(() => expect(document.activeElement).toBe(items.includes(two) ? screen.getByRole('button', { name: /^The wall/ }) : screen.getByText(copy.teamNotes.notHere)));
-    expect(shown.at(-1)).toBe(document.activeElement);
+    // Brought into view where they were taken first, to the note in the list kept from before if it was in that.
+    expect(shown.map((element) => element.isConnected)).toEqual([!kept.includes(two)]);
   });
 
   it('says nothing is missing from a list kept from before until it is read again', async () => {

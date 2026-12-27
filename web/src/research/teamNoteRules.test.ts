@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RecordStamp } from '../api/types';
-import { openingOf, teamNoteAddress, writtenBy } from './teamNoteRules';
+import { openingOf, saidIn, teamNoteAddress, writtenBy } from './teamNoteRules';
 
 const [maren, eli] = [{ id: 'maren', name: 'Maren' }, { id: 'eli', name: 'Eli' }];
 const stamp = (madeBy: RecordStamp['madeBy'], changedBy: RecordStamp['changedBy']): RecordStamp => ({ number: 1, madeBy, madeAt: null, changedBy, changedAt: null });
@@ -15,6 +15,14 @@ describe('who wrote a team’s note', () => {
     ['no one, where none is known', stamp(null, null), 'Writer not known'],
   ])('is %s', (_what, version, line) => {
     expect(writtenBy(version)).toBe(line);
+  });
+});
+
+describe('what a note says', () => {
+  it('is from its first line with something on it, as that line is, to its last', () => {
+    expect(saidIn(' \n\n  Asked.\n\n Twice. \n \n')).toBe('  Asked.\n\n Twice.');
+    expect(saidIn('  Asked.')).toBe('  Asked.');
+    expect(saidIn(' \n \n ')).toBe('');
   });
 });
 

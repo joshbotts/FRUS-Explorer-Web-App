@@ -32,10 +32,12 @@ function within(text: string, room: number): string {
   return text.slice(0, end || room);
 }
 
+/** What a note says, from its first line with something on it to its last. */
+export const saidIn = (bodyText: string): string => bodyText.replace(/^\s*\n/, '').trimEnd();
+
 /** What a long note shows until Show More, its first lines and a mark that there is more; or null for one that shows whole. */
 export function openingOf(bodyText: string): string | null {
-  // The lines with something on them, from the first to the last.
-  const text = bodyText.replace(/^\s*\n/, '').trimEnd();
+  const text = saidIn(bodyText);
   const lines = text.split('\n');
   if (text.length <= uncut.characters && lines.length <= uncut.lines) return null;
   return `${within(lines.slice(0, opening.lines).join('\n'), opening.characters).trimEnd()}…`;
