@@ -9,7 +9,7 @@
 // answered, and the screen says what it did.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { ApiError, errorMessage } from '../api/client';
 import {
   type CorrectionOutcome,
@@ -58,7 +58,7 @@ export function PersonSheet({
   onSaid?: (said: string) => void;
 }) {
   const client = useQueryClient();
-  const sheet = useQuery(personQuery(row.rollupId));
+  const sheet = useQuery(personQuery(row.rollupId, opened));
   const headingId = useId();
   const body = useRef<HTMLDivElement>(null);
   const mergeButton = useRef<HTMLButtonElement>(null);
@@ -71,7 +71,13 @@ export function PersonSheet({
   const [failure, setFailure] = useState<string | null>(null);
   const said = useRef<string | undefined>(undefined);
   const closed = useRef(false);
-  const data = sheet.data;
+  // The people can have been numbered again since the list was read, and the row's number be someone else's by now, or no
+  // one's (S42b): nothing of theirs is shown under the row's name. Whoever is the same person still has their sheet.
+  const another =
+    sheet.data !== undefined && sheet.data.version !== opened &&
+    (sheet.data.name !== row.name || (sheet.data.authorityId ?? null) !== (row.authorityId ?? null));
+  const noOne = sheet.error instanceof ApiError && sheet.error.code === 'PERSON_NOT_FOUND';
+  const data = another ? undefined : sheet.data;
 
   function close() {
     body.current?.closest('dialog')?.close();
@@ -89,6 +95,15 @@ export function PersonSheet({
     finish(copy.people.peopleChanged);
     void client.invalidateQueries({ queryKey: ['people'] });
   }
+
+  const renumbered = another || noOne;
+  const closeRenumbered = useEffectEvent(changed);
+  useEffect(() => {
+    if (!renumbered) return;
+    // Out of React's own turn, in which a dialog's close isn't committed at once.
+    const timer = setTimeout(() => closeRenumbered());
+    return () => clearTimeout(timer);
+  }, [renumbered]);
 
   /**
    * A correction's tail, the app's `applyCorrection`: say it is under way, send it, and close with what it did. It
@@ -128,7 +143,7 @@ export function PersonSheet({
         <h2 id={headingId} tabIndex={-1}>
           {row.name}
         </h2>
-        {sheet.isError ? (
+        {sheet.isError && !noOne ? (
           <p className="error" role="alert">
             {errorMessage(sheet.error)}
           </p>

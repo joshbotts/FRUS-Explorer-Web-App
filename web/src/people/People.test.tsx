@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PeopleFound, PeopleList, PersonCorrections, PersonSheet, SubjectVolumes } from '../api/people';
 import type { Me } from '../api/types';
 import { hearing, said } from '../test/access';
+import { gate } from '../test/held';
 import { ProblemAnswer, ready, renderAt, stubServer } from '../test/renderRoute';
 import * as rules from './peopleRules';
 import {
@@ -504,6 +505,71 @@ describe('the People screen', () => {
     await userEvent.click(await within(sheet).findByRole('button', { name: 'Separate Adenauer, Konrad into its own identity' }));
     expect(await screen.findByText('The people have been rebuilt since this page was loaded, so they have been loaded again: choose once more.')).toBeTruthy();
     expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/api/v1/me/people/separations'))).toBe(false);
+  });
+
+  describe('a row whose number is someone else’s by the time its sheet is read (S42b)', () => {
+    const rebuilt = 'The people have been rebuilt since this page was loaded, so they have been loaded again: choose once more.';
+    const acheson: PersonSheet = {
+      ...adenauer, version: 'v2', name: 'Acheson, Dean', authorityId: null, description: 'Secretary of State until January 1953', candidates: [], records: [],
+    };
+    const listsRead = (fetch: ReturnType<typeof server>) =>
+      fetch.mock.calls.filter(([url]) => new URL(String(url), 'http://localhost').pathname === '/api/v1/people').length;
+
+    it.each([
+      ['someone else’s', acheson],
+      ['no one’s', new ProblemAnswer(404, 'PERSON_NOT_FOUND', 'The served index has no person 1.')],
+      // Two people of one name are told apart by the name authority.
+      ['someone’s of the same name', { ...acheson, name: 'Adenauer, Conrad', authorityId: 8 }],
+    ])('shows nothing of theirs where it is %s, says the people were rebuilt, and reads the list again', async (_whose, answer) => {
+      let now = list;
+      const fetch = server(reader, { '/api/v1/people': () => now, '/api/v1/people/1': answer });
+      renderAt('/people');
+      const row = await screen.findByRole('button', { name: /^Adenauer, Conrad/ });
+      const drawn: string[] = [];
+      new MutationObserver(() => drawn.push(document.querySelector('dialog')?.textContent ?? '')).observe(document.body, { childList: true, subtree: true, characterData: true });
+      now = added;
+      await userEvent.click(row);
+      expect(await screen.findByText(rebuilt)).toBeTruthy();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(await screen.findByRole('button', { name: /^Acheson, Dean/ })).toBeTruthy();
+      expect(listsRead(fetch)).toBe(2);
+      expect(drawn.some((words) => words.includes('Adenauer, Conrad'))).toBe(true);
+      expect(drawn.filter((words) => /Secretary of State until|has no person/.test(words))).toEqual([]);
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'People' })));
+    });
+
+    it('closes a sheet that is open as its number becomes someone else’s, when the index changes', async () => {
+      let now = list;
+      let found = adenauer;
+      server(reader, { '/api/v1/people': () => now, '/api/v1/people/1': () => found });
+      const { client } = renderAt('/people');
+      await userEvent.click(await screen.findByRole('button', { name: /^Adenauer, Conrad/ }));
+      expect(await screen.findByText(adenauer.description!)).toBeTruthy();
+      now = added;
+      found = acheson;
+      await act(() => client.invalidateQueries({ queryKey: ['people'] }));
+      expect(await screen.findByText(rebuilt)).toBeTruthy();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.queryByText(acheson.description!)).toBeNull();
+    });
+
+    it('waits for a person’s own sheet rather than show the one read for whoever had their number in the last list', async () => {
+      const answers = gate();
+      let found: unknown = adenauer;
+      server(reader, { '/api/v1/people/1': () => found });
+      const { client } = renderAt('/people');
+      await userEvent.click(await screen.findByRole('button', { name: /^Adenauer, Conrad/ }));
+      expect(await screen.findByText(adenauer.description!)).toBeTruthy();
+      await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+      found = answers.opened.then(() => acheson);
+      act(() => client.setQueryData(['people'], added));
+      await userEvent.click(await screen.findByRole('button', { name: /^Acheson, Dean/ }));
+      const sheet = await screen.findByRole('dialog', { name: 'Acheson, Dean' });
+      expect(within(sheet).queryByText(adenauer.description!)).toBeNull();
+      expect(within(sheet).getByText('Loading people…')).toBeTruthy();
+      act(() => answers.open());
+      expect(await within(sheet).findByText(acheson.description!)).toBeTruthy();
+    });
   });
 
   it('gives no one the spelling found for whoever had their number in the last list (S42a)', async () => {

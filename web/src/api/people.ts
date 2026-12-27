@@ -215,9 +215,10 @@ export function peopleFoundQuery(name: string, version: string) {
   });
 }
 
-export function personQuery(rollupId: number) {
+/** The sheet of whoever has the number, for a row of the list of `version`: another list numbers everyone otherwise (S42b). */
+export function personQuery(rollupId: number, version: string | undefined) {
   return queryOptions({
-    queryKey: ['people', 'person', rollupId],
+    queryKey: ['people', 'person', rollupId, version ?? null],
     queryFn: ({ signal }) => getJSON<PersonSheet>(`/api/v1/people/${rollupId}`, undefined, signal),
     // A rollup built again since the list was read may number no one so: said at once, not after retries.
     retry: retryServerFaults,
